@@ -94,6 +94,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   template_limit: '一个空间最多 200 个模板，请先删除不用的模板。',
   template_too_large: '模板过大，最大 256 KiB。',
   template_not_found: '找不到这个模板，它可能刚刚被删除。',
+  todo_changed: '这条待办已在别处被修改。页面已显示最新版本，请重新修改。',
+  todos_full: '未完成的待办数量已达上限。请先删除或完成一些。',
   tag_changed: '这个标签的页面数已变化，请核对新的数字后再次确认。',
   views_full: '两个标签的视图合计超过了一个标签的上限（20 个），请先删除一些。',
   pin_limit: '一个文件夹最多置顶 20 个页面，请先取消一个置顶。',

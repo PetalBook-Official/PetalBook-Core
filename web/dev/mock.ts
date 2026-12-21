@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
+import { seedTodos } from '../src/api/fixtures/data/todos.ts'
 import { seedOrgFeedback } from '../src/api/fixtures/data/feedback.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
 import { isBand } from '../src/api/fixtures/data/pressure.ts'
@@ -314,6 +315,8 @@ function seedAccounts(d: FixtureData) {
   if (process.env.MOCK_EXPORTS === 'jobs') seedExports(d)
   seedAttachments(d)
   seedSchedule(d)
+  // The to-dos with reminders point at the pages of the schedule folder, so they come after it.
+  seedTodos(d.todos, d.auth.users[0]!.id, { ...d.spaces[0]!.info, tenant: d.spaces[0]!.tenant }, Date.now())
   if (process.env.MOCK_HOME === 'clean') homeClean(d)
   // The feedback dialog's link to public ideas and votes (the site's setting, empty by default).
   const ideas = process.env.MOCK_FEEDBACK_URL

@@ -1384,6 +1384,8 @@ export type ErrorCode =
   | 'drop_file_too_large'
   | 'drop_quota_exceeded'
   | 'drop_full'
+  | 'todo_changed'
+  | 'todos_full'
   | 'inbox_unavailable'
   | 'image_too_large'
   | 'image_type'
@@ -4579,4 +4581,68 @@ export interface MyExportLimits {
 export interface MyExportList {
   items: MyExport[]
   limits: MyExportLimits
+}
+
+// --- To-dos with reminders (docs/api.md, "To-dos") ---
+
+// `lost`: the person can no longer read the space (the row has no space, page or page title); `gone`: the page was deleted.
+export type TodoAccess = 'ok' | 'lost' | 'gone'
+export interface Todo {
+  id: string
+  // The person's own text; '' on a to-do made from a page (the page's title is shown then).
+  title: string
+  // Null on a to-do with no page, and on a lost one.
+  space: { id: string; name: string } | null
+  page: string | null
+  pageTitle: string | null
+  access: TodoAccess
+  // RFC 3339 with an offset; null for a to-do with no time.
+  remindAt: string | null
+  // The IANA zone the time was chosen in.
+  tz: string
+  email: boolean
+  // `todos.email` in effect for the space's organization; when false the choice is kept and nothing is sent.
+  emailAllowed: boolean
+  // Reserved: always null in step 1.
+  repeat: null
+  done: string | null
+  firedAt: string | null
+  late: boolean
+  rev: number
+  created: string
+  updated: string
+}
+export type TodoState = 'open' | 'done'
+export interface TodoList {
+  items: Todo[]
+  next: string | null
+  // `todos.email` in effect for the site: what a to-do with no page is judged by.
+  emailAllowed: boolean
+}
+export interface TodoPageAnswer {
+  todo: Todo | null
+  // `todos.email` in effect for the page's organization, also when the page has no to-do yet.
+  emailAllowed: boolean
+}
+export interface TodoCreate {
+  title: string
+  remindAt?: string
+  tz?: string
+  email?: boolean
+}
+export interface TodoChange {
+  title?: string
+  remindAt?: string | null
+  tz?: string
+  email?: boolean
+  done?: boolean
+  rev?: number
+}
+export interface TodoPut {
+  remindAt?: string
+  tz?: string
+  email?: boolean
+  title?: string
+  done?: boolean
+  rev?: number
 }

@@ -1,0 +1,276 @@
+// To-dos with reminders (docs/api.md, "To-dos"): the person's own list, a to-do on a page, the count the sidebar shows and
+// the person's choice of email for all. The fixture keeps the contract's rules that a page depends on (the title's length, a
+// time that needs a zone, a reminder that lies in the past or too far ahead, one to-do for each person and page, a revision
+// that must match, the limits of open and done to-dos, a page that must be there) and refuses an administrator's scope. The
+// scheduler that fires a reminder is the server's: nothing here ever fires one.
+
+import type { Todo } from '../../types.ts'
+import type { TodoRec } from '../data/todos.ts'
+import { newId, reply, Refusal, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { current } from './auth.ts'
+import { pageOf, spaceOf } from './files.ts'
+
+export const TODO_MAX_OPEN = 1000
+export const TODO_MAX_DONE = 200
+const MINUTE = 60_000
+const YEAR = 365 * 24 * 3_600_000
+
+const me = (c: Ctx) => {
+  const u = current(c.data.auth)
+  if (!u) throw new Refusal(401, 'unauthenticated', 'sign in first')
+  if (c.data.auth.mode !== 'accounts') throw new Refusal(404, 'not_found', 'Not offered in single-user mode.')
+  if (c.headers?.get('PetalBook-Scope')) throw new Refusal(400, 'invalid', 'These routes take no scope.')
+  return u
+}
+const invalid = (m: string) => new Refusal(400, 'invalid', m)
+const chars = (s: string) => [...s].length
+
+const mine = (c: Ctx) => {
+  const id = me(c).id
+  return c.data.todos.rows.filter((r) => r.owner === id)
+}
+const one = (c: Ctx, id: string): TodoRec => {
+  const r = mine(c).find((x) => x.id === id)
+  if (!r) throw new Refusal(404, 'not_found', 'No such to-do.')
+  return r
+}
+const allowed = (c: Ctx, space: string | null) => c.data.todos.emailAllowed[space ?? ''] !== false
+
+const view = (c: Ctx, r: TodoRec): Todo => {
+  const { owner: _owner, tenant: _tenant, ...rest } = r
+  void _owner
+  void _tenant
+  const out: Todo = { ...rest, emailAllowed: allowed(c, r.space?.id ?? null) }
+  // A page's title is refreshed from the space's index.
+  if (out.access === 'ok' && out.page && out.space) {
+    const s = c.data.spaces.find((x) => x.info.id === out.space!.id)
+    const p = s?.pages.find((x) => x.id === out.page)
+    if (p && typeof p.meta.title === 'string') out.pageTitle = p.meta.title
+  }
+  return out
+}
+
+function checkTitle(title: unknown): string {
+  if (typeof title !== 'string') throw invalid('A title is required.')
+  const t = title.trim()
+  if (chars(t) < 1 || chars(t) > 200 || /[\r\n]/.test(t)) throw invalid('A title is 1 to 200 characters on one line.')
+  return t
+}
+
+// A time: RFC 3339 with an offset, between a minute ago and five years ahead, and the zone it was chosen in.
+function checkTime(c: Ctx, body: { remindAt?: unknown; tz?: unknown }): { remindAt: string; tz: string } {
+  const at = typeof body.remindAt === 'string' ? Date.parse(body.remindAt) : NaN
+  if (Number.isNaN(at) || !/(Z|[+-]\d{2}:\d{2})$/.test(body.remindAt as string)) throw invalid('remindAt is RFC 3339.')
+  const now = c.now()
+  if (at < now - MINUTE || at > now + 5 * YEAR) throw invalid('remindAt is out of range.')
+  if (typeof body.tz !== 'string' || body.tz === '') throw invalid('A time needs a zone (tz).')
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: body.tz })
+  } catch {
+    throw invalid('Not an IANA zone.')
+  }
+  return { remindAt: rfc3339(Math.floor(at / MINUTE) * MINUTE), tz: body.tz }
+}
+
+function reserved(body: Record<string, unknown>) {
+  if ('repeat' in body || 'rrule' in body) throw invalid('Repeats are reserved.')
+}
+
+function room(c: Ctx) {
+  if (mine(c).filter((r) => r.done === null).length >= TODO_MAX_OPEN)
+    throw new Refusal(409, 'todos_full', 'The to-do list is full.', { limit: TODO_MAX_OPEN })
+}
+// Marking one done deletes the oldest done one past the limit.
+function trimDone(c: Ctx) {
+  const done = mine(c)
+    .filter((r) => r.done !== null)
+    .sort((a, b) => (a.done! < b.done! ? -1 : 1))
+  for (const r of done.slice(0, Math.max(0, done.length - TODO_MAX_DONE)))
+    c.data.todos.rows.splice(c.data.todos.rows.indexOf(r), 1)
+}
+
+// What a patch changes, with the revision check; `remindAt: null` takes the time off.
+function apply(c: Ctx, r: TodoRec, body: Record<string, any>) {
+  reserved(body)
+  if (body.rev !== undefined && body.rev !== r.rev)
+    throw new Refusal(409, 'todo_changed', 'The to-do changed.', { todo: view(c, r) })
+  const next: Partial<TodoRec> = {}
+  if ('title' in body) next.title = r.page && body.title === '' ? '' : checkTitle(body.title)
+  if ('remindAt' in body) {
+    if (body.remindAt === null) next.remindAt = null
+    else Object.assign(next, checkTime(c, body))
+  } else if ('tz' in body && typeof body.tz === 'string') next.tz = body.tz
+  if (typeof body.email === 'boolean') next.email = body.email
+  if (typeof body.done === 'boolean') next.done = body.done ? rfc3339(c.now()) : null
+  // Setting a time on a done one reopens it.
+  if (next.remindAt && !('done' in body)) next.done = null
+  if (next.done === null && r.done !== null) room(c)
+  Object.assign(r, next, { rev: r.rev + 1, updated: rfc3339(c.now()) })
+  if (next.done) trimDone(c)
+  return r
+}
+
+function pageRow(c: Ctx) {
+  const u = me(c)
+  const s = spaceOf(c)
+  const page = pageOf(s, c.params.id)
+  const row = mine(c).find((r) => r.space?.id === s.info.id && r.page === page.id)
+  return { u, s, page, row }
+}
+
+export const todoRoutes: Route[] = [
+  [
+    'GET',
+    '/api/todos',
+    (c) => {
+      const state = c.query.get('state') ?? 'open'
+      if (state !== 'open' && state !== 'done') throw invalid('state is open or done.')
+      const limit = Number(c.query.get('limit') ?? 50)
+      if (!(limit >= 1 && limit <= 100)) throw invalid('limit is 1 to 100.')
+      const tenant = c.query.get('tenant')
+      const home = '0000000000'
+      let rows = mine(c).filter((r) => (state === 'open' ? r.done === null : r.done !== null))
+      if (tenant) rows = rows.filter((r) => r.space !== null && (r.tenant ?? home) === tenant)
+      // Open: by time, those with no time last, then id. Done: newest done first.
+      rows.sort(
+        state === 'open'
+          ? (a, b) =>
+              (a.remindAt ? Date.parse(a.remindAt) : Infinity) - (b.remindAt ? Date.parse(b.remindAt) : Infinity) ||
+              (a.id < b.id ? -1 : 1)
+          : (a, b) => (a.done! < b.done! ? 1 : a.done! > b.done! ? -1 : a.id < b.id ? 1 : -1),
+      )
+      const from = c.query.get('cursor') ? Number(atob(c.query.get('cursor')!)) || 0 : 0
+      const items = rows.slice(from, from + limit)
+      return {
+        items: items.map((r) => view(c, r)),
+        next: from + items.length < rows.length ? btoa(String(from + items.length)) : null,
+        emailAllowed: allowed(c, null),
+      }
+    },
+  ],
+  [
+    'GET',
+    '/api/todos/due',
+    (c) => {
+      const before = Date.parse(c.query.get('before') ?? '')
+      if (Number.isNaN(before)) throw invalid('before is RFC 3339.')
+      const n = mine(c).filter(
+        (r) => r.done === null && r.access !== 'lost' && r.remindAt !== null && Date.parse(r.remindAt) < before,
+      ).length
+      return { count: Math.min(100, n) }
+    },
+  ],
+  [
+    'POST',
+    '/api/todos',
+    (c) => {
+      const u = me(c)
+      reserved(c.body)
+      const title = checkTitle(c.body.title)
+      const time = 'remindAt' in c.body && c.body.remindAt !== undefined ? checkTime(c, c.body) : null
+      room(c)
+      const now = rfc3339(c.now())
+      const row: TodoRec = {
+        id: newId(c.data, '01FT'),
+        title,
+        space: null,
+        page: null,
+        pageTitle: null,
+        access: 'ok',
+        remindAt: time?.remindAt ?? null,
+        tz: time?.tz ?? (typeof c.body.tz === 'string' ? c.body.tz : 'UTC'),
+        email: c.body.email !== false,
+        emailAllowed: true,
+        repeat: null,
+        done: null,
+        firedAt: null,
+        late: false,
+        rev: 1,
+        created: now,
+        updated: now,
+        owner: u.id,
+      }
+      c.data.todos.rows.push(row)
+      return reply(201, view(c, row))
+    },
+  ],
+  // Registered before the `:id` routes: the same words are no id.
+  [
+    'POST',
+    '/api/todos/email',
+    (c) => {
+      if (typeof c.body.email !== 'boolean') throw invalid('email is true or false.')
+      let changed = 0
+      for (const r of mine(c))
+        if (r.done === null && r.email !== c.body.email) {
+          r.email = c.body.email
+          r.rev++
+          changed++
+        }
+      return { changed }
+    },
+  ],
+  ['PATCH', '/api/todos/:id', (c) => view(c, apply(c, one(c, c.params.id), c.body))],
+  [
+    'DELETE',
+    '/api/todos/:id',
+    (c) => {
+      const r = one(c, c.params.id)
+      c.data.todos.rows.splice(c.data.todos.rows.indexOf(r), 1)
+      return reply(204)
+    },
+  ],
+  [
+    'GET',
+    '/api/spaces/:space/pages/:id/todo',
+    (c) => {
+      const { s, row } = pageRow(c)
+      return { todo: row ? view(c, row) : null, emailAllowed: allowed(c, s.info.id) }
+    },
+  ],
+  [
+    'PUT',
+    '/api/spaces/:space/pages/:id/todo',
+    (c) => {
+      const { u, s, page, row } = pageRow(c)
+      if (row) return view(c, apply(c, row, c.body))
+      reserved(c.body)
+      const time = c.body.remindAt !== undefined && c.body.remindAt !== null ? checkTime(c, c.body) : null
+      const title = typeof c.body.title === 'string' && c.body.title !== '' ? checkTitle(c.body.title) : ''
+      room(c)
+      const now = rfc3339(c.now())
+      const made: TodoRec = {
+        id: newId(c.data, '01FT'),
+        title,
+        space: { id: s.info.id, name: s.info.name },
+        page: page.id,
+        pageTitle: typeof page.meta.title === 'string' ? page.meta.title : '',
+        access: 'ok',
+        remindAt: time?.remindAt ?? null,
+        tz: time?.tz ?? 'UTC',
+        email: c.body.email !== false,
+        emailAllowed: true,
+        repeat: null,
+        done: c.body.done === true ? now : null,
+        firedAt: null,
+        late: false,
+        rev: 1,
+        created: now,
+        updated: now,
+        owner: u.id,
+        tenant: s.tenant,
+      }
+      c.data.todos.rows.push(made)
+      return view(c, made)
+    },
+  ],
+  [
+    'DELETE',
+    '/api/spaces/:space/pages/:id/todo',
+    (c) => {
+      const { row } = pageRow(c)
+      if (row) c.data.todos.rows.splice(c.data.todos.rows.indexOf(row), 1)
+      return reply(204)
+    },
+  ],
+]

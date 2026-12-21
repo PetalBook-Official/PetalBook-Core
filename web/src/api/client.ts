@@ -78,6 +78,13 @@ import type {
   ErrorCode,
   DropExpiryDays,
   DropInput,
+  Todo,
+  TodoChange,
+  TodoCreate,
+  TodoList,
+  TodoPageAnswer,
+  TodoPut,
+  TodoState,
   DropItem,
   DropList,
   DropMoved,
@@ -1075,6 +1082,37 @@ export const api = {
   // while one is being made or kept, or once in 24 hours.
   startAccountExport: (signal?: AbortSignal) =>
     request<{ job: MyExport }>('/account/export', { method: 'POST', body: {}, signal }),
+
+  // To-dos with reminders (docs/api.md, "To-dos"): the person's own, across every organization; `tenant` filters the list.
+  todos: (state: TodoState, cursor?: string, tenant?: string, signal?: AbortSignal) => {
+    const q = new URLSearchParams({ state, limit: '100' })
+    if (cursor) q.set('cursor', cursor)
+    if (tenant) q.set('tenant', tenant)
+    return request<TodoList>(`/todos?${q}`, { signal })
+  },
+  todosDue: (before: string, signal?: AbortSignal) =>
+    request<{ count: number }>(`/todos/due?before=${encodeURIComponent(before)}`, { signal }),
+  todoCreate: (input: TodoCreate, signal?: AbortSignal) =>
+    request<Todo>('/todos', { method: 'POST', body: input, signal }),
+  todoChange: (id: string, input: TodoChange, signal?: AbortSignal) =>
+    request<Todo>(`/todos/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, signal }),
+  todoDelete: (id: string, signal?: AbortSignal) =>
+    request<void>(`/todos/${encodeURIComponent(id)}`, { method: 'DELETE', signal }),
+  todosEmail: (email: boolean, signal?: AbortSignal) =>
+    request<{ changed: number }>('/todos/email', { method: 'POST', body: { email }, signal }),
+  pageTodo: (space: string, page: string, signal?: AbortSignal) =>
+    request<TodoPageAnswer>(`/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}/todo`, { signal }),
+  pageTodoPut: (space: string, page: string, input: TodoPut, signal?: AbortSignal) =>
+    request<Todo>(`/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}/todo`, {
+      method: 'PUT',
+      body: input,
+      signal,
+    }),
+  pageTodoDelete: (space: string, page: string, signal?: AbortSignal) =>
+    request<void>(`/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}/todo`, {
+      method: 'DELETE',
+      signal,
+    }),
 
   // The drop area (docs/api.md, "Drop area"). A file is sent as its bytes with its name; it is never part of a path.
   drop: (cursor?: string, signal?: AbortSignal) =>
