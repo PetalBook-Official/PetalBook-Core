@@ -179,7 +179,8 @@ describe('asking for it', () => {
   it('makes the request, says it was made, and shows it waiting', async () => {
     await open()
     await request()
-    await settle(() => status() !== null, 'the state')
+    // The state and the note that it was made come from two renders: wait for both.
+    await settle(() => status() !== null && !!document.body.textContent?.includes(a.started), 'the state and the note')
     expect(posts()).toHaveLength(1)
     expect(status()!.dataset.state).toBe('queued')
     expect(document.body.textContent).toContain(a.started)
