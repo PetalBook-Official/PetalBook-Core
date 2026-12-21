@@ -5813,7 +5813,7 @@ The file, `application/zip`, with `Content-Disposition: attachment` (both `filen
 private, no-store`, and `Range` supported. The person who made the export, with a session. It takes no place among the
 streamed exports (it is a file on the disk, not made as it goes), and has the same write deadline and minimum rate as
 a stream (a download that stalls or crawls is cut). The rights are asked again: a person who can no longer read the
-space is `403 forbidden`, and `403 export_forbidden` when `exports.members` no longer allows them to export. The organisation of the space is
+space is `403 forbidden`, and `403 export_forbidden` when `exports.members` no longer allows them to export. The organization of the space is
 entered as for its other routes: its single sign-on, passkey and changed terms are asked now (`403 tenant_sso_required`,
 `passkey_required`, `terms_required`). `404` for
 another person's export; `409 busy` while it is not ready; `404` once it expired or its file is gone. A row is written
@@ -5836,7 +5836,7 @@ that cannot be stopped in time and finishes all the same is removed as it ends, 
   or a database transaction while it runs.
 - **Asked again when it runs.** When a job starts, the person's right is checked again: for a person's export, that they
   still read the space and `exports.members` still lets them export it; for a tenant administrator's, that each space
-  is still in their organisation. Otherwise the job ends `failed` ("You can no longer export this space.") and writes
+  is still in their organization. Otherwise the job ends `failed` ("You can no longer export this space.") and writes
   nothing.
 - **Limits** (the server's defaults), for a person and the same for the exports an administrator asks for: 2 queued or
   running and 5 ready ones that are not past their days, their ready exports at most 2 GiB; for the server, 50 waiting,
