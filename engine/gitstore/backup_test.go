@@ -197,9 +197,79 @@ func TestRestoreDetachedAndUnbornHead(t *testing.T) {
 	if err := dst.RestoreRefs(ctx, snap); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := dst.SnapshotRefs(ctx); err != nil || got.HeadRef != "" || got.HeadOID != snap.HeadOID {
-		t.Fatalf("restored: %+v %v", got, err)
+	// HEAD's commit is main's: HEAD is detached from main, and no ref is added.
+	if got, err := dst.SnapshotRefs(ctx); err != nil || got.HeadRef != "" || got.HeadOID != snap.HeadOID || len(got.Refs) != len(snap.Refs) {
+		t.Fatalf("restored: %+v %v, want %+v", got, err, snap)
 	}
+}
+
+// restoreDetached restores snap, whose HEAD is detached, from src's objects and
+// returns the restored repository's snapshot.
+func restoreDetached(t *testing.T, src string, snap RefSnapshot) (*Repo, RefSnapshot) {
+	t.Helper()
+	ctx := context.Background()
+	dst := restoreInto(t, snap, nil)
+	os.RemoveAll(filepath.Join(dst.Dir(), ".git", "objects"))
+	if err := os.CopyFS(filepath.Join(dst.Dir(), ".git", "objects"), os.DirFS(filepath.Join(src, ".git", "objects"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.RestoreRefs(ctx, snap); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.CheckConnectivity(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := dst.SnapshotRefs(ctx)
+	if err != nil || got.HeadRef != "" || got.HeadOID != snap.HeadOID {
+		t.Fatalf("restored: %+v %v, want HEAD detached at %s", got, err, snap.HeadOID)
+	}
+	return dst, got
+}
+
+// A detached HEAD that no ref points at is restored through a ref of its own,
+// refs/petalbook/restored-head, which keeps its commit reachable.
+func TestRestoreDetachedHeadNoRefPointsAt(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "src")
+	r := New(Options{Dir: src})
+	if err := r.Init(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, src, "a.md", "one")
+	sh(t, src, "add", ".")
+	sh(t, src, "commit", "-q", "-m", "one")
+	sh(t, src, "checkout", "-q", "--detach")
+	sh(t, src, "commit", "-q", "--allow-empty", "-m", "two")
+
+	// Refs, none at HEAD; then one of them is the name the restore would use.
+	snap, err := r.SnapshotRefs(ctx)
+	if err != nil || len(snap.Refs) != 1 {
+		t.Fatalf("%+v %v", snap, err)
+	}
+	dst, got := restoreDetached(t, src, snap)
+	if v := sh(t, dst.Dir(), "rev-parse", "refs/petalbook/restored-head"); v != snap.HeadOID || len(got.Refs) != 2 {
+		t.Fatalf("restored-head %s, refs %v", v, got.Refs)
+	}
+	taken := snap
+	taken.Refs = append([][2]string{{"refs/petalbook/restored-head", snap.Refs[0][1]}}, snap.Refs...)
+	_, got = restoreDetached(t, src, taken)
+	if len(got.Refs) != 3 {
+		t.Fatalf("refs %v", got.Refs)
+	}
+
+	// No ref at all.
+	sh(t, src, "update-ref", "-d", "refs/heads/main")
+	snap, err = r.SnapshotRefs(ctx)
+	if err != nil || len(snap.Refs) != 0 || snap.HeadOID == "" {
+		t.Fatalf("%+v %v", snap, err)
+	}
+	dst, got = restoreDetached(t, src, snap)
+	if len(got.Refs) != 1 || got.Refs[0] != [2]string{"refs/petalbook/restored-head", snap.HeadOID} {
+		t.Fatalf("refs %v", got.Refs)
+	}
+	sh(t, dst.Dir(), "cat-file", "-e", snap.HeadOID)
 }
 
 func TestRestoreSHA256(t *testing.T) {
@@ -334,6 +404,11 @@ func TestRestoreRefusesUnsafeInput(t *testing.T) {
 		{"symbolic-ref", "--delete", "HEAD"},
 		{"symbolic-ref", "refs/heads/main", "refs/heads/x"},
 		{"update-ref", "--no-deref", "HEAD", strings.Repeat("0", 40)},
+		{"update-ref", "--no-deref", "HEAD", sha},
+		{"update-ref", "--no-deref", "HEAD", sha, strings.Repeat("b", 40)},
+		{"update-ref", "--no-deref", "HEAD", sha, strings.Repeat("0", 40)},
+		{"update-ref", "--no-deref", "HEAD", sha, ""},
+		{"update-ref", "--no-deref", "HEAD", sha, sha, sha},
 		{"update-ref", "--no-deref", "refs/heads/main", sha},
 		{"update-ref", "--stdin", "-z"},
 		{"fsck"},
@@ -353,7 +428,8 @@ func TestRestoreRefusesUnsafeInput(t *testing.T) {
 		{"symbolic-ref", "-q", "HEAD"},
 		{"symbolic-ref", "HEAD", "refs/heads/main"},
 		{"update-ref", "--stdin"},
-		{"update-ref", "--no-deref", "HEAD", sha},
+		{"update-ref", "--no-deref", "HEAD", sha, sha},
+		{"update-ref", "--no-deref", "HEAD", strings.Repeat("a", 64), strings.Repeat("a", 64)},
 		{"fsck", "--connectivity-only", "--no-dangling"},
 		{"config", "--file", "/x/.git/config.copied", "--no-includes", "--list", "-z"},
 		{"config", "--local", "--add", "remote.origin.url", "https://x/y.git"},

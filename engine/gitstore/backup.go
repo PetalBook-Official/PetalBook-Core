@@ -130,11 +130,37 @@ func (r *Repo) RestoreConfig(ctx context.Context, copied []byte) error {
 	return nil
 }
 
+// restoredHeadRef is the ref a restore makes for a detached HEAD that no
+// restored ref points at; it keeps that commit reachable.
+const restoredHeadRef = "refs/petalbook/restored-head"
+
 // RestoreRefs makes the refs of snap, none of which may exist yet, and sets HEAD
-// as it was. The objects must be in the repository.
+// as it was. The objects must be in the repository. Every write of HEAD either
+// points it at a ref or detaches it from a named old value: a detached HEAD is
+// pointed at a ref at its commit, then detached there. When no ref of snap is
+// at that commit, restoredHeadRef (or, when snap has that name, a numbered one)
+// is made for it.
 func (r *Repo) RestoreRefs(ctx context.Context, snap RefSnapshot) error {
-	if len(snap.Refs) > 0 {
-		in, err := createRefsInput(snap.Refs)
+	refs := snap.Refs
+	via := ""
+	if snap.HeadRef == "" && snap.HeadOID != "" {
+		names := map[string]bool{}
+		for _, ref := range refs {
+			names[ref[0]] = true
+			if ref[1] == snap.HeadOID && via == "" {
+				via = ref[0]
+			}
+		}
+		if via == "" {
+			via = restoredHeadRef
+			for i := 1; names[via]; i++ {
+				via = fmt.Sprintf("%s-%d", restoredHeadRef, i)
+			}
+			refs = append(append([][2]string(nil), refs...), [2]string{via, snap.HeadOID})
+		}
+	}
+	if len(refs) > 0 {
+		in, err := createRefsInput(refs)
 		if err != nil {
 			return err
 		}
@@ -150,12 +176,19 @@ func (r *Repo) RestoreRefs(ctx context.Context, snap RefSnapshot) error {
 		}
 		_, err = r.git(ctx, args...)
 		return err
-	case snap.HeadOID != "":
-		args, err := detachHeadArgs(snap.HeadOID)
+	case via != "":
+		args, err := setHeadArgs(via)
 		if err != nil {
 			return err
 		}
-		_, err = r.git(ctx, args...)
+		detach, err := detachHeadArgs(snap.HeadOID)
+		if err != nil {
+			return err
+		}
+		if _, err := r.git(ctx, args...); err != nil {
+			return err
+		}
+		_, err = r.git(ctx, detach...)
 		return err
 	}
 	return nil

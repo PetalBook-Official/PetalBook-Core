@@ -118,8 +118,9 @@ func commitTreeArgsN(tree string, parents ...string) ([]string, error) {
 //     `create <ref> <id>` lines (createRefsInput; execRunner.Run looks at the input
 //     with refuseStdin), and create fails when the ref exists: nothing is moved or
 //     deleted;
-//   - HEAD is set to name a branch (setHeadArgs) or, on a fresh repository, to a
-//     commit (detachHeadArgs);
+//   - HEAD is set to name a ref (setHeadArgs), and detached only at the commit
+//     it already resolves to, the old value named (detachHeadArgs): no HEAD
+//     write without an old value;
 //   - the copied configuration is read as a list (configListArgs) and the keys of
 //     it that safeConfigKey allows are written (configSetArgs).
 // added: restoring a whole-site backup.
@@ -181,12 +182,15 @@ func setHeadArgs(ref string) ([]string, error) {
 	return []string{"symbolic-ref", "HEAD", ref}, nil
 }
 
-// detachHeadArgs makes HEAD a commit, in a repository that has none yet.
+// detachHeadArgs detaches HEAD at the commit it resolves to now: the old value
+// is named and equals the new one, so git refuses unless HEAD is already at
+// commit, and HEAD never moves to another commit this way. A restore first
+// points HEAD at a ref whose value is commit (setHeadArgs).
 func detachHeadArgs(commit string) ([]string, error) {
 	if !commitRe.MatchString(commit) || strings.Trim(commit, "0") == "" {
-		return nil, fmt.Errorf("refusing to move HEAD to %q", commit)
+		return nil, fmt.Errorf("refusing to detach HEAD at %q", commit)
 	}
-	return []string{"update-ref", "--no-deref", "HEAD", commit}, nil
+	return []string{"update-ref", "--no-deref", "HEAD", commit, commit}, nil
 }
 
 // copiedConfigName is the file, in the git directory, that a restore puts the
@@ -512,8 +516,11 @@ func refuseDestructive(args []string) error {
 		if len(rest) == 1 && rest[0] == "--stdin" {
 			break // its input is judged by refuseStdin
 		}
-		if len(rest) == 3 && rest[0] == "--no-deref" && rest[1] == "HEAD" {
-			if _, err := detachHeadArgs(rest[2]); err != nil {
+		if len(rest) >= 2 && rest[0] == "--no-deref" && rest[1] == "HEAD" {
+			if len(rest) != 4 {
+				return fmt.Errorf("%w: update-ref %s", errDestructive, strings.Join(rest, " "))
+			}
+			if want, err := detachHeadArgs(rest[2]); err != nil || strings.Join(want[1:], "\x00") != strings.Join(rest, "\x00") {
 				return fmt.Errorf("%w: update-ref %s", errDestructive, strings.Join(rest, " "))
 			}
 			break

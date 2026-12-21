@@ -101,8 +101,8 @@ func problems(c Cmd) []string {
 		// the commit it is at (all zeros: it must not exist yet) to a new one.
 		// Both values are full ids: a ref name or "" would let it move anywhere
 		// or delete. A restore also makes refs in a batch whose every line says
-		// `create <ref under refs/> <full id>`, and sets a fresh repository's HEAD
-		// to a commit.
+		// `create <ref under refs/> <full id>`, and detaches HEAD at the commit it
+		// is at (old value = new value).
 		switch {
 		case len(rest) == 1 && rest[0] == "--stdin":
 			for _, line := range strings.Split(strings.TrimSuffix(string(c.Stdin), "\n"), "\n") {
@@ -111,7 +111,7 @@ func problems(c Cmd) []string {
 					out = append(out, "update-ref --stdin line that is not a create: "+line)
 				}
 			}
-		case len(rest) == 3 && rest[0] == "--no-deref" && rest[1] == "HEAD" && fullID(rest[2]) && strings.Trim(rest[2], "0") != "":
+		case len(rest) == 4 && rest[0] == "--no-deref" && rest[1] == "HEAD" && fullID(rest[2]) && strings.Trim(rest[2], "0") != "" && rest[3] == rest[2]:
 		case len(rest) == 2 && strings.HasPrefix(rest[0], "refs/petalbook/unpushed/"):
 		case len(rest) == 3 && rest[0] == "HEAD" && fullID(rest[1]) && fullID(rest[2]) &&
 			len(rest[1]) == len(rest[2]) && strings.Trim(rest[1], "0") != "":
@@ -170,6 +170,7 @@ func TestCheckerCatchesDestructiveCommands(t *testing.T) {
 		{"update-ref", "HEAD", strings.Repeat("b", 64), strings.Repeat("a", 40)},
 		{"update-ref", "refs/heads/main", strings.Repeat("b", 40), strings.Repeat("a", 40)},
 		{"update-ref", "--no-deref", "HEAD", strings.Repeat("b", 40), strings.Repeat("a", 40)},
+		{"update-ref", "--no-deref", "HEAD", strings.Repeat("b", 40)},
 		{"-c", "x=y", "push", "-f", "origin"},
 		{"--git-dir", "x", "push", "-f", "origin"},
 		{"remote", "prune", "origin"},
@@ -189,6 +190,7 @@ func TestCheckerCatchesDestructiveCommands(t *testing.T) {
 		{"update-ref", "refs/petalbook/unpushed/20261121-120000", strings.Repeat("a", 40)},
 		{"update-ref", "HEAD", strings.Repeat("b", 40), strings.Repeat("a", 40)},
 		{"update-ref", "HEAD", strings.Repeat("b", 40), strings.Repeat("0", 40)},
+		{"update-ref", "--no-deref", "HEAD", strings.Repeat("b", 40), strings.Repeat("b", 40)},
 		{"remote", "add", "origin", "https://github.com/a/b.git"},
 		{"remote", "remove", "origin"},
 		{"log", "--follow", "--name-status", "-z", "-n", "5", "HEAD", "--", "a.md"},
@@ -227,6 +229,7 @@ func TestRuntimeGuardRefusesDestructiveCommands(t *testing.T) {
 		{"update-ref", "HEAD", strings.Repeat("0", 40), sha},
 		{"update-ref", "HEAD", strings.Repeat("b", 64), sha},
 		{"update-ref", "--no-deref", "HEAD", strings.Repeat("b", 40), sha},
+		{"update-ref", "--no-deref", "HEAD", sha},
 		{"update-ref", "-m", "x", "HEAD", strings.Repeat("b", 40), sha},
 		{"read-tree", "--reset", "-u", "HEAD"},
 		{"read-tree", sha},
