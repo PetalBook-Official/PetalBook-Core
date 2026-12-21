@@ -4078,8 +4078,7 @@ export interface PersonMemberships {
 // --- the notification center and the person's preferences (docs/api.md, "Notifications", "Preferences") ---
 
 // The registry of kinds (store.NotifyKinds; i18n/notify.test.ts keeps this list equal to the server's, and every kind
-// with its texts). `problems` is derived (read from the index, not a row); `mention` and `todo` are reserved: nothing
-// makes them yet.
+// with its texts). `problems` is derived (read from the index, not a row); `mention` is reserved: nothing makes it yet.
 export const NOTIFY_KINDS = [
   'problems',
   'invite',
