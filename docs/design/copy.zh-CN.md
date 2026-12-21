@@ -33,6 +33,8 @@
 | 站点管理员 | site administrator | 站点管理员 |
 | 组织管理员 | organization administrator | 组织管理员 |
 | 用设备验证登录的凭据 | passkey | 通行密钥 |
+| 个人的、可设提醒时间的事项 | to-do | 待办 |
+| 待办到时间的通知 | reminder | 提醒 |
 
 ## 格式
 

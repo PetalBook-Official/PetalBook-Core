@@ -8215,7 +8215,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `invite` | adding the person to a space (`POST …/members`), unless they added themselves; a change of role is not one | `{"space", "role", "by"}` |
 | `sync` | the remote of a space the person owns needs attention (`error`, `rewritten`), and works again after it did; "offline" comes back by itself and is not told, and a state is compared with the last one that was not "offline" (error, offline, error is told once; error, offline, ok is told "ok") | `{"space", "event": "failed" \| "ok", "state", "kind"}` (`kind` is the error's kind: `auth`, `hostkey`, `clone`, a connection code) |
 | `mention` | reserved: there are no mentions yet | |
-| `todo` | reserved: the sidebar's reminders (5.x) | |
+| `todo` | the to-do scheduler (see "To-dos"): a to-do's reminder fired; `ref` is the space (`""` for a to-do with no page); written in the firing's transaction, for a person who could read the space then, and for none whose account is disabled | `{"todo": id, "title", "space": name \| "", "page": id \| "", "at": remindAt, "late"?: true, "pageGone"?: true}` (`title` is the to-do's own or the page's title) |
 | `space_taken_over` | an administrator took over a space the person owned (`POST /api/admin/spaces/{space}/takeover`); `ref` is the space; written with the `space_taken_over` audit row | `{"space", "by", "reason"}` |
 | `space_transferred` | an administrator transferred a space the person owned (`…/transfer`); as above, with the `space_transferred` row | `{"space", "by", "reason"}` |
 | `space_refetched` | the server's copy of a space the person owns had lost its repository and was fetched again from the remote (see "A space whose repository is missing"); to each owner, by membership or through a group, who is not disabled and still in the organization, once for each left-over directory, also when nothing was kept; `ref` is the space; written with the `space_refetched` audit row | `{"space", "ref", "files", "unkept", "journalRecords"}` (`ref` is the kept ref, `""` when nothing was kept; `unkept` counts the entries that could not be kept and stay on the server) |
@@ -8310,8 +8310,8 @@ may see; with the preference `pb.notify.details` it says what the newest event
 is (not a problem of a space that was there before). There is
 no push server yet. **Reserved:** Web Push with a VAPID key would reach a
 browser with no tab open: a `GET /api/notifications/push` that gives the public
-key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; email and
-phone push come with the todo reminders.
+key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; phone push
+comes with a later step of the to-do reminders (see "To-dos").
 
 ## Drop area (中转站)
 
@@ -8579,6 +8579,148 @@ the same machine; the local engine has no drop area).
     from pushing each other out in a loop.
 - **Errors**: `drop_file_too_large`, `drop_quota_exceeded`, `drop_full`,
   `inbox_unavailable`.
+
+## To-dos (待办)
+
+Milestone 5.x, step 1 (in-app and email reminders): a person's own list of
+things to do, each with an optional time to be reminded. The design is
+`docs/design/milestones/todo-reminders.md` in the Server repository; this is its
+contract. A to-do is a row of the state database that belongs to one person. It
+may point at a page; it is never written into a page's file, makes no commit and
+is never synced. Phone push, repeats, snooze buttons and calendars are reserved
+and not built in this step.
+
+Accounts mode, signed in, in a browser session. In single-user mode every route
+here answers `404` (as the drop area: the local engine has no to-dos yet).
+
+- **Whose.** The routes are the caller's own and take no user or organization:
+  nobody else's to-do can be named. No administrator route lists or reads another
+  person's to-dos, in the site's scope or in an organization's console
+  (`PetalBook-Scope` on one of these routes is `400 invalid`), and a view as a
+  person is `403 view_as_read_only`. An API token or an OAuth access token gets
+  `403 token_scope`. A session made by an organization's single sign-on by the
+  domain rule sees only the to-dos of that organization's spaces (and none of the
+  to-dos with no page).
+- **Not owned by an organization.** The list shows the person's to-dos from every
+  organization together. An organization controls only the setting `todos.email`
+  for its spaces, and access to its spaces through membership as everywhere.
+- **Limits** (fixed by the product): 1,000 open to-dos and 200 done ones kept for
+  each person (marking one done deletes the oldest done one past 200); a title is
+  1 to 200 characters on one line.
+
+### To-do
+
+```json
+{"id": "01JF8Y2K3M", "title": "", "space": {"id": "6FAVM4ZE32", "name": "Home"},
+ "page": "01FXPLAN04", "pageTitle": "交水电费", "access": "ok",
+ "remindAt": "2026-12-22T01:00:00Z", "tz": "Asia/Shanghai",
+ "email": true, "emailAllowed": true, "repeat": null,
+ "done": null, "firedAt": null, "late": false, "rev": 3,
+ "created": "2026-12-20T08:00:00Z", "updated": "2026-12-20T08:00:00Z"}
+```
+
+`title` is the person's own text (`""` on a to-do made from a page: show
+`pageTitle`). `space`, `page` and `pageTitle` are null for a to-do with no page.
+`access` is `ok`; `lost` when the person can no longer read the space (the row
+has no `space`, `page` or `pageTitle`, and never fires: show only `title`, or
+"A page you can no longer open"; access that returns clears it); or `gone` when
+the page was deleted (the link is dropped; the to-do stays until the person
+removes it, and restoring the page restores the link). `remindAt` is null for a
+to-do with no time. `tz` is the IANA zone the time was chosen in. `email` is the
+person's choice for this reminder; `emailAllowed` is `todos.email` in effect for
+the space's organization (for the site when there is no space or the space is a
+personal home), and when it is false the row keeps its choice but nothing is
+sent. `repeat` is always null in step 1. `done` is the time it was marked done,
+or null. `firedAt` is when the reminder last fired, `late` whether that firing
+was more than an hour late (so it went in-app only). `rev` counts changes.
+
+### Routes
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null}`. `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
+| `GET /api/todos/due?before=<RFC 3339>` | | `{"count": n}`: open to-dos with a time before `before` (the client sends the end of its local today), counted up to 100. The web asks it with the bell's poll. |
+| `POST /api/todos` | `{"title", "remindAt"?, "tz"?, "email"?}` | `201 To-do`, with no page. `email` defaults to `true`. |
+| `GET /api/spaces/{space}/pages/{id}/todo` | | `{"todo": To-do \| null}`: the caller's to-do on the page. |
+| `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
+| `DELETE /api/spaces/{space}/pages/{id}/todo` | | `204`. |
+| `PATCH /api/todos/{id}` | `{"title"?, "remindAt"?: … \| null, "tz"?, "email"?, "done"?: bool, "rev"?}` | `200 To-do`. `remindAt: null` removes the reminder (the to-do stays). |
+| `DELETE /api/todos/{id}` | | `204`. |
+| `POST /api/todos/email` | `{"email": false}` | `{"changed": n}`: the email choice of all the caller's open to-dos at once. |
+
+- `remindAt` is RFC 3339 with an offset. It is truncated to the minute and must lie
+  between one minute ago and five years ahead; `tz` (an IANA zone, checked on the
+  server) is required with it.
+- `rev`, when given, must equal the row's (`409 todo_changed`, with the current
+  To-do as `todo`, otherwise); without it the last write wins. Native clients that
+  edit offline send it.
+- A new reminder takes the email choice the client sends. The web sends the
+  person's preference `pb.todos.email` (see "Preferences"), default `true`, which
+  it sets to the last choice the person made in the picker.
+- A `repeat` or `rrule` in a body is `400 invalid` (reserved).
+- Reading the list also finds the rows whose space the person can no longer read
+  (`lost`); the daily cleanup deletes rows lost for more than 30 days.
+
+Errors:
+
+| Code | Status | When |
+|---|---|---|
+| `invalid` | 400 | a bad title, time, zone or cursor, a `repeat` / `rrule`, a scope header |
+| `not_found` | 404 | not the caller's, gone, or a space or page the caller cannot read (the same answer for all) |
+| `todo_changed` | 409 | `rev` does not match; the body has the current To-do |
+| `todos_full` | 409 | the caller has 1,000 open to-dos; `{"limit": 1000}` |
+| `rate_limited` | 429 | more than 120 writes a minute by one person |
+| `token_scope`, `view_as_read_only` | 403 | as above |
+
+### Reminders
+
+A to-do with a time fires once, at that minute, in the person's notification
+center and, when its email choice is on, by email.
+
+- **In-app.** A notification of kind `todo` (see "Notifications"), written in the
+  same transaction as the firing, so it is never doubled. A firing is never
+  dropped for being late; one more than an hour late is marked `late: true` and
+  sends no email.
+- **Email.** Sent when the to-do has the email choice, the setting `todos.email` is
+  in effect for the space's organization (the site's value for a to-do with no page
+  or on a personal home), and the person's primary address is verified. Reminders
+  of one person that fall due together become one email listing up to 10; at most 20
+  reminder emails a person an hour, and past that the notice is in-app only. The
+  email is in the person's language, the time in the `tz` of the to-do, and links to
+  the page (or to `/todos`) with no token.
+- **Nothing for a person who cannot read it.** A disabled account gets nothing. When
+  the person can no longer read the space, no notice or email is written and no
+  title is stored anywhere (`lost`).
+- **When the server was down**, what fell due meanwhile fires at start, oldest
+  first, with the late rule above. Under load (the mail queue more than half full)
+  email waits and in-app notices go on.
+- **Setting.** `todos.email` (Bool; layers site and organization; default `true`;
+  the lower layer may follow, restrict or lock it as for any setting): whether
+  reminders about an organization's pages may leave by email.
+
+### The web
+
+- **Sidebar.** An entry "To-dos" / 待办 after "Recent", with a count of overdue and
+  due-today to-dos (`GET /api/todos/due`, asked with the bell's poll while the
+  window is in front); it opens `/todos`. The list's quick-add input
+  makes a to-do with no page.
+- **`/todos`.** One list of every organization's to-dos, each row labelled with its
+  space, grouped Overdue, Today, Upcoming, No time and a collapsed Done; "today" is
+  the browser's local day. When the person is in more than one organization there
+  is a filter by organization. A row: a checkbox, the title (it opens the page),
+  the time and the space. `lost` and `gone` rows are muted and say why.
+- **On a page.** "Remind me…" in the page's actions; set, a line under the
+  properties says "Reminder: … · Only you can see this", with Change and Remove. It
+  is no property of the page. The picker has quick picks (later today, tomorrow 9:00,
+  next Monday 9:00, and the page's `date` fields), a custom date and time, and
+  "Also send me an email" (hidden when `emailAllowed` is false, with the reason).
+- Phones: the picker is a bottom sheet; touch targets are 44px; no horizontal scroll.
+
+### Not in this step
+
+Phone push and Web Push, repeats, snooze buttons, following a page's date field,
+marking the page's status along with the to-do, reminders on a checklist line,
+assigning to others, calendars, MCP tools and one-click unsubscribe.
 
 ## Feedback
 
@@ -10559,6 +10701,8 @@ space is the one existing way to read it, as for everything in one).
 A display preference is a key of this file like any other, and needs nothing of the server beyond what is above.
 `pb.page.width` is one (`"standard"`, `"wide"` or `"full"`: the column of a page that names no width; see "Page
 width").
+`pb.todos.email` is another (a boolean, default `true`: the person's last choice of "Also send me an
+email" when setting a reminder; see "To-dos").
 
 ### `GET /api/prefs`
 
@@ -14962,6 +15106,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
+| `todos.email` | boolean, default on: whether reminders about an organization's pages may leave by email | S, T (see "To-dos") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |

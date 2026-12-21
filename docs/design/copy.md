@@ -33,6 +33,8 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Site administrator | site administrator | 站点管理员 |
 | Organization administrator | organization administrator | 组织管理员 |
 | Passkey (sign-in by device) | passkey | 通行密钥 |
+| To-do (a person's own item with a time to be reminded) | to-do | 待办 |
+| Reminder of a to-do | reminder | 提醒 |
 
 ## Form
 
