@@ -1,6 +1,16 @@
 import { usePresence } from '@/hooks/usePresence'
 import { editorColumn, editorToolbarColumn, sourceColumn } from '@/components/layout/frames'
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  lazy,
+  Suspense,
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
@@ -9,6 +19,8 @@ import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'luc
 import { toast } from 'sonner'
 import { isUnauthenticated, onSignedOut, spaceApi, type SpaceApi } from '@/api/client'
 import { rescueText } from '@/lib/rescuedText'
+import { getSplitRatio } from '@/lib/editPrefs'
+import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
 import { composeFile, headerText } from '@/source/fileText'
 import {
   draftLabelKey,
@@ -743,6 +755,8 @@ export function EditorSession({
   // A peek is rich text only, and never changes the mode the person chose for the full page.
   const [chosenMode, setChosenMode] = useState<EditMode>(() => (peek ? 'rich' : loadMode()))
   const richScroller = useRef<HTMLDivElement>(null)
+  const splitGrid = useRef<HTMLDivElement>(null)
+  const [splitRatio, setSplit] = useState(getSplitRatio)
   // While the bar is up the page is laid out inside what the keyboard leaves (keyboardShell.ts): the shell, the
   // scroller the page scrolls in then, and the shell's last row, which the bar is drawn in.
   const shellRef = useRef<HTMLDivElement>(null)
@@ -1305,10 +1319,12 @@ export function EditorSession({
               </div>
             )}
             <div
+              ref={splitGrid}
+              style={mode === 'split' ? ({ '--split': splitRatio } as CSSProperties) : undefined}
               className={
                 mode === 'rich'
                   ? 'flex flex-1 flex-col'
-                  : `grid min-h-0 flex-1 ${mode === 'split' ? 'grid-cols-2 divide-x' : 'grid-cols-1'}`
+                  : `grid min-h-0 flex-1 ${mode === 'split' ? SPLIT_GRID : 'grid-cols-1'}`
               }
             >
               {mode !== 'rich' && (
@@ -1318,7 +1334,9 @@ export function EditorSession({
                   onFocusCapture={() => sv.settle('source')}
                 >
                   {manage && !readOnly && (
-                    <label className="flex min-h-10 items-center gap-2 border-b px-3 text-xs text-muted-foreground">
+                    <label
+                      className={`${editorBar} flex items-center gap-2 border-b px-3 text-xs text-muted-foreground`}
+                    >
                       <input
                         type="checkbox"
                         data-slot="source-header-toggle"
@@ -1344,6 +1362,7 @@ export function EditorSession({
                   </Suspense>
                 </div>
               )}
+              {mode === 'split' && <SplitDivider gridRef={splitGrid} ratio={splitRatio} onCommit={setSplit} />}
               <div
                 ref={richScroller}
                 onScroll={mode === 'split' ? sv.onRichScroll : undefined}
@@ -1356,7 +1375,7 @@ export function EditorSession({
                   mode === 'source'
                     ? 'hidden'
                     : mode === 'split'
-                      ? `min-h-0 min-w-0 overflow-y-auto ${sv.broken ? 'opacity-50' : ''}`
+                      ? `min-h-0 min-w-0 overflow-y-auto border-l ${sv.broken ? 'opacity-50' : ''}`
                       : 'flex flex-1 flex-col'
                 }
               >

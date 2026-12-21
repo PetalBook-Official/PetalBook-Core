@@ -104,7 +104,7 @@ func (h *Handlers) GetDaily(c *Call) {
 	if raw := v.Get("lang"); raw != "" {
 		var ok bool
 		if lang, ok = langtag.Canonical(raw); !ok {
-			WriteCoded(c.W, &CodedError{Code: space.CodeBadLanguage, Msg: "Lang is a language tag like zh-Hans, en or pt-BR."})
+			WriteCoded(c.W, &CodedError{Code: space.CodeBadLanguage, Msg: "Lang is a language tag like zh-CN, en-US or pt-BR."})
 			return
 		}
 	}

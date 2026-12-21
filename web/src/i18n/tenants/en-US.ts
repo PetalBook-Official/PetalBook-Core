@@ -602,7 +602,7 @@ export const tenantsEn: TenantsMessages = {
       'storage.remotes.require':
         'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
       'storage.hosts': 'One host per line; * allows any. Read only when the server was started with --remote-host.',
-      'daily.languages': 'Canonical language tags, such as zh-Hans and en.',
+      'daily.languages': 'Full language tags, such as zh-CN and en-US.',
       'language.default':
         "The language of an account made with none, and the last resort when a text is looked up by language. A person's own language always wins. An organization may set its own default unless the site locks this one.",
       'registration.mode':

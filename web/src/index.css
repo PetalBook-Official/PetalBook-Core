@@ -85,6 +85,10 @@
     --app-top: env(safe-area-inset-top, 0px);
     /* The top bar: 56 px, under what is above the app. */
     --topbar-h: calc(3.5rem + var(--app-top));
+    /* The bars above the two panes of the split view (the source side's header toggle, the editor side's formatting
+       toolbar) are this high, border not counted, so their bottom borders are on one line. It is the toolbar's own
+       content: its buttons (28 px, 36 on a touch screen) and 4 px above and below. */
+    --editor-bar-h: 2.25rem;
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -1717,7 +1721,7 @@ html[data-palette="rose-pine"].dark {
    keeps 3:1 against the page in both; an icon is drawn with currentColor, so it follows these and the theme. */
 :root {
     --icon-red: #dc2626;
-    --icon-orange: #ea580c;
+    --icon-orange: #c2410c;
     --icon-amber: #b45309;
     --icon-green: #15803d;
     --icon-teal: #0f766e;
@@ -2202,4 +2206,16 @@ html[data-floating-bar] [data-sonner-toaster] {
         color: #52525b;
         overflow-wrap: anywhere;
     }
+}
+@media (pointer: coarse) {
+    :root {
+        --editor-bar-h: 2.75rem;
+    }
+}
+
+/* The split view's grid: see components/editor/SplitDivider.tsx. */
+.pb-split-grid {
+    --split: 0.5;
+    --split-at: clamp(min(280px, 50%), calc(var(--split) * 100%), calc(100% - min(280px, 50%)));
+    grid-template-columns: minmax(0, var(--split-at)) minmax(0, 1fr);
 }

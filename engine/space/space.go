@@ -206,7 +206,7 @@ const CodeBadLanguage = "bad_language"
 // BadLanguage is the refusal of a language tag that is not well formed or
 // whose language is not in the IANA registry.
 func BadLanguage(tag string) error {
-	return &InvalidError{Msg: fmt.Sprintf("%q is not a language tag like zh-Hans, en or pt-BR.", tag), Code: CodeBadLanguage}
+	return &InvalidError{Msg: fmt.Sprintf("%q is not a language tag like zh-CN, en-US or pt-BR.", tag), Code: CodeBadLanguage}
 }
 
 // ConflictError means the page changed since the client read it.
@@ -844,6 +844,9 @@ func ValidFolder(rel string) error { return checkRel(rel) }
 func ValidInbox(rel string) error {
 	if rel == "" {
 		return errors.New("the inbox must be a folder, not the root of the space")
+	}
+	if rel != strings.TrimSpace(rel) {
+		return errors.New("the inbox must not start or end with a space")
 	}
 	return checkRel(rel)
 }

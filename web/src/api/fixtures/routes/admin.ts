@@ -3,6 +3,7 @@
 // records in data/admin.ts. None checks who asks, what a value may be, a quota or a name's form: a test that needs the
 // server's refusal says it with `fx.fail`.
 
+import { canonicalTag } from '../../../lib/langTags.ts'
 import { resolveLanguage } from '../../../i18n/languages.ts'
 import { settleAvatars } from '../data/avatars.ts'
 import type {
@@ -3106,7 +3107,8 @@ export const adminRoutes: Route[] = [
       const lines = given
         ? given.map((l) => ({ text: l.text, author: l.author ?? '', source: l.source ?? '' }))
         : linesOf(c.body.text ?? '')
-      A(c).dailyLines[c.body.lang] = lines
+      // The server writes a language as its full tag (`en` is `en-US`).
+      A(c).dailyLines[canonicalTag(c.body.lang) ?? c.body.lang] = lines
       d.lines = countLines(A(c).dailyLines, d.lines.max)
       return dailyBody(c)
     },
@@ -3117,7 +3119,8 @@ export const adminRoutes: Route[] = [
     '/api/admin/daily/lines',
     (c) => {
       const d = A(c).daily
-      delete A(c).dailyLines[c.query.get('lang') ?? '']
+      const lang = c.query.get('lang') ?? ''
+      delete A(c).dailyLines[canonicalTag(lang) ?? lang]
       d.lines = countLines(A(c).dailyLines, d.lines.max)
       return dailyBody(c)
     },
@@ -3191,7 +3194,7 @@ function tenantDailyBody(c: Ctx): TenantDaily {
   const source = apis.some((a) => a.enabled) ? 'own' : useSiteApis ? 'site' : 'none'
   return {
     knownLanguages: A(c).daily.knownLanguages,
-    languages: ['zh-Hans', 'en'],
+    languages: ['zh-CN', 'en-US'],
     apis,
     providers: s.providers,
     source,

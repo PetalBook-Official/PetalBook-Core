@@ -185,7 +185,8 @@ export const peopleEn: PeopleMessages = {
     pick: 'Choose an emoji or icon',
     pickChange: 'Choose another emoji or icon',
     pickTitle: 'Icon of the space',
-    pickHelp: (name: string) => `Pick an icon or an emoji for the space "${name}".`,
+    pickHelp: (name: string) =>
+      `Pick an icon or an emoji for the space "${name}". An icon can have a color, which adapts to the light and dark themes.`,
     choose: 'Upload an image',
     change: 'Choose another image',
     accept: 'PNG, JPEG, WebP or GIF, at most 1 MB.',

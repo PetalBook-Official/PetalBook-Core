@@ -540,7 +540,14 @@ const DEFS: SiteSetting[] = [
     kind: 'list',
     layers: ['site'],
     serverWide: "the pages of the daily text's settings are the server's",
-    site: { value: ['zh-Hans', 'en'], lower: { mode: 'allow' } },
+    site: { value: ['zh-CN', 'en-US'], lower: { mode: 'allow' } },
+  },
+  {
+    key: 'language.default',
+    kind: 'choice',
+    layers: ['site', 'tenant'],
+    choices: ['en-US', 'zh-CN'],
+    site: { value: 'en-US', lower: { mode: 'allow' } },
   },
   {
     key: 'language.default',

@@ -32,15 +32,19 @@ const (
 	IconInvalidKind = "icon_invalid"
 
 	iconKey = "icon"
+	// iconColorKey is where the color of an icon that is a Lucide name is kept, next to `icon` in space.yml.
+	iconColorKey = "icon_color"
 )
 
 var iconImageFiles = []string{IconPNGFile, IconWebPFile}
 
 // Icon is a space's icon: exactly one of Emoji, Name and Image, or none of them
-// (the zero value). Version is set for an image and changes with it.
+// (the zero value). Version is set for an image and changes with it. Color is
+// one of IconColors, and only for a Name ("" is the color of the text).
 type Icon struct {
 	Emoji   string // one emoji (one grapheme cluster)
 	Name    string // a Lucide icon the web app ships
+	Color   string // one of IconColors, for a Name
 	Image   bool
 	Version string
 }
@@ -97,15 +101,16 @@ func (s *Space) Icon() Icon {
 	if s.evicted {
 		return Icon{}
 	}
-	if v := s.config().icon; v != "" {
-		return textIcon(v)
+	if c := s.config(); c.icon != "" {
+		return textIcon(c.icon, c.iconColor)
 	}
 	return imageIcon(iconImageAt(s.root))
 }
 
-func textIcon(v string) Icon {
+// textIcon is the icon an emoji or a name is; the color is kept for a name only.
+func textIcon(v, color string) Icon {
 	if icons.IsName(v) {
-		return Icon{Name: v}
+		return Icon{Name: v, Color: icons.ColorOf(color)}
 	}
 	return Icon{Emoji: v}
 }
@@ -123,11 +128,13 @@ func imageIcon(st iconState) Icon {
 func IconAt(root string) Icon {
 	if data, _, blocked, err := readIn(root, spaceFile, maxSpaceFile); err == nil && blocked == "" && data != nil {
 		var doc struct {
-			Icon string `yaml:"icon"`
+			Icon  string `yaml:"icon"`
+			Color any    `yaml:"icon_color"` // any: a color that is not text is none, not an unreadable file
 		}
 		if yaml.Unmarshal(data, &doc) == nil {
 			if v := icons.Of(doc.Icon); v != "" {
-				return textIcon(v)
+				color, _ := doc.Color.(string)
+				return textIcon(v, color)
 			}
 		}
 	}
@@ -217,15 +224,19 @@ func (s *Space) SetIconEmoji(by Author, emoji string) error {
 	if err := CheckIconEmoji(emoji); err != nil {
 		return err
 	}
-	return s.setIcon(by, emoji, nil)
+	return s.setIcon(by, emoji, "", nil)
 }
 
-// SetIconName makes a Lucide icon the icon of the space, in one commit by by.
-func (s *Space) SetIconName(by Author, name string) error {
+// SetIconName makes a Lucide icon the icon of the space, in the color ("" for
+// the color of the text), in one commit by by.
+func (s *Space) SetIconName(by Author, name, color string) error {
 	if err := CheckIconName(name); err != nil {
 		return err
 	}
-	return s.setIcon(by, name, nil)
+	if err := CheckIconColor(color); err != nil {
+		return err
+	}
+	return s.setIcon(by, name, color, nil)
 }
 
 // SetIconImage reads an image from r (at most MaxIconImageBytes; the errors of
@@ -236,7 +247,7 @@ func (s *Space) SetIconImage(by Author, r io.Reader) (images.Image, string, erro
 	if err != nil {
 		return images.Image{}, "", err
 	}
-	if err := s.setIcon(by, "", img.Data); err != nil {
+	if err := s.setIcon(by, "", "", img.Data); err != nil {
 		return images.Image{}, "", err
 	}
 	return img, versionOf(img.Data), nil
@@ -244,12 +255,13 @@ func (s *Space) SetIconImage(by Author, r io.Reader) (images.Image, string, erro
 
 // ClearIcon takes the icon of the space away, of whatever kind: back to the
 // default. A space with no icon is left as it is.
-func (s *Space) ClearIcon(by Author) error { return s.setIcon(by, "", nil) }
+func (s *Space) ClearIcon(by Author) error { return s.setIcon(by, "", "", nil) }
 
 // setIcon makes the icon either text (an emoji or a name, written to
-// space.yml), or the image data, or, with neither, none. One change: what the
+// space.yml, a name with its color if it has one), or the image data, or, with
+// neither, none. One change: what the
 // other kinds left goes in the same commit.
-func (s *Space) setIcon(by Author, text string, data []byte) error {
+func (s *Space) setIcon(by Author, text, color string, data []byte) error {
 	if err := s.Writable(); err != nil {
 		return err
 	}
@@ -259,17 +271,27 @@ func (s *Space) setIcon(by Author, text string, data []byte) error {
 	_, err := mutate(s, by, func(tx *txn) (struct{}, error) {
 		err := s.editSpaceFile(tx, func(top *yaml.Node) (bool, error) {
 			cur, at := mapValue(top, iconKey)
+			col, colAt := mapValue(top, iconColorKey)
 			if text == "" {
-				if at < 0 && cur == nil {
+				if at < 0 && cur == nil && colAt < 0 && col == nil {
 					return false, nil
 				}
 				removeKey(top, iconKey)
+				removeKey(top, iconColorKey)
 				return true, nil
 			}
-			if at >= 0 && cur != nil && cur.Kind == yaml.ScalarNode && cur.Value == text {
+			sameIcon := at >= 0 && cur != nil && cur.Kind == yaml.ScalarNode && cur.Value == text
+			sameColor := color == "" && colAt < 0 && col == nil ||
+				color != "" && colAt >= 0 && col != nil && col.Kind == yaml.ScalarNode && col.Value == color
+			if sameIcon && sameColor {
 				return false, nil
 			}
 			setKey(top, iconKey, textNode(text))
+			if color == "" {
+				removeKey(top, iconColorKey)
+			} else {
+				setKey(top, iconColorKey, textNode(color))
+			}
 			return true, nil
 		})
 		if err != nil {
@@ -299,6 +321,20 @@ func (s *Space) setIcon(by Author, text string, data []byte) error {
 		return struct{}{}, nil
 	})
 	return err
+}
+
+// iconColorOf reads the top-level icon_color of a settings document: one of
+// IconColors; anything else is none, as the other settings are read. It is
+// meant for an icon that is a name: the caller ignores it for an emoji.
+func iconColorOf(doc *yaml.Node) string {
+	if doc == nil || len(doc.Content) == 0 {
+		return ""
+	}
+	n, _ := mapValue(doc.Content[0], iconColorKey)
+	if n == nil || n.Kind != yaml.ScalarNode || n.Tag == "!!null" {
+		return ""
+	}
+	return icons.ColorOf(n.Value)
 }
 
 // iconOf reads the top-level icon of a settings document: an emoji or a Lucide

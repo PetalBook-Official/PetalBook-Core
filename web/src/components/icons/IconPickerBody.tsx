@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Check } from 'lucide-react'
 import type { IconColor } from '@/api/types'
 import { CORE_CATEGORIES } from '@/lib/icons/coreIcons'
-import { ICON_COLORS, iconColorVar } from '@/lib/icons/colors'
 import { ALL_ICONS, ALL_NAMES, SEARCH_TEXT } from '@/lib/icons/lucideAll'
 import { readRecent } from '@/lib/icons/recent'
 import { isIconName, isTextIcon } from '@/lib/icons/useIcons'
 import { t } from '@/i18n'
+import { ColorSwatches } from './ColorSwatches'
 import { PageIcon } from './PageIcon'
 
 const PAGE = 120
@@ -17,12 +16,15 @@ export default function IconPickerBody({
   icon,
   color,
   colors = true,
+  colorsOnlyForNames = false,
   onChange,
 }: {
   icon: string
   color: IconColor | ''
   // Whether the colors are offered.
   colors?: boolean
+  // Offer them only once a Lucide icon is chosen (an emoji or an image has the colors it has).
+  colorsOnlyForNames?: boolean
   onChange: (next: { icon: string; color: IconColor | '' }) => void
 }) {
   const [query, setQuery] = useState('')
@@ -123,43 +125,10 @@ export default function IconPickerBody({
           </>
         )}
       </div>
-      {colors && (
+      {colors && (!colorsOnlyForNames || isIconName(icon)) && (
         <div className="flex items-center gap-2 border-t pt-2" data-slot="icon-colors">
           <span className="shrink-0 text-xs text-muted-foreground">{t.icons.color}</span>
-          <div role="radiogroup" aria-label={t.icons.color} className="flex flex-wrap items-center">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={color === ''}
-              aria-label={t.icons.noColor}
-              title={t.icons.noColor}
-              onClick={() => onChange({ icon, color: '' })}
-              className="group/swatch flex items-center justify-center rounded-full p-1 outline-none pointer-coarse:p-3"
-            >
-              <span
-                className={`size-5 rounded-full border bg-foreground/80 transition-shadow group-focus-visible/swatch:ring-2 group-focus-visible/swatch:ring-ring/50 ${color === '' ? 'ring-2 ring-ring ring-offset-1 ring-offset-background' : ''}`}
-              />
-            </button>
-            {ICON_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={color === c}
-                aria-label={t.icons.pickColor(t.icons.colors[c])}
-                title={t.icons.colors[c]}
-                onClick={() => onChange({ icon, color: c })}
-                className="group/swatch flex items-center justify-center rounded-full p-1 outline-none pointer-coarse:p-3"
-              >
-                <span
-                  style={{ backgroundColor: iconColorVar(c) }}
-                  className={`flex size-5 items-center justify-center rounded-full transition-shadow group-focus-visible/swatch:ring-2 group-focus-visible/swatch:ring-ring/50 ${color === c ? 'ring-2 ring-ring ring-offset-1 ring-offset-background' : ''}`}
-                >
-                  {color === c && <Check className="size-3 text-white mix-blend-difference" aria-hidden />}
-                </span>
-              </button>
-            ))}
-          </div>
+          <ColorSwatches color={color} onChange={(c) => onChange({ icon, color: c })} />
         </div>
       )}
     </div>
