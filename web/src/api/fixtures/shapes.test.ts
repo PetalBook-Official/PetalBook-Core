@@ -11,6 +11,7 @@ import { addNotification, addToken, approveApp, withAuthorizationServer } from '
 import { seedDrop } from './data/drop'
 import { githubInstallations, githubProvider, githubProviderMore, leaveRepository } from './data/connections'
 import { addGroup, addPerson } from './data/scenes'
+import { DEMO_MEMBER } from './data/people'
 import { match } from './kit'
 import { ADMIN_UNRECORDED, adminProbes } from './probesAdmin'
 import { createFixtureServer, type FixtureServer } from './server'
@@ -127,6 +128,8 @@ function probes(fx: FixtureServer): Call[] {
     // The person's exports made in the background: made, listed, read, downloaded once ready, and deleted.
     ['POST', '/api/spaces/default/exports', { folder: '', format: 'md' }],
     ['POST', '/api/account/export'],
+    // Deleting one's own account: the preview (the request ends the session, so it is made by the contract suite only).
+    ['GET', '/api/account/deletion'],
     ['GET', '/api/exports'],
     ['GET', '/api/exports/01EXPROBE'],
     ['GET', '/api/exports/01EXPROBE/download'],
@@ -460,6 +463,18 @@ function probes(fx: FixtureServer): Call[] {
         return undefined
       },
     ],
+    // After the last: deleting one's own account signs the session out. Another site administrator first, so that the
+    // one signed in is not the last.
+    [
+      'POST',
+      '/api/account/deletion',
+      () => {
+        const a = fx.data.auth
+        a.users.push({ ...DEMO_MEMBER, id: '01FXDELPRB', username: 'second-admin', siteAdmin: true })
+        const me = a.users.find((u) => u.id === a.signedIn)!
+        return { mode: 'scheduled', confirm: me.username }
+      },
+    ],
   ]
 }
 
@@ -492,6 +507,8 @@ const UNRECORDED: Record<string, string> = {
   'GET /api/oauth/consent 200': 'needs an authorization client',
   'POST /api/oauth/consent 200': 'needs an authorization client',
   'POST /api/setup 200': 'needs a server with no account',
+  'POST /api/account/deletion 200':
+    'signs its account out everywhere and deletes it a week later: the suite keeps its accounts',
   ...ADMIN_UNRECORDED,
   'PATCH /api/account/passkeys/{} 200': 'needs a passkey',
   'POST /api/account/emails 202': 'needs mail',

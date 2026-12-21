@@ -847,6 +847,45 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/account/deletion 200": {
+  "blockers": [
+   {
+    "message": "string",
+    "reason": "string"
+   }
+  ],
+  "bytes": "number",
+  "delete": [
+   {
+    "bytes": "number",
+    "space": {
+     "id": "string",
+     "name": "string",
+     "personal?": "boolean"
+    }
+   }
+  ],
+  "graceDays": "number",
+  "groups": "number",
+  "leave": [
+   {
+    "role": "string",
+    "space": {
+     "id": "string",
+     "name": "string"
+    }
+   }
+  ],
+  "revoke": {
+   "connections": [],
+   "grants": "number",
+   "identities": "number",
+   "passkeys": "number",
+   "sessions": "number",
+   "tokens": "number"
+  },
+  "transfer": []
+ },
  "GET /api/account/github/installations 200": {
   "items": [],
   "pending": []
@@ -6211,6 +6250,20 @@
   "message": "string"
  },
  "PATCH /api/users/{} 409": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/account/deletion 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/account/deletion 409": {
+  "blockers": [
+   {
+    "message": "string",
+    "reason": "string"
+   }
+  ],
   "error": "string",
   "message": "string"
  },

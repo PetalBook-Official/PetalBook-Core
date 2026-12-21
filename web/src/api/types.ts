@@ -1647,6 +1647,9 @@ export interface User {
   sso?: number
   // The users list only: when the person was last active (absent: never).
   lastActive?: string
+  // A site administrator's lists only: when the person's own deletion of their account is carried out, while one is
+  // scheduled (docs/api.md, "Deleting your own account").
+  deletionDue?: string
   // The storage policy does not ask the spaces this user owns for a remote (absent when false).
   remoteExempt?: boolean
   // One person's page only (GET /api/users/{id}): their addresses, as GET /api/account shows them.

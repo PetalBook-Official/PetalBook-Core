@@ -8584,6 +8584,27 @@ function suite(target: Target) {
   })
 
   // Large exports as jobs (docs/api.md, "Large exports as jobs"): only the accounts server has them.
+  describe.skipIf(!accounts)("deleting one's own account", () => {
+    it('previews the plan from the records, and refuses the last site administrator before changing anything', async () => {
+      const plan = await call(admin, 'GET', '/api/account/deletion')
+      expect(plan.status, JSON.stringify(plan.json)).toBe(200)
+      expect(plan.json.graceDays).toBe(7)
+      expect(Array.isArray(plan.json.delete)).toBe(true)
+      expect(plan.json.revoke).toMatchObject({ tokens: expect.any(Number), sessions: expect.any(Number) })
+      expect(plan.json.blockers.map((b: { reason: string }) => b.reason)).toContain('last_admin')
+      const me = (await call(admin, 'GET', '/api/account')).json.user.username as string
+      const wrong = await call(admin, 'POST', '/api/account/deletion', { mode: 'scheduled', confirm: `${me}-not` })
+      expect(wrong.status).toBe(400)
+      expect(wrong.json.error).toBe('confirm_mismatch')
+      const blocked = await call(admin, 'POST', '/api/account/deletion', { mode: 'scheduled', confirm: me })
+      expect(blocked.status).toBe(409)
+      expect(blocked.json.error).toBe('deletion_blocked')
+      expect(blocked.json.blockers[0].reason).toBe('last_admin')
+      // Still signed in: nothing was changed.
+      expect((await call(admin, 'GET', '/api/account')).status).toBe(200)
+    })
+  })
+
   describe.skipIf(!accounts)('exports made in the background', () => {
     const waitFor = async (id: string, done: (state: string) => boolean) => {
       for (let i = 0; i < 120; i++) {

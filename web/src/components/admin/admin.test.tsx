@@ -10,6 +10,8 @@ import { tp } from '@/i18n/people'
 import { tc } from '@/i18n/console'
 import { ta } from '@/i18n/admin'
 import { tg } from '@/i18n/manage'
+import { tda } from '@/i18n/deleteAccount'
+import { absoluteTime } from '@/lib/time'
 import { byLabel, click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { addPerson, addSpace } from '@/testing/adminScene'
@@ -353,6 +355,25 @@ describe('all spaces', () => {
     ) as HTMLButtonElement
     await type(document.querySelector<HTMLInputElement>('#delete-confirm')!, name)
     expect(confirm.disabled).toBe(true)
+  })
+})
+
+describe("a person's own deletion of their account", () => {
+  it('is marked in the list of people, read only, with when it happens', async () => {
+    const due = '2026-12-28T09:00:00Z'
+    m = await mount(routes, {
+      entries: ['/admin/users'],
+      signIn: true,
+      fixtures: { mode: 'accounts', data: (d: FixtureData) => void addPerson(d, 'nora', { deletionDue: due }) },
+    })
+    await settle(() => document.querySelector('[data-slot="deletion-due"]') !== null, 'the mark')
+    const marks = [...document.querySelectorAll<HTMLElement>('[data-slot="deletion-due"]')]
+    // One person has it, in the table and on the card a phone shows.
+    expect(new Set(marks.map((e) => e.closest('[data-user], tr, li')?.textContent?.includes('nora'))).has(false)).toBe(
+      false,
+    )
+    expect(marks[0].textContent).toContain(tda.dueMark)
+    expect(marks[0].getAttribute('title')).toBe(tda.dueTitle(absoluteTime(due)))
   })
 })
 
