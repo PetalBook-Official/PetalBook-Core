@@ -3,8 +3,9 @@ import { Link, useNavigate } from 'react-router'
 import { Download, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ensureFresh } from '@/api/client'
+import { ApiError, ensureFresh } from '@/api/client'
 import {
+  ACCOUNT_DELETION_KEY,
   useAccountDeletionPlan,
   useAskAccountDeletion,
   type AccountDeletionPlan,
@@ -130,7 +131,7 @@ function BlockerLink({ to, onClick, children }: { to: string; onClick?: () => vo
     <Link
       to={to}
       onClick={onClick}
-      className="inline-flex min-h-6 items-center text-primary underline underline-offset-4 pointer-coarse:min-h-11"
+      className="inline-flex min-h-6 items-center text-primary underline underline-offset-4 touch-hit"
     >
       {children}
     </Link>
@@ -171,7 +172,12 @@ function DeleteAccountDialog({
           applySession(qc, null)
           navigate('/login', { replace: true })
         },
-        onError: (e) => setError(t.fmt.labeled(tda.failed, e instanceof Error ? e.message : '')),
+        onError: (e) => {
+          setError(t.fmt.labeled(tda.failed, e instanceof Error ? e.message : ''))
+          // A blocker that appeared meanwhile: the section lists it.
+          if (e instanceof ApiError && e.code === 'deletion_blocked')
+            void qc.invalidateQueries({ queryKey: ACCOUNT_DELETION_KEY })
+        },
       },
     )
   }
@@ -197,7 +203,7 @@ function DeleteAccountDialog({
               {(['scheduled', 'now'] as const).map((m) => (
                 <label
                   key={m}
-                  className={`flex cursor-pointer pointer-coarse:min-h-11 items-start gap-3 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${mode === m ? (m === 'now' ? 'border-destructive bg-destructive/5' : 'border-brand bg-brand/5') : ''}`}
+                  className={`flex cursor-pointer touch-hit-y items-start gap-3 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${mode === m ? (m === 'now' ? 'border-destructive bg-destructive/5' : 'border-brand bg-brand/5') : ''}`}
                 >
                   <input
                     type="radio"

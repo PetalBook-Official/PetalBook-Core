@@ -13315,9 +13315,13 @@ The rules:
    a passkey, a single sign-on or a social sign-in; a session held for a second
    step cancels it when the step is done) cancels the deletion, and the person
    is told by mail. There is no other way to cancel, since no session is left
-   to cancel with. Once the deletion has started (the 7 days are over, or "now"),
-   a sign-in no longer stops it; the account is disabled at its first step, so
-   the sign-in is refused.
+   to cancel with. Once an attempt has started (the 7 days are over, or "now")
+   a sign-in no longer stops it, and its first step disables the account, so
+   later sign-ins are refused. An attempt that fails before that step gives
+   the account back to the person: a sign-in cancels it again. A failed
+   attempt is tried again an hour later. An administrator disabling the
+   account during the 7 days does not stop the deletion (a disabled account
+   signs in to a data-only session, which does not cancel it).
 4. **Carried out as an administrator's deletion, then purged.** The account is
    deleted by the rules of "Deleting a user" (personal space and spaces the
    person owns alone with nobody else in them deleted; a shared space they own
