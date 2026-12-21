@@ -163,11 +163,12 @@ describe('what the page shows', () => {
     expect(text).toBe(tmx.limits(2, 5, formatBytes(18423 + 1024), formatBytes(2 * 1024 ** 3)))
   })
 
-  it('says there are none in one line, with no heading over an empty list', async () => {
+  it('says there are none in one line under the heading, with no empty box', async () => {
     await boot([])
     const empty = document.querySelector('[data-slot="exports-empty"]')!
     expect(empty.textContent).toBe(tmx.empty)
-    expect(document.querySelector('#my-exports-heading')).toBeNull()
+    expect(document.querySelector('#my-exports-heading')?.textContent).toContain(tmx.title)
+    expect(document.querySelector('[data-slot="my-exports"]')).toBeNull()
     expect(rowEls()).toEqual([])
   })
 
