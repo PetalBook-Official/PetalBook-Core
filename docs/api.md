@@ -404,8 +404,8 @@ none of this exists: every route below answers as in `--space` mode (`404`),
   or the data directory; `409 exists` for a folder that is a space already
   (compared as files, so a link or another spelling is the same folder).
 - **`PATCH /api/spaces/{space}`** `{"name"?, "inbox"?}`, at least one (`400
-  invalid` otherwise). The name is written to the space's `space.yml`, which
-  stays the truth. `200` with the space; `404 not_found` for an unknown space.
+  invalid` otherwise). The name and the inbox are written to the space's
+  `space.yml`, which stays the truth (see "A space's inbox"). `200` with the space; `404 not_found` for an unknown space.
 - **`DELETE /api/spaces/{space}`** takes the space out of the engine: it is
   closed (pending writes are committed), its drafts, favorites and folder
   moves are forgotten, its index is deleted, and its folder is **kept**. `204`.
@@ -18111,6 +18111,41 @@ Every image people give is handled the same way:
   `{"initials": "TW", "colour": 7}`.
 - Stored on the server (`DATA/avatars/users/{id}.{png|webp}`); the state
   database keeps `users.avatar_version`.
+
+### A space's inbox
+
+The folder quick notes go to is kept in the space's own repository, so it
+travels with an export, a restore, a clone to another server, a pull and the
+space opened on another device, and a rebuild of the state from the files does
+not lose it. It is `inbox` in `.petalbook/space.yml`, a folder path:
+
+```yaml
+inbox: Quick/Notes
+```
+
+- **A key wins; no key is no opinion.** An `inbox` in the file sets the copy the
+  state database keeps (`spaces.inbox`, in the engine the registry) when the
+  space is opened and after a pull or a sync, as the icon's copy is. A file with
+  no key leaves the copy as it is: nothing is reset to `Inbox` because the key is
+  missing, and nothing is written to the file when a space is opened or pulled.
+  A key someone deletes is therefore not a reset either: the copy keeps its
+  value until someone sets one. A place that has no copy yet (a clone to a new
+  server, a rebuild, adopting a folder) uses the key if there is one, else the
+  inbox that was asked for, else `Inbox`.
+- **Every setting writes the key**, `Inbox` too (`inbox: Inbox`), in one commit
+  by the person: `PATCH /api/spaces/{space}` with an `inbox` writes the file
+  whenever the request has one, also when it equals the copy. A space made with
+  an inbox writes it, unless it is `Inbox`; one that was asked for in an adopt or
+  a connect is written when the file has no key. When the file has one it wins
+  over what the request asked for, in the engine's adopt as in the server's
+  connect.
+- The rules of what the API takes are as before: a relative folder path, never
+  empty, with no `.` or `..` segment, no segment that starts with a dot (so
+  nothing inside `.petalbook`), no leading or trailing space, and nothing that
+  file systems do not allow; `400 invalid` otherwise, and nothing changes. The
+  same rules read the file: a value in a `space.yml` written by hand that is not
+  such a path (or is not text) counts as no key, and never stops the space from
+  opening.
 
 ### A space's icon
 

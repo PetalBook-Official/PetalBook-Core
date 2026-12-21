@@ -845,6 +845,9 @@ func ValidInbox(rel string) error {
 	if rel == "" {
 		return errors.New("the inbox must be a folder, not the root of the space")
 	}
+	if rel != strings.TrimSpace(rel) {
+		return errors.New("the inbox must not start or end with a space")
+	}
 	return checkRel(rel)
 }
 
