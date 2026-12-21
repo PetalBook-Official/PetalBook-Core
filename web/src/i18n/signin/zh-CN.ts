@@ -141,6 +141,13 @@ export const signinZhCN = {
     unavailable: '这个服务器现在不能使用 passkey（它需要 https 的公开地址）。',
     required: '管理员要求你的账号用 passkey 登录。',
   },
+  disabled: {
+    title: '这个账号已被停用',
+    help: '站点管理员停用了这个账号，所以暂时不能使用。你仍然可以下载自己的账号数据。',
+    signedInAs: (name: string) => `当前登录：${name}`,
+    signOut: '退出登录',
+    signingOut: '正在退出…',
+  },
   held: {
     passwordTitle: '设置新密码',
     passwordHelp: '管理员已为你设置临时密码。请先将其更换为你自己的密码再继续；在「当前密码」中填写该临时密码。',

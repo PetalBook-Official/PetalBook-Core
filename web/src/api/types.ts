@@ -1395,6 +1395,10 @@ export type ErrorCode =
   | 'confirm_stale'
   | 'exports_full'
   | 'export_forbidden'
+  | 'export_limit'
+  | 'account_export_limit'
+  | 'export_pending'
+  | 'insufficient_storage'
   | 'export_too_large'
   | 'feature_off'
   | 'token_limit'
@@ -1538,6 +1542,7 @@ export type ErrorCode =
   | 'emergency_not_needed'
   | 'emergency_password_required'
   | 'passkey_required'
+  | 'account_disabled'
   | 'passkey_failed'
   | 'reverify_required'
   | 'reverify_failed'
@@ -1700,6 +1705,8 @@ export interface SessionUser extends User {
 export interface SignInAnswer {
   user: SessionUser
   hold: 'passkey' | 'password' | null
+  // Present (true) only for the sign-in of an account a site administrator disabled, which gets a restricted session.
+  restricted?: boolean
 }
 
 export interface SessionInfo {
@@ -1711,6 +1718,9 @@ export interface SessionInfo {
   endedReason?: EndedReason
   // `passkey`: the signed-in person must register a passkey before anything else.
   hold?: 'passkey' | 'password' | null
+  // Present (true) while the session is a restricted one: the account was disabled by the site's administrator, and the
+  // session reaches only its own account data and signing out (every other request answers 403 `account_disabled`).
+  restricted?: boolean
   // The default language in effect for the caller (a registry tag): the site's when signed out. Kept in the browser
   // (pb.lang.default) for the next load, when it has no choice and its own languages are none of ours.
   defaultLanguage?: string
@@ -3875,10 +3885,23 @@ export interface ExportRec {
   bytes: number
   created: string
   expires: string
-  // The job's progress: the spaces made into the zip so far, and the bytes written.
+  // The job's progress: the spaces made into the zip so far, and the bytes written. Site administrators only: for
+  // anyone else they are 0, and so is `detail` absent (the page shows the state alone).
   total: number
   done: number
   bytesDone: number
+  // How a queued or running export goes, for a site administrator only (absent otherwise).
+  detail?: ExportDetail
+}
+// `started` and `progressed` (when it last wrote progress) are "" while queued. `paused` is "disk" (the data disk is
+// below its reserve: nothing is written) or "load" (the server is busier than its processors: it works slower), else "".
+// `waiting` is there while queued: how many exports are ahead, and whether the disk holds the queue.
+export interface ExportDetail {
+  started: string
+  progressed: string
+  attempt: number
+  paused: '' | 'disk' | 'load'
+  waiting?: { ahead: number; paused: '' | 'disk' }
 }
 export interface ExportList {
   items: ExportRec[]
@@ -4051,6 +4074,8 @@ export const NOTIFY_KINDS = [
   'tenant_merged',
   'feedback_received',
   'feedback_reply',
+  'export_ready',
+  'export_failed',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 
@@ -4485,4 +4510,39 @@ export interface ExportPlan {
   bytes: number
   // The media type of the download: text/markdown, text/html or application/zip.
   type: string
+}
+
+// An export made in the background, kept to download (docs/api.md, "Large exports as jobs"). `error` says why a failed one
+// failed; `finished` is absent until it ended; `open` says whether the person can still read the space.
+export type MyExportState = 'queued' | 'running' | 'ready' | 'failed' | 'expired'
+// `kind` is `space` (an export of a space) or `account` (the person's account data, which has no space: `space.id` is
+// empty and `format` is `account`).
+export interface MyExport {
+  id: string
+  state: MyExportState
+  kind: 'space' | 'account'
+  space: { id: string; name: string; open: boolean }
+  folder: string
+  format: 'md' | 'site' | 'account'
+  bytes: number
+  created: string
+  finished?: string
+  expires: string
+  error: string
+  warnings: string[]
+}
+// What a person may have, and what they use now.
+export interface MyExportLimits {
+  active: number
+  kept: number
+  bytes: number
+  usedBytes: number
+  // How many ready exports the person keeps, those the administration made for them included.
+  usedKept: number
+  // When the person may ask for their account data again because of the day's limit (RFC 3339), "" when they may now.
+  accountNextAllowed: string
+}
+export interface MyExportList {
+  items: MyExport[]
+  limits: MyExportLimits
 }

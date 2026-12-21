@@ -49,7 +49,9 @@ function signIn(d: FixtureData, u: UserRec, headers: Headers | null): SignInAnsw
   a.scoped = undefined
   a.ended = undefined
   a.currentTenant = undefined
-  return { user: sessionView(d, u), hold: a.hold }
+  // An account a site administrator disabled signs in to a restricted session, as the server does by default.
+  a.restricted = u.disabled ? true : undefined
+  return { user: sessionView(d, u), hold: a.hold, ...(a.restricted ? { restricted: true } : {}) }
 }
 
 // A new account takes after the demo person of its role: what that role holds is declared in data/people.ts.
@@ -82,6 +84,7 @@ export const authRoutes: Route[] = [
         user: user ? sessionView(c.data, user, c.headers?.get('x-petalbook-tenant')) : null,
         setup: a.setup,
         hold: user ? a.hold : null,
+        ...(user && a.restricted ? { restricted: true } : {}),
         ...(a.ended && !user ? { endedReason: a.ended } : {}),
         ...(a.mode === 'accounts' ? { methods: { password: true } } : {}),
         ...(a.host ? { host: a.host } : {}),
@@ -106,6 +109,7 @@ export const authRoutes: Route[] = [
     '/api/logout',
     (c) => {
       c.data.auth.signedIn = null
+      c.data.auth.restricted = undefined
       c.data.auth.scoped = undefined
     },
   ],

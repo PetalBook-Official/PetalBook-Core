@@ -623,6 +623,8 @@ export const securityEn: SecurityMessages = {
       approval_decided: 'Approval decided',
       export_created: 'Export created',
       export_deleted: 'Export deleted',
+      export_ready: 'Export ready',
+      export_failed: 'Export failed',
       export_downloaded: 'Export downloaded',
       audit_downloaded: 'Audit log downloaded',
       dropped: 'Rows dropped',

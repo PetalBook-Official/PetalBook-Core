@@ -153,6 +153,14 @@ export const signinEn: SigninMessages = {
     unavailable: 'Passkeys cannot be used on this server right now (they need a public https address).',
     required: 'The administrators require your account to sign in with a passkey.',
   },
+  // The page of an account a site administrator disabled: the only thing its session reaches besides signing out.
+  disabled: {
+    title: 'This account was disabled',
+    help: 'The site’s administrator disabled this account, so it cannot be used. You can still download your account data.',
+    signedInAs: (name: string) => `Signed in as ${name}`,
+    signOut: 'Sign out',
+    signingOut: 'Signing out…',
+  },
   held: {
     passwordTitle: 'Choose a new password',
     passwordHelp:

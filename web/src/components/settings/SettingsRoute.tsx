@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, type ReactNode, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, type ReactNode, useRef } from 'react'
 import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
 import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useMatch, useNavigate } from 'react-router'
@@ -16,6 +16,7 @@ import { useOverlayDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { GeneralPanel } from './GeneralPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
+import { DataPanel } from './DataPanel'
 import { ImportPanel } from './ImportPanel'
 import { PreferencesPanel } from './PreferencesPanel'
 import { OrganizationsPanel } from './OrganizationsPanel'
@@ -86,6 +87,7 @@ export default function SettingsRoute() {
     hasSpace: !!space,
     canRead: can(current, 'read'),
     canWrite: canWrite(current),
+    canExport: current?.canExport,
     canManage: can(current, 'manage'),
     canMembers: can(current, 'members'),
     disabled: current?.disabled === true,
@@ -97,6 +99,28 @@ export default function SettingsRoute() {
   const { off: unavailable, pending } = useUnavailable(shown.map((s) => s.id))
   const listed = shown.filter((s) => !unavailable.includes(s.id))
   useOverlayDocumentTitle(`${t.settingsUi.sections[section]} · ${t.settingsUi.title} · ${t.appName}`)
+  // An address with a hash (`#space-export-title`) shows that part of the section once it is drawn.
+  const { hash } = location
+  const drawn = !!session && spacesReady
+  useEffect(() => {
+    if (!hash || !drawn) return
+    let id = hash.slice(1)
+    try {
+      id = decodeURIComponent(id)
+    } catch {
+      // Not an encoded name: used as it is.
+    }
+    // The dialog is drawn again after an address was forwarded to another section: the part may not be there yet.
+    let tries = 0
+    let timer: number | undefined
+    const show = () => {
+      const el = document.getElementById(id)
+      if (el) el.scrollIntoView({ block: 'start' })
+      else if (tries++ < 10) timer = window.setTimeout(show, 50)
+    }
+    show()
+    return () => window.clearTimeout(timer)
+  }, [hash, drawn, section])
 
   const from = (location.state as SettingsState | null)?.from
   const close = useCallback(() => {
@@ -112,14 +136,24 @@ export default function SettingsRoute() {
   // shown where the linked sign-ins are. A GitHub connection for repos that
   // failed comes back to `/settings?connection_error=…`, explained on its own section.
   const query = new URLSearchParams(location.search)
+  // The export link of a space in the account data (`/settings/general?space=…#space-export-title`, an address the server
+  // writes into the zip) names the section the space's export moved to.
   const landing =
-    requested === undefined && query.has('connection_error') && shown.some((s) => s.id === 'connections')
-      ? 'connections'
-      : requested === undefined && query.has('sso_error') && shown.some((s) => s.id === 'security')
-        ? 'security'
-        : section
+    requested === 'general' && location.hash === '#space-export-title' && shown.some((s) => s.id === 'import')
+      ? 'import'
+      : requested === undefined && query.has('connection_error') && shown.some((s) => s.id === 'connections')
+        ? 'connections'
+        : requested === undefined && query.has('sso_error') && shown.some((s) => s.id === 'security')
+          ? 'security'
+          : section
   if (session && spacesReady && requested !== landing)
-    return <Navigate to={{ pathname: settingsPath(landing), search: location.search }} state={location.state} replace />
+    return (
+      <Navigate
+        to={{ pathname: settingsPath(landing), search: location.search, hash: location.hash }}
+        state={location.state}
+        replace
+      />
+    )
 
   // The sections that need a space are only offered while there is one, so
   // `sp` is a real space id whenever one of them is showing.
@@ -155,6 +189,9 @@ export default function SettingsRoute() {
             <UsagePanel />
           </Suspense>
         )
+        break
+      case 'data':
+        body = <DataPanel />
         break
       case 'preferences':
         body = <PreferencesPanel />
@@ -197,7 +234,7 @@ export default function SettingsRoute() {
         )
         break
       case 'import':
-        body = <ImportPanel space={sp} />
+        body = <ImportPanel space={sp} canWrite={visibility.canWrite} />
         break
     }
   }
@@ -210,7 +247,7 @@ export default function SettingsRoute() {
           data-slot="settings-dialog"
           ref={ghost}
           onKeyDown={trapTab}
-          className={`group/depth fixed inset-0 z-50 flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:p-0 text-sm text-foreground outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-1/2 md:left-1/2 ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75 md:data-nested-dialog-open:scale-[0.97]`}
+          className={`group/depth fixed inset-0 z-50 flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:p-0 text-sm text-foreground outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-1/2 md:left-1/2 ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75`}
         >
           <aside
             className={`flex shrink-0 flex-col border-b ${SETTINGS_NAV_WIDTH} md:border-r md:border-b-0 md:bg-sidebar md:text-sidebar-foreground`}

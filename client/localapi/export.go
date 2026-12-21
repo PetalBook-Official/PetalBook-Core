@@ -190,7 +190,7 @@ func (h *Handlers) GetExport(c *Call) {
 	}
 	if ex.Mode != export.ModeStream {
 		WriteJSON(c.W, http.StatusRequestEntityTooLarge, ErrorBody{Error: "export_too_large",
-			Message: "This is too large to download directly (" + countText(ex.Files) + "). Large exports come later, in the background."})
+			Message: "This is too large to download directly (" + countText(ex.Files) + "). Prepare it in the background instead."})
 		return
 	}
 	hdr := c.W.Header()

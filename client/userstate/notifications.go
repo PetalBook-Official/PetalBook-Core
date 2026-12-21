@@ -133,6 +133,12 @@ const (
 	// NotifyFeedbackReply: an administrator closed the person's feedback with a
 	// reply (payload {"kind", "reply"}; ref is the feedback). Sent to the sender.
 	NotifyFeedbackReply = "feedback_reply"
+	// NotifyExportReady: an export of a space made in the background is ready
+	// to download (payload: export, space, name, format, bytes, expires).
+	NotifyExportReady = "export_ready"
+	// NotifyExportFailed: an export made in the background could not be made
+	// (payload: export, space, name, error).
+	NotifyExportFailed = "export_failed"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -142,7 +148,7 @@ var NotifyKindNames = []string{
 	NotifySpaceRefetched, NotifyAccountChanged, NotifyPasswordSet, NotifyEmailReleased, NotifyViewedAs, NotifyLinkReauth,
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPagesLeftOnGitHub,
-	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply,
+	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply, NotifyExportReady, NotifyExportFailed,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

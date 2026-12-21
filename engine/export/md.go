@@ -129,7 +129,7 @@ func (x *exporter) zipPages(ctx context.Context, w io.Writer, es []entry, lay *l
 	}
 	written := map[string]bool{}
 	for _, e := range es {
-		if err := ctx.Err(); err != nil {
+		if err := x.pace(ctx); err != nil {
 			return err
 		}
 		raw, err := x.readPage(e.path)

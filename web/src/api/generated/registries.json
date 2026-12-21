@@ -1198,6 +1198,16 @@
           "sensitive": false
         },
         {
+          "name": "export_failed",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "export_ready",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "page_published",
           "site": false,
           "sensitive": false
@@ -1380,12 +1390,18 @@
     "exports.members",
     "exports.days",
     "exports.maxBytes",
+    "exports.queueMax",
+    "exports.diskShare",
+    "exports.activePerPerson",
+    "exports.keptPerPerson",
+    "exports.bytesPerPerson",
     "drop.maxBytes",
     "drop.maxFileBytes",
     "jobs.maxRunning",
     "jobs.perTenant",
     "users.emailNonAscii",
     "accounts.multipleEmails",
+    "accounts.disabledData",
     "users.reuseUsernames",
     "quota.spacesPerPerson",
     "quota.bytesPerPerson",

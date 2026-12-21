@@ -47,7 +47,7 @@ describe('stacked dialogs', () => {
     const lower = popup('dialog-content', 0)
     expect(lower.hasAttribute('data-nested-dialog-open')).toBe(true)
     expect(lower.className).toContain('data-nested-dialog-open:brightness-')
-    expect(lower.className).toContain('data-nested-dialog-open:scale-')
+    expect(lower.className).not.toContain('nested-dialog-open:scale-')
     // The top one is not dimmed and stands out with a stronger shadow.
     const upper = popup('dialog-content', 1)
     expect(upper.hasAttribute('data-nested-dialog-open')).toBe(false)

@@ -481,8 +481,7 @@ export const en: Messages = {
     ready: (files, size) => `${files === 1 ? '1 file' : `${files} files`}, about ${size}`,
     download: 'Download',
     downloadHint: 'If the download does not start, press Download again.',
-    tooLarge: (files) =>
-      `This is too large to download directly (${files} files). Large exports come later, in the background.`,
+    tooLarge: (files) => `This is too large to download directly (${files} files).`,
     forbidden: 'Your organization does not allow downloading exports from this space.',
     busy: 'Another export is being made. Try again in a moment.',
     empty: 'There are no pages to export here.',
@@ -1043,6 +1042,7 @@ export const en: Messages = {
       tokens: 'API tokens',
       connections: 'Connected accounts',
       usage: 'Usage',
+      data: 'My data',
       organizations: 'Organizations',
       groups: 'Groups',
       general: 'General',
@@ -1053,7 +1053,7 @@ export const en: Messages = {
       sync: 'Sync',
       offline: 'Offline',
       publishing: 'Publishing',
-      import: 'Import',
+      import: 'Import & export',
     },
   },
   prefs: {

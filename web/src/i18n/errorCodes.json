@@ -1,4 +1,6 @@
 [
+  "account_disabled",
+  "account_export_limit",
   "account_in_use",
   "account_not_held",
   "already_invited",
@@ -60,6 +62,8 @@
   "emergency_scope",
   "exists",
   "export_forbidden",
+  "export_limit",
+  "export_pending",
   "export_too_large",
   "exports_full",
   "external_path",
@@ -91,6 +95,7 @@
   "inbox_unavailable",
   "installation_gone",
   "installation_taken",
+  "insufficient_storage",
   "internal",
   "invalid",
   "invalid_role",

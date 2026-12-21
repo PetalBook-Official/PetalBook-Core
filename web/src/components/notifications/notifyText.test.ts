@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { formatBytes } from '@/lib/bytes'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { describeNotification } from './notifyText'
@@ -183,5 +184,46 @@ describe('the notice that an administrator viewed the app as the person', () => 
     expect(d.title).toBe(tsg.notice.askedTitle('Ada'))
     expect(d.body).toBe(tsg.notice.askedBody('Ticket 12'))
     expect(d.title).not.toBe(tn.items.viewedAs.title('Ada'))
+  })
+})
+
+describe('the notices of an export made in the background', () => {
+  it('say the export of which space is ready, how big and until when, and lead to My data', () => {
+    const d = describeNotification({
+      ...note('export_ready', {
+        export: 'E1',
+        space: 'S1',
+        name: 'Notes',
+        format: 'md',
+        bytes: 18423,
+        expires: '2026-12-25T08:00:00Z',
+      }),
+      ref: 'E1',
+    })
+    expect(d.title).toBe(tn.items.exportReady.title('Notes'))
+    expect(d.title).toContain('Notes')
+    expect(d.body).toContain(formatBytes(18423))
+    expect(d.body).toContain('25')
+    expect(d.to).toBe('/settings/data')
+  })
+
+  it('say the export could not be made, with the reason as text, and lead to My data', () => {
+    const d = describeNotification({
+      ...note('export_failed', { export: 'E1', space: 'S1', name: 'Notes', error: 'the room is <b>full</b>' }),
+      ref: 'E1',
+    })
+    expect(d.title).toBe(tn.items.exportFailed.title('Notes'))
+    expect(d.body).toBe('the room is <b>full</b>')
+    expect(d.to).toBe('/settings/data')
+  })
+
+  it("lead the administration's export to the console, not to the person's exports", () => {
+    for (const kind of ['export_ready', 'export_failed'])
+      expect(describeNotification(note(kind, { name: 'A, B', admin: true, count: 2 })).to).toBe('/admin/exports')
+  })
+
+  it('are told apart from a notice of a kind this client does not know', () => {
+    for (const kind of ['export_ready', 'export_failed'])
+      expect(describeNotification(note(kind, { name: 'Notes' })).title).not.toBe(tn.items.unknown)
   })
 })

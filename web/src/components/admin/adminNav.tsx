@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   Building2,
   Database,
+  FileArchive,
   FileText,
   Layers,
   LayoutDashboard,
@@ -47,6 +48,7 @@ const DailySettings = lazyNamed(() => import('./daily/DailySettings'), 'DailySet
 const DailySources = lazyNamed(() => import('./daily/DailySources'), 'DailySources')
 const ManagePanel = lazyNamed(() => import('./manage/ManagePanel'), 'ManagePanel')
 const DeletedPeople = lazy(() => import('./manage/RecyclePanel').then((m) => ({ default: m.DeletedPeople })))
+const ExportsPanel = lazyNamed(() => import('./manage/ExportsPanel'), 'ExportsPanel')
 const DeletedSpaces = lazy(() => import('./manage/RecyclePanel').then((m) => ({ default: m.DeletedSpaces })))
 const AccessPanel = lazyNamed(() => import('./AccessPanel'), 'AccessPanel')
 const StorageRules = lazyNamed(() => import('./StorageRules'), 'StorageRules')
@@ -246,6 +248,22 @@ export const NAV: readonly NavSection[] = [
       },
       { key: 'github', label: tc.tabs.storage.github, orgOnly: true, render: () => later(<OrgGitHub />) },
       { key: 'target', label: tc.tabs.storage.target, orgOnly: true, render: () => later(<OrgStorageTarget />) },
+    ],
+  },
+  {
+    key: 'exports',
+    label: tc.sections.exports,
+    group: 'content',
+    Icon: FileArchive,
+    // The exports of the console's scope, to download. The list is for those who may export, as the exports are.
+    tabs: [
+      {
+        key: 'exports',
+        label: tc.sections.exports,
+        needs: 'tenant.data.export',
+        wide: true,
+        render: () => later(<ExportsPanel />),
+      },
     ],
   },
   {

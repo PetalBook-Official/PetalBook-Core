@@ -50,6 +50,8 @@ export const notifyEn: NotifyMessages = {
     tenant_merged: 'Organization merged',
     feedback_received: 'New feedback',
     feedback_reply: 'Reply to your feedback',
+    export_ready: 'Export ready',
+    export_failed: 'Export failed',
     join_approved: 'Joined',
   },
   unreadMark: 'Unread',
@@ -215,6 +217,19 @@ export const notifyEn: NotifyMessages = {
           : site
             ? `${n} new feedback items for the server’s administrators`
             : `${n} new feedback items for your organization`,
+    },
+    exportReady: {
+      title: (name: string) => `Your export of “${name}” is ready`,
+      body: (size: string, until: string) => (until ? `${size}. Kept until ${until}.` : `${size}.`),
+    },
+    exportFailed: {
+      title: (name: string) => `Your export of “${name}” could not be made`,
+    },
+    accountDataReady: {
+      title: 'Your account data is ready',
+    },
+    accountDataFailed: {
+      title: 'Your account data could not be made',
     },
     feedbackReply: {
       title: (kind: string) => `Your ${kind} was answered`,

@@ -22,6 +22,7 @@ export const consoleZhCN = {
     roles: '角色',
     spaces: '空间',
     storage: '存储与同步',
+    exports: '导出',
     security: '登录与安全',
     mail: '发信',
     daily: '每日文案',
@@ -208,6 +209,7 @@ export const consoleZhCN = {
     'roles/roles': '管理组织的内置角色和自定义角色。',
     'spaces/all': '所有空间、它们的状态和归属。',
     'spaces/deleted': '已删除的空间，在清除之前可以恢复。',
+    'exports/exports': '为空间和用户数据做的 zip，可以在这里下载。每个会保留几天，然后删除。',
     'storage/manage': '各空间占用的位置、置顶与导出。',
     'storage/usage': '每个组织和每个人的用量。',
     'storage/rules': '本机缓存与回收的规则。',
@@ -469,6 +471,7 @@ export const consoleZhCN = {
     notFound: '用户不存在，或你无权查看。',
     loadFailed: '无法读取这个用户',
     viewAs: '以此用户身份查看',
+    export: '导出此用户的数据',
     viewAsDialog: {
       title: (name: string) => `以 ${name} 的身份查看`,
       help: '将在新标签页中按此用户所见的样子显示应用：只读，仅包含其所在组织的空间，最长一小时。不显示其个人空间、草稿和账号。本次查看将记入审计日志。',

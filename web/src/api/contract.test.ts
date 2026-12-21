@@ -915,6 +915,39 @@ function suite(target: Target) {
           expect(mine.json.user.username).toBe(own)
         })
 
+        it('a disabled account signs in to a restricted session: its account data and signing out, every other route 403 account_disabled; the setting off refuses it as a wrong password', async () => {
+          const p = await newMember(uniq('rs'))
+          const login = { identifier: p.user.username, password: p.password }
+          await as(admin, () => adminApi.updateUser(p.user.id, { disabled: true }))
+          // The setting is the site's: restore it whatever happens.
+          const before = await siteValue(admin, 'accounts.disabledData')
+          try {
+            await putSite(admin, 'accounts.disabledData', true)
+            const b = browser()
+            const wrong = await call(browser(), 'POST', '/api/login', { ...login, password: 'not-the-password' })
+            const r = await call(b, 'POST', '/api/login', login)
+            expect(r.status, JSON.stringify(r.json)).toBe(200)
+            expect(r.json).toMatchObject({ restricted: true, hold: null })
+            expect((await call(b, 'GET', '/api/session')).json).toMatchObject({ restricted: true })
+            const refused = await call(b, 'GET', '/api/spaces')
+            expect([refused.status, refused.json.error]).toEqual([403, 'account_disabled'])
+            const mine = await call(b, 'GET', '/api/account')
+            expect([mine.status, mine.json.error]).toEqual([403, 'account_disabled'])
+            expect((await call(b, 'GET', '/api/exports')).status).toBe(200)
+            expect((await call(b, 'POST', '/api/account/export', {})).status).toBe(202)
+            expect((await call(b, 'POST', '/api/logout', {})).status).toBe(204)
+            // Off: as a wrong password, to the byte, and a session that was open ends at its next request.
+            const open = browser()
+            expect((await call(open, 'POST', '/api/login', login)).status).toBe(200)
+            await putSite(admin, 'accounts.disabledData', false)
+            expect((await call(open, 'GET', '/api/exports')).status).toBe(401)
+            const off = await call(browser(), 'POST', '/api/login', login)
+            expect([off.status, off.json]).toEqual([wrong.status, wrong.json])
+          } finally {
+            await putSite(admin, 'accounts.disabledData', before)
+          }
+        })
+
         it('finds users by part of a username or name, ignoring case, and caps the count; no parameters is everyone', async () => {
           const m = await newMember(uniq('fu'))
           const all = (await as(admin, () => adminApi.users())).users
@@ -1083,11 +1116,18 @@ function suite(target: Target) {
           const off = await as(admin, () => adminApi.updateUser(m.user.id, { disabled: true }))
           expect(off.user.disabled).toBe(true)
           expect((await call(m.browser, 'GET', '/api/account')).status).toBe(401)
-          const again = await call(browser(), 'POST', '/api/login', {
-            identifier: m.user.username,
-            password: m.password,
-          })
-          expect([again.status, again.json.error]).toEqual([401, 'unauthenticated'])
+          // With accounts.disabledData on (the default) a disabled account signs in to its data only; this is the refusal.
+          const before = await siteValue(admin, 'accounts.disabledData')
+          await putSite(admin, 'accounts.disabledData', false)
+          try {
+            const again = await call(browser(), 'POST', '/api/login', {
+              identifier: m.user.username,
+              password: m.password,
+            })
+            expect([again.status, again.json.error]).toEqual([401, 'unauthenticated'])
+          } finally {
+            await putSite(admin, 'accounts.disabledData', before)
+          }
           await as(admin, () => adminApi.updateUser(m.user.id, { disabled: false }))
           expect(
             (await call(browser(), 'POST', '/api/login', { identifier: m.user.username, password: m.password })).status,
@@ -8540,6 +8580,90 @@ function suite(target: Target) {
           expect([path, r.status, (await r.json()).error]).toEqual([path, status, code])
         }
       }
+    })
+  })
+
+  // Large exports as jobs (docs/api.md, "Large exports as jobs"): only the accounts server has them.
+  describe.skipIf(!accounts)('exports made in the background', () => {
+    const waitFor = async (id: string, done: (state: string) => boolean) => {
+      for (let i = 0; i < 120; i++) {
+        const r = await call(admin, 'GET', `/api/exports/${id}`)
+        expect(r.status).toBe(200)
+        if (done(r.json.state)) return r.json
+        await new Promise((ok) => setTimeout(ok, 500))
+      }
+      throw new Error(`the export ${id} did not get there`)
+    }
+
+    it('makes a job for the space, lists it, reads it, serves the file once ready, and deletes it', async () => {
+      const made = await call(admin, 'POST', `/api/spaces/${spaceId}/exports`, { folder: '', format: 'md' })
+      expect(made.status, JSON.stringify(made.json)).toBe(202)
+      const id: string = made.json.job.id
+      try {
+        expect(made.json.job).toMatchObject({ state: 'queued', folder: '', format: 'md', space: { id: spaceId } })
+        const list = await call(admin, 'GET', '/api/exports')
+        expect(list.status).toBe(200)
+        expect(list.json.items.map((e: { id: string }) => e.id)).toContain(id)
+        expect(list.json.limits).toMatchObject({ active: 2, kept: 5 })
+        const ready = await waitFor(id, (st) => st === 'ready' || st === 'failed')
+        expect(ready.state, ready.error).toBe('ready')
+        expect(ready.bytes).toBeGreaterThan(0)
+        const file = await admin.fetch(`/api/exports/${id}/download`)
+        expect(file.status).toBe(200)
+        expect(file.headers.get('Content-Type')).toBe('application/zip')
+        expect(file.headers.get('Content-Disposition')).toMatch(
+          /^attachment; filename="[^"]+\.zip"; filename\*=UTF-8''/,
+        )
+        expect(String.fromCharCode(...new Uint8Array(await file.arrayBuffer()).slice(0, 2))).toBe('PK')
+      } finally {
+        expect((await call(admin, 'DELETE', `/api/exports/${id}`)).status).toBe(204)
+      }
+      expect((await call(admin, 'GET', `/api/exports/${id}`)).status).toBe(404)
+    }, 90_000)
+
+    it('makes the account data as a job of kind account, serves its zip, and asks again only after a day', async () => {
+      const made = await call(admin, 'POST', '/api/account/export')
+      expect(made.status, JSON.stringify(made.json)).toBe(202)
+      const id: string = made.json.job.id
+      try {
+        expect(made.json.job).toMatchObject({
+          state: 'queued',
+          kind: 'account',
+          format: 'account',
+          folder: '',
+          space: { id: '', name: '', open: false },
+        })
+        const list = await call(admin, 'GET', '/api/exports')
+        expect(list.json.items.find((e: { id: string }) => e.id === id)).toMatchObject({ kind: 'account' })
+        const ready = await waitFor(id, (st) => st === 'ready' || st === 'failed')
+        expect(ready.state, ready.error).toBe('ready')
+        const file = await admin.fetch(`/api/exports/${id}/download`)
+        expect(file.status).toBe(200)
+        expect(file.headers.get('Content-Type')).toBe('application/zip')
+        expect(file.headers.get('Content-Disposition')).toContain('petalbook-account-data.zip')
+        expect(String.fromCharCode(...new Uint8Array(await file.arrayBuffer()).slice(0, 2))).toBe('PK')
+        // One ready at a time, and once in 24 hours: a second ask is 429 with the wait.
+        const again = await admin.fetch('/api/account/export', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        })
+        expect(again.status).toBe(429)
+        expect((await again.json()).error).toBe('account_export_limit')
+        expect(Number(again.headers.get('Retry-After'))).toBeGreaterThan(0)
+        // The list says when the day ends.
+        const limits = (await call(admin, 'GET', '/api/exports')).json.limits
+        expect(Date.parse(limits.accountNextAllowed)).toBeGreaterThan(Date.now())
+      } finally {
+        expect((await call(admin, 'DELETE', `/api/exports/${id}`)).status).toBe(204)
+      }
+    }, 90_000)
+
+    it('refuses what is asked wrongly: 400 for the format, 404 for a folder that is not there', async () => {
+      const at = `/api/spaces/${spaceId}/exports`
+      expect((await call(admin, 'POST', at, { folder: '', format: 'html' })).status).toBe(400)
+      expect((await call(admin, 'POST', at, { folder: `没有这个文件夹${run}`, format: 'md' })).status).toBe(404)
+      expect((await call(admin, 'GET', '/api/exports/01ZZZZZZZZ')).status).toBe(404)
     })
   })
 

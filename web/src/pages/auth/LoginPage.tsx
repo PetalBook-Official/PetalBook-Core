@@ -85,7 +85,9 @@ export default function LoginPage() {
   if (s.user) {
     // A sign-in that began on an organization's own host comes back here with its address: the session goes there.
     const back = hostReturn(params.get('return'), s.user.tenants)
-    return back ? <HostReturn back={back} /> : <Navigate to={ret} replace />
+    if (back) return <HostReturn back={back} />
+    // A restricted session (an account the site's administrator disabled) has one page, at the root.
+    return <Navigate to={s.restricted ? '/' : ret} replace />
   }
   const reason = other ? null : (s.endedReason ?? null)
   // A disabled account is told so, and nothing about it is offered: no name, no form.
@@ -300,7 +302,8 @@ function LoginForm({
       })
       rememberAccount(answer.user, { type: 'password' })
       applySignIn(qc, answer)
-      afterSignIn(answer.user, ret)
+      // An account the site's administrator disabled has one page, at the root: the one the app shows it.
+      afterSignIn(answer.user, answer.restricted ? '/' : ret)
     } catch (err) {
       setBusy(false)
       if (err instanceof ApiError && err.code === 'rate_limited') waitFor(err)
@@ -322,7 +325,7 @@ function LoginForm({
   const passkeyDone = (r: SignInAnswer & { return: string }) => {
     rememberAccount(r.user, { type: 'passkey' })
     applySignIn(qc, r)
-    afterSignIn(r.user, safeReturn(r.return))
+    afterSignIn(r.user, r.restricted ? '/' : safeReturn(r.return))
   }
 
   if (redirecting) {

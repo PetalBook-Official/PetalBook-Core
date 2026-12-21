@@ -8,6 +8,7 @@ import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
+import { tmx } from '@/i18n/myExports'
 import { tfb } from '@/i18n/feedback'
 import { oa } from '@/i18n/oauth'
 import { keys } from '@/api/hooks'
@@ -63,6 +64,18 @@ async function boot(
 }
 const text = () => document.body.textContent ?? ''
 const where = () => window.location.pathname
+
+describe('the address of the exports, which were a page of their own', () => {
+  const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+  it('/exports opens My data in the settings', async () => {
+    await boot('/exports', { mode: 'accounts' })
+    await settle(
+      () => where() === '/settings/data' && dialog() !== null && dialog()!.textContent!.includes(tmx.account.copyTitle),
+      'the exports in the settings',
+    )
+    expect(dialog()!.querySelector('header h2')!.textContent).toBe(t.settingsUi.sections.data)
+  })
+})
 
 describe('the address of the administration', () => {
   it('a member gets the not-found page, and a single-user server too', async () => {

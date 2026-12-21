@@ -247,6 +247,16 @@ describe('signing in with a password', () => {
     await settle(() => locationText() === '/s/abc', 'the return path')
   })
 
+  it('an account the site’s administrator disabled gets a restricted session: it goes to the root, not to the path asked for', async () => {
+    await open('/login?return=%2Fs%2Fabc', {
+      data: (d) => void d.auth.users.push({ ...DEMO_MEMBER, id: '01FPDORA', username: 'dora', disabled: true }),
+    })
+    await settle(() => passwordForm() !== null, 'the form')
+    await submit('dora', DEMO_MEMBER.password)
+    await settle(() => locationText() === '/', 'the root')
+    expect(m!.qc.getQueryData<SessionInfo>(keys.session)?.restricted).toBe(true)
+  })
+
   it('sends what was typed as `identifier` (an email address or a username), trimmed', async () => {
     await open('/login')
     await settle(() => passwordForm() !== null, 'the form')

@@ -59,10 +59,11 @@ describe('sizes typed as a number and a unit', () => {
       'storage.localSpaces.maxBytes',
       'storage.siteBudget',
       'exports.maxBytes',
+      'exports.bytesPerPerson',
     ])
       expect(isSizeKey(k), k).toBe(true)
     expect(isSizeKey('quota.pages')).toBe(false)
     expect(isSizeKey('recycle.days')).toBe(false)
-    expect(SIZE_KEYS.size).toBe(9)
+    expect(SIZE_KEYS.size).toBe(10)
   })
 })

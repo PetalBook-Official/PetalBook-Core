@@ -297,6 +297,70 @@ describe('the bin as a list', () => {
 })
 
 describe('exports', () => {
+  it('are their own page in the Content group, and not under the bins', async () => {
+    const one = (d: FixtureData) =>
+      void d.admin.exports.push({
+        id: 'EXONE',
+        tenant: '0000000000',
+        madeBy: { id: d.auth.users[0].id, username: 'admin' },
+        spaces: [{ space: 'x', name: '单独的', spaceId: 'x', open: false }],
+        history: false,
+        state: 'ready',
+        warnings: [],
+        bytes: 1024,
+        created: new Date().toISOString(),
+        expires: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+        total: 1,
+        done: 1,
+        bytesDone: 1024,
+      })
+    await open('/admin/spaces/deleted', (d) => {
+      addRecycled(d, 'space', '回收的')
+      one(d)
+    })
+    await settle(() => items().length === 1, 'the bin')
+    expect(exportsList()).toHaveLength(0)
+    expect(document.querySelector('[data-slot="export-list"]')).toBeNull()
+    await m!.unmount()
+    await open('/admin/exports', one)
+    await settle(() => exportsList().length === 1, 'the list')
+    expect(exportsList()[0].textContent).toContain('单独的')
+    expect([...document.querySelectorAll('nav a')].some((a) => a.textContent?.trim() === tc.sections.exports)).toBe(
+      true,
+    )
+  })
+
+  it('reads the list again while one is being made, so it turns ready without a reload', async () => {
+    let data: FixtureData | undefined
+    await open('/admin/exports', (d) => {
+      data = d
+      void d.admin.exports.push({
+        id: 'EXRUN',
+        tenant: '0000000000',
+        madeBy: { id: d.auth.users[0].id, username: 'admin' },
+        spaces: [{ space: 'x', name: '进行中的', spaceId: 'x', open: false }],
+        history: false,
+        state: 'running',
+        warnings: [],
+        bytes: 0,
+        expires: '',
+        created: new Date().toISOString(),
+        total: 4,
+        done: 1,
+        bytesDone: 0,
+      })
+    })
+    await settle(() => exportsList()[0]?.getAttribute('data-state') === 'running', 'running')
+    Object.assign(data!.admin.exports[0], {
+      state: 'ready',
+      bytes: 2048,
+      done: 4,
+      bytesDone: 2048,
+      expires: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    })
+    await settle(() => exportsList()[0]?.getAttribute('data-state') === 'ready', 'ready')
+  })
+
   it('starts one from a space, shows it being made, ready to download with its expiry, and deletes it', async () => {
     await open('/admin/spaces', (d) => void addSpace(d, '要导出'))
     await settle(() => document.querySelectorAll('tr[data-space]').length === 2, 'spaces')
@@ -317,7 +381,7 @@ describe('exports', () => {
       history: false,
     })
     await click(dlg().querySelector('a'))
-    await settle(() => locationText() === '/admin/spaces/deleted' && exportsList().length === 1, 'the list')
+    await settle(() => locationText() === '/admin/exports' && exportsList().length === 1, 'the list')
     await settle(() => exportsList()[0].getAttribute('data-state') === 'ready', 'ready')
     const row = exportsList()[0]
     expect(row.textContent).toContain('要导出')
@@ -332,10 +396,82 @@ describe('exports', () => {
     await settle(() => exportsList().length === 0 && text().includes(tg.exports.empty), 'deleted')
   })
 
+  // The dialog's own watch of the job it started: the job is shown running, as the server answers a caller.
+  const runningJob = (over: Record<string, unknown> = {}) => ({
+    id: 'EXJOB',
+    kind: 'export',
+    subject: '',
+    state: 'running',
+    total: 3,
+    done: 1,
+    bytesTotal: 0,
+    bytesDone: 2048,
+    failed: [],
+    error: '',
+    created: new Date().toISOString(),
+    updated: new Date().toISOString(),
+    expires: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    madeBy: { id: 'x', username: 'admin' },
+    ...over,
+  })
+  async function startFromSpace(asTenant: boolean, setup: (fx: FxMounted['fx']) => void) {
+    await open(
+      '/admin/spaces',
+      (d) => {
+        addSpace(d, '要导出')
+        if (asTenant) asTenantAdmin(d)
+      },
+      setup,
+    )
+    await settle(() => document.querySelectorAll('tr[data-space]').length >= 1, 'spaces')
+    await click(byLabel(ta.spaces.moreFor('要导出')))
+    await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the actions')
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (e) => e.textContent?.trim() === tg.spaces.export,
+      ),
+    )
+    await settle(() => document.querySelector('[data-slot="export-dialog"]') !== null, 'the dialog')
+    await click(buttonIn(dlg(), tg.exports.start))
+    await settle(() => text().includes(tg.exports.started(7)), 'started')
+  }
+
+  it("stops asking about a job the server refuses to show (the dialog's watch)", async () => {
+    await startFromSpace(false, (fx) => {
+      fx.reply('POST', '/api/admin/exports', { job: runningJob() }, { status: 202 })
+      fx.fail('GET', '/api/admin/jobs/:id', 403, { code: 'forbidden' })
+    })
+    await settle(() => requests('GET', '/api/admin/jobs/EXJOB').length > 0, 'the job asked about')
+    const asked = requests('GET', '/api/admin/jobs/EXJOB').length
+    // Ten polls' worth of time: a 403 is not asked again.
+    await act(() => new Promise((r) => setTimeout(r, pollMs.value * 10)))
+    expect(requests('GET', '/api/admin/jobs/EXJOB').length).toBe(asked)
+  })
+
+  it('tells a tenant administrator the state of the export they started, no bar and no counts; a site administrator the bar', async () => {
+    const answer = { job: runningJob() }
+    await startFromSpace(true, (fx) => {
+      fx.reply('POST', '/api/admin/exports', answer, { status: 202 })
+      // As the server answers them: the counts are 0.
+      fx.reply('GET', '/api/admin/jobs/:id', { job: runningJob({ total: 0, done: 0, bytesDone: 0 }) })
+    })
+    await settle(() => dlg().querySelector('[data-slot="job-progress"]') !== null, 'the state')
+    expect(dlg().querySelector('[role="progressbar"]')).toBeNull()
+    expect(dlg().textContent).toContain(tg.jobs.running)
+    await m!.unmount()
+    m = undefined
+    await startFromSpace(false, (fx) => {
+      fx.reply('POST', '/api/admin/exports', answer, { status: 202 })
+      fx.reply('GET', '/api/admin/jobs/:id', answer)
+    })
+    await settle(() => dlg().querySelector('[role="progressbar"]') !== null, 'the bar')
+    expect(dlg().textContent).toContain(tg.jobs.progress(1, 3, '2 KB'))
+  })
+
   it('shows who made an export and that it holds the history, on a phone card too', async () => {
     const back = asPhone()
     try {
-      await open('/admin/spaces/deleted', (d) => {
+      await open('/admin/exports', (d) => {
         d.admin.exports.push({
           id: 'EXDONE',
           tenant: '0000000000',
@@ -362,7 +498,7 @@ describe('exports', () => {
   })
 
   it('shows the progress of an export that is being made, from its job', async () => {
-    await open('/admin/spaces/deleted', (d) => {
+    await open('/admin/exports', (d) => {
       const me = { id: d.auth.users[0].id, username: 'admin' }
       const at = new Date().toISOString()
       d.admin.exports.push({
@@ -403,38 +539,8 @@ describe('exports', () => {
     )
   })
 
-  it('stops asking about a job the server refuses to show', async () => {
-    await open(
-      '/admin/spaces/deleted',
-      (d) => {
-        const at = new Date().toISOString()
-        d.admin.exports.push({
-          id: 'EXNO',
-          tenant: '0000000000',
-          madeBy: { id: d.auth.users[0].id, username: 'admin' },
-          spaces: [{ space: 'x', name: '不给看', spaceId: 'x', open: false }],
-          history: false,
-          state: 'running',
-          warnings: [],
-          bytes: 0,
-          created: at,
-          expires: new Date(Date.now() + 7 * 86_400_000).toISOString(),
-          total: 3,
-          done: 1,
-          bytesDone: 0,
-        })
-      },
-      (fx) => fx.fail('GET', '/api/admin/jobs/:id', 403, { code: 'forbidden' }),
-    )
-    await settle(() => requests('GET', '/api/admin/jobs/EXNO').length > 0, 'the job asked about')
-    const asked = requests('GET', '/api/admin/jobs/EXNO').length
-    // Ten polls' worth of time: a 403 is not asked again.
-    await act(() => new Promise((r) => setTimeout(r, pollMs.value * 10)))
-    expect(requests('GET', '/api/admin/jobs/EXNO').length).toBe(asked)
-  })
-
   it('says what could not be included, and what failed, and drops an export when it expires', async () => {
-    await open('/admin/spaces/deleted', (d) => {
+    await open('/admin/exports', (d) => {
       d.admin.exports.push({
         id: 'EXWARN',
         tenant: '0000000000',
