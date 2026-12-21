@@ -45,7 +45,8 @@ async function boot(scene: (d: FixtureData) => void) {
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="all-spaces-row"]')]
 const names = () => rows().map((r) => r.querySelector('a span')?.textContent ?? '')
 const search = () => document.querySelector<HTMLInputElement>(`input[aria-label="${t.spaces.searchSpaces}"]`)
-const pin = (name: string) => document.querySelector<HTMLElement>(`button[aria-label$="“${name}”"]`)
+const pin = (name: string) =>
+  document.querySelector<HTMLElement>(`button[aria-label$="“${name}”"], button[aria-label$="「${name}」"]`)
 const more = () =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (b) => b.textContent?.startsWith('Show') || b.textContent?.startsWith('再显示'),

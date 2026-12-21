@@ -230,7 +230,7 @@ describe('upload flow', () => {
   it('refuses a file over the limit before sending, naming the limit', async () => {
     const h = setup({ getMaxUpload: () => 5 * 1024 * 1024 })
     uploadFiles(editor, [file('big.png', 'image/png', 6 * 1024 * 1024)])
-    expect(h.errors).toEqual(['「big.png」有 6 MB，超过了 5 MB 的上传上限，没有上传。'])
+    expect(h.errors).toEqual(['「big.png」为 6 MB，超过 5 MB 的上传上限，未上传。'])
     expect(placeholders()).toEqual([])
     await tick()
     expect(h.uploads).toEqual([])
@@ -245,7 +245,7 @@ describe('upload flow', () => {
   it('no page id, no upload', () => {
     const h = setup({ pageId: null })
     uploadFiles(editor, [file('a.png', 'image/png')])
-    expect(h.errors).toEqual(['这个页面还不能上传文件。'])
+    expect(h.errors).toEqual(['此页面暂不能上传文件。'])
     expect(placeholders()).toEqual([])
   })
   it('"file" mode makes a link even of a picture, and sends it untouched', async () => {

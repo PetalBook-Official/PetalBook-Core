@@ -61,7 +61,7 @@ const rows = () =>
     (r) => r.querySelector('[role="menuitemradio"] span.truncate')?.textContent ?? '',
   )
 const search = () => document.querySelector<HTMLInputElement>('[data-slot="space-search"]')
-const pin = (name: string) => document.querySelector<HTMLElement>(`[data-slot="space-pin"][aria-label$="“${name}”"]`)
+const pin = (name: string) => document.querySelector<HTMLElement>(`[data-slot="space-pin"][aria-label$="「${name}」"]`)
 
 async function openMenu() {
   await settle(() => trigger() !== null, 'the space switcher')

@@ -94,7 +94,7 @@ describe('the bell', () => {
     const row = rows()[0]
     expect(row.dataset.unread).toBe('true')
     expect(row.textContent).toContain('名 sharer把你加入了「团队」')
-    expect(row.textContent).toContain('你在里面是编辑者')
+    expect(row.textContent).toContain('你在该空间的角色是编辑者')
     expect(row.querySelector('[data-slot="notification-dot"]')!.className).toContain('bg-destructive')
     expect(panel()!.textContent).toContain(tn.markAll)
     expect(panel()!.textContent).toContain(tn.viewAll)

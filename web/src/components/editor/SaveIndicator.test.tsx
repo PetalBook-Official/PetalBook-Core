@@ -28,7 +28,7 @@ describe('SaveIndicator when the remote cannot be reached', () => {
         onOpenConflict={noop}
       />,
     )
-    expect(html).toContain('远端连不上，草稿已存在服务器')
+    expect(html).toContain('无法连接远端，草稿已保存在服务器')
     expect(html).toContain('远端仓库现在连不上')
     expect(html).not.toContain('保存失败')
   })
@@ -41,7 +41,7 @@ describe('SaveIndicator when the remote cannot be reached', () => {
         onOpenConflict={noop}
       />,
     )
-    expect(html).toContain('远端连不上，内容还在本机')
+    expect(html).toContain('无法连接远端，内容仍在本机')
   })
   it('other errors keep their words', () => {
     const html = renderToStaticMarkup(

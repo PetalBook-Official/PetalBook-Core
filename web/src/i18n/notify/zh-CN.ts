@@ -11,12 +11,12 @@ export const notifyZhCN = {
   viewAll: '查看全部通知 →',
   back: '返回',
   empty: '没有新通知',
-  emptyHelp: '空间里有问题、有人把你加进空间、同步出了毛病时，会在这里告诉你。',
+  emptyHelp: '空间出现问题、你被加入空间或同步出现故障时，通知会显示在这里。',
   emptyUnread: '没有未读的通知',
-  emptyKind: '这一类还没有通知',
-  loadFailed: '读不到通知。',
+  emptyKind: '此类型还没有通知',
+  loadFailed: '通知加载失败。',
   retry: '重试',
-  more: '显示更早的',
+  more: '显示更早的通知',
   loading: '加载中…',
   filterLabel: '按类型筛选',
   filters: {
@@ -56,48 +56,48 @@ export const notifyZhCN = {
   moreProblems: (n: number) => `还有 ${n} 个空间有问题。`,
   ongoing: '仍未解决',
   markRead: '标为已读',
-  historyHelp: '这里能看到更早的通知。已读的通知保留 30 天，所有通知最多保留半年。',
+  historyHelp: '此处显示更早的通知。已读通知保留 30 天，所有通知最长保留半年。',
   items: {
     unknown: '一条通知',
     problems: {
       title: (space: string, n: number) => `「${space}」有 ${n} 个问题`,
-      body: (what: string) => `${what}。点开去修。`,
+      body: (what: string) => `${what}。点击查看并处理。`,
       kinds: {
         no_id: (n: number) => `${n} 个文件没有 id`,
-        duplicate_id: (n: number) => `${n} 个页面的 id 重复了`,
-        bad_header: (n: number) => `${n} 页的头部写错了`,
-        type_mismatch: (n: number) => `${n} 个字段的值和类型对不上`,
+        duplicate_id: (n: number) => `${n} 个页面的 id 重复`,
+        bad_header: (n: number) => `${n} 页的头部格式有误`,
+        type_mismatch: (n: number) => `${n} 个字段的值与类型不符`,
         not_in_type: (n: number) => `${n} 个字段不在类型里`,
-        broken_link: (n: number) => `${n} 个链接断了`,
-        broken_anchor: (n: number) => `${n} 个标题链接断了`,
-        missing_asset: (n: number) => `${n} 个附件找不到`,
-        duplicate_title: (n: number) => `${n} 个标题重复了`,
-        icon_invalid: () => '空间图标的图片不能显示',
+        broken_link: (n: number) => `${n} 个链接失效`,
+        broken_anchor: (n: number) => `${n} 个标题链接失效`,
+        missing_asset: (n: number) => `${n} 个附件缺失`,
+        duplicate_title: (n: number) => `${n} 个标题重复`,
+        icon_invalid: () => '空间图标无法显示',
       },
       join: '，',
     },
     invite: {
       title: (by: string, space: string) => `${by}把你加入了「${space}」`,
       titleNoName: (space: string) => `你被加入了「${space}」`,
-      body: (role: string) => `你在里面是${role}。点开就能进去。`,
+      body: (role: string) => `你在该空间的角色是${role}。点击即可打开。`,
       roles: { owner: '所有者', editor: '编辑者', viewer: '查看者' },
     },
     sync: {
-      failedTitle: (space: string) => `「${space}」的同步出了问题`,
-      okTitle: (space: string) => `「${space}」的同步恢复了`,
-      okBody: '连接恢复了，积压的修改会继续推送。',
+      failedTitle: (space: string) => `「${space}」的同步出现问题`,
+      okTitle: (space: string) => `「${space}」的同步已恢复`,
+      okBody: '连接已恢复，积压的修改将继续推送。',
       failedBody: {
-        auth: '远端不认现在的授权，需要重新连接。',
-        hostkey: '远端服务器的主机密钥变了，要你确认。',
-        clone: '远端的仓库打不开，检查地址和权限。',
-        rewritten: '远端的历史被改写了，要你来决定接受还是保留。',
-        connection_expired: 'GitHub 授权过期了，要重新连接。',
-        connection_missing: '同步用的连接没有了，请换一个连接。',
-        fallback: '连接远端时出了错。点开看详情。',
+        auth: '远端未接受当前的授权，需要重新连接。',
+        hostkey: '远端服务器的主机密钥已变更，需要你确认。',
+        clone: '无法打开远端仓库。请检查地址和权限。',
+        rewritten: '远端的历史被改写，需要你决定接受还是保留。',
+        connection_expired: 'GitHub 授权已过期，需要重新连接。',
+        connection_missing: '同步所用的连接已不存在，请改用其他连接。',
+        fallback: '连接远端时出错。点击查看详情。',
       },
     },
-    mention: { title: '有人提到了你', body: '点开去看。' },
-    todo: { title: '待办提醒', body: '点开去看。' },
+    mention: { title: '有人提到了你', body: '点击查看。' },
+    todo: { title: '待办提醒', body: '点击查看。' },
     accountChanged: {
       title: (by: string) => (by ? `${by} 修改了你的账号` : '你的账号被修改了'),
       body: (fields: string) => `改动的内容：${fields}。打开个人资料查看。`,
@@ -106,11 +106,11 @@ export const notifyZhCN = {
     },
     passwordSet: {
       title: (by: string) => (by ? `${by} 为你设置了临时密码` : '你的临时密码已设置'),
-      body: '你已在所有设备上退出登录。请用它登录，然后设置你自己的密码。',
+      body: '你已在所有设备上退出登录。请使用该密码登录，然后设置你自己的密码。',
     },
     emailReleased: {
-      title: (email: string) => `你的邮箱“${email}”已转给另一个账号`,
-      body: '这个邮箱还没有验证，而另一个人证明了它是自己的。请在个人资料里设置你自己的邮箱。',
+      title: (email: string) => `你的邮箱「${email}」已转给另一个账号`,
+      body: '这个邮箱尚未验证，而另一个人已证明它属于自己。请在个人资料中设置你自己的邮箱。',
     },
     linkReauth: {
       title: (name: string) => `请重新连接你的 ${name} 账号`,
@@ -123,22 +123,22 @@ export const notifyZhCN = {
       title: (domain: string) => `${domain} 已不再处于已验证状态`,
       body: (since: string) =>
         since
-          ? `从 ${since} 起就找不到它的 DNS 记录，认领已失效。请生成新的验证码，重新发布记录并检查。`
-          : '连续 7 天找不到它的 DNS 记录，认领已失效。请生成新的验证码，重新发布记录并检查。',
+          ? `自 ${since} 起未找到该域名的 DNS 记录，认领已失效。请生成新的验证码，重新发布记录并检查。`
+          : '连续 7 天未找到该域名的 DNS 记录，认领已失效。请生成新的验证码，重新发布记录并检查。',
     },
     emergencySignin: {
       title: (name: string) => `${name} 用应急账号进入了组织`,
       body: (until: string) =>
-        `绕过了单点登录：这次进入只能使用组织的管理功能，到 ${until} 为止。如果这没有经过同意，请检查组织的成员和设置。`,
+        `已绕过单点登录：本次进入只能使用组织的管理功能，有效期至 ${until}。如果此操作未经同意，请检查组织的成员和设置。`,
     },
     emergencyUnready: {
       title: (name: string) => `${name} 不再是可用的应急账号`,
       body: '对方原本是唯一能用的应急账号，而这个组织要求单点登录：身份提供方出问题时，没有人能进来。请指定另一个应急账号，或者请对方重新添加通行密钥。',
     },
     emergencyAction: {
-      title: (name: string) => `${name} 在应急进入时改了登录方式`,
+      title: (name: string) => `${name} 在应急进入时更改了登录方式`,
       body: (what: string) =>
-        `${what}。要求单点登录时，应急进入只有一小时、只能使用管理功能；这个改动让这个限制不再起作用。如果这没有经过同意，请检查登录设置。`,
+        `${what}。要求单点登录时，应急进入仅持续一小时、只能使用管理功能；这项改动使该限制失效。如果此操作未经同意，请检查登录设置。`,
       what: {
         sso_only_off: '关闭了「只许单点登录」',
         provider_disabled: '停用了一个登录方式',
@@ -147,8 +147,7 @@ export const notifyZhCN = {
       } as Record<string, string>,
     },
     quotaNear: {
-      title: (what: string, scope: string) =>
-        scope === 'tenant' ? `组织的${what}快到上限了` : `你的${what}快到上限了`,
+      title: (what: string, scope: string) => (scope === 'tenant' ? `组织的${what}接近上限` : `你的${what}接近上限`),
       body: (used: string, limit: string, org: string) =>
         `${org ? `${org}：` : ''}已用 ${used}，上限 ${limit}（80% 以上）。超过之后，计入它的空间会变成只读。`,
     },
@@ -162,21 +161,21 @@ export const notifyZhCN = {
     },
     autoRemoved: {
       title: (space: string) => `${space} 的附件已自动清理`,
-      body: (count: number, bytes: string) => `已清理 ${count} 个没有页面引用的文件（${bytes}）。30 天内可以恢复。`,
+      body: (count: number, bytes: string) => `已清理 ${count} 个没有被页面引用的文件（${bytes}）。30 天内可恢复。`,
     },
     quotaWhat: { spaces: '空间数', bytes: '磁盘', pages: '页数' } as Record<string, string>,
     joinRequested: {
       title: (name: string) => `${name} 申请加入`,
-      body: (domain: string) => `对方用 ${domain} 的邮箱注册。请到组织的登录设置里批准或拒绝。`,
+      body: (domain: string) => `对方使用 ${domain} 的邮箱注册。请在组织的登录设置中批准或拒绝。`,
     },
     joinApproved: {
       title: (tenant: string) => `欢迎加入 ${tenant}`,
       body: (by: string) => (by ? `${by} 批准了你的加入申请。` : '你的加入申请已获批准。'),
-      byDomain: (domain: string) => `你已验证的 ${domain} 邮箱地址让你加入了它。`,
+      byDomain: (domain: string) => `你已验证的 ${domain} 邮箱地址使你加入了该组织。`,
     },
     viewedAs: {
       title: (by: string) => (by ? `${by} 以你的身份查看了应用` : '管理员以你的身份查看了应用'),
-      body: (reason: string) => (reason ? `只读，没有改动任何内容。原因：${reason}` : '只读，没有改动任何内容。'),
+      body: (reason: string) => (reason ? `只读，未修改任何内容。原因：${reason}` : '只读，未修改任何内容。'),
     },
     takeover: {
       takenTitle: (by: string, space: string) => `${by} 接管了「${space}」`,
@@ -185,15 +184,15 @@ export const notifyZhCN = {
     },
     refetched: {
       title: (space: string) => `「${space}」已从远程仓库重新拉取`,
-      nothing: '服务器上它的仓库丢失了。空间已恢复成远程仓库里的样子，没有剩下需要另外保存的内容。',
-      lost: '服务器上它的仓库丢失了。空间已恢复成远程仓库里的样子。',
+      nothing: '服务器上它的仓库已丢失。空间已恢复为远程仓库中的状态，没有需要另外保存的内容。',
+      lost: '服务器上它的仓库已丢失。空间已恢复为远程仓库中的状态。',
       unkept: (n: number) => `残留目录里有 ${n} 项无法读取，仍留在服务器上的一个文件夹里。请联系管理员查看。`,
       kept: (files: number) =>
-        `服务器上它的仓库丢失了。空间已恢复成远程仓库里的样子。残留目录里找到的 ${files} 个文件只保存在服务器上，没有推送，也不在空间里。请联系管理员查看。`,
+        `服务器上它的仓库已丢失。空间已恢复为远程仓库中的状态。在残留目录中找到的 ${files} 个文件只保存在服务器上，未推送，也不在空间中。请联系管理员查看。`,
     },
     spaceMoved: {
       title: (space: string, from: string, to: string, removed: boolean) =>
-        removed ? `「${space}」从 ${from} 迁移到了 ${to}，你不再能访问它` : `「${space}」从 ${from} 迁移到了 ${to}`,
+        removed ? `「${space}」已从 ${from} 迁移到 ${to}，你不再有权访问它` : `「${space}」已从 ${from} 迁移到 ${to}`,
     },
     tenantMerged: {
       title: (from: string, to: string) => `${from} 已合并到 ${to}`,
@@ -209,22 +208,22 @@ export const notifyZhCN = {
   },
   browser: {
     heading: '浏览器通知',
-    help: '开着 PetalBook 的标签页时，有新的通知，浏览器会弹出一条提示。没有打开页面时不会弹（那需要推送服务，以后再做）。',
-    switch: '在这个浏览器里弹出通知',
+    help: '已打开 PetalBook 标签页时，有新通知会在浏览器中弹出提示。未打开页面时不会弹出提示（需要推送服务，暂不支持）。',
+    switch: '在此浏览器中显示通知',
     on: '已开启',
-    off: '没有开启',
-    denied: '浏览器拒绝了通知。在地址栏旁边的站点设置里允许通知后，再回来打开。',
-    unsupported: '这个浏览器不支持网页通知。',
-    insecure: '网页通知只能在 https 或 localhost 下使用。',
+    off: '未开启',
+    denied: '浏览器已阻止通知。请在地址栏旁的站点设置中允许通知，然后重新开启。',
+    unsupported: '此浏览器不支持网页通知。',
+    insecure: '网页通知仅可在 https 或 localhost 下使用。',
     pre: {
       title: '开启浏览器通知？',
-      body: '点「继续」后，浏览器会问你是否允许 PetalBook 发通知。只在这个浏览器里生效，随时可以在这里关掉。',
+      body: '点击「继续」后，浏览器会询问是否允许 PetalBook 发送通知。仅对此浏览器生效，可随时在此关闭。',
       continue: '继续',
-      cancel: '以后再说',
+      cancel: '暂不开启',
     },
     granted: '浏览器通知已开启',
     count: (n: number) => `你有 ${n} 条新通知`,
     details: '通知里显示具体内容',
-    detailsHelp: '关掉时，提示只说有几条新通知，不在屏幕上显示空间名和人名。',
+    detailsHelp: '关闭后，提示只显示新通知的数量，不显示空间名和人名。',
   },
 }

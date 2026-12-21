@@ -303,7 +303,7 @@ describe('the text of the day', () => {
       m = await open((fx) => says(fx, external('旧的一言', { stale: true, fetched: '2026-11-20T08:00:00Z' })))
       await ready()
       await settle(() => daily()?.querySelector('[data-slot="daily-stale"]') != null, 'the marker')
-      expect(daily()!.querySelector('[data-slot="daily-stale"]')!.textContent).toContain('暂时没有回应')
+      expect(daily()!.querySelector('[data-slot="daily-stale"]')!.textContent).toContain('暂时没有响应')
     })
 
     it('another text from an interface is asked for with skip', async () => {
