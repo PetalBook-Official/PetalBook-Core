@@ -98,7 +98,16 @@ export const zhCN = {
     emoji: '或者用一个表情',
     emojiPlaceholder: '粘贴或输入一个表情',
     color: '颜色',
-    colors: { red: '红', orange: '橙', amber: '琥珀', green: '绿', teal: '青', blue: '蓝', purple: '紫', pink: '粉' },
+    colors: {
+      red: '红色',
+      orange: '橙色',
+      amber: '琥珀色',
+      green: '绿色',
+      teal: '青色',
+      blue: '蓝色',
+      purple: '紫色',
+      pink: '粉色',
+    },
     noColor: '默认颜色',
     categories: {
       files: '文件和书',

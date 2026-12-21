@@ -56,7 +56,11 @@ func NewFixed(id string, sp *space.Space, inbox string) Provider {
 }
 
 func (f fixed) entry() Entry {
-	return Entry{ID: f.id, Name: f.sp.Name(), Inbox: f.inbox, Personal: true, Sync: SyncLocal, Remote: "{}"}
+	inbox := f.inbox
+	if own, ok := f.sp.Inbox(); ok {
+		inbox = own // the space's own file says; the flag is for a space that does not
+	}
+	return Entry{ID: f.id, Name: f.sp.Name(), Inbox: inbox, Personal: true, Sync: SyncLocal, Remote: "{}"}
 }
 
 func (f fixed) Acquire(_ context.Context, id string) (*space.Space, func(), error) {

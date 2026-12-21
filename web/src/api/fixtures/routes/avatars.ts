@@ -8,6 +8,7 @@ import { colorOf, dropPicture, initialsOf, picture, setPicture } from '../data/a
 import { current } from './auth.ts'
 import { spaceOf } from './files.ts'
 import { isIconName, isTextIcon } from '../../../lib/icons/check.ts'
+import { isIconColor } from '../../../lib/icons/colors.ts'
 
 const me = (c: Ctx) => {
   const u = current(c.data.auth)
@@ -54,15 +55,23 @@ function putIcon(c: Ctx) {
   // A call made without headers (a test calling the server) that carries a body is JSON; none is the stand-in image.
   const json = /json/i.test(contentType(c)) || (!c.headers && !c.raw && Object.keys(c.body ?? {}).length > 0)
   if (json) {
-    const { emoji, icon } = (c.body ?? {}) as { emoji?: unknown; icon?: unknown }
+    const { emoji, icon, color } = (c.body ?? {}) as { emoji?: unknown; icon?: unknown; color?: unknown }
     if ((typeof emoji === 'string') === (typeof icon === 'string'))
       throw new Refusal(400, 'invalid', 'Give an emoji or an icon, one of them.')
     if (typeof emoji === 'string' && (isIconName(emoji) || !isTextIcon(emoji)))
       throw new Refusal(400, 'invalid', 'An emoji is one emoji of at most 64 bytes.')
     if (typeof icon === 'string' && !isIconName(icon))
       throw new Refusal(400, 'invalid', 'An icon is the name of a Lucide icon the web app ships.')
+    // A color is one of the eight and goes with an icon, not an emoji; "" or none is the color of the text.
+    if (color !== undefined && color !== '' && (typeof emoji === 'string' || !isIconColor(color)))
+      throw new Refusal(400, 'invalid', 'The color must be one of red, orange, amber, green, teal, blue, purple, pink.')
     dropPicture(c.data, 'spaces', s.info.id)
-    s.info.icon = typeof emoji === 'string' ? { emoji } : { icon: icon as string }
+    s.info.icon =
+      typeof emoji === 'string'
+        ? { emoji }
+        : isIconColor(color)
+          ? { icon: icon as string, color }
+          : { icon: icon as string }
     return { icon: s.info.icon }
   }
   const b = body(c, false)

@@ -62,7 +62,7 @@ func TestIconEmojiAndNameAreKeptInSpaceYML(t *testing.T) {
 	if y := iconYML(t, s); !strings.Contains(y, "icon:") || !strings.Contains(y, "name: Garden notes") {
 		t.Fatalf("space.yml:\n%s", y)
 	}
-	if err := s.SetIconName(Author{}, "book-open"); err != nil {
+	if err := s.SetIconName(Author{}, "book-open", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.Icon(); got != (Icon{Name: "book-open"}) {
@@ -99,7 +99,7 @@ func TestIconRefusesWhatIsNotOne(t *testing.T) {
 		}
 	}
 	for _, n := range []string{"", "🌸", "not-a-lucide-icon", "Book"} {
-		if err := s.SetIconName(Author{}, n); !errors.As(err, &inv) {
+		if err := s.SetIconName(Author{}, n, ""); !errors.As(err, &inv) {
 			t.Errorf("name %q: err = %v", n, err)
 		}
 	}
@@ -304,7 +304,7 @@ func TestIconOfARemoteSpaceIsPushedAndSwitched(t *testing.T) {
 	if files := git(t, f.remote, "ls-tree", "-r", "--name-only", "main"); !strings.Contains(files, ".petalbook/icon.png") {
 		t.Fatalf("the image was not pushed:\n%s", files)
 	}
-	if err := f.s.SetIconName(Author{}, "flower"); err != nil {
+	if err := f.s.SetIconName(Author{}, "flower", ""); err != nil {
 		t.Fatal(err)
 	}
 	if files := git(t, f.remote, "ls-tree", "-r", "--name-only", "main"); strings.Contains(files, "icon.png") {
@@ -332,7 +332,7 @@ func TestIconAtReadsWhatIconDoes(t *testing.T) {
 	if got := IconAt(root); got != (Icon{Emoji: "🌸"}) {
 		t.Fatalf("IconAt = %+v", got)
 	}
-	if err := s.SetIconName(Author{}, "book-open"); err != nil {
+	if err := s.SetIconName(Author{}, "book-open", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := IconAt(root); got != (Icon{Name: "book-open"}) {
@@ -350,5 +350,126 @@ func TestIconAtReadsWhatIconDoes(t *testing.T) {
 	}
 	if !IconAt(root).None() {
 		t.Fatalf("IconAt after clearing: %+v", IconAt(root))
+	}
+}
+
+// The color of an icon that is a name is `icon_color` next to `icon`, one of the eight names; it is read by Icon and
+// IconAt alike, and changing or clearing the icon takes it along.
+func TestIconColorIsKeptNextToTheName(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	if err := s.SetIconName(Author{}, "heart", "red"); err != nil {
+		t.Fatal(err)
+	}
+	want := Icon{Name: "heart", Color: "red"}
+	if got := s.Icon(); got != want {
+		t.Fatalf("icon = %+v", got)
+	}
+	if got := IconAt(s.Root()); got != want {
+		t.Fatalf("IconAt = %+v", got)
+	}
+	if y := iconYML(t, s); !strings.Contains(y, "icon: heart") || !strings.Contains(y, "icon_color: red") {
+		t.Fatalf("space.yml:\n%s", y)
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if show := git(t, s.Root(), "show", "HEAD:.petalbook/space.yml"); !strings.Contains(show, "icon_color: red") {
+		t.Fatalf("not committed:\n%s", show)
+	}
+	// Only the color changes: one more commit, and the same call again changes nothing.
+	if err := s.SetIconName(Author{}, "heart", "blue"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Icon(); got != (Icon{Name: "heart", Color: "blue"}) {
+		t.Fatalf("icon = %+v", got)
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	before := git(t, s.Root(), "rev-parse", "HEAD")
+	if err := s.SetIconName(Author{}, "heart", "blue"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if after := git(t, s.Root(), "rev-parse", "HEAD"); after != before {
+		t.Fatal("the same icon and color made a commit")
+	}
+	// No color: back to the color of the text, and the key goes.
+	if err := s.SetIconName(Author{}, "heart", ""); err != nil {
+		t.Fatal(err)
+	}
+	if y := iconYML(t, s); strings.Contains(y, "icon_color") || s.Icon() != (Icon{Name: "heart"}) {
+		t.Fatalf("icon = %+v\n%s", s.Icon(), y)
+	}
+	// An emoji has no color, and neither has no icon.
+	if err := s.SetIconName(Author{}, "heart", "teal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetIconEmoji(Author{}, "🌸"); err != nil {
+		t.Fatal(err)
+	}
+	if y := iconYML(t, s); strings.Contains(y, "icon_color") || s.Icon() != (Icon{Emoji: "🌸"}) {
+		t.Fatalf("icon = %+v\n%s", s.Icon(), y)
+	}
+	if err := s.SetIconName(Author{}, "heart", "teal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClearIcon(Author{}); err != nil {
+		t.Fatal(err)
+	}
+	if y := iconYML(t, s); strings.Contains(y, "icon") || !s.Icon().None() {
+		t.Fatalf("icon = %+v\n%s", s.Icon(), y)
+	}
+}
+
+// A color that is none of the eight is refused, and nothing changes.
+func TestIconColorUnknownIsRefusedOnWrite(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	if err := s.SetIconName(Author{}, "heart", "green"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"#ff0000", "Red", "crimson", "red ", "gray"} {
+		var inv *InvalidError
+		if err := s.SetIconName(Author{}, "book", c); !errors.As(err, &inv) {
+			t.Fatalf("color %q: err = %v", c, err)
+		}
+	}
+	if got := s.Icon(); got != (Icon{Name: "heart", Color: "green"}) {
+		t.Fatalf("icon = %+v", got)
+	}
+}
+
+// A hand-written file never breaks the page: an unknown color is read as none, and a color with an emoji or with no
+// icon is ignored.
+func TestIconColorUnknownIsIgnoredOnRead(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		yml  string
+		want Icon
+	}{
+		"unknown":   {"icon: heart\nicon_color: chartreuse\n", Icon{Name: "heart"}},
+		"not text":  {"icon: heart\nicon_color: [red]\n", Icon{Name: "heart"}},
+		"null":      {"icon: heart\nicon_color:\n", Icon{Name: "heart"}},
+		"known":     {"icon: heart\nicon_color: pink\n", Icon{Name: "heart", Color: "pink"}},
+		"for emoji": {"icon: 🌸\nicon_color: red\n", Icon{Emoji: "🌸"}},
+		"without":   {"icon_color: red\n", Icon{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := open(t)
+			if err := os.WriteFile(filepath.Join(s.Root(), ".petalbook", "space.yml"), []byte(tc.yml), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if got := s.Icon(); got != tc.want {
+				t.Fatalf("Icon = %+v, want %+v", got, tc.want)
+			}
+			if got := IconAt(s.Root()); got != tc.want {
+				t.Fatalf("IconAt = %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }
