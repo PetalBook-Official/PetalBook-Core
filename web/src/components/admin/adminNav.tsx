@@ -13,6 +13,7 @@ import {
   MessageSquareText,
   Quote,
   Shield,
+  UserRound,
   Users,
   UsersRound,
 } from 'lucide-react'
@@ -143,7 +144,8 @@ export const NAV: readonly NavSection[] = [
     key: 'users',
     label: tc.sections.users,
     group: 'people',
-    Icon: Users,
+    // One person: the accounts. Groups have the two-person icon.
+    Icon: UserRound,
     tabs: [
       { key: 'all', label: tc.tabs.users.all, wide: true, render: () => <UsersList /> },
       { key: 'invites', label: tc.tabs.users.invites, wide: true, render: () => <InvitesPanel /> },
