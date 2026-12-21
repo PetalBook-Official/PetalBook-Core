@@ -548,6 +548,13 @@ const DEFS: SiteSetting[] = [
     choices: ['en-US', 'zh-CN'],
     site: { value: 'en-US', lower: { mode: 'allow' } },
   },
+  {
+    key: 'language.default',
+    kind: 'choice',
+    layers: ['site', 'tenant'],
+    choices: ['en-US', 'zh-CN'],
+    site: { value: 'en-US', lower: { mode: 'allow' } },
+  },
 ]
 
 // What stricter means for a key comes from the server's registry (the generated registries.json), as the keys do.

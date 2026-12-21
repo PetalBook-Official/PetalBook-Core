@@ -1,4 +1,4 @@
-// How wide a page's column is (docs/api.md, "Page width"). Three widths: standard (today's 720 px), wide (960 px) and full
+// How wide a page's column is (docs/api.md, "Page width"). Three widths: standard (39rem, a comfortable reading measure), wide (52rem) and full
 // (the whole pane, less its padding). A page may name one in its header (`page_width`, stored in the file, so everyone sees
 // the same); a page that names none takes the person's own default, kept with their other preferences (`pb.page.width`,
 // synced across devices like the others), and that is `standard` until they choose.

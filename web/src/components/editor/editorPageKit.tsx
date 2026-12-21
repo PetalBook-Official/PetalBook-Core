@@ -47,6 +47,8 @@ export async function openEditorPage(
       return [`/s/${space}/p/${page.id}`]
     },
     routes: [
+      // The print view is its own page in the app (App.tsx); here it is only the address that is reached.
+      { path: '/s/:space/p/:id/print', element: <div data-slot="print-route" /> },
       {
         path: '/s/:space/p/:id',
         element: (

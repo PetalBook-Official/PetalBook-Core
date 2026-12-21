@@ -118,7 +118,7 @@ const pageCSS = `:root{color-scheme:light dark;--bg:#fff;--fg:#1c1c1e;--mute:#66
 @media (prefers-color-scheme:dark){:root{--bg:#161618;--fg:#ececee;--mute:#9a9aa0;--line:#2c2c30;--link:#7fb2ff;--code:#222226}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.7 system-ui,-apple-system,"Segoe UI","PingFang SC","Noto Sans CJK SC",sans-serif;overflow-wrap:anywhere}
-a{color:var(--link)}header,main,footer{max-width:46rem;margin:0 auto;padding:0 16px}
+a{color:var(--link)}header,main,footer{max-width:39rem;margin:0 auto;padding:0 16px}
 header{padding-top:20px;padding-bottom:8px;border-bottom:1px solid var(--line)}header a{color:var(--fg);font-weight:600;text-decoration:none}
 main{padding-top:24px;padding-bottom:32px}h1{font-size:1.9rem;line-height:1.25;margin:.2em 0 .3em}h2{margin-top:1.8em}
 .meta{color:var(--mute);font-size:.9rem;margin:0 0 1.2em}.meta span+span:before{content:" · "}
@@ -130,7 +130,7 @@ blockquote{margin:1em 0;padding:0 1em;border-left:3px solid var(--line);color:va
 h2.folder{font-size:1rem;color:var(--mute);margin:1.6em 0 .4em}
 footer{padding-top:12px;padding-bottom:32px;color:var(--mute);font-size:.85rem}footer a{color:var(--mute)}
 input[type=checkbox]{margin-right:.4em}
-body.wide header,body.wide main,body.wide footer{max-width:60rem}body.full header,body.full main,body.full footer{max-width:none}`
+body.wide header,body.wide main,body.wide footer{max-width:52rem}body.full header,body.full main,body.full footer{max-width:none}`
 
 var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="{{.Lang}}">

@@ -11,8 +11,8 @@ export type SpaceRole = 'owner' | 'editor' | 'viewer'
 export type RoleRef = string
 
 // A space's icon (docs/api.md, "A space's icon"): one emoji, the name of a Lucide icon, or an image at an address that
-// changes with it.
-export type SpaceIcon = { emoji: string } | { icon: string } | { url: string }
+// changes with it. A Lucide icon may carry one of the eight colors of an icon (absent: the color of the text).
+export type SpaceIcon = { emoji: string } | { icon: string; color?: IconColor } | { url: string }
 
 export interface SpaceInfo {
   id: string
