@@ -287,3 +287,38 @@ describe('dragging by the grip', () => {
     await view.unmount()
   })
 })
+
+// The pointer crossing a list's markers on its way to the grip: there ProseMirror's place is between two items of the
+// list (in the list itself), and the node it is inside is the item whose marker it is.
+async function hoverMarker(editor: Editor, text: string) {
+  let item = -1
+  editor.state.doc.descendants((node, pos) => {
+    if (item < 0 && node.type.name.endsWith('tem') && node.textContent.startsWith(text)) item = pos
+  })
+  editor.view.posAtCoords = () => ({ pos: item, inside: item })
+  await act(async () => void editor.view.dom.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })))
+  await frames()
+}
+async function dragGrip() {
+  const event = new Event('dragstart', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'dataTransfer', { value: { setData() {}, effectAllowed: '' } })
+  await act(async () => void grip()!.dispatchEvent(event))
+}
+
+describe('dragging an item of a list', () => {
+  it.each([
+    ['a numbered list', '段\n\n1. 一\n2. 二\n3. 三\n'],
+    ['a numbered list that starts at 3', '段\n\n3. 一\n4. 二\n5. 三\n'],
+    ['a bulleted list', '段\n\n- 一\n- 二\n- 三\n'],
+    ['a task list', '段\n\n- [ ] 一\n- [x] 二\n- [ ] 三\n'],
+    ['a list inside an item', '段\n\n- 甲\n  1. 一\n  2. 二\n  3. 三\n'],
+  ])('in %s drags the item whose marker the pointer crossed, not the whole list', async (_, markdown) => {
+    const { editor, view } = await page(markdown)
+    await hover(editor, '三')
+    await hoverMarker(editor, '三')
+    await dragGrip()
+    expect(document.querySelector('.pb-block-dragging')?.tagName).toBe('LI')
+    expect(document.querySelector('.pb-block-dragging p')?.textContent).toBe('三')
+    await view.unmount()
+  })
+})
