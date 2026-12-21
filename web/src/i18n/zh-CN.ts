@@ -36,7 +36,7 @@ export const zhCN = {
     allTags: '显示全部',
     allTagsLink: (n: number) => `全部标签（${n}）`,
     allFoldersLink: (n: number) => `全部文件夹（${n}）`,
-    moreFolders: '更多…',
+    moreItems: (n: number) => `更多 ${n} 项`,
     fewerTags: '收起',
     expand: '展开',
     collapse: '折叠',

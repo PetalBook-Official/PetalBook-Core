@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { NavLink, useLocation } from 'react-router'
 import {
@@ -7,6 +7,7 @@ import {
   Clock,
   Folder,
   FolderOpen,
+  FileText,
   FolderPlus,
   Home,
   House,
@@ -19,8 +20,20 @@ import {
   Tag,
   Upload,
 } from 'lucide-react'
-import { useActiveSpace, useSession, useSpacePermissions, useTagColors, useTags, useTree, useUrls } from '@/api/hooks'
-import type { TagColor } from '@/api/types'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  keys,
+  useActiveSpace,
+  useFolderPreview,
+  useSession,
+  useSpaceId,
+  useSpacePermissions,
+  useTagColors,
+  useTags,
+  useTree,
+  useUrls,
+} from '@/api/hooks'
+import type { Page, PageSummary, TagColor } from '@/api/types'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { useFolderStyle } from '@/lib/icons/useStyles'
 import { TAG_ATTR, TagColorMenu, useOpenTagColorMenu } from '@/components/TagColorMenu'
@@ -48,7 +61,8 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
-import { boundedNodes } from '@/lib/folderList'
+import { boundedNodes, SIDEBAR_FOLDER_ENTRIES } from '@/lib/folderList'
+import { loadOpen, pruneOpen, saveOpen, type OpenState } from '@/lib/sidebarOpen'
 import { buildFolderTree, ancestorsOf, isSameOrUnder, pathAfter, type FileItem, type FolderNode } from '@/lib/folders'
 import { t } from '@/i18n'
 import { SidebarFavorites } from '@/components/favorites/SidebarFavorites'
@@ -66,21 +80,9 @@ import { exitViewAs } from '@/components/viewas/Banner'
 import { useDropAvailable } from '@/components/drop/DropShortcut'
 import { tdr } from '@/i18n/drop'
 
-const OPEN_KEY = 'pb.folders.open'
 // A folder that would accept what is being dragged.
 const DROP_CLASS = 'bg-primary/15 text-primary ring-2 ring-primary/40'
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
-
-// Which folders the person collapsed or expanded by hand. Remembered per
-// browser; storage can be blocked, so every access is guarded.
-function loadOpen(): Record<string, boolean> {
-  try {
-    const raw = localStorage.getItem(OPEN_KEY)
-    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
-  } catch {
-    return {}
-  }
-}
 
 // Looks like a search box and opens the search dialog (⌘K does too); typing
 // happens there, with the results and the filters.
@@ -159,104 +161,266 @@ function InboxLink({ inbox, activeFolder }: { inbox: string | undefined; activeF
   )
 }
 
-function FolderRow({
-  node,
-  depth,
-  activeFolder,
-  isOpen,
-  toggle,
-  expand,
-}: {
-  node: FolderNode
-  depth: number
+// What every row of the folder tree is given.
+interface TreeCtx {
   activeFolder: string | null
+  // The page being read, and the folder it is in (known once the page has loaded).
+  activePage: string | null
   isOpen: (p: string) => boolean
   toggle: (p: string) => void
   expand: (p: string) => void
+}
+
+// A row is 32 px tall; on a touch screen 36 px, with the 44 px tap area of the chevron around its own box (the rows
+// themselves are 4 px apart, so a 44 px area for each would overlap its neighbors).
+const ROW_CLASS = 'pointer-coarse:h-9'
+const ROW_ATTRS = { 'data-touch-free': '', 'data-tree-row': '' }
+
+// The page being read: its address, and its folder from the page the editor has loaded (the sidebar only looks at
+// the cache; it never keeps a page alive or asks for it).
+function useCurrentPage(): { id: string | null; folder: string | null } {
+  const { pathname } = useLocation()
+  const urls = useUrls()
+  const space = useSpaceId()
+  const qc = useQueryClient()
+  const id = pathAfter(pathname, `${urls.base}/p`) || null
+  const folder = useSyncExternalStore(
+    (notify) => qc.getQueryCache().subscribe(notify),
+    () => (id ? (qc.getQueryData<Page>(keys.page(space, id))?.folder ?? null) : null),
+  )
+  return { id, folder }
+}
+
+// A page of an open folder: a link, highlighted when it is the one being read.
+function PageRow({ page, depth, active }: { page: PageSummary; depth: number; active: boolean }) {
+  const urls = useUrls()
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (active) row.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [active])
+  return (
+    <li ref={row} role="treeitem" className="min-w-0">
+      {/* A key of its own, so the folder above is not what a right-click here finds. */}
+      <div className="group/menu-item relative" {...{ [ENTRY_ATTR]: `p:${page.id}` }}>
+        <SidebarMenuButton
+          isActive={active}
+          render={<NavLink to={urls.page(page.id)} end />}
+          title={page.label}
+          className={ROW_CLASS}
+          style={{ paddingLeft: 24 + depth * 12 }}
+          {...ROW_ATTRS}
+        >
+          <PageIcon icon={page.icon} color={page.color} fallback={<FileText />} className="size-4" />
+          <span className="truncate">{page.label}</span>
+        </SidebarMenuButton>
+      </div>
+    </li>
+  )
+}
+
+// What is inside an open folder: its subfolders, then its pages (read now, and only now), at most
+// SIDEBAR_FOLDER_ENTRIES in all, and a row to the folder's own page for the rest.
+function FolderBranch({
+  path,
+  depth,
+  pages,
+  subfolders,
+  ctx,
+}: {
+  path: string
+  depth: number
+  pages: number
+  subfolders: FolderNode[]
+  ctx: TreeCtx
+}) {
+  const urls = useUrls()
+  const kids = useMemo(
+    () => boundedNodes(subfolders, ctx.activeFolder, SIDEBAR_FOLDER_ENTRIES),
+    [subfolders, ctx.activeFolder],
+  )
+  // Subfolders come first: pages only get what they leave of the entries, and nothing is read when that is none.
+  const room = Math.max(0, SIDEBAR_FOLDER_ENTRIES - kids.shown.length)
+  const wanted = room > 0 && pages > 0
+  const preview = useFolderPreview(path, SIDEBAR_FOLDER_ENTRIES + 1, wanted)
+  const shown = wanted ? (preview.data ?? []).slice(0, room) : []
+  const loading = wanted && preview.isPending
+  // Counted from the tree, so it holds while the pages are read; a failed read leaves them all to the folder's page.
+  const more = loading ? 0 : subfolders.length - kids.shown.length + Math.max(0, pages - shown.length)
+  return (
+    <ul role="group" className="flex min-w-0 flex-col gap-1 pt-1">
+      {kids.shown.map((c) => (
+        <FolderRow key={c.path} node={c} depth={depth + 1} ctx={ctx} />
+      ))}
+      {shown.map((p) => (
+        <PageRow key={p.id} page={p} depth={depth + 1} active={ctx.activePage === p.id} />
+      ))}
+      {loading && (
+        <li role="none" aria-hidden="true">
+          <Skeleton className="mx-2 h-6" />
+        </li>
+      )}
+      {more > 0 && (
+        <li role="treeitem" className="min-w-0">
+          <div className="group/menu-item relative">
+            <SidebarMenuButton
+              render={<NavLink to={urls.folder(path)} end />}
+              className={`text-xs text-muted-foreground ${ROW_CLASS}`}
+              style={{ paddingLeft: 24 + (depth + 1) * 12 }}
+              {...ROW_ATTRS}
+            >
+              <span className="truncate">{t.nav.moreItems(more)}</span>
+            </SidebarMenuButton>
+          </div>
+        </li>
+      )}
+    </ul>
+  )
+}
+
+// A folder of the tree, or the top level (path ""): a chevron that opens it, the link to its page, and the count.
+function FolderRow({ node, depth, ctx }: { node: FolderNode; depth: number; ctx: TreeCtx }) {
+  return (
+    <FolderItem
+      path={node.path}
+      name={node.name}
+      depth={depth}
+      pages={node.pages}
+      count={node.total}
+      subfolders={node.children}
+      ctx={ctx}
+    />
+  )
+}
+
+function FolderItem({
+  path,
+  name,
+  depth,
+  pages,
+  count,
+  subfolders,
+  ctx,
+}: {
+  path: string
+  name: string
+  depth: number
+  pages: number
+  count: number
+  subfolders: FolderNode[]
+  ctx: TreeCtx
 }) {
   const urls = useUrls()
   const ops = useFileOps()
-  const hasChildren = node.children.length > 0
-  const open = hasChildren && isOpen(node.path)
-  const Icon = open ? FolderOpen : Folder
-  const style = useFolderStyle()(node.path)
+  const isRoot = path === ''
+  const expandable = subfolders.length > 0 || pages > 0
+  const open = expandable && ctx.isOpen(path)
+  const Icon = isRoot ? Home : open ? FolderOpen : Folder
+  const style = useFolderStyle()(path)
   // A dragged item resting on a closed folder opens it, so it can be dropped deeper.
   const drop = useDropTarget(
-    node.path,
+    path,
     ops?.index,
     (items, target) => void ops?.moveTo(items, target),
-    hasChildren && !open ? () => expand(node.path) : undefined,
+    expandable && !open ? () => ctx.expand(path) : undefined,
   )
   const row = useRef<HTMLLIElement>(null)
-  const active = activeFolder === node.path
-  const kids = useMemo(() => boundedNodes(node.children, activeFolder), [node.children, activeFolder])
+  const active = ctx.activeFolder === path
   // The folder being viewed is brought into view.
   useEffect(() => {
     if (active) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [active])
   return (
-    <>
-      <SidebarMenuItem ref={row} {...{ [ENTRY_ATTR]: `f:${node.path}` }} {...drop.props}>
-        {hasChildren && (
+    <li ref={row} role="treeitem" aria-expanded={expandable ? open : undefined} className="min-w-0">
+      <div className="group/menu-item relative" {...{ [ENTRY_ATTR]: `f:${path}` }} {...drop.props}>
+        {expandable && (
           <button
             type="button"
+            tabIndex={-1}
             aria-label={open ? t.nav.collapse : t.nav.expand}
             aria-expanded={open}
-            onClick={() => toggle(node.path)}
-            className="absolute top-1.5 z-10 flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            onClick={() => ctx.toggle(path)}
+            className="absolute top-1.5 z-10 flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground pointer-coarse:top-2 touch-hit"
             style={{ left: 2 + depth * 12 }}
           >
             <ChevronRight className={`size-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
           </button>
         )}
         <SidebarMenuButton
-          isActive={activeFolder === node.path}
+          isActive={active}
           render={
             <NavLink
-              to={urls.folder(node.path)}
+              to={urls.folder(path)}
+              end
               // Choosing the folder that is already open opens or closes it instead of going nowhere.
               onClick={(e) => {
-                if (activeFolder === node.path && hasChildren) {
+                if (active && expandable) {
                   e.preventDefault()
-                  toggle(node.path)
+                  ctx.toggle(path)
                 }
               }}
             />
           }
-          className={drop.over ? DROP_CLASS : undefined}
+          title={isRoot ? undefined : name}
+          className={`${drop.over ? DROP_CLASS : ''} ${ROW_CLASS}`}
           style={{ paddingLeft: 24 + depth * 12 }}
+          data-tree-path={path}
+          {...ROW_ATTRS}
         >
-          <PageIcon icon={style.icon} color={style.color} fallback={<Icon />} className="size-4" />
-          <span className="truncate">{node.name}</span>
-        </SidebarMenuButton>
-        <SidebarMenuBadge>{node.total}</SidebarMenuBadge>
-      </SidebarMenuItem>
-      {open &&
-        kids.shown.map((c) => (
-          <FolderRow
-            key={c.path}
-            node={c}
-            depth={depth + 1}
-            activeFolder={activeFolder}
-            isOpen={isOpen}
-            toggle={toggle}
-            expand={expand}
+          <PageIcon
+            icon={isRoot ? undefined : style.icon}
+            color={isRoot ? undefined : style.color}
+            fallback={<Icon />}
+            className="size-4"
           />
-        ))}
-      {/* Past twelve subfolders the rest are on the folder's own page. */}
-      {open && kids.cut && (
-        <SidebarMenuItem>
-          <SidebarMenuButton
-            render={<NavLink to={urls.folder(node.path)} />}
-            className="text-xs text-muted-foreground"
-            style={{ paddingLeft: 24 + (depth + 1) * 12 }}
-          >
-            <span className="truncate">{t.nav.moreFolders}</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      )}
-    </>
+          <span className="truncate">{name}</span>
+        </SidebarMenuButton>
+        <SidebarMenuBadge>{count}</SidebarMenuBadge>
+      </div>
+      {open && <FolderBranch path={path} depth={depth} pages={pages} subfolders={isRoot ? [] : subfolders} ctx={ctx} />}
+    </li>
   )
+}
+
+// Up and Down move between the rows on screen, Right opens a folder (and then steps into it), Left closes it (and
+// then steps out to the folder above), Home and End go to the first and the last; Enter follows the link.
+function onTreeKey(e: KeyboardEvent<HTMLElement>, ctx: TreeCtx) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+  const row = (e.target as HTMLElement).closest<HTMLElement>('[data-tree-row]')
+  if (!row) return
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-tree-row]')]
+  const at = rows.indexOf(row)
+  const item = row.closest<HTMLElement>('[role="treeitem"]')
+  const path = row.dataset.treePath
+  const expanded = item?.getAttribute('aria-expanded')
+  const go = (target: HTMLElement | undefined) => {
+    e.preventDefault()
+    target?.focus()
+  }
+  switch (e.key) {
+    case 'ArrowDown':
+      return go(rows[at + 1])
+    case 'ArrowUp':
+      return go(rows[at - 1])
+    case 'Home':
+      return go(rows[0])
+    case 'End':
+      return go(rows[rows.length - 1])
+    case 'ArrowRight':
+      if (path === undefined || expanded === null) return
+      e.preventDefault()
+      if (expanded === 'false') ctx.expand(path)
+      else go(item?.querySelector<HTMLElement>(':scope > [role="group"] [data-tree-row]') ?? undefined)
+      return
+    case 'ArrowLeft':
+      if (path !== undefined && expanded === 'true') {
+        e.preventDefault()
+        ctx.toggle(path)
+        return
+      }
+      return go(
+        item?.parentElement?.closest('[role="treeitem"]')?.querySelector<HTMLElement>('[data-tree-row]') ?? undefined,
+      )
+  }
 }
 
 // The tree starts below the space itself: its top-level folders sit directly
@@ -264,28 +428,38 @@ function FolderRow({
 // The inbox has its own entry above, so it is left out here.
 function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbox: string | undefined }) {
   const urls = useUrls()
+  const space = useSpaceId()
+  const current = useCurrentPage()
   const { data, isPending, isError } = useTree()
-  const [explicit, setExplicit] = useState<Record<string, boolean>>(loadOpen)
+  const [explicit, setExplicit] = useState<OpenState>(() => loadOpen(space))
   const tree = useMemo(
     () => buildFolderTree((data?.folders ?? []).filter((f) => inbox === undefined || !isSameOrUnder(f.path, inbox))),
     [data, inbox],
   )
-  // The folder being viewed is opened to show its subfolders, unless the person closed it.
-  const revealed = useMemo(() => new Set(activeFolder ? ancestorsOf(activeFolder) : []), [activeFolder])
-  const isOpen = (path: string) => explicit[path] ?? revealed.has(path)
-  const remember = (update: (prev: Record<string, boolean>) => Record<string, boolean>) =>
+  // The folders the space has, to forget the ones it no longer has (when the choice is next written).
+  const known = useMemo(() => (data ? new Set(['', ...data.folders.map((f) => f.path)]) : null), [data])
+  const chosen = useMemo(() => (known ? pruneOpen(explicit, known) : explicit), [explicit, known])
+  // The folder being viewed is opened to show its subfolders, and the folder of the page being read to show it,
+  // unless the person closed it.
+  const revealed = useMemo(() => {
+    const out = new Set(activeFolder ? ancestorsOf(activeFolder) : [])
+    if (current.folder !== null) {
+      out.add(current.folder)
+      for (const p of ancestorsOf(current.folder)) out.add(p)
+    }
+    return out
+  }, [activeFolder, current.folder])
+  const isOpen = (path: string) => chosen[path] ?? revealed.has(path)
+  const remember = (update: (prev: OpenState) => OpenState) =>
     setExplicit((prev) => {
-      const next = update(prev)
-      try {
-        localStorage.setItem(OPEN_KEY, JSON.stringify(next))
-      } catch {
-        // Storage blocked: the choice just lasts for this session.
-      }
+      const next = update(known ? pruneOpen(prev, known) : prev)
+      saveOpen(space, next)
       return next
     })
   const top = useMemo(() => boundedNodes(tree.nodes, activeFolder), [tree, activeFolder])
   const toggle = (path: string) => remember((prev) => ({ ...prev, [path]: !(prev[path] ?? revealed.has(path)) }))
   const expand = (path: string) => remember((prev) => (prev[path] === true ? prev : { ...prev, [path]: true }))
+  const ctx: TreeCtx = { activeFolder, activePage: current.id, isOpen, toggle, expand }
 
   if (isPending)
     return (
@@ -301,19 +475,19 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
       <FileContextMenu
         resolve={(key): FileItem[] | null => (key.startsWith('f:') ? [{ kind: 'folder', path: key.slice(2) }] : null)}
       >
-        <SidebarMenu>
+        <SidebarMenu role="tree" aria-label={t.nav.folders} onKeyDown={(e) => onTreeKey(e, ctx)}>
           {/* The top of the tree has a row of its own: it is where the pages that are in no folder are found. */}
-          <RootRow activeFolder={activeFolder} pages={(data?.folders ?? []).find((f) => f.path === '')?.pages ?? 0} />
+          <FolderItem
+            path=""
+            name={t.nav.rootFolder}
+            depth={0}
+            pages={(data?.folders ?? []).find((f) => f.path === '')?.pages ?? 0}
+            count={(data?.folders ?? []).find((f) => f.path === '')?.pages ?? 0}
+            subfolders={[]}
+            ctx={ctx}
+          />
           {top.shown.map((n) => (
-            <FolderRow
-              key={n.path}
-              node={n}
-              depth={1}
-              activeFolder={activeFolder}
-              isOpen={isOpen}
-              toggle={toggle}
-              expand={expand}
-            />
+            <FolderRow key={n.path} node={n} depth={1} ctx={ctx} />
           ))}
         </SidebarMenu>
       </FileContextMenu>
@@ -327,26 +501,6 @@ function FolderTree({ activeFolder, inbox }: { activeFolder: string | null; inbo
         </NavLink>
       )}
     </>
-  )
-}
-
-// The root of the tree: the space's top level, with the folders one step in below it.
-function RootRow({ activeFolder, pages }: { activeFolder: string | null; pages: number }) {
-  const urls = useUrls()
-  const ops = useFileOps()
-  const drop = useDropTarget('', ops?.index, (items, target) => void ops?.moveTo(items, target))
-  return (
-    <SidebarMenuItem {...drop.props}>
-      <SidebarMenuButton
-        isActive={activeFolder === ''}
-        render={<NavLink to={urls.folder('')} />}
-        className={drop.over ? DROP_CLASS : undefined}
-      >
-        <Home />
-        <span className="truncate">{t.nav.rootFolder}</span>
-      </SidebarMenuButton>
-      <SidebarMenuBadge>{pages}</SidebarMenuBadge>
-    </SidebarMenuItem>
   )
 }
 
@@ -566,7 +720,7 @@ export function AppSidebar() {
           )}
           {/* No scroll of its own: the sidebar has one, and the list here is bounded. */}
           <SidebarGroupContent>
-            <FolderTree activeFolder={activeFolder} inbox={current?.inbox} />
+            <FolderTree key={id} activeFolder={activeFolder} inbox={current?.inbox} />
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>

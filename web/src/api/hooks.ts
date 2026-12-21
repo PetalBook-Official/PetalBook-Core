@@ -697,6 +697,20 @@ export function usePageList(params: Omit<ListParams, 'cursor' | 'limit'>, enable
   return query
 }
 
+// The first pages of one folder, for the sidebar's open folder: the folder page's own default order (its pinned pages,
+// then the newest), one request, never more than `limit` rows (plus the folder's pins, at most 20). It is only read
+// while `enabled` (the folder is open), and sits under `pages`, so every write that reads the listings again reads it too.
+export function useFolderPreview(folder: string, limit: number, enabled: boolean) {
+  const space = useSpaceId()
+  return useQuery({
+    enabled: enabled && space !== '',
+    queryKey: [...keys.pages(space), 'sidebar', folder, limit] as const,
+    queryFn: ({ signal }) => spaceApi(space).listPages({ folder, pins: 'first', limit }, signal),
+    select: (r) => [...(r.pinned ?? []), ...r.items],
+    staleTime: 10_000,
+  })
+}
+
 // The listing of the table view: rows with their properties and revs, a hundred
 // at a time, with the sort and the filter the person chose. It is its own query so
 // that the other listings stay as small as they were.
