@@ -196,6 +196,7 @@ describe('the page editor', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
+      t.exporting.menu,
       t.editor.move,
       t.editor.delete,
     ])
@@ -224,7 +225,8 @@ describe('the page editor', () => {
     expect(byLabel(t.editor.saveVersion)).toBeNull()
     expect(document.body.textContent).toContain(t.permissions.readOnly)
     // Only the history is on the menu: looking at versions is reading.
-    expect(await menuLabels()).toEqual([t.history.open])
+    // (and taking a copy out: reading is all that needs.)
+    expect(await menuLabels()).toEqual([t.history.open, t.exporting.menu])
     // Nothing was sent that changes the page: no draft, no save.
     expect(writes()).toEqual([])
   })

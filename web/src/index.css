@@ -2008,6 +2008,205 @@ html[data-floating-bar] [data-sonner-toaster] {
     --mobile-offset-bottom: 6rem !important;
 }
 
+/* ==== Printing: the print view of a page (pages/PrintPage) and Ctrl/Cmd+P on a page of the app ====
+   Everything for paper is in this one block. Always light colors, whatever the theme (the page also takes its `dark`
+   class off while it prints, lib/printReady, for what draws itself by that class: a diagram). The printable width is
+   what the page's width means on paper: standard, wide and full are all the whole width between the margins. */
+@media print {
+    @page {
+        margin: 18mm;
+    }
+    html,
+    html.dark,
+    html[data-palette],
+    html[data-palette].dark {
+        color-scheme: light !important;
+        --background: #fff;
+        --foreground: #111;
+        --card: #fff;
+        --card-foreground: #111;
+        --popover: #fff;
+        --popover-foreground: #111;
+        --muted: #f4f4f5;
+        --muted-foreground: #52525b;
+        --border: #d4d4d8;
+        background: #fff;
+        color: #111;
+        height: auto;
+        overflow: visible;
+    }
+    body {
+        background: #fff;
+        color: #111;
+        height: auto;
+        overflow: visible;
+    }
+
+    /* The app around the page: not on paper. What is left is the page's column. */
+    [data-slot="sidebar"],
+    [data-slot="sidebar-gap"],
+    [data-slot="sidebar-container"],
+    [data-slot="sidebar-rail"],
+    [data-slot="readonly-bar"],
+    [data-slot$="-notice"],
+    [data-slot="add-cover"],
+    [data-slot="print-bar"],
+    [data-slot="dialog-overlay"],
+    [data-slot="dialog-content"],
+    [data-sonner-toaster],
+    [role="dialog"],
+    [role="toolbar"],
+    header[data-fold],
+    .sticky:has([role="toolbar"]),
+    .pb-code-bar button,
+    .pb-drop-line,
+    .pb-upload-placeholder {
+        display: none !important;
+    }
+    [data-slot="sidebar-wrapper"] {
+        display: block !important;
+        min-height: 0 !important;
+    }
+    [data-slot="sidebar-inset"] {
+        display: block !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        background: #fff !important;
+    }
+    .pb-print {
+        min-height: 0;
+    }
+    .pb-print-sheet,
+    [data-slot="sidebar-inset"] [class*="max-w-[39rem]"],
+    [data-slot="sidebar-inset"] [class*="max-w-[52rem]"] {
+        max-width: none !important;
+    }
+    .pb-print-sheet {
+        padding: 0;
+    }
+    [data-slot="sidebar-inset"] [class*="max-w-[39rem]"],
+    [data-slot="sidebar-inset"] [class*="max-w-[52rem]"],
+    [data-slot="sidebar-inset"] [class*="max-w-none"] {
+        padding-top: 0;
+        padding-bottom: 0;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    /* The cover is a banner no higher than 5 cm, at the top of the first page. */
+    [data-slot="cover-banner"],
+    .pb-print-cover {
+        height: 5cm !important;
+        max-height: 5cm;
+        border-radius: 0;
+        break-after: avoid;
+        break-inside: avoid;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+    .pb-print-head {
+        break-after: avoid;
+    }
+    .pb-print-props {
+        font-size: 9.5pt;
+        break-inside: avoid;
+    }
+    .pb-title {
+        font-size: 22pt;
+    }
+
+    /* The text. */
+    .pb-prose {
+        font-size: 11pt;
+        line-height: 1.65;
+        letter-spacing: 0;
+        min-height: 0;
+        padding-bottom: 0;
+        orphans: 3;
+        widows: 3;
+    }
+    .pb-prose h1,
+    .pb-prose h2,
+    .pb-prose h3,
+    .pb-prose h4,
+    .pb-prose h5,
+    .pb-prose h6,
+    .pb-title,
+    .pb-subtitle {
+        break-after: avoid;
+    }
+    .pb-prose figure,
+    .pb-prose img,
+    .pb-prose pre,
+    .pb-prose blockquote,
+    .pb-prose .pb-code,
+    .pb-prose .pb-diagram,
+    .pb-prose .pb-math-block,
+    .pb-prose tr {
+        break-inside: avoid;
+    }
+    .pb-prose img,
+    .pb-prose .pb-diagram img {
+        max-width: 100%;
+        max-height: 24cm;
+        object-fit: contain;
+    }
+    /* Code wraps instead of running past the margin (the editor sets its own white-space on the code element). */
+    .pb-prose pre,
+    .pb-prose .pb-code pre {
+        overflow: visible !important;
+    }
+    .pb-prose pre code,
+    .pb-prose .pb-code pre code {
+        white-space: pre-wrap !important;
+        overflow-wrap: anywhere;
+    }
+    .pb-prose pre {
+        white-space: pre-wrap;
+        background: #f6f6f7;
+        color: #111;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+
+    /* Tables wrap and never run past the margin. */
+    .pb-prose .tableWrapper {
+        overflow: visible;
+    }
+    .pb-prose table {
+        table-layout: auto;
+        width: 100%;
+    }
+    /* The columns share the width by their text: no cap on a cell, so a column of long text gets the room it needs.
+       A word longer than its column is broken where it stands, but a column is never narrower than 4em, so a short
+       word or a number (Price, 3.50) stays whole. */
+    .pb-prose th,
+    .pb-prose td {
+        max-width: none;
+        min-width: 4em;
+        overflow-wrap: anywhere;
+    }
+    .pb-prose th {
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+    .pb-prose thead {
+        display: table-header-group;
+    }
+
+    /* A link is its text; one that leaves the app also says where to, in small type. */
+    .pb-prose a {
+        color: inherit;
+        text-decoration: none;
+    }
+    .pb-prose a[href^="http"]::after {
+        content: " (" attr(href) ")";
+        font-size: 0.75em;
+        color: #52525b;
+        overflow-wrap: anywhere;
+    }
+}
 @media (pointer: coarse) {
     :root {
         --editor-bar-h: 2.75rem;
