@@ -93,8 +93,8 @@ describe('provider buttons', () => {
   it('keeps the brand wording in both languages and puts a Chinese name against its text without spaces', () => {
     expect(signinEn.login.withBrand.apple).toBe('Sign in with Apple')
     expect(signinZhCN.login.withBrand.apple).toBe('通过 Apple 登录')
-    expect(signinZhCN.login.withProvider('GitHub')).toBe('通过 GitHub 继续')
-    expect(signinZhCN.login.withProvider('示例单点登录')).toBe('通过示例单点登录继续')
+    expect(signinZhCN.login.withProvider('GitHub')).toBe('使用 GitHub 登录')
+    expect(signinZhCN.login.withProvider('示例单点登录')).toBe('使用示例单点登录登录')
     expect(signinZhCN.ended.continueWith('示例单点登录')).toBe('通过示例单点登录继续')
   })
 })
