@@ -9,8 +9,6 @@ export const signinZhCN = {
     tagline: '笔记与文档，集中在一处',
     heading: (app: string) => `登录你的${lead(app)}${app}${trail(app)}账号`,
     orSignInWith: '或通过以下方式继续',
-    passkeyTile: '通行密钥',
-    ssoTile: '单点登录',
     noAccount: '还没有账号？',
     termsNote: {
       lead: '继续即表示你已阅读并同意',

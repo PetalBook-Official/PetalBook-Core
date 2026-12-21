@@ -39,22 +39,26 @@ export function signInText(p: { name: string; icon: string }): string {
   return b !== '' && p.name.trim().toLowerCase() === b ? ts.login.withBrand[b] : ts.login.withProvider(p.name)
 }
 
-// A tile of the sign-in page's grid: the mark above a short name, 44px high at least, the same for every way in.
+// One way in of the sign-in page's list: the mark at the start, then what it does in full ("Sign in with Google"),
+// full width and 44px high, the same for every way in.
 export const TILE =
-  'flex min-h-[4.5rem] w-full min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2 py-2.5 text-xs font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50'
+  'relative flex min-h-11 w-full min-w-0 items-center justify-center gap-2 rounded-lg border border-border bg-background px-11 py-2 text-sm font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50'
 
-// As many tiles to a row as fit (three on a card, two or three on a phone), each as wide as the others.
+// Where the mark sits in a row of the list: at the start, so the words of every row line up in the middle.
+export const TILE_MARK = 'absolute left-3.5 top-1/2 size-5 -translate-y-1/2'
+
+// The ways in, one under another.
 export function TileGrid({ children }: { children: ReactNode }) {
   return (
-    <div data-slot="tiles" className="grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2">
+    <div data-slot="tiles" className="grid grid-cols-1 gap-2">
       {children}
     </div>
   )
 }
 
-// The sign-in page's tiles, one for each provider: each is a plain navigation to the provider's `start` (docs/api.md,
-// "Starting"), so they work without scripts and another site cannot start one for the person. The name on the tile is
-// short; the accessible name is the brand's wording ("Sign in with Google").
+// The sign-in page's rows, one for each provider: each is a plain navigation to the provider's `start` (docs/api.md,
+// "Starting"), so they work without scripts and another site cannot start one for the person. Each says the brand's
+// wording ("Sign in with Google").
 export function ProviderLinks({
   providers,
   ret,
@@ -72,11 +76,10 @@ export function ProviderLinks({
           key={`${p.kind}/${p.slug}`}
           href={providerStartUrl(p.kind, p.slug, ret)}
           onClick={() => onPick?.(p)}
-          aria-label={signInText(p)}
-          className={TILE}
+          className={cn(TILE, brandOf(p.icon) === 'apple' && BRAND_BUTTON.apple)}
         >
-          <ProviderIcon icon={p.icon} color className="size-6" />
-          <span className="w-full min-w-0 truncate text-center">{p.name}</span>
+          <ProviderIcon icon={p.icon} color className={TILE_MARK} />
+          <span className="min-w-0 truncate">{signInText(p)}</span>
         </a>
       ))}
     </>

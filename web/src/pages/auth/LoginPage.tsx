@@ -10,7 +10,7 @@ import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { PasskeyButton } from '@/components/auth/PasskeyButton'
-import { ProviderLinks, TILE, TileGrid, providerButtonClass } from '@/components/auth/ProviderButtons'
+import { ProviderLinks, TILE, TILE_MARK, TileGrid, providerButtonClass } from '@/components/auth/ProviderButtons'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { PageFallback, ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -357,13 +357,9 @@ function LoginForm({
     )
   // The way in through an organization's single sign-on, by its work address.
   const ssoTile = providers.ssoEntry && (
-    <Link
-      to={ret === '/' ? '/login/sso' : `/login/sso?return=${encodeURIComponent(ret)}`}
-      aria-label={ts.login.ssoEntry}
-      className={TILE}
-    >
-      <Building2 aria-hidden="true" className="size-6" />
-      <span className="w-full min-w-0 truncate text-center">{ts.login.ssoTile}</span>
+    <Link to={ret === '/' ? '/login/sso' : `/login/sso?return=${encodeURIComponent(ret)}`} className={TILE}>
+      <Building2 aria-hidden="true" className={TILE_MARK} />
+      <span className="min-w-0 truncate">{ts.login.ssoEntry}</span>
     </Link>
   )
   const hasTiles = showButtons || canPasskey || !!ssoTile

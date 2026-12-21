@@ -5,8 +5,6 @@ export const signinEn: SigninMessages = {
     tagline: 'Notes and documents, in one place',
     heading: (app: string) => `Sign in to your ${app} account`,
     orSignInWith: 'or continue with',
-    passkeyTile: 'Passkey',
-    ssoTile: 'SSO',
     noAccount: 'No account yet?',
     // "By continuing, you agree to the Terms of Service and the Privacy Policy."
     termsNote: {

@@ -51,7 +51,7 @@ const routedSso: FixtureOptions = {
 }
 const buttons = () =>
   [...document.querySelectorAll<HTMLAnchorElement>('a[href^="/api/auth/"]')].map((a) => ({
-    name: a.getAttribute('aria-label'),
+    name: a.textContent,
     brand: a.querySelector('svg')?.getAttribute('data-brand') ?? null,
   }))
 
@@ -67,12 +67,24 @@ describe('provider buttons', () => {
     ])
   })
 
-  it('draws every way in as one tile of the same size, and the card makes its fields 44px on touch', async () => {
+  it('draws every way in as one full-width row of the same height, mark first, and the card makes its fields 44px on touch', async () => {
     await open('/login', branded)
     await settle(() => buttons().length === 4, 'the buttons')
-    const tiles = [...document.querySelectorAll('a[href^="/api/auth/"], button[aria-label]')]
-    expect(tiles.length).toBeGreaterThanOrEqual(5)
-    for (const a of document.querySelectorAll('a[href^="/api/auth/"]')) expect(a.className).toMatch(/min-h-\[4\.5rem\]/)
+    const rows = [...document.querySelectorAll('[data-slot="tiles"] > *')]
+    expect(rows.length).toBeGreaterThanOrEqual(5)
+    for (const row of rows) {
+      expect(row.className).toMatch(/\bmin-h-11\b/)
+      expect(row.className).toMatch(/\bw-full\b/)
+      // The mark comes first, before the words.
+      expect(row.firstElementChild?.tagName.toLowerCase()).toBe('svg')
+      expect(row.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
+    }
+    // Apple's row is Apple's own: black in the light theme, white in the dark, the same size as the rest.
+    const apple = document.querySelector('a[href^="/api/auth/oidc/apple/"]')!
+    expect(apple.className).toMatch(/\bbg-black\b/)
+    expect(apple.className).toMatch(/dark:bg-white\b/)
+    expect(apple.className).toMatch(/\bmin-h-11\b/)
+    expect(apple.firstElementChild?.getAttribute('data-brand')).toBe('apple')
     expect(document.querySelector('[data-slot="auth-card"]')!.className).toContain(
       '[&_[data-slot=input]]:pointer-coarse:h-11',
     )
@@ -132,20 +144,21 @@ describe('the shared shell', () => {
 })
 
 describe('the tiles and the lines around them', () => {
-  it('shows each way in as a mark above a short name: providers, the passkey, single sign-on', async () => {
+  it('lists each way in under the other, saying in full what it does: providers, the passkey, single sign-on', async () => {
     await open('/login', { ...branded, ...routedSso })
-    await settle(() => buttons().length === 4, 'the tiles')
-    const tiles = [...document.querySelectorAll('[data-slot="tiles"] > *')]
-    expect(tiles.map((x) => x.textContent)).toEqual([
-      'Google',
-      'Apple',
-      'GitHub',
-      'Company SSO',
-      ts.login.passkeyTile,
-      ts.login.ssoTile,
+    await settle(() => buttons().length === 4, 'the list')
+    const rows = [...document.querySelectorAll('[data-slot="tiles"] > *')]
+    expect(rows.map((x) => x.textContent)).toEqual([
+      ts.login.withBrand.google,
+      ts.login.withBrand.apple,
+      ts.login.withProvider('GitHub'),
+      ts.login.withProvider('Company SSO'),
+      ts.login.passkeyButton,
+      ts.login.ssoEntry,
     ])
-    expect(document.querySelector(`button[aria-label="${ts.login.passkeyButton}"]`)).not.toBeNull()
-    expect(document.querySelector(`a[aria-label="${ts.login.ssoEntry}"]`)?.getAttribute('href')).toBe('/login/sso')
+    // One column: every row as wide as the list.
+    expect(document.querySelector('[data-slot="tiles"]')!.className).toContain('grid-cols-1')
+    expect(document.querySelector('[data-slot="tiles"] a[href="/login/sso"]')).not.toBeNull()
     expect(document.body.textContent).toContain(ts.login.orSignInWith)
   })
 
