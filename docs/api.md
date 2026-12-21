@@ -917,14 +917,17 @@ answer tells nothing either:
   code goes to the address as stored. Not to an address an account holds
   unverified, or that only an organization's administrator marked verified;
   not to a disabled account unless the site lets it sign in to its data
-  (`accounts.disabledData`) and that session would not be held.
+  (`accounts.disabledData`) and that session would not be held; not to a
+  person `finish` would refuse whatever the code (their sign-in must be single
+  sign-on, or they must use a passkey and hold one).
 - No account has it (one that holds it unverified does not count) and
   registration would take it, by the rules of `POST /api/register`
   (below): a sign-up code goes to it.
 - Otherwise nothing is sent.
 
 Each message is held to the address's allowance of three an hour and the
-caller's of five (see "Abuse basics"), goes by the site's sender, and is never
+caller's of five (see "Abuse basics"), and to ten codes a day for the address
+(so at most fifty tries at its codes a day), goes by the site's sender, and is never
 kept in the database while it waits. It names the account (sign-in), says the
 code works once and for ten minutes, and says from which network address and
 at what time (UTC) it was asked for. A new code replaces the address's earlier
@@ -944,8 +947,12 @@ Spaces in `code` are ignored. Checked in this order:
    (`signin.maxFailures` in `signin.windowMinutes`): `429 rate_limited`.
 3. The wrong codes given for this address, over all its codes: at most ten in
    fifteen minutes, then `429 rate_limited` with `Retry-After`.
-4. The code. A wrong one, an expired one (ten minutes), a used one, and the
-   code of an address that was sent none are one answer:
+4. The code, for the address it was asked for: `email` must be that address
+   up to the case of A to Z. Another spelling that is the same address for
+   uniqueness but may be another mailbox (outside ASCII, by Unicode case
+   folding: `ſam@` and `sam@`) is a wrong code. A wrong one, an expired one
+   (ten minutes), a used one, and the code of an address that was sent none
+   are one answer:
    `401 email_code_failed`. A wrong code counts one failure of the address and
    one wrong code of the email address; the fifth wrong try ends the code. It
    never counts towards the lock of an account's password sign-in, and that
@@ -954,7 +961,8 @@ Spaces in `code` are ignored. Checked in this order:
    since the code was sent answers `409 sso_required`.
 
 A right code is used up and gives back the address's failure. What follows
-depends on the address now (the code proved the mailbox; whoever holds it
+is for the address as it was asked for at `begin` (the sign-up's `email` is
+that spelling), and depends on the address now (the code proved the mailbox; whoever holds it
 verified now is who it signs in):
 
 - **An account holds it verified**: the rules of a right password
@@ -12402,6 +12410,10 @@ administrator marks it.
 - an account without a password (made through single sign-on), or one whose
   password sign-in `ssoOnly` refuses, gets "sign in with {provider}" and no link:
   a reset never adds a password the person could not already use;
+- an account with neither a password nor a linked sign-in gets a link only
+  where its mailbox could sign it in already: its administrator's welcome link
+  is still open, or `signin.emailCode` is on for the site's sign-in page (with
+  mail) and so a mailed code would. Elsewhere it gets nothing;
 - an address several accounts of the tenant have verified gets one message
   with a link for each (at most 5).
 
@@ -12428,7 +12440,9 @@ sign-in. `404 not_found` for a bad token (a failure of the address);
 Administrators (in their scope). Sends the same link to the user's verified
 address. `202`. `409 email_unverified` (also for an address only a tenant
 administrator marked verified, whoever asks), `409 mail_not_configured`,
-`409 conflict` for an account without a password.
+`409 conflict` for an account without a password it could use (as for
+`POST /api/password/forgot`: one with no password and no linked sign-in is
+given a link only where its welcome link is open or mailed codes are on).
 
 ### Quotas
 

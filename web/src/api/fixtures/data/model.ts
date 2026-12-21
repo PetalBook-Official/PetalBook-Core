@@ -171,9 +171,9 @@ export interface AuthData {
   register: boolean
   // Signing in with a mailed code is offered (signin.emailCode, mail on); the code mailed is always EMAIL_CODE.
   emailCode: boolean
-  // The code each address was sent last (lower case), with its wrong tries; and the sign-ups right codes opened, by
-  // ticket.
-  emailCodes: Record<string, { tries: number; expires: number }>
+  // The code each address was sent last (by its lower case), with its wrong tries and the address as it was asked
+  // for; and the sign-ups right codes opened, by ticket.
+  emailCodes: Record<string, { tries: number; expires: number; asked: string }>
   emailSignups: Record<string, { email: string; expires: number }>
   // The registration mode of the page's tenant: what a person who cannot sign up is told.
   registerMode: RegistrationMode

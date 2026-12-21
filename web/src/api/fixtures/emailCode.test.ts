@@ -43,7 +43,8 @@ describe('the fixture server, signing in with a mailed code', () => {
     const r = fx.call('POST', '/api/auth/email/finish', { email: 'new.person@example.org', code: EMAIL_CODE })
     expect(r.status).toBe(200)
     const { signup } = r.body as { signup: { ticket: string; email: string; org: string } }
-    expect(signup).toMatchObject({ email: 'new.person@example.org', org: '' })
+    // The sign-up is for the address as it was asked for.
+    expect(signup).toMatchObject({ email: 'New.Person@example.org', org: '' })
     const made = fx.call('POST', '/api/auth/email/signup', { ticket: signup.ticket })
     expect(made.status).toBe(201)
     expect(made.body).toMatchObject({ user: { username: 'new.person', emailVerified: true } })

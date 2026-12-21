@@ -357,7 +357,7 @@ export const authRoutes: Route[] = [
       // The answer is the same for every address; the message goes only where the server would send one.
       const holder = holderOf(a, email)
       if (holder || (!a.users.some((u) => u.email.toLowerCase() === email) && signupTakes(a, email))) {
-        a.emailCodes[email] = { tries: 0, expires }
+        a.emailCodes[email] = { tries: 0, expires, asked: String(c.body.email).trim() }
         c.data.sent.mail.push({ to: email, kind: holder ? 'signin_code' : 'signup_code', code: EMAIL_CODE })
       }
       return reply(202, { sent: true, expires: rfc3339(expires), resendAfter: 60 })
@@ -376,16 +376,18 @@ export const authRoutes: Route[] = [
         throw new Refusal(401, 'email_code_failed', 'That code is not correct, or it has expired.')
       }
       delete a.emailCodes[email]
+      // What follows is for the address as it was asked for.
+      const asked = rec.asked
       const holder = holderOf(a, email)
       if (holder) return signIn(c.data, holder, c.headers)
       if (!signupTakes(a, email)) throw new Refusal(403, 'registration_closed', 'Registration is closed.')
       const ticket = newId(c.data, 'est')
       const expires = c.now() + 15 * 60_000
-      a.emailSignups[ticket] = { email, expires }
+      a.emailSignups[ticket] = { email: asked, expires }
       return {
         signup: {
           ticket,
-          email,
+          email: asked,
           expires: rfc3339(expires),
           termsUrl: a.termsUrl ?? '',
           privacyUrl: '',
@@ -408,7 +410,11 @@ export const authRoutes: Route[] = [
         throw new Refusal(409, 'exists', 'That username is taken.')
       let username = given
       if (!username) {
-        const base = t.email.slice(0, t.email.indexOf('@')).replace(/[^a-z0-9._-]/g, '') || 'user'
+        const base =
+          t.email
+            .slice(0, t.email.indexOf('@'))
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]/g, '') || 'user'
         username = base
         for (let n = 2; a.users.some((u) => u.username === username); n++) username = `${base}${n}`
       }
