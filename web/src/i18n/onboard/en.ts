@@ -21,7 +21,7 @@ export const onboardEn: OnboardMessages = {
         body: 'A minute to see how to write your first page and find it again. Press Skip if you would rather not; Help at the bottom left opens this again.',
       },
       page: {
-        title: 'Make a page',
+        title: 'Create a page',
         body: 'Press Quick note in the sidebar to jot something down, or press New inside a folder. Every page is a plain Markdown file in the space’s repository: nothing is locked inside the app.',
         action: 'Open quick note',
       },
@@ -30,8 +30,8 @@ export const onboardEn: OnboardMessages = {
         body: 'It saves as you type. Selecting text shows the formatting toolbar; the switch at the top right moves to source mode; tags, sources and the other facts of a page are changed in its properties panel, which only lets you change values, so the header cannot be broken.',
       },
       favorites: {
-        title: 'Favourites',
-        body: 'Hover a row of a folder’s list and a star fades in on the right; press it and the page is a favourite, listed at the top of the sidebar. On a phone the star is always there, only fainter.',
+        title: 'Favorites',
+        body: 'Hover a row of a folder’s list and a star fades in on the right; press it and the page is a favorite, listed at the top of the sidebar. On a phone the star is always there, only fainter.',
       },
       search: {
         title: 'Search',
@@ -75,16 +75,16 @@ export const onboardEn: OnboardMessages = {
     connect: {
       title: (name: string) => `Connect your ${name} account`,
       what: (name: string) =>
-        `Press Connect, choose ${name} under Connections in Settings, and you are taken to ${name}’s authorisation page.`,
+        `Press Connect, choose ${name} under Connections in Settings, and you are taken to ${name}’s authorization page.`,
       authorise: (name: string) =>
-        `Authorise PetalBook to read your account on ${name}. This does not give it access to any repository.`,
+        `Authorize PetalBook to read your account on ${name}. This does not give it access to any repository.`,
       action: 'Connect',
     },
     repo: {
-      title: 'Choose a repository, or let PetalBook make one',
-      what: 'Press Open sync settings, then Connect a repository: choose an empty repository you have, or let PetalBook make a new one under your account.',
+      title: 'Choose a repository, or let PetalBook create one',
+      what: 'Press Open sync settings, then Connect a repository: choose an empty repository you have, or let PetalBook create a new one under your account.',
       authorise:
-        'On the platform’s authorisation page, give PetalBook read and write access (contents) to this one repository only; it does not need all of them.',
+        'On the platform’s authorization page, give PetalBook read and write access (contents) to this one repository only; it does not need all of them.',
       action: 'Open sync settings',
     },
     sync: {

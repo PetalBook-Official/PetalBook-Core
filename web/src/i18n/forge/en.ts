@@ -35,18 +35,18 @@ export const forgeEn = {
       `No space syncs through this connection. The server also asks ${name} to revoke it, where ${name} allows that.`,
     disconnected: (name: string) => `${name} disconnected`,
     leftoverHelp: (name: string) =>
-      `Making these spaces failed after their place on ${name} was made. It was kept, empty; nothing was deleted there. Sync a space to one and try again, or say you deleted it.`,
+      `Making these spaces failed after their place on ${name} was created. It was kept, empty; nothing was deleted there. Sync a space to one and try again, or say you deleted it.`,
   },
   admin: {
     title: 'Hosts',
     intro:
-      'A host with an OAuth application: people connect their own account to it once, and spaces sync with it as them. Each host has one application, which you make on the host and copy here.',
+      'A host with an OAuth application: people connect their own account to it once, and spaces sync with it as them. Each host has one application, which you create on the host and copy here.',
     loadFailed: 'Could not load the hosts',
     none: 'No host is set up.',
     add: 'Add a host',
     addTitle: 'Add a host',
     addHelp:
-      'On the host, make an OAuth application with the callback address shown after saving (or shown below once it has an id), then enter its client id and secret. The server checks the host before it keeps anything.',
+      'On the host, create an OAuth application with the callback address shown after saving (or shown below once it has an id), then enter its client id and secret. The server checks the host before it keeps anything.',
     typeLabel: 'Kind of host',
     typeGitLab: 'GitLab (gitlab.com or your own)',
     typeGitea: 'Gitea, Forgejo or Codeberg',
@@ -103,7 +103,7 @@ export const forgeEn = {
         host_not_public: 'That host is not on a public address, so this server will not connect to it.',
         host_unreachable: 'The host could not be reached. Nothing was saved.',
         not_this_platform: 'That host does not answer as this kind of host.',
-        unsupported_version: 'That version is too old: it has no authorisation with PKCE.',
+        unsupported_version: 'That version is too old: it has no authorization with PKCE.',
         client_rejected: 'The host does not accept this client id and secret.',
         type_invalid: 'Choose a kind of host.',
       },

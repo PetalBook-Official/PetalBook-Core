@@ -9,7 +9,7 @@ export const groupsEn: GroupsMessages = {
   },
   admin: {
     title: 'Groups',
-    help: "A group is a set of people that can be made a member of a shared space with a role, like one person. A local group is kept by an administrator; a synced group gets its people from a sign-in provider's groups claim.",
+    help: "A group is a set of people that can be added to a shared space with a role, like one person. A local group is kept by an administrator; a synced group gets its people from a sign-in provider's groups claim.",
     search: 'Search by name',
     searchPlaceholder: 'Search group names',
     source: 'Source',
@@ -28,8 +28,8 @@ export const groupsEn: GroupsMessages = {
     loaded: (n: number) => `${n} groups shown`,
     allLoaded: (n: number) => `${n} groups in all`,
     create: 'New group',
-    createTitle: 'Make a group',
-    createHelp: 'The source cannot be changed once the group is made.',
+    createTitle: 'Create a group',
+    createHelp: 'The source cannot be changed once the group is created.',
     nameLabel: 'Name',
     nameHelp: '1 to 80 characters, unique ignoring case.',
     nameRequired: 'Give the group a name',
@@ -62,7 +62,7 @@ export const groupsEn: GroupsMessages = {
     adminMarked: (name: string) => `${name} now administers this group`,
     adminUnmarked: (name: string) => `${name} no longer administers this group`,
     adminHelp:
-      "A group's administrator adds and removes its people and sees the spaces it is in; nothing else of the organisation's administration. A synced group's people still come only from sign-in.",
+      'A group’s administrator adds and removes its people and sees the spaces it is in; nothing else of the organisation’s administration. A synced group’s people still come only from sign-in.',
     removePerson: 'Remove',
     removePersonLabel: (name: string) => `Remove ${name} from this group`,
     personRemoved: (name: string) => `Removed ${name}`,
@@ -101,7 +101,7 @@ export const groupsEn: GroupsMessages = {
       adminViewer: 'A viewer of the organisation cannot administer a group.',
       adminInactive: 'Only an active member of the organisation can administer a group.',
       restricted:
-        "Only the organisation's administrators change who is in a group that holds custom roles or the right to manage a space or its members.",
+        'Only the organisation’s administrators change who is in a group that holds custom roles or the right to manage a space or its members.',
       forbidden: 'You may not do that to this group.',
     },
     failed: 'That did not work',
@@ -159,14 +159,14 @@ export const groupsEn: GroupsMessages = {
   },
   provider: {
     title: 'Groups',
-    help: "Map the values of the groups claim at sign-in to synced groups; after each sign-in the person's memberships from this provider are brought up to date. Values with no entry are ignored: no group is made from a claim.",
+    help: "Map the values of the groups claim at sign-in to synced groups; after each sign-in the person's memberships from this provider are brought up to date. Values with no entry are ignored: no group is created from a claim.",
     enabled: 'Sync groups at sign-in',
     claim: 'Groups claim',
     claimOidcHelp:
       'The field of the ID token that holds the groups, groups by default; a string or an array of strings.',
     claimSamlHelp: 'The SAML attribute name; every value of it is read, for example memberOf.',
     claimGithubHelp:
-      "GitHub's groups are the organisations the person belongs to and their teams, by id: org:<organisation id> and team:<organisation id>/<team id>. Never names: a name can change hands, an id cannot. A test sign-in lists your own with their names.",
+      'GitHub’s groups are the organisations the person belongs to and their teams, by id: org:<organisation id> and team:<organisation id>/<team id>. Never names: a name can change hands, an id cannot. A test sign-in lists your own with their names.',
     allowHelpGithub:
       'One organisation id per line, as org:<organisation id>, or a team as team:<organisation id>/<team id>. When it is not empty, only people who belong to one of them sign in, checked at every sign-in, through an existing link too; anyone else is refused. Empty lets everyone through.',
     githubValuePlaceholder: 'org:123456 or team:123456/789',
@@ -181,7 +181,7 @@ export const groupsEn: GroupsMessages = {
       'Entra ID sends a pointer instead of the list when a person is in too many groups; that counts as missing too.',
     overage: 'Read the groups of an overage from Microsoft Graph',
     overageHelp:
-      "Entra ID sends a pointer instead of the list when a person is in too many groups. With this on, the server reads their security groups from Microsoft Graph with the sign-in's access token (the application needs the GroupMember.Read.All permission, delegated). A person in more than 1,000 groups, or a failed read, refuses the sign-in: a part of the groups is never mapped.",
+      'Entra ID sends a pointer instead of the list when a person is in too many groups. With this on, the server reads their security groups from Microsoft Graph with the sign-in’s access token (the application needs the GroupMember.Read.All permission, delegated). A person in more than 1,000 groups, or a failed read, refuses the sign-in: a part of the groups is never mapped.',
     map: 'Mapping',
     mapHelp:
       'Which synced group each claim value maps to (compared exactly, at most 256 bytes). A value can appear once; a group may be fed by several values. Removing an entry removes the memberships it brought at once.',
@@ -190,13 +190,13 @@ export const groupsEn: GroupsMessages = {
     chooseGroup: 'Choose a synced group',
     addRow: 'Add an entry',
     removeRow: 'Remove this entry',
-    noSynced: 'There is no synced group yet. Make one on the Groups page with the source "Synced group".',
+    noSynced: 'There is no synced group yet. Create one on the Groups page with the source “Synced group”.',
     allow: 'Only people in these groups sign in',
     allowHelp:
       'One value of the groups claim per line. When it is not empty, only people whose claim holds one of them sign in, checked at every sign-in; anyone without the claim is refused. Empty lets everyone through. Syncing the groups need not be on.',
     adminGroups: 'Groups whose people are administrators',
     adminGroupsHelp:
-      'One value of the groups claim per line. A person in one of them is made an administrator of this organisation at every sign-in through this provider, and made a member again when they leave the group, but only if this provider gave them the role: an administrator made by hand is never changed here. Never an administrator of the whole server.',
+      'One value of the groups claim per line. A person in one of them becomes an administrator of this organisation at every sign-in through this provider, and becomes a member again when they leave the group, but only if this provider gave them the role: an administrator made by hand is never changed here. Never an administrator of the whole server.',
     findGroup: 'Find a synced group',
     findMore: 'Showing the first 200 by name; type part of a name to find the others.',
     findNone: 'No synced group has that in its name.',
@@ -223,7 +223,7 @@ export const groupsEn: GroupsMessages = {
     removeSelf: 'Leave this group',
     left: 'You left the group',
     readOnlySpaces:
-      "The spaces this group is in and its role in each. You see them; the spaces' own members change them.",
+      'The spaces this group is in and its role in each. You see them; the spaces’ own members change them.',
   },
   account: {
     title: 'My groups',
