@@ -119,10 +119,11 @@ describe('the page menu on a computer', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
+      t.exporting.menu,
       t.editor.move,
       t.editor.delete,
     ])
-    expect(list.querySelectorAll('[role="option"]').length).toBe(7)
+    expect(list.querySelectorAll('[role="option"]').length).toBe(8)
     // Nothing is active until the arrows or a query say so.
     expect(f.getAttribute('aria-activedescendant')).toBeNull()
     // The delete is last, alone, in its own color.
@@ -269,7 +270,7 @@ describe('the page menu on a computer', () => {
     await key('Escape')
     expect(dialog()).not.toBeNull()
     expect(field().value).toBe('')
-    expect(options().length).toBe(7)
+    expect(options().length).toBe(8)
     await key('Escape')
     await closed()
     await settle(() => document.activeElement === trigger(), 'the focus back on the button')
@@ -394,6 +395,7 @@ describe('the page menu, when the bar is narrow', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
+      t.exporting.menu,
       t.editor.move,
       t.editor.delete,
     ])
@@ -417,9 +419,25 @@ describe('the page menu, when the bar is narrow', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
+      t.exporting.menu,
       t.editor.move,
       t.editor.delete,
     ])
+  })
+
+  it('opens the export dialog from "Export…": Markdown, HTML and print are there to choose', async () => {
+    await openEditorPage('正文')
+    await open()
+    await click(options().find((o) => o.textContent === t.exporting.menu)!)
+    await settle(() => q('[data-slot="export-dialog"]') !== null, 'the export dialog')
+    const choice = (label: string) => q<HTMLButtonElement>(`[data-slot="export-dialog"] [data-choice="${label}"]`)!
+    expect(choice(t.exporting.markdown).disabled).toBe(false)
+    expect(choice(t.exporting.html).disabled).toBe(false)
+    expect(choice(t.exporting.print).disabled).toBe(false)
+    // Print goes to the print view of this page, in the same tab.
+    await click(choice(t.exporting.print))
+    await settle(() => locationText().endsWith('/print'), 'the print view address')
+    expect(q('[data-slot="export-dialog"]')).toBeNull()
   })
 
   it('names the star by what it does now', async () => {
@@ -440,7 +458,7 @@ describe('the page menu for someone who cannot write', () => {
     restore.push(barWidth([500, 500, 500, 500, 500], 100))
     await openEditorPage('正文', 'viewer')
     await open()
-    expect(labels()).toEqual([t.history.open, t.pageLinks.backlinksOpen, t.fav.addPage])
+    expect(labels()).toEqual([t.history.open, t.pageLinks.backlinksOpen, t.fav.addPage, t.exporting.menu])
   })
 })
 
@@ -635,6 +653,7 @@ describe('the page menu in a peek', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
+      t.exporting.menu,
       t.editor.move,
       t.editor.delete,
     ])

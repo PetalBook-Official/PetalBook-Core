@@ -13,8 +13,11 @@ const PAGE_MAX: Record<PageWidth, string> = {
   full: 'max-w-none',
 }
 export const editorColumn = (width: PageWidth) => `mx-auto w-full ${PAGE_MAX[width]} flex-1 px-5 pt-10 pb-24`
-// The strip of tools above the text, in the same column as the text.
-export const editorToolbarColumn = (width: PageWidth) => `mx-auto ${PAGE_MAX[width]} px-3`
+// The strip of tools above the text. It takes the whole width of the pane (the page's width is the text's, not the
+// tools': a 720 px column holds five of the toolbar's groups, the pane holds them all), left aligned as in Docs. It
+// does not depend on the page's width.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const editorToolbarColumn = (_width: PageWidth) => 'w-full px-3'
 // The source view's column, the text of the page's file in a code editor (source/SourceEditor reads the variable).
 // Its text is set in a monospace face, so its standard is wider than the page's: 50 rem as it has always been.
 export const sourceColumn = (width: PageWidth) =>

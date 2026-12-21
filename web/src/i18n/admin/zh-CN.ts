@@ -101,13 +101,13 @@ export const adminZhCN = {
     allowApiHelp: '关闭后，各空间不能选用下方配置的外部接口。',
     languagesTitle: '语言',
     languagesHelp:
-      '空间设置与本页按此处的语言分别设置，另有「所有语言」一项。语言使用 BCP 47 标签（zh-Hans、zh-Hant、en、pt-BR），但不限于此：来源和接口可使用任何有效的语言标签。',
+      '空间设置与本页按此处的语言分别设置，另有「所有语言」一项。语言使用 BCP 47 标签（zh-CN、zh-TW、en-US、pt-BR），但不限于此：来源和接口可使用任何有效的语言标签。',
     languageCode: '语言标签',
     languagePick: '选择语言…',
     languageSearch: '搜索语言',
     languageNone: '没有匹配的语言；可直接输入有效的语言标签',
     languageTyped: (tag: string) => `添加 ${tag}`,
-    languageBad: '该语言标签无效（有效示例：zh-Hans、en、pt-BR）',
+    languageBad: '该语言标签无效（有效示例：zh-CN、en-US、pt-BR）',
     languageOther: '其他',
     addLanguage: '添加语言',
     removeLanguage: (l: string) => `移除 ${l}`,
@@ -134,6 +134,14 @@ export const adminZhCN = {
     defaultApiIncomplete: '请至少为一种语言选择一个来源。',
     defaultApiOff: '已停用',
     defaultApiAdd: '添加来源…',
+    // The count is for languages that inflect; Chinese does not.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    sourceOtherLanguage: (names: string, _count: number) =>
+      `${names}没有此语言的内容；此语言的读者将看到来源自身语言的文本。`,
+    // The count is for languages that inflect; Chinese does not.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    sourceOtherLanguages: (names: string, _count: number) =>
+      `${names}只有部分语言的内容；其他语言的读者将看到来源自身语言的文本。`,
     sourceChip: (name: string, detail: string) => `${name} · ${detail}`,
     sourceUnset: '未单独设置，使用「其他所有语言」的来源',
     sourceEdit: '编辑',
@@ -209,7 +217,7 @@ export const adminZhCN = {
     fieldLangHelp: '该接口返回内容所用的语言；留空表示所有语言。可以搜索常见语言，也可以输入有效的语言标签。',
     fieldLangMap: '语言对照',
     fieldLangMapHelp:
-      '部分服务使用不同的语言代码：左侧为语言标签，右侧为填入 {lang} 的代码，如 zh-Hans → zh。未列出的语言直接使用语言标签。',
+      '部分服务使用不同的语言代码：左侧为语言标签，右侧为填入 {lang} 的代码，如 zh-CN → zh。未列出的语言直接使用语言标签。',
     langMapTag: '语言标签',
     langMapCode: '代码',
     langMapAdd: '添加一行',
@@ -256,7 +264,7 @@ export const adminZhCN = {
     linkUsesHeader: '来源链接不能使用请求头：请移除指向请求头的占位符',
     fieldLinkNoHeaders: '请求头内容保密，不能用于链接：指向请求头的占位符将被拒绝。',
     headerValueMissing: (name: string) => `请求头 ${name} 尚未填写值`,
-    badLanguage: '该语言标签无效（有效示例：zh-Hans、en、pt-BR）',
+    badLanguage: '该语言标签无效（有效示例：zh-CN、en-US、pt-BR）',
     apiNotFound: '所选接口已不存在，请重新选择',
     builtinField: (field: string) => `内置接口的${field}不可更改`,
     // 来源列表：内置接口、自己的文案和外部接口放在同一张表里。

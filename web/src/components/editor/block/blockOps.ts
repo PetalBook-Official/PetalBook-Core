@@ -46,6 +46,19 @@ export function blockAt($pos: ResolvedPos): Block | null {
   return topBlock($pos.node(1), $pos.before(1))
 }
 
+// The block under the pointer, from what `posAtCoords` says: `pos` is the nearest place, `inside` the node the pointer
+// is over. Over a list's marker (its number, bullet or checkbox) the place is between two items, in the list or in
+// the item around it, while the pointer is inside the item whose marker it is: of the two, the inner block.
+export function blockAtPoint(doc: PMNode, hit: { pos: number; inside: number }): Block | null {
+  const atPos = blockAt(doc.resolve(hit.pos))
+  const node = hit.inside >= 0 ? doc.nodeAt(hit.inside) : null
+  if (!node || node.isLeaf) return atPos
+  const atInside = blockAt(doc.resolve(hit.inside + 1))
+  if (!atPos || !atInside) return atPos ?? atInside
+  // Both hold the pointer, so one holds the other: the one that starts later is inside.
+  return atInside.pos > atPos.pos ? atInside : atPos
+}
+
 // The block of the selection (the cursor's, or the one selected).
 export function selectedBlock(state: EditorState): Block | null {
   const sel = state.selection

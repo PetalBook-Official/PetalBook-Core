@@ -26,6 +26,9 @@ export interface SpaceInfo {
   roleName?: string
   // What the caller may do here.
   permissions: Permission[]
+  // Whether the caller may download an export of the space (the setting exports.members, docs/api.md, "Exports and
+  // downloads"). Absent from a server that does not say: taken as allowed (it answers 404 to the routes it lacks).
+  canExport?: boolean
   // True while an administrator has switched the space off: it stays in the
   // list, but nothing in it can be opened.
   disabled?: boolean
@@ -1391,6 +1394,8 @@ export type ErrorCode =
   | 'owns_spaces'
   | 'confirm_stale'
   | 'exports_full'
+  | 'export_forbidden'
+  | 'export_too_large'
   | 'feature_off'
   | 'token_limit'
   | 'quota_exceeded'
@@ -2842,7 +2847,7 @@ export interface DailyApi {
   skipNew: boolean
   rps: number
   enabled: boolean
-  // How a language is written in {lang} for this service: {"zh-Hans": "zh"}.
+  // How a language is written in {lang} for this service: {"zh-CN": "zh"}.
   langMap?: Record<string, string>
   // A built-in interface: its address, paths, link and language mapping are fixed.
   builtin?: boolean
@@ -4467,4 +4472,17 @@ export interface WelcomeStatus {
   locked: boolean
   template: WelcomeTemplate | null
   caps: { pages: number; bytes: number }
+}
+
+// Exports and downloads (docs/api.md, "Exports and downloads"): what is exported, in which format, and what the plan call
+// says of it before anything is sent.
+export type ExportFormat = 'md' | 'html' | 'site'
+export type ExportScope = { page: string } | { folder: string }
+export interface ExportPlan {
+  // `stream`: the download is sent now; `job`: it is too large for that.
+  mode: 'stream' | 'job'
+  files: number
+  bytes: number
+  // The media type of the download: text/markdown, text/html or application/zip.
+  type: string
 }

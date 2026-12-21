@@ -4665,7 +4665,7 @@ function suite(target: Target) {
       const set = await setDaily({ zh: { folder: `${folder}/zh` }, 'en-US': { folder: `${folder}/en` } })
       expect(set.status).toBe(200)
       expect(set.json.daily).toEqual({
-        'zh-Hans': { folder: `${folder}/zh`, filter: [] },
+        'zh-CN': { folder: `${folder}/zh`, filter: [] },
         'en-US': { folder: `${folder}/en`, filter: [] },
       })
       const title = async (lang: string) => (await daily(`date=2026-11-23&lang=${lang}`)).json.page.id
@@ -4679,6 +4679,7 @@ function suite(target: Target) {
       for (const lang of ['fr', 'de', '']) expect((await daily(`date=2026-11-23&lang=${lang}`)).json.page).toBeNull()
       // The same source for every language.
       expect((await setDaily({ folder: `${folder}/zh` })).status).toBe(200)
+      expect(await title('zh-HK')).toBe(zh.id)
       expect(await title('en')).toBe(zh.id)
     })
 
@@ -4748,8 +4749,8 @@ function suite(target: Target) {
       })
       expect(moved.status).toBe(200)
       expect((await call(admin, 'GET', `${base()}/daily/settings`)).json.daily).toEqual({
-        'zh-Hans': { folder: `${folder}/zh`, filter: [] },
-        en: { folder: `${folder}/verse`, filter: [] },
+        'zh-CN': { folder: `${folder}/zh`, filter: [] },
+        'en-US': { folder: `${folder}/verse`, filter: [] },
       })
       expect((await daily('date=2026-11-23&lang=en')).json.page.folder).toBe(`${folder}/verse`)
       expect((await setDaily(null)).json).toEqual({ daily: null, inEffect: true })
@@ -4765,7 +4766,7 @@ function suite(target: Target) {
       expect(set.json.daily).toEqual({
         folder: `${folder}/mixall`,
         filter: [],
-        'zh-Hans': { folder: `${folder}/mixzh`, filter: [] },
+        'zh-CN': { folder: `${folder}/mixzh`, filter: [] },
       })
       expect((await call(admin, 'GET', `${base()}/daily/settings`)).json).toEqual(set.json)
       const id = async (lang: string) => (await daily(`date=2026-11-23&lang=${lang}`)).json.page.id
@@ -4778,7 +4779,7 @@ function suite(target: Target) {
       expect((await call(admin, 'GET', `${base()}/daily/settings`)).json.daily.folder).toBe(`${folder}/mixmoved`)
       // Without all languages, only the ones that have a source are given a text: another language gets none.
       expect((await setDaily({ zh: { folder: `${folder}/mixzh` } })).json.daily).toEqual({
-        'zh-Hans': { folder: `${folder}/mixzh`, filter: [] },
+        'zh-CN': { folder: `${folder}/mixzh`, filter: [] },
       })
       expect((await daily('date=2026-11-23&lang=fr')).json.page).toBeNull()
     })
@@ -5017,8 +5018,8 @@ function suite(target: Target) {
           const put = (lang: string, text: string, format = 'lines') => adm('PUT', '/lines', { lang, text, format })
           expect((await put('zh', '山色空蒙雨亦奇\t苏轼\n\n行到水穷处\n')).status).toBe(200)
           expect((await put('en', 'Stay hungry\tJobs\nStay foolish\nBe kind')).json.lines.byLang).toMatchObject({
-            'zh-Hans': 2,
-            en: 3,
+            'zh-CN': 2,
+            'en-US': 3,
           })
           const any = await put('', 'For any language')
           expect(any.json.lines.byLang['']).toBe(1)
@@ -5047,7 +5048,9 @@ function suite(target: Target) {
           for (let k = 0; k < 3; k++) enSeen.add((await dq(`date=2026-11-23&lang=en&skip=${k}`)).json.quote.text)
           expect(enSeen.size).toBe(3)
           // Markdown is cut at the rules.
-          expect((await put('en', 'First\nsecond line\n---\nSecond\n---\n\n', 'markdown')).json.lines.byLang.en).toBe(2)
+          expect(
+            (await put('en', 'First\nsecond line\n---\nSecond\n---\n\n', 'markdown')).json.lines.byLang['en-US'],
+          ).toBe(2)
           // The owner of the space leaves the default, or takes it back.
           const prefs = await call(admin, 'GET', `/api/spaces/${sp}/daily/prefs`)
           expect(prefs.json).toMatchObject({
@@ -5114,7 +5117,7 @@ function suite(target: Target) {
           for (const bad of ['no', 1, null]) expect((await adm('PUT', '', { allow: { own: bad } })).status).toBe(400)
           expect(await locks({ api: true })).toEqual({ own: true, api: true })
           // Taking the lines away.
-          expect((await adm('DELETE', '/lines?lang=zh')).json.lines.byLang['zh-Hans']).toBeUndefined()
+          expect((await adm('DELETE', '/lines?lang=zh')).json.lines.byLang['zh-CN']).toBeUndefined()
           // Another person has no way in.
           const outsider = browser()
           expect((await call(outsider, 'GET', '/api/admin/daily')).status).toBe(401)
@@ -5144,14 +5147,14 @@ function suite(target: Target) {
           expect(start.json.languages).toEqual(expect.any(Array))
           expect(start.json.presets).toBeUndefined()
           expect(start.json.providers.map((p: any) => [p.id, p.languages, p.rps])).toEqual([
-            ['hitokoto', ['zh-Hans', 'zh-Hant'], 20],
-            ['zenquotes', ['en'], 0.1],
-            ['favqs', ['en'], 1],
-            ['animechan', ['en'], 1 / 60],
-            ['dummyjson', ['en'], 1],
-            ['jinrishici', ['zh-Hans', 'zh-Hant'], 1],
-            ['shanbay', ['zh-Hans', 'en'], 1],
-            ['iciba', ['zh-Hans', 'en'], 1],
+            ['hitokoto', ['zh-CN', 'zh-TW'], 20],
+            ['zenquotes', ['en-US'], 0.1],
+            ['favqs', ['en-US'], 1],
+            ['animechan', ['en-US'], 1 / 60],
+            ['dummyjson', ['en-US'], 1],
+            ['jinrishici', ['zh-CN', 'zh-TW'], 1],
+            ['shanbay', ['zh-CN', 'en-US'], 1],
+            ['iciba', ['zh-CN', 'en-US'], 1],
           ])
           expect(start.json.apis.some((a: any) => a.builtin)).toBe(false)
           // Making one: the value of a header is kept and never given back.
@@ -5160,7 +5163,7 @@ function suite(target: Target) {
           const got = made.json.apis.find((a: any) => a.id === ids[0])
           expect(got).toMatchObject({
             id: ids[0],
-            lang: 'en',
+            lang: 'en-US',
             refresh: 'hourly',
             skipNew: true,
             rps: 5,
@@ -5185,7 +5188,7 @@ function suite(target: Target) {
             `/apis/${ids[1]}`,
             iface({ lang: '', refresh: 'minutes', refreshMinutes: 20, headers: [] }),
           )
-          expect(second.json.apis.filter((a: any) => ids.includes(a.id)).map((a: any) => a.lang)).toEqual(['en', ''])
+          expect(second.json.apis.filter((a: any) => ids.includes(a.id)).map((a: any) => a.lang)).toEqual(['en-US', ''])
           expect(second.json.apis.find((a: any) => a.id === ids[1])).toMatchObject({
             refresh: 'minutes',
             refreshMinutes: 20,
@@ -5214,7 +5217,7 @@ function suite(target: Target) {
           // Spaces may choose the enabled ones, not enter addresses.
           const sp = (await call(admin, 'POST', '/api/spaces', { name: `Ext ${run}` })).json.id as string
           const prefs = await call(admin, 'GET', `/api/spaces/${sp}/daily/prefs`)
-          expect(prefs.json.available).toEqual(expect.arrayContaining([{ id: ids[0], name: 'Renamed', lang: 'en' }]))
+          expect(prefs.json.available).toEqual(expect.arrayContaining([{ id: ids[0], name: 'Renamed', lang: 'en-US' }]))
           expect(JSON.stringify(prefs.json)).not.toContain('quotes.example.org')
           expect(prefs.json.languages).toEqual(start.json.languages)
           const off = await adm('PUT', `/apis/${ids[0]}`, iface({ name: 'Renamed', enabled: false, headers: [] }))
@@ -5239,10 +5242,10 @@ function suite(target: Target) {
           expect((await adm('DELETE', `/apis/${ids[0]}`)).status).toBe(404)
           // The languages are a list of the administrators' own.
           const langs = await adm('PUT', '', { languages: ['zh', 'en', 'ja', 'JA', 'pt-br'] })
-          expect(langs.json.languages).toEqual(['zh-Hans', 'en', 'ja', 'pt-BR'])
+          expect(langs.json.languages).toEqual(['zh-CN', 'en-US', 'ja-JP', 'pt-BR'])
           expect(langs.json.knownLanguages[0]).toEqual({
-            tag: 'zh-Hans',
-            name: '中文（简体）',
+            tag: 'zh-CN',
+            name: '简体中文',
             english: 'Chinese (Simplified)',
           })
           for (const bad of [['chinese!'], ['cn'], ['zh_CN'], 'zh', null])
@@ -8465,6 +8468,77 @@ function suite(target: Target) {
       ]) {
         const r = await get(path)
         expect([path, r.status, (await r.json()).error]).toEqual([path, 404, 'not_found'])
+      }
+    })
+  })
+
+  describe('exports and downloads', () => {
+    const enc = encodeURIComponent
+    const exp = (query: string) => admin.fetch(`/api/spaces/${spaceId}/export${query}`)
+    let one: Page
+    beforeAll(async () => {
+      one = await mk(`${root}/导出`, { title: `导出的页面${run}` }, `正文 export ${run}\n`)
+    })
+
+    it('plans a page as Markdown: streamed, one file, the type of the file', async () => {
+      const plan = await S.exportPlan({ page: one.id }, 'md')
+      expect(plan).toMatchObject({ mode: 'stream', files: 1, type: 'text/markdown' })
+      expect(plan.bytes).toBeGreaterThan(0)
+    })
+
+    it('sends a page as Markdown byte for byte, as an attachment named in both ways', async () => {
+      const r = await exp(`?page=${one.id}&format=md`)
+      expect(r.status).toBe(200)
+      expect(r.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8')
+      const cd = r.headers.get('Content-Disposition') ?? ''
+      expect(cd).toMatch(/^attachment; filename="[\x20-\x7e]+"; filename\*=UTF-8''/)
+      expect(cd).toContain(`filename*=UTF-8''${enc(`导出的页面${run}`)}.md`)
+      const text = await r.text()
+      expect(text).toContain(`id: ${one.id}`)
+      expect(text).toContain(`正文 export ${run}`)
+    })
+
+    it('sends a page as one standalone HTML file', async () => {
+      const r = await exp(`?page=${one.id}&format=html`)
+      expect(r.status).toBe(200)
+      expect(r.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+      const html = await r.text()
+      expect(html).toContain('<style>')
+      expect(html).toContain(`正文 export ${run}`)
+    })
+
+    it('sends a folder, and the whole space, as a zip of Markdown or a site', async () => {
+      for (const [scope, format] of [
+        [`folder=${enc(`${root}/导出`)}`, 'md'],
+        [`folder=${enc(`${root}/导出`)}`, 'site'],
+        ['folder=', 'md'],
+      ] as const) {
+        const plan = await S.exportPlan({ folder: decodeURIComponent(scope.slice(7)) }, format)
+        expect([scope, format, plan.mode, plan.type]).toEqual([scope, format, 'stream', 'application/zip'])
+        const r = await exp(`?${scope}&format=${format}`)
+        expect([scope, format, r.status]).toEqual([scope, format, 200])
+        expect(r.headers.get('Content-Type')).toBe('application/zip')
+        expect(r.headers.get('Content-Disposition')).toMatch(/^attachment; filename="[^"]+\.zip"; filename\*=UTF-8''/)
+        const bytes = new Uint8Array(await r.arrayBuffer())
+        expect(String.fromCharCode(...bytes.slice(0, 2))).toBe('PK')
+      }
+    })
+
+    it('refuses what is asked wrongly: 400 for the format or the scope, 404 for what is not there', async () => {
+      const bad: Array<[string, number, string]> = [
+        [`?page=${one.id}`, 400, 'invalid'],
+        [`?format=md`, 400, 'invalid'],
+        [`?page=${one.id}&folder=&format=md`, 400, 'invalid'],
+        [`?page=${one.id}&format=site`, 400, 'invalid'],
+        [`?folder=&format=html`, 400, 'invalid'],
+        [`?page=01ZZZZZZZZ&format=md`, 404, 'not_found'],
+        [`?folder=${enc(`没有这个文件夹${run}`)}&format=md`, 404, 'not_found'],
+      ]
+      for (const [q, status, code] of bad) {
+        for (const path of [`/export${q}`, `/export/plan${q}`]) {
+          const r = await admin.fetch(`/api/spaces/${spaceId}${path}`)
+          expect([path, r.status, (await r.json()).error]).toEqual([path, status, code])
+        }
       }
     })
   })

@@ -398,6 +398,14 @@ export function useSpacePermissions(): SpacePermissions {
   return useMemo(() => permissionsOf(space), [space])
 }
 export const useCan = (permission: Permission): boolean => useSpacePermissions()[permission]
+
+// Whether the caller may download an export of the space being shown: they can read it and the policy
+// (exports.members) lets them. Print is not an export and is not asked.
+export function useCanExport(): boolean {
+  const { id, spaces } = useActiveSpace()
+  const space = spaces.find((s) => s.id === id)
+  return can(space, 'read') && space?.canExport !== false
+}
 export { can }
 
 // The same as a string, for the hooks below: '' while the list of spaces is

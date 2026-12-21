@@ -137,6 +137,7 @@ describe('the folder listing', () => {
       t.icons.menu,
       t.manage.setType,
       t.manage.setTemplate,
+      t.exporting.folderMenu,
       t.manage.select,
       t.manage.move,
       t.manage.delete,
@@ -355,6 +356,7 @@ describe('the sidebar tree', () => {
       t.icons.menu,
       t.manage.setType,
       t.manage.setTemplate,
+      t.exporting.folderMenu,
       t.manage.move,
       t.manage.delete,
     ])

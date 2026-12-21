@@ -183,7 +183,7 @@ describe('the page editor of a space that is read only', () => {
     await openPage()
     expect(body().getAttribute('contenteditable')).toBe('false')
     expect(byLabel(t.editor.saveVersion)).toBeNull()
-    expect(await menuLabels()).toEqual([t.history.open, t.editor.delete])
+    expect(await menuLabels()).toEqual([t.history.open, t.exporting.menu, t.editor.delete])
     expect(writes()).toEqual([])
   })
 

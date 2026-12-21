@@ -14,6 +14,7 @@ import (
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/export"
 	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/space"
 )
@@ -217,6 +218,8 @@ var localRoutes = []localRoute{
 	{"GET", "/api/spaces/{space}/pages/{id}/history", localSpace, true, true, false, (*Handlers).GetHistory},
 	{"GET", "/api/spaces/{space}/pages/{id}/versions/{commit}", localSpace, true, true, false, (*Handlers).GetVersion},
 	{"GET", "/api/spaces/{space}/files/{path...}", localSpace, true, true, false, (*Handlers).GetFile},
+	{"GET", "/api/spaces/{space}/export/plan", localSpace, true, false, false, (*Handlers).PlanExport},
+	{"GET", "/api/spaces/{space}/export", localSpace, true, false, false, (*Handlers).GetExport},
 	{"PUT", "/api/spaces/{space}/views", localSpace, true, false, false, (*Handlers).PutViews},
 	{"POST", "/api/spaces/{space}/pages", localSpace, true, false, false, (*Handlers).CreatePage},
 	{"POST", "/api/spaces/{space}/pages/{id}/move", localSpace, true, false, false, (*Handlers).MovePage},
@@ -568,6 +571,14 @@ func (h localHost) FileLimit(*Call) int64 { return h.l.opt.MaxUpload }
 
 // Opened: the engine keeps no audit.
 func (h localHost) Opened(*Call, Read) {}
+
+// ExportAllowed: the engine's one person may export what they have, as they
+// like.
+func (h localHost) ExportAllowed(*Call) (export.Limits, error) { return export.Limits{}, nil }
+
+func (h localHost) ExportSlot(*Call, bool) (func(), bool) { return func() {}, true }
+
+func (h localHost) Exported(*Call, ExportEvent) {}
 
 // DailyOwn: the space's own daily source always counts.
 func (h localHost) DailyOwn(*Call) (bool, error) { return true, nil }

@@ -451,6 +451,7 @@ const newSpace = (c: Ctx, name: string): SpaceInfo => ({
   name,
   role: 'owner',
   permissions: ['read', 'write', 'members', 'manage'],
+  canExport: true,
   personal: false,
   sync: 'local',
   inbox: 'Inbox',

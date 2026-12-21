@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/export"
 	"petalbook.app/core/engine/space"
 )
 
@@ -102,6 +103,19 @@ type Host interface {
 	// Daily is the administrators' part of the daily text, read before the
 	// space's own source is.
 	Daily(c *Call) (Daily, error)
+	// ExportAllowed says whether the caller may download an export of the
+	// space (the host's own error when not: 403 export_forbidden) and what may
+	// be streamed to them; the engine allows everything, without limits.
+	ExportAllowed(c *Call) (export.Limits, error)
+	// ExportSlot reserves the caller's place among the exports being made, before
+	// anything is read for one: among the downloads being streamed, or, with
+	// plan, among the plans being worked out (a larger number of short calls).
+	// ok is false when there is none (429). release is called when the stream or
+	// the plan ends.
+	ExportSlot(c *Call, plan bool) (release func(), ok bool)
+	// Exported notes a download that began, whatever its outcome, for the audit:
+	// nothing in the engine, which has none.
+	Exported(c *Call, ev ExportEvent)
 	// Problems are what is wrong in the spaces the caller writes in, at most as
 	// many as a list may hold, and how many more spaces have problems than are
 	// listed (the notification center shows them as derived items). They are

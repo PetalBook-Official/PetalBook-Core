@@ -270,10 +270,12 @@ the server piece**:
 
 **Not languages of the registry.** The daily text works with the languages of
 the world's quote services, not of PetalBook's interface: its sources,
-interfaces, lines and `daily.languages` take any well-formed BCP 47 tag with a
-script where the script is what differs (`zh-Hans`, `zh-Hant`, `en`, `pt-BR`;
-see "Home: the daily text and favorites"), and a reader's registry tag is
-matched to them the BCP 47 way (`zh-CN` finds `zh-Hans`, `en-US` finds `en`).
+interfaces, lines and `daily.languages` name languages with full BCP 47 tags
+with a region, as the registry does (`zh-CN`, `zh-TW`, `en-US`, `ja-JP`,
+`pt-BR`; see "Home: the daily text and favorites"), and any other well-formed
+tag is taken as written. A reader's registry tag is matched to them the same tag
+first, then the same language in the same script, then the same language
+(`zh-HK` finds `zh-TW`, `en-GB` finds `en-US`).
 Its option labels are keyed by registry tag (`{"zh-CN": "动画", "en-US":
 "Anime"}`). The `language` of a feedback report's diagnostics is the browser's
 own, as it says. A published site's `<html lang>` is guessed from its pages
@@ -1329,11 +1331,11 @@ and keeps it. The categories:
 |---|---|---|
 | `security` | sign-in failures (`login_failed`, `rate_limited`, `lockout`, `passkey_clone`), passkeys, identities, addresses, passwords, `sessions_ended`, sign-in providers, mail, `secret_changed`, email domains (`domain_*`) | core: always written |
 | `admin` | settings and rules, plans, tenants, people, invites, groups, tokens and grants, bulk jobs | core |
-| `data` | deleting, restoring and purging spaces, `space_taken_over`, `space_transferred`, `space_refetched`, space and page views, exports, `audit_downloaded` | core |
+| `data` | deleting, restoring and purging spaces, `space_taken_over`, `space_transferred`, `space_refetched`, space and page views, exports (`export_created`), `audit_downloaded` | core |
 | `system` | `dropped`, `audit_purged` | core |
 | `signins` | `login`, a session was started | `audit.signins`, on by default |
 | `reads` | a member opening a page or file | `audit.reads`, off |
-| `downloads` | attachments and file downloads | `audit.downloads`, off |
+| `downloads` | attachments and file downloads, `page_downloaded` | `audit.downloads`, off |
 | `api` | token and MCP calls | `audit.api`, off |
 
 A core category has no switch: nothing turns it off. An optional one is a
@@ -5650,6 +5652,124 @@ commit (or nothing), the same `ids` rules:
   Needs `write`. The commit message names the field and the count.
 
 
+## Exports and downloads
+
+A page, a folder or a whole space is downloaded as a file: a page as Markdown or HTML, a folder or a space as a zip of
+Markdown files or as a static HTML site. The files are those the space has saved, so a reader gets what they see;
+**drafts are never in an export**. The engine (`client/localapi`, `engine/export`) makes the files, so the single-user
+engine and the server answer the same; the server adds the policy, the limits and the audit. Printing a page, or saving
+it as a PDF, is the client's own print view and has no endpoint (see "Printing and PDF").
+
+An export streams: it is written to the response as the files are read, nothing is held in memory but one page (a site
+is rendered and written one page at a time), and nothing is written to the server's disk. Images and other files that are compressed already are stored in the zip as
+they are; only text is compressed. Larger exports are made in the background (later; see below).
+
+#### `GET /api/spaces/{space}/export/plan`
+
+Needs `read`. Query: `format` (`md`, `html` or `site`) and what is exported: `page=<id>`, or `folder=<path>` (a folder and
+everything below it; `folder=` with no value is the whole space). Not both. Answers what the export would be, before
+anything is sent:
+
+```json
+{"mode": "stream", "files": 3, "bytes": 18423, "type": "application/zip"}
+```
+
+- `mode` is `stream` (the `GET …/export` below sends it) or `job` (it is over the limits; see below). `files` counts the
+  pages and the attachments they use, `bytes` is their size in the space. `type` is the media type of the download:
+  `text/markdown`, `text/html` or `application/zip`.
+- Working out a plan reads the pages, so it is limited too: it has a place of its own among the plans being made (the
+  server allows 2 for a person and 4 in all), taken before anything is read; with none, `429 rate_limited` with
+  `Retry-After`. The size of the page files comes from the file system and the number of pages from the index, so an
+  export that is over the limits is answered without opening a page; one inside them is read once, a page at a time, and
+  the reading stops as soon as the export is known to be over.
+- The same errors as the export itself.
+
+#### `GET /api/spaces/{space}/export`
+
+Needs `read`. The same query. The answer is the file, with `Content-Disposition: attachment; filename="…";
+filename*=UTF-8''…` (`filename` is the name with everything outside ASCII replaced by `_`; `filename*` has it whole, for
+titles in any script), `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. The length is not
+known beforehand. The client makes the download with a plain link to this address (an `<a href download>`), never by
+fetching the body into memory, so that the browser streams it to disk; it calls the plan first, to show an error in place.
+
+| Export | Result |
+|---|---|
+| a page, `md`, no attachment | `text/markdown; charset=utf-8`: the page file **byte for byte**, as stored |
+| a page, `md`, with attachments | a zip: `<title>/<title>.md` and `<title>/assets/…`, the links relative |
+| a page, `html` | `text/html; charset=utf-8`: one standalone file, the theme in it, the images as `data:` addresses, at most 2 MiB for each image and 16 MiB for all; a link to another page is its text |
+| a page, `html`, past those caps, with an attachment that is not a PNG, JPEG, GIF or WebP (an SVG, AVIF, BMP or ICO goes beside the page), or with math | a zip: `<title>/<title>.html`, `assets/…`, and the KaTeX files in `_static/` when there is math |
+| a folder or the space, `md` | a zip with the tree from the exported folder down (`<name>/…`), the attachments under `assets/` |
+| a folder or the space, `site` | a zip of a static site, built as the public pages are (`engine/publish`): `index.html`, `{slug}/index.html` for each page, `assets/`, and the KaTeX files in `_static/` when a page has math. Every link between the files names the file (`../beta/index.html`, `../index.html`), so the site opens from a folder on a disk, where a link to a directory would show a listing |
+
+- **Only the destinations change**: in an `md` export every other byte of a page file (the BOM, the line endings, the
+  header) is as stored. What counts as an attachment of a page is what the renderer shows plus every destination found
+  in the text, in the header's `cover` and on the line after `](`, so a page cannot be written to look smaller than it
+  is.
+- **Links are rewritten in the exported copy only**: the files of the space are never changed. In `md` the paths of
+  attachments (`/assets/…` and relative paths alike) and of pages inside the export become relative paths of the zip;
+  a link to a page outside it is left as the page has it (it keeps pointing where the page said, which from a zip on a
+  disk is nowhere; this is deliberate: nothing outside the export is named in it). In `site` and `html` a link to a page outside the export is
+  its text, and an image or file that cannot be exported is its text or its alt text.
+- **Names are safe on every system**: no `..`, no absolute path, no `\`, no character Windows refuses (`<>:"/\|?*`) or
+  control character, no trailing dot or space, no reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
+  `LPT1`–`LPT9`, with or without an extension), at most 120 bytes for one name. Two names that become the same, or
+  differ only by case, get ` (2)`, ` (3)`.
+- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and every
+  attachment must be a file of the space itself (one only in the attachment repository would have to be fetched, which a
+  download does not do, neither for the plan nor in the middle of a stream). Over them the plan says `job` and the
+  export answers `413 export_too_large`. The stream itself is capped as well: it is cut when it carries more than the
+  limit plus a margin (an eighth and 1 MiB), whatever the plan said, since a file may change between the two calls.
+- **At most one export being sent for a person, and two on the server**: another answers `429 rate_limited` with
+  `Retry-After` (seconds). The place is taken before the pages are read. A person who is making an export is never put
+  behind other requests: exports are the server's lowest priority.
+- **A slow reader does not keep a place**: the connection's write deadline is renewed on each write (30 seconds), and
+  after the first 30 seconds the average rate must stay at 64 KiB a second or more. A download that stalls or crawls is
+  cut and its place is given back; a slow one that moves is not.
+- **Errors**: `400 invalid` (format missing, or not one this export has: a page is `md` or `html`, a folder or space `md`
+  or `site`; both or neither of `page` and `folder`), `403 export_forbidden` (the policy below), `403 forbidden` in a view
+  as a person, `404` (no such page or folder, or a folder without pages; and a space the caller is not in), `409
+  unavailable` (the space's files are not on the server now), `413 export_too_large`, `429 rate_limited`. An API token
+  with `read` may use both routes (the same limits apply); a view as a person may not (`403 view_as_read_only`), and
+  neither may an administrator's view of a space they are not a member of (`403 export_forbidden`; a copy of such a
+  space is the administrators' own export).
+- A failure after the first byte cuts the connection: the browser reports a failed download, not a short file.
+
+#### Policy: `exports.members`
+
+A layered setting (S, T; see "The layered keys"): who may download an export of a space. A choice, `readers` <
+`managers` < `off`, rule `tighten` (a lower layer may only choose a later value), default `readers`. There is no space
+layer: what the organization allows applies to every space in it.
+
+| Value | Who may export |
+|---|---|
+| `readers` | everyone who can read the space |
+| `managers` | those who can manage the space |
+| `off` | nobody; `GET …/export` answers `403 export_forbidden` |
+
+The space object (`GET /api/spaces`, `GET /api/meta`) has `canExport`, true while the caller may export from it; it is
+the result of this setting and of the caller's role, never a permission a role is given. The web hides the download
+choices when it is false (print stays). The setting cannot stop a reader from printing, copying
+or saving what they can see in a browser; it controls what the server hands out as a file.
+
+#### Audit
+
+- A page downloaded: `page_downloaded`, category `downloads` (`audit.downloads`, off by default), with the page id, the
+  format, the `outcome` and the bytes `sent`.
+- A folder or space: `export_created`, category `data` (always written), with `{scope, folder, format, files, bytes,
+  sent, outcome, streamed: true}`.
+
+A row is written for every download that began, that is, that was given its place and its plan and started to stream,
+whatever its end: `outcome` is `complete`, `cut` (the reader went away or was too slow) or `failed` (the server could
+not finish), and `sent` is what went out, which is `0` when it ended before the first byte. A request refused before
+that (forbidden, too large, busy, not found, a plan that cannot be made) writes none.
+
+#### The web
+
+The page menu's **Export…** dialog offers Markdown, HTML and Print or save as PDF. A folder's context menu has **Export
+folder…** (a zip of Markdown, or an HTML site), and the space's settings, General, has **Export space**. They call the
+plan first and show its errors in the dialog: too large (large exports come later, in the background), not allowed, or
+busy (try again in a moment).
+
 ## Page types
 
 A page type says which properties the pages of a kind have. It is a file of
@@ -6279,10 +6399,10 @@ type (the header's, else the folder's, see Page types). **By language:**
 language keys (`daily: {folder: x, zh: {…}}`) is "all languages": the fallback
 for the languages that have none of their own; written alone it is the source
 of every language. For a language the source is that of the language, else
-that of the language without its region (`zh` for `zh-CN`), else "all
-languages", else, so that a language nobody wrote a source for still gets a
+that of the same language in the same script (`zh-TW` for `zh-HK`), else that
+of the same language, else "all languages", else, so that a language nobody wrote a source for still gets a
 text, the first by the order of the codes. Two spellings of one language
-(`zh:` beside `zh-Hans:`) are read as the one under the canonical key, and the
+(`zh:` beside `zh-CN:`) are read as the one under the canonical key, and the
 next save writes that one key only. Moving or renaming a folder carries the `folder` of
 every source with it, in the same commit as its bindings (and, after a crash,
 at the next start). Deleting a folder leaves the source as it is; it then meets
@@ -6378,11 +6498,11 @@ interfaces that are set up.
 
 ```json
 {"inherit": true, "apis": ["hitokoto"], "options": {"hitokoto": {"categories": ["d", "i"]}},
- "available": [{"id": "hitokoto", "name": "一言", "lang": "zh-Hans", "languages": ["zh-Hans", "zh-Hant"],
+ "available": [{"id": "hitokoto", "name": "一言", "lang": "zh-CN", "languages": ["zh-CN", "zh-TW"],
                 "options": [{"key": "categories", "param": "c", "kind": "multi",
                              "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]},
                {"id": "quotes", "name": "Quotes", "lang": "en"}],
- "languages": ["zh-Hans", "en"], "allowed": {"own": true, "api": true}, "default": {"kind": "list"}}
+ "languages": ["zh-CN", "en-US"], "allowed": {"own": true, "api": true}, "default": {"kind": "list"}}
 ```
 
 `inherit` is whether the space shows the server's default when it has nothing
@@ -6448,7 +6568,7 @@ protection of the network is in one place).
 {"knownLanguages": [ /* below */ ],
  "apis": [ /* interfaces, below */ ],
  "providers": [ /* built-in interfaces, below */ ],
- "lines": {"total": 6, "byLang": {"zh-Hans": 3, "en": 2, "": 1}, "max": 5000}}
+ "lines": {"total": 6, "byLang": {"zh-CN": 3, "en-US": 2, "": 1}, "max": 5000}}
 ```
 
 The interfaces, the providers and the lines only. The default, the languages and
@@ -6493,20 +6613,27 @@ write.
   and rate limit), and the `allow.api` lock does not apply to it: it limits
   what spaces may choose, not the administrators' own default.
 - `languages` are the languages the settings pages have a tab for besides
-  "all languages", as BCP 47 language tags in canonical form (`zh-Hans`,
-  `zh-Hant`, `en`, `pt-BR`; each once, at most 30), `["zh-Hans", "en"]` to begin
-  with. Every language tag anywhere in the daily text (this list, per-language
+  "all languages", as BCP 47 language tags with a region (`zh-CN`,
+  `zh-TW`, `en-US`, `pt-BR`; each once, at most 30), `["zh-CN", "en-US"]` to begin
+  with. A loose or old tag is read as the full one and stored as that (`en` is
+  `en-US`, `zh` and `zh-Hans` are `zh-CN`, `zh-Hant` is `zh-TW`, `ja` is
+  `ja-JP`), here and in every other place the daily text takes a language (a
+  `langMap` key, a source's `lang`, a line's language); a valid tag that is
+  not in the list is kept as written. Every language tag anywhere in the daily text (this list, per-language
   sources, interfaces, lines, the `lang` of `GET …/daily`) must be a well-formed
   tag whose language subtag is in the IANA registry: `cn`, `english` or
   `zh_CN` are refused with `400 invalid`, `error: "bad_language"`. The server
-  writes tags in canonical form (`ZH-cn` is stored as `zh-CN`). A reader's
-  language is matched to the configured ones the usual BCP 47 way (`zh-CN` and
-  `zh-SG` find `zh-Hans`, `zh-TW` and `zh-HK` find `zh-Hant`, `en-GB` finds
-  `en`); another script of the same language is tried before "all languages"
-  (`zh-TW` finds `zh-Hans` when there is no `zh-Hant`), then "all languages". `GET /api/admin/daily` also returns
-  `knownLanguages`: `[{"tag": "zh-Hans", "name": "中文（简体）", "english": "Chinese (Simplified)"}, …]`,
-  the common languages a client offers to pick from (any valid tag may still be
-  typed).
+  writes tags in canonical form (`ZH-cn` is stored as `zh-CN`). The tab a
+  reader sees is chosen in this order: the same tag; the same language in the
+  same script (`zh-HK` and `zh-MO` find `zh-TW`, `zh-SG` finds `zh-CN`, `en-GB`
+  finds `en-US`); the same language in any region or script (`zh-TW` finds
+  `zh-CN` when there is no Traditional one); then "all languages". Of
+  several equal ones the first of the registry's order wins (`zh-TW` before
+  `zh-HK`), else the first configured. `GET /api/admin/daily` also returns
+  `knownLanguages`: `[{"tag": "zh-CN", "name": "简体中文", "english": "Chinese (Simplified)"}, …]`,
+  the common languages a client offers to pick from, named as the registry
+  names the tags it has (`en-GB`, `zh-HK` and `zh-SG` are there so a source can
+  name them; any valid tag may still be typed).
 - `allow` is what the spaces may do: `own` is whether a space may have a source
   of its own (`daily` in its `space.yml`), `api` whether it may choose an
   external interface. Both are `true` until set; `PUT` takes either or both
@@ -6610,7 +6737,7 @@ above that breaks a rule (the message says which), or one of the codes of
 **Built-in interfaces** (`providers`): services the server knows how to ask,
 so an administrator only switches one on — no address, paths or language
 codes to fill in. `GET /api/admin/daily` lists them as
-`{"id": "hitokoto", "name": "一言", "languages": ["zh-Hans", "zh-Hant"], "site": "https://hitokoto.cn", "note": "…", "enabled": false, "refresh": "daily", "minutes": 0, "rps": 20, "maxRps": 20, "skipNew": true, "options": [{"key": "categories", "param": "c", "kind": "multi", "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]}`
+`{"id": "hitokoto", "name": "一言", "languages": ["zh-CN", "zh-TW"], "site": "https://hitokoto.cn", "note": "…", "enabled": false, "refresh": "daily", "minutes": 0, "rps": 20, "maxRps": 20, "skipNew": true, "options": [{"key": "categories", "param": "c", "kind": "multi", "values": [{"value": "a", "label": {"zh-CN": "动画", "en-US": "Anime"}}, "…"]}]}`
 (`options` are what a reader may choose of the service, `[]` for none; `minutes` is set when `refresh` is `"minutes"`; `maxRps` is the service's own limit, the most `rps` may be).
 `PUT /api/admin/daily/providers/{id}` takes `{"enabled": true}` and optionally
 `refresh`, `minutes`, `rps` (not above the service's own limit) and
@@ -6619,24 +6746,24 @@ interface appears in `apis` with `"builtin": true` and can be chosen by spaces
 and as the site default like any other; its address, paths, link and language
 mapping cannot be changed (`400 invalid`, `error: "builtin"`). None is enabled
 until an administrator enables it, and no service is contacted before that.
-Today: `hitokoto` (一言, the international line; `zh-Hans`, `zh-Hant`; link
+Today: `hitokoto` (一言, the international line; `zh-CN`, `zh-TW`; link
 back to the sentence as the service asks, kept in the answer but never shown as a
-link by the web app) `zenquotes` (ZenQuotes, quote of the day; `en`; its terms
+link by the web app) `zenquotes` (ZenQuotes, quote of the day; `en-US`; its terms
 require a link back to ZenQuotes, which PetalBook does not show, so it is in no
 default and an administrator enables it at their own judgment; it allows 5
-requests per 30 seconds per address, so `rps` is at most 0.1), `favqs` (FavQs, quote of the day; `en`), `animechan`
+requests per 30 seconds per address, so `rps` is at most 0.1), `favqs` (FavQs, quote of the day; `en-US`), `animechan`
 (Animechan, anime quotes with the anime as `source` and the character as
-`author`; `en`; 100 requests a day per address, so `rps` is at most 1/60 and
+`author`; `en-US`; 100 requests a day per address, so `rps` is at most 1/60 and
 "another" does not ask it again), `dummyjson` (DummyJSON, about 1,400 quotes made
-for developers' tests; `en`; `skipNew`), `jinrishici` (今日诗词, classical
-poetry through the service's older interface; `zh-Hans`, `zh-Hant`; `skipNew`;
-option `category`), `shanbay` (扇贝每日一句; `zh-Hans`, `en`) and `iciba`
-(金山词霸每日一句; `zh-Hans`, `en`). The last two answer in both languages at
+for developers' tests; `en-US`; `skipNew`), `jinrishici` (今日诗词, classical
+poetry through the service's older interface; `zh-CN`, `zh-TW`; `skipNew`;
+option `category`), `shanbay` (扇贝每日一句; `zh-CN`, `en-US`) and `iciba`
+(金山词霸每日一句; `zh-CN`, `en-US`). The last two answer in both languages at
 once: each language is a lane of its own, and a reader gets the one text in
-their language (the translation or note for `zh-Hans`, the English for `en`),
-never both. `shanbay` and `iciba` serve only the languages they have, `zh-Hans`
-and `en`, matched the way languages are everywhere (`zh-Hant` and `zh-TW` are
-matched to `zh-Hans`, `en-GB` to `en`): a reader of another language (`fr`) is
+their language (the translation or note for `zh-CN`, the English for `en-US`),
+never both. `shanbay` and `iciba` serve only the languages they have, `zh-CN`
+and `en-US`, matched the way languages are everywhere (`zh-TW` and `zh-HK` are
+matched to `zh-CN`, `en-GB` to `en-US`): a reader of another language (`fr`) is
 given none of their text, they are skipped, and the next source of the list
 answers (with none the reason is `no_source`). `shanbay` is the interface the service's own mini program uses, not
 a published API, so it may change. `iciba` labels its JSON `text/html`, which is
@@ -6672,15 +6799,21 @@ stored as none). `jinrishici` has `category`: `all`, the first level (`shuqing`,
 publishes that answered with JSON when checked.
 
 **Only the reader's language.** The daily text is in the language of the reader
-and no other: the source for the language they are matched to (BCP 47, so
-`zh-Hant` finds `zh-Hans`), else the one for "all other languages", and when
+and no other: the source for the language they are matched to (matched as above, so
+`zh-HK` finds `zh-TW`), else the one for "all other languages", and when
 there is none the answer has no text and the page shows its greeting alone. Lines
 and pages of another language are not used in its place, and neither is an
 interface a space chose that is made for another language. A built-in interface
 serves the languages it has (`languages` of the provider): `hitokoto` and
 `jinrishici` have Chinese only, `zenquotes`, `favqs`, `animechan` and
 `dummyjson` English only; listing one under a language it does not have is `400
-invalid`, and one listed under `""` is skipped for the readers it has no text for.
+invalid`. Under `""` (and in a space's own list) it may be listed for every
+reader: in a list, the sources that have the reader's language come first and
+take the turns among them, and those that do not follow as a last resort in their
+order, so when no source of the list has the language (一言 alone, an English
+reader) the list is used as it is and the reader gets a text in the source's own
+language rather than an empty card. One that fails or is asked too often falls
+through to the next as before. The settings page notes such a row under it.
 The web app shows the author and source as text, `—— 作者《出处》`, and never as
 a link: `link` is kept in the answer and not drawn.
 
@@ -6699,9 +6832,9 @@ space the list is its `apis` in order, for the reader's language (made for it,
 or else for every language, and none otherwise).
 
 **Language codes in the address**: `{lang}` is filled with the reader's
-language as matched (a canonical BCP 47 tag, e.g. `zh-Hans`). Services that
+language as matched (a canonical BCP 47 tag, e.g. `zh-CN`). Services that
 want another form are given a `langMap` on the interface,
-`{"zh-Hans": "zh", "en": "en"}`, applied before filling in (built-in
+`{"zh-CN": "zh", "en-US": "en"}`, applied before filling in (built-in
 interfaces have theirs set; custom interfaces may set one, keys checked as
 language tags, values 1–35 characters of `[A-Za-z0-9_-]`).
 
@@ -6995,6 +7128,16 @@ source side takes its half), so a width never makes a pane too narrow to use. A 
 The page published to the web (see "Public pages") honours the page's own `page_width` and nothing else: its column is
 46 rem as standard, 60 rem for `wide` and the whole window for `full`, by a class on the `body`. The reader of a public
 page has no preference of this server.
+
+### Printing and PDF
+
+A page is printed, or saved as a PDF, by the client's own print view, and there is no endpoint for it. The web app opens
+`/s/{space}/p/{id}/print` in the same tab: the page alone (title, icon, a small table of its properties, the cover and the
+text, drawn as a reader sees it), in light colors whatever the theme, which waits for its pictures, fonts, formulas and
+diagrams (for a few seconds at most) and then opens the browser's print dialog, where "Save as PDF" makes the file. It
+reads the page with `GET /api/spaces/{space}/pages/{id}`, as the page view does, so what it shows is what the person is
+allowed to read; its address is the client's, not part of this contract. On paper the page's width (see "Page width")
+is the whole printable width.
 
 ### `POST /api/spaces/{space}/pages/{id}/assets?name={file name}`
 
@@ -14333,6 +14476,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organization follow-ups") |
 | `audit.retentionDays` | limit 0 to 3,650 (default 0), a tenant may only lengthen | S, T (see "Administrators' views of people") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
+| `exports.members` | choice `readers` < `managers` < `off`, default `readers`; `tighten` | S, T (see "Exports and downloads") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `users.*` | list, limits, choices | S! (`exports.days`: S + rule) |
 | `signin.*`, `sessions.*`, `captcha.*` | sign-in policy | S! (the sign-in page comes before any tenant is known) |

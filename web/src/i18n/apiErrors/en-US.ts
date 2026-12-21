@@ -55,6 +55,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   image_type: 'Only PNG, JPEG, WebP or GIF images can be used (not SVG).',
   image_invalid: 'This image cannot be read; it may be damaged. Please choose another.',
   space_full: 'This space is full and cannot hold more.',
+  export_forbidden: 'Your organization does not allow you to download exports from this space.',
+  export_too_large: 'This is too large to download directly. Large exports come later, in the background.',
   exports_full: 'The exports already take all the room they may. Delete some, or wait for them to expire.',
 
   // Spaces, members and groups.

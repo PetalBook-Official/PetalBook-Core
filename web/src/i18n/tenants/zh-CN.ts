@@ -319,6 +319,7 @@ export const tenantsZhCN = {
         after: '开始查看后通知本人',
         before: '先征求本人同意',
       },
+      'exports.members': { readers: '能阅读空间的所有人', managers: '仅管理空间的人', off: '任何人都不可以' },
       'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
         open: '开放注册',
@@ -534,6 +535,7 @@ export const tenantsZhCN = {
       'language.default': '默认语言',
       'publishing.site': '空间可以把页面发布成站点',
       'publishing.githubPages': '空间可以通过 GitHub Pages 发布',
+      'exports.members': '谁可以把页面、文件夹和空间下载为文件',
       'exports.days': '导出文件保留的天数',
       'exports.maxBytes': '服务器上所有已存导出合计可占用的空间',
       'users.reuseUsernames': '账号被清除后，其用户名才可再次使用（或永不）',
@@ -565,7 +567,7 @@ export const tenantsZhCN = {
         '默认关闭：服务器只有默认组织。关掉不会动已有的组织，只是不能再新建。组织之间靠同一个进程、同一个数据库里的查询条件隔开。',
       'storage.remotes.require': '留空、"any"，或某个连接的 id（如 "github"）。每个空间都要跟随的那一类远端。',
       'storage.hosts': '一行一个主机；* 表示任何主机。服务器用 --remote-host 启动时这里只读。',
-      'daily.languages': '规范的语言标签，如 zh-Hans 和 en。',
+      'daily.languages': '规范的语言标签，如 zh-CN 和 en-US。',
       'language.default':
         '没有指定语言的账号所用的语言，也是按语言查找文案时最后的退路。个人自己选的语言始终优先。除非全站锁定，组织可以设置自己的默认语言。',
       'registration.mode':
@@ -581,6 +583,8 @@ export const tenantsZhCN = {
         '不通知：本人不会知道。查看后通知：查看开始时本人收到通知。先征求同意：先询问本人，本人同意后才开始；若 24 小时内没有回应则自动开始，拒绝则作罢。组织只能比全站设得更严。',
       'admin.viewAs.approval':
         '开启后，每次以他人身份查看，以及管理员导出某人的数据，都要等同一组织的另一位管理员批准。任何人都不能批准自己的请求，24 小时内无人处理则失效。在“用户”里的“审批”中处理。',
+      'exports.members':
+        '所有人：能阅读空间的人都可以把页面、文件夹或整个空间下载为 Markdown、HTML 或静态网站。仅管理者：只有管理空间的人可以。任何人都不可以：不能下载（仍可打印）。组织只能比全站设得更严。',
       'audit.retentionDays':
         '查看、导出及其审批的审计记录至少保留这么多天，不管下面的通用保留设置怎么写。0 表示按通用规则。组织只能设得更长；全站的值适用于所有组织的记录。',
       'attachments.autoCleanup':
