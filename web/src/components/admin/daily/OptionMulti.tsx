@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
-import { lang } from '@/i18n'
+import { t } from '@/i18n'
+import { optionLabel } from '@/lib/optionLabel'
 import type { DailyOption } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,12 +11,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { d } from './words'
 
-const labelOf = (v: DailyOption['values'][number]) => (lang === 'en' ? v.label.en : v.label.zh) || v.value
-
 // What the choice of a multi option comes to in words: "All" when nothing is chosen, else the chosen values.
 export function optionSummary(opt: DailyOption, picked: readonly string[] | undefined): string {
   const chosen = opt.values.filter((v) => picked?.includes(v.value))
-  return chosen.length === 0 ? d.choice.all : chosen.map(labelOf).join(lang === 'en' ? ', ' : '、')
+  return chosen.length === 0 ? d.choice.all : t.fmt.list(chosen.map(optionLabel))
 }
 
 // An option of an interface that takes any number of its values (the types of 一言): one dropdown, All until some are
@@ -82,7 +81,7 @@ export function OptionMulti({
               closeOnClick={false}
               onCheckedChange={(on) => set(on ? [...picked, v.value] : picked.filter((x) => x !== v.value))}
             >
-              {labelOf(v)}
+              {optionLabel(v)}
             </DropdownMenuCheckboxItem>
           ))}
         </DropdownMenuContent>

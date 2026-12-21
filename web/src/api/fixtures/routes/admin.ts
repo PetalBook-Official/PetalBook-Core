@@ -3,6 +3,7 @@
 // records in data/admin.ts. None checks who asks, what a value may be, a quota or a name's form: a test that needs the
 // server's refusal says it with `fx.fail`.
 
+import { resolveLanguage } from '../../../i18n/languages.ts'
 import { settleAvatars } from '../data/avatars.ts'
 import type {
   DomainJoinMode,
@@ -124,6 +125,7 @@ function userView(c: Ctx, u: UserRec, shown: 'list' | 'one' | 'change' = 'list')
   const rec = person(c, u.id)
   return {
     ...rest,
+    lang: u.lang ?? '',
     quota: rec.quota ?? { spaces: null, bytes: null, pages: null },
     ...(shown !== 'change' ? { passkeys: passkeys ?? rec.passkeys.length, sso: rec.links.length } : {}),
     ...(shown === 'list' ? { lastActive: rec.lastActive ?? u.created } : {}),
@@ -1096,6 +1098,8 @@ export const adminRoutes: Route[] = [
         password: '',
         tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
         created: now(c),
+        // The language an administrator gave, else none yet (docs/api.md, "The account's language").
+        lang: resolveLanguage(c.body.lang),
         permissions: undefined,
       }
       add(c.data.auth.users, rec)

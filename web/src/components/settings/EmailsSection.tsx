@@ -21,9 +21,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { t } from '@/i18n'
+import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
-import { mailLang } from '@/pages/auth/MailPages'
 import { SettingsSection } from './SettingsParts'
 
 // What an address is: primary, and verified, not verified or only marked by an administrator. Shared by the person's
@@ -98,7 +97,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
   }
   const verify = (e: AccountEmail) =>
     run(`verify:${e.email}`, async () => {
-      await (e.primary ? api.requestEmailVerify(mailLang()) : api.resendEmailVerify(e.email, mailLang()))
+      await (e.primary ? api.requestEmailVerify(lang) : api.resendEmailVerify(e.email, lang))
       setMessage({ tone: 'info', text: tm.emails.sent(e.email) })
     })
   const makePrimary = (e: AccountEmail) =>
@@ -274,7 +273,7 @@ function AddEmailInner({
     setBusy(true)
     setError('')
     try {
-      await api.addEmail(value, mailLang())
+      await api.addEmail(value, lang)
       setSent(tm.emails.sent(value))
       onAdded()
     } catch (err) {

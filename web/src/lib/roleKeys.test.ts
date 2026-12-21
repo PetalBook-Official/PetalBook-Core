@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import registries from '../api/generated/registries.json' with { type: 'json' }
-import { rolesEn } from '@/i18n/roles/en'
+import { rolesEn } from '@/i18n/roles/en-US'
 import { rolesZhCN } from '@/i18n/roles/zh-CN'
 import { grantableGroups, grantableKeys, keyText } from './roleKeys'
 import { tr } from '@/i18n/roles'

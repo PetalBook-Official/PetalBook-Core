@@ -1,4 +1,4 @@
-import { lang } from '@/i18n'
+import { optionLabel } from '@/lib/optionLabel'
 import type { DailyOption } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -16,9 +16,6 @@ export interface ChoiceWords {
   down: (name: string) => string
   remove: (name: string) => string
 }
-
-// The values of one option as the person sees them, in the language of the page.
-const labelOf = (v: DailyOption['values'][number]) => (lang === 'en' ? v.label.en : v.label.zh) || v.value
 
 export function OptionChoices({
   options,
@@ -62,7 +59,7 @@ export function OptionChoices({
               >
                 {opt.values.map((v) => (
                   <option key={v.value} value={v.value}>
-                    {labelOf(v)}
+                    {optionLabel(v)}
                   </option>
                 ))}
               </NativeSelect>
@@ -105,7 +102,7 @@ export function OptionChoices({
                     checked={picked.includes(v.value)}
                     onChange={(e) => set(e.target.checked ? [...picked, v.value] : picked.filter((x) => x !== v.value))}
                   />
-                  {labelOf(v)}
+                  {optionLabel(v)}
                 </label>
               ))}
             </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import kinds from './notifyKinds.json'
-import { notifyEn } from './notify/en'
+import { notifyEn } from './notify/en-US'
 import { notifyZhCN } from './notify/zh-CN'
 import { NOTIFY_KINDS } from '@/api/types'
 import { describeNotification } from '@/components/notifications/notifyText'

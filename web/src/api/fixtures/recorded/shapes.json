@@ -821,6 +821,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -3292,9 +3293,12 @@
    "$or": [
     "null",
     {
+     "builtin": "boolean",
      "bytes": "number",
      "id": "string",
+     "languages": [],
      "name": "string",
+     "outside": "number",
      "pages": "number",
      "state": "string",
      "tenant": {
@@ -3657,6 +3661,7 @@
   "message": "string"
  },
  "GET /api/session 200": {
+  "defaultLanguage": "string",
   "hold": "null|string",
   "methods?": {
    "password": "boolean"
@@ -3685,6 +3690,7 @@
      "email": "string",
      "emailVerified?": "boolean",
      "id": "string",
+     "lang?": "string",
      "name": "string",
      "passkeyRequired?": "boolean",
      "permissions": [
@@ -5357,6 +5363,7 @@
     "email": "string",
     "emailVerified": "boolean",
     "id": "string",
+    "lang": "string",
     "lastActive?": "string",
     "name": "string",
     "passkeyRequired": "boolean",
@@ -5414,6 +5421,7 @@
    "emailVerified": "boolean",
    "emails": [],
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "passkeys": "number",
@@ -5504,6 +5512,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -6045,6 +6054,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "quota": {
@@ -6107,6 +6117,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -6439,6 +6450,7 @@
     "email": "string",
     "emailVerified": "boolean",
     "id": "string",
+    "lang": "string",
     "name": "string",
     "passkeyRequired": "boolean",
     "role": "string",
@@ -6867,6 +6879,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "role": "string",
@@ -6899,6 +6912,78 @@
  "POST /api/admin/users/{}/view-as 400": {
   "error": "string",
   "message": "string"
+ },
+ "POST /api/admin/welcome/builtin 200": {
+  "created": "boolean",
+  "space": {
+   "id": "string",
+   "name": "string"
+  },
+  "welcome": {
+   "caps": {
+    "bytes": "number",
+    "pages": "number"
+   },
+   "effective": {
+    "source": "string",
+    "space": "string"
+   },
+   "follows": "boolean",
+   "locked": "boolean",
+   "own": "string",
+   "template": {
+    "builtin": "boolean",
+    "bytes": "number",
+    "id": "string",
+    "languages": [
+     {
+      "pages": "number",
+      "tag": "string"
+     }
+    ],
+    "name": "string",
+    "outside": "number",
+    "pages": "number",
+    "state": "string",
+    "tenant": "null"
+   }
+  }
+ },
+ "POST /api/admin/welcome/builtin 201": {
+  "created": "boolean",
+  "space": {
+   "id": "string",
+   "name": "string"
+  },
+  "welcome": {
+   "caps": {
+    "bytes": "number",
+    "pages": "number"
+   },
+   "effective": {
+    "source": "string",
+    "space": "string"
+   },
+   "follows": "boolean",
+   "locked": "boolean",
+   "own": "string",
+   "template": {
+    "builtin": "boolean",
+    "bytes": "number",
+    "id": "string",
+    "languages": [
+     {
+      "pages": "number",
+      "tag": "string"
+     }
+    ],
+    "name": "string",
+    "outside": "number",
+    "pages": "number",
+    "state": "string",
+    "tenant": "null"
+   }
+  }
  },
  "POST /api/auth/discover 200": {
   "sso": "null"
@@ -7008,6 +7093,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "permissions": [
@@ -7085,6 +7171,7 @@
    "email": "string",
    "emailVerified": "boolean",
    "id": "string",
+   "lang": "string",
    "name": "string",
    "passkeyRequired": "boolean",
    "permissions": [

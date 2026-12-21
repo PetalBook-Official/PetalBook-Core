@@ -15,8 +15,10 @@ describe('cardTitleLine', () => {
     expect(cardTitleLine({ title: '暮雪', untitled: false }, 'zh-CN')).toBe('《暮雪》')
   })
   it('has no book-title marks in English: the title, then the subtitle after a dash', () => {
-    expect(cardTitleLine({ title: 'Snow', subtitle: 'Next corner', untitled: false }, 'en')).toBe('Snow – Next corner')
-    expect(cardTitleLine({ title: 'Snow', untitled: false }, 'en')).toBe('Snow')
+    expect(cardTitleLine({ title: 'Snow', subtitle: 'Next corner', untitled: false }, 'en-US')).toBe(
+      'Snow – Next corner',
+    )
+    expect(cardTitleLine({ title: 'Snow', untitled: false }, 'en-US')).toBe('Snow')
   })
   it('is null for an untitled page, even if the label is set', () => {
     expect(cardTitleLine({ untitled: true })).toBeNull()

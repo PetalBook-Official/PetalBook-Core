@@ -64,6 +64,15 @@ function pruned(shape: Shape, v: unknown): [Shape, unknown] {
   return [shape, v]
 }
 
+// What the fixtures say that the server does not say yet: the labels of a daily option keyed by registry tag
+// (docs/api.md, "Languages"), where the server still has `zh` and `en`. They are not recorded until the server sends
+// them; this goes when they are.
+const AHEAD: RegExp[] = [
+  /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en|zh): missing$/,
+  /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en-US|zh-CN): a new key$/,
+]
+const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
+
 // The body is made when the call is, since an earlier call changes the rev.
 type Call = [method: string, path: string, body?: unknown | (() => unknown)]
 
@@ -626,9 +635,22 @@ describe('the fixtures against the recorded shapes', () => {
       if (key === 'GET /api/account 200')
         answer.methods = answer.methods.filter((x: { type: string }) => x.type === 'password')
       const [s, v] = pruned(shape, answer)
-      for (const m of misfits(v, s)) problems.push(`${key}: ${m}`)
+      for (const m of misfits(v, s)) if (!isAhead(`${key}: ${m}`)) problems.push(`${key}: ${m}`)
     }
     expect(problems).toEqual([])
+  })
+
+  it('lets through only the language keys of the routes that carry them', () => {
+    expect(isAhead('GET /api/session 200: $.user.lang: a new key')).toBe(false)
+    expect(isAhead('GET /api/admin/daily 200: $.providers[3].options[0].values[2].label.zh: missing')).toBe(true)
+    // Any other language key, on any other route or place, is a drift.
+    expect(isAhead('GET /api/spaces 200: $.spaces[0].lang: a new key')).toBe(false)
+    expect(isAhead('GET /api/users 200: $.users[0].lang: a new key')).toBe(false)
+    expect(isAhead('GET /api/session 200: $.user.lang: string, recorded number')).toBe(false)
+    expect(isAhead('GET /api/session 200: $.methods.lang: a new key')).toBe(false)
+    expect(isAhead('GET /api/spaces/default/daily 200: $.quote.label.en: missing')).toBe(false)
+    expect(isAhead('GET /api/admin/daily 200: $.apis[0].label.en: missing')).toBe(false)
+    expect(isAhead('GET /api/admin/daily 200: $.providers[0].label.zh-CN: a new key')).toBe(false)
   })
 
   it('has a probe for every route', () => {

@@ -1,6 +1,7 @@
 // The English dictionary. Typed against the Chinese one: see types.ts.
 
 import type { Messages } from './types.ts'
+import { tagFor } from './current.ts'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -13,6 +14,7 @@ export const en: Messages = {
     list: (items) => items.join(', '),
     quoted: (text, rest) => `“${text}” ${rest}`,
     sentences: (a, b) => `${a}. ${b}`,
+    titled: (title, subtitle) => (subtitle ? `${title} – ${subtitle}` : title),
   },
   common: { loading: 'Loading…', close: 'Close', required: 'Required', optionalMark: '(optional)' },
   nav: {
@@ -456,8 +458,8 @@ export const en: Messages = {
     empty: 'No matching action',
     results: (n: number) => (n === 1 ? '1 action' : `${n} actions`),
     size: 'Size',
-    words: (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'word' : 'words'}`,
-    characters: (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'character' : 'characters'}`,
+    words: (n: number) => `${n.toLocaleString(tagFor('en-US'))} ${n === 1 ? 'word' : 'words'}`,
+    characters: (n: number) => `${n.toLocaleString(tagFor('en-US'))} ${n === 1 ? 'character' : 'characters'}`,
     lastEdit: 'Last edit',
     edited: (when: string) => `Edited ${when}`,
     editedBy: (name: string) => `Last edited by ${name}`,

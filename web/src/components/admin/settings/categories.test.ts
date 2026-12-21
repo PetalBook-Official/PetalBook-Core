@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import registries from '@/api/generated/registries.json'
-import { tenantsEn } from '@/i18n/tenants/en'
+import { tenantsEn } from '@/i18n/tenants/en-US'
 import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import { categoryOf, GROUP_IDS, groupOfCategory, SETTING_GROUPS } from './categories'
 

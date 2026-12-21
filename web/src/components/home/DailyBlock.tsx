@@ -11,16 +11,11 @@ import { useOpenSettings } from '@/components/settings/useSettings'
 import { Button } from '@/components/ui/button'
 import { touchHit } from '@/lib/touch'
 import { Skeleton } from '@/components/ui/skeleton'
-import { lang as uiLang, t } from '@/i18n'
-import { canonicalTag } from '@/lib/langTags'
+import { lang, t } from '@/i18n'
 import { th } from '@/i18n/home'
 import { shortDate } from '@/lib/time'
 import { titleWithSubtitle } from '@/lib/listView'
 import { settingsPreload } from '@/lib/preload'
-
-// The interface language as the server wants it: a canonical language tag (zh-CN, en), what the server matches to the
-// languages that are set up (zh-CN finds zh-Hans, en-GB finds en).
-const lang = canonicalTag(uiLang) ?? 'en'
 
 // The title and subtitle as cards show them (titleWithSubtitle) for a page that has a title, else what the page is
 // called.
@@ -34,12 +29,11 @@ export function pageHead(p: { title?: string; subtitle?: string; label: string }
 // parts there are, as plain text. There is never a link to somewhere else here: what an interface sends as one is
 // not drawn, so that the home page does not send people off the site. Nothing at all when there is none of them.
 export function Attribution({ author, source }: { author?: string; source?: string }) {
-  const text =
-    uiLang === 'en' ? [author, source].filter(Boolean).join(', ') : `${author ?? ''}${source ? `《${source}》` : ''}`
+  const text = th.daily.attribution(author, source)
   if (!text) return null
   return (
     <p className="text-sm text-muted-foreground" data-slot="daily-attribution">
-      {`${uiLang === 'en' ? '—' : '——'} ${text}`}
+      {text}
     </p>
   )
 }

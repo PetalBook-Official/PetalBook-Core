@@ -676,6 +676,9 @@ export function adminProbes(fx: FixtureServer): Call[] {
     // The welcome pages' template (Welcome pages): the site's own and an organisation's, none set.
     ['GET', '/api/admin/welcome'],
     ['GET', `${T}/welcome`],
+    // The built-in welcome pages: made the first time (201) and used again the second (200).
+    ['POST', '/api/admin/welcome/builtin'],
+    ['POST', '/api/admin/welcome/builtin'],
     // Agreeing again to changed terms: the counts of the layer the request acts in, and agreeing to the version in force.
     ['GET', '/api/admin/terms'],
     ['POST', '/api/account/terms', { layer: 'site', version: '' }],

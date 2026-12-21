@@ -8,7 +8,7 @@ import type { PressureBand } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { NewSpaceDialog } from '@/components/layout/NewSpaceDialog'
 import { tc } from '@/i18n/console'
-import { lang } from '@/i18n'
+import { content } from '@/i18n'
 import { tp } from '@/i18n/pressure'
 import { t } from '@/i18n'
 import { isStorageCause } from '@/lib/storageCause'
@@ -265,10 +265,10 @@ describe('the advanced settings', () => {
 
 describe('what people are told when the server pauses attachments and new spaces', () => {
   const words = {
-    upload_attachment: lang === 'en' ? 'Can’t upload attachments right now' : '暂时无法上传附件',
-    create_space: lang === 'en' ? 'Can’t create a space right now' : '暂时无法新建空间',
+    upload_attachment: content === 'en-US' ? 'Can’t upload attachments right now' : '暂时无法上传附件',
+    create_space: content === 'en-US' ? 'Can’t create a space right now' : '暂时无法新建空间',
   }
-  const notified = lang === 'en' ? 'The site administrators have been notified.' : '已通知全站管理员'
+  const notified = content === 'en-US' ? 'The site administrators have been notified.' : '已通知全站管理员'
   const refused = async (path: string, init: Parameters<typeof request>[1]) => {
     try {
       await request(path, init)

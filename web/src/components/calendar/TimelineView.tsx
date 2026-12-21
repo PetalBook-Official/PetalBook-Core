@@ -27,6 +27,7 @@ import {
 } from '@/lib/dateViews'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import { lang } from '@/i18n'
+import { weekStartsOnMonday } from '@/lib/weekStart'
 import { tcal } from '@/i18n/calendar'
 import { Bar, NavButton, Notes, pageName, PageChip, type StyleOf } from './DateViewKit'
 
@@ -62,7 +63,7 @@ interface Props {
 
 export default function TimelineView({ scope, type, start: chosen, end, filters, compact }: Props) {
   const start = chosen || dateFieldsOf(type)[0]?.key || CREATED
-  const monday = lang === 'zh-CN'
+  const monday = weekStartsOnMonday(lang)
   const today = todayDay()
   const [zoom, setZoom] = useState<Zoom>('week')
   const z = compact ? { ...ZOOMS.week, ...PHONE } : ZOOMS[zoom]

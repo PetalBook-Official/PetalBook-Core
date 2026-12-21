@@ -8,7 +8,8 @@ import { getVariety, setVariety } from '@/lib/homePrefs'
 import { getUploadOriginal, setUploadOriginal } from '@/lib/uploadPrefs'
 import { getPeekClick, setPeekClick, type PeekClick } from '@/components/peek/usePeek'
 import { useTheme, type Theme } from '@/providers/theme'
-import { isLang, lang, languages, setLanguage, t } from '@/i18n'
+import { saveAccountLanguage } from '@/api/client'
+import { content, isLang, lang, languages, setLanguage, t } from '@/i18n'
 import { BrowserNotifySetting } from '@/components/notifications/BrowserNotifySetting'
 import { tn } from '@/i18n/notify'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
@@ -115,9 +116,10 @@ export function PreferencesPanel() {
             <div className="w-44 @max-xl:w-full">
               <NativeSelect
                 id="pref-language"
-                value={lang}
+                value={content}
                 onChange={(e) => {
-                  if (isLang(e.target.value) && e.target.value !== lang) setLanguage(e.target.value)
+                  if (isLang(e.target.value) && e.target.value !== lang)
+                    setLanguage(e.target.value, () => saveAccountLanguage(e.target.value))
                 }}
               >
                 {languages.map((l) => (

@@ -7,8 +7,8 @@ import { fixtureFetch } from '@/api/fixtures/fetch'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { sharedSpace, type FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
-import { lang, t } from '@/i18n'
-import { apiErrorsEn } from '@/i18n/apiErrors/en'
+import { content, t } from '@/i18n'
+import { apiErrorsEn } from '@/i18n/apiErrors/en-US'
 import { apiErrorsZhCN } from '@/i18n/apiErrors/zh-CN'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
@@ -141,7 +141,7 @@ describe('choosing an organisation that has an address of its own', () => {
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     fx.fail('POST', '/api/session/handoff', 409, { code: 'host_not_verified' }, { times: 1 })
     await choose('Globex')
-    const refused = (lang === 'en' ? apiErrorsEn : apiErrorsZhCN).host_not_verified as string
+    const refused = (content === 'en-US' ? apiErrorsEn : apiErrorsZhCN).host_not_verified as string
     await settle(() => text().includes(refused), 'the message')
     expect(assigned).toEqual([])
     await choose('Globex')

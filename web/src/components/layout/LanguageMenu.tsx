@@ -8,7 +8,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { isLang, lang, languages, setLanguage, t } from '@/i18n'
+import { saveAccountLanguage } from '@/api/client'
+import { content, isLang, lang, languages, setLanguage, t } from '@/i18n'
 
 // Each language under its own name, under a heading. Choosing one saves it and
 // reloads the page. The heading sits inside the group: the menu library gives
@@ -16,9 +17,9 @@ import { isLang, lang, languages, setLanguage, t } from '@/i18n'
 export function LanguageRadioItems() {
   return (
     <DropdownMenuRadioGroup
-      value={lang}
+      value={content}
       onValueChange={(v) => {
-        if (isLang(v) && v !== lang) setLanguage(v)
+        if (isLang(v) && v !== lang) setLanguage(v, () => saveAccountLanguage(v))
       }}
     >
       <DropdownMenuLabel>{t.language.label}</DropdownMenuLabel>

@@ -61,7 +61,7 @@ const SIZE_KEYS = [
 
 describe('the names of the sizes', () => {
   it('do not say bytes, in either language', async () => {
-    const { tenantsEn: en } = await import('@/i18n/tenants/en')
+    const { tenantsEn: en } = await import('@/i18n/tenants/en-US')
     for (const k of SIZE_KEYS) {
       expect(ts.names[k], k).toBeTruthy()
       expect(ts.names[k], k).not.toMatch(/字节|bytes/i)

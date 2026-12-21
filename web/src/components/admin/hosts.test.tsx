@@ -4,8 +4,8 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { newHost } from '@/api/fixtures/routes/hosts'
 import { SidebarProvider } from '@/components/ui/sidebar'
-import { lang } from '@/i18n'
-import { apiErrorsEn } from '@/i18n/apiErrors/en'
+import { content } from '@/i18n'
+import { apiErrorsEn } from '@/i18n/apiErrors/en-US'
 import { apiErrorsZhCN } from '@/i18n/apiErrors/zh-CN'
 import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
@@ -70,7 +70,7 @@ const add = async (host: string) => {
   await click(buttonIn(form(), thost.add.submit))
 }
 const refusal = (code: string) => {
-  const table = (lang === 'en' ? apiErrorsEn : apiErrorsZhCN) as Record<string, unknown>
+  const table = (content === 'en-US' ? apiErrorsEn : apiErrorsZhCN) as Record<string, unknown>
   return table[code] as string
 }
 const adds = () => m!.requests.filter((r) => r.method === 'POST' && r.url === '/api/admin/tenant/hosts').length

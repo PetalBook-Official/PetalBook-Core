@@ -197,7 +197,7 @@ export function addHitokoto(d: { area: AreaData }) {
           ['a', '动画', 'Anime'],
           ['i', '诗词', 'Poetry'],
           ['k', '哲学', 'Philosophy'],
-        ].map(([value, zh, en]) => ({ value, label: { zh, en } })),
+        ].map(([value, zh, en]) => ({ value, label: { 'zh-CN': zh, 'en-US': en } })),
       },
     ],
   })
@@ -220,7 +220,7 @@ export function addJinrishici(d: { area: AreaData }) {
           ['all', '全部', 'All'],
           ['shuqing', '抒情', 'Lyrical'],
           ['shuqing/libie', '抒情-离别', '抒情-离别'],
-        ].map(([value, zh, en]) => ({ value, label: { zh, en } })),
+        ].map(([value, zh, en]) => ({ value, label: { 'zh-CN': zh, 'en-US': en } })),
       },
     ],
   })
