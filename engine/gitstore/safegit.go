@@ -110,6 +110,144 @@ func commitTreeArgsN(tree string, parents ...string) ([]string, error) {
 	return append(args, "-F", "-"), nil
 }
 
+// A whole-site backup restores a space's repository from files (Repo.RestoreRefs
+// and its neighbours in backup.go). Everything such a restore may run is built or
+// checked here:
+//
+//   - the refs are made with one `update-ref --stdin` whose input is only
+//     `create <ref> <id>` lines (createRefsInput; execRunner.Run looks at the input
+//     with refuseStdin), and create fails when the ref exists: nothing is moved or
+//     deleted;
+//   - HEAD is set to name a branch (setHeadArgs) or, on a fresh repository, to a
+//     commit (detachHeadArgs);
+//   - the copied configuration is read as a list (configListArgs) and the keys of
+//     it that safeConfigKey allows are written (configSetArgs).
+// added: restoring a whole-site backup.
+
+// restoreRefOK says whether ref is a name a restore creates: under refs/, with
+// none of the characters or forms git refuses in a ref name.
+func restoreRefOK(ref string) bool {
+	if !restoreRefRe.MatchString(ref) || strings.Contains(ref, "..") || strings.Contains(ref, "@{") ||
+		strings.Contains(ref, "//") || strings.HasSuffix(ref, "/") || strings.HasSuffix(ref, ".") || strings.HasSuffix(ref, ".lock") {
+		return false
+	}
+	for _, part := range strings.Split(ref, "/") {
+		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return true
+}
+
+var restoreRefRe = regexp.MustCompile(`^refs/[^\s\x00-\x1f~^:?*\[\\]+$`)
+
+// createRefsInput is the input of `update-ref --stdin` for a restore: one
+// `create <ref> <id>` line for each ref, each a name under refs/ and a full id.
+func createRefsInput(refs [][2]string) ([]byte, error) {
+	var b strings.Builder
+	for _, r := range refs {
+		if !restoreRefOK(r[0]) || !commitRe.MatchString(r[1]) || strings.Trim(r[1], "0") == "" {
+			return nil, fmt.Errorf("refusing to make the ref %q at %q", r[0], r[1])
+		}
+		b.WriteString("create " + r[0] + " " + r[1] + "\n")
+	}
+	return []byte(b.String()), nil
+}
+
+// createRefsArgs is the command that takes createRefsInput.
+func createRefsArgs() []string { return []string{"update-ref", "--stdin"} }
+
+// refuseStdin judges the input of the commands whose effect it decides:
+// `update-ref --stdin` may only be told to create refs.
+func refuseStdin(args []string, stdin []byte) error {
+	sub, rest := subcommand(args)
+	if sub != "update-ref" || len(rest) != 1 || rest[0] != "--stdin" {
+		return nil
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(string(stdin), "\n"), "\n") {
+		f := strings.Split(line, " ")
+		if len(f) != 3 || f[0] != "create" || !restoreRefOK(f[1]) || !commitRe.MatchString(f[2]) || strings.Trim(f[2], "0") == "" {
+			return fmt.Errorf("%w: update-ref --stdin line %q", errDestructive, line)
+		}
+	}
+	return nil
+}
+
+// setHeadArgs makes HEAD name a branch (or another ref under refs/).
+func setHeadArgs(ref string) ([]string, error) {
+	if !restoreRefOK(ref) {
+		return nil, fmt.Errorf("refusing to point HEAD at %q", ref)
+	}
+	return []string{"symbolic-ref", "HEAD", ref}, nil
+}
+
+// detachHeadArgs makes HEAD a commit, in a repository that has none yet.
+func detachHeadArgs(commit string) ([]string, error) {
+	if !commitRe.MatchString(commit) || strings.Trim(commit, "0") == "" {
+		return nil, fmt.Errorf("refusing to move HEAD to %q", commit)
+	}
+	return []string{"update-ref", "--no-deref", "HEAD", commit}, nil
+}
+
+// copiedConfigName is the file, in the git directory, that a restore puts the
+// copied configuration in to read it.
+const copiedConfigName = "config.copied"
+
+// configListArgs reads the copied configuration as a list of keys and values:
+// with no include, so nothing outside the file is read.
+func configListArgs(file string) ([]string, error) {
+	if !filepath.IsAbs(file) || filepath.Base(file) != copiedConfigName {
+		return nil, fmt.Errorf("refusing to read the configuration %q", file)
+	}
+	return []string{"config", "--file", file, "--no-includes", "--list", "-z"}, nil
+}
+
+// configSetArgs writes one key of the copied configuration into the
+// repository's own, which exists: --add, or --replace-all for the keys that
+// `git init` has made already.
+func configSetArgs(key, value string) ([]string, error) {
+	if !safeConfigKey(key, value) || strings.ContainsAny(key, " \t") {
+		return nil, fmt.Errorf("refusing to write the configuration key %q", key)
+	}
+	verb := "--add"
+	if strings.HasPrefix(key, "core.") || strings.HasPrefix(key, "extensions.") {
+		verb = "--replace-all"
+	}
+	return []string{"config", "--local", verb, key, value}, nil
+}
+
+// safeConfigKey says whether a key of a copied config is one a restore keeps: the
+// format of the repository, the remotes with the settings of a partial clone, and
+// what a branch follows. Everything else (a work tree elsewhere, filters, hooks,
+// aliases, includes, commands) is left out: the server passes what it needs on
+// each command.
+func safeConfigKey(key, value string) bool {
+	switch {
+	case key == "core.repositoryformatversion":
+		return true
+	case strings.HasPrefix(key, "extensions."):
+		return key != "extensions.refstorage" && key != "extensions.worktreeconfig"
+	}
+	parts := strings.Split(key, ".")
+	if len(parts) < 3 {
+		return false
+	}
+	last := parts[len(parts)-1]
+	switch parts[0] {
+	case "remote":
+		switch last {
+		case "fetch", "promisor", "partialclonefilter":
+			return true
+		case "url":
+			// A transport that runs a program (ext::, fd::) is not a place to fetch from.
+			return !strings.Contains(value, "::")
+		}
+	case "branch":
+		return last == "remote" || last == "merge"
+	}
+	return false
+}
+
 // maintainArgs are the commands of Repo.Maintain, the only builder of them;
 // refuseDestructive accepts exactly these shapes.
 func maintainArgs() [][]string {
@@ -260,7 +398,7 @@ var allowedOptions = map[string][]string{
 	"checkout":     {"--quiet", "--", "--pathspec-from-file=-", "--pathspec-file-nul"},
 	"diff":         {"--cached", "--name-status", "-z", "-M", "--no-renames", "--raw", "--no-abbrev", "--"},
 	"fetch":        {"--quiet", "--no-tags", "--filter=blob:none", "--stdin", "--no-write-fetch-head"},
-	"init":         {"--quiet", "-q", "--initial-branch=*"},
+	"init":         {"--quiet", "-q", "--initial-branch=*", "--object-format=sha256"},
 	"log":          {"-n", "--format=*", "--follow", "--name-status", "-z", "--no-color", "-M100%", "--no-renames", "--raw", "--no-abbrev", "--diff-filter=*", "--name-only", "--grep=*", "--"},
 	"ls-remote":    {"--heads"},
 	"ls-tree":      {"-r", "-z", "--name-only", "--"},
@@ -287,6 +425,9 @@ var allowedOptions = map[string][]string{
 	"repack":       {},
 	"prune-packed": {},
 	"commit-graph": {},
+	// Restoring a whole-site backup; their arguments are checked exactly below.
+	"symbolic-ref": {},
+	"fsck":         {},
 }
 
 // partialConfigKeys are the keys of a clone's own configuration that make it
@@ -349,13 +490,34 @@ func refuseDestructive(args []string) error {
 		if len(rest) == 3 && rest[0] == "--local" && rest[1] == "--get-regexp" && rest[2] == partialKeysPattern {
 			break
 		}
+		// And the two of a restore: the copied file read as a list, and a key
+		// that safeConfigKey allows written into the new repository.
+		if len(rest) == 5 && rest[0] == "--file" {
+			if want, err := configListArgs(rest[1]); err == nil && strings.Join(want[1:], "\x00") == strings.Join(rest, "\x00") {
+				break
+			}
+		}
+		if len(rest) == 4 && rest[0] == "--local" && (rest[1] == "--add" || rest[1] == "--replace-all") {
+			if want, err := configSetArgs(rest[2], rest[3]); err == nil && want[2] == rest[1] {
+				break
+			}
+		}
 		if len(rest) != 3 || rest[0] != "--local" || rest[1] != "--unset-all" || !partialConfigKeys[rest[2]] {
 			return fmt.Errorf("%w: config %s", errDestructive, strings.Join(rest, " "))
 		}
 	case "update-ref":
-		// Two shapes and no other: HEAD moved from a named commit to a new one
+		// Four shapes and no other (the two below, and the two of a restore above): HEAD moved from a named commit to a new one
 		// (never deleted, never without the old value), or a new ref made under
 		// refs/petalbook/unpushed/.
+		if len(rest) == 1 && rest[0] == "--stdin" {
+			break // its input is judged by refuseStdin
+		}
+		if len(rest) == 3 && rest[0] == "--no-deref" && rest[1] == "HEAD" {
+			if _, err := detachHeadArgs(rest[2]); err != nil {
+				return fmt.Errorf("%w: update-ref %s", errDestructive, strings.Join(rest, " "))
+			}
+			break
+		}
 		if len(rest) == 3 && rest[0] == "HEAD" {
 			if _, err := advanceHeadArgs(rest[1], rest[2]); err != nil {
 				return fmt.Errorf("%w: update-ref %s", errDestructive, strings.Join(rest, " "))
@@ -367,6 +529,19 @@ func refuseDestructive(args []string) error {
 		}
 		if _, err := keepRefArgs(strings.TrimPrefix(rest[0], keepRefPrefix), rest[1]); err != nil {
 			return fmt.Errorf("%w: update-ref %s", errDestructive, strings.Join(rest, " "))
+		}
+	case "symbolic-ref":
+		// Reading HEAD's branch, or pointing HEAD at a ref under refs/.
+		if len(rest) == 2 && rest[0] == "-q" && rest[1] == "HEAD" {
+			break
+		}
+		if len(rest) != 2 || rest[0] != "HEAD" || !restoreRefOK(rest[1]) {
+			return fmt.Errorf("%w: symbolic-ref %s", errDestructive, strings.Join(rest, " "))
+		}
+	case "fsck":
+		// Exactly: fsck --connectivity-only --no-dangling (it only reads).
+		if len(rest) != 2 || rest[0] != "--connectivity-only" || rest[1] != "--no-dangling" {
+			return fmt.Errorf("%w: fsck %s", errDestructive, strings.Join(rest, " "))
 		}
 	case "archive":
 		// Exactly: archive --format=tar <a commit id>. The id is never an option.

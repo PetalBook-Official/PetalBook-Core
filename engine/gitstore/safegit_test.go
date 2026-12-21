@@ -93,15 +93,25 @@ func problems(c Cmd) []string {
 		}
 	case "update-ref":
 		for _, a := range rest {
-			if a == "-d" || a == "--delete" || a == "--stdin" {
-				out = append(out, "update-ref deletion or batch")
+			if a == "-d" || a == "--delete" {
+				out = append(out, "update-ref deletion")
 			}
 		}
 		// Allowed: a new ref under refs/petalbook/unpushed/, or HEAD moved from
 		// the commit it is at (all zeros: it must not exist yet) to a new one.
 		// Both values are full ids: a ref name or "" would let it move anywhere
-		// or delete.
+		// or delete. A restore also makes refs in a batch whose every line says
+		// `create <ref under refs/> <full id>`, and sets a fresh repository's HEAD
+		// to a commit.
 		switch {
+		case len(rest) == 1 && rest[0] == "--stdin":
+			for _, line := range strings.Split(strings.TrimSuffix(string(c.Stdin), "\n"), "\n") {
+				f := strings.Split(line, " ")
+				if len(f) != 3 || f[0] != "create" || !strings.HasPrefix(f[1], "refs/") || !fullID(f[2]) || strings.Trim(f[2], "0") == "" {
+					out = append(out, "update-ref --stdin line that is not a create: "+line)
+				}
+			}
+		case len(rest) == 3 && rest[0] == "--no-deref" && rest[1] == "HEAD" && fullID(rest[2]) && strings.Trim(rest[2], "0") != "":
 		case len(rest) == 2 && strings.HasPrefix(rest[0], "refs/petalbook/unpushed/"):
 		case len(rest) == 3 && rest[0] == "HEAD" && fullID(rest[1]) && fullID(rest[2]) &&
 			len(rest[1]) == len(rest[2]) && strings.Trim(rest[1], "0") != "":
