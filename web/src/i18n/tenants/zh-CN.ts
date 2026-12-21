@@ -567,7 +567,7 @@ export const tenantsZhCN = {
         '默认关闭：服务器只有默认组织。关掉不会动已有的组织，只是不能再新建。组织之间靠同一个进程、同一个数据库里的查询条件隔开。',
       'storage.remotes.require': '留空、"any"，或某个连接的 id（如 "github"）。每个空间都要跟随的那一类远端。',
       'storage.hosts': '一行一个主机；* 表示任何主机。服务器用 --remote-host 启动时这里只读。',
-      'daily.languages': '规范的语言标签，如 zh-Hans 和 en。',
+      'daily.languages': '规范的语言标签，如 zh-CN 和 en-US。',
       'language.default':
         '没有指定语言的账号所用的语言，也是按语言查找文案时最后的退路。个人自己选的语言始终优先。除非全站锁定，组织可以设置自己的默认语言。',
       'registration.mode':

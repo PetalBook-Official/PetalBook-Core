@@ -11,8 +11,8 @@ export type SpaceRole = 'owner' | 'editor' | 'viewer'
 export type RoleRef = string
 
 // A space's icon (docs/api.md, "A space's icon"): one emoji, the name of a Lucide icon, or an image at an address that
-// changes with it.
-export type SpaceIcon = { emoji: string } | { icon: string } | { url: string }
+// changes with it. A Lucide icon may carry one of the eight colors of an icon (absent: the color of the text).
+export type SpaceIcon = { emoji: string } | { icon: string; color?: IconColor } | { url: string }
 
 export interface SpaceInfo {
   id: string
@@ -2850,7 +2850,7 @@ export interface DailyApi {
   skipNew: boolean
   rps: number
   enabled: boolean
-  // How a language is written in {lang} for this service: {"zh-Hans": "zh"}.
+  // How a language is written in {lang} for this service: {"zh-CN": "zh"}.
   langMap?: Record<string, string>
   // A built-in interface: its address, paths, link and language mapping are fixed.
   builtin?: boolean

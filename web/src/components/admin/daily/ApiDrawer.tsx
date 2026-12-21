@@ -153,7 +153,7 @@ function ApiEditor({
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [result, setResult] = useState<DailyTryResult | null>(null)
-  const [tryLang, setTryLang] = useState(initial.lang || languages[0] || 'en')
+  const [tryLang, setTryLang] = useState(initial.lang || languages[0] || 'en-US')
   const save = useSaveDailyApi(tenant)
   const del = useDeleteDailyApi(tenant)
   const tryIt = useTryDailyApi(tenant)
@@ -244,7 +244,7 @@ function ApiEditor({
             <div key={i} className="flex flex-wrap items-center gap-2" data-slot="api-langmap-row">
               <Input
                 aria-label={d.langMapTag}
-                placeholder="zh-Hans"
+                placeholder="zh-CN"
                 value={r.tag}
                 onChange={(e) => setMapRow(i, { tag: e.target.value })}
                 className="w-full min-w-0 @xl:w-40"

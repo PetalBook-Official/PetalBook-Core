@@ -98,7 +98,16 @@ export const zhCN = {
     emoji: '或者用一个表情',
     emojiPlaceholder: '粘贴或输入一个表情',
     color: '颜色',
-    colors: { red: '红', orange: '橙', amber: '琥珀', green: '绿', teal: '青', blue: '蓝', purple: '紫', pink: '粉' },
+    colors: {
+      red: '红色',
+      orange: '橙色',
+      amber: '琥珀色',
+      green: '绿色',
+      teal: '青色',
+      blue: '蓝色',
+      purple: '紫色',
+      pink: '粉色',
+    },
     noColor: '默认颜色',
     categories: {
       files: '文件和书',
@@ -329,6 +338,11 @@ export const zhCN = {
   },
   toolbar: {
     label: '格式',
+    outdent: '减少缩进',
+    indent: '增加缩进',
+    clearFormat: '清除格式',
+    more: '更多',
+    insertTable: '插入表格',
     bulletList: '无序列表',
     orderedList: '有序列表',
     taskList: '待办列表',
@@ -1702,6 +1716,7 @@ export const zhCN = {
   // The three ways to edit a page (docs/design/editor-and-frontend.md, 7.0).
   modes: {
     withHeader: '同时用 YAML 编辑页面头部（高级）',
+    splitDivider: '调整源码与可视编辑区的宽度',
     label: '编辑模式',
     rich: '所见即所得',
     source: 'Markdown 原文',

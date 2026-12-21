@@ -179,7 +179,7 @@ export const peopleZhCN = {
     pick: '选择表情或图标',
     pickChange: '换一个表情或图标',
     pickTitle: '空间的图标',
-    pickHelp: (name: string) => `为空间「${name}」选一个图标或表情。`,
+    pickHelp: (name: string) => `为空间「${name}」选一个图标或表情。图标可以选颜色，颜色会随浅色和深色主题自动调整。`,
     choose: '上传图片',
     change: '换一张图片',
     accept: 'PNG、JPEG、WebP 或 GIF，最大 1 MB。',
