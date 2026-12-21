@@ -128,7 +128,9 @@ describe('where the last request stands', () => {
     await open([made('queued')])
     await settle(() => status() !== null, 'the state')
     expect(status()!.dataset.state).toBe('queued')
-    expect(status()!.textContent).toContain(a.queued)
+    // The state is said once: by the dot's label, not again beside it.
+    const text = status()!.textContent!
+    expect(text.split(tmx.state.queued).length - 1).toBe(1)
     expect(opener().disabled).toBe(true)
   })
 

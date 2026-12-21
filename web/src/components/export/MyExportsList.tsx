@@ -28,12 +28,14 @@ export function MyExportsList({ shared }: { shared?: UseQueryResult<MyExportList
     })
   }
 
-  // Nothing yet: one quiet line, not a heading over an empty box.
+  // Nothing yet: the heading, and one quiet line under it in place of an empty box.
   if (list.isSuccess && items.length === 0)
     return (
-      <p className="text-sm text-muted-foreground" data-slot="exports-empty">
-        {tmx.empty}
-      </p>
+      <SettingsSection title={tmx.title} id="my-exports-heading" description={tmx.description}>
+        <p className="text-sm text-muted-foreground" data-slot="exports-empty">
+          {tmx.empty}
+        </p>
+      </SettingsSection>
     )
 
   return (

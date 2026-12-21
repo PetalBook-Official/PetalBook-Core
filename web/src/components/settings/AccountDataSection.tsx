@@ -72,10 +72,10 @@ export function AccountDataSection({
   }
   const statusText = (e: MyExport): string => {
     switch (e.state) {
+      // The state itself is the dot's label: the line adds only what the label does not say.
       case 'queued':
-        return a.queued
       case 'running':
-        return a.running
+        return ''
       case 'ready':
         return a.ready(formatBytes(e.bytes), daysUntil(e.expires))
       case 'expired':
@@ -129,7 +129,9 @@ export function AccountDataSection({
           <StatusDot tone={TONE[last.state]} className="text-xs">
             {tmx.state[last.state] ?? last.state}
           </StatusDot>
-          <span className="text-muted-foreground [overflow-wrap:anywhere]">{statusText(last)}</span>
+          {statusText(last) !== '' && (
+            <span className="text-muted-foreground [overflow-wrap:anywhere]">{statusText(last)}</span>
+          )}
           {last.state === 'failed' && last.error !== '' && (
             <span className="text-destructive [overflow-wrap:anywhere]">{tmx.reason(last.error)}</span>
           )}
