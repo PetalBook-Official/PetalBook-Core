@@ -143,8 +143,8 @@ describe("the sign-in page on an organization's own host", () => {
     await open('/login', onAcme)
     await settle(() => passwordForm() !== null, 'the form')
     vi.spyOn(hostNav, 'href').mockReturnValue('https://acme.example/s/abc?x=1')
-    const button = [...document.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes(ts.login.passkeyOnApp(APP)),
+    const button = [...document.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === ts.login.passkeyOnApp(APP),
     )!
     expect(button).toBeDefined()
     await click(button)
@@ -158,10 +158,10 @@ describe("the sign-in page on an organization's own host", () => {
     await open('/login', undefined, false, APP)
     await settle(() => passwordForm() !== null, 'the form')
     expect(
-      [...document.querySelectorAll('button')].some((b) => b.textContent?.includes(ts.login.passkeyOnApp(APP))),
+      [...document.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === ts.login.passkeyOnApp(APP)),
     ).toBe(false)
-    expect([...document.querySelectorAll('button')].some((b) => b.textContent?.includes(ts.login.passkeyButton))).toBe(
-      true,
-    )
+    expect(
+      [...document.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === ts.login.passkeyButton),
+    ).toBe(true)
   })
 })
