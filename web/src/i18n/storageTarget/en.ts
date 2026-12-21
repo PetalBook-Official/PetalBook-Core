@@ -67,8 +67,8 @@ export const storageTargetEn: StorageTargetMessages = {
     installation_not_yours: 'That is not one of this organisation’s GitHub installations.',
     not_organization: 'A storage target is a GitHub organisation.',
     host_not_allowed: 'This server does not allow that GitHub host.',
-    rate_limited: 'Too many requests: try again in a moment.',
+    rate_limited: 'Too many requests. Try again later.',
     provider_not_configured: 'This server has no GitHub App set up.',
-    forbidden: 'You may not do that.',
+    forbidden: 'You do not have permission.',
   },
 }
