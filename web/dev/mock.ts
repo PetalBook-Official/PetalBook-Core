@@ -100,6 +100,7 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_TENANT_ADMIN=1  the administrator is a tenant administrator, not a site administrator
 //   MOCK_NARROW_ROLE=1   with MOCK_MEMBER_ADMIN: the role in Acme only reads
 //   MOCK_MEMBER_ADMIN=1  with MOCK_ORGS: a plain member who administers only Acme (the console opens in its scope)
+//   MOCK_BRANDS=1        accounts: Google, Apple and GitHub sign-in beside a custom one, and the links to sign up and reset
 //   MOCK_SSO_DOMAINS=1   two email domains routed to single sign-on: the sign-in page asks for the address first
 //   MOCK_REVERIFY=passkey,password,email  the session is not fresh: each high-risk action (the password, a passkey, an
 //                    address, a token, a linked sign-in, approving an app, an organization's provider or domain) asks to
@@ -159,17 +160,35 @@ export function optionsFromEnv(): FixtureOptions {
   if (mode === 'local') return { local: true, data: seedLocal }
   if (mode !== 'accounts' && mode !== 'setup')
     throw new Error(`MOCK_MODE must be single, accounts, setup or local, not ${mode}`)
+  // MOCK_BRANDS=1: Google, Apple and GitHub beside a custom provider, and the links to registration and password reset.
+  const brands = process.env.MOCK_BRANDS === '1'
   return {
     mode: 'accounts',
     setup: mode === 'setup',
-    providers: [
-      { slug: 'company', kind: 'oidc', name: '示例单点登录', order: 0 },
-      { slug: 'campus', kind: 'saml', name: 'Campus login', order: 1 },
-    ],
+    providers: brands
+      ? [
+          { slug: 'google', kind: 'oidc', name: 'Google', icon: 'preset:google', order: 0 },
+          { slug: 'apple', kind: 'oidc', name: 'Apple', icon: 'preset:apple', order: 1 },
+          { slug: 'github', kind: 'github', name: 'GitHub', icon: 'preset:github', order: 2 },
+          { slug: 'company', kind: 'oidc', name: '示例单点登录', order: 3 },
+        ]
+      : [
+          { slug: 'company', kind: 'oidc', name: '示例单点登录', order: 0 },
+          { slug: 'campus', kind: 'saml', name: 'Campus login', order: 1 },
+        ],
     invite: { token: INVITE_TOKEN, role: 'member' },
     ...(process.env.MOCK_SSO_DOMAINS === '1' ? { ssoDomains: SSO_DOMAINS } : {}),
     // The administration console has people, a group, a plan and a space to show; the settings have a shared space.
-    data: mode === 'setup' ? undefined : seedAccounts,
+    data:
+      mode === 'setup'
+        ? undefined
+        : brands
+          ? (d) => {
+              seedAccounts(d)
+              d.auth.forgot = true
+              d.auth.register = true
+            }
+          : seedAccounts,
   }
 }
 

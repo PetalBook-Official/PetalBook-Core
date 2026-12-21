@@ -36,9 +36,13 @@ const text = () => document.body.textContent ?? ''
 const passwordInput = () => document.querySelector<HTMLInputElement>('input[type="password"]')
 const identifierInput = () => document.querySelector<HTMLInputElement>('input[autocomplete="username webauthn"]')
 const buttonWith = (label: string) =>
-  [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.includes(label))
+  [...document.querySelectorAll<HTMLElement>('button')].find(
+    (b) => b.textContent?.includes(label) || b.getAttribute('aria-label') === label,
+  )
 const linkWith = (label: string) =>
-  [...document.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent?.includes(label))
+  [...document.querySelectorAll<HTMLAnchorElement>('a')].find(
+    (a) => a.textContent?.includes(label) || a.getAttribute('aria-label') === label,
+  )
 
 const acme: DiscoveredSSO = {
   slug: 'acme-entra',

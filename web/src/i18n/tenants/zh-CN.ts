@@ -504,11 +504,11 @@ export const tenantsZhCN = {
       'orgCreation.perHour': '每小时可创建的组织数（全服务器）',
       'domains.checksPerMinute': '每分钟检查邮箱域名的次数（全服务器）',
       'orgCreation.plan': '新组织的初始套餐',
-      'features.passkeys': '允许使用 passkey 登录',
+      'features.passkeys': '允许使用通行密钥登录',
       'signin.mode': '登录页的登录方式',
       'domains.joinRole': '按邮箱域名加入的成员的角色',
       'signin.ssoOnly': '仅允许单点登录',
-      'signin.passkeyRoles': '必须使用 passkey 的角色',
+      'signin.passkeyRoles': '必须使用通行密钥的角色',
       'signin.lockout.enabled': '失败后锁定账号',
       'signin.lockout.minutes': '单次锁定的时长（分钟）',
       'signin.lockout.scope': '锁定的范围',
@@ -617,8 +617,7 @@ export const tenantsZhCN = {
         '通过邮箱域名加入的成员获得的角色，直接加入或管理员批准申请后均使用该角色。仅提供非管理员角色。',
       'signin.mode':
         '这个组织的登录页上登录方式的排列（为该组织打开登录页时）。只改变页面：全站「仅允许单点登录」仍然生效，仅密码的页面也不能绕过它。',
-      'signin.passkeyRoles':
-        '这些角色的成员必须使用 passkey 登录。组织可以在全站的角色之外追加，不能去掉其中任何一个。',
+      'signin.passkeyRoles': '这些角色的成员必须使用通行密钥登录。组织可以在全站的角色之外追加，不能去掉其中任何一个。',
       'sessions.idleDays':
         '这个组织的成员闲置多少天后会话结束。须短于全站的值，除非全站允许更长。对已有的会话同样生效。',
       'sessions.maxDays':

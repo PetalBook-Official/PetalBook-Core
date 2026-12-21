@@ -32,6 +32,7 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Recycle bin | recycle bin | 回收站 |
 | Site administrator | site administrator | 站点管理员 |
 | Organization administrator | organization administrator | 组织管理员 |
+| Passkey (sign-in by device) | passkey | 通行密钥 |
 
 ## Form
 
@@ -39,7 +40,7 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 - States: a short adjective or participle ("Queued", "Being made", "Ready", "Failed"); zh: 排队中, 生成中, 已就绪, 失败.
 - Errors: what went wrong, then what to do. No blame, no "oops".
 - Confirmations: the question names the object ("Delete this export?"); the body says what cannot be undone.
-- zh: full-width punctuation (，。：；？「」), a space between Chinese and Latin text or numbers ("保留 7 天"), no trailing 吧/啦/哦/呢.
+- zh: full-width punctuation (，。：；？「」), a space between Chinese and Latin text or numbers ("保留 7 天"), no trailing 吧/啦/哦/呢. A name an administrator chose follows the same rule inside a Chinese sentence: spaces around a Latin name (通过 GitHub 继续), none around a Chinese one (通过示例单点登录继续).
 - en: American spelling, the serial comma, straight quotes in code, curly quotes in prose.
 
 ## Exceptions

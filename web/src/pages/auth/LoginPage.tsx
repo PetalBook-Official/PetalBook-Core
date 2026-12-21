@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Building2 } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, providerStartUrl } from '@/api/client'
 import { applySignIn, useAuthProviders, useSession } from '@/api/hooks'
 import type { AuthProviders, DiscoveredSSO, EndedReason, SignInAnswer } from '@/api/types'
@@ -9,7 +10,7 @@ import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { PasskeyButton } from '@/components/auth/PasskeyButton'
-import { ProviderLinks, providerButtonClass } from '@/components/auth/ProviderButtons'
+import { ProviderLinks, TILE, TileGrid, providerButtonClass } from '@/components/auth/ProviderButtons'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { PageFallback, ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -27,7 +28,7 @@ export const ssoErrorMessage = (code: string | null): string =>
   code ? (Object.hasOwn(ts.ssoErrors, code) ? ts.ssoErrors[code] : ts.ssoErrors.unknown) : ''
 
 // A text link or button of this page: 40px high at least, for a finger on a phone or tablet.
-const LINK = 'inline-flex min-h-10 items-center self-start text-sm text-brand underline underline-offset-4'
+const LINK = 'inline-flex min-h-11 items-center self-start text-sm text-brand underline underline-offset-4'
 
 // The sign-in page's own address with `return`, and `other=1` while the person chose another account.
 function loginHref(ret: string, other: boolean, extra?: Record<string, string>): string {
@@ -340,17 +341,32 @@ function LoginForm({
 
   const waiting = remaining > 0
   // On an organization's own host the server says no passkeys: they are the app host's, and the button goes there.
-  const passkey = (providers.passkey || tenantHost !== undefined) && (
-    <PasskeyButton
-      username={username}
-      ret={ret}
-      onDone={passkeyDone}
-      onError={(m) => {
-        setError(m)
-        setPasskeyOnly(false)
-      }}
-    />
+  const canPasskey = providers.passkey || tenantHost !== undefined
+  const passkey = (tile: boolean) =>
+    canPasskey && (
+      <PasskeyButton
+        username={username}
+        ret={ret}
+        tile={tile}
+        onDone={passkeyDone}
+        onError={(m) => {
+          setError(m)
+          setPasskeyOnly(false)
+        }}
+      />
+    )
+  // The way in through an organization's single sign-on, by its work address.
+  const ssoTile = providers.ssoEntry && (
+    <Link
+      to={ret === '/' ? '/login/sso' : `/login/sso?return=${encodeURIComponent(ret)}`}
+      aria-label={ts.login.ssoEntry}
+      className={TILE}
+    >
+      <Building2 aria-hidden="true" className="size-6" />
+      <span className="w-full min-w-0 truncate text-center">{ts.login.ssoTile}</span>
+    </Link>
   )
+  const hasTiles = showButtons || canPasskey || !!ssoTile
   const note = (p: { kind: Parameters<typeof providerStartUrl>[0]; slug: string; name: string }) =>
     setPendingMethod({ type: 'sso', kind: p.kind, slug: p.slug, name: p.name })
   const sso = showButtons && <ProviderLinks providers={list} ret={ret} onPick={note} />
@@ -368,7 +384,7 @@ function LoginForm({
     const m = returning.method
     const provider = m.type === 'sso' ? list.find((x) => x.kind === m.kind && x.slug === m.slug) : undefined
     return (
-      <AuthLayout title={t.login.title}>
+      <AuthLayout title={t.login.title} heading={ts.login.heading(t.appName)} tagline={ts.login.tagline}>
         {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
         <FormMessage focusRef={messageRef}>
           {waiting ? ts.login.rateLimited(t.auth.wait(remaining)) : error}
@@ -439,7 +455,7 @@ function LoginForm({
   }
 
   return (
-    <AuthLayout title={t.login.title}>
+    <AuthLayout title={t.login.title} heading={ts.login.heading(t.appName)} tagline={ts.login.tagline}>
       {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
       <FormMessage focusRef={messageRef}>{waiting ? ts.login.rateLimited(t.auth.wait(remaining)) : error}</FormMessage>
       {ssoError && error && showButtons && (
@@ -455,8 +471,11 @@ function LoginForm({
       )}
       {mode === 'sso_first' && !formOpen && (
         <>
-          {sso}
-          {passkey}
+          <TileGrid>
+            {sso}
+            {passkey(true)}
+            {ssoTile}
+          </TileGrid>
           <button type="button" className={LINK} onClick={() => setOpenedByClick(true)}>
             {ts.login.usePassword}
           </button>
@@ -464,8 +483,11 @@ function LoginForm({
       )}
       {mode === 'sso_redirect' && !formOpen && (
         <>
-          {sso}
-          {passkey}
+          <TileGrid>
+            {sso}
+            {passkey(true)}
+            {ssoTile}
+          </TileGrid>
           <Link to={loginHref(ret, other, { local: '1' })} className={LINK}>
             {ts.login.usePassword}
           </Link>
@@ -473,7 +495,7 @@ function LoginForm({
       )}
       {formOpen && (
         <>
-          {passkeyOnly && passkey}
+          {passkeyOnly && passkey(false)}
           {step === 'identify' && (
             <form className="grid gap-4" onSubmit={(e) => void identify(e)}>
               <Field
@@ -484,6 +506,7 @@ function LoginForm({
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
+                enterKeyHint="next"
                 className="h-10"
                 autoFocus
                 required
@@ -533,7 +556,7 @@ function LoginForm({
                 />
               ) : (
                 <Field
-                  label={t.auth.username}
+                  label={ts.login.identifier}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   onBlur={usernameLeft}
@@ -566,56 +589,43 @@ function LoginForm({
               </Button>
             </form>
           )}
-          {(providers.forgot || providers.register || providers.orgCreation) && (
-            <div className="flex flex-wrap justify-between gap-x-4 text-sm">
-              {providers.forgot && (
-                <Link
-                  to="/forgot"
-                  className="inline-flex min-h-10 items-center text-brand underline underline-offset-4"
-                >
-                  {tm.links.forgot}
-                </Link>
-              )}
+          {step === 'password' && providers.forgot && (
+            <Link to="/forgot" className={LINK}>
+              {tm.links.forgot}
+            </Link>
+          )}
+          {hasTiles && !(passkeyOnly && !showButtons && !ssoTile) && (
+            <>
+              <OrDivider label={ts.login.orSignInWith} />
+              <TileGrid>
+                {sso}
+                {!passkeyOnly && passkey(true)}
+                {ssoTile}
+              </TileGrid>
+            </>
+          )}
+          {(providers.register || providers.orgCreation) && (
+            <div className="grid justify-items-center text-center text-sm">
               {providers.register && (
-                <Link
-                  to="/register"
-                  className="inline-flex min-h-10 items-center text-brand underline underline-offset-4"
-                >
-                  {tm.links.register}
-                </Link>
+                <p className="inline-flex flex-wrap items-center justify-center gap-x-1.5 text-muted-foreground">
+                  {ts.login.noAccount}
+                  <Link
+                    to="/register"
+                    className="inline-flex min-h-11 items-center text-brand underline underline-offset-4"
+                  >
+                    {tm.links.register}
+                  </Link>
+                </p>
               )}
               {providers.orgCreation && (
-                <Link
-                  to="/register?org=1"
-                  className="inline-flex min-h-10 items-center text-brand underline underline-offset-4"
-                >
+                <Link to="/register?org=1" className={`${LINK} self-center`}>
                   {tm.links.createOrg}
                 </Link>
               )}
             </div>
           )}
-          {!passkeyOnly && passkey && (
-            <>
-              <OrDivider />
-              {passkey}
-            </>
-          )}
-          {showButtons && (
-            <>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
-                <span className="h-px flex-1 bg-border" />
-                {ts.login.orSignInWith}
-                <span className="h-px flex-1 bg-border" />
-              </div>
-              {sso}
-            </>
-          )}
+          <TermsNote tenant={tenant} />
         </>
-      )}
-      {providers.ssoEntry && (
-        <Link to={ret === '/' ? '/login/sso' : `/login/sso?return=${encodeURIComponent(ret)}`} className={LINK}>
-          {ts.login.ssoEntry}
-        </Link>
       )}
     </AuthLayout>
   )
@@ -637,5 +647,37 @@ function IdentifierRow({ value, onChange }: { value: string; onChange: () => voi
         {ts.login.change}
       </button>
     </div>
+  )
+}
+
+// "By continuing, you agree to the Terms of Service and the Privacy Policy", with the links the site has set (they come
+// with the registration answer). Nothing is shown when the site has set none, or while the answer is not there.
+function TermsNote({ tenant }: { tenant?: string }) {
+  const info = useQuery({
+    queryKey: ['register', tenant ?? ''],
+    queryFn: ({ signal }) => api.registerInfo(tenant, signal),
+    retry: false,
+  })
+  const terms = info.data?.termsUrl ?? ''
+  const privacy = info.data?.privacyUrl ?? ''
+  if (!terms && !privacy) return null
+  const n = ts.login.termsNote
+  const link = (href: string, label: string) => (
+    <>
+      {n.open}
+      <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-foreground">
+        {label}
+      </a>
+      {n.close}
+    </>
+  )
+  return (
+    <p className="text-center text-xs text-balance text-muted-foreground" data-slot="auth-terms">
+      {n.lead}
+      {terms && link(terms, n.terms)}
+      {terms && privacy && n.and}
+      {privacy && link(privacy, n.privacy)}
+      {n.end}
+    </p>
   )
 }

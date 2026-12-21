@@ -3,6 +3,7 @@ import { KeyRound } from 'lucide-react'
 import { api, ApiError } from '@/api/client'
 import type { SignInAnswer } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { TILE } from './ProviderButtons'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure } from '@/lib/webauthn'
 import { t } from '@/i18n'
@@ -17,12 +18,15 @@ export function PasskeyButton({
   onDone,
   onError,
   disabled,
+  tile,
 }: {
   username?: string
   ret: string
   onDone: (r: SignInAnswer & { return: string }) => void
   onError: (message: string, e?: unknown) => void
   disabled?: boolean
+  // One tile among the others of the sign-in page's grid, instead of a button of its own.
+  tile?: boolean
 }) {
   const [busy, setBusy] = useState(false)
   // On an organization's own host a passkey is used on the app's host.
@@ -61,6 +65,21 @@ export function PasskeyButton({
     }
     setBusy(false)
   }
+  const full = tenantHost ? ts.login.passkeyOnApp(tenantHost.app) : ts.login.passkeyButton
+  if (tile)
+    return (
+      <button
+        type="button"
+        className={TILE}
+        aria-label={full}
+        aria-busy={busy || undefined}
+        disabled={busy || disabled}
+        onClick={() => void go()}
+      >
+        <KeyRound aria-hidden="true" className="size-6" />
+        <span className="w-full min-w-0 truncate text-center">{ts.login.passkeyTile}</span>
+      </button>
+    )
   return (
     <Button
       type="button"
@@ -70,9 +89,7 @@ export function PasskeyButton({
       onClick={() => void go()}
     >
       <KeyRound aria-hidden="true" />
-      <span className="truncate">
-        {busy ? ts.login.passkeyWorking : tenantHost ? ts.login.passkeyOnApp(tenantHost.app) : ts.login.passkeyButton}
-      </span>
+      <span className="truncate">{busy ? ts.login.passkeyWorking : full}</span>
     </Button>
   )
 }

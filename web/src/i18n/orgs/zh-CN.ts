@@ -3,7 +3,7 @@ export const orgsZhCN = {
   scoped: {
     region: '仅限一个组织的登录',
     notice: (org: string) => `本次登录仅适用于 ${org}。`,
-    more: '要用账号的其余部分，请使用你的密码或 passkey 登录。',
+    more: '要用账号的其余部分，请使用你的密码或通行密钥登录。',
     signInFully: '完整登录',
   },
   // The settings section: the organizations a person is in, may join and may make.
@@ -53,7 +53,7 @@ export const orgsZhCN = {
   revoke: (tokens: number, grants: number, groups: number) =>
     `${tokens} 个令牌、${grants} 个授权和 ${groups} 个组的成员身份将终止。`,
   onlyWayIn: (org: string) =>
-    `你目前只能通过 ${org} 的单点登录登录。离开后将无法再用它登录：请先在设置的「安全」中设置密码或 passkey。`,
+    `你目前只能通过 ${org} 的单点登录登录。离开后将无法再用它登录：请先在设置的「安全」中设置密码或通行密钥。`,
   needsHeir: (leaving: boolean, n: number) =>
     leaving
       ? `有 ${n} 个空间只有你一位所有者，且空间中还有其他成员。离开之前，请为${n === 1 ? '该空间' : '每个空间'}选择一位接手人：`

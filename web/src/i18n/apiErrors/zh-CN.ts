@@ -155,7 +155,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   domain_limit: '一个组织最多认领 20 个域名。',
   domain_claimed: '另一个组织已验证了这个域名。站点管理员可以将它转移过来。',
   domain_code_expired: '验证码已过期。请生成新的验证码并发布。',
-  passkey_app_host: 'passkey 只能在应用自己的地址上使用，请在该地址继续操作。',
+  passkey_app_host: '通行密钥只能在应用自己的地址上使用，请在该地址继续操作。',
   host_taken: '这个地址已被另一个组织占用，或它是服务器自己的地址。',
   host_exists: '这个组织已添加过这个地址。',
   host_limit: '一个组织最多有 5 个自己的地址。',

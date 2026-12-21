@@ -2,7 +2,22 @@ import type { SigninMessages } from '../signinTypes.ts'
 
 export const signinEn: SigninMessages = {
   login: {
-    orSignInWith: 'or sign in with',
+    tagline: 'Notes and documents, in one place',
+    heading: (app: string) => `Sign in to your ${app} account`,
+    orSignInWith: 'or continue with',
+    passkeyTile: 'Passkey',
+    ssoTile: 'SSO',
+    noAccount: 'No account yet?',
+    // "By continuing, you agree to the Terms of Service and the Privacy Policy."
+    termsNote: {
+      lead: 'By continuing, you agree to the ',
+      open: '',
+      close: '',
+      and: ' and the ',
+      end: '.',
+      terms: 'Terms of Service',
+      privacy: 'Privacy Policy',
+    },
     withProvider: (name: string) => `Sign in with ${name}`,
     // The wording the brands ask for on their own button.
     withBrand: { google: 'Sign in with Google', microsoft: 'Sign in with Microsoft', apple: 'Sign in with Apple' },
@@ -28,6 +43,15 @@ export const signinEn: SigninMessages = {
     change: 'Change',
     ssoRequired: (name: string) => `Your organization signs you in with ${name}.`,
     ssoEntry: 'Sign in with SSO',
+  },
+  // The step after the address when the server signs people in with a code sent to their email.
+  emailCode: {
+    title: 'Check your email',
+    sent: (address: string) => `We sent a sign-in code to ${address}. Enter it below.`,
+    code: 'Code',
+    submit: 'Continue',
+    submitting: 'Checking…',
+    other: 'Use another address',
   },
   ssoEntry: {
     title: 'Single sign-on',

@@ -48,9 +48,13 @@ const text = () => document.body.textContent ?? ''
 const passwordInput = () => document.querySelector<HTMLInputElement>('input[type="password"]')
 const visibleUsername = () => document.querySelector<HTMLInputElement>('input[autocomplete^="username"]:not(.sr-only)')
 const buttonWith = (label: string) =>
-  [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.includes(label))
+  [...document.querySelectorAll<HTMLElement>('button')].find(
+    (b) => b.textContent?.includes(label) || b.getAttribute('aria-label') === label,
+  )
 const linkWith = (label: string) =>
-  [...document.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent?.includes(label))
+  [...document.querySelectorAll<HTMLAnchorElement>('a')].find(
+    (a) => a.textContent?.includes(label) || a.getAttribute('aria-label') === label,
+  )
 
 const admin = { name: MOCK_ADMIN.name, username: MOCK_ADMIN.username, email: 'admin@example.test' }
 const company = {
@@ -300,7 +304,7 @@ describe('a session that ended for a reason the server does not give', () => {
 // Phones and tablets: every control of the sign-in page, the header's too, is at least 40px high (h-10, size-10, or
 // min-h-10 for a text link).
 describe('touch targets', () => {
-  const TALL = /(^|\s)((min-)?h|size)-(1[0-9]|[2-9][0-9])(\s|$)/
+  const TALL = /(^|\s)((min-)?h|size)-(1[0-9]|[2-9][0-9]|\[4\.5rem\])(\s|$)/
   const tooSmall = () =>
     [...document.querySelectorAll<HTMLElement>('button, a, input, select')]
       .filter((e) => !e.classList.contains('sr-only') && e.getAttribute('type') !== 'hidden')
@@ -429,6 +433,6 @@ describe('what is kept in the browser', () => {
 
   it('the heading of the page is still the sign-in one', async () => {
     await endedAt('/', 'expired', { type: 'password' })
-    expect(document.querySelector('h1')!.textContent).toBe(t.login.title)
+    expect(document.querySelector('h1')!.textContent).toBe(ts.login.heading(t.appName))
   })
 })

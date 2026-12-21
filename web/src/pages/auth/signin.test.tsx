@@ -41,7 +41,9 @@ const links = () => [...document.querySelectorAll<HTMLAnchorElement>('a[href^="/
 const passwordForm = () => document.querySelector('input[type="password"]')
 const usernameInput = () => document.querySelector<HTMLInputElement>('input[autocomplete^="username"]')!
 const buttonWith = (label: string) =>
-  [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.includes(label))
+  [...document.querySelectorAll<HTMLElement>('button')].find(
+    (b) => b.textContent?.includes(label) || b.getAttribute('aria-label') === label,
+  )
 
 const company = {
   slug: 'company',
@@ -88,7 +90,7 @@ describe('the sign-in page, in each mode', () => {
       '/api/auth/oidc/company/start?return=%2F',
       '/api/auth/saml/campus/start?return=%2F',
     ])
-    expect(links().map((a) => a.querySelector('span')!.textContent)).toEqual([
+    expect(links().map((a) => a.getAttribute('aria-label'))).toEqual([
       ts.login.withProvider('Company SSO'),
       ts.login.withProvider('Campus login'),
     ])
@@ -168,7 +170,7 @@ describe('the sign-in page, in each mode', () => {
 
   it('with no provider the page is the form alone, whatever mode is stored', async () => {
     const assign = stubLocation()
-    await open('/login', { loginMode: 'sso_redirect' })
+    await open('/login', { loginMode: 'sso_redirect', passkeys: false })
     await settle(() => passwordForm() !== null, 'the form')
     expect(links()).toHaveLength(0)
     expect(text()).not.toContain(ts.login.orSignInWith)
