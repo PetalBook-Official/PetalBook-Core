@@ -53,10 +53,11 @@ export const signinEn: SigninMessages = {
       'This sign-in method is not available right now: it is switched off, or the server cannot reach it. Try again later or ask an administrator.',
     idp_error: 'Single sign-on did not work: the identity provider refused the request, or its answer did not verify.',
     expired: 'This sign-in expired, was already used, or was started in another browser. Please start again.',
-    no_account: 'No account was made: the first account is made with the setup link, or the organisation is disabled.',
+    no_account:
+      'No account was created: the first account is created with the setup link, or the organisation is disabled.',
     invite_required:
-      'Accounts here are made from an invitation. Open the link in yours, or ask an administrator to invite you.',
-    registration_closed: 'Registration is closed here: no account can be made now, not even from an invitation.',
+      'Accounts here are created from an invitation. Open the link in yours, or ask an administrator to invite you.',
+    registration_closed: 'Registration is closed here: no account can be created now, not even from an invitation.',
     people_limit: 'This organisation has reached the number of people it may have. Ask an administrator.',
     not_allowed: 'You are not in an organisation this sign-in method requires, so you cannot sign in.',
     disabled: 'This account is disabled.',
@@ -91,7 +92,7 @@ export const signinEn: SigninMessages = {
       'You are in more groups than can be read at sign-in, so you cannot sign in this way. Ask your administrator.',
     groups_unavailable:
       'Your groups could not be read from the identity provider, so you cannot sign in right now. Try again, or ask your administrator.',
-    internal: 'Something failed on the server. The details are in its log.',
+    internal: 'The server encountered an error. The details are in its log.',
     unknown: 'Single sign-on did not work.',
   },
   captcha: {
@@ -157,22 +158,22 @@ export const signinEn: SigninMessages = {
     passwordHelp:
       'An administrator gave you a temporary password. Choose your own to continue; use the temporary one as the current password.',
     title: 'Set up a passkey to continue',
-    help: 'The administrators require your account to sign in with a passkey. Add your first one and you can carry on.',
+    help: 'The administrators require your account to sign in with a passkey. Add your first one and you can continue.',
     continue: 'Continue',
     signOut: 'Sign out',
     signingOut: 'Signing out…',
   },
   terms: {
     title: 'Agree to the updated terms',
-    introSite: 'The terms of this site changed. Read them, then agree to carry on.',
+    introSite: 'The terms of this site changed. Read them, then agree to continue.',
     introOrg: (name: string) =>
-      `The terms of “${name}” changed. Read them, then agree to carry on in this organisation.`,
-    introOrgUnnamed: 'The terms of one of your organisations changed. Read them, then agree to carry on.',
+      `The terms of “${name}” changed. Read them, then agree to continue in this organisation.`,
+    introOrgUnnamed: 'The terms of one of your organisations changed. Read them, then agree to continue.',
     version: (v: string) => `Version ${v}`,
     termsLink: 'Terms of service',
     privacyLink: 'Privacy policy',
     elsewhere: 'Continue elsewhere',
-    elsewhereHelp: 'Until you agree you cannot use this organisation. You can carry on in another place instead:',
+    elsewhereHelp: 'Until you agree you cannot use this organisation. You can continue in another place instead:',
     opensNew: '(opens in a new tab)',
     agree: 'I agree',
     agreeing: 'Saving…',

@@ -6,7 +6,7 @@ import type { ScimMessages } from '../scimTypes.ts'
 export const scimEn: ScimMessages = {
   tab: 'Provisioning',
   title: 'SCIM provisioning',
-  help: "Let your identity provider (Microsoft Entra ID, Okta) make and remove this organisation's people and groups. A person it provisions is a member of the organisation; their account stays their own, and removing them here never deletes it. Turning someone off in the provider suspends their place in the organisation at once.",
+  help: "Let your identity provider (Microsoft Entra ID, Okta) create and remove this organisation's people and groups. A person it provisions is a member of the organisation; their account stays their own, and removing them here never deletes it. Turning someone off in the provider suspends their place in the organisation at once.",
   loadFailed: "Could not read this organisation's provisioning",
   enable: {
     label: 'Allow SCIM provisioning',
@@ -22,31 +22,32 @@ export const scimEn: ScimMessages = {
   },
   sync: {
     last: (when: string) => `Last request from the provider: ${when}`,
-    never: 'The provider has not called yet.',
+    never: 'The provider has not sent a request yet.',
   },
   tokens: {
     title: 'Tokens',
-    help: 'A token lets one provider connection act for this organisation only. It is shown once, when it is made, and kept only as a fingerprint: if it is lost, revoke it and make another.',
+    help: 'A token lets one provider connection act for this organisation only. It is shown once, when it is created, and kept only as a fingerprint: if it is lost, revoke it and create another.',
     empty: 'No token yet.',
     prefix: 'Starts with',
-    by: (name: string) => `made by ${name}`,
-    created: (when: string) => `Made ${when}`,
+    by: (name: string) => `created by ${name}`,
+    created: (when: string) => `Created ${when}`,
     used: (when: string) => `Last used ${when}`,
     unused: 'Never used',
     revoke: 'Revoke',
     revokeLabel: (name: string) => `Revoke the token ${name}`,
     revokeTitle: (name: string) => `Revoke the token ${name}?`,
-    revokeBody: 'The provider using it is refused from this moment, and can no longer make or remove people or groups.',
+    revokeBody:
+      'The provider using it is refused from this moment, and can no longer create or remove people or groups.',
     revoked: (name: string) => `Revoked ${name}.`,
     cancel: 'Cancel',
-    full: (max: number) => `An organisation has at most ${max} tokens. Revoke one to make another.`,
+    full: (max: number) => `An organisation has at most ${max} tokens. Revoke one to create another.`,
   },
   make: {
     label: 'Name',
     placeholder: 'Entra ID',
-    submit: 'Make a token',
-    making: 'Making…',
-    failed: 'Could not make the token.',
+    submit: 'Create a token',
+    making: 'Creating…',
+    failed: 'Could not create the token.',
   },
   fresh: {
     title: (name: string) => `Token ${name}`,
@@ -54,5 +55,5 @@ export const scimEn: ScimMessages = {
     label: 'Token',
     done: 'Done',
   },
-  failed: 'Something went wrong. Try again.',
+  failed: 'The operation failed. Try again.',
 }

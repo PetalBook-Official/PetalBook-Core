@@ -24,7 +24,7 @@ const raw = import.meta.glob<string>(['./featureNames.ts', './*.json'], {
 const allowed: { path: RegExp; text: RegExp; why: string }[] = [
   {
     path: /^(scim\.endpoint\.help|setup\..*\.body)$/,
-    text: /“租户 URL”|tenant URL/g,
+    text: /「租户 URL」|“租户 URL”|tenant URL/g,
     why: "the name of a field in Microsoft Entra ID's provisioning form, which the administrator has to find there",
   },
   {

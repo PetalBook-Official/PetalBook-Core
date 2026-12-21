@@ -93,10 +93,10 @@ export const peopleEn: PeopleMessages = {
     failed: 'Failed',
   },
   link: {
-    help: 'Make a link that works once, and send it to the person.',
+    help: 'Create a link that works once, and send it to the person.',
     days: 'Days it is valid',
-    create: 'Make link',
-    creating: 'Making…',
+    create: 'Create link',
+    creating: 'Creating…',
   },
   list: {
     name: 'Name',
@@ -139,7 +139,7 @@ export const peopleEn: PeopleMessages = {
   picture: {
     menu: 'Picture options',
     title: 'Picture',
-    hint: 'Shown in member lists and the account menu; cropped to a square from its centre.',
+    hint: 'Shown in member lists and the account menu; cropped to a square from its center.',
     choose: 'Choose an image',
     change: 'Choose another image',
     accept: 'PNG, JPEG, WebP or GIF, at most 1 MB.',
@@ -158,7 +158,7 @@ export const peopleEn: PeopleMessages = {
   },
   logo: {
     title: 'Logo',
-    help: 'Shown in the organisation switcher and the administration pages. The image is cropped to a square from its centre.',
+    help: 'Shown in the organisation switcher and the administration pages. The image is cropped to a square from its center.',
     none: 'No logo yet.',
     has: 'Current logo',
     choose: 'Choose an image',

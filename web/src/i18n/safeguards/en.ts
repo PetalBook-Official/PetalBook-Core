@@ -4,7 +4,7 @@ export const safeguardsEn: SafeguardsMessages = {
   approvals: {
     tab: 'Approvals',
     title: 'Waiting for your approval',
-    help: 'A second administrator must approve these before they go ahead. A request you made yourself is not listed here, and you cannot approve it.',
+    help: 'A second administrator must approve these before they proceed. A request you created yourself is not listed here, and you cannot approve it.',
     count: (n) => (n === 1 ? '1 request waiting' : `${n} requests waiting`),
     empty: 'Nothing is waiting for your approval.',
     loadFailed: 'Could not load the requests',
@@ -22,12 +22,12 @@ export const safeguardsEn: SafeguardsMessages = {
     deny: 'Deny',
     approveLabel: (who) => `Approve the request of ${who}`,
     denyLabel: (who) => `Deny the request of ${who}`,
-    approved: (who) => `Approved. ${who} can go on.`,
+    approved: (who) => `Approved. ${who} can continue.`,
     denied: (who) => `Denied the request of ${who}.`,
     denyTitle: (who) => `Deny the request of ${who}?`,
     denyBody: 'They will see that it was not approved. They can ask again if they still need it.',
     cancel: 'Cancel',
-    gone: 'That request is not waiting any more; it may have been decided or lapsed.',
+    gone: 'That request is no longer pending; it may have been decided or lapsed.',
     failed: 'That did not work.',
   },
   viewAs: {
@@ -40,7 +40,7 @@ export const safeguardsEn: SafeguardsMessages = {
     waitingBody: (name, when) =>
       `${name} has been asked. The view starts when they agree, or by itself at ${when} if they do not answer.`,
     cancelRequest: 'Cancel the request',
-    cancelling: 'Cancelling…',
+    cancelling: 'Canceling…',
     readyTitle: 'The view is ready',
     readyBody: (name) => `You can now see the app as ${name} does.`,
     deniedTitle: 'Not approved',
@@ -69,7 +69,7 @@ export const safeguardsEn: SafeguardsMessages = {
     later: 'Decide later',
     agreed: 'You agreed.',
     declined: 'You declined. Nothing will be opened.',
-    gone: 'That request is not waiting any more.',
+    gone: 'That request is no longer pending.',
     failed: 'That did not work.',
   },
   notice: {

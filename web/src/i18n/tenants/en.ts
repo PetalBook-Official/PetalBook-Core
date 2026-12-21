@@ -88,7 +88,7 @@ export const tenantsEn: TenantsMessages = {
     deleting: 'Deleting…',
     cancel: 'Cancel',
     create: 'New plan',
-    createTitle: 'Make a plan',
+    createTitle: 'Create a plan',
     createHelp: 'The slug is 2 to 32 characters of a-z, 0-9 and -, and cannot change later.',
     slugLabel: 'Slug',
     nameLabel: 'Name',
@@ -162,7 +162,7 @@ export const tenantsEn: TenantsMessages = {
   list: {
     title: 'All organisations',
     // Said over the list while the switch is off, as the reason the New action is disabled; not before the list is known.
-    off: 'Creating organisations is switched off: no new organisations can be made. Existing organisations are not affected.',
+    off: 'Creating organisations is switched off: no new organisations can be created. Existing organisations are not affected.',
     loadFailed: 'Could not load the organisations',
     name: 'Name',
     slug: 'Slug',
@@ -189,7 +189,7 @@ export const tenantsEn: TenantsMessages = {
     adminHelp:
       'Optional. If given, an administrator invite is created for the organisation; the link is shown once and nothing is mailed.',
     creating: 'Creating…',
-    created: (name: string) => `Made "${name}"`,
+    created: (name: string) => `Created "${name}"`,
     inviteTitle: 'Invite link for the first administrator',
     inviteHelp: 'Shown this once; hand it to that person.',
     copy: 'Copy link',
@@ -228,7 +228,7 @@ export const tenantsEn: TenantsMessages = {
     errors: {
       exists: 'That slug is taken.',
       invalid: 'The name or the slug is not valid.',
-      tenants_off: 'Creating organisations is switched off, so no new organisations can be made.',
+      tenants_off: 'Creating organisations is switched off, so no new organisations can be created.',
       tenant_limit: 'A server can have at most 1,000 organisations.',
       default_tenant: 'The default organisation cannot be disabled or deleted.',
       conflict: 'You cannot disable your own organisation.',
@@ -436,7 +436,7 @@ export const tenantsEn: TenantsMessages = {
       other: 'That did not work',
     },
     names: {
-      'registration.mode': 'Who may make an account',
+      'registration.mode': 'Who may create an account',
       'registration.domains': 'Email domains registration allows',
       'signin.social': 'Social sign-in its people may use',
       'registration.perHour': 'Registrations per hour',
@@ -473,7 +473,7 @@ export const tenantsEn: TenantsMessages = {
       'audit.keepDays.reads': 'Days Reads rows are kept',
       'audit.keepDays.downloads': 'Days Downloads rows are kept',
       'audit.keepDays.api': 'Days API calls rows are kept',
-      'recycle.days': 'Days the recycle bin keeps things',
+      'recycle.days': 'Days the recycle bin keeps items',
       'drop.maxBytes': 'Capacity of one person’s drop area',
       'drop.maxFileBytes': 'Largest file in a drop area',
       'jobs.maxRunning': 'Background jobs running at once on the server',
@@ -508,10 +508,10 @@ export const tenantsEn: TenantsMessages = {
       'quota.pages': 'Pages in the organisation',
       'rate.apiPerMinute': 'API token requests a minute',
       'rate.mcpPerMinute': 'MCP requests a minute',
-      'limits.credentialPerMinute': 'Requests a minute from one API token or authorisation',
+      'limits.credentialPerMinute': 'Requests a minute from one API token or authorization',
       'rate.mailPerDay': 'Mail sent a day',
       'rate.outboundPerMinute': 'Outgoing calls a minute',
-      'features.tokens': 'API tokens may be made and used',
+      'features.tokens': 'API tokens may be created and used',
       'features.mcp': 'MCP and OAuth for MCP clients',
       'features.scim': "The organisation's identity provider may provision its people (SCIM)",
       'features.tenancy': 'Organisations besides the default one may exist',
@@ -564,13 +564,13 @@ export const tenantsEn: TenantsMessages = {
     },
     helps: {
       'features.tokens':
-        'On by default. Off, nobody of the organisation can make or use API tokens; the tokens are kept and work again when it is on. An organisation may switch it off for itself; the site may force it for one organisation.',
+        'On by default. Off, nobody of the organisation can create or use API tokens; the tokens are kept and work again when it is on. An organisation may switch it off for itself; the site may force it for one organisation.',
       'features.mcp':
         'On by default. Off, /mcp and the authorization server answer 404 for the organisation; connected apps are kept. An organisation may switch it off for itself; the site may force it for one organisation.',
       'features.scim':
         "Off by default. Off, /scim/v2/ answers 403 feature_off to the organisation's tokens; its people and groups are kept. An organisation may switch it on for itself unless the site locks it.",
       'tenants.newAuditDefault':
-        'Off by default. The value an organisation is made with for "The organisation\'s administrators reading its audit log", which is then locked: the organisation cannot change it. Only organisations made after you set this are affected; for one that exists, change it on its own page. The log is written either way, and site administrators read every organisation\'s.',
+        'Off by default. The value an organisation is created with for "The organisation\'s administrators reading its audit log", which is then locked: the organisation cannot change it. Only organisations created after you set this are affected; for one that exists, change it on its own page. The log is written either way, and site administrators read every organisation\'s.',
       'features.orgCreation':
         'Off by default. On: the registration page offers "Create my organisation": a person gives a name and an address, confirms their email, and becomes the administrator of a new organisation (never a site administrator). Needs the "Multiple organisations" switch and mail. Site administrators only.',
       'orgCreation.perPerson':
@@ -578,7 +578,7 @@ export const tenantsEn: TenantsMessages = {
       'domains.checksPerMinute':
         'How many times a minute people may choose Check now on a claimed email domain, all organisations together. Each domain also waits a minute, and each organisation has 20 an hour.',
       'orgCreation.perHour':
-        'Empty (the default) is no cap. Over it, a request is answered as usual and the message says that no organisation was made.',
+        'Empty (the default) is no cap. Over it, a request is answered as usual and the message says that no organisation was created.',
       'orgCreation.plan':
         'The slug of a plan that every organisation people create starts with; empty is no plan. Rules of the plan apply to it at once.',
       'features.tenancy':
@@ -591,7 +591,7 @@ export const tenantsEn: TenantsMessages = {
         '"Invitation only" by default: people register through an invitation link. "Open registration" lets anyone register; "Registration closed" also stops invitation links and joining by email domain. The site\'s value applies to people who belong to no organisation; each organisation sets its own, which the site does not bound. Registering with a password requires mail to be configured.',
       'registration.perHour': 'The most registrations one organisation accepts in an hour.',
       'groups.adminsAppoint':
-        "On: a group's administrators may make other people of the group administrators and take that back. Off (the default): only the organisation's administrators do. An administrator can always step down.",
+        "On: a group's administrators may appoint other people of the group as administrators and remove that appointment. Off (the default): only the organisation's administrators do. An administrator can always step down.",
       'registration.approval':
         'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
       'legal.version':
@@ -601,7 +601,7 @@ export const tenantsEn: TenantsMessages = {
       'admin.viewAs.approval':
         'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organisation approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
       'audit.retentionDays':
-        'The audit rows of views, exports and their approvals are kept at least this many days, whatever the general retention below says. 0 leaves them to the general rules. An organisation can only make it longer; the site’s value applies to every organisation’s rows.',
+        'The audit rows of views, exports and their approvals are kept at least this many days, whatever the general retention below says. 0 leaves them to the general rules. An organisation can only create it longer; the site’s value applies to every organisation’s rows.',
       'attachments.autoCleanup':
         'Off by default. On: once a day the server removes the attachments that no page or draft refers to and that are old enough (the days below), in one commit for each space, which can be undone for 30 days. Those who manage a space turn it on in its settings unless it is locked here; the space owners are told when files went. Spaces over a quota, archived, disabled, evicted or with a remote that needs attention are skipped.',
       'attachments.autoCleanupDays':
@@ -609,7 +609,7 @@ export const tenantsEn: TenantsMessages = {
       'daily.default':
         "An organisation may name one of its own spaces or one of the site's external interfaces; pasted lines stay with the site.",
       'quota.spacesPerPerson':
-        "How many spaces one person may own; 0 is no limit, and at the limit they cannot make another. --max-spaces, when given, decides. A person's own limit is set under Users and invites.",
+        "How many spaces one person may own; 0 is no limit, and at the limit they cannot create another. --max-spaces, when given, decides. A person's own limit is set under Users and invites.",
       'quota.bytesPerPerson': "How much disk a person's spaces may take; empty is no limit. Going over only warns.",
       'quota.pagesPerPerson': "How many pages a person's spaces hold in all; empty is no limit. Going over only warns.",
       'files.maxBytes':
@@ -632,7 +632,7 @@ export const tenantsEn: TenantsMessages = {
         'Off by default. On: a member opening a page or a file writes a row, at most once an hour for the same person and page.',
       'audit.downloads':
         'Off by default. On: downloading an attachment or a file writes a row. Exports are core and always recorded.',
-      'audit.api': 'Off by default. On: a call made with an API token or through MCP writes a row.',
+      'audit.api': 'Off by default. On: a call using an API token or through MCP writes a row.',
       'audit.keepDays':
         'A row is kept while it is younger than this many days, subject to the mode below. 0 is no age limit. Every category can also have days of its own, below; nothing is kept by a floor. Site administrators only: the audit log is one table for every organisation.',
       'audit.keepRows':
@@ -667,9 +667,9 @@ export const tenantsEn: TenantsMessages = {
       'recycle.days':
         'How many days deleted spaces and people stay in the recycle bin before they are purged. Site administrators only.',
       'accounts.multipleEmails':
-        'Off by default. On: a person may add more email addresses to their account (each counts once its link is followed), make a verified one primary, and remove the others; any verified address signs in. Every address stays unique on the server. Turned off again, the extra addresses are kept but neither shown nor used to sign in. The site may allow, restrict or lock it; an organisation decides inside.',
+        'Off by default. On: a person may add more email addresses to their account (each counts once its link is followed), set a verified one as primary, and remove the others; any verified address signs in. Every address stays unique on the server. Turned off again, the extra addresses are kept but neither shown nor used to sign in. The site may allow, restrict or lock it; an organisation decides inside.',
       'users.emailNonAscii':
-        'Off by default: an address with characters outside ASCII (a Unicode name before the @, an internationalised domain) is refused. On: it is accepted and compared in one form (the domain as punycode, the name normalised and case folded), so it stays unique. Mail to such an address needs a mail relay that supports SMTPUTF8. Site administrators only.',
+        'Off by default: an address with characters outside ASCII (a Unicode name before the @, an internationalized domain) is refused. On: it is accepted and compared in one form (the domain as punycode, the name normalized and case folded), so it stays unique. Mail to such an address needs a mail relay that supports SMTPUTF8. Site administrators only.',
       'storage.assets':
         "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one organisation, the site's default, the organisation's default, then the space's owner. A space with no remote keeps attachments in the space. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When an organisation's limits table turns the attachments repository off, only the space is possible.",
       'storage.assets.ownStorageExempt':
@@ -683,7 +683,7 @@ export const tenantsEn: TenantsMessages = {
       'connections.useSiteApps':
         "On (the default): people of the organisation with no provider app of its own connect through the site's. Off: they cannot until it adds one. To force it off, the site must lock it off (for all, or by a rule for one organisation); an off that is not locked can be turned back on by the organisation. Reserved, not in effect yet: an organisation's own GitHub App is planned, not built.",
       'outbound.perMinute':
-        "How many outgoing requests a minute the server makes for organisations' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not made. Not in effect yet.",
+        "How many outgoing requests a minute the server sends for organisations' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not created. Not in effect yet.",
       'outbound.tenantPerMinute':
         'The most of that cap one organisation may use in a minute, unless a rule for the organisation sets its own outgoing calls. Not in effect yet.',
     },
