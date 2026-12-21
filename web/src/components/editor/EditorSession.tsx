@@ -1416,6 +1416,7 @@ export function EditorSession({
                 <div className={`group/title ${editorColumn(width)}`}>
                   <div className="flex flex-wrap items-end gap-1">
                     <PageHeaderIcon
+                      part="add"
                       id={initial.id}
                       folder={page.folder}
                       label={fields.title.trim() || t.editor.titlePlaceholder}
@@ -1435,15 +1436,29 @@ export function EditorSession({
                       </button>
                     )}
                   </div>
-                  <AutoTextarea
-                    value={fields.title}
-                    readOnly={readOnly}
-                    onChange={(v) => setField('title', v)}
-                    onEnter={() => subtitleRef.current?.focus()}
-                    placeholder={t.editor.titlePlaceholder}
-                    label={t.editor.titlePlaceholder}
-                    className="pb-title"
-                  />
+                  {/* The icon stands on the title's first line, before it. */}
+                  <div className="flex items-start gap-2">
+                    <PageHeaderIcon
+                      part="glyph"
+                      id={initial.id}
+                      folder={page.folder}
+                      label={fields.title.trim() || t.editor.titlePlaceholder}
+                      icon={typeof page.meta.icon === 'string' ? page.meta.icon : undefined}
+                      color={typeof page.meta.color === 'string' ? page.meta.color : undefined}
+                      effectiveType={page.effectiveType}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <AutoTextarea
+                        value={fields.title}
+                        readOnly={readOnly}
+                        onChange={(v) => setField('title', v)}
+                        onEnter={() => subtitleRef.current?.focus()}
+                        placeholder={t.editor.titlePlaceholder}
+                        label={t.editor.titlePlaceholder}
+                        className="pb-title"
+                      />
+                    </div>
+                  </div>
                   {(!readOnly || fields.subtitle !== '') && (
                     <AutoTextarea
                       ref={subtitleRef}

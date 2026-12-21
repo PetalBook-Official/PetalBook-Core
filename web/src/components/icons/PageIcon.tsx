@@ -12,11 +12,14 @@ export function PageIcon({
   color,
   fallback,
   className = 'size-4',
+  emojiSize = '1em',
 }: {
   icon?: string
   color?: string
   fallback?: ReactNode
   className?: string
+  // An emoji's font size: the text around it by default; a large icon (a page's head) gives its own.
+  emojiSize?: string
 }) {
   const name = icon && isIconName(icon) ? icon : ''
   const full = useFullIcons(name)
@@ -30,7 +33,7 @@ export function PageIcon({
         data-icon={icon}
         aria-hidden="true"
         className={`inline-flex shrink-0 items-center justify-center leading-none ${className}`}
-        style={{ ...style, fontSize: '1em' }}
+        style={{ ...style, fontSize: emojiSize }}
       >
         <span className="text-[0.95em]">{icon}</span>
       </span>
