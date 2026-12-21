@@ -53,7 +53,7 @@ export const homeEn: HomeMessages = {
     festivals: {
       newYear: ['Happy New Year, {name}', 'New Year, {name}. The year starts on this page'],
       valentine: ["Happy Valentine's Day, {name}", "It is Valentine's Day, {name}. Be kind to yourself too"],
-      laborDay: ['Happy Labour Day, {name}. Rest well', 'May Day, {name}. Enjoy it'],
+      laborDay: ['Happy Labor Day, {name}. Rest well', 'May Day, {name}. Enjoy it'],
       childrensDay: ["Happy Children's Day, {name}. Keep a little of the child", "Children's Day, {name}"],
       nationalDay: ['Happy National Day, {name}', 'Enjoy the holiday, {name}'],
       christmas: ['Merry Christmas, {name}', 'Happy holidays, {name}'],
@@ -118,7 +118,7 @@ export const homeEn: HomeMessages = {
     anotherBusy: 'Another…',
     anotherFailed: 'Could not get another one; try again later.',
     skipLimit: 'That is as many as can be skipped today.',
-    tooOften: 'Too quick: try again in a moment.',
+    tooOften: 'Too many requests. Try again later.',
     open: 'Open this page',
     stale: (when: string) => `This one is from ${when}; the service is not answering for now.`,
     noMatch: 'The chosen source has no page that matches yet.',

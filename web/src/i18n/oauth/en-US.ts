@@ -59,7 +59,7 @@ export const oauthEn: OAuthMessages = {
     revokeFailed: 'Could not disconnect it',
     revoked: 'Disconnected',
     cancel: 'Cancel',
-    gone: '(the space is gone, or you have left it)',
+    gone: '(the space no longer exists, or you have left it)',
   },
   admin: {
     mcpTitle: 'MCP and OAuth',

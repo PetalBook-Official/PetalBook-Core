@@ -55,7 +55,7 @@ export const bucketEn: BucketMessages = {
     in_use:
       'Spaces still keep attachments in the bucket, or deletes in it are still owed: the endpoint, bucket and prefix stay until they have moved.',
     bucket_check_failed: 'The bucket did not pass its check, so nothing was saved',
-    forbidden: 'You may not do that.',
+    forbidden: 'You do not have permission.',
     not_found: 'The site has no attachment bucket.',
   },
 }

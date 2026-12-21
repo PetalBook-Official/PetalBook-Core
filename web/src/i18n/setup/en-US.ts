@@ -50,7 +50,7 @@ export const setupEn: SetupMessages = {
       'Sync this space’s files with a Git repository. Follow the steps; if you already have the address and credential, use “Advanced” to fill them in directly.',
     repo: {
       title: 'Get a repository ready',
-      body: 'On your Git host (GitHub, GitLab, Gitea or your own server) make a repository for this space’s files. It can be empty, or already have content.',
+      body: 'On your Git host (GitHub, GitLab, Gitea or your own server) create a repository for this space’s files. It can be empty, or already have content.',
       github: 'Create a repository on GitHub',
     },
     way: {
@@ -61,11 +61,11 @@ export const setupEn: SetupMessages = {
       title: 'Add the public key to the repository',
       body: 'In the repository’s settings add a “deploy key”, paste the public key below, and allow it to write.',
       copy: 'Public key',
-      make: 'Make a key first.',
+      make: 'Create a key first.',
     },
     token: {
       title: 'Create an access token',
-      body: 'On your host make an access token that can read and write only this repository (permission: contents write, or “repo”), and write it below with the user name. The token is kept on the server and never shown again.',
+      body: 'On your host create an access token that can read and write only this repository (permission: contents write, or “repo”), and write it below with the user name. The token is kept on the server and never shown again.',
       needed: 'Fill in the token first.',
     },
     github: {
@@ -87,10 +87,10 @@ export const setupEn: SetupMessages = {
   github: {
     title: 'Set up the GitHub App',
     intro:
-      'Try “create it for me” first, which makes the App on GitHub in one go; or register it on GitHub by hand and copy its values back here. If you already have an App, use “Advanced” to fill it in directly.',
+      'Try “create it for me” first, which creates the App on GitHub in one go; or register it on GitHub by hand and copy its values back here. If you already have an App, use “Advanced” to fill it in directly.',
     auto: {
       title: 'Create the App for me (the easiest)',
-      body: 'Write the organization below (empty makes it in your own GitHub account) and press “Create”. GitHub asks you to confirm, then sends you back here with everything saved. After this step you are done; to register it by hand instead, press “Next”.',
+      body: 'Write the organization below (empty creates it in your own GitHub account) and press “Create”. GitHub asks you to confirm, then sends you back here with everything saved. After this step you are done; to register it by hand instead, press “Next”.',
     },
     manual: {
       title: 'By hand: register the App on GitHub',
@@ -102,8 +102,8 @@ export const setupEn: SetupMessages = {
       noPublic: 'The server has no public address yet: set one first (--public-url).',
     },
     keys: {
-      title: 'By hand: make the key and note the values',
-      body: 'Once it is registered, on the App’s page: note the App ID; press “Generate a private key” to download the .pem file; note the Client ID and make a Client secret; if the webhook is on, note its secret too.',
+      title: 'By hand: create the key and note the values',
+      body: 'Once it is registered, on the App’s page: note the App ID; press “Generate a private key” to download the .pem file; note the Client ID and create a Client secret; if the webhook is on, note its secret too.',
     },
     fill: {
       title: 'Fill the values in here',
@@ -123,7 +123,7 @@ export const setupEn: SetupMessages = {
     },
     register: {
       title: 'Register an OAuth application on the host',
-      body: 'Sign in to the host, open its Applications settings and make a new application: any name, and the address below as its redirect URI. On GitLab tick the api scope; Gitea needs no scope. When it is made, the page shows a Client ID and a Secret.',
+      body: 'Sign in to the host, open its Applications settings and create a new application: any name, and the address below as its redirect URI. On GitLab tick the api scope; Gitea needs no scope. When it is created, the page shows a Client ID and a Secret.',
       open: 'Open the host’s application settings',
       callback: 'Redirect URI',
       noPublic: 'The server has no public address yet: set one first (--public-url).',
@@ -150,25 +150,25 @@ export const setupEn: SetupMessages = {
     },
     oidc: {
       title: 'Register PetalBook at the identity provider (OpenID Connect)',
-      body: 'At the identity provider make a web application (an OIDC client) using the authorization code flow, and give it the address below as an allowed redirect URI. When it is made, note the Issuer, the Client ID and the Client secret.',
+      body: 'At the identity provider create a web application (an OIDC client) using the authorization code flow, and give it the address below as an allowed redirect URI. When it is created, note the Issuer, the Client ID and the Client secret.',
       redirect: 'Redirect URI',
     },
     saml: {
       title: 'Register PetalBook at the identity provider (SAML)',
-      body: 'At the identity provider make a SAML application and give it the values below, or let it import the metadata address. Choose email or a persistent identifier as the NameID, never a transient one. When it is made, copy the identity provider’s own metadata address.',
+      body: 'At the identity provider create a SAML application and give it the values below, or let it import the metadata address. Choose email or a persistent identifier as the NameID, never a transient one. When it is created, copy the identity provider’s own metadata address.',
       acs: 'ACS URL (Assertion Consumer Service)',
       entity: 'Service provider Entity ID',
       metadata: 'Metadata URL',
     },
     github: {
       title: 'Register an OAuth app on GitHub',
-      body: 'On GitHub, under Settings, Developer settings, OAuth Apps, make an app and give the address below as its Authorization callback URL. When it is made, note the Client ID and generate a Client secret. For GitHub Enterprise do this on its own address.',
+      body: 'On GitHub, under Settings, Developer settings, OAuth Apps, create an app and give the address below as its Authorization callback URL. When it is created, note the Client ID and generate a Client secret. For GitHub Enterprise do this on its own address.',
       redirect: 'Authorization callback URL',
       open: 'Open GitHub’s OAuth apps',
     },
     oauth2: {
       title: 'Register PetalBook at the identity provider (OAuth 2.0)',
-      body: 'At the provider make an application and give it the callback address below. Note the Client ID and the secret, and the provider’s authorization, token and user info addresses.',
+      body: 'At the provider create an application and give it the callback address below. Note the Client ID and the secret, and the provider’s authorization, token and user info addresses.',
       redirect: 'Redirect URI',
     },
     values: {
@@ -184,7 +184,7 @@ export const setupEn: SetupMessages = {
       title: (name: string) => `Add sign-in with ${name}`,
       register: (name: string) => `Register PetalBook at ${name}`,
       registerBody:
-        'On the page below make an application (an OAuth client), give it the redirect address, and when it is made note its Client ID and secret.',
+        'On the page below create an application (an OAuth client), give it the redirect address, and when it is created note its Client ID and secret.',
       open: (name: string) => `Open ${name}’s developer page`,
       values: 'Copy its values here',
       valuesBody: 'The slug and the name can stay as they are; the rest is what the other side gave you.',
@@ -200,16 +200,16 @@ export const setupEn: SetupMessages = {
       needed: 'Turn the switch on first.',
     },
     token: {
-      title: 'Make a token',
-      body: 'A token lets one connection of the provider act for this organization. Give it a name (for example Entra ID) and press “Make a token”. It is shown once, when it is made: copy it at once.',
-      needed: 'Make a token first.',
+      title: 'Create a token',
+      body: 'A token lets one connection of the provider act for this organization. Give it a name (for example Entra ID) and press “Create a token”. It is shown once, when it is created: copy it at once.',
+      needed: 'Create a token first.',
     },
     paste: {
       title: 'Give the address and the token to the provider',
-      body: 'In the identity provider make a provisioning connection: in Entra ID write the address as the tenant URL, in Okta as the SCIM connector base URL; write the token as the secret token or bearer token.',
+      body: 'In the identity provider create a provisioning connection: in Entra ID write the address as the tenant URL, in Okta as the SCIM connector base URL; write the token as the secret token or bearer token.',
       base: 'SCIM base URL',
       token: 'Token',
-      gone: 'The token is no longer shown. If you did not copy it, go back, revoke it and make a new one.',
+      gone: 'The token is no longer shown. If you did not copy it, go back, revoke it and create a new one.',
     },
     test: {
       title: 'Check that it is connected',
@@ -238,10 +238,10 @@ export const setupEn: SetupMessages = {
   siteStorage: {
     title: 'Set up the site’s storage (a GitHub organization)',
     intro:
-      'Lets PetalBook keep spaces in a GitHub organization. Make the organization on GitHub, install the site’s GitHub App on it, then give the installation id here.',
+      'Lets PetalBook keep spaces in a GitHub organization. Create the organization on GitHub, install the site’s GitHub App on it, then give the installation id here.',
     org: {
-      title: 'Make an organization on GitHub',
-      body: 'Make an organization just for the spaces’ repositories; do not use a personal account or one that is in use. If you already have one for this, go to the next step.',
+      title: 'Create an organization on GitHub',
+      body: 'Create an organization just for the spaces’ repositories; do not use a personal account or one that is in use. If you already have one for this, go to the next step.',
       open: 'Open GitHub’s new organization page',
     },
     install: {

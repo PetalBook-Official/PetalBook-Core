@@ -95,7 +95,7 @@ export const checksEn: ChecksMessages = {
     age: (days: number) => (days === 1 ? '1 day' : `${days} days`),
     dialog: {
       title: 'Remove attachments no page refers to',
-      help: 'Tick the files to remove, preview once, then confirm. For 30 days a removal can be undone from "Recently removed".',
+      help: 'Tick the files to remove, preview once, then confirm. For 30 days a removal can be undone from “Recently removed”.',
       loading: 'Loading…',
       loadFailed: 'Could not read the list.',
       selectAll: 'Select all',
@@ -122,7 +122,7 @@ export const checksEn: ChecksMessages = {
     confirm: {
       title: 'Remove these files?',
       help: (n: number, size: string) =>
-        `${n === 1 ? '1 file' : `${n} files`}, ${size}, will be removed from the space in one commit. For 30 days they can be restored from "Recently removed".`,
+        `${n === 1 ? '1 file' : `${n} files`}, ${size}, will be removed from the space in one commit. For 30 days they can be restored from “Recently removed”.`,
       confirm: 'Remove',
       cancel: 'Cancel',
     },

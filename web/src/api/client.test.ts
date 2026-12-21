@@ -282,14 +282,14 @@ describe('403 forbidden', () => {
   it('an invalid request says what the code says, and the server sentence after it', async () => {
     globalThis.fetch = answer(400, { error: 'invalid', message: '不对' })
     const err = await api.createPage({}).catch((e) => e)
-    expect(err.message).toBe('请求的内容不对，请检查后再试。（不对）')
+    expect(err.message).toBe('请求的内容无效，请检查后重试。（不对）')
     expect(err.serverMessage).toBe('不对')
   })
 
   it('shows the text of the code, not the server English, and fills in what the answer says it is about', async () => {
     globalThis.fetch = answer(401, { error: 'unauthenticated', message: 'wrong username or password' })
     expect((await accountApi.login({ identifier: 'a', password: 'b' }).catch((e) => e)).message).toBe(
-      '用户名或密码不对，或者登录已失效。',
+      '用户名或密码不正确，或登录已失效。',
     )
     globalThis.fetch = answer(413, {
       error: 'file_too_large',
@@ -298,14 +298,14 @@ describe('403 forbidden', () => {
       size: 12582912,
       limit: 10485760,
     })
-    expect((await api.createPage({}).catch((e) => e)).message).toBe('“a.png”（12 MB）超过了单个文件的上限 10 MB。')
+    expect((await api.createPage({}).catch((e) => e)).message).toBe('「a.png」（12 MB）超过了单个文件的上限 10 MB。')
     globalThis.fetch = answer(413, { error: 'image_too_large', message: 'x', limit: 1048576, reason: 'bytes' })
     expect((await api.setAvatar(new Blob(['x'])).catch((e) => e)).message).toBe(
-      '图片太大了（上限 1 MB）：最大 1 MB，且不超过 4000 万像素。',
+      '图片过大（上限 1 MB）：最大 1 MB，且不超过 4000 万像素。',
     )
     globalThis.fetch = answer(413, { error: 'image_too_large', message: 'x', limit: 40000000, reason: 'pixels' })
     expect((await api.setAvatar(new Blob(['x'])).catch((e) => e)).message).toBe(
-      '图片太大了：最大 1 MB，且不超过 4000 万像素。',
+      '图片过大：最大 1 MB，且不超过 4000 万像素。',
     )
     globalThis.fetch = answer(403, { error: 'quota_exceeded', message: 'x', quota: 'spaces', limit: 3, used: 3 })
     expect((await api.createPage({}).catch((e) => e)).message).toBe('空间数量已达上限（最多 3 个，已有 3 个）。（x）')
@@ -558,7 +558,7 @@ describe('429 and 403 that are not about the origin', () => {
     off()
     // A forbidden stands for many refusals, so the server's sentence follows the text of the code.
     for (const e of results)
-      expect(e).toMatchObject({ status: 403, code: 'forbidden', message: '没有权限这样做。（当前密码不对）' })
+      expect(e).toMatchObject({ status: 403, code: 'forbidden', message: '没有权限执行此操作。（当前密码不对）' })
     expect(seen).toEqual([])
   })
 
@@ -596,7 +596,7 @@ describe('a remote that cannot be reached', () => {
     expect(e).toMatchObject({
       status: 503,
       code: 'unavailable',
-      message: '暂时连不上，你的内容没有丢，请稍后再试。（远端仓库现在连不上）',
+      message: '暂时无法连接，你的内容不会丢失，请稍后再试。（远端仓库现在连不上）',
       serverMessage: '远端仓库现在连不上',
     })
     expect(told).toBe(1)
@@ -613,7 +613,7 @@ describe('a remote that cannot be reached', () => {
     expect(e).toMatchObject({
       status: 403,
       code: 'forbidden',
-      message: '没有权限这样做。（管理员没有允许连接 example.org）',
+      message: '没有权限执行此操作。（管理员没有允许连接 example.org）',
     })
     expect(seen).toEqual([])
   })

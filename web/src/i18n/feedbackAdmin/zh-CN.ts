@@ -1,10 +1,10 @@
-// 管理后台的“反馈”列表（docs/api.md，“Feedback”）：成员发给组织或站点的反馈、未处理与已关闭的、单条详情，以及关闭并可附一句回复。
+// 管理后台的「反馈」列表（docs/api.md，「Feedback」）：成员发给组织或站点的反馈、未处理与已关闭的、单条详情，以及关闭并可附一句回复。
 
 export const feedbackAdminZhCN = {
   tab: '反馈',
   title: '反馈',
   helpOrg: '这个组织的成员发给管理员的反馈，保留 365 天。',
-  helpSite: '大家发给这台服务器管理员的反馈，保留 365 天。',
+  helpSite: '用户发送给这台服务器管理员的反馈，保留 365 天。',
   loadFailed: '无法载入反馈',
   filter: {
     label: '显示',
@@ -44,14 +44,14 @@ export const feedbackAdminZhCN = {
   close: {
     button: '关闭',
     title: '关闭这条反馈',
-    help: '回复可以不写。写了的话，发送人会收到一条通知。',
-    replyLabel: '回复发送人（可不填）',
+    help: '回复为可选项。填写回复后，发送人会收到一条通知。',
+    replyLabel: '回复发送人（可选）',
     counter: (n: number, max: number) => `${n} / ${max}`,
     tooLong: (max: number) => `最多 ${max} 个字符。`,
     submit: '关闭',
     cancel: '取消',
     done: '反馈已关闭。',
-    already: '这条反馈已经关闭了。',
+    already: '这条反馈已关闭。',
     failed: '无法关闭这条反馈。',
   },
 }

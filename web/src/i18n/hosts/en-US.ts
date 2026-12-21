@@ -6,14 +6,14 @@ import type { HostsMessages } from '../hostsTypes.ts'
 export const hostsEn: HostsMessages = {
   tab: 'Hosts',
   title: 'Hosts',
-  help: 'An organization can be opened at addresses of its own: the one the site gives it, or your own domains. Point a domain at the server, then publish a DNS record to prove you manage it. Until it is verified, the address does nothing.',
+  help: 'An organization can be opened at addresses of its own: the one the site gives it, or your own domains. Point a domain at the server, then publish a DNS record to prove you manage it. Until it is verified, the address does not work.',
   loadFailed: "Could not read this organization's hosts",
   slug: {
     badge: 'Given by the site',
     help: 'The address the site gives every organization. It cannot be changed here.',
   },
   own: 'Your own domains',
-  empty: 'No domain of your own is added yet.',
+  empty: 'No domains of your own have been added yet.',
   add: {
     label: 'Domain',
     placeholder: 'docs.example.com',
@@ -53,8 +53,8 @@ export const hostsEn: HostsMessages = {
     title: (host: string) => `Remove ${host}?`,
     body: 'The address and its checks are deleted. To use it later, add and verify it again.',
     verifiedBody:
-      'This domain is verified: removing it stops it at once, and people who sign in or open the organization at this address will not reach it.',
+      'This domain is verified: removing it takes effect at once, and users who sign in or open the organization at this address will no longer reach it.',
     done: (host: string) => `Removed ${host}`,
   },
-  failed: 'That did not work',
+  failed: 'The action did not succeed',
 }

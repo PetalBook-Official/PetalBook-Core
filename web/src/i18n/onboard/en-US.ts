@@ -21,7 +21,7 @@ export const onboardEn: OnboardMessages = {
         body: 'A minute to see how to write your first page and find it again. Press Skip if you would rather not; Help at the bottom left opens this again.',
       },
       page: {
-        title: 'Make a page',
+        title: 'Create a page',
         body: 'Press Quick note in the sidebar to jot something down, or press New inside a folder. Every page is a plain Markdown file in the space’s repository: nothing is locked inside the app.',
         action: 'Open quick note',
       },
@@ -81,8 +81,8 @@ export const onboardEn: OnboardMessages = {
       action: 'Connect',
     },
     repo: {
-      title: 'Choose a repository, or let PetalBook make one',
-      what: 'Press Open sync settings, then Connect a repository: choose an empty repository you have, or let PetalBook make a new one under your account.',
+      title: 'Choose a repository, or let PetalBook create one',
+      what: 'Press Open sync settings, then Connect a repository: choose an empty repository you have, or let PetalBook create a new one under your account.',
       authorize:
         'On the platform’s authorization page, give PetalBook read and write access (contents) to this one repository only; it does not need all of them.',
       action: 'Open sync settings',

@@ -53,7 +53,7 @@ export const propsEn: PropsMessages = {
     noneExample:
       'For example, a “Reading notes” type with the fields Author, Rating and Date finished. Give it to a folder from the folder’s menu (Set type…).',
     noneExampleReadOnly:
-      'For example, a “Reading notes” type with the fields Author, Rating and Date finished. Types are made by those who manage the space.',
+      'For example, a “Reading notes” type with the fields Author, Rating and Date finished. Types are created by those who manage the space.',
     newType: 'New type',
     broken: 'Cannot be read',
     fieldCount: (n) => plural(n, 'field', 'fields'),
@@ -62,7 +62,7 @@ export const propsEn: PropsMessages = {
     name: 'Name',
     nameLabel: (name) => `Name: ${name}`,
     nameHelp:
-      'A page header uses the name to say which type it has. The name cannot be changed once the type is made; for another name, make a new type.',
+      'A page header uses the name to say which type it has. The name cannot be changed once the type is created; for another name, create a new type.',
     nameEmpty: 'Enter a name',
     nameLong: 'The name is too long',
     nameChars: 'A name cannot contain < > : " / \\ | ? *, start with a dot, or end with a dot or a space',
@@ -142,7 +142,7 @@ export const propsEn: PropsMessages = {
     title: (where) => `Type of “${where}”`,
     label: 'Type',
     none: 'No type',
-    noTypes: 'This space has no types yet. Make one in Settings → Types first.',
+    noTypes: 'This space has no types yet. Create one in Settings → Types first.',
     inherited: (type, from) => `It now takes the type “${type}” from “${from}”.`,
     help: 'Subfolders without a binding of their own use this type too. A page whose header says `type` keeps that.',
     confirm: 'OK',

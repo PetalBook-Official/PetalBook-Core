@@ -93,10 +93,10 @@ export const peopleEn: PeopleMessages = {
     failed: 'Failed',
   },
   link: {
-    help: 'Make a link that works once, and send it to the person.',
+    help: 'Create a link that works once, and send it to the person.',
     days: 'Days it is valid',
-    create: 'Make link',
-    creating: 'Making…',
+    create: 'Create link',
+    creating: 'Creating…',
   },
   list: {
     name: 'Name',

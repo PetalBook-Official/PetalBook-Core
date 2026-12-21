@@ -79,7 +79,7 @@ export const adminEn: AdminMessages = {
       personalSpace: 'A personal space belongs to its person and cannot be transferred or deleted.',
       userNotFound: 'There is no such user.',
       userDisabled: 'That user is disabled and cannot own a space.',
-      busy: 'The space is in use right now. Try again in a moment.',
+      busy: 'The space is in use right now. Try again shortly.',
       notFound: 'There is no such space; it may have been deleted.',
     },
     failed: 'Could not do that',
@@ -307,7 +307,7 @@ export const adminEn: AdminMessages = {
       deleteLinesHelp: (n: number) => `The ${n} lines kept for this language are removed. This cannot be undone.`,
       apiLocked:
         'Spaces cannot choose these interfaces now ("Spaces may choose an external interface" is off). The server default still uses them.',
-      apiLockedLink: 'Open Settings',
+      apiLockedLink: 'Open settings',
       apiDrawerNew: 'A new external interface',
     },
   },

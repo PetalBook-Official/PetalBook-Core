@@ -268,7 +268,7 @@ describe('what people are told when the server pauses attachments and new spaces
     upload_attachment: content === 'en-US' ? 'Can’t upload attachments right now' : '暂时无法上传附件',
     create_space: content === 'en-US' ? 'Can’t create a space right now' : '暂时无法新建空间',
   }
-  const notified = content === 'en-US' ? 'The site administrators have been notified.' : '已通知全站管理员'
+  const notified = content === 'en-US' ? 'The site administrators have been notified.' : '已通知站点管理员'
   const refused = async (path: string, init: Parameters<typeof request>[1]) => {
     try {
       await request(path, init)

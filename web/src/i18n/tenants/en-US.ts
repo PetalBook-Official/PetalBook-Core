@@ -89,7 +89,7 @@ export const tenantsEn: TenantsMessages = {
     deleting: 'Deleting…',
     cancel: 'Cancel',
     create: 'New plan',
-    createTitle: 'Make a plan',
+    createTitle: 'Create a plan',
     createHelp: 'The slug is 2 to 32 characters of a-z, 0-9 and -, and cannot change later.',
     slugLabel: 'Slug',
     nameLabel: 'Name',
@@ -163,7 +163,7 @@ export const tenantsEn: TenantsMessages = {
   list: {
     title: 'All organizations',
     // Said over the list while the switch is off, as the reason the New action is disabled; not before the list is known.
-    off: 'Creating organizations is switched off: no new organizations can be made. Existing organizations are not affected.',
+    off: 'Creating organizations is switched off: no new organizations can be created. Existing organizations are not affected.',
     loadFailed: 'Could not load the organizations',
     name: 'Name',
     slug: 'Slug',
@@ -190,7 +190,7 @@ export const tenantsEn: TenantsMessages = {
     adminHelp:
       'Optional. If given, an administrator invite is created for the organization; the link is shown once and nothing is mailed.',
     creating: 'Creating…',
-    created: (name: string) => `Made "${name}"`,
+    created: (name: string) => `Created "${name}"`,
     inviteTitle: 'Invite link for the first administrator',
     inviteHelp: 'Shown this once; hand it to that person.',
     copy: 'Copy link',
@@ -229,7 +229,7 @@ export const tenantsEn: TenantsMessages = {
     errors: {
       exists: 'That slug is taken.',
       invalid: 'The name or the slug is not valid.',
-      tenants_off: 'Creating organizations is switched off, so no new organizations can be made.',
+      tenants_off: 'Creating organizations is switched off, so no new organizations can be created.',
       tenant_limit: 'A server can have at most 1,000 organizations.',
       default_tenant: 'The default organization cannot be disabled or deleted.',
       conflict: 'You cannot disable your own organization.',
@@ -337,7 +337,7 @@ export const tenantsEn: TenantsMessages = {
       'exports.members': {
         readers: 'Everyone who can read the space',
         managers: 'Only those who manage the space',
-        off: 'Nobody',
+        off: 'No one',
       },
       'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
@@ -444,7 +444,7 @@ export const tenantsEn: TenantsMessages = {
       other: 'That did not work',
     },
     names: {
-      'registration.mode': 'Who may make an account',
+      'registration.mode': 'Who may create an account',
       'registration.domains': 'Email domains registration allows',
       'signin.social': 'Social sign-in its people may use',
       'registration.perHour': 'Registrations per hour',
@@ -481,7 +481,7 @@ export const tenantsEn: TenantsMessages = {
       'audit.keepDays.reads': 'Days Reads rows are kept',
       'audit.keepDays.downloads': 'Days Downloads rows are kept',
       'audit.keepDays.api': 'Days API calls rows are kept',
-      'recycle.days': 'Days the recycle bin keeps things',
+      'recycle.days': 'Days the recycle bin keeps items',
       'drop.maxBytes': 'Capacity of one person’s drop area',
       'drop.maxFileBytes': 'Largest file in a drop area',
       'jobs.maxRunning': 'Background jobs running at once on the server',
@@ -520,7 +520,7 @@ export const tenantsEn: TenantsMessages = {
       'limits.credentialPerMinute': 'Requests a minute from one API token or authorization',
       'rate.mailPerDay': 'Mail sent a day',
       'rate.outboundPerMinute': 'Outgoing calls a minute',
-      'features.tokens': 'API tokens may be made and used',
+      'features.tokens': 'API tokens may be created and used',
       'features.mcp': 'MCP and OAuth for MCP clients',
       'features.scim': "The organization's identity provider may provision its people (SCIM)",
       'features.tenancy': 'Organizations besides the default one may exist',
@@ -565,11 +565,11 @@ export const tenantsEn: TenantsMessages = {
       'exports.members': 'Who may download pages, folders and spaces as files',
       'exports.days': 'Days an export is kept before it is removed',
       'exports.maxBytes': 'Total room all stored exports may take on the server',
-      'exports.queueMax': 'Exports that may wait on the whole server',
-      'exports.diskShare': 'Percent of the disk’s free room that exports may take together',
-      'exports.activePerPerson': 'Exports one person may have waiting or running',
+      'exports.queueMax': 'Exports that may be queued on the whole server',
+      'exports.diskShare': 'Percent of the disk’s free space that exports may use together',
+      'exports.activePerPerson': 'Exports one person may have queued or generating',
       'exports.keptPerPerson': 'Ready exports one person may keep',
-      'exports.bytesPerPerson': 'Room one person’s exports may take',
+      'exports.bytesPerPerson': 'Storage that one person’s exports may use',
       'users.reuseUsernames': 'A username may be used again once its account is purged (or never)',
       'features.feedback': 'In-app feedback to the administrators',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
@@ -580,13 +580,13 @@ export const tenantsEn: TenantsMessages = {
     },
     helps: {
       'features.tokens':
-        'On by default. Off, nobody of the organization can make or use API tokens; the tokens are kept and work again when it is on. An organization may switch it off for itself; the site may force it for one organization.',
+        'On by default. Off, nobody of the organization can create or use API tokens; the tokens are kept and work again when it is on. An organization may switch it off for itself; the site may force it for one organization.',
       'features.mcp':
         'On by default. Off, /mcp and the authorization server answer 404 for the organization; connected apps are kept. An organization may switch it off for itself; the site may force it for one organization.',
       'features.scim':
         "Off by default. Off, /scim/v2/ answers 403 feature_off to the organization's tokens; its people and groups are kept. An organization may switch it on for itself unless the site locks it.",
       'tenants.newAuditDefault':
-        'Off by default. The value an organization is made with for "The organization\'s administrators reading its audit log", which is then locked: the organization cannot change it. Only organizations made after you set this are affected; for one that exists, change it on its own page. The log is written either way, and site administrators read every organization\'s.',
+        'Off by default. The value an organization is created with for "The organization\'s administrators reading its audit log", which is then locked: the organization cannot change it. Only organizations created after you set this are affected; for one that exists, change it on its own page. The log is written either way, and site administrators read every organization\'s.',
       'features.orgCreation':
         'Off by default. On: the registration page offers "Create my organization": a person gives a name and an address, confirms their email, and becomes the administrator of a new organization (never a site administrator). Needs the "Multiple organizations" switch and mail. Site administrators only.',
       'orgCreation.perPerson':
@@ -594,7 +594,7 @@ export const tenantsEn: TenantsMessages = {
       'domains.checksPerMinute':
         'How many times a minute people may choose Check now on a claimed email domain, all organizations together. Each domain also waits a minute, and each organization has 20 an hour.',
       'orgCreation.perHour':
-        'Empty (the default) is no cap. Over it, a request is answered as usual and the message says that no organization was made.',
+        'Empty (the default) is no cap. Over it, a request is answered as usual and the message says that no organization was created.',
       'orgCreation.plan':
         'The slug of a plan that every organization people create starts with; empty is no plan. Rules of the plan apply to it at once.',
       'features.tenancy':
@@ -609,7 +609,7 @@ export const tenantsEn: TenantsMessages = {
         '"Invitation only" by default: people register through an invitation link. "Open registration" lets anyone register; "Registration closed" also stops invitation links and joining by email domain. The site\'s value applies to people who belong to no organization; each organization sets its own, which the site does not bound. Registering with a password requires mail to be configured.',
       'registration.perHour': 'The most registrations one organization accepts in an hour.',
       'groups.adminsAppoint':
-        "On: a group's administrators may make other people of the group administrators and take that back. Off (the default): only the organization's administrators do. An administrator can always step down.",
+        "On: a group's administrators may appoint other people of the group as administrators and remove that appointment. Off (the default): only the organization's administrators do. An administrator can always step down.",
       'registration.approval':
         'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
       'legal.version':
@@ -619,7 +619,7 @@ export const tenantsEn: TenantsMessages = {
       'admin.viewAs.approval':
         'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organization approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
       'exports.members':
-        'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. Nobody: no downloads (printing stays). An organization can only tighten what the site sets.',
+        'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. No one: no downloads (printing remains available). An organization can only tighten what the site sets.',
       'exports.queueMax':
         'How many exports may wait for their turn on the whole server (50 by default). Past it, a new export is refused until some have run. Site administrators only.',
       'exports.diskShare':
@@ -639,7 +639,7 @@ export const tenantsEn: TenantsMessages = {
       'daily.default':
         "An organization may name one of its own spaces or one of the site's external interfaces; pasted lines stay with the site.",
       'quota.spacesPerPerson':
-        "How many spaces one person may own; 0 is no limit, and at the limit they cannot make another. --max-spaces, when given, decides. A person's own limit is set under Users and invites.",
+        "How many spaces one person may own; 0 is no limit, and at the limit they cannot create another. --max-spaces, when given, decides. A person's own limit is set under Users and invites.",
       'quota.bytesPerPerson': "How much disk a person's spaces may take; empty is no limit. Going over only warns.",
       'quota.pagesPerPerson': "How many pages a person's spaces hold in all; empty is no limit. Going over only warns.",
       'files.maxBytes':
@@ -662,7 +662,7 @@ export const tenantsEn: TenantsMessages = {
         'Off by default. On: a member opening a page or a file writes a row, at most once an hour for the same person and page.',
       'audit.downloads':
         'Off by default. On: downloading an attachment or a file writes a row. Exports are core and always recorded.',
-      'audit.api': 'Off by default. On: a call made with an API token or through MCP writes a row.',
+      'audit.api': 'Off by default. On: a call using an API token or through MCP writes a row.',
       'audit.keepDays':
         'A row is kept while it is younger than this many days, subject to the mode below. 0 is no age limit. Every category can also have days of its own, below; nothing is kept by a floor. Site administrators only: the audit log is one table for every organization.',
       'audit.keepRows':
@@ -715,7 +715,7 @@ export const tenantsEn: TenantsMessages = {
       'connections.useSiteApps':
         "On (the default): people of the organization with no provider app of its own connect through the site's. Off: they cannot until it adds one. To force it off, the site must lock it off (for all, or by a rule for one organization); an off that is not locked can be turned back on by the organization. Reserved, not in effect yet: an organization's own GitHub App is planned, not built.",
       'outbound.perMinute':
-        "How many outgoing requests a minute the server makes for organizations' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not made. Not in effect yet.",
+        "How many outgoing requests a minute the server sends for organizations' own configuration (their mail, captcha, daily text and provider checks), all together. Over it the request is not made. Not in effect yet.",
       'outbound.tenantPerMinute':
         'The most of that cap one organization may use in a minute, unless a rule for the organization sets its own outgoing calls. Not in effect yet.',
     },

@@ -96,11 +96,11 @@ export const notifyEn: NotifyMessages = {
         rewritten: "The remote's history was rewritten: you decide whether to accept it or keep yours.",
         connection_expired: 'The GitHub authorization ran out: connect again.',
         connection_missing: 'The connection the sync used is gone: choose another one.',
-        fallback: 'Something went wrong reaching the remote. Open it for details.',
+        fallback: 'An error occurred while reaching the remote. Open it for details.',
       },
     },
-    mention: { title: 'Someone mentioned you', body: 'Open it to see.' },
-    todo: { title: 'A reminder', body: 'Open it to see.' },
+    mention: { title: 'Someone mentioned you', body: 'Open it to view.' },
+    todo: { title: 'A reminder', body: 'Open it to view.' },
     accountChanged: {
       title: (by: string) => (by ? `${by} changed your account` : 'Your account was changed'),
       body: (fields: string) => `What changed: ${fields}. Open your profile to see it.`,
@@ -223,13 +223,13 @@ export const notifyEn: NotifyMessages = {
       body: (size: string, until: string) => (until ? `${size}. Kept until ${until}.` : `${size}.`),
     },
     exportFailed: {
-      title: (name: string) => `Your export of “${name}” could not be made`,
+      title: (name: string) => `Your export of “${name}” could not be generated`,
     },
     accountDataReady: {
       title: 'Your account data is ready',
     },
     accountDataFailed: {
-      title: 'Your account data could not be made',
+      title: 'Your account data could not be generated',
     },
     feedbackReply: {
       title: (kind: string) => `Your ${kind} was answered`,

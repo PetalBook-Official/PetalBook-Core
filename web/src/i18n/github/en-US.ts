@@ -31,7 +31,7 @@ export const githubEn = {
     takenAsk: (full: string) => `${full} exists already. Sync this space to it?`,
     useExisting: 'Use the existing one',
     leftBehind: (full: string) =>
-      `${full} was made on GitHub and is still empty. Nothing was deleted there. Try again to sync the new space to it; if you close this, a reminder stays in Settings, Connected accounts.`,
+      `${full} was created on GitHub and is still empty. Nothing was deleted there. Try again to sync the new space to it; if you close this, a reminder stays in Settings, Connected accounts.`,
     useLeft: 'Sync to it',
     openOnGitHub: 'Open it on GitHub',
     whereServer: 'This server',
@@ -39,34 +39,34 @@ export const githubEn = {
     whereSync: (name: string) => `Sync to ${name}`,
     whereOther: 'Other (by address)',
     whereTenant: 'Your organization’s storage',
-    whereTenantHelp: 'The server makes a repository for the space at the place your organization has set up.',
+    whereTenantHelp: 'The server creates a repository for the space at the place your organization has set up.',
     addressNeedsServer:
       'Your administrators require a space to follow a remote from the start, so a plain address cannot be given afterwards: pick a platform.',
     noPlatform:
       'Your administrators require a space to follow a remote from the start, and no platform is set up on this server to follow one.',
     noPlace: 'The administrators allow no place to store a new space for you right now.',
     whereSite: 'Site storage',
-    whereSiteHelp: 'The server makes a repository for the space in the storage the site provides.',
+    whereSiteHelp: 'The server creates a repository for the space in the storage the site provides.',
     whereSiteMissing: 'The site has no storage organization yet.',
     whereTenantMissing: 'Your organization has no storage target yet.',
     whereOtherHelp:
-      'The space is made on this server first; you then give the address to sync with in its sync settings.',
+      'The space is created on this server first; you then give the address to sync with in its sync settings.',
     errors: {
       nameTaken: 'That owner already has one with this name.',
       notInInstallation:
         'The App’s installation there does not reach the new place, and it could not be added. Add it in the installation’s settings on GitHub, then try again.',
-      pushFailed: 'It was made on GitHub, but the space could not be synced to it.',
+      pushFailed: 'It was created on GitHub, but the space could not be synced to it.',
       noPermission: (reason: string) => `GitHub refused: ${reason}`,
       ownerNotAllowed: 'You cannot create anything for that owner.',
       notAuthorized: 'Connect your GitHub account first (Settings, Connected accounts).',
       notConfigured: 'This server has no GitHub App set up.',
       rateLimited: 'GitHub is limiting this server for a moment. Try again shortly.',
-      capReached: 'Your organization has made as many repositories as it may for now. Try again in a few minutes.',
+      capReached: 'Your organization has made as many repositories as it may for now. Try again later.',
       targetError: (why: string) =>
-        `The organization’s storage could not make the repository${why ? ` (${why})` : ''}. Nothing was kept.`,
+        `The organization’s storage could not create the repository${why ? ` (${why})` : ''}. Nothing was kept.`,
       unavailable: 'GitHub could not be reached. Nothing was created; try again.',
       notInstalled: (login: string) =>
-        `The App is not installed on your account ${login}, and GitHub lets nothing be made there until it is. Use “Install on my account” first.`,
+        `The App is not installed on your account ${login}, and GitHub lets nothing be created there until it is. Use “Install on my account” first.`,
       missingPermission: (names: readonly string[]) =>
         `The App or its installation lacks the ${[...names].join(', ')} permission. An administrator must give it to the App on GitHub and accept the change in the installation’s settings.`,
     },
@@ -88,7 +88,7 @@ export const githubEn = {
     installOnMine: 'Install on my account',
     needsInstallTitle: (login: string) => `The App is not installed on your account ${login}`,
     needsInstallBody:
-      'GitHub lets nothing be made in your own account until the App is installed there. Organizations are not affected.',
+      'GitHub lets nothing be created in your own account until the App is installed there. Organizations are not affected.',
     reconnect: 'Connect again',
     startFailed: 'Could not start connecting to GitHub.',
     failed: 'Could not connect to GitHub',
@@ -142,8 +142,8 @@ export const githubEn = {
     disconnectFailed: 'Could not disconnect',
     leftoverTitle: 'Spaces that did not finish syncing',
     leftoverHelp:
-      'Making these spaces failed after their place on GitHub was made. It was kept, empty; nothing was deleted there. Sync a space to one and try again, or say you deleted it.',
-    leftoverFor: (space: string, when: string) => `For the space “${space}”, made ${when}`,
+      'Making these spaces failed after their place on GitHub was created. It was kept, empty; nothing was deleted there. Sync a space to one and try again, or say you deleted it.',
+    leftoverFor: (space: string, when: string) => `For the space “${space}”, created ${when}`,
     leftoverRetry: 'Sync to it and try again',
     leftoverDismiss: 'I deleted it',
     leftoverRetried: (space: string, repo: string) => `The space “${space}” now syncs to ${repo}`,
@@ -166,7 +166,7 @@ export const githubEn = {
     viaTenantOf: (account: string) => `Your organization’s repository on ${account}`,
     viaSiteOf: (account: string) => `A repository in the site’s storage organization, ${account}`,
     atTargetNote:
-      'This space was made at your organization’s storage and stays there: its repository cannot be changed or disconnected. Deleting the space leaves the repository as it is.',
+      'This space was created at your organization’s storage and stays there: its repository cannot be changed or disconnected. Deleting the space leaves the repository as it is.',
     viaUserOf: (username: string, login: string) => `GitHub connection of ${username}${login ? ` (${login})` : ''}`,
     reconnect: 'Connect GitHub again',
     accountLinks: 'Open connected accounts',
@@ -230,9 +230,9 @@ export const githubEn = {
     add: 'Add a GitHub provider',
     addTitle: 'A GitHub provider',
     addHelp:
-      'Give the address of its GitHub: github.com again, for a second App, or a GitHub Enterprise Server. Its App can be made or entered next, in its card.',
+      'Give the address of its GitHub: github.com again, for a second App, or a GitHub Enterprise Server. Its App can be created or entered next, in its card.',
     addHelpOrg:
-      'Give the address of your organization’s own GitHub Enterprise Server. Only your organization uses this provider. Its App can be made or entered next, in its card.',
+      'Give the address of your organization’s own GitHub Enterprise Server. Only your organization uses this provider. Its App can be created or entered next, in its card.',
     id: 'Id',
     idHelp:
       'Lowercase letters, digits and “-”, at most 40. It is part of the App’s webhook and callback addresses, and cannot change.',
@@ -340,7 +340,7 @@ export const githubEn = {
     disconnectSpaces: (n: number) => (n === 1 ? '1 space syncs through it:' : `${n} spaces sync through it:`),
     disconnectMore: (n: number) => `and ${n} more`,
     disconnectTarget: (n: number) =>
-      `This installation is the organization’s storage target: no new space can be made at it until the App is installed again. ${n === 1 ? '1 space has its repository' : `${n} spaces have their repositories`} there.`,
+      `This installation is the organization’s storage target: no new space can be created at it until the App is installed again. ${n === 1 ? '1 space has its repository' : `${n} spaces have their repositories`} there.`,
     disconnectNone: 'No space syncs through it.',
     loadingSpaces: 'Looking up the spaces…',
     spacesFailed: 'Could not look up the spaces that sync through it',
@@ -374,7 +374,7 @@ export const githubEn = {
     loadFailed: 'Could not load the GitHub App',
     title: 'GitHub App',
     intro:
-      'One GitHub App for the whole server. The easiest way is the button below, which makes it on GitHub for you. Or make it yourself on GitHub (Settings, Developer settings), installable on any account, with “Request user authorization (OAuth) during installation” ticked and with the Contents (read and write), Metadata (read) and Administration (read and write) permissions and its webhook active at the address below, with a secret, then copy its details here. The key and the secrets are kept encrypted and never shown again.',
+      'One GitHub App for the whole server. The easiest way is the button below, which creates it on GitHub for you. Or create it yourself on GitHub (Settings, Developer settings), installable on any account, with “Request user authorization (OAuth) during installation” ticked and with the Contents (read and write), Metadata (read) and Administration (read and write) permissions and its webhook active at the address below, with a secret, then copy its details here. The key and the secrets are kept encrypted and never shown again.',
     openApp: 'Open on GitHub',
     fingerprint: 'Key fingerprint',
     permissions: 'Permissions',
@@ -398,7 +398,7 @@ export const githubEn = {
     anyAccountYes: 'The App can be installed on any account.',
     createTitle: 'Create the App on GitHub',
     createHelp:
-      'One click makes the App on GitHub with the right settings: installable on any account, asking for authorization during installation, with the Administration, Contents and Metadata permissions and no webhook. GitHub shows what will be made and asks you to confirm; it then sends you back here and the details are saved.',
+      'One click creates the App on GitHub with the right settings: installable on any account, asking for authorization during installation, with the Administration, Contents and Metadata permissions and no webhook. GitHub shows what will be created and asks you to confirm; it then sends you back here and the details are saved.',
     createOrg: 'Organization (optional)',
     createOrgHelp: 'Leave empty to make it in your own GitHub account.',
     createName: 'App name (optional)',
@@ -415,9 +415,9 @@ export const githubEn = {
     pendingRetrying: 'Saving…',
     pendingSaved: 'GitHub App saved',
     pendingGone:
-      'What was kept is gone (more than ten minutes, or already used). Open the App on GitHub, make a private key for it, and enter its details below by hand.',
+      'What was kept is gone (more than ten minutes, or already used). Open the App on GitHub, create a private key for it, and enter its details below by hand.',
     pendingLost:
-      'It could not be kept. Open the App on GitHub, make a private key for it, and enter its details below by hand.',
+      'It could not be kept. Open the App on GitHub, create a private key for it, and enter its details below by hand.',
     returned: {
       expired: 'The attempt took too long, or was not started from this browser. Try again.',
       provider_error:

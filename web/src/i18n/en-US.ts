@@ -197,7 +197,7 @@ export const en: Messages = {
         `This has more than ${n} pages, too many to put in order by hand. Pin the pages that matter, or sort by a field.`,
       saveFailed: (why: string) => (why ? `The order could not be saved: ${why}` : 'The order could not be saved.'),
       conflict:
-        'The views were changed by someone else just now, and the order could not be saved. Try the move again.',
+        'The views were changed by someone else just now, and the order could not be saved. Move the item again.',
       gone: 'This view was removed meanwhile, so the order could not be saved.',
     },
     emptyRecent: 'No pages yet. Create the first one.',
@@ -694,10 +694,10 @@ export const en: Messages = {
   errors: {
     network: 'Cannot reach the server',
     timeout: 'The server did not answer in time',
-    unknown: 'Something went wrong',
+    unknown: 'An error occurred',
     updated: 'PetalBook was updated — reload',
     reloadPage: 'Reload',
-    signedOut: 'You have been signed out. Please sign in again.',
+    signedOut: 'You have been signed out. Sign in again.',
     badResponse: 'The server sent something that could not be read',
     requestFailed: (status) => `Request failed (${status})`,
     forbidden: (origin) =>
@@ -1327,7 +1327,7 @@ export const en: Messages = {
     title: 'Sign in',
     submit: 'Sign in',
     submitting: 'Signing in…',
-    rateLimited: (wait) => `Too many attempts. Please try again in ${wait}.`,
+    rateLimited: (wait) => `Too many attempts. Try again in ${wait}.`,
     failed: 'Could not sign in',
   },
   setup: {
@@ -1339,7 +1339,7 @@ export const en: Messages = {
     tokenRequired: 'Enter the setup token',
     submit: 'Create administrator',
     submitting: 'Creating…',
-    exists: 'There is already an administrator. Please sign in.',
+    exists: 'An administrator already exists. Sign in instead.',
     badToken: 'The setup token is wrong.',
     toLogin: 'Go to sign in',
   },
@@ -1484,8 +1484,7 @@ export const en: Messages = {
     loading: 'Loading history…',
     loadFailed: 'Could not load the history',
     refresh: 'Refresh',
-    refreshHint:
-      'Read the list of versions again. A version just saved may take a few seconds to show up on the server.',
+    refreshHint: 'Read the list of versions again. A version just saved may not show up on the server immediately.',
     empty: 'This page has no earlier versions yet.',
     emptyHint: 'Versions appear here once the page has been saved as a version.',
     list: 'Versions',
@@ -1596,7 +1595,7 @@ export const en: Messages = {
     restoreDiscard: 'Replace without saving',
     restoreConfirm: 'Restore',
     restoreCancel: 'Cancel',
-    restoreClose: 'Got it',
+    restoreClose: 'OK',
     restoreSaveFailed: 'The current content could not be saved first, so nothing was restored.',
     restored: (when) => `Restored the version from ${when}. It becomes a new version when saved.`,
     undoRestore: 'Undo',
@@ -1747,7 +1746,7 @@ export const en: Messages = {
     accepted: 'Accepted the remote’s history. The space is back to normal.',
     acceptFailed: 'Could not accept it',
     acceptStale:
-      'The remote changed again and is no longer at that commit. It has been read again; please look before you decide.',
+      'The remote changed again and is no longer at that commit. It has been read again. Review it before you decide.',
     unavailable: {
       title: 'The remote repository is unreachable or paused',
       write:
@@ -1821,7 +1820,7 @@ export const en: Messages = {
     start: 'Start import',
     running: 'Importing…',
     progress: (i, n) => `Importing file ${i} of ${n}…`,
-    progressOne: 'Importing. A large file takes a while.',
+    progressOne: 'Importing. A large file takes longer.',
     noFiles: 'Choose the files to import first',
     notImportable: (names) => `These are not Markdown (.md, .markdown) or .zip files and were skipped: ${names}`,
     zipAlone: 'A .zip has to be imported on its own, not together with other files.',

@@ -69,7 +69,7 @@ export const publishEn: PublishMessages = {
       branch: 'Branch',
       branchHelp: 'Made when it is not there. gh-pages when left empty.',
       domain: 'Custom domain',
-      domainHelp: 'For example docs.example.com; a CNAME file is made for it. Empty for none.',
+      domainHelp: 'For example docs.example.com; a CNAME file is created for it. Empty for none.',
       domainInvalid: 'The domain is a host name such as docs.example.com.',
       publishNow: 'Publish now',
       publishStarted: 'Publishing to GitHub Pages started',
@@ -106,7 +106,7 @@ export const publishEn: PublishMessages = {
         },
         repo: {
           title: 'Create or choose a repository',
-          body: 'Make a repository on GitHub just for the site (not the one the space syncs with) and give it a first commit, such as a README. Then write it below as owner/name. With the GitHub App, install the App on this repository.',
+          body: 'Create a repository on GitHub just for the site (not the one the space syncs with) and give it a first commit, such as a README. Then write it below as owner/name. With the GitHub App, install the App on this repository.',
           create: 'Create a repository on GitHub',
           needed: 'Fill in the repository first, written owner/name.',
         },
@@ -135,7 +135,7 @@ export const publishEn: PublishMessages = {
       reasons: {
         not_found: 'The repository does not exist, or this credential cannot see it.',
         no_push: 'This credential cannot write to the repository.',
-        empty: 'The repository has no commit yet: make a first commit (a README) and try again.',
+        empty: 'The repository has no commit yet: create a first commit (a README) and try again.',
         unauthorized: 'GitHub does not accept the credential.',
         unavailable: 'GitHub could not be reached. Try again in a moment.',
         not_connected: 'Connect your GitHub account first (in your account settings).',
@@ -147,7 +147,8 @@ export const publishEn: PublishMessages = {
       serving: 'How pages are served',
       servingHelp: 'Where the public pages come from: this server, GitHub Pages, or neither.',
       address: 'Address and name',
-      addressHelp: 'The space’s public name is unique on the whole server, and makes the address of its public pages.',
+      addressHelp:
+        'The space’s public name is unique on the whole server, and determines the address of its public pages.',
       look: 'How it looks',
       lookHelp: 'How the public pages are shown; both ways of serving use these settings.',
       off: 'Off',

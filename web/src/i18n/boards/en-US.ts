@@ -28,7 +28,7 @@ export const boardsEn: BoardsMessages = {
     loadFailed: 'Could not read this column.',
     retry: 'Retry',
     needsGroup: 'Choose a field to group the board by.',
-    noGroupField: 'This type has no select field, so there is nothing to make a board of.',
+    noGroupField: 'This type has no select field, so there is no way to group cards into a board.',
     pickGroup: 'Choose the grouping field',
     groupsFailed: 'Could not read the number of cards in each column.',
     untitled: 'Untitled',
@@ -37,7 +37,7 @@ export const boardsEn: BoardsMessages = {
     partial: 'The list holds only part of this value; open the page to change it',
     moved: (name, column) => `Moved "${name}" to "${column}"`,
     moveTo: (name) => `Move "${name}" to…`,
-    dropOther: '"Other values" is not one value, so a card cannot be dropped there',
+    dropOther: '“Other values” is not one value, so a card cannot be dropped there',
     valuesReadOnly:
       'These columns are the values the pages have; to move a card, change the property in its page, or group by a single-choice field',
   },

@@ -1,9 +1,9 @@
-// “发送反馈”对话框（docs/api.md，“Feedback”）：发给谁、类型、内容、当前页面、两个勾选项（诊断信息——发送前完整显示；截图）和服务器可能的答复。
+// 「发送反馈」对话框（docs/api.md，「Feedback」）：发给谁、类型、内容、当前页面、两个勾选项（诊断信息——发送前完整显示；截图）和服务器可能的答复。
 
 export const feedbackZhCN = {
   menu: '发送反馈',
   title: '发送反馈',
-  description: '告诉我们一个问题、一个想法或一个疑问。内容只保存在这台服务器上，由运营它的人阅读。',
+  description: '提交一个问题、想法或疑问。内容仅保存在这台服务器上，由其运营者阅读。',
   to: {
     label: '发给谁',
     organization: (name: string) => (name ? `你的组织（${name}）` : '你的组织'),
@@ -26,7 +26,7 @@ export const feedbackZhCN = {
   },
   diagnostics: {
     label: '附上诊断信息',
-    help: '有助于我们重现问题。下面就是将要发送的全部内容：',
+    help: '有助于重现问题。以下是将要发送的全部内容：',
     userAgent: '浏览器',
     screen: '屏幕尺寸',
     language: '语言',
@@ -45,14 +45,14 @@ export const feedbackZhCN = {
   send: '发送',
   sending: '正在发送…',
   cancel: '取消',
-  sent: '谢谢，反馈已发送。',
+  sent: '反馈已发送。',
   errors: {
     limit: '你今天发送的反馈已达上限，请明天再试。',
-    uploads: '等待中的截图太多了，请一小时后再试。',
-    off: '这里已关闭反馈功能。',
-    invalid: '服务器没有接受这条反馈，请检查后再试。',
+    uploads: '等待处理的截图过多，请一小时后再试。',
+    off: '反馈功能已关闭。',
+    invalid: '服务器未接受这条反馈，请检查后重试。',
     imageType: '只能附上 PNG 或 JPEG 图片。',
-    network: '无法连接服务器，请再试一次。',
+    network: '无法连接服务器，请重试。',
     failed: '无法发送反馈。',
   },
 }
