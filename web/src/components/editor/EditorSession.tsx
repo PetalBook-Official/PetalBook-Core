@@ -19,6 +19,7 @@ import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'luc
 import { toast } from 'sonner'
 import { isUnauthenticated, onSignedOut, spaceApi, type SpaceApi } from '@/api/client'
 import { rescueText } from '@/lib/rescuedText'
+import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
 import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
 import { composeFile, headerText } from '@/source/fileText'
@@ -660,6 +661,20 @@ export function EditorSession({
   }, [blocker, controller])
 
   const page = controller.page
+  // The sidebar follows the page being read: where it is now and what it is called as typed (not for a peek, which is
+  // not the page being read).
+  const heading = fields.title.trim()
+  const { id: pageId, folder: pageFolder, path: pagePath } = page
+  const pageIcon = typeof page.meta.icon === 'string' ? page.meta.icon : undefined
+  const pageColor = typeof page.meta.color === 'string' ? page.meta.color : undefined
+  useEffect(() => {
+    if (peek) return
+    const file = pagePath.slice(pagePath.lastIndexOf('/') + 1).replace(/\.md$/, '')
+    publishCurrentPage({ id: pageId, folder: pageFolder, label: heading || file, icon: pageIcon, color: pageColor })
+  }, [peek, pageId, pageFolder, pagePath, heading, pageIcon, pageColor])
+  // Only the session of the page itself lets it go: a peek beside a listing is not the page being read.
+  const isPeek = !!peek
+  useEffect(() => (isPeek ? undefined : () => clearCurrentPage(pageId)), [pageId, isPeek])
   // The panel a peek is in is named by the title, as it is typed.
   const onTitle = peek?.onTitle
   useEffect(() => onTitle?.(fields.title), [onTitle, fields.title])

@@ -12,7 +12,7 @@ import { t } from '@/i18n'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 
 // The folders of the sidebar are bounded (twelve, the one being viewed kept, "All folders" only when some are left out,
-// twelve subfolders under an open folder) and the page of all of them searches and shows 50 at a time.
+// ten entries under an open folder) and the page of all of them searches and shows 50 at a time.
 
 beforeAll(installDomShims)
 
@@ -62,8 +62,8 @@ const links = () =>
 const labels = () => links().map((a) => a.querySelector('span.truncate')?.textContent ?? '')
 const allLink = (n: number) =>
   [...document.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent === t.nav.allFoldersLink(n))
-const moreLink = () =>
-  [...document.querySelectorAll<HTMLAnchorElement>('a')].filter((a) => a.textContent === t.nav.moreFolders)
+const moreLink = (n: number) =>
+  [...document.querySelectorAll<HTMLAnchorElement>('a')].filter((a) => a.textContent === t.nav.moreItems(n))
 
 describe('the sidebar', () => {
   it('lists twelve top-level folders and a link to all of them', async () => {
@@ -104,13 +104,14 @@ describe('the sidebar', () => {
     expect(document.body.textContent).not.toContain(t.nav.allFoldersLink(12))
   })
 
-  it('lists twelve subfolders of an open folder, then a "more" row to the folder', async () => {
+  it('lists ten subfolders of an open folder, then a "more" row to the folder', async () => {
     await boot((d) => addFolders(d, 3, { each: 0, kids: [15] }), 'f/Area 01')
     await settle(() => links().length > 0, 'the folders')
     const subs = labels().filter((l) => l.startsWith('Sub'))
-    expect(subs).toHaveLength(12)
-    const more = moreLink()
+    expect(subs).toHaveLength(10)
+    const more = moreLink(5)
     expect(more).toHaveLength(1)
+    expect(more[0].textContent).toBe(t.nav.moreItems(5))
     expect(more[0].getAttribute('href')).toMatch(/\/f\/Area%2001$|\/f\/Area 01$/)
     // The top level was not cut, so there is no link to all folders.
     expect(allLink(3 + 3 * 0 + 15 + 0)).toBeUndefined()

@@ -35,7 +35,7 @@ export const en: Messages = {
     allTags: 'Show all',
     allTagsLink: (n) => `All tags (${n})`,
     allFoldersLink: (n) => `All folders (${n})`,
-    moreFolders: 'More…',
+    moreItems: (n) => `${n} more`,
     fewerTags: 'Show fewer',
     expand: 'Expand',
     collapse: 'Collapse',
