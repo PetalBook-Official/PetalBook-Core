@@ -12,6 +12,7 @@ import { seedDrop } from './data/drop'
 import { githubInstallations, githubProvider, githubProviderMore, leaveRepository } from './data/connections'
 import { addGroup, addPerson } from './data/scenes'
 import { match } from './kit'
+import { EMAIL_CODE } from './routes/auth'
 import { ADMIN_UNRECORDED, adminProbes } from './probesAdmin'
 import { createFixtureServer, type FixtureServer } from './server'
 
@@ -139,6 +140,16 @@ function probes(fx: FixtureServer): Call[] {
     ['GET', P],
     ['GET', '/api/auth/providers'],
     ['POST', '/api/auth/discover', { email: 'tang@nowhere.example' }],
+    ['POST', '/api/auth/email/begin', { email: 'admin@example.test' }],
+    ['POST', '/api/auth/email/finish', { email: 'admin@example.test', code: EMAIL_CODE }],
+    [
+      'POST',
+      '/api/auth/email/signup',
+      () => {
+        fx.data.auth.emailSignups['probe-ticket'] = { email: 'probe.signup@nowhere.example', expires: Infinity }
+        return { ticket: 'probe-ticket' }
+      },
+    ],
     ['GET', '/api/captcha'],
     ['GET', '/api/account'],
     ['GET', '/api/account/links'],
@@ -488,6 +499,9 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/register/request 200': 'needs mail and a domain verified by DNS',
   'POST /api/register/request/withdraw 200': 'needs mail and a domain verified by DNS',
   'POST /api/password/forgot 202': 'needs mail',
+  'POST /api/auth/email/begin 202': 'needs mail',
+  'POST /api/auth/email/finish 200': 'needs mail',
+  'POST /api/auth/email/signup 201': 'needs mail',
   'POST /api/password/reset/check 200': 'needs mail',
   'GET /api/oauth/consent 200': 'needs an authorization client',
   'POST /api/oauth/consent 200': 'needs an authorization client',

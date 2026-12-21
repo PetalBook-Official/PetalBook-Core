@@ -169,6 +169,12 @@ export interface AuthData {
   passkeys: boolean
   // Password sign-up is offered (the registration mode is open and mail is on).
   register: boolean
+  // Signing in with a mailed code is offered (signin.emailCode, mail on); the code mailed is always EMAIL_CODE.
+  emailCode: boolean
+  // The code each address was sent last (by its lower case), with its wrong tries and the address as it was asked
+  // for; and the sign-ups right codes opened, by ticket.
+  emailCodes: Record<string, { tries: number; expires: number; asked: string }>
+  emailSignups: Record<string, { email: string; expires: number }>
   // The registration mode of the page's tenant: what a person who cannot sign up is told.
   registerMode: RegistrationMode
   forgot: boolean
@@ -437,6 +443,9 @@ export function createData(options: FixtureOptions = {}): FixtureData {
       loginMode: options.loginMode ?? 'dual',
       passkeys: options.passkeys ?? true,
       register: false,
+      emailCode: true,
+      emailCodes: {},
+      emailSignups: {},
       registerMode: 'invite',
       forgot: false,
       orgCreation: false,

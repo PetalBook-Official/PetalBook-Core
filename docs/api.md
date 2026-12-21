@@ -673,12 +673,14 @@ Never an error; no session needed. `Cache-Control: no-store`.
 
 Every JSON sign-in (`POST /api/setup`, `POST /api/login`,
 `POST /api/invites/accept`, `POST /api/register/confirm`,
-`POST /api/auth/passkey/finish`) answers `{"user": {…}, "hold": null}` with the
+`POST /api/auth/passkey/finish`, `POST /api/auth/email/finish`,
+`POST /api/auth/email/signup`) answers `{"user": {…}, "hold": null}` with the
 same `user` (`permissions` included) and `hold` as `GET /api/session` gives the
 new session, so a client needs no second request. The keys are the person's in
 their own tenant. `hold` is `"passkey"`, `"password"` or `null`. The sign-in of
 an account a site administrator disabled adds `"restricted": true` (only
-`POST /api/login` and `POST /api/auth/passkey/finish` can answer it; see "A
+`POST /api/login`, `POST /api/auth/passkey/finish` and
+`POST /api/auth/email/finish` can answer it; see "A
 disabled account's data"); every other answer has no such field. Redirect flows
 (OIDC, SAML, GitHub) answer no JSON: the page that loads reads
 `GET /api/session`.
@@ -724,7 +726,8 @@ memory, without a database query.
   "loginMode": "dual",
   "local": true,
   "sso": true,
-  "passkey": true
+  "passkey": true,
+  "emailCode": true
 }
 ```
 
@@ -754,6 +757,11 @@ memory, without a database query.
   address (or username) first and offers "Sign in with SSO"; see "Email
   domains and the SSO entry". A tenant that requires its own single sign-on
   (`signin.ssoOnly`) is listed without the site's social providers.
+- `emailCode`: whether the page offers signing in with a code mailed to the
+  address (see "Signing in with a mailed code"): `signin.emailCode` is on for
+  the page's tenant (the site's without `?tenant`), mail is enabled, and the
+  tenant does not require its own single sign-on. It says nothing about any
+  account.
 
 Whether password sign-in is refused (`ssoOnly`) is never in this answer, nor
 anything about a particular account: neither may help someone choose which
@@ -846,6 +854,174 @@ So the password is checked before anything that depends on the username, and a
 person who types their password right is not stopped by someone else's
 failures against their name, unless the administrators chose the lockout scope
 `account`.
+
+### Signing in with a mailed code
+
+A person types their address, asks for a code, and types the six digits the
+server mailed to it: that signs them in to the account that holds the address
+verified, or, for an address no account has, lets them make one where
+registration would take it. The code proves the mailbox and nothing more, as a
+reset link does: it is never a second factor, and it never stands in for a
+passkey or a single sign-on that is required. There is no link to follow: a
+code typed into the page that asked for it is the only way it is used, so a
+mail read in another browser signs nobody in there.
+
+Offered while `emailCode` of `GET /api/auth/providers` is true. The setting is
+`signin.emailCode` (boolean, site and tenant, on by default; off is stricter,
+the site's default rule is `tighten`; see "The sign-in policy of a tenant").
+An organization that turns it off refuses codes on its own sign-in page
+(`tenant`, or its own host) and is joined by no code (below); a person who has
+an account signs in to it by code on the site's page all the same, as the
+account is theirs and not the organization's. While mail is not enabled every
+route here is `409 mail_not_configured`; while the setting is off for the
+request's tenant, `403 email_code_off`.
+
+The codes live in the memory of the process, as a keyed hash of the address
+and the code (the key is the process's own and is never stored); a restart
+forgets them and the person asks again. Nothing about a code is written to the
+database. One instance serves requests (see "More than one process" under
+"Re-verification for high-risk actions").
+
+#### `POST /api/auth/email/begin`
+
+```json
+{"email": "ann@example.org", "tenant": "acme", "lang": "en-US", "captcha": {"id": "…", "answer": "…"}}
+```
+
+`tenant` (a slug, optional) is the organization the sign-in page was opened
+for, as for `POST /api/login`; `lang` is the language of the message (else the
+account's own, else `Accept-Language`); `captcha` is asked as the `login`
+context asks it, with the address as the account (`GET /api/captcha?ctx=login&account=`).
+
+`202 {"sent": true, "expires": "…", "resendAfter": 60}`, **the same for every
+address**: whether an account has it, whether it is verified, whether a
+message goes out at all. The server checks, in this order, and nothing of it
+looks at an account:
+
+1. The address's requests this minute: `429 rate_limited`.
+2. Mail and the setting: `409 mail_not_configured`, `403 email_code_off`.
+3. The form of the address (a plain address of at most 254 bytes; outside ASCII
+   only where the site takes such addresses): `400 invalid`.
+4. The captcha: `400 captcha_failed`.
+5. The domain of the address: one whose organization requires its single
+   sign-on answers `409 sso_required` with `sso`, as `POST /api/register` and
+   `POST /api/auth/discover` say it (about the domain alone).
+6. The wait between two codes of one address, a minute: `429 rate_limited`
+   with `Retry-After`.
+
+What depends on the account is decided after the answer, so the time to
+answer tells nothing either:
+
+- An account holds the address verified, and it is one the address signs in
+  (the primary, or another while `accounts.multipleEmails` is on): a sign-in
+  code goes to the address as stored. Not to an address an account holds
+  unverified, or that only an organization's administrator marked verified;
+  not to a disabled account unless the site lets it sign in to its data
+  (`accounts.disabledData`) and that session would not be held; not to a
+  person `finish` would refuse whatever the code (their sign-in must be single
+  sign-on, or they must use a passkey and hold one).
+- No account has it (one that holds it unverified does not count) and
+  registration would take it, by the rules of `POST /api/register`
+  (below): a sign-up code goes to it.
+- Otherwise nothing is sent.
+
+Each message is held to the address's allowance of three an hour and the
+caller's of five (see "Abuse basics"), and to ten codes a day for the address
+(so at most fifty tries at its codes a day), goes by the site's sender, and is never
+kept in the database while it waits. It names the account (sign-in), says the
+code works once and for ten minutes, and says from which network address and
+at what time (UTC) it was asked for. A new code replaces the address's earlier
+one. Each code mailed is audited as `email_code_sent`.
+
+#### `POST /api/auth/email/finish`
+
+```json
+{"email": "ann@example.org", "code": "123456", "tenant": "acme"}
+```
+
+Spaces in `code` are ignored. Checked in this order:
+
+1. The address's requests this minute, `409 mail_not_configured`,
+   `403 email_code_off`, `400 invalid`, as `begin`.
+2. The address's failures, shared with the password sign-in
+   (`signin.maxFailures` in `signin.windowMinutes`): `429 rate_limited`.
+3. The wrong codes given for this address, over all its codes: at most ten in
+   fifteen minutes, then `429 rate_limited` with `Retry-After`.
+4. The code, for the address it was asked for: `email` must be that address
+   up to the case of A to Z. Another spelling that is the same address for
+   uniqueness but may be another mailbox (outside ASCII, by Unicode case
+   folding: `ſam@` and `sam@`) is a wrong code. A wrong one, an expired one
+   (ten minutes), a used one, and the code of an address that was sent none
+   are one answer:
+   `401 email_code_failed`. A wrong code counts one failure of the address and
+   one wrong code of the email address; the fifth wrong try ends the code. It
+   never counts towards the lock of an account's password sign-in, and that
+   lock does not stop it.
+5. The domain again: an organization that came to require its single sign-on
+   since the code was sent answers `409 sso_required`.
+
+A right code is used up and gives back the address's failure. What follows
+is for the address as it was asked for at `begin` (the sign-up's `email` is
+that spelling), and depends on the address now (the code proved the mailbox; whoever holds it
+verified now is who it signs in):
+
+- **An account holds it verified**: the rules of a right password
+  (`POST /api/login`, step 7 and 8). A disabled account gets the restricted
+  session where the site allows it, and `401 email_code_failed` where it does
+  not; a person whose sign-in must be single sign-on (`ssoOnly`) is
+  `403 local_login_refused`; a person who must use a passkey and has one is
+  `403 passkey_required`, and one who has none gets the session with
+  `hold: "passkey"`. A temporary password the account has is not asked to be
+  changed: it was not used. `200` with `{"user", "hold"}` and the session
+  cookie; the session's `method` is `email_code`, and its proof is a local
+  sign-in, like a password's.
+- **No account has it** and registration takes it: `200` with no cookie and
+
+  ```json
+  {"signup": {"ticket": "…", "email": "ann@example.org", "expires": "…",
+              "termsUrl": "https://…", "privacyUrl": "", "org": "Acme"}}
+  ```
+
+  `ticket` stands for the code for fifteen minutes (`expires`); `termsUrl` and
+  `privacyUrl` are what the person must accept (`""` when nothing); `org` is
+  the organization the account joins by the domain of its address (`""` for
+  none). Registration that no longer takes the address answers as
+  `POST /api/register` would (`403 registration_closed`, `403 invite_required`,
+  `400 email_domain_not_allowed`, `409 sso_required`, `403 email_code_off`).
+
+#### `POST /api/auth/email/signup`
+
+```json
+{"ticket": "…", "name": "Ann", "username": "ann", "acceptTerms": true, "lang": "en-US"}
+```
+
+Makes the account a ticket is for and signs it in. `username` is optional:
+without it one is made from the address (its local part, with a number added
+when it is taken); a name that is given is held to the usual rules
+(`400 invalid`, `409 exists`). `name` is optional (the username without it).
+`acceptTerms` is needed when the ticket named terms (`400 terms_required`). A
+ticket that is unknown, expired or used is `404 signup_expired`; it is used up
+only when the account (or the request) is made, so a refused name can be typed
+again.
+
+The rules of registration are asked again, as they stand now: the address's
+domain joins its organization (`domains`' join mode, unless that
+organization's registration is closed), else the tenant the page was for
+(the site's without one) when its `registration.mode` is `open`, its
+`registration.domains` allow the address and it does not require its single
+sign-on; and an organization joined by domain is held to its own
+`signin.emailCode` and `signin.ssoOnly`, whichever page asked. Each account
+made counts against the tenant's `registration.perHour`. An account that came
+to hold the address since the code is `409 sign_in_required`.
+
+`201` with `{"user", "hold"}` (and `"joined": {"slug", "name"}` when it joined
+an organization by its domain) and the session cookie. The account's address
+is verified; it has no password (a reset sets one; see "Password reset"), no
+linked sign-in, and signs in by codes until it has another way. Where the
+organization holds its new people for approval (the domain's join mode
+`request`, or `registration.approval`), nothing is signed in:
+`202 {"request": {…}}`, the request as `POST /api/register/confirm` answers it.
+Audited as `registered` and `login` with `method: "email_code"`.
 
 ### `POST /api/logout`
 
@@ -1404,10 +1580,11 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 |---|---|---|
 | `connection_provider_changed` | a provider was configured, changed or removed (administrators; secrets as `"changed"`) | `provider`, `type` |
 | `account_connected`, `account_disconnected` | a person connected or disconnected an account of a provider | `provider`, `login` |
-| `login` | a session was started. The row's `actor` and `user` are both the person who signed in (a refused sign-in, `login_failed`, has no `actor`) | `method` (`password`, `passkey`, `oidc`, `saml`, `github`), `provider` (slug), `created` (an account was made) |
+| `login` | a session was started. The row's `actor` and `user` are both the person who signed in (a refused sign-in, `login_failed`, has no `actor`) | `method` (`password`, `passkey`, `email_code`, `oidc`, `saml`, `github`), `provider` (slug), `created` (an account was made) |
+| `email_code_sent` | a sign-in code was mailed (`POST /api/auth/email/begin`; written after the answer) | `email` (as stored), `purpose` (`signin`, with the account as `user`; `signup`) |
 | `saml_logout` | a SAML identity provider's logout request ended sessions (category `signins`; one row per person, and one with no person when it found none) | `provider` (slug), `sessions` (how many), `by` (`identity_provider`) |
 | `provider_saml_key`, `tenant_provider_saml_key` | the rotation of a SAML provider's signing key moved | `slug`, `step` (`started`, `finished`, `cancelled`) |
-| `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has; no `actor`. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written |
+| `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `bad_code` (a mailed code; written at most once a minute per address), `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has; no `actor`. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written |
 | `rate_limited` | a key first went over the per-minute limit or a failure cap in a window (once per key and window, not per request) | `limit` (`per_minute`, `ip`, `username`, `pair`) |
 | `lockout` | a key was locked | `scope`, `minutes` |
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
@@ -1452,6 +1629,9 @@ The codes of this section, besides those of "Conventions":
 | `passkey_failed` | 401 (sign-in), 400 (registration) | the ceremony is unknown or expired, or the credential did not verify |
 | `reverify_required` | 403 | the action is high-risk and the session is not fresh; `methods` says how to verify again (see "Re-verification for high-risk actions") |
 | `reverify_failed` | 403 | a password, code or passkey given to verify again did not verify |
+| `email_code_failed` | 401 | a mailed sign-in code was wrong, expired or used, or the address was sent none (one answer for all) |
+| `email_code_off` | 403 | signing in with a mailed code is off for the request's tenant (`signin.emailCode`), or for the organization a sign-up would join |
+| `signup_expired` | 404 | the ticket of a sign-up by code is unknown, expired or used |
 | `too_many_passkeys` | 409 | the account has 20 passkeys |
 | `unauthenticated` | 401 | wrong username or password, or a disabled account (while `accounts.disabledData` is off, or when a restricted session would have to be held) |
 | `account_disabled` | 403 | a restricted session (a disabled account's) used a route outside its allow-list (see "A disabled account's data") |
@@ -12230,6 +12410,10 @@ administrator marks it.
 - an account without a password (made through single sign-on), or one whose
   password sign-in `ssoOnly` refuses, gets "sign in with {provider}" and no link:
   a reset never adds a password the person could not already use;
+- an account with neither a password nor a linked sign-in gets a link only
+  where its mailbox could sign it in already: its administrator's welcome link
+  is still open, or `signin.emailCode` is on for the site's sign-in page (with
+  mail) and so a mailed code would. Elsewhere it gets nothing;
 - an address several accounts of the tenant have verified gets one message
   with a link for each (at most 5).
 
@@ -12256,7 +12440,9 @@ sign-in. `404 not_found` for a bad token (a failure of the address);
 Administrators (in their scope). Sends the same link to the user's verified
 address. `202`. `409 email_unverified` (also for an address only a tenant
 administrator marked verified, whoever asks), `409 mail_not_configured`,
-`409 conflict` for an account without a password.
+`409 conflict` for an account without a password it could use (as for
+`POST /api/password/forgot`: one with no password and no linked sign-in is
+given a link only where its welcome link is open or mailed codes are on).
 
 ### Quotas
 
@@ -19243,8 +19429,8 @@ own `sensitive` says.
 
 ### The sign-in policy of a tenant
 
-`signin.mode`, `signin.passkeyRoles`, `sessions.idleDays`, `sessions.maxDays`
-and `captcha.contexts` are site and tenant settings (decided 2026-11-28): the
+`signin.mode`, `signin.passkeyRoles`, `signin.emailCode`, `sessions.idleDays`,
+`sessions.maxDays` and `captcha.contexts` are site and tenant settings (decided 2026-11-28): the
 organization decides inside what the site allows, with the lower modes of
 "Forced, minimum, default". Written for an organization with
 `PUT /api/admin/tenants/{tenant}/settings/{key}` (its administrators, or a site
@@ -19260,6 +19446,7 @@ keys, and `features.passkeys`.
 | `signin.passkeyRoles` | `superset`: more roles is stricter | `tighten` |
 | `captcha.contexts` | `document`: see below | `tighten` |
 | `signin.mode` | none: `local_only` is different from `sso_redirect`, not more or less strict | `allow` |
+| `signin.emailCode` | `lower`: off is stricter | `tighten` |
 
 The site may switch any of them to `allow`, `restrict` (a mode has `options`),
 `lock` or, where there is an order, `tighten`; `signin.mode` cannot be
@@ -19316,6 +19503,10 @@ when the site became stricter after it.
   nothing else: `signin.ssoOnly` is enforced as before, and an organization's
   `local_only` never lifts the site's `ssoOnly` for it (the page then shows the
   site's mode). Without `?tenant=` the page is the site's.
+- **`signin.emailCode`.** Whether a code mailed to the address signs in on the
+  organization's page, and whether the organization is joined by one (see
+  "Signing in with a mailed code"). A person's sign-in to their own account on
+  the site's page is not the organization's to refuse.
 
 `petalbook security reset` writes the site's rows only: an organization's own
 values are kept.

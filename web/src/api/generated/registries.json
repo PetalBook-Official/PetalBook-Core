@@ -462,6 +462,11 @@
           "sensitive": false
         },
         {
+          "name": "email_code_sent",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "email_primary_changed",
           "site": false,
           "sensitive": false
@@ -1424,6 +1429,7 @@
     "signin.social",
     "signin.mode",
     "signin.ssoOnly",
+    "signin.emailCode",
     "signin.passkeyRoles",
     "signin.lockout.enabled",
     "signin.lockout.minutes",
@@ -1512,6 +1518,7 @@
     "registration.perHour": "lower",
     "sessions.idleDays": "lower",
     "sessions.maxDays": "lower",
+    "signin.emailCode": "lower",
     "signin.lockout.enabled": "higher",
     "signin.lockout.minutes": "higher",
     "signin.maxFailures": "lower",
