@@ -3365,6 +3365,7 @@
   }
  },
  "GET /api/auth/providers 200": {
+  "emailCode": "boolean",
   "forgot": "boolean",
   "identifierFirst": "boolean",
   "local": "boolean",

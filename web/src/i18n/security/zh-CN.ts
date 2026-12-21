@@ -533,6 +533,7 @@ export const securityZhCN = {
       emergency_action: '使用应急账号执行了操作',
       emergency_unready: '应急账号不再可用',
       reverified: '再次确认了身份',
+      email_code_sent: '发送了登录验证码',
       tenant_verified: '为组织验证了会话',
       user_created: '创建了用户',
       member_changed: '成员角色已更改',

@@ -569,6 +569,7 @@ export const securityEn: SecurityMessages = {
       emergency_action: 'Action taken with an emergency account',
       emergency_unready: 'Emergency account no longer ready',
       reverified: 'Identity confirmed again',
+      email_code_sent: 'Sign-in code sent',
       tenant_verified: 'Session verified for an organization',
       user_created: 'User created',
       member_changed: "Member's role changed",
