@@ -87,7 +87,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   group_admin_viewer: 'A viewer of the organisation cannot administer a group.',
   group_admin_inactive: 'Only an active member of the organisation can administer a group.',
   group_restricted:
-    "Only the organisation's administrators change who is in a group that holds custom roles or the right to manage a space or its members.",
+    'Only the organisation’s administrators change who is in a group that holds custom roles or the right to manage a space or its members.',
   group_source_conflict:
     'This group is fed by SCIM. A group is fed by SCIM or by a sign-in claim, not both: choose one.',
   scim_token_limit: 'An organisation has at most five SCIM tokens. Revoke one first.',
@@ -121,7 +121,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   no_site_storage:
     'The site has no usable storage organisation yet. Ask a site administrator to set one up, or pick another place.',
   storage_target_error:
-    'Your organisation’s storage could not make the repository, so nothing was kept. Try again, or ask its administrators.',
+    'Your organisation’s storage could not create the repository, so nothing was kept. Try again, or ask its administrators.',
   repo_in_use: 'That repository is already the remote of another space. Use a repository of its own.',
   account_in_use: 'That GitHub account is connected to another person on this server.',
   different_account:
@@ -147,7 +147,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   slug_taken: 'That address is taken. Choose another.',
   publishing_off: 'Public pages are off for this space. Turn them on in its publishing settings first.',
   publish_too_large: 'The space has as many public pages, or as large, as it may have. Unpublish some first.',
-  org_limit: 'No more organisations can be made.',
+  org_limit: 'No more organisations can be created.',
   mail_insecure: 'The mail connection is not encrypted. Use an encrypted one.',
   mail_host_not_public:
     'The mail server must be at a public address; one on this machine or a private network cannot be used.',
@@ -171,7 +171,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   domain_exists: 'This organisation has already claimed that domain.',
   domain_limit: 'An organisation can claim at most 20 domains.',
   domain_claimed: 'Another organisation has verified this domain. A site administrator can transfer it.',
-  domain_code_expired: 'The verification code has expired. Make a new one and publish it.',
+  domain_code_expired: 'The verification code has expired. Create a new one and publish it.',
   passkey_app_host: 'Passkeys are used on the app’s own address. Continue there.',
   host_taken: 'Another organisation holds this address, or it is one of the server’s own.',
   host_exists: 'This organisation has already added that address.',
@@ -183,16 +183,16 @@ export const apiErrorsEn: ApiErrorTexts = {
     'An organisation manages the addresses of this email domain. Ask it to add you instead of making another.',
   join_pending:
     'You have already asked to join this organisation. Wait for a response, or withdraw that request first.',
-  join_decided: 'This request is no longer waiting: it was decided, withdrawn or cancelled, or it expired.',
+  join_decided: 'This request is no longer waiting: it was decided, withdrawn or canceled, or it expired.',
   join_limit: 'This organisation has too many requests to join waiting. Try again later.',
   already_member: 'You are already a member of this organisation.',
-  invite_new_account: 'This invitation makes a new account, so an account that exists cannot accept it.',
+  invite_new_account: 'This invitation creates a new account, so an account that exists cannot accept it.',
   invite_other_address:
     'This invitation was sent to another address. Sign in as the account that has that address, or verify the address on this one first.',
   sign_in_required: 'An account already has the address this invitation was sent to. Sign in to it to accept.',
   join_not_allowed: 'Your verified addresses do not let you join this organisation this way.',
   join_address_changed:
-    'The address this request was made with is no longer a verified address of that account. Deny the request.',
+    'The address this request was submitted with is no longer a verified address of that account. Deny the request.',
   join_person_gone: 'The person who asked has no account that can join now. Deny the request.',
   session_scoped:
     'This sign-in is for one organisation only. Sign in with your own password, passkey or sign-in to use the rest of your account.',
@@ -200,9 +200,9 @@ export const apiErrorsEn: ApiErrorTexts = {
   already_linked: 'You already have an account linked at this provider. Unlink it first to link another.',
   last_method: 'This is the last way to sign in. Set a password or link another sign-in method first.',
   github_app_client:
-    "This provider's client is the GitHub App's: change it with the App's settings in the repository providers.",
+    'This provider’s client is the GitHub App’s: change it with the App’s settings in the repository providers.',
   account_not_held:
-    "Only a site administrator acts on a person's account. An organisation manages memberships: role, suspension, removal.",
+    'Only a site administrator acts on a person’s account. An organisation manages memberships: role, suspension, removal.',
   last_admin: 'At least one administrator has to stay: make someone else one first.',
   invalid_role: 'That is not a role this organisation may make: check the name, the description and the permissions.',
   role_exists: 'A role with that name already exists in this organisation.',
@@ -215,7 +215,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   emergency_not_ready: 'An emergency account is an active administrator with a password and a passkey.',
   emergency_limit: 'An organisation has at most two emergency accounts.',
   emergency_scope:
-    "Emergency access reaches this organisation's administration only. Sign in through its single sign-on to use the rest.",
+    'Emergency access reaches this organisation’s administration only. Sign in through its single sign-on to use the rest.',
   not_emergency_account: 'You are not one of this organisation’s emergency accounts.',
   emergency_not_needed:
     'This organisation does not ask for its single sign-on now, or this session has already proved it.',
@@ -226,10 +226,10 @@ export const apiErrorsEn: ApiErrorTexts = {
   sso_provider_required:
     'Turn on a single sign-on for this organisation first (its own, or one the site offers it): otherwise its people could not sign in.',
   sso_required: 'This organisation signs its people in with single sign-on, not with a password.',
-  provider_unavailable: 'The sign-in this request was made with is not available to this organisation any more.',
+  provider_unavailable: 'The sign-in this request was submitted with is not available to this organisation any more.',
   captcha_failed: 'The human check did not pass. Try again.',
   captcha_needed:
-    "This organisation's forms ask a captcha and the site's service has no keys to take over. Set the site's keys first, or switch those forms off.",
+    'This organisation’s forms ask a captcha and the site’s service has no keys to take over. Set the site’s keys first, or switch those forms off.',
   captcha_not_configured: 'Save the site key and the secret first.',
   captcha_needs_public_url:
     'A third-party captcha is checked against the public address. Start the server with --public-url.',
@@ -238,9 +238,9 @@ export const apiErrorsEn: ApiErrorTexts = {
 
   // Signing in and accounts.
   local_login_refused: 'This account cannot sign in with a password. Use the sign-in service.',
-  registration_closed: 'Registration is closed here: no account can be made now, not even from an invitation.',
+  registration_closed: 'Registration is closed here: no account can be created now, not even from an invitation.',
   invite_required:
-    'Accounts here are made from an invitation. Open the link in yours, or ask an administrator to invite you.',
+    'Accounts here are created from an invitation. Open the link in yours, or ask an administrator to invite you.',
   people_limit: 'This organisation has reached the number of people it may have.',
   email_domain_not_verified:
     'This address is not on a verified domain of the organisation, so its single sign-on could never match it. Verify the domain first.',
@@ -276,8 +276,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   token_limit: 'You have too many tokens in use. Revoke one first.',
   token_expired: 'This token has expired.',
   token_invalid: 'This is not a token this server issued.',
-  token_revoked: 'This authorisation was revoked.',
-  token_owner_disabled: 'The account this authorisation belongs to is disabled.',
+  token_revoked: 'This authorization was revoked.',
+  token_owner_disabled: 'The account this authorization belongs to is disabled.',
   token_scope: 'The scope of this token does not include this.',
 
   // Connections and repositories.
@@ -305,7 +305,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   app_missing_permission: (p) =>
     `The app lacks a permission${p.permission ? ` ("${p.permission}")` : ''}. Update its permissions on the platform.`,
   app_rejected: 'The platform does not accept what was given for the app. Check it and try again.',
-  client_rejected: 'The platform refused the authorisation.',
+  client_rejected: 'The platform refused the authorization.',
   key_invalid: 'That is not a valid private key.',
   connection_expired: 'Your connection to this platform has ended. Connect again.',
   connection_missing: 'This connection no longer exists.',

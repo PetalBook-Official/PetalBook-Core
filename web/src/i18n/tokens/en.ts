@@ -6,7 +6,7 @@ export const tokensEn: TokensMessages = {
   off: 'New API tokens are turned off for your organisation. The ones you have are refused, and you can still revoke them.',
   loadFailed: 'Could not load the tokens',
   create: 'New token',
-  createTitle: 'Make a token',
+  createTitle: 'Create a token',
   name: 'Name',
   namePlaceholder: 'For example: desktop notes script',
   nameHelp: 'For you to recognise it; up to 80 characters.',
@@ -26,12 +26,12 @@ export const tokensEn: TokensMessages = {
   expiresHelp: 'An expired token is refused; once expired or revoked it is still listed for 90 days.',
   neverHelp: 'A token that never expires has to be revoked by you if it is lost.',
   creating: 'Making it…',
-  submit: 'Make the token',
+  submit: 'Create the token',
   cancel: 'Cancel',
   limit: 'You can have 50 tokens in use at a time; revoke one first.',
-  createFailed: 'Could not make the token',
+  createFailed: 'Could not create the token',
   secretTitle: 'Keep the token now: it is shown only this once',
-  secretHelp: 'Once you close this you cannot see it again. If you lose it, revoke it and make another.',
+  secretHelp: 'Once you close this you cannot see it again. If you lose it, revoke it and create another.',
   copy: 'Copy',
   copied: 'Copied',
   copyFailed: 'Could not copy; it is selected, press Ctrl+C.',
@@ -40,15 +40,15 @@ export const tokensEn: TokensMessages = {
   none: 'You have no tokens yet.',
   prefix: 'Prefix',
   states: { active: 'Active', expired: 'Expired', revoked: 'Revoked' },
-  createdOn: (when: string) => `Made ${when}`,
+  createdOn: (when: string) => `Created ${when}`,
   expiresOn: (when: string) => `Expires ${when}`,
   neverExpires: 'Never expires',
   lastUsed: (when: string) => `Last used ${when}`,
   neverUsed: 'Not used yet',
   gone: '(the space is gone, or you have left it)',
-  needsRemake: 'Needs to be made again',
+  needsRemake: 'Needs to be created again',
   needsRemakeHelp:
-    'Its organisation now asks for its single sign-on, and this was made without it, so it is refused. Verify through the organisation’s single sign-on, then make a new one.',
+    'Its organisation now asks for its single sign-on, and this was created without it, so it is refused. Verify through the organisation’s single sign-on, then create a new one.',
   revoke: 'Revoke',
   revokeLabel: (name: string) => `Revoke the token "${name}"`,
   revokeTitle: 'Revoke this token?',
@@ -73,7 +73,7 @@ export const tokensEn: TokensMessages = {
       `Add the address above in the client. The client opens an approval page, where you sign in and choose the spaces and the access level; no token has to be copied. Once approved, the app appears under “${apps}” below, where you can disconnect it at any time.`,
     tokenTitle: 'Connect with an API token',
     tokenBody:
-      'Make a token above, choosing the spaces and read only or read and write. Then set the client to send the header Authorization: Bearer followed by the token. A token is shown only once, when it is made.',
+      'Create a token above, choosing the spaces and read only or read and write. Then set the client to send the header Authorization: Bearer followed by the token. A token is shown only once, when it is created.',
     snippetTitle: 'Configuration example',
     snippetHelp:
       'This is the common mcpServers shape. Field names differ between clients, so check the documentation of yours; replace YOUR_API_TOKEN with the token you made.',
@@ -86,7 +86,7 @@ export const tokensEn: TokensMessages = {
     canWrite:
       'Write (read and write access only): create, edit and move pages, add and remove the tags of one page, and pin a page at the top of its folder.',
     tagsNote:
-      'Renaming a tag, or merging one tag into another, changes every page in the space that uses it. After a merge the first tag no longer exists, and its colour and saved views may be lost too. No page is ever deleted through MCP.',
+      'Renaming a tag, or merging one tag into another, changes every page in the space that uses it. After a merge the first tag no longer exists, and its color and saved views may be lost too. No page is ever deleted through MCP.',
     limits:
       'A client never does more than you can: it works only in the spaces chosen for the token or the approval, at no more than the access level given there, and no more than your role in each space allows now. Changes made through MCP are marked in the page history.',
     noWay:
