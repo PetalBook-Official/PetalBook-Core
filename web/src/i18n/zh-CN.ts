@@ -338,6 +338,11 @@ export const zhCN = {
   },
   toolbar: {
     label: '格式',
+    outdent: '减少缩进',
+    indent: '增加缩进',
+    clearFormat: '清除格式',
+    more: '更多',
+    insertTable: '插入表格',
     bulletList: '无序列表',
     orderedList: '有序列表',
     taskList: '待办列表',

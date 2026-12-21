@@ -344,6 +344,11 @@ export const en: Messages = {
   },
   toolbar: {
     label: 'Formatting',
+    outdent: 'Outdent',
+    indent: 'Indent',
+    clearFormat: 'Clear formatting',
+    more: 'More',
+    insertTable: 'Insert table',
     bulletList: 'Bulleted list',
     orderedList: 'Numbered list',
     taskList: 'Task list',
