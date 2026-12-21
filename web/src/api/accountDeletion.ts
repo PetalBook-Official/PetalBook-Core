@@ -4,47 +4,16 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { request } from './client'
+import type { AccountDeletionAnswer, AccountDeletionPlan, DeletionMode } from './types'
 
-export type DeletionBlockerReason = 'last_admin' | 'last_org_admin' | 'needs_heir'
-
-export interface DeletionBlocker {
-  reason: DeletionBlockerReason | (string & {})
-  message: string
-  // last_org_admin: the organizations left with nobody to manage them.
-  tenants?: { id: string; slug: string; name: string }[]
-  // needs_heir: the shared spaces nobody can take over.
-  spaces?: { id: string; name: string }[]
-}
-
-export interface DeletionSpace {
-  id: string
-  name: string
-  personal?: boolean
-}
-
-export interface AccountDeletionPlan {
-  graceDays: number
-  delete: { space: DeletionSpace; bytes: number }[]
-  transfer: { space: DeletionSpace; to: { id: string; username: string } }[]
-  leave: { space: DeletionSpace; role: string }[]
-  revoke: {
-    tokens: number
-    grants: number
-    passkeys: number
-    identities: number
-    sessions: number
-    connections: { provider: string; name: string }[]
-  }
-  groups: number
-  bytes: number
-  blockers: DeletionBlocker[]
-}
-
-export type DeletionMode = 'scheduled' | 'now'
-
-export interface AccountDeletionAnswer {
-  deletion: { mode: DeletionMode; due: string }
-}
+export type {
+  AccountDeletionAnswer,
+  AccountDeletionPlan,
+  DeletionBlocker,
+  DeletionBlockerReason,
+  DeletionMode,
+  DeletionSpace,
+} from './types'
 
 export const ACCOUNT_DELETION_KEY = ['account', 'deletion'] as const
 

@@ -3,7 +3,7 @@
 // linked sign-ins); the one blocker it judges is the last site administrator. A test that needs another plan or another
 // refusal says so with `fx.reply` or `fx.fail`.
 
-import type { AccountDeletionPlan } from '../../accountDeletion.ts'
+import type { AccountDeletionPlan } from '../../types.ts'
 import { rfc3339, Refusal, reply, type Ctx, type Route } from '../kit.ts'
 import { current } from './auth.ts'
 

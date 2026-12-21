@@ -13589,6 +13589,11 @@ Asking again while a deletion is scheduled is not possible (the account is
 signed out); after a sign-in has canceled it, the person asks again and the
 7 days start again.
 
+| Code | Status | When |
+|---|---|---|
+| `confirm_mismatch` | 400 | `confirm` of `POST /api/account/deletion` is not the account's username |
+| `deletion_blocked` | 409 | deleting one's own account while a blocker holds, with `blockers` |
+
 **Mail.** When mail is set up and the account has a verified address, the
 person gets: "scheduled" (when and how to cancel: sign in), "canceled" (by a
 sign-in), "could not be deleted" (a blocker, once per reason) and "deleted"
