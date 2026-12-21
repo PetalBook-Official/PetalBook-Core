@@ -4,12 +4,12 @@ export const storageEn = {
     section: 'Storage',
     title: 'Storage',
     intro:
-      'How the server’s disk is used: whether spaces must follow a remote repository, how much a space that has none may take, and when the copy of an idle space is removed. Nothing is ever deleted that is not on a remote.',
+      'How the server’s disk is used: whether spaces must follow a remote repository, how much a space that has none may take, and when the copy of an idle space is removed. Content that is not on a remote is never deleted.',
     loadFailed: 'Could not load the storage settings',
     save: 'Save the storage rules',
     saveFailed: 'Could not save',
     git: (version: string, partial: boolean) =>
-      `Git ${version}. ${partial ? 'It can make partial clones.' : 'It is older than 2.44 and cannot make partial clones; idle spaces can still be evicted.'}`,
+      `Git ${version}. ${partial ? 'It supports partial clones.' : 'It is older than 2.44 and does not support partial clones; idle spaces can still be evicted.'}`,
     remotes: {
       title: 'Remote repositories',
       help: 'A space that follows a remote repository is never the only copy of its pages, so the server may drop its own copy.',
@@ -94,7 +94,7 @@ export const storageEn = {
     filterAll: 'All spaces',
     filterOverdue: 'Past their deadline for a remote',
     lastUsed: (when: string) => `Last used ${when}`,
-    neverUsed: 'Not used yet',
+    neverUsed: 'Never used',
     sizes: (clone: string, index: string) => `Clone ${clone}, index ${index}`,
     assetsIn: (cached: string) => `Attachments in their own repository, ${cached} cached`,
     pinned: 'Pinned',
@@ -114,7 +114,7 @@ export const storageEn = {
     archive: 'Archive now',
     archiveTitle: (name: string) => `Archive “${name}”?`,
     archiveHelp:
-      'Its files and index are removed from the server after checking that its remote has everything; only its record stays. Members, permissions, favourites and drafts are untouched, and nothing is changed on the remote. The next time someone opens it, or when you choose Restore now, it is fetched again; until then it cannot be searched and opening it takes a while.',
+      'Its files and index are removed from the server after checking that its remote has everything; only its record stays. Members, permissions, favorites and drafts are untouched, and nothing is changed on the remote. The next time someone opens it, or when you choose Restore now, it is fetched again; until then it cannot be searched and opening it takes a while.',
     archiveConfirm: 'Archive',
     archivedDone: 'Archived.',
     archivedAt: (when: string) => `Archived ${when}`,
@@ -198,13 +198,13 @@ export const storageEn = {
       copying: 'Copying to the attachment repository',
       switching: 'Taking attachments out of the space’s repository',
       done: 'Moved',
-      failed: 'The move stopped',
+      failed: 'The move failed',
     },
     statesBack: {
       copying: 'Copying into the space’s repository',
       switching: 'Switching to the space’s repository',
       done: 'Moved back',
-      failed: 'The move back stopped',
+      failed: 'The move back failed',
     },
     moveBack: 'Move attachments back into the space',
     moveBackHelp:
@@ -233,7 +233,7 @@ export const storageEn = {
     newSpaceSpace: 'Keep attachments in the space’s own repository',
     newSpaceWhere: 'Where attachments go',
     locked: 'Set by the administrators.',
-    newSpaceHelp: 'Makes a second one, <name>-assets, next to it, so the space itself stays small and quick.',
+    newSpaceHelp: 'Creates a second one, <name>-assets, next to it, so the space itself stays small and fast.',
     placeholder: 'This attachment is not on the server and cannot be fetched right now.',
     bucket: {
       badge: 'In the site’s bucket',
@@ -252,13 +252,13 @@ export const storageEn = {
         copying: 'Copying to the bucket',
         switching: 'Taking the attachments out of the space’s repository',
         done: 'Moved',
-        failed: 'The move stopped part way',
+        failed: 'The move failed',
       },
       statesBack: {
         copying: 'Copying into the space’s repository',
         switching: 'Switching to the space’s repository',
         done: 'Moved back',
-        failed: 'Moving back stopped part way',
+        failed: 'Moving back failed',
       },
       backHelp:
         'Copies the files from the bucket into assets/ of the space’s repository, after which the space reads them from there. The bucket is left as it is. The space works as usual while this runs.',
@@ -279,8 +279,8 @@ export const storageEn = {
       `It was due to follow a remote repository by ${when}. You can read and search it, and drafts are kept; connect a remote repository and it can be changed again.`,
     providerHelp: (name: string) => `It must sync to ${name}.`,
     connect: 'Connect a remote',
-    dismiss: 'Put this away',
-    personalConnect: 'Connect your account, then make a private place for your notes.',
+    dismiss: 'Dismiss',
+    personalConnect: 'Connect your account, then create a private location for your notes.',
   },
   // The space a member opens while it is archived or being restored.
   restoring: {

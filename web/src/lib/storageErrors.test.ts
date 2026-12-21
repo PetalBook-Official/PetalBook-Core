@@ -20,7 +20,7 @@ describe('the restoring answer', () => {
   })
   it('has the texts in both languages', () => {
     expect(storageEn.errors.preparing.waiting).toBe('Waiting to prepare this space…')
-    expect(storageZhCN.errors.preparing.waiting).toBe('正在排队准备这个空间…')
+    expect(storageZhCN.errors.preparing.waiting).toBe('正在排队准备此空间…')
     expect(storageZhCN.errors.preparing.rebuilding).not.toBe('')
   })
 })
