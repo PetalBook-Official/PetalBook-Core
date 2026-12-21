@@ -330,6 +330,37 @@ describe('exports', () => {
     )
   })
 
+  it('reads the list again while one is being made, so it turns ready without a reload', async () => {
+    let data: FixtureData | undefined
+    await open('/admin/exports', (d) => {
+      data = d
+      void d.admin.exports.push({
+        id: 'EXRUN',
+        tenant: '0000000000',
+        madeBy: { id: d.auth.users[0].id, username: 'admin' },
+        spaces: [{ space: 'x', name: '进行中的', spaceId: 'x', open: false }],
+        history: false,
+        state: 'running',
+        warnings: [],
+        bytes: 0,
+        expires: '',
+        created: new Date().toISOString(),
+        total: 4,
+        done: 1,
+        bytesDone: 0,
+      })
+    })
+    await settle(() => exportsList()[0]?.getAttribute('data-state') === 'running', 'running')
+    Object.assign(data!.admin.exports[0], {
+      state: 'ready',
+      bytes: 2048,
+      done: 4,
+      bytesDone: 2048,
+      expires: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    })
+    await settle(() => exportsList()[0]?.getAttribute('data-state') === 'ready', 'ready')
+  })
+
   it('starts one from a space, shows it being made, ready to download with its expiry, and deletes it', async () => {
     await open('/admin/spaces', (d) => void addSpace(d, '要导出'))
     await settle(() => document.querySelectorAll('tr[data-space]').length === 2, 'spaces')
