@@ -2842,7 +2842,7 @@ export interface DailyApi {
   skipNew: boolean
   rps: number
   enabled: boolean
-  // How a language is written in {lang} for this service: {"zh-Hans": "zh"}.
+  // How a language is written in {lang} for this service: {"zh-CN": "zh"}.
   langMap?: Record<string, string>
   // A built-in interface: its address, paths, link and language mapping are fixed.
   builtin?: boolean

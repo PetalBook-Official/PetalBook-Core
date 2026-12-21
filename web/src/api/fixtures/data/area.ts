@@ -107,7 +107,7 @@ export function createArea(): AreaData {
     daily: {
       settings: {},
       prefs: {},
-      site: { available: [], languages: ['zh-Hans', 'en'], default: null, unavailable: {} },
+      site: { available: [], languages: ['zh-CN', 'en-US'], default: null, unavailable: {} },
     },
     remotes: {},
     connections: {
@@ -186,8 +186,8 @@ export function addHitokoto(d: { area: AreaData }) {
   d.area.daily.site.available.push({
     id: 'hitokoto',
     name: '一言',
-    lang: 'zh-Hans',
-    languages: ['zh-Hans', 'zh-Hant'],
+    lang: 'zh-CN',
+    languages: ['zh-CN', 'zh-TW'],
     options: [
       {
         key: 'categories',
@@ -208,8 +208,8 @@ export function addJinrishici(d: { area: AreaData }) {
   d.area.daily.site.available.push({
     id: 'jinrishici',
     name: '今日诗词',
-    lang: 'zh-Hans',
-    languages: ['zh-Hans', 'zh-Hant'],
+    lang: 'zh-CN',
+    languages: ['zh-CN', 'zh-TW'],
     options: [
       {
         key: 'category',
