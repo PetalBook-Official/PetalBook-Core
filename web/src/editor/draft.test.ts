@@ -294,7 +294,7 @@ describe('local draft writing', () => {
       },
       true,
     )
-    s.controller.useTheirs()
+    s.controller.useTheirs(() => {})
     expect(loadDraft(ID, storage)).toBeNull()
     s.type({ title: '再改' })
     s.controller.persistNow()

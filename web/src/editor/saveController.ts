@@ -1107,9 +1107,9 @@ export class SaveController {
     return this.flush()
   }
 
-  // Take the other side. The caller replaces the editor content with the page
-  // returned.
-  useTheirs(): Page {
+  // Take the other side. `show` puts it in the editor, in place of the text there. It is called before anything else
+  // is asked: the next question stores the editor's text in the browser, and that must be the text just taken.
+  useTheirs(show: (page: Page) => void): void {
     this.activity++
     this.setOurs([])
     this.uncertain = false
@@ -1126,7 +1126,7 @@ export class SaveController {
     this.forgetLocal()
     if (!info) {
       this.settle()
-      return this.file
+      return show(this.file)
     }
     if (info.kind === 'file') {
       // The file the dialog showed; adopted because the person took it.
@@ -1136,6 +1136,7 @@ export class SaveController {
       // The draft on the server is the person's text that they just gave up.
       if (this.serverDraft) this.pendingDelete = this.serverDraft.version
       this.set(this.pendingDelete ? 'storing' : 'saved')
+      show(info.theirs)
       void this.flush()
     } else if (info.draft) {
       // The draft the dialog showed; adopted because the person took it.
@@ -1151,14 +1152,17 @@ export class SaveController {
         // The file the dialog showed.
         this.file = info.after
         this.stale = true
+        show(info.theirs)
         this.raise({
           kind: 'file',
           theirs: info.after,
           mine: { ...fieldsOf(info.draft.meta, info.after.meta), body: info.draft.body },
         })
-      } else this.settle()
+      } else {
+        this.settle()
+        show(info.theirs)
+      }
     }
-    return info.theirs
   }
 
   // The page was changed by something other than a save (a move): learn the
@@ -1366,15 +1370,16 @@ export class SaveController {
 
   private normalize(body: string): string {
     let v = this.normalized.get(body)
-    if (v === undefined) {
-      v = this.opts.normalizeBody ? this.opts.normalizeBody(body) : body
-      this.keepNormal(body, v)
-    }
+    if (v === undefined) v = this.opts.normalizeBody ? this.opts.normalizeBody(body) : body
+    this.keepNormal(body, v)
     return v
   }
+  // The four used last. Every store asks for the file's body, so that one stays however many drafts come and go: on a
+  // large page reading it in again holds up the typing.
   private keepNormal(body: string, normal: string) {
-    if (this.normalized.size >= 4) this.normalized.clear()
+    this.normalized.delete(body)
     this.normalized.set(body, normal)
+    if (this.normalized.size > 4) this.normalized.delete(this.normalized.keys().next().value!)
   }
 
   // The typed content, with an unedited body filled in.

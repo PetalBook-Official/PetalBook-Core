@@ -960,11 +960,14 @@ export async function runSequence(
         // After "keep mine" on a draft the person has seen, taking the file next gives that draft up too.
         if (keptMine) allowReplaceB = true
         gaveUpBody = String(info.mine.body ?? '')
-        const shown = controller.useTheirs()
-        text = textOfBody(shown.body)
-        title = titleOf(shown)
-        typed = false
-        history.push(text)
+        let shown!: Page
+        controller.useTheirs((page) => {
+          shown = page
+          text = textOfBody(page.body)
+          title = titleOf(page)
+          typed = false
+          history.push(text)
+        })
         if (info.kind === 'file') personSeen.add(shown.rev)
         // Taking another draft makes its text the person's own: the server committing it is theirs.
         else {

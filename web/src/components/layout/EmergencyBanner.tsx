@@ -1,24 +1,29 @@
 import { useEffect } from 'react'
 import { LogOut, ShieldAlert } from 'lucide-react'
+import { RowMenuButton, onBanner } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { absoluteTime, clockTime } from '@/lib/time'
+import { useTitleBanner } from '@/lib/titleBar'
 import { t } from '@/i18n'
 
 // The bar of a session that holds an organization's emergency proof (docs/api.md, "Emergency accounts"): only that
 // organization's administration is open, until the time it says (the hour does not slide). It leads out to the
 // personal home. It sits where the view-as bar does (--viewas-h, index.css), above everything and in the safe area.
 export function EmergencyBanner({ org, until, onLeave }: { org: string; until: string; onLeave: () => void }) {
+  const titleRow = useTitleBanner()
   useEffect(() => {
     document.documentElement.dataset.scoped = ''
     return () => void delete document.documentElement.dataset.scoped
   }, [])
   return (
     <div
+      {...titleRow}
       role="region"
       aria-label={t.emergency.region}
       data-slot="emergency-banner"
-      className="fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-amber-700 pt-[env(safe-area-inset-top)] pr-[max(0.5rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] text-sm text-white shadow-sm dark:bg-amber-900"
+      className="fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-amber-700 pt-[env(safe-area-inset-top)] pr-[max(0.5rem,env(safe-area-inset-right),var(--tb-r,0px))] pl-[max(0.75rem,env(safe-area-inset-left),var(--tb-l,0px))] text-sm text-white shadow-sm dark:bg-amber-900"
     >
+      {'ref' in titleRow && <RowMenuButton className={onBanner} />}
       <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
       {/* A phone has no room for the sentence: it says the hour the access ends at, which is what matters there, and
           the way out is the icon. The whole sentence is still read out. */}

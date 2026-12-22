@@ -130,7 +130,9 @@ The validation code and full results are in `spikes/markdown-roundtrip/`.
   with a longest wait: 1.5 seconds after the last edit, and 5 seconds after the
   first one not yet stored, or 20 times the last store's work when that is more
   (at most 30 seconds). Writing out 200,000 characters takes about 0.5 seconds;
-  a store does it once and does not read in the draft stored before it.
+  a store does it once and does not read in the draft stored before it. The page's
+  file is read in once, at the first store that compares with it, and not again
+  until it changes.
 
 ### 7.2 Conclusions of the browser measurements (2026-11-21)
 

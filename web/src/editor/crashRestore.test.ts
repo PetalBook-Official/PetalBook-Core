@@ -137,7 +137,7 @@ class Browser {
     return this.open()
   }
   useTheirs() {
-    this.text = this.controller.useTheirs().body.trimEnd()
+    this.controller.useTheirs((page) => (this.text = page.body.trimEnd()))
   }
 }
 
@@ -330,6 +330,26 @@ describe('after the person has chosen, the copies from before the choice ask not
     b.kill(disk)
     expect(b.asked).toEqual([])
     expect(b.text).toBe('stored, only there, and on')
+  })
+
+  it('the other text taken, killed while the file is still to be weighed: the taken text is kept, not the rejected one', async () => {
+    const w = world()
+    const b = new Browser(w).open()
+    const disk = await b.keep('laptop text')
+    b.controller.suspend()
+    w.save('file, second version\n')
+    const phone = new Browser(w).open()
+    await phone.store('phone text')
+    b.kill(disk)
+    expect(b.asked[0]).toMatchObject({ kind: 'draft', theirs: { body: 'phone text\n' } })
+    b.useTheirs()
+    expect(b.asked[1]).toMatchObject({ kind: 'file', mine: { body: 'phone text\n' } })
+    // Killed with the second question open, and what the browser had stored by then is on disk.
+    b.kill(b.storage.data)
+    expect(b.text).toBe('phone text')
+    expect(b.asked.map((q) => q.mine.body)).not.toContain('laptop text\n')
+    await wait(2000)
+    expect(w.get().draft?.body).toBe('phone text\n')
   })
 })
 
