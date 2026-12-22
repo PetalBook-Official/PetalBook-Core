@@ -19,6 +19,7 @@ Core 和 Server 中的任务，任何人在任何机器上都可以领取。iPho
 | 5 | 小问题 | Core | 均可 |
 | 6 | 在 Firefox 和 WebKit 中检查界面 | Core | Linux |
 | 7 | Linux 桌面版 | Desktop | 带屏幕的 Linux |
+| 8 | 在 Android App 中运行现有界面：可行性测试 | Core（报告） | 支持 KVM 的 Linux |
 
 ## 1. 登录的各个步骤
 
@@ -59,6 +60,7 @@ Core 和 Server 中的任务，任何人在任何机器上都可以领取。iPho
 - Server：`TestOneSlowFileDoesNotFailTheOthers`（`internal/assetrepo`）。
 - Core：`reportPages.test.tsx` 中的“is not there on a server without accounts”。
 - 带账号的契约测试：导出任务超时。
+- Core，在 Windows 上：`TestRemoteTimerSyncsOpenSpacesAndNotClosedOnes`（`cmd/petalbook-engine`）报告“正在使用的空间被关闭”，而测试中允许闲置 3 秒。先查清仍在处理的请求是否算作正在使用：如果不算，就是引擎的问题，而不是测试的问题。
 
 ## 5. 小问题
 
@@ -76,3 +78,15 @@ Core 和 Server 中的任务，任何人在任何机器上都可以领取。iPho
 ## 7. Linux 桌面版
 
 **需要等待** PetalBook-Desktop 的标题栏（`feat/title-bar`）合并。在真实的桌面环境中检查，尽可能包括 GNOME 和 KDE、X11 和 Wayland：最小化、最大化和关闭；拖动和双击标题栏；全屏；两块屏幕和 150% 缩放；用 fcitx5 或 ibus 输入中文；通知；打开链接和文件；崩溃后重新启动。逐项写明“正确”“有问题”或“未测”，并修复有问题的部分。
+
+## 8. 在 Android App 中运行现有界面：可行性测试
+
+这不是正式的 App，而是一个小的测试 App，用来确认界面能否像 iOS 那样包含在安装包中（[iOS 的测量方法](https://github.com/PetalBook-Official/PetalBook-iOS/blob/main/docs/packaged-web.zh-CN.md)），以及在与外壳的约定（`design/apps.md` §7）确定之前，需要为 Android 考虑什么。正式的 App 等 iOS 的导航和登录完成后再开始。
+
+- 使用 Kotlin 和系统的 WebView，不使用其他框架，目标 API 36。安装包中包含 Core 构建好的网页，由 `WebViewAssetLoader` 通过 `https` 地址提供；`/api` 转到本机的 Core 模拟服务器。不使用真实账号和真实页面。
+- **检查**：打开、编辑和保存；重新启动后的 Cookie 和本地存储；实时更新，包括从后台返回之后；用 `ArrayBuffer`、`Blob` 和 `FormData` 上传 20 KB 和 50 MB，记录大小、SHA-256、进度和内存；选择文件和拍照；下载和 `blob:` 文件；拷贝和粘贴；取消、中断和没有响应的请求；WebView 进程被结束；从安装包和从地址启动各五次。
+- **Android 特有的部分**：键盘上方的工具栏，以及在编辑器中输入中文；系统返回手势，包括有对话框打开时；全面屏和摄像头开孔；系统大字体；旋转；手机、平板和折叠屏展开过程中的宽度；较旧的 WebView，写明能正常使用的最低版本。
+- 模拟器不打开窗口，每次只运行一个。Android 工具的许可协议由所有者接受，执行任务的人不能代为接受。真机测试放在最后，与所有者一起进行。
+- 在 PetalBook-Android 建立之前，代码保存在本机的独立 Git 仓库中。不向 Google Play 提交任何内容。
+
+**交付**：`docs/design/android-web-view.md` 及中文版：开头写明是否可行和有哪些条件，然后是表格，每项写明“正常”“不正常”或“未测”，以及 Core 需要的修改。Core 的问题各自单独提交 PR。
