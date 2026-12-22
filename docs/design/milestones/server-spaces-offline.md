@@ -315,6 +315,10 @@ person who was offline is the one told, and the one who resolves it.
   derived from the page and its text (`merge.copyID`), so the device's merge
   and the server's merge of the same input make the same copy, and a repeated
   apply makes no second one.
+- **A conflict copy is never public by itself**, also when the page is. It is
+  written without `publish` and `slug`, on the device and on the server alike;
+  the page keeps its public state and its address. Making the copy public is a
+  separate action. A draft that is exported (§3.4) is not public either.
 - **A change beats a deletion**, either way round.
 - **Two pages at one path** (compared as file systems compare) give the later
   one a numbered name.
