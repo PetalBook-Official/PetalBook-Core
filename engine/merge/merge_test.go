@@ -653,3 +653,65 @@ func BenchmarkMerge1MiBUnrelated(b *testing.B) {
 		Merge([]Page{base}, []Page{ours}, []Page{theirs})
 	}
 }
+
+// A conflict copy names the page it is a copy of, so that it can be told from
+// a page somebody made.
+func TestConflictCopyNamesItsOriginal(t *testing.T) {
+	t.Parallel()
+	b := pg("A000000001", "A.md", "A", "one\n")
+	o := pg("A000000001", "A.md", "A", "ours\n")
+	th := pg("A000000001", "A.md", "A", "theirs\n")
+	r := Merge([]Page{b}, []Page{o}, []Page{th})
+	if len(r.Conflicts) != 1 {
+		t.Fatalf("%+v", r.Conflicts)
+	}
+	cp := find(t, r, r.Conflicts[0].CopyID)
+	if got := page.Parse(cp.Data).Meta().String(page.ConflictOfKey); got != "A000000001" {
+		t.Fatalf("conflict_of is %q:\n%s", got, cp.Data)
+	}
+	if _, ok := page.Parse(find(t, r, "A000000001").Data).Meta().Get(page.ConflictOfKey); ok {
+		t.Fatal("the page itself must not carry conflict_of")
+	}
+
+	// A copy of a page that is itself a conflict copy names the page it copies.
+	x := func(body string) Page {
+		return pg("B000000001", "B.md", "B", body, page.ConflictOfKey+": A000000001")
+	}
+	r = Merge([]Page{x("one\n")}, []Page{x("ours\n")}, []Page{x("theirs\n")})
+	cp = find(t, r, r.Conflicts[0].CopyID)
+	if got := page.Parse(cp.Data).Meta().String(page.ConflictOfKey); got != "B000000001" {
+		t.Fatalf("conflict_of is %q", got)
+	}
+
+	// A page with no id has no address to give.
+	n := func(body string) Page { return Page{Path: "N.md", Data: []byte(body)} }
+	r = Merge([]Page{n("one\n")}, []Page{n("ours\n")}, []Page{n("theirs\n")})
+	cp = find(t, r, r.Conflicts[0].CopyID)
+	if _, ok := page.Parse(cp.Data).Meta().Get(page.ConflictOfKey); ok {
+		t.Fatalf("conflict_of of a page with no id:\n%s", cp.Data)
+	}
+}
+
+// With OursKeepsPath, two pages that come to one path never move the page ours
+// already had there, whichever id sorts first.
+func TestOursKeepsItsPath(t *testing.T) {
+	t.Parallel()
+	for _, ids := range [][2]string{{"A000000001", "B000000001"}, {"B000000001", "A000000001"}} {
+		o, th := pg(ids[0], "Same.md", "Same", "ours\n"), pg(ids[1], "same.md", "same", "theirs\n")
+		r := MergeWith(nil, []Page{o}, []Page{th}, Options{OursKeepsPath: true})
+		if got := find(t, r, ids[0]).Path; got != "Same.md" {
+			t.Errorf("%v: ours is at %q", ids, got)
+		}
+		if got := find(t, r, ids[1]).Path; got != "same 2.md" {
+			t.Errorf("%v: theirs is at %q", ids, got)
+		}
+		if len(r.Conflicts) != 1 || r.Conflicts[0].Kind != KindName || r.Conflicts[0].ID != ids[1] {
+			t.Errorf("%v: %+v", ids, r.Conflicts)
+		}
+	}
+	// Without it the order is that of the ids, as it always was.
+	r := Merge(nil, []Page{pg("B000000001", "Same.md", "Same", "ours\n")}, []Page{pg("A000000001", "Same.md", "Same", "theirs\n")})
+	if got := find(t, r, "B000000001").Path; got != "Same 2.md" {
+		t.Errorf("ours is at %q", got)
+	}
+}

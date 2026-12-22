@@ -7,7 +7,8 @@
 // other meet. Each pair is merged by part: the path, the header field by
 // field, the body line by line (diff3). What cannot be merged is never
 // dropped: the page keeps ours, and theirs is saved as a conflict copy, a new
-// page next to it. A change beats a deletion.
+// page next to it that names the page in its header (page.ConflictOfKey). A
+// change beats a deletion.
 package merge
 
 import (
@@ -70,9 +71,20 @@ type Result struct {
 // CopySuffix follows the title of a conflict copy.
 const CopySuffix = " (conflict copy)"
 
+// Options change what Merge does where neither side is more right than the other.
+type Options struct {
+	// OursKeepsPath: when two pages end up at one path, a page that ours
+	// already had there keeps it and the other is numbered. Without it the one
+	// whose id sorts first keeps it.
+	OursKeepsPath bool
+}
+
 // Merge merges ours and theirs, both edits of base. The same input always
 // gives the same output, conflict copy ids included.
-func Merge(base, ours, theirs []Page) Result {
+func Merge(base, ours, theirs []Page) Result { return MergeWith(base, ours, theirs, Options{}) }
+
+// MergeWith is Merge with options.
+func MergeWith(base, ours, theirs []Page, opt Options) Result {
 	bm, om, tm := index(base), index(ours), index(theirs)
 	keys := make(map[string]struct{}, len(bm)+len(om)+len(tm))
 	for _, m := range []map[string]*entry{bm, om, tm} {
@@ -100,9 +112,11 @@ func Merge(base, ours, theirs []Page) Result {
 		confs  []int // indexes into res.Conflicts that name the copy
 	}
 	var out []Page
+	stays := map[int]bool{} // indexes into out: pages at the path ours has them at
 	var copies []copyJob
 	for _, k := range sorted {
 		b, o, t := bm[k], om[k], tm[k]
+		n := len(out)
 		switch {
 		case o == nil && t == nil:
 			// deleted on both sides, or never there
@@ -139,11 +153,25 @@ func Merge(base, ours, theirs []Page) Result {
 				copies = append(copies, copyJob{t, len(out) - 1, confs})
 			}
 		}
+		if o != nil && len(out) > n && out[n].Path == o.path {
+			stays[n] = true
+		}
 	}
 
 	// Two pages at one path: the later one is numbered.
 	taken := map[string]bool{}
+	order := make([]int, 0, len(out))
 	for i := range out {
+		if opt.OursKeepsPath && stays[i] {
+			order = append(order, i)
+		}
+	}
+	for i := range out {
+		if !opt.OursKeepsPath || !stays[i] {
+			order = append(order, i)
+		}
+	}
+	for _, i := range order {
 		out[i].Path = freePath(out[i].Path, taken, func(from, to string) {
 			res.Conflicts = append(res.Conflicts, Conflict{Kind: KindName, ID: out[i].ID, Path: to, Ours: from, Theirs: to})
 		})
@@ -361,6 +389,13 @@ func conflictCopy(t *entry, merged Page, used map[string]bool) Page {
 	}
 	set("id", id)
 	set("title", title)
+	// Which page it is a copy of; what a copy of a copy said of its own
+	// original does not hold for this one.
+	if t.id != "" {
+		set(page.ConflictOfKey, t.id)
+	} else if i := meta.Index(page.ConflictOfKey); i >= 0 {
+		meta = append(meta[:i], meta[i+1:]...)
+	}
 	// The id first, as in every page.
 	sort.SliceStable(meta, func(i, j int) bool { return meta[i].Key == "id" && meta[j].Key != "id" })
 	_ = doc.SetMeta(meta)
