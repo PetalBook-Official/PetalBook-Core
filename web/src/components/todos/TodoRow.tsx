@@ -50,7 +50,7 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
           className="size-4 accent-[var(--brand)] pointer-coarse:size-5"
         />
       </label>
-      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 pointer-coarse:py-2.5">
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
         <div className="min-w-0 flex-1 basis-48 text-sm">
           {href ? (
             <Link to={href} title={ttd.row.open} className={`${text} hover:underline underline-offset-4`}>
@@ -91,7 +91,7 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
       <Button
         variant="ghost"
         size="icon"
-        className="size-8 shrink-0"
+        className="my-0.5 size-8 shrink-0"
         aria-label={`${ttd.row.remove}: ${label}`}
         title={ttd.row.remove}
         disabled={actions.busy}
