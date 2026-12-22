@@ -421,7 +421,8 @@ func subcommand(args []string) (string, []string) {
 //	             the space (its first commit), and which commits removed attachments on
 //	             purpose (their message carries a marker line).
 //	status       --untracked-files=normal: files in the work tree that no commit has.
-//	status       --untracked-files=all: the same, every file by its name.
+//	status       --untracked-files=all: the same, every file by its name;
+//	             --ignored: also the ones an ignore rule hides.
 //	status       --porcelain, -z, --untracked-files=no: modified tracked files when a space opens.
 //
 //	hash-object  -w --no-filters --stdin-paths: the contents of an attachment, read from
@@ -491,7 +492,7 @@ var allowedOptions = map[string][]string{
 	"reset":        {"--quiet", "--hard"},
 	"rev-list":     {"--count", "--left-right", "--not", "--objects", "--missing=print", "--all", "--parents", "--"},
 	"rev-parse":    {"--is-inside-work-tree", "--abbrev-ref", "--absolute-git-dir", "--show-prefix", "--revs-only", "--verify", "--quiet", "--short"},
-	"status":       {"--porcelain", "-z", "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all"},
+	"status":       {"--porcelain", "-z", "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all", "--ignored"},
 	// An export of a space (3.5): the files of a commit as a tar, and a bundle
 	// of the whole history. Both only read the repository (the bundle writes
 	// one file, named by the caller, outside it).

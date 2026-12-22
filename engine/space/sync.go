@@ -27,7 +27,10 @@ package space
 //
 // Locking. Syncs run one at a time (syncer.mu). The fetch and the push run
 // without s.mu, so writes go on meanwhile, but under the committer's run lock
-// so that no commit or packing of objects overlaps them. Deciding what to do
+// so that no commit or packing of objects overlaps them. The fetches of a partial
+// clone, which may take hours on a slow line, run without that lock, as those
+// of old versions do (partial.go): else nothing could be committed meanwhile.
+// Deciding what to do
 // and changing the work tree, the index and the history happen under s.mu and
 // the run lock, after what is pending was committed: nothing writes then, so
 // a merge never sees a half-made change. The lock order is s.mu, then the
@@ -140,6 +143,9 @@ type SyncOptions struct {
 	Cred        gitstore.Credential
 	// NetTimeout bounds each command that talks to the repository (default 60 s).
 	NetTimeout time.Duration
+	// StallTimeout, when set, lets a fetch take as long as something comes and
+	// ends it when nothing has for that long (gitstore.Options.StallTimeout).
+	StallTimeout time.Duration
 	// Partial fetches commits and folders without the files' contents, which
 	// are then fetched for the files that a join needs (a partial clone).
 	Partial bool
@@ -236,7 +242,7 @@ func (s *Space) EnableSync(ctx context.Context, o SyncOptions) error {
 	if s.rem.Load() != nil {
 		return ErrRemoteMode
 	}
-	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx})
+	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, StallTimeout: o.StallTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx})
 	if repo.RemoteURL(ctx) != o.URL {
 		if err := repo.SetRemote(ctx, o.URL); err != nil {
 			return err
@@ -252,6 +258,9 @@ func (s *Space) EnableSync(ctx context.Context, o SyncOptions) error {
 		// not with every page.
 		y.pstate.repo, y.pstate.failFast = repo, syncFailFast
 		gp.SetEnsure(s.blobFetcher(&y.pstate))
+		if o.StallTimeout > 0 {
+			gp.RemoveTempPacks(ctx)
+		}
 	}
 	s.syn.Store(y)
 	return nil
@@ -381,7 +390,22 @@ type JoinOptions struct {
 	// FinishMove finishes a move that a crash cut short. An error stops the
 	// join with nothing changed. The space is locked meanwhile.
 	BeforeMove func(from, to string) error
+	// Room, when set, says how many bytes may still be written where the space
+	// is (false: not known). A move that would not leave joinSpare of them is
+	// ErrNoRoom, with nothing changed.
+	Room func() (free int64, ok bool)
 }
+
+// joinSpare is what a move of the files leaves free: the index grows with it.
+const joinSpare = 16 << 20
+
+// roomAsked is the free space from which the size of a move is looked at: with
+// more, it is not worth two git commands. A move that fails after all is put
+// right by FinishMove.
+const roomAsked = 8 << 30
+
+// ErrNoRoom: the disk has no room for the files a join would write.
+var ErrNoRoom = errors.New("there is not enough free space on the disk for the files that came in")
 
 // FetchRemote fetches the branch the space syncs with and returns its commit,
 // "" when the repository has no such branch yet. Nothing of the space changes.
@@ -431,11 +455,57 @@ func (s *Space) Join(ctx context.Context, o JoinOptions) (SyncResult, error) {
 	return res, err
 }
 
-func (o JoinOptions) moving(from, to string) error {
+// moving is called with everything ready, before the first file changes.
+func (o JoinOptions) moving(ctx context.Context, repo gitstore.Store, from, to string) error {
+	if o.Room != nil {
+		if free, ok := o.Room(); ok && free < roomAsked {
+			need, err := moveSize(ctx, repo, from, to)
+			if err != nil {
+				return err
+			}
+			if free < need+joinSpare {
+				return ErrNoRoom
+			}
+		}
+	}
 	if o.BeforeMove == nil {
 		return nil
 	}
 	return o.BeforeMove(from, to)
+}
+
+// moveSize is how many bytes a move of the files from one commit ("" for none)
+// to another writes.
+func moveSize(ctx context.Context, repo gitstore.Store, from, to string) (int64, error) {
+	var ids []string
+	if from == "" {
+		files, err := repo.ListTree(ctx, to)
+		if err != nil {
+			return 0, err
+		}
+		for _, f := range files {
+			ids = append(ids, f.ID)
+		}
+	} else {
+		raw, err := repo.DiffRaw(ctx, from, to)
+		if err != nil {
+			return 0, err
+		}
+		for _, c := range raw {
+			if !zeroID(c.NewID) {
+				ids = append(ids, c.NewID)
+			}
+		}
+	}
+	sizes, err := repo.BlobSizes(ctx, ids)
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	for _, id := range ids {
+		n += sizes[id]
+	}
+	return n, nil
 }
 
 // isCommitID reports whether s is a whole commit id, and no other name of one.
@@ -475,8 +545,6 @@ func (s *Space) joinPrefetch(ctx context.Context, y *syncer, o JoinOptions) erro
 			ids = append(ids, c.OldID, c.NewID)
 		}
 	}
-	s.cm.runMu.Lock()
-	defer s.cm.runMu.Unlock()
 	if err := ps.EnsureBlobs(ctx, ids, nil); err != nil {
 		return syncNetError(err)
 	}
@@ -531,8 +599,10 @@ func (s *Space) syncFlush() error {
 // syncFetch fetches the branch, once. A repository that has no such branch
 // yet (new and empty) is not a failure: what the space has is pushed to it.
 func (s *Space) syncFetch(ctx context.Context, y *syncer) error {
-	s.cm.runMu.Lock()
-	defer s.cm.runMu.Unlock()
+	if !y.partial {
+		s.cm.runMu.Lock()
+		defer s.cm.runMu.Unlock()
+	}
 	fetch := y.repo.Fetch
 	if y.partial {
 		ps, ok := gitstore.Partial(y.repo)
@@ -670,7 +740,7 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *S
 		if err := s.refuseCaseClash(ctx, y, tip); err != nil {
 			return nil, false, false, err
 		}
-		if err := o.moving(head, tip); err != nil {
+		if err := o.moving(ctx, repo, head, tip); err != nil {
 			return nil, false, false, err
 		}
 		if err := repo.ResetHard(ctx, tip); err != nil {
@@ -750,7 +820,7 @@ func (s *Space) moveToTip(ctx context.Context, y *syncer, o JoinOptions, head, t
 		sort.Strings(mod)
 		return nil, false, dirtyErr(mod, "the space has changes that were not made through it (%s); commit or restore them first")
 	}
-	if err := o.moving(head, tip); err != nil {
+	if err := o.moving(ctx, repo, head, tip); err != nil {
 		return nil, false, err
 	}
 	if err := repo.ResetHard(ctx, tip); err != nil {
@@ -1114,7 +1184,7 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 	if n := len(mres.Conflicts) + len(fileConflicts); n > 0 {
 		msg += fmt.Sprintf(" (%d conflict(s) kept as copies)", n)
 	}
-	commit, err := repo.CommitMerge(ctx, tip, put, remove, msg, author, committer, func(c string) error { return o.moving(head, c) })
+	commit, err := repo.CommitMerge(ctx, tip, put, remove, msg, author, committer, func(c string) error { return o.moving(ctx, repo, head, c) })
 	if err != nil {
 		return nil, false, false, syncErr(SyncOther, err, "could not make the merge: %s", err.Error())
 	}

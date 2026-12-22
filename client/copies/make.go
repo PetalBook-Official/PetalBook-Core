@@ -7,7 +7,6 @@ import (
 	"os"
 	"path"
 	"strings"
-	"time"
 
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
@@ -326,7 +325,7 @@ func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
 		return "", err
 	}
 	u := s.dial(a.Origin, nil).Fetch(r.Space)
-	st := gitstore.Open(gitstore.Options{Dir: root, Cred: s.gitToken(r.ID, u), NetTimeout: s.opt.NetTimeout, InitialTimeout: 30 * time.Minute, AllowUnsafe: plain(a.Origin), Stop: s.stop})
+	st := gitstore.Open(gitstore.Options{Dir: root, Cred: s.gitToken(r.ID, u), NetTimeout: s.opt.NetTimeout, StallTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Stop: s.stop})
 	repo, ok := gitstore.Partial(st)
 	if !ok {
 		return "", errors.New("the repository backend has no partial clones")

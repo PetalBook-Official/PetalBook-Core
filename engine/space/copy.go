@@ -10,7 +10,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path"
+	"slices"
 	"sort"
+	"strings"
 
 	"petalbook.app/core/engine/gitstore"
 )
@@ -237,8 +240,9 @@ func (s *Space) CopyBlob(ctx context.Context, id string, w io.Writer) error {
 }
 
 // Loose are the files of the folder that differ from the space's commit, or
-// that no commit has: what a removal of the folder would lose beside the
-// commits. What the space itself has not committed yet is committed first.
+// that no commit has, ignored ones too: what a removal of the folder would lose
+// beside the commits. A repository inside the folder is one name that ends in
+// "/". What the space itself has not committed yet is committed first.
 func (s *Space) Loose(ctx context.Context) ([]string, error) {
 	if err := s.syncFlush(); err != nil {
 		return nil, err
@@ -257,9 +261,24 @@ func looseFiles(ctx context.Context, repo gitstore.Store) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := append(mod, un...)
+	out := append(mod, slices.DeleteFunc(un, nobodysFile)...)
 	sort.Strings(out)
 	return out, nil
+}
+
+// nobodysFile reports whether a file that no commit has is one that the system
+// or this package leaves in a folder, not a person.
+func nobodysFile(p string) bool {
+	name := strings.ToLower(path.Base(p))
+	switch name {
+	case ".ds_store", "thumbs.db", "ehthumbs.db", "desktop.ini", ".directory", "icon\r":
+		return true
+	}
+	if strings.HasPrefix(name, "._") || strings.HasPrefix(name, ".nfs") || strings.HasPrefix(name, ".fuse_hidden") {
+		return true
+	}
+	mine, _ := path.Match(tempPattern, name)
+	return mine
 }
 
 // Remains looks at a space that is not open, whose folder is root and state
@@ -333,7 +352,9 @@ func (s *Space) commitOutsideLocked(ctx context.Context, paths []string) error {
 //
 // A move stopped part way leaves the branch at from, some files as to has them
 // and the rest as from has them. A file that is neither was changed by
-// something else since: it is kept, and committed on top of from.
+// something else since: it is kept, and committed on top of from. One that is
+// the beginning of what it has at from or to was being written by git when the
+// disk was full or the process ended, and is no change (writtenInPart).
 func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err error) {
 	y, ctx, end, err := s.syncStart(ctx)
 	if err != nil {
@@ -341,9 +362,14 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 	}
 	defer end()
 	repo := y.repo
-	if left, err := repo.StaleGitLocks(ctx, s.now()); err != nil {
+	// With the run lock no git of this space is at work.
+	s.cm.runMu.Lock()
+	left, err := repo.StaleGitLocks(ctx, s.now())
+	s.cm.runMu.Unlock()
+	if err != nil {
 		return false, err
-	} else if len(left) > 0 {
+	}
+	if len(left) > 0 {
 		return false, syncErr(SyncBusy, nil, "another git may still be at work in the repository (%s)", left[0])
 	}
 	if err := s.syncFlush(); err != nil {
@@ -442,7 +468,16 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 		}
 	}
 	sort.Strings(files)
-	restore, keep, err := splitForRecovery(ctx, ids, s.root, head, ours, files, s.log)
+	partOf := func(p string) []string {
+		var out []string
+		for _, at := range ids.at {
+			if id := at[p]; id != "" && !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	restore, keep, err := splitForRecovery(ctx, ids, s.root, head, ours, files, partOf, s.log)
 	if err != nil {
 		return false, err
 	}

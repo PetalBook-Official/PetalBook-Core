@@ -27,7 +27,8 @@ type StaleLock struct {
 // RemoveStaleLocks removes the lock files that git left in the Git directory
 // gitDir and that are older than olderThan: the ones a killed git (a crash, a
 // power loss, an out-of-memory kill) never got to remove, and that otherwise
-// make every later command that takes the same lock fail. They are the
+// make every later command that takes the same lock fail. One dated further than
+// that into the future counts as old. They are the
 // <name>.lock files at the top of gitDir (index, HEAD, ORIG_HEAD, config,
 // packed-refs, shallow...), those under refs/ and logs/, and the lock of the
 // commit-graph chain (a killed Maintain would make every later commit-graph
@@ -54,7 +55,9 @@ func staleLocks(gitDir string, olderThan time.Duration, now time.Time, remove bo
 			return
 		}
 		age := now.Sub(fi.ModTime())
-		if age < olderThan {
+		// Of a time still to come it was made under a wrong clock, and by its
+		// age would stay young for as long as the clock was ahead.
+		if age < olderThan && age > -olderThan {
 			return
 		}
 		if !remove {

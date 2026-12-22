@@ -232,6 +232,76 @@ func TestFinishMoveKeepsAnOutsideEdit(t *testing.T) {
 	consistent(t, m.dev)
 }
 
+// A disk that is full, or a git that is killed, leaves a file written in part:
+// empty, its beginning only, or (after a power cut, on some file systems) with
+// zeros where the rest was to be. That is nobody's edit: taken for one, the end
+// of the page would be deleted for everyone.
+func TestFinishMoveOfAFileWrittenInPart(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, cut := range map[string]func(string) string{
+		"empty":      func(string) string { return "" },
+		"beginning":  func(s string) string { return s[:len(s)*2/3] },
+		"then zeros": func(s string) string { return s[:len(s)/2] + strings.Repeat("\x00", len(s)-len(s)/2) },
+	} {
+		for _, both := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, both %v", name, both), func(t *testing.T) {
+				t.Parallel()
+				m := stopMove(t, both)
+				m.part(t, 3)
+				for _, p := range []string{"Page.md", "Sub/New.md"} {
+					writeRaw(t, m.dev, p, cut(readDisk(t, m.dev, p)))
+				}
+				if done, err := m.dev.FinishMove(ctx, m.from, m.to); err != nil || !done {
+					t.Fatalf("done %v, %v", done, err)
+				}
+				if headOf(t, m.dev) != m.to || git(t, m.dev.Root(), "status", "--porcelain") != "" {
+					t.Errorf("at %s, not %s", headOf(t, m.dev), m.to)
+				}
+				consistent(t, m.dev)
+			})
+		}
+	}
+	// Beside somebody's real edit the move is taken back, and the file with it:
+	// also one that was cut while it was taken back the last time.
+	t.Run("taken back", func(t *testing.T) {
+		t.Parallel()
+		m := stopMove(t, false)
+		page := readDisk(t, m.dev, "Page.md")
+		m.part(t, 3)
+		writeRaw(t, m.dev, "Page.md", page[:len(page)-9])
+		writeRaw(t, m.dev, "Sub/New.md", "")
+		writeRaw(t, m.dev, "Other.md", readDisk(t, m.dev, "Other.md")+"by hand\n")
+		if done, err := m.dev.FinishMove(ctx, m.from, m.to); err != nil || done {
+			t.Fatalf("done %v, %v", done, err)
+		}
+		if left := unsent(t, m.dev, m.from); !reflect.DeepEqual(left, []string{"Other.md"}) {
+			t.Errorf("differs from before in %v", left)
+		}
+		if got := readDisk(t, m.dev, "Page.md"); got != page {
+			t.Errorf("the page is %q", got)
+		}
+		consistent(t, m.dev)
+	})
+}
+
+// A join that the disk has no room for changes nothing.
+func TestJoinWithoutRoom(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	m := stopMove(t, true)
+	o := on(serverFirst, m.last)
+	o.Room = func() (int64, bool) { return joinSpare + 10, true }
+	if _, err := m.dev.Join(ctx, o); !errors.Is(err, ErrNoRoom) {
+		t.Fatalf("%v", err)
+	}
+	if headOf(t, m.dev) != m.from || git(t, m.dev.Root(), "status", "--porcelain") != "" {
+		t.Error("the space moved")
+	}
+	o.Room = func() (int64, bool) { return joinSpare + 1<<20, true }
+	mustJoin(t, m.dev, o)
+}
+
 // Saved with half of the files moved: the page saved has the server's text and
 // the person's, the rest goes back, and the join is made again.
 func TestFinishMoveAfterAnEditOnHalfMovedFiles(t *testing.T) {
@@ -323,6 +393,47 @@ func TestFinishMoveWaitsForAnotherGit(t *testing.T) {
 	}
 	if done, err := m.dev.FinishMove(ctx, m.from, m.to); err != nil || !done {
 		t.Fatalf("an old lock: done %v, %v", done, err)
+	}
+	// Made while the clock was a year ahead, it would be young for a year.
+	m = stopMove(t, false)
+	m.part(t, 1)
+	lock = filepath.Join(m.dev.Root(), ".git", "index.lock")
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ahead := time.Now().AddDate(1, 0, 0)
+	if err := os.Chtimes(lock, ahead, ahead); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := m.dev.FinishMove(ctx, m.from, m.to); err != nil || !done {
+		t.Fatalf("a lock of next year: done %v, %v", done, err)
+	}
+}
+
+// A file that the space's .gitignore hides is as lost with the folder as any
+// other. What the system leaves in every folder is nobody's.
+func TestLooseFilesThatAreIgnored(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := open(t)
+	mustCreate(t, s, "", meta("title", "Alpha"), "a\n")
+	writeRaw(t, s, ".gitignore", "*.log\nprivate/\n")
+	commitRaw(t, s, "ignore")
+	base := headOf(t, s)
+	for _, p := range []string{".DS_Store", "Sub/.DS_Store", "Thumbs.db", "desktop.ini", "._Alpha.md", "Sub/.x.petalbook-w-1"} {
+		writeRaw(t, s, p, "x")
+	}
+	if loose, err := s.Loose(ctx); err != nil || len(loose) != 0 || Remains(ctx, s.Root(), s.StateDir(), base) != "" {
+		t.Errorf("the system's files count: %v %v", loose, err)
+	}
+	writeRaw(t, s, "notes.log", "x")
+	writeRaw(t, s, "private/deep/plan.md", "x")
+	loose, err := s.Loose(ctx)
+	if want := []string{"notes.log", "private/deep/plan.md"}; err != nil || !reflect.DeepEqual(loose, want) {
+		t.Errorf("%v %v", loose, err)
+	}
+	if Remains(ctx, s.Root(), s.StateDir(), base) == "" {
+		t.Error("ignored files are not seen in a closed space")
 	}
 }
 

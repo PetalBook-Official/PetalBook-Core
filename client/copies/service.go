@@ -71,7 +71,9 @@ type Options struct {
 	CacheLimit int64
 	// Transport carries the requests (http.DefaultTransport when nil).
 	Transport http.RoundTripper
-	// NetTimeout bounds a Git command that talks to a server.
+	// NetTimeout is how long a server may be silent in the middle of a fetch, or
+	// of an upload, before that is given up (a minute when 0). A slow one that
+	// goes on is waited for.
 	NetTimeout time.Duration
 	// Unsafe accepts a server over http anywhere. For tests only.
 	Unsafe bool
@@ -186,6 +188,9 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 	}
 	if opt.CacheLimit <= 0 {
 		opt.CacheLimit = DefaultCacheLimit
+	}
+	if opt.NetTimeout <= 0 {
+		opt.NetTimeout = time.Minute
 	}
 	if opt.Transport == nil {
 		opt.Transport = http.DefaultTransport
@@ -681,7 +686,7 @@ func (s *Service) Attach(ctx context.Context, e spaces.Entry, sp *space.Space) {
 	id := e.ID
 	sp.OnCommitted(func([]string) { s.committed(id) })
 	u := s.dial(a.Origin, nil).Fetch(r.Space)
-	if err := sp.EnableSync(ctx, space.SyncOptions{URL: u, Branch: r.Branch, Partial: true, NetTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Cred: s.gitToken(id, u)}); err != nil {
+	if err := sp.EnableSync(ctx, space.SyncOptions{URL: u, Branch: r.Branch, Partial: true, NetTimeout: s.opt.NetTimeout, StallTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Cred: s.gitToken(id, u)}); err != nil {
 		s.log.Warn("a copy cannot sync", "space", id, "error", gitstore.Scrub(err.Error()))
 	}
 	if r.Move != nil {

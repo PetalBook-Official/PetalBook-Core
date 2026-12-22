@@ -87,6 +87,7 @@ type PartialStore interface {
 	MissingEverything(ctx context.Context, commit string) ([]string, error)
 	MissingForMove(ctx context.Context, from, to string) ([]string, error)
 	PrefetchMove(ctx context.Context, from, to string) error
+	RemoveTempPacks(ctx context.Context)
 	SetEnsure(f EnsureFunc)
 	StopFilter(ctx context.Context) error
 }

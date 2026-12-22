@@ -92,15 +92,17 @@ func (r *Repo) CommitOn(ctx context.Context, base string, put map[string]MergePu
 }
 
 // UntrackedAll is Untracked with every file by its own name, also those of a
-// folder that holds nothing else.
+// folder that holds nothing else, and with the files that an ignore rule hides:
+// everything in the folder that no commit has. A repository inside this one is
+// one name that ends in "/".
 func (r *Repo) UntrackedAll(ctx context.Context) ([]string, error) {
-	out, err := r.run(ctx, Cmd{Args: []string{"status", "--porcelain", "-z", "--untracked-files=all"}})
+	out, err := r.run(ctx, Cmd{Args: []string{"status", "--porcelain", "-z", "--untracked-files=all", "--ignored"}})
 	if err != nil {
 		return nil, err
 	}
 	var files []string
 	for _, rec := range strings.Split(out, "\x00") {
-		if strings.HasPrefix(rec, "?? ") {
+		if strings.HasPrefix(rec, "?? ") || strings.HasPrefix(rec, "!! ") {
 			files = append(files, rec[3:])
 		}
 	}
