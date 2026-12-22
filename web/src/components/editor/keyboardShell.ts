@@ -1,4 +1,5 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 
 // While the bar above a phone's keyboard is up, the editor's page is laid out inside what the keyboard leaves in
 // view, and nothing of it is placed by script while the page scrolls.
@@ -45,6 +46,8 @@ export function useKeyboardShell(
   on: boolean,
   hostRef?: RefObject<HTMLElement | null>,
 ) {
+  const keyboard = useKeyboardOpen()
+  const wasOpen = useRef(keyboard)
   useLayoutEffect(() => {
     const shell = shellRef.current
     const scroller = scrollerRef.current
@@ -68,9 +71,12 @@ export function useKeyboardShell(
     let height = inView()
     const writeHeight = () => root.style.setProperty('--vvh', `${height}px`)
 
-    // What is on the screen stays where it is: the top of the page, seen at `seen` (where the scroller's content
-    // starts, less the pan of the visual viewport), is put at the same place in the scroller.
-    const seen = scroller.getBoundingClientRect().top - vv.offsetTop
+    // What is on the screen stays where it is: the top of the page, seen at `seen`, is put at the same place in the
+    // scroller. iOS may pan as the keyboard opens, to show the cursor: that is left out, KeyboardBar shows the cursor's
+    // line. With the keyboard up before (in the title, say) the pan is where the person is looking, and is kept.
+    // (`scrollY` and the client coordinates have the pan in them on iOS, and not in every browser: only their sum is used.)
+    const from = keyboard && !wasOpen.current ? vv.pageTop - vv.offsetTop : vv.pageTop
+    const seen = scroller.getBoundingClientRect().top + window.scrollY - from
     place()
     writeHeight()
     shell.setAttribute(SHELL_ATTR, '')
@@ -119,5 +125,9 @@ export function useKeyboardShell(
         window.scrollTo(0, Math.max(0, top - shown))
       }
     }
-  }, [shellRef, scrollerRef, on, hostRef])
+  }, [shellRef, scrollerRef, on, hostRef, keyboard])
+  // After the effect above, which asks how it was before.
+  useLayoutEffect(() => {
+    wasOpen.current = keyboard
+  }, [keyboard])
 }
