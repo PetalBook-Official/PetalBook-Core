@@ -196,12 +196,10 @@ describe('app.ready', () => {
     await until(() => has('[data-slot="code-wait"] ~ [data-skeleton]'), 'the shape of the page')
     await step(30_000)
     expect(reports()).toEqual([])
-    // Past a minute the screen is no longer looked at.
-    await step(31_000)
     await act(async () => arrive())
     await until(() => text().includes('late'), 'the page')
     await painted()
-    expect(reports()).toEqual([])
+    expect(reports()).toHaveLength(1)
   })
 
   it('is not said while the code of the settings has not arrived, over a page that is drawn', async () => {
@@ -238,6 +236,24 @@ describe('app.ready', () => {
     await step(9_000)
     expect(reports()).toEqual([])
     await step(1_100)
+    expect(reports()).toHaveLength(1)
+  })
+
+  it('is said by an app left in the background for long while it waited for its first answer', async () => {
+    inApp()
+    globalThis.fetch = () => new Promise<Response>(() => {})
+    await start('/')
+    await until(() => has('[data-slot="page-fallback"]'), 'the wait')
+    await step(2_000)
+    // In the background no frames come; on the way back every timer that is overdue runs before the first one does.
+    let frames: FrameRequestCallback[] = []
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => frames.push(frame))
+    await step(70_000)
+    for (let i = 0; i < 2; i++) {
+      const due = frames
+      frames = []
+      await act(async () => due.forEach((frame) => frame(performance.now())))
+    }
     expect(reports()).toHaveLength(1)
   })
 

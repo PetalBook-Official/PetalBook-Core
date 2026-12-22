@@ -16,8 +16,6 @@ const CONTROL = 'a[href], button, input, select, textarea, [contenteditable="tru
 
 // How long the first answers are waited for: what shows the wait then counts as a screen, as the interface is there.
 const DATA_MS = 10_000
-// When the screen is no longer looked at: long past the app's 20 seconds.
-const GIVE_UP_MS = 60_000
 
 export function installAppReady(root: Element) {
   if (!has('app.ready')) return
@@ -60,13 +58,13 @@ export function installAppReady(root: Element) {
     waited = true
     look()
   }, DATA_MS)
-  const giveUp = setTimeout(() => stop(), GIVE_UP_MS)
+  // There is no time after which the screen is no longer looked at: the app's 20 seconds stop while it is in the
+  // background, and the clock here does not.
   function stop() {
     done = true
     watch.disconnect()
     document.removeEventListener('visibilitychange', again)
     clearTimeout(data)
-    clearTimeout(giveUp)
   }
   watch.observe(root, { childList: true, subtree: true, characterData: true })
   document.addEventListener('visibilitychange', again)
