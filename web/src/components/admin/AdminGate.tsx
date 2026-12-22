@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { useLocation } from 'react-router'
 import { useSession } from '@/api/hooks'
 import { useConsoleAccess } from '@/api/admin'
+import { CodeWait } from '@/components/common'
 import { AdminFrameSkeleton } from '@/components/skeletons'
 import { shapeOfPath } from './adminShapes'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -21,7 +22,7 @@ export function AdminGate() {
   if (access.pending) return <AdminFrameSkeleton shape={shape} />
   if (session?.mode !== 'accounts' || !access.open) return <NotFoundPage />
   return (
-    <Suspense fallback={<AdminFrameSkeleton shape={shape} />}>
+    <Suspense fallback={<CodeWait shape={<AdminFrameSkeleton shape={shape} />} />}>
       <AdminRoute />
     </Suspense>
   )

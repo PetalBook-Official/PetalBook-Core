@@ -35,6 +35,7 @@ function useAccountsOnly() {
       <ErrorState
         message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
         onRetry={() => void session.refetch()}
+        error={session.error}
       />
     )
   if (session.data.mode === 'single') return <Navigate to="/" replace />
@@ -62,6 +63,7 @@ export function RegisterPage() {
       <ErrorState
         message={t.fmt.labeled(tm.register.loadFailed, info.error.message)}
         onRetry={() => void info.refetch()}
+        error={info.error}
       />
     )
   if (!info.data.open && !info.data.orgCreation.open && !info.data.domainJoin) {

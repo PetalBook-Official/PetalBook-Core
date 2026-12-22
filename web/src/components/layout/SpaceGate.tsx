@@ -50,10 +50,10 @@ export function SpaceGate() {
   // Where it is, before anything of it (an administrator's own way to a space, a view, is asked after).
   // Every way out ends in the space, its organization's verification step, not found, or an error with a retry: the
   // move to the other place (adopt) is made at once, and a question about where the space is that failed says so.
-  if (other.failed) return <ErrorState message={other.failed.message} onRetry={other.retry} />
+  if (other.failed) return <ErrorState error={other.failed} message={other.failed.message} onRetry={other.retry} />
   if (spaces.isPending || other.pending || other.tenant || resolving) return <PageFallback />
   if (spaces.isError && !spaces.data)
-    return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+    return <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   if (!current) return <NotFoundPage message={t.editor.spaceMissing} />
   if (current.disabled) return <SpaceDisabled space={current} />
   // An administrator who is not a member manages the space but reads it only in an audited view. The settings are the

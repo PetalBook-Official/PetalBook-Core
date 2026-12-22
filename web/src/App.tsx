@@ -27,7 +27,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import { TitleStrip } from '@/components/layout/AppMenuButton'
 import { BareShell } from '@/components/layout/BareShell'
 import { AppPages } from '@/components/layout/AppPages'
-import { ErrorState, PageFallback } from '@/components/common'
+import { CodeWait, ErrorState, PageFallback } from '@/components/common'
 import { FolderList, RecentList, SearchList, TagList } from '@/pages/Lists'
 import { FirstSpace } from '@/components/layout/FirstSpace'
 import { isLocalMulti } from '@/lib/localSpaces'
@@ -95,7 +95,7 @@ function SettingsRoute() {
   return Ready ? (
     <Ready />
   ) : (
-    <Suspense fallback={null}>
+    <Suspense fallback={<CodeWait />}>
       <LazySettings />
     </Suspense>
   )
@@ -161,11 +161,11 @@ const Waiting = () => (
 )
 
 // The pages without a session (and those a session is held at) are one card in a quiet frame, there from the start.
-const card = (el: ReactNode) => <Suspense fallback={<AuthFallback />}>{el}</Suspense>
+const card = (el: ReactNode) => <Suspense fallback={<CodeWait shape={<AuthFallback />} />}>{el}</Suspense>
 
 // A route's chunk is read: the page's own shape in its place (RouteSkeleton), the plain one for a page with none.
 const later = (el: ReactNode, kind?: RouteKind) => (
-  <Suspense fallback={kind ? <RouteSkeleton kind={kind} /> : <PageFallback />}>{el}</Suspense>
+  <Suspense fallback={<CodeWait shape={kind ? <RouteSkeleton kind={kind} /> : <PageFallback />} />}>{el}</Suspense>
 )
 
 // A request refused with 403 feature_off means what is on screen is out of date: the features are read again, and what
@@ -227,6 +227,7 @@ function AuthGate() {
       <ErrorState
         message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
         onRetry={() => void session.refetch()}
+        error={session.error}
       />
     )
   const s = session.data
@@ -266,7 +267,7 @@ function ToLastSpace() {
   useHoldCover(spaces.isPending)
   if (spaces.isPending) return <Waiting />
   if (spaces.isError && !spaces.data)
-    return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+    return <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   const list = spaces.data.spaces
   const last = lastSpace()
   const space = list.find((s) => s.id === last) ?? list[0]
