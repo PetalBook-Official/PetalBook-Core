@@ -1,6 +1,8 @@
 package copies_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -228,6 +230,51 @@ func TestChangedByAnotherProgram(t *testing.T) {
 	p.settle(t)
 	has(t, p.sp.Root, "by another program")
 	has(t, p.sp.Root, "FIRST line")
+}
+
+// The server has a file where a device has a folder, or the other way round:
+// nothing of either is lost. The server takes no folder in place of a file, so
+// then what is in the folder stays on the device, and is told.
+func TestAFileMeetsAFolder(t *testing.T) {
+	t.Parallel()
+	for _, serverHasFile := range []bool{false, true} {
+		p := newPair(t, func(sp *space.Space) { create(t, sp, "Page", text) })
+		first, second := "n/in.txt", "n"
+		if serverHasFile {
+			first, second = second, first
+		}
+		put := func(d *device, id, rel, content string) {
+			d.in(id, func(sp *space.Space) {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(sp.Root(), rel)), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				write(t, filepath.Join(sp.Root(), rel), content)
+				git(t, sp.Root(), "add", "-A")
+				git(t, sp.Root(), "commit", "-qm", "by hand")
+			})
+		}
+		put(p.a, p.ia, first, "from a\n")
+		p.a.sync(p.ia)
+		put(p.b, p.ib, second, "from b\n")
+		p.b.sync(p.ib)
+		if !serverHasFile {
+			p.settle(t)
+			has(t, p.sp.Root, "from b")
+			has(t, p.sp.Root, "from a")
+			continue
+		}
+		p.b.sync(p.ib)
+		has(t, p.sp.Root, "from a")
+		has(t, p.b.svc.Root(p.ib), "from a")
+		has(t, p.b.svc.Root(p.ib), "from b")
+		held := false
+		for _, h := range p.b.status(p.ib).Held {
+			held = held || h.Path == "n/in.txt" && h.Reason == copies.HeldRefused
+		}
+		if !held {
+			t.Errorf("%+v", p.b.status(p.ib))
+		}
+	}
 }
 
 // While somebody writes without a pause a sync still ends, and the rest goes

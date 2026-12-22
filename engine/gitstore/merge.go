@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 )
@@ -121,6 +122,11 @@ func (r *Repo) CommitMerge(ctx context.Context, theirs string, put map[string]Me
 	}
 	sort.Strings(paths)
 	for _, p := range paths {
+		for d := path.Dir(p); d != "."; d = path.Dir(d) {
+			if _, ok := put[d]; ok { // the tree would hold one of the two only
+				return "", fmt.Errorf("%q cannot be a file and the folder of %q", d, p)
+			}
+		}
 		f := put[p]
 		id := f.ID
 		if id == "" {

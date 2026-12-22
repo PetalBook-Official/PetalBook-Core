@@ -153,6 +153,9 @@ own repository (`--data`)".
   person's own Git and ssh configuration; the token goes in through the
   environment, the key through a temporary file that lives for one command.
   Error messages and logs are scrubbed of the token and the key.
+- **A file on one side and a folder of the same name on the other** both stay: the
+  folder keeps the name, the file moves aside under the name of a conflict copy,
+  and the result of the sync tells it (storage-and-sync.md §4.7).
 - **Not stored**: the result of the last sync (conflicts and their copies) is kept
   in memory while the space is open, for the web app's notice; the copies
   themselves are pages in the space.

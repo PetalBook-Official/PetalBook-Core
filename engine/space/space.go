@@ -1027,6 +1027,9 @@ func (d dirSource) Walk(file func(index.FileInfo) error, dir func(string) error)
 
 func (d dirSource) Stat(rel string) (index.FileInfo, error) {
 	fi, err := os.Lstat(filepath.Join(d.root, filepath.FromSlash(rel)))
+	if isNotDir(err) {
+		return index.FileInfo{}, fs.ErrNotExist // its folder is a file now
+	}
 	if err != nil {
 		return index.FileInfo{}, err
 	}

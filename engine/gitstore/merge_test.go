@@ -111,3 +111,25 @@ func TestMergeBaseCommitMergeAndTheReadsItNeeds(t *testing.T) {
 		t.Fatalf("d is %q", b)
 	}
 }
+
+// A tree holds a file or a folder of one name: asked for both, no commit is
+// made, rather than one without the file.
+func TestCommitMergeRefusesAFileThatIsAFolder(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "repo")
+	r := New(Options{Dir: dir})
+	if err := r.Init(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "a.md", "a\n")
+	sh(t, dir, "add", "-A")
+	sh(t, dir, "commit", "-qm", "base")
+	head := r.Head(ctx)
+	id := Identity{Name: "A", Email: "a@example.test"}
+	put := map[string]MergePut{"x/n": {Data: []byte("file\n")}, "x/n/e/in.txt": {Data: []byte("in\n")}}
+	if c, err := r.CommitMerge(ctx, head, put, nil, "m", id, id, nil); err == nil || r.Head(ctx) != head {
+		t.Fatalf("made %s, %v", c, err)
+	}
+}

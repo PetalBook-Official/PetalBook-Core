@@ -325,6 +325,12 @@ person who was offline is the one told, and the one who resolves it.
 - **Files that are not pages** (attachments): the side that changed one wins.
   If both changed it, the server's stays and the device's is kept next to it
   as `<name> (conflict copy <7 hex>)<ext>`.
+- **A file and a folder of one name**: on the device the folder keeps the name
+  and the file moves aside, also when it is the server's: a page to
+  `<name> (conflict copy).md`, with its id but not public, another file as
+  above. The server's own rule is another one: it takes no folder in place of a
+  file, so what the device has in such a folder stays on the device and is
+  shown as not sent.
 
 ### 2.2 What is new in the merge
 

@@ -505,7 +505,10 @@ What cannot be combined is kept twice, never dropped: the page keeps this
 side's version and the other side's is saved next to it as a *conflict copy*, a
 page of its own. A conflict copy is never public by itself, also when the page
 is: it has neither `publish` nor `slug`, and the page keeps both. A change beats
-a deletion. Nothing is ever forced or rewritten
+a deletion. Where one side has a file and the other a folder of the same name,
+the folder keeps it and the file moves aside under the name of a conflict copy: a
+page is listed in `conflicts` (kind `name`) and is not public there, another file
+in `files`. Nothing is ever forced or rewritten
 on the repository. The engine's `Space.Sync` is in `engine/space/sync.go`; the
 design is in `docs/design/local-spaces.md`.
 
