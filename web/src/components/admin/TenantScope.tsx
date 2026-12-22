@@ -89,7 +89,14 @@ export function TenantScope({ tenant, children }: { tenant: string | null; child
     <MainClientContext.Provider value={main}>
       <SiteAdminContext.Provider value={siteAdministrator}>
         <ScopeContext.Provider value={tenant}>
-          {client === main ? children : <QueryClientProvider client={client}>{children}</QueryClientProvider>}
+          {client === main ? (
+            children
+          ) : (
+            // A mounted query stays with the client it began with, so another tenant's pages are mounted anew.
+            <QueryClientProvider key={tenant} client={client}>
+              {children}
+            </QueryClientProvider>
+          )}
         </ScopeContext.Provider>
       </SiteAdminContext.Provider>
     </MainClientContext.Provider>

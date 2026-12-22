@@ -142,6 +142,17 @@ describe("the console's scope selector", () => {
     for (const r of m!.requests.filter((x) => x.url.startsWith('/api/admin/scopes'))) expect(r.scope).toBeFalsy()
   })
 
+  it('reads an organization again when it is entered again, never from the one left', async () => {
+    const lists = () => m!.requests.filter((r) => /^\/api\/admin\/spaces(\?|$)/.test(r.url)).map((r) => r.scope)
+    const last = () => lists().at(-1)
+    await open((id) => `/admin/t/${id.acme}/spaces`, dual)
+    await settle(() => last() === `tenant:${ids.acme}`, "Acme's spaces")
+    await choose('Beta Labs')
+    await settle(() => last() === `tenant:${ids.beta}`, "Beta's spaces")
+    await choose('Acme')
+    await settle(() => last() === `tenant:${ids.acme}`, "Acme's spaces again")
+  })
+
   it('keeps the scope in the address: a reload, or a shared link, opens the console in it', async () => {
     await open((id) => `/admin/t/${id.beta}/users/all`, dual)
     await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Beta Labs'), 'Beta chosen')
@@ -550,6 +561,8 @@ describe("the console's scope selector", () => {
         } else await choose(`Zeta ${n}`)
         await settle(() => locationText() === `/admin/t/${ids[`zeta${n}`]}/users`, `in Zeta ${n}`)
       }
+      // Stored once the organization has loaded.
+      await settle(() => stored()[0] === ids.zeta2, 'Zeta 2 remembered')
       expect(stored()).toEqual([ids.zeta2, ids.zeta6, ids.zeta5, ids.zeta4, ids.zeta3])
       expect(stored().length).toBe(RECENT_SCOPES_MAX)
       await click(trigger())

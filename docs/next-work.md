@@ -60,7 +60,6 @@ One branch for each. Find out why by running it many times under load; a longer 
 - Server: `TestOneSlowFileDoesNotFailTheOthers` (`internal/assetrepo`).
 - Core: `reportPages.test.tsx`, "is not there on a server without accounts".
 - The contract suite with accounts: an export job runs out of time.
-- Core, on Windows: `TestRemoteTimerSyncsOpenSpacesAndNotClosedOnes` (`cmd/petalbook-engine`), "the space in use was closed", although a space may be idle for 3 seconds there. Find out first whether a request that is still running counts as use: if it does not, this is a fault of the engine and not of the test.
 
 ## 5. Small faults
 
@@ -69,7 +68,6 @@ One branch for each.
 - `FeedbackDialog.tsx` works out the keyboard's height from `innerHeight`, which is wrong inside an iPhone app. Use the shared `use-visual-viewport`.
 - Errors of the local engine speak of a server. In the local app they name this computer.
 - A copy that synchronization makes of a page in conflict should never be public, even when the page is. Check every way such a copy is made, with a test for each.
-- On macOS, `git fsmonitor--daemon` runs for hours and counts as a Git at work, so stale lock files stay (`engine/gitstore/gitrunning_darwin.go`). It never holds these locks: leave it out, by its arguments. A process whose arguments cannot be read still counts. Needs a Mac.
 
 ## 6. The interface in Firefox and WebKit
 

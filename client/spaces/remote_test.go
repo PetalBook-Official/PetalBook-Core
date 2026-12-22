@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/engine/gitstore"
@@ -170,5 +172,55 @@ func TestASyncCanceledByItsCallerIsNoFailure(t *testing.T) {
 	}
 	if !spaces.NoteForTest(rs, context.Background(), "SPACE00002", &space.SyncError{Code: space.SyncOffline, Msg: "could not reach the remote"}) {
 		t.Fatal("a real failure was not recorded")
+	}
+}
+
+// The timer comes round more often than a space may be idle: if its syncs
+// counted as use, a connected space would never close.
+func TestTheTimersSyncsDoNotKeepASpaceOpen(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	ctx := context.Background()
+	bare := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := exec.Command("git", "init", "--bare", "--quiet", "-b", "main", bare).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	now := t0
+	clock := func() time.Time { return now }
+	reg, _ := newReg(t)
+	e := ins(t, reg, "SPACE00001", "S", "", t0)
+	lay := spaces.Layout{Dir: t.TempDir()}
+	m := spaces.New(spaces.Options{Registry: reg, Tick: -1, Idle: 10 * time.Minute, Now: clock,
+		Open: func(_ context.Context, e spaces.Entry) (*space.Space, error) {
+			return space.Open(space.Options{Root: lay.Root(e), Name: e.Name, Identity: &space.Identity{SpaceID: e.ID},
+				StateDir: lay.StateDir(e.ID), CommitIdle: time.Hour, CommitMax: 2 * time.Hour})
+		}})
+	t.Cleanup(func() { m.CloseAll(ctx) })
+	rs := spaces.NewRemoteService(spaces.RemoteOptions{Registry: reg, Manager: m, Creds: spaces.NewFileCredentials(lay),
+		Interval: 5 * time.Minute, Jitter: -1, AllowLocal: true, Now: clock})
+	sp, release, err := m.Acquire(ctx, e.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = rs.Connect(ctx, e.ID, sp, spaces.ConnectRequest{URL: filepath.ToSlash(bare), Branch: "main", Type: spaces.CredToken, Token: "a-token"})
+	release()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now = now.Add(6 * time.Minute)
+	spaces.SyncDueForTest(rs, ctx)
+	if info, _ := rs.Info(e.ID, sp); !info.LastSync.Equal(now) {
+		t.Fatalf("the timer did not sync the space: last %v, now %v", info.LastSync, now)
+	}
+	m.Sweep()
+	if len(m.OpenIDs()) != 1 {
+		t.Fatal("the space closed before the idle time")
+	}
+	now = now.Add(6 * time.Minute)
+	m.Sweep()
+	if len(m.OpenIDs()) != 0 {
+		t.Fatal("a sync of the timer counted as use")
 	}
 }

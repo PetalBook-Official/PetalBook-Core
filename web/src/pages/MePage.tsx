@@ -37,7 +37,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useContact } from '@/lib/features'
-import { ROW_LIST, ROW_LIST_OUT } from '@/lib/listRow'
+import { ROW_LIST, ROW_LIST_OUT, ROW_MARK } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
 import { adminPreload, preloadAdminWhenIdle, settingsPreload } from '@/lib/preload'
 import { rulesHref } from '@/lib/rulesHref'
@@ -202,7 +202,7 @@ function Spaces() {
             <div className="min-w-0 flex-1">
               <MeRow
                 Icon={Book}
-                mark={current.icon ? <SpaceMark icon={current.icon} /> : undefined}
+                mark={current.icon ? <SpaceMark icon={current.icon} className={ROW_MARK} /> : undefined}
                 label={current.name}
                 current
                 to={spaceUrls(current.id).home()}
@@ -241,7 +241,7 @@ function Spaces() {
           <MeRow
             key={s.id}
             Icon={Book}
-            mark={s.icon ? <SpaceMark icon={s.icon} /> : undefined}
+            mark={s.icon ? <SpaceMark icon={s.icon} className={ROW_MARK} /> : undefined}
             label={s.name}
             to={spaceUrls(s.id).home()}
             end={

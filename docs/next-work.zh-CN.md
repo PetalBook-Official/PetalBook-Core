@@ -60,7 +60,6 @@ Core 和 Server 中的任务，任何人在任何机器上都可以领取。iPho
 - Server：`TestOneSlowFileDoesNotFailTheOthers`（`internal/assetrepo`）。
 - Core：`reportPages.test.tsx` 中的“is not there on a server without accounts”。
 - 带账号的契约测试：导出任务超时。
-- Core，在 Windows 上：`TestRemoteTimerSyncsOpenSpacesAndNotClosedOnes`（`cmd/petalbook-engine`）报告“正在使用的空间被关闭”，而测试中允许闲置 3 秒。先查清仍在处理的请求是否算作正在使用：如果不算，就是引擎的问题，而不是测试的问题。
 
 ## 5. 小问题
 
@@ -69,7 +68,6 @@ Core 和 Server 中的任务，任何人在任何机器上都可以领取。iPho
 - `FeedbackDialog.tsx` 用 `innerHeight` 计算键盘高度，在 iPhone App 中不正确。改用共用的 `use-visual-viewport`。
 - 本地引擎的错误信息提到了服务器。在本地 App 中应说“这台电脑”。
 - 同步时为有冲突的页面生成的副本，即使原页面是公开的，也不应公开。检查生成这种副本的每一条途径，并各写一个测试。
-- 在 macOS 上，`git fsmonitor--daemon` 会运行数小时，并被当作正在工作的 Git，因此残留的锁文件不会被清除（`engine/gitstore/gitrunning_darwin.go`）。它从不持有这些锁：按启动参数把它排除。读不到参数的进程仍算作正在工作。需要 Mac。
 
 ## 6. 在 Firefox 和 WebKit 中检查界面
 

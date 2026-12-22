@@ -14,7 +14,7 @@ import { TopBar } from '@/components/layout/TopBar'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import { PAGE_SIZE, searchSpaces } from '@/lib/spaceList'
-import { ROW, ROW_ICON, ROW_LINK, ROW_LIST, ROW_LIST_OUT, ROW_MENU, ROW_ONE, ROW_TITLE } from '@/lib/listRow'
+import { ROW, ROW_ICON, ROW_LINK, ROW_LIST, ROW_LIST_OUT, ROW_MARK, ROW_MENU, ROW_ONE, ROW_TITLE } from '@/lib/listRow'
 import { touchField } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { spaceUrls } from '@/lib/urls'
@@ -97,7 +97,7 @@ function SpaceRow({ space, onTogglePin }: { space: SpaceInfo; onTogglePin: () =>
     <li className={`${ROW} ${ROW_ONE}`} data-slot="all-spaces-row">
       <Link to={spaceUrls(space.id).home()} title={space.name} className={ROW_LINK}>
         <span className={ROW_ICON}>
-          <SpaceMark icon={space.icon} className="size-5" fallback={<Book aria-hidden="true" />} />
+          <SpaceMark icon={space.icon} className={ROW_MARK} fallback={<Book aria-hidden="true" />} />
         </span>
         <span className={ROW_TITLE}>{space.name}</span>
         {space.personal && <span className="shrink-0 text-xs text-muted-foreground">{t.spaces.personal}</span>}

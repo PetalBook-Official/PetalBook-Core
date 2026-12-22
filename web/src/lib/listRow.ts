@@ -22,6 +22,8 @@ export const ROW = `group/entry relative flex min-w-0 items-center gap-2.5 px-2 
 export const ROW_SELECTED = 'bg-primary/10 hover:bg-primary/15'
 export const ROW_LINK = 'flex min-w-0 flex-1 items-center gap-2.5 self-stretch outline-none'
 export const ROW_ICON = 'flex size-6 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-[1.125rem]'
+// A picture or an emoji in the icon's place: as large as the icons.
+export const ROW_MARK = 'size-[1.125rem]'
 export const ROW_TITLE = 'min-w-0 truncate text-sm/5 font-medium pointer-coarse:text-[0.9375rem]/5'
 // A page without a title shows its first line, lighter.
 export const ROW_UNTITLED = 'min-w-0 truncate text-sm/5 text-muted-foreground pointer-coarse:text-[0.9375rem]/5'
