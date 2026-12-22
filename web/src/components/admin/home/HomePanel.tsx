@@ -1,6 +1,6 @@
 import { useAdminDashboard } from '@/api/admin'
 import { ErrorState } from '@/components/common'
-import { CardsSkeleton } from '@/components/skeletons'
+import { CardsSkeleton, Late } from '@/components/skeletons'
 import { tc } from '@/i18n/console'
 import { Activity } from './Activity'
 import { Attention } from './Attention'
@@ -21,9 +21,9 @@ export function HomePanel() {
   const q = useAdminDashboard()
   if (q.isPending)
     return (
-      <div className="pb-late">
+      <Late>
         <CardsSkeleton />
-      </div>
+      </Late>
     )
   if (q.isError || !q.data) return <ErrorState message={tc.dashboard.loadFailed} onRetry={() => void q.refetch()} />
   const d = q.data

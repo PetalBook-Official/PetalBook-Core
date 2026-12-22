@@ -8,7 +8,7 @@ import { useReportsOverdue, useSiteSettings, useTenant, useTenantOverview, useUs
 import { useSession } from '@/api/hooks'
 import { useApprovals } from '@/api/safeguards'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
-import { AdminContentSkeleton, AdminPagePlaceholder } from '@/components/skeletons'
+import { AdminContentSkeleton, AdminPagePlaceholder, Late } from '@/components/skeletons'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { acrossSite, administers, can, ownTenantOf } from '@/lib/access'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -297,9 +297,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
             narrow={!tab?.wide}
           >
             {reading ? (
-              <div className="pb-late">
+              <Late>
                 <AdminContentSkeleton content={shapeOfPath(pathname).content} />
-              </div>
+              </Late>
             ) : (
               tab?.render()
             )}

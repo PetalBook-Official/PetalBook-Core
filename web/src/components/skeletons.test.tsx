@@ -24,6 +24,7 @@ import {
 } from '@/components/layout/frames'
 import {
   AdminPagePlaceholder,
+  Late,
   AdminPageSkeleton,
   BorderedListSkeleton,
   PageEntriesSkeleton,
@@ -677,5 +678,19 @@ describe('no bar of a page’s own', () => {
       (p) => !p.endsWith('.test.tsx') && !p.includes('/components/ui/') && /animate-pulse/.test(files[p]),
     )
     expect(own).toEqual([])
+  })
+})
+
+describe('a placeholder that comes late', () => {
+  it('waits, unless another is on the screen: then it takes its place at once', () => {
+    const first = draw(createElement(Late, { children: 'a' }))
+    expect(first.querySelector('.pb-late')).not.toBeNull()
+    const shown = document.createElement('div')
+    shown.className = 'pb-late'
+    shown.style.opacity = '1'
+    document.body.append(shown)
+    act(() => root!.render(createElement(Late, { key: 'b', children: 'b' })))
+    expect(first.querySelector('.pb-late')).toBeNull()
+    shown.remove()
   })
 })

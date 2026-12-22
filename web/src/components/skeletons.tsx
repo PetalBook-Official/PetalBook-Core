@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sidebarOpenAt } from '@/lib/sidebarMemory'
 import { useHoldCover } from '@/components/ui/cover'
@@ -907,4 +907,18 @@ export function RouteSkeleton({ kind }: { kind: RouteKind }): ReactNode {
     case 'admin':
       return <AdminPagePlaceholder />
   }
+}
+
+// A placeholder that comes only once something has really been waited for, unless one is on the screen already: then it
+// takes its place at once, rather than leaving the page empty for a moment between two placeholders.
+export function Late({ children }: { children: ReactNode }) {
+  const [late] = useState(() => !placeholderShown())
+  return <div className={late ? 'pb-late' : undefined}>{children}</div>
+}
+
+// Asked while the next one is drawn, when the one before is still in the page.
+function placeholderShown(): boolean {
+  return [...document.querySelectorAll('.pb-late, [data-skeleton="admin-frame"]')].some(
+    (el) => !el.closest('[data-motion-ghost]') && Number(getComputedStyle(el).opacity || 0) > 0,
+  )
 }

@@ -19,7 +19,7 @@ import {
   Users,
   UsersRound,
 } from 'lucide-react'
-import { SectionSkeleton } from '@/components/skeletons'
+import { Late, SectionSkeleton } from '@/components/skeletons'
 import type { PermissionKey } from '@/api/types'
 import { tc } from '@/i18n/console'
 import { tdom } from '@/i18n/domains'
@@ -153,9 +153,9 @@ export interface NavSection {
 const later = (node: ReactNode) => (
   <Suspense
     fallback={
-      <div className="pb-late">
+      <Late>
         <SectionSkeleton />
-      </div>
+      </Late>
     }
   >
     {node}
