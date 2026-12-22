@@ -8,6 +8,7 @@ import { click, installDomShims, locationText, mount, settle, type FxMounted } f
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { addPerson, addTenant, asOrgAdmin, asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
+import * as navPlaces from '@/lib/navPlaces'
 import { expectCompactHit, expectTapArea } from '@/testing/touch'
 
 // The frame of the administration: a sidebar of sections with the pages of each along its top, a drawer on a phone, a
@@ -469,5 +470,35 @@ describe('the sidebar in groups', () => {
     ])
     // A row is at least 44 px tall on a phone.
     for (const a of drawer.querySelectorAll('nav a')) expect(a.className).toContain('h-11')
+  })
+})
+
+describe('the way back', () => {
+  const link = () => document.querySelector<HTMLAnchorElement>('[data-slot="admin-foot"] a')!
+  const opened = async (kept: string) => {
+    vi.spyOn(navPlaces, 'adminReturn').mockReturnValue({ to: kept, y: 40 })
+    m = await open('/admin/groups')
+    await settle(() => link() !== null, 'the frame')
+  }
+
+  it('leads to the page the person came from', async () => {
+    await opened('/me')
+    expect(link().getAttribute('href')).toBe('/me')
+    expect(link().getAttribute('aria-label')).toBe(tc.backFallback)
+  })
+
+  it('names the space when the page is one of its own', async () => {
+    await opened('/me')
+    await m!.unmount()
+    m = await open('/admin/groups')
+    await settle(() => link() !== null, 'the frame')
+    vi.mocked(navPlaces.adminReturn).mockReturnValue(null)
+    await click(document.querySelector(`button[aria-label="${tc.collapse}"]`)!)
+    const home = link().getAttribute('href')!
+    const name = link().getAttribute('aria-label')!
+    vi.mocked(navPlaces.adminReturn).mockReturnValue({ to: `${home.replace(/\/+$/, '')}/recent`, y: 0 })
+    await click(document.querySelector(`button[aria-label="${tc.expand}"]`)!)
+    expect(link().getAttribute('href')).toBe(`${home.replace(/\/+$/, '')}/recent`)
+    expect(link().getAttribute('aria-label')).toBe(name)
   })
 })

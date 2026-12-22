@@ -1,8 +1,10 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ArrowLeft, ChevronRight, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
 import { can } from '@/lib/access'
+import { adminReturn, returnTo, type AdminReturn } from '@/lib/navPlaces'
+import { useTenant } from '@/components/layout/TenantProvider'
 import { has } from '@/lib/shell'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -60,7 +62,9 @@ export function AdminLayout({
   const space = spaces.find((s) => s.id === id)
   // Only the administrators of the whole server may read the build (it is in the server's status).
   const scope = useScope()
-  const site = can(useSession().data?.user, 'site.status.read') && scope === null
+  const user = useSession().data?.user
+  const site = can(user, 'site.status.read') && scope === null
+  const tenant = useTenant().current
   const toggle = () =>
     setCollapsed((c) => {
       try {
@@ -70,7 +74,7 @@ export function AdminLayout({
       }
       return !c
     })
-  const back = id ? spaceUrls(id).home() : '/'
+  const back = wayBack(adminReturn(user?.id ?? '', tenant), id ?? undefined, space?.name)
   // In a window without a title bar the window's top row is a phone's top bar, or the sidebar's head and the trail beside
   // it, unless a banner is (apps.md §7.5). With the shell's menu button beside it, the button of the sections looks like
   // the app's own sidebar button, not like a second menu.
@@ -115,7 +119,6 @@ export function AdminLayout({
             sections={sections}
             active={active}
             back={back}
-            spaceName={space?.name}
             collapsed={collapsed}
             head={wide && !lead ? titleRow : undefined}
             scopeControl={<ScopeSelector variant="side" collapsed={collapsed} active={active} />}
@@ -200,7 +203,6 @@ export function AdminLayout({
               sections={sections}
               active={active}
               back={back}
-              spaceName={space?.name}
               collapsed={false}
               version={<VersionBadge site={site} collapsed={false} />}
               closeRoom
@@ -214,11 +216,35 @@ export function AdminLayout({
   )
 }
 
+interface Back {
+  to: string
+  text: string
+  press?: (e: MouseEvent) => void
+}
+
+// Where the way out of the administration leads: to the page it was entered from, as far down as the person was there;
+// with nothing to return to (a link into the administration, a reload of another one), to the space's home.
+function wayBack(kept: AdminReturn | null, space: string | undefined, name: string | undefined): Back {
+  const urls = space ? spaceUrls(space) : null
+  const home = urls ? urls.home() : '/'
+  const to = kept?.to ?? home
+  const inSpace = !kept || (!!urls && (kept.to === urls.base || kept.to.startsWith(`${urls.base}/`)))
+  return {
+    to,
+    text: name && inSpace ? tc.back(name) : tc.backFallback,
+    press: kept
+      ? (e: MouseEvent) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+          returnTo(kept, home)
+        }
+      : undefined,
+  }
+}
+
 function Nav({
   sections,
   active,
   back,
-  spaceName,
   collapsed,
   version,
   fold,
@@ -229,8 +255,7 @@ function Nav({
 }: {
   sections: NavSection[]
   active: AdminSection | null
-  back: string
-  spaceName?: string
+  back: Back
   collapsed: boolean
   // The build (a site administrator's only), above the foot's row.
   version?: ReactNode
@@ -245,7 +270,6 @@ function Nav({
   onNavigate?: () => void
 }) {
   const { path } = useAdminPaths()
-  const backText = spaceName ? tc.back(spaceName) : tc.backFallback
   const labelId = useId()
   const groups = NAV_GROUPS.map((g) => ({ ...g, sections: sections.filter((s) => s.group === g.key) })).filter(
     (g) => g.sections.length > 0,
@@ -343,14 +367,17 @@ function Nav({
         {/* Back and fold share one row of small items; on the folded rail they stack, as icons. */}
         <div className={collapsed ? 'grid gap-0.5' : 'flex items-center gap-1'}>
           <Link
-            to={back}
-            onClick={onNavigate}
-            title={collapsed ? backText : undefined}
-            aria-label={backText}
+            to={back.to}
+            onClick={(e) => {
+              back.press?.(e)
+              onNavigate?.()
+            }}
+            title={collapsed ? back.text : undefined}
+            aria-label={back.text}
             className={`${FOOT_ITEM} ${collapsed ? 'mx-auto size-8 justify-center' : 'min-w-0 flex-1 gap-2 px-3'}`}
           >
             <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
-            {!collapsed && <span className="truncate">{backText}</span>}
+            {!collapsed && <span className="truncate">{back.text}</span>}
           </Link>
           {fold}
         </div>

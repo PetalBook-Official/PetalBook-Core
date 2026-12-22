@@ -2,6 +2,9 @@
 // entry goes back there, a press on the same one goes to its root and then to the top. In memory only, and of one
 // person in one space: what was open is forgotten with either.
 //
+// On every width it also keeps the scroll of each entry of the history (a new page opens at the top, Back and Forward
+// where it was), and the page the administration was entered from, which its way back leads to.
+//
 // The browser's back stays the browser's. The app's scroll is the window's, and what a page shows is often still being
 // read when its address is there, so a scroll is put back as the page grows (restoreScroll).
 
@@ -10,6 +13,7 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { isSettingsPath } from '@/components/settings/useSettings'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
 import { activeEntry, type NavPlace } from './navEntries'
+import { isAdminPath, realmOf } from './realm'
 
 interface Kept {
   to: string
@@ -17,11 +21,76 @@ interface Kept {
   key: string
 }
 
-const memory = { person: '', space: '', places: new Map<NavPlace, Kept>(), scrolls: new Map<string, number>() }
+// Where a press is going, how far down it was there, and the root to fall back to if the page is gone.
+interface Going {
+  to: string
+  y: number
+  root: string | null
+}
+
+const memory = {
+  person: '',
+  space: '',
+  places: new Map<NavPlace, Kept>(),
+  scrolls: new Map<string, number>(),
+  going: null as Going | null,
+}
 
 export function forgetPlaces() {
   memory.places.clear()
   memory.scrolls.clear()
+  memory.going = null
+}
+
+// The page the administration was entered from. In this tab's session storage, so that a reload keeps it; a browser
+// that refuses storage keeps it while the page is open.
+export interface AdminReturn {
+  to: string
+  y: number
+}
+const RETURN_KEY = 'pb.admin.return'
+let returnHere: string | null = null
+
+function keepReturn(value: AdminReturn & { person: string; tenant: string }) {
+  returnHere = JSON.stringify(value)
+  try {
+    sessionStorage.setItem(RETURN_KEY, returnHere)
+  } catch {
+    // Kept in memory.
+  }
+}
+
+// Only for the person and the organization it was left in, and only an address of the app.
+export function adminReturn(person: string, tenant: string): AdminReturn | null {
+  let raw = returnHere
+  try {
+    raw = sessionStorage.getItem(RETURN_KEY) ?? raw
+  } catch {
+    // What is in memory.
+  }
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw) as Partial<AdminReturn & { person: string; tenant: string }>
+    if (v.person !== person || v.tenant !== tenant || typeof v.to !== 'string' || typeof v.y !== 'number') return null
+    if (!v.to.startsWith('/') || v.to.startsWith('//') || isAdminPath(v.to)) return null
+    return { to: v.to, y: v.y }
+  } catch {
+    return null
+  }
+}
+
+export function forgetAdminReturn() {
+  returnHere = null
+  try {
+    sessionStorage.removeItem(RETURN_KEY)
+  } catch {
+    // Nothing was kept there.
+  }
+}
+
+// The next move to `ret.to` puts its scroll back; `root` is where to go if that page is gone.
+export function returnTo(ret: AdminReturn, root: string) {
+  memory.going = { to: ret.to, y: ret.y, root: ret.to === root ? null : root }
 }
 
 const isPlace = (id: string): id is NavPlace => id === 'home' || id === 'notifications' || id === 'me'
@@ -55,16 +124,19 @@ export function usePlaceGone(gone = true) {
   }, [gone])
 }
 
-// What the bar does with its places. `person` and `space` say whose they are; `main` is the page, which fades in.
+// What the bar does with its places, and the history's scrolls with them. `person`, `tenant` and `space` say whose they
+// are; `main` is the page, which fades in.
 export function useNavPlaces({
-  on,
+  places,
   person,
+  tenant,
   space,
   main,
 }: {
-  // Only where there is a bar: elsewhere nothing is kept and no scroll is touched.
-  on: boolean
+  // Only where there is a bar: elsewhere no place is kept.
+  places: boolean
   person: string
+  tenant: string
   space: string
   main: HTMLElement | null
 }) {
@@ -78,20 +150,23 @@ export function useNavPlaces({
   // The entry of the history on the screen; null while the settings lie over it, or before its page is.
   const here = useRef<string | null>(null)
   // The page under the settings, and the last page there was.
-  const last = useRef<{ addr: string; pathname: string } | null>(null)
+  const last = useRef<{ addr: string; pathname: string; key: string } | null>(null)
   const covered = useRef(false)
-  // Where a press on the bar is going, and the place it came back to (whose address may be gone).
-  const going = useRef<{ to: string; y: number; root: string | null } | null>(null)
+  // The place that was come back to (whose address may be gone).
   const returned = useRef<{ key: string; root: string } | null>(null)
   const stop = useRef<(() => void) | null>(null)
 
   useLayoutEffect(() => {
-    if (memory.person !== person) forgetPlaces()
+    const who = `${person}|${tenant}`
+    // A press that is under way is kept: a move to another organization is one.
+    if (memory.person !== who) {
+      memory.places.clear()
+      memory.scrolls.clear()
+    }
     // A space that was not known yet is not another one.
     else if (memory.space !== space && memory.space !== '') memory.places.clear()
-    memory.person = person
+    memory.person = who
     memory.space = space
-    if (!on) return
     if (isSettingsPath(pathname)) {
       covered.current = true
       here.current = null
@@ -99,14 +174,17 @@ export function useNavPlaces({
     }
     const uncovered = covered.current && last.current?.addr === addr
     const first = last.current === null
-    const moved = last.current?.pathname !== pathname
+    const before = last.current
+    const moved = before?.pathname !== pathname
     const same = here.current === key
     covered.current = false
     here.current = key
-    last.current = { addr, pathname }
-    if (isPlace(active)) memory.places.set(active, { to: addr, key })
-    const want = going.current?.to === addr ? going.current : null
-    going.current = null
+    last.current = { addr, pathname, key }
+    if (places && isPlace(active)) memory.places.set(active, { to: addr, key })
+    if (before && !isAdminPath(before.pathname) && isAdminPath(pathname))
+      keepReturn({ to: before.addr, y: memory.scrolls.get(before.key) ?? 0, person, tenant })
+    const want = memory.going?.to === addr ? memory.going : null
+    memory.going = null
     // The page held under the settings is as it was; the first one is the browser's to place.
     if (uncovered || first || same) return
     stop.current?.()
@@ -120,12 +198,21 @@ export function useNavPlaces({
           ? 0
           : undefined
     if (y !== undefined) stop.current = restoreScroll(y)
-    if ((want || type === 'POP') && moved && main && typeof main.animate === 'function' && !still())
+    // A crossing into the administration or out of it has a motion of its own.
+    const crossed = !!before && realmOf(before.pathname) !== realmOf(pathname)
+    if (
+      places &&
+      !crossed &&
+      (want || type === 'POP') &&
+      moved &&
+      main &&
+      typeof main.animate === 'function' &&
+      !still()
+    )
       main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
-  }, [on, person, space, addr, key, pathname, location.hash, active, type, main])
+  }, [places, person, tenant, space, addr, key, pathname, location.hash, active, type, main])
 
   useEffect(() => {
-    if (!on) return
     // The browser would scroll the page that is still on the screen; it does so again for a reload.
     window.history.scrollRestoration = 'manual'
     const onScroll = () => {
@@ -151,7 +238,7 @@ export function useNavPlaces({
       window.removeEventListener('pagehide', onHide)
       window.removeEventListener('pageshow', onShow)
     }
-  }, [on, navigate])
+  }, [navigate])
 
   // A press on a place of the bar, whose root is `root`.
   return useCallback(
@@ -159,14 +246,14 @@ export function useNavPlaces({
       const bare = (p: string) => p.replace(/(.)\/+$/, '$1')
       if (active === place) {
         if (bare(addr) !== bare(root)) {
-          going.current = { to: root, y: 0, root: null }
+          memory.going = { to: root, y: 0, root: null }
           navigate(root)
         } else window.scrollTo({ top: 0, behavior: still() ? 'instant' : 'smooth' })
         return
       }
       const kept = memory.places.get(place)
       const to = kept?.to ?? root
-      going.current = { to, y: kept ? (memory.scrolls.get(kept.key) ?? 0) : 0, root: kept && to !== root ? root : null }
+      memory.going = { to, y: kept ? (memory.scrolls.get(kept.key) ?? 0) : 0, root: kept && to !== root ? root : null }
       navigate(to)
     },
     [active, addr, navigate],
