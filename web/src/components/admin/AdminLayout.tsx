@@ -7,10 +7,12 @@ import { has } from '@/lib/shell'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { RowMenuButton } from '@/components/layout/AppMenuButton'
+import { AdminWindowButtons } from '@/components/layout/WindowButtons'
 import { Logo } from '@/components/brand/Logo'
 import { COLLAPSED_KEY, startCollapsed } from './adminRail'
 import { ADMIN_MAIN, ADMIN_MAX, ADMIN_RAIL_FOLDED, ADMIN_RAIL_OPEN } from '@/components/layout/frames'
 import { topBarButton, topBarFrame } from '@/components/layout/topBarStyles'
+import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { spaceUrls, type AdminSection } from '@/lib/urls'
@@ -69,12 +71,17 @@ export function AdminLayout({
       return !c
     })
   const back = id ? spaceUrls(id).home() : '/'
-  // In a window without a title bar a phone's top bar is the window's top row, unless a banner is. With the shell's menu
-  // button beside it, the button of the sections looks like the app's own sidebar button, not like a second menu.
+  // In a window without a title bar the window's top row is a phone's top bar, or the sidebar's head and the trail beside
+  // it, unless a banner is (apps.md §7.5). With the shell's menu button beside it, the button of the sections looks like
+  // the app's own sidebar button, not like a second menu.
   const phone = useIsMobile()
-  const covered = useTitleBar().banner
-  const titleRow = useTitleRow(phone && !banner && !covered)
+  const bar = useTitleBar()
+  const titleRow = useTitleRow(!banner && !bar.banner)
   const isRow = titleRow['data-titlebar-row'] === ''
+  const wide = isRow && !phone
+  // With controls at the left the window's buttons follow them at one place, over the sidebar's head or, while it is
+  // folded and narrower than the controls, over the trail, which then starts at the window's edge.
+  const lead = wide && bar.start
   const SectionsIcon = has('menu.popup') ? PanelLeft : Menu
   const current = sections.find((s) => s.key === active)
 
@@ -85,6 +92,15 @@ export function AdminLayout({
       data-banner={banner ? '' : undefined}
     >
       {banner}
+      {lead && (
+        <div
+          data-slot="admin-lead"
+          className="fixed top-0 left-[max(0.75rem,var(--row-l))] z-30 flex h-14 items-center pb-px"
+          {...titleRow}
+        >
+          <AdminWindowButtons menu />
+        </div>
+      )}
       {/* Everything below starts under the bar that is fixed above the app (emergency access, a session for one
           organization, view as): the scope banner makes the room itself, and without one this row does. On a phone
           the top bar below has its own padding for it. */}
@@ -94,12 +110,14 @@ export function AdminLayout({
           data-collapsed={collapsed || undefined}
           className={`sticky top-(--banner-h) hidden h-[calc(100dvh-var(--banner-h))] shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground transition-[width] duration-200 md:flex ${collapsed ? ADMIN_RAIL_FOLDED : ADMIN_RAIL_OPEN}`}
         >
+          {lead && <div className="h-14 shrink-0" />}
           <Nav
             sections={sections}
             active={active}
             back={back}
             spaceName={space?.name}
             collapsed={collapsed}
+            head={wide && !lead ? titleRow : undefined}
             scopeControl={<ScopeSelector variant="side" collapsed={collapsed} active={active} />}
             version={<VersionBadge site={site} collapsed={collapsed} />}
             fold={
@@ -124,21 +142,51 @@ export function AdminLayout({
           <header
             className={`${topBarFrame} md:hidden`}
             style={banner ? { top: 'var(--banner-h)', paddingTop: 0, height: '3.5rem' } : undefined}
-            {...titleRow}
+            {...(phone ? titleRow : {})}
           >
-            {isRow && <RowMenuButton />}
-            <button
-              type="button"
-              onClick={() => setOpen(true)}
-              aria-label={tc.menu}
-              aria-haspopup="dialog"
-              className={topBarButton}
-            >
-              <SectionsIcon className="size-5" aria-hidden="true" />
-            </button>
+            {bar.on ? (
+              <AdminWindowButtons menu={isRow && phone}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => setOpen(true)}
+                  aria-label={tc.menu}
+                  aria-haspopup="dialog"
+                  className="size-7 shrink-0 pointer-coarse:size-7"
+                >
+                  <SectionsIcon aria-hidden="true" />
+                </Button>
+              </AdminWindowButtons>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                aria-label={tc.menu}
+                aria-haspopup="dialog"
+                className={topBarButton}
+              >
+                <Menu className="size-5" aria-hidden="true" />
+              </button>
+            )}
             <p className="min-w-0 flex-1 truncate text-sm font-medium">{current?.label ?? tc.title}</p>
           </header>
-          <Crumbs section={current} tab={tab} detail={detail} />
+          <Crumbs
+            section={current}
+            tab={tab}
+            detail={detail}
+            row={wide ? titleRow : undefined}
+            // Clear of the buttons before it, in the row they share while the sidebar is folded.
+            className={
+              !bar.on
+                ? 'h-12 pl-8'
+                : lead
+                  ? `h-14 transition-[margin-left,padding-left] duration-200 motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
+                  : `gap-4 pl-3 ${wide ? 'h-14' : 'h-12'}`
+            }
+          >
+            {bar.on && !phone && !lead && <AdminWindowButtons menu={wide && collapsed} />}
+          </Crumbs>
           <main className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>{children}</main>
         </div>
         <Sheet open={open} onOpenChange={setOpen}>
@@ -176,6 +224,7 @@ function Nav({
   fold,
   scopeControl,
   closeRoom,
+  head,
   onNavigate,
 }: {
   sections: NavSection[]
@@ -191,6 +240,8 @@ function Nav({
   scopeControl?: ReactNode
   // The drawer's close button sits at the top right, over the brand row: leave it room.
   closeRoom?: boolean
+  // The brand row is the window's top row, as tall, with the shell's menu in it.
+  head?: { 'data-titlebar-row'?: '' }
   onNavigate?: () => void
 }) {
   const { path } = useAdminPaths()
@@ -219,11 +270,13 @@ function Nav({
   }
   return (
     <>
-      <div className="shrink-0 px-2 pt-2 pb-1">
+      <div className={`shrink-0 px-2 pb-1 ${head ? '' : 'pt-2'}`}>
         <div
           data-slot="admin-brand"
-          className={`flex h-10 items-center ${collapsed ? 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11' : `gap-2 pl-3 ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
+          {...head}
+          className={`flex items-center ${head ? 'h-14 pb-px' : 'h-10'} ${collapsed ? 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11' : `gap-2 ${head && has('menu.popup') ? 'pl-1' : 'pl-3'} ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
         >
+          {head && !collapsed && <RowMenuButton className="size-7 pointer-coarse:size-7" />}
           <Logo />
           {!collapsed && (
             <>
@@ -292,7 +345,22 @@ function Nav({
 // The trail along the top of a tablet's and a desktop's page: where the console acts, the section, and the page of the
 // section when it has several, or the person's or tenant's name on a detail page. The scope's name stays from a tablet up
 // (the rail starts folded there), cut short with the whole name in its title; nothing of it where the selector is not shown.
-function Crumbs({ section, tab, detail }: { section: NavSection | undefined; tab?: string; detail?: string }) {
+function Crumbs({
+  section,
+  tab,
+  detail,
+  row,
+  className,
+  children,
+}: {
+  section: NavSection | undefined
+  tab?: string
+  detail?: string
+  // Its marks where it is the window's top row, and the window's buttons where they start it.
+  row?: { 'data-titlebar-row'?: '' }
+  className: string
+  children?: ReactNode
+}) {
   const scope = useCurrentScope()
   const { path } = useAdminPaths()
   const label = section?.label ?? tc.title
@@ -306,8 +374,10 @@ function Crumbs({ section, tab, detail }: { section: NavSection | undefined; tab
   return (
     <header
       data-slot="admin-topbar"
-      className="sticky top-(--banner-h) z-20 hidden h-12 shrink-0 items-center border-b bg-background/85 pr-[max(2rem,env(safe-area-inset-right))] pl-8 backdrop-blur md:flex"
+      className={`sticky top-(--banner-h) z-20 hidden shrink-0 items-center border-b bg-background/85 pr-[max(2rem,env(safe-area-inset-right))] backdrop-blur md:flex ${className}`}
+      {...row}
     >
+      {children}
       <nav aria-label={tc.crumbsLabel} className="min-w-0">
         <ol className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
           {trail.map((c, i) => {

@@ -832,10 +832,11 @@ export function AppSidebar() {
   // In a window without a title bar the head's first line is the window's top row, as tall as the top bar. With
   // controls at the left, that line is them and the window's buttons, one group from the left (WindowButtons), and the
   // switcher takes the next line: too little would be left beside them for a space's name. A drawer starts under the top
-  // row, and a banner takes it.
+  // row. A banner takes the row; the line is as tall under it, so that its buttons stand level with the top bar's.
   const bar = useTitleBar()
   const { isMobile } = useSidebar()
-  const top = bar.on && !isMobile && !bar.banner
+  const tall = bar.on && !isMobile
+  const top = tall && !bar.banner
   const beside = !(top && bar.start)
   const space = (
     <div className="min-w-0 flex-1">
@@ -854,10 +855,10 @@ export function AppSidebar() {
   return (
     // Below the banner of a view as a person, in its tab (0 otherwise).
     <Sidebar className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
-      <SidebarHeader className={`gap-3 p-3 pb-1 ${top ? 'pt-0' : ''}`}>
+      <SidebarHeader className={`gap-3 p-3 pb-1 ${tall ? 'pt-0' : ''}`}>
         <div
           data-slot="sidebar-head"
-          className={`flex items-center gap-1 ${top ? '-mx-3 h-14 shrink-0 pr-3 pb-px pl-[max(0.75rem,var(--row-l,0px))]' : ''} ${top ? (beside ? '-mb-1.5' : '-mb-3') : ''}`}
+          className={`flex items-center gap-1 ${tall ? '-mx-3 h-14 shrink-0 pr-3 pb-px pl-[max(0.75rem,var(--row-l,0px))]' : ''} ${tall ? (beside ? '-mb-1.5' : '-mb-3') : ''}`}
           {...(top ? { 'data-titlebar-row': '' } : {})}
         >
           {beside ? (

@@ -6,7 +6,7 @@ import { isMac, withShortcut } from '@/components/editor/shortcuts'
 import { useTitleBar } from '@/lib/titleBar'
 import { useWindowHistory } from '@/lib/windowHistory'
 import { t } from '@/i18n'
-import { AppMenuButton } from './AppMenuButton'
+import { AppMenuButton, RowMenuButton } from './AppMenuButton'
 import { SidebarToggle } from './SidebarToggle'
 
 // The buttons at the start of a window without a title bar (apps.md §7.5): the menu, the sidebar's, Back and Forward,
@@ -18,6 +18,7 @@ import { SidebarToggle } from './SidebarToggle'
 // One size in both rows, so that nothing moves as the sidebar opens and closes. To a finger the gap is wider, and the
 // tap areas (touch-hit) do not reach the next button.
 const SIZE = 'size-7 pointer-coarse:size-7 shrink-0'
+const GROUP = 'flex shrink-0 items-center gap-1 pointer-coarse:gap-2'
 
 function HistoryButtons() {
   const { canGoBack, canGoForward } = useWindowHistory()
@@ -56,10 +57,22 @@ function Group({ where }: { where: Row }) {
   const inHead = docked && start && !banner
   if ((where === 'sidebar') !== inHead) return null
   return (
-    <div data-slot="window-buttons" className="flex shrink-0 items-center gap-1 pointer-coarse:gap-2">
+    <div data-slot="window-buttons" className={GROUP}>
       {/* Each of the two is drawn in the row that has it: with controls at the right, not in the top bar of an open sidebar. */}
       <AppMenuButton where={where} className={SIZE} />
       <SidebarToggle where={where} className={SIZE} />
+      <HistoryButtons />
+    </div>
+  )
+}
+
+// The same group in a row of the administration, which has a sidebar of its own: the menu where that row holds it, what
+// opens the sections on a narrow window, and Back and Forward.
+export function AdminWindowButtons({ menu, children }: { menu: boolean; children?: ReactNode }) {
+  return (
+    <div data-slot="window-buttons" className={GROUP}>
+      {menu && <RowMenuButton className={SIZE} />}
+      {children}
       <HistoryButtons />
     </div>
   )

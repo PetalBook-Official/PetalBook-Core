@@ -60,7 +60,7 @@ html[data-titlebar] body::before {
 }
 /* Under a banner a row says nothing of dragging: `none`, said out loud, counts as `no-drag`, and the bar, which is sticky
    and reaches under the banner, would cut its whole box out of the banner's. */
-html[data-titlebar]:not([data-titlebar-covered]) [data-titlebar-row],
+html[data-titlebar]:not([data-titlebar-covered]) [data-titlebar-row]:not([data-slot="admin-topbar"]),
 html[data-titlebar] [data-titlebar-banner] {
     -webkit-app-region: drag;
     app-region: drag;
@@ -172,15 +172,22 @@ html[data-titlebar] header[data-fold]:not([data-fold="4"]) nav ol > li:has(> a) 
 html[data-titlebar] header[data-fold="4"] nav ol > li {
     min-width: 0;
 }
-/* Nothing is left to fold then, and a narrow window that is zoomed in leaves little: first the room to grab goes, then the
-   title, before a button comes under the controls. */
+/* Nothing is left to fold then, and a narrow window that is zoomed in leaves little: first the room to grab goes, for
+   a name that is not long, then the title, before a button comes under the controls. */
 html[data-titlebar] header[data-fold="4"] > [data-slot="grab-room"] {
-    flex-shrink: 1000;
+    /* So much more than the title that it takes nothing of it, not a part of a pixel, which would cut the name. */
+    flex-shrink: 1000000;
 }
 html[data-titlebar] header[data-fold="4"] > [data-slot="bar-title"] {
-    flex: 1 1 4rem;
+    /* (As a width: `flex` takes no calc-size.) */
+    flex: 1 1 auto;
+    width: calc-size(max-content, min(size, 8rem));
     min-width: 0;
     overflow-x: clip;
+}
+/* A trail shown from its start is in a bar with more room: a part of a name is not cut for it. */
+html[data-titlebar] header[data-fold="4"] > [data-slot="bar-title"]:has(nav li:first-child > a) {
+    width: calc-size(max-content, min(size, 12rem));
 }
 
 /* ---- the print view's bar ----
@@ -212,7 +219,7 @@ html[data-titlebar] [data-slot="print-tools"] {
 html[data-titlebar][data-titlebar-bare] {
     --titlebar-line: var(--titlebar-ground);
 }
-/* Beside the sidebar: the first thing of the page, which stays. (The administration leaves its own room, below.) */
+/* Beside the sidebar: the first thing of the page, which stays. (The administration has rows of its own, below.) */
 html[data-titlebar][data-titlebar-bare]
     [data-slot="sidebar-inset"]:not(:has([data-slot="admin-layout"], [data-skeleton="admin-frame"]))::before {
     content: "";
@@ -244,24 +251,11 @@ html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [
 }
 
 /* ---- the administration ----
-   Its rail and its trail stand under the row, which stays bare above them: the room they leave for a banner. On a narrow
-   window its own bar is the row. In an organization's scope the bar that says so is, at every width. */
-@media (min-width: 768px) {
-    html[data-titlebar]:not([data-titlebar-covered]) [data-slot="admin-layout"]:not([data-banner]) {
-        --viewas-h: 3.5rem;
-    }
-    html[data-titlebar]:not([data-titlebar-covered]) [data-slot="admin-layout"]:not([data-banner])::before {
-        content: "";
-        position: fixed;
-        inset: 0 0 auto 0;
-        height: var(--titlebar-h);
-        z-index: 25;
-        background: var(--background);
-    }
-    html[data-titlebar]:not([data-titlebar-covered])
-        [data-skeleton="admin-frame"]:not(:has([data-skeleton="scope-bar"])) {
-        padding-top: var(--titlebar-h);
-    }
+   Its rail's head and its trail are the row, and on a narrow window its own bar. In an organization's scope the bar that
+   says so is, at every width. The strip drags for the trail: saying it of the trail again, which comes after the buttons
+   and reaches under them, would undo what they cut out. (Its ground is whole: what it covers of the rail does not show.) */
+html[data-titlebar] [data-slot="admin-topbar"][data-titlebar-row] {
+    background: var(--background);
 }
 html[data-titlebar]:not([data-titlebar-covered]) [data-slot="admin-layout"][data-banner] {
     --banner-h: 3.5rem;
@@ -313,7 +307,7 @@ html[data-titlebar] [data-layer="dialog"]:not([data-sheet]) {
 }
 @media (max-width: 639px) {
     /* A dialog that is the whole screen on a phone. */
-    html[data-titlebar] [data-layer="dialog"][class*="max-sm:inset-0"] {
+    html[data-titlebar] [data-layer="dialog"]:is([class*="max-sm:inset-0"], [class*="max-sm:top-0"]) {
         top: var(--titlebar-h);
         height: calc(100dvh - var(--titlebar-h));
         max-height: none;

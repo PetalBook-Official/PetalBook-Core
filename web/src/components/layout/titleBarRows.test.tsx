@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { installDomShims, settle } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { t } from '@/i18n'
+import { tc } from '@/i18n/console'
 import { addTenant } from '@/testing/adminScene'
 import { bootApp } from '@/testing/shellApp'
 
@@ -144,6 +145,9 @@ describe('the window’s buttons', () => {
     await open()
     expect(headLine().map((e) => e.getAttribute('data-slot'))).toContain('switcher')
     expect(group('header[data-fold]')).toEqual(steps())
+    // As tall as the top bar beside it, so that the buttons of both stand level.
+    expect(q('[data-slot="sidebar-head"]')!.className).toMatch(/(^| )h-14( |$)/)
+    expect(q('[data-slot="sidebar-head"]')!.hasAttribute('data-titlebar-row')).toBe(false)
   })
 
   it('are not in a browser, nor in a shell whose window has a title bar', async () => {
@@ -207,12 +211,38 @@ describe('the administration', () => {
   const frame = () => settle(() => q('[data-slot="admin-layout"]') !== null, 'the console')
   const menus = () => document.querySelectorAll('[data-titlebar-menu]')
 
-  it('leaves the row free on a wide window, with the menu alone in it', async () => {
-    app = await bootApp({ shell: {}, path: '/admin/users' })
+  const buttons = (within: string) =>
+    [...document.querySelectorAll(`${within} [data-slot="window-buttons"] button`)].map(nameOf)
+  const steps = () => [t.nav.back, t.nav.forward]
+  const fold = async (label: string) => {
+    await act(async () => q(`aside button[aria-label="${label}"]`)!.click())
+  }
+
+  it('has its sidebar’s head and its trail as the row, with controls at the right', async () => {
+    app = await bootApp({ shell: { controls: 'right' }, path: '/admin/users' })
     await frame()
-    await settle(() => document.documentElement.hasAttribute('data-titlebar-bare'), 'no row of its own')
+    if (q('aside[data-collapsed]')) await fold(tc.expand)
+    expect(q('[data-slot="admin-brand"]')!.hasAttribute('data-titlebar-row')).toBe(true)
+    expect(q('[data-slot="admin-topbar"]')!.hasAttribute('data-titlebar-row')).toBe(true)
+    await settle(() => !document.documentElement.hasAttribute('data-titlebar-bare'), 'a row of its own')
     expect(menus()).toHaveLength(1)
-    expect(q('[data-slot="title-strip"] [data-titlebar-menu]')).not.toBeNull()
+    expect(q('[data-slot="admin-brand"] [data-titlebar-menu]')).not.toBeNull()
+    expect(buttons('[data-slot="admin-topbar"]')).toEqual(steps())
+    await fold(tc.collapse)
+    expect(menus()).toHaveLength(1)
+    expect(buttons('[data-slot="admin-topbar"]')).toEqual(['menu', ...steps()])
+  })
+
+  it('keeps the buttons at one place after controls at the left, as its sidebar folds', async () => {
+    app = await bootApp({ shell: { controls: 'left' }, path: '/admin/users' })
+    await frame()
+    if (q('aside[data-collapsed]')) await fold(tc.expand)
+    const lead = q('[data-slot="admin-lead"]')!
+    expect(buttons('[data-slot="admin-lead"]')).toEqual(['menu', ...steps()])
+    expect(document.querySelectorAll('[data-slot="window-buttons"]')).toHaveLength(2) // the hidden phone bar's
+    await fold(tc.collapse)
+    expect(q('[data-slot="admin-lead"]')).toBe(lead)
+    expect(menus()).toHaveLength(1)
   })
 
   it('has its own header as the row on a narrow window, with one hamburger', async () => {
@@ -223,6 +253,7 @@ describe('the administration', () => {
     expect(menus()).toHaveLength(1)
     expect(row.contains(menus()[0])).toBe(true)
     expect(row.querySelectorAll('svg.lucide-menu')).toHaveLength(1)
+    expect(buttons('header[data-titlebar-row]')).toEqual(['menu', tc.menu, ...steps()])
     expect(document.documentElement.hasAttribute('data-titlebar-bare')).toBe(false)
   })
 
@@ -238,6 +269,7 @@ describe('the administration', () => {
     expect(menus()).toHaveLength(1)
     expect(q('[data-slot="scope-banner"] [data-titlebar-menu]')).not.toBeNull()
     expect(q('[data-slot="admin-layout"] header[data-titlebar-row]')).toBeNull()
+    expect(buttons(phone ? 'header:not([data-slot])' : '[data-slot="admin-topbar"]').slice(-2)).toEqual(steps())
   })
 
   it('is as it was in a browser', async () => {

@@ -27,8 +27,10 @@ import {
   sourceColumn,
 } from '@/components/layout/frames'
 import type { PageWidth } from '@/lib/pageWidth'
-import { WindowButtons } from '@/components/layout/WindowButtons'
-import { useTitleRow } from '@/lib/titleBar'
+import { AdminWindowButtons, WindowButtons } from '@/components/layout/WindowButtons'
+import { RowMenuButton } from '@/components/layout/AppMenuButton'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 
 // What a page shows while it is read: bars in the places its content will be. One shape per kind of page, each in the
 // container of the real page (components/layout/frames), so nothing moves when the page arrives. A shape that stands
@@ -615,6 +617,11 @@ export function AdminPageSkeleton({
 // trail's row and the page's column, in the console's own places.
 export function AdminFrameSkeleton({ shape = SECTION_SHAPE.home }: { shape?: AdminShape }) {
   const folded = startCollapsed()
+  // The window's top row, as the console has it (AdminLayout): the buttons are in their places already.
+  const phone = useIsMobile()
+  const { start, banner } = useTitleBar()
+  const row = useTitleRow(!phone && !shape.scoped && !banner)
+  const wide = row['data-titlebar-row'] === ''
   return (
     <Busy slot="admin-frame" className="flex min-h-dvh w-full min-w-0 flex-col bg-background">
       {shape.scoped && (
@@ -625,12 +632,26 @@ export function AdminFrameSkeleton({ shape = SECTION_SHAPE.home }: { shape?: Adm
           <Skeleton className="h-4 w-56" />
         </div>
       )}
+      {wide && start && (
+        <div className="fixed top-0 left-[max(0.75rem,var(--row-l))] z-30 flex h-14 items-center pb-px" {...row}>
+          <AdminWindowButtons menu />
+        </div>
+      )}
       <div className="flex min-w-0 flex-1">
         <aside
           className={`hidden shrink-0 border-r bg-sidebar md:block ${folded ? ADMIN_RAIL_FOLDED : ADMIN_RAIL_OPEN}`}
-        />
+        >
+          {wide && !start && !folded && (
+            <div className="flex h-14 items-center pb-px pl-3" {...row}>
+              <RowMenuButton className="size-7 pointer-coarse:size-7" />
+            </div>
+          )}
+        </aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="hidden h-12 shrink-0 items-center border-b pl-8 md:flex">
+          <div
+            className={`hidden shrink-0 items-center border-b md:flex ${wide ? 'h-14' : 'h-12'} ${wide && !start ? 'gap-4 pl-3' : wide && folded ? '-ml-16 bg-background pl-[calc(var(--row-l)+6.75rem)]' : 'pl-8'}`}
+          >
+            {wide && !start && <AdminWindowButtons menu={folded} />}
             <Skeleton className="h-4 w-40" />
           </div>
           <div data-skeleton="admin-bar" className="flex h-14 shrink-0 items-center border-b px-3 md:hidden">

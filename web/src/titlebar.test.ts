@@ -87,6 +87,27 @@ describe('what drags the window', () => {
   })
 })
 
+it('leaves the trail of the administration to the strip, so that the buttons over it stay cut out', () => {
+  const at = app()
+  const lead = put('<div data-slot="admin-lead" data-titlebar-row><button>x</button></div>', at)
+  const trail = put('<header data-slot="admin-topbar" data-titlebar-row><a href="/">x</a></header>', at)
+  expect(values(lead.firstElementChild!, '--app-region')).toEqual(['no-drag'])
+  expect(values(trail, '--app-region')).toEqual([])
+  expect(values(trail.firstElementChild!, '--app-region')).toEqual(['no-drag'])
+})
+
+it('starts a dialog that is the whole of a narrow window under the row, however it says so', () => {
+  app()
+  const narrow = [...sheet.sheet!.cssRules].filter(
+    (r): r is CSSMediaRule => r instanceof CSSMediaRule && r.conditionText.includes('639px'),
+  )
+  const rules = narrow.flatMap((m) => [...m.cssRules] as CSSStyleRule[])
+  for (const name of ['max-sm:inset-0', 'max-sm:top-0 max-sm:left-0']) {
+    const el = put(`<div data-layer="dialog" class="${name}"></div>`)
+    expect(rules.filter((r) => el.matches(r.selectorText)).map((r) => r.style.top)).toEqual(['var(--titlebar-h)'])
+  }
+})
+
 describe('the room a page without a top bar leaves', () => {
   const inset = (inside: string) => put(`<main data-slot="sidebar-inset">${inside}</main>`, app())
 
@@ -141,7 +162,11 @@ describe('the top bar on its last step', () => {
     const [title, room] = bar(4).children
     expect(values(title, 'min-width').map(parseFloat)).toEqual([0])
     expect(values(title, 'overflow-x')).toEqual(['clip'])
-    expect(Number(values(room, 'flex-shrink')[0])).toBeGreaterThan(100)
+    // So much more that the title loses nothing, not the part of a pixel that would cut the name in it.
+    expect(Number(values(room, 'flex-shrink')[0])).toBeGreaterThan(1e5)
+    // (jsdom does not know calc-size.) A short name counts whole in what the title asks for.
+    expect(css).toMatch(/> \[data-slot="bar-title"\] \{[^}]*\swidth: calc-size\(max-content, min\(size, 8rem\)\);/)
+    expect(values(title, 'flex')).toEqual(['1 1 auto'])
   })
 
   it('keeps both while there is something left to fold', () => {

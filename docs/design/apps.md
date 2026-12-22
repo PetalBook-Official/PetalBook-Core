@@ -736,10 +736,10 @@ reduced in full screen (Windows), the room stays.
 
 **The row.** The window's top 56 px belong to one row, and only these reach it:
 the docked sidebar's head, the top bar, a banner above the app, or, on a page
-with none of them (sign-in, errors, loading, the administration), a bare strip
+with none of them (sign-in, errors, loading), a bare strip
 in the page's own color, which what scrolls goes under. In the administration
-the bar that says it acts in an organization's scope is the row, and on a narrow
-window its own header is. Everything that floats (the phone's drawer, sheets,
+its own sidebar's head and the trail beside it are the row, on a narrow window
+its header, and in an organization's scope the bar that says so. Everything that floats (the phone's drawer, sheets,
 the peek over the page, settings on a narrow window) starts below it, and a
 centered dialog keeps clear of it, so no close button is under the controls.
 
@@ -766,15 +766,25 @@ neither.
   menu, the switcher, the sidebar's button), and Back and Forward start the top
   bar. While the sidebar is closed the whole group does.
 
+- The administration has the same row with the menu, Back and Forward; its
+  sidebar folds from its foot. With controls at the left the buttons stay at
+  their place while it folds, and the trail then starts at the window's edge,
+  above the narrow sidebar. On a narrow window the button of its sections stands
+  where the sidebar's button does. Under a banner, or the bar of an organization's
+  scope, Back and Forward start the trail.
+- Under a banner the sidebar's head is as tall as the top bar, so that the
+  buttons of both stand level.
+
 In the top bar the names of the trail give way last: a short one is shown whole
-until the bar has nothing left to fold.
+even when the bar has nothing left to fold, as the room to grab gives way to it.
 
 **Dragging.** The row drags the window. Every control in it does not, nor does a
 popup over it; while a menu or a list is open nothing drags, so that a press on
 the row closes it. Text in the row is not selected. The top bar keeps 80 px free
 of controls to take the window by: it folds for them as it does for a button,
-and gives them up only on its last step, where nothing is left to fold; after
-them the title gives way, so that no button comes under the controls. For the row
+and gives them up only on its last step, where nothing is left to fold, to a
+trail of up to 128 px (192 px where all of it is shown); after them the title gives way, so that no button comes
+under the controls. For the row
 to have what it needs, a window is at least 600 px wide, and wider when the page
 is zoomed in: at least 380 CSS px stay free of the controls, as far as the screen
 has them.
