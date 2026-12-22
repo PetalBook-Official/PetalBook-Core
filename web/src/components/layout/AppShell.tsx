@@ -67,7 +67,11 @@ export function AppShell() {
             )}
             {!inAdmin && <AppSidebar />}
             {/* The page is a container: what is inside it follows its own width, not the screen's. */}
-            <SidebarInset ref={setMain} className="@container/main min-w-0">
+            <SidebarInset
+              ref={setMain}
+              // Beside an open sidebar the page does not reach the window's left edge (titlebar.css).
+              className="@container/main min-w-0 md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)]"
+            >
               <MainWidthProvider el={main}>
                 <ErrorBoundary>
                   {/* An address of an organization that is not the person's: the ordinary page, and nothing else. */}

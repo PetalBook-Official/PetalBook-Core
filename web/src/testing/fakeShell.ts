@@ -1,0 +1,86 @@
+// A stand-in for a desktop shell, for tests only: `window.petalbookShell` (apps.md §7.1), and the area the window's
+// controls leave free (navigator.windowControlsOverlay, and the variables titlebar.css reads it into). Never imported
+// by the app.
+
+export type Controls = 'left' | 'right' | 'both' | 'none'
+
+export interface FakeShell {
+  calls: { name: string; payload?: unknown }[]
+  // Sends an event of the shell to the page.
+  emit: (name: string, payload?: unknown) => void
+  // Moves the controls, as a resize, full screen or another system's setting would. `during` is what the window's
+  // width still is while the page is told.
+  area: (controls: Controls, during?: { innerWidth: number }) => void
+  // Ends the pending `menu.popup` calls: the menu closed.
+  closeMenu: () => Promise<void>
+  remove: () => void
+}
+
+export function installFakeShell(
+  options: {
+    calls?: string[]
+    events?: string[]
+    controls?: Controls
+    bridge?: number
+    reject?: boolean
+  } = {},
+): FakeShell {
+  const calls: FakeShell['calls'] = []
+  const listeners = new Map<string, Set<(p: unknown) => void>>()
+  let menus: (() => void)[] = []
+  const overlay = new EventTarget() as EventTarget & {
+    visible: boolean
+    getTitlebarAreaRect: () => { x: number; y: number; width: number; height: number }
+  }
+  const root = document.documentElement
+  const area: FakeShell['area'] = (controls, during) => {
+    const left = controls === 'left' || controls === 'both' ? 80 : 0
+    const right = controls === 'right' || controls === 'both' ? 120 : 0
+    const width = controls === 'none' ? 0 : window.innerWidth - left - right
+    overlay.visible = controls !== 'none'
+    overlay.getTitlebarAreaRect = () => ({ x: left, y: 0, width, height: controls === 'none' ? 0 : 55 })
+    root.style.setProperty('--wco-x', `${left}px`)
+    root.style.setProperty('--wco-w', `${width}px`)
+    const after = window.innerWidth
+    if (during) window.innerWidth = during.innerWidth
+    overlay.dispatchEvent(new Event('geometrychange'))
+    window.innerWidth = after
+  }
+  area(options.controls ?? 'right')
+  Object.defineProperty(navigator, 'windowControlsOverlay', { configurable: true, value: overlay })
+  ;(window as { petalbookShell?: unknown }).petalbookShell = {
+    bridge: options.bridge ?? 1,
+    platform: 'desktop',
+    os: 'linux',
+    place: 'local',
+    calls: options.calls ?? ['titlebar.set', 'menu.popup', 'theme.set'],
+    events: options.events ?? [],
+    call: (name: string, payload?: unknown) => {
+      calls.push({ name, payload })
+      if (options.reject) return Promise.reject({ code: 'failed', message: 'no' })
+      if (name === 'menu.popup') return new Promise<void>((done) => menus.push(done))
+      return Promise.resolve()
+    },
+    on: (name: string, handler: (p: unknown) => void) => {
+      const set = listeners.get(name) ?? new Set()
+      listeners.set(name, set.add(handler))
+      return () => set.delete(handler)
+    },
+  }
+  return {
+    calls,
+    area,
+    emit: (name, payload) => listeners.get(name)?.forEach((h) => h(payload)),
+    closeMenu: async () => {
+      menus.forEach((done) => done())
+      menus = []
+      await Promise.resolve()
+    },
+    remove: () => {
+      delete (window as { petalbookShell?: unknown }).petalbookShell
+      delete (navigator as { windowControlsOverlay?: unknown }).windowControlsOverlay
+      root.style.removeProperty('--wco-x')
+      root.style.removeProperty('--wco-w')
+    },
+  }
+}

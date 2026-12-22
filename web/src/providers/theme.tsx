@@ -11,6 +11,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { isPaletteId, type PaletteId } from '@/lib/palettes'
+import { setShellTheme } from '@/lib/shell'
 
 export type Theme = 'light' | 'dark' | 'system'
 const KEY = 'theme'
@@ -79,6 +80,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.toggle('dark', dark)
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
   }, [dark])
+
+  // A shell draws what is around the page (menus, dialogs, the window's controls) in the same light or dark.
+  useEffect(() => setShellTheme(theme), [theme])
 
   const setTheme = useCallback((t: Theme) => {
     setThemeState(t)

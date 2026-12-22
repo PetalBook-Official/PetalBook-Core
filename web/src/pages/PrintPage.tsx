@@ -11,6 +11,7 @@ import { CodeBlockWithView } from '@/components/editor/code/codeBlock'
 import { MathBlockWithView, MathInlineWithView } from '@/components/editor/math/mathExtensions'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PageIcon } from '@/components/icons/PageIcon'
+import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { fieldsOf } from '@/editor/saveController'
 import { createExtensions, markdownToDoc } from '@/markdown'
@@ -20,6 +21,7 @@ import { pageWidthOf, type PageWidth } from '@/lib/pageWidth'
 import { showValue } from '@/lib/pageTypes'
 import { canPrint, forceLight, printReady } from '@/lib/printReady'
 import { spaceUrls } from '@/lib/urls'
+import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { t } from '@/i18n'
 
 // The print view of a page (`/s/{space}/p/{id}/print`): the page as a reader sees it, with nothing of the app around it,
@@ -92,6 +94,11 @@ function Failed({ space, id, error, onRetry }: { space: string; id: string; erro
 function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnly: boolean }) {
   const navigate = useNavigate()
   const sheet = useRef<HTMLDivElement>(null)
+  // In a window without a title bar the bar is the window's top row: the menu is in its corner, and the tools stay in the
+  // paper's column where the corner and the controls leave it (titlebar.css).
+  const titleRow = useTitleRow()
+  const isRow = titleRow['data-titlebar-row'] === ''
+  const covered = useTitleBar().banner
   const [ready, setReady] = useState(false)
   const [printable] = useState(canPrint)
   const title = typeof page.meta.title === 'string' && page.meta.title.trim() !== '' ? page.meta.title.trim() : ''
@@ -169,8 +176,13 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
         role="region"
         aria-label={t.exporting.printBar}
         className="pb-print-bar sticky top-0 z-10 border-b bg-background/95 backdrop-blur"
+        {...titleRow}
       >
-        <div className={`mx-auto flex flex-wrap items-center gap-2 px-5 py-2 ${COLUMN[width]}`}>
+        {isRow && !covered && <RowMenuButton className="absolute top-2.5 left-[max(0.75rem,var(--row-l))]" />}
+        <div
+          data-slot="print-tools"
+          className={`mx-auto flex flex-wrap items-center gap-2 px-5 py-2 ${isRow ? 'min-h-14' : ''} ${COLUMN[width]}`}
+        >
           <Button type="button" variant="outline" size="sm" onClick={back}>
             {t.exporting.back}
           </Button>

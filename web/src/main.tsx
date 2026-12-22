@@ -4,8 +4,11 @@ import './lib/viewAsBoot'
 import './index.css'
 import App from './App.tsx'
 import { installStaleChunkHandler } from './lib/staleChunk'
+import { installTitleBar } from './lib/titleBar'
 
 installStaleChunkHandler()
+// Before the first render: the rows at the window's top ask as they mount whether the window has a title bar.
+installTitleBar()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
