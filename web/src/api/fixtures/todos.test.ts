@@ -158,7 +158,7 @@ describe('the to-do on a page', () => {
   it('says whether email may leave for the space, also when there is no to-do', () => {
     const fx = server(false)
     fx.data.todos.emailAllowed[fx.data.spaces[0]!.info.id] = false
-    expect(call(fx, 'GET', url()).body).toEqual({ todo: null, emailAllowed: false })
+    expect(call(fx, 'GET', url()).body).toEqual({ todo: null, emailAllowed: false, emailOffBy: 'organization' })
   })
   it('refuses a page that is not there', () => {
     expect(call(server(false), 'GET', '/api/spaces/default/pages/NOPE/todo').status).toBe(404)

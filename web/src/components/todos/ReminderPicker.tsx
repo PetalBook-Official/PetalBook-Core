@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { X } from 'lucide-react'
 import { useConsoleAccess } from '@/api/admin'
 import { useSession } from '@/api/hooks'
+import { acrossSite } from '@/lib/access'
 import type { TodoEmailOffBy } from '@/api/types'
 import { categoryOf, groupOfKey } from '@/components/admin/settings/categories'
 import { Button } from '@/components/ui/button'
@@ -56,9 +57,9 @@ const SETTING = 'todos.email'
 // the server does not say), with, for those who may change the setting, the way to the setting itself in the console.
 function EmailOff({ by }: { by?: TodoEmailOffBy }) {
   const consoleOpen = useConsoleAccess().open
-  const siteAdmin = useSession().data?.user?.siteAdmin === true
+  const overSite = acrossSite(useSession().data?.user)
   // The site's value is the site administrators'; an organization's, those who open the console.
-  const mayChange = by === 'site' ? siteAdmin : consoleOpen
+  const mayChange = by === 'site' ? overSite : consoleOpen
   const text =
     by === 'site'
       ? ttd.picker.emailOffSite
@@ -72,7 +73,7 @@ function EmailOff({ by }: { by?: TodoEmailOffBy }) {
         <>
           {' '}
           <Link
-            to={`${adminPath('settings', groupOfKey(SETTING))}?${by === 'site' || !siteAdmin ? 'category' : 'tenantCategory'}=${categoryOf(SETTING)}`}
+            to={`${adminPath('settings', groupOfKey(SETTING))}?${by === 'site' || !overSite ? 'category' : 'tenantCategory'}=${categoryOf(SETTING)}`}
             className="underline underline-offset-4 hover:text-foreground"
           >
             {ttd.picker.emailSetting}
