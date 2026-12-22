@@ -88,6 +88,11 @@ describe('the list of the first step', () => {
     ])
   })
 
+  it('counts what the step lists before them', () => {
+    const s = splitWays([p('a'), p('b')], true, 1)
+    expect([names(s.shown), names(s.rest), s.passkeyShown]).toEqual([['a', 'b'], [], false])
+  })
+
   it('opens the rest with a button, and closes it', async () => {
     await open('/login', branded)
     await settle(() => buttons().length === 3, 'the short list')
@@ -141,11 +146,11 @@ describe('provider buttons', () => {
     )
   })
 
-  it.each([
-    ['of a provider', providerButtonClass('preset:google')],
-    ["of an organization's single sign-on", SSO_BUTTON],
-  ])('the wide button %s is 44px on touch too, not the lower height of a Button there', (_, classes) => {
-    expect(classes.split(' ').filter((c) => /(^|:)h-\d/.test(c))).toEqual(['h-11', 'pointer-coarse:h-11'])
+  it('the wide buttons are 44px on touch too, not the lower height of a Button there', () => {
+    const heights = (classes: string) => classes.split(' ').filter((c) => /(^|:)(min-)?h-(\d|auto)/.test(c))
+    expect(heights(providerButtonClass('preset:google'))).toEqual(['h-11', 'pointer-coarse:h-11'])
+    // An organization's may be higher, for a long name.
+    expect(heights(SSO_BUTTON)).toEqual(['h-auto', 'min-h-11', 'pointer-coarse:h-auto'])
   })
 
   it('keeps the brand wording in both languages and puts a Chinese name against its text without spaces', () => {

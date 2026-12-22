@@ -30,7 +30,7 @@ export const signinZhCN = {
     usePassword: '改用密码登录',
     // 地址可能属于使用单点登录的组织时，代替上一条。
     useAddress: '使用邮箱或用户名继续',
-    // Where the first step has more ways in than it lists: opens the rest.
+    // Opens the ways in that a step does not list at once.
     moreWays: '更多登录方式',
     passkeyButton: '使用通行密钥登录',
     passkeyOnApp: (app: string) => `在 ${app} 上使用通行密钥登录`,
@@ -71,7 +71,6 @@ export const signinZhCN = {
     resent: '新的验证码已发送。',
     resendReady: '现在可以重新发送验证码。',
     usePassword: '改用密码登录',
-    otherWays: '其他登录方式',
     sendTo: (address: string) => `发送验证码到${lead(address)}${address}`,
     useCode: '改用邮箱验证码登录',
     other: '使用其他地址',

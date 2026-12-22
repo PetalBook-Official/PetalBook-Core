@@ -672,10 +672,11 @@ function LoginForm({
         ) : (
           <ProviderIcon icon={found.icon} color={row} className={row ? TILE_MARK : 'size-4'} />
         )}
-        <span className="min-w-0 truncate">{ts.login.ssoSignIn(ssoName(found))}</span>
+        <span className="min-w-0 text-center wrap-anywhere">{ts.login.ssoSignIn(ssoName(found))}</span>
       </a>
     )
-  // An organization that requires its single sign-on refuses the other ways, so they are not offered.
+  // An organization that requires its single sign-on is entered with nothing else, so the other ways are not offered. A
+  // password still signs in to the account (only the site's own ssoOnly refuses it): the organization asks when entered.
   const optional = !found?.enforced
   const rows = (
     <>
@@ -917,7 +918,7 @@ function LoginForm({
                 aria-expanded={showWays}
                 onClick={() => setShowWays(!showWays)}
               >
-                {ts.emailCode.otherWays}
+                {ts.login.moreWays}
               </button>
               <Reveal open={showWays}>
                 <div className="grid gap-4 pt-2">
@@ -928,8 +929,9 @@ function LoginForm({
             </div>
           )}
           {step === 'sso' && found?.enforced && (
-            // The way in of an emergency account while the identity provider fails. Whose password works is said to
-            // nobody before the server has it: anyone could learn from an address which accounts those are.
+            // The way to the person's own account, and for an emergency account the first step while the identity
+            // provider fails. Where the site refuses passwords, whose still works is said only once one was sent:
+            // anyone could learn from an address which accounts are the administrators'.
             <button type="button" className={`${QUIET} self-center`} onClick={toPassword}>
               {ts.login.passwordSignIn}
             </button>

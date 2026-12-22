@@ -27,7 +27,7 @@ export const signinEn: SigninMessages = {
     usePassword: 'Use a password instead',
     // In its place where an address may lead to an organization's single sign-on.
     useAddress: 'Continue with your email or username',
-    // Where the first step has more ways in than it lists: opens the rest.
+    // Opens the ways in that a step does not list at once.
     moreWays: 'More ways to sign in',
     passkeyButton: 'Sign in with a passkey',
     // On an organization's own address passkeys are used on the app's: the button goes there.
@@ -68,9 +68,8 @@ export const signinEn: SigninMessages = {
     resendIn: (seconds: number) => `Send again in ${seconds} s`,
     resent: 'A new code was sent.',
     resendReady: 'You can send the code again now.',
-    // The step's other choices stand in one row on a phone: short words.
+    // The step's other choices stand in one quiet row, which wraps on a phone: short words.
     usePassword: 'Use a password',
-    otherWays: 'Other ways',
     sendTo: (address: string) => `Send a code to ${address}`,
     useCode: 'Use a code sent by email',
     other: 'Another address',

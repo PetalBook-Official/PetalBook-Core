@@ -138,7 +138,7 @@ const rows = () => [...document.querySelectorAll('[data-slot="tiles"] > *')].map
 // The other ways in of an organization's step wait behind a button.
 async function openWays() {
   expect(rows()).toEqual([])
-  const ways = buttonWith(ts.emailCode.otherWays)!
+  const ways = buttonWith(ts.login.moreWays)!
   expect(ways.getAttribute('aria-expanded')).toBe('false')
   await click(ways)
   expect(ways.getAttribute('aria-expanded')).toBe('true')
@@ -196,6 +196,33 @@ describe('an organization where single sign-on is optional', () => {
     await settle(() => passwordInput() !== null, 'the password step')
     expect(document.activeElement).toBe(passwordInput())
     expect(rows()).toEqual([ts.login.ssoSignIn('Beta'), ts.login.passkeyButton])
+  })
+
+  it('under the password the single sign-on is one of the three ways that show; Google and Apple always do', async () => {
+    const apple = { slug: 'apple', kind: 'oidc' as const, name: 'Apple', icon: 'preset:apple' }
+    const github = { slug: 'github', kind: 'github' as const, name: 'GitHub', icon: 'preset:github' }
+    await open('/login', { ...routed, providers: [github, google, apple] })
+    await identify('ann@beta.example')
+    await settle(() => ssoLink('Beta') !== undefined, 'the SSO step')
+    await openWays()
+    await click(buttonWith(ts.login.passwordSignIn))
+    await settle(() => passwordInput() !== null, 'the password step')
+    const three = [ts.login.ssoSignIn('Beta'), ts.login.withBrand.google, ts.login.withBrand.apple]
+    expect(rows()).toEqual(three)
+    await click(buttonWith(ts.login.moreWays))
+    expect(rows()).toEqual([...three, ts.login.withProvider('GitHub'), ts.login.passkeyButton])
+  })
+
+  it('a long name of the organization wraps in the button, so its end is never cut', async () => {
+    const name = 'The International Institute for Applied Botany and Garden History'
+    await open('/login', { ssoDomains: { 'beta.example': { ...beta, name } } })
+    await identify('ann@beta.example')
+    await settle(() => ssoLink(name) !== undefined, 'the SSO step')
+    const button = ssoLink(name)!
+    expect(button.className).toMatch(/\bmin-h-11\b/)
+    expect(button.className).toMatch(/\bh-auto\b/)
+    expect(button.className).not.toMatch(/\bwhitespace-nowrap\b/)
+    expect(button.querySelector('.truncate')).toBeNull()
   })
 
   it('back from a failure all its ways in are there, whatever the mode of the site', async () => {
@@ -299,7 +326,17 @@ describe('an organization that requires its single sign-on', () => {
     expect(main).toEqual([ts.login.change, ts.login.ssoSignIn('Acme'), ts.login.passwordSignIn])
   })
 
-  it('a refused password says why and leads back to the main button', async () => {
+  it('a password that works signs in to the account', async () => {
+    await canceled()
+    await click(buttonWith(ts.login.passwordSignIn))
+    await settle(() => passwordInput() !== null, 'the password step')
+    m!.fx.data.auth.users[0].email = 'tang@acme.example'
+    await type(passwordInput()!, MOCK_ADMIN.password)
+    await click(buttonWith(t.login.submit))
+    await settle(() => locationText() === '/s/abc', 'signed in, where they were going')
+  })
+
+  it('a password the site refuses (its own ssoOnly) says why and leads back to the main button', async () => {
     await canceled()
     await click(buttonWith(ts.login.passwordSignIn))
     await settle(() => passwordInput() !== null, 'the password step')

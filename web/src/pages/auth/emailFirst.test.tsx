@@ -196,14 +196,14 @@ describe('the code step', () => {
     expect([...row.children].map((b) => b.textContent)).toEqual([
       ts.emailCode.usePassword,
       ts.emailCode.other,
-      ts.emailCode.otherWays,
+      ts.login.moreWays,
     ])
     for (const b of row.children) {
       expect(b.className).toMatch(/\btext-muted-foreground\b/)
       expect(b.className).not.toMatch(/\btext-brand\b/)
     }
     // Opened, the row stays as it is and says so.
-    const ways = buttonWith(ts.emailCode.otherWays)!
+    const ways = buttonWith(ts.login.moreWays)!
     expect(ways.getAttribute('aria-expanded')).toBe('false')
     await click(ways)
     expect(ways.isConnected).toBe(true)
@@ -296,7 +296,7 @@ describe('the code step', () => {
     await continueWith(ADMIN_EMAIL)
     await settle(() => codeStep() !== null, 'the code step')
     expect(buttonWith(ts.login.passkeyButton)).toBeUndefined()
-    await click(buttonWith(ts.emailCode.otherWays))
+    await click(buttonWith(ts.login.moreWays))
     await settle(() => buttonWith(ts.login.passkeyButton) !== undefined, 'the other ways in')
   })
 
@@ -392,7 +392,7 @@ describe('an address whose domain routes to a single sign-on', () => {
     expect(sentTo('/api/auth/discover')).toHaveLength(0)
     expect(sentTo('/api/auth/email/begin').map((r) => JSON.parse(r.body!).route)).toEqual([true])
     expect(m!.fx.sent.mail).toHaveLength(0)
-    await click(buttonWith(ts.emailCode.otherWays))
+    await click(buttonWith(ts.login.moreWays))
     expect([...document.querySelectorAll('[data-slot="tiles"] > *')].map((r) => r.textContent)).toEqual([
       ts.login.codeSignIn,
       ts.login.passwordSignIn,

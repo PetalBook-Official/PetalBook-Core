@@ -54,7 +54,7 @@ export function EmailCodeStep({
   // rule), and whether it still needs an answer: another code waits for it.
   captcha?: ReactNode
   captchaMissing?: boolean
-  // The other ways in (providers, passkey), behind "Other ways".
+  // The other ways in (providers, passkey), behind "More ways to sign in".
   others?: ReactNode
 }) {
   const [showOthers, setShowOthers] = useState(false)
@@ -151,7 +151,7 @@ export function EmailCodeStep({
               aria-expanded={showOthers}
               onClick={() => setShowOthers(!showOthers)}
             >
-              {ts.emailCode.otherWays}
+              {ts.login.moreWays}
             </button>
           )}
         </div>

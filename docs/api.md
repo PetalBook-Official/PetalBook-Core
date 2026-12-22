@@ -882,8 +882,9 @@ With more than three ways in (the providers and the passkey) the page lists
 three and "More ways to sign in" opens the rest, in every mode. Google and Apple
 are always among those that show, as large as the others: Apple asks for a
 prominent button that needs no scrolling, Google for one as prominent as the
-other providers'. An organization's own row under the password comes on top of
-the three, and what "Other ways" opens on a later step is whole.
+other providers'. An organization's own row under the password is one of
+the three. On the step of an organization's single sign-on and on the code step
+the same button opens the whole list.
 
 A button is a full-page navigation to `GET /api/auth/{kind}/{slug}/start`.
 In every mode the form, when shown, is the address step below while
@@ -913,7 +914,7 @@ whether an account has the address, so the page shows nothing that tells:
    requires it, the browser leaves at once; after Cancel or a failure
    (`?sso_error=`) the page shows why, the main button "Sign in with
    {organization} SSO" and a quiet "Sign in with a password". Where it is
-   optional, the step has the same main button and, below it, "Other ways",
+   optional, the step has the same main button and, below it, "More ways to sign in",
    which opens one list of the other ways that are on: a mailed code, the
    password, the providers, the passkey. Otherwise a code is sent where one would be (the answer is
    the same for every address), and the code step is shown: "A code was sent to
@@ -922,8 +923,8 @@ whether an account has the address, so the page shows nothing that tells:
    123456" is the code, and a whole code is checked at once), "Send the code
    again" after the wait `resendAfter` says (the countdown is not a live region;
    only "you can send the code again" is read out), "Use a password" (the
-   password step for the same address), "Another address" and "Other ways" (the
-   providers and the passkey), these three in one quiet row. `400 captcha_failed` shows the
+   password step for the same address), "Another address" and "More ways to sign in" (the
+   providers and the passkey), these three in one quiet row, which wraps where the words need it. `400 captcha_failed` shows the
    captcha on the step that asked (the address step, the single sign-on step's
    other ways, or the code step for another code; the `login` context, the address as its account);
    `403 email_code_off` and `409 mail_not_configured` (codes went off since the
@@ -16543,7 +16544,8 @@ Public. `{"email": "tang@acme.example"}`.
          "start": "/api/auth/oidc/acme-entra/start", "enforced": true}}
 ```
 
-or `{"sso": null}`. `sso` may also have `organization: {"name"}`, the
+or `{"sso": null}`. `sso` may also have `organization: {"name"}` (**not sent by
+the server yet**, see `docs/design/milestones/native-sign-in.md` §9.5), the
 organization that the domain belongs to: the page's button is then "Sign in
 with {organization} SSO". Without it the button has the provider's `name`,
 less an "SSO" at its end.
@@ -16569,10 +16571,14 @@ less an "SSO" at its end.
 - `enforced` is whether the routed tenant itself requires single sign-on (its
   `signin.ssoOnly`, below). The page then goes there at once. After Cancel or a
   failure it shows the reason, the same button, focused, and "Sign in with a
-  password", which opens the password step and says nothing of who may use it:
-  the server refuses everyone it does not let in this way only after the
-  password (`403 local_login_refused`), and the page then says so and goes back
-  to the button. Where the browser left for is kept in `sessionStorage` with the
+  password", which opens the password step and says nothing of who may use it.
+  The organization's `signin.ssoOnly` holds the entry to that organization, not
+  the account: a right password signs the person in to their account, and
+  entering the organization is `403 tenant_sso_required` until its single
+  sign-on is done. At sign-in only the site's own `signin.ssoOnly`
+  refuses the password itself, from everyone but the server's administrators and
+  only once it was right (`403 local_login_refused`); the page then says so and
+  goes back to the button. Where the browser left for is kept in `sessionStorage` with the
   address, so that a failure, or the browser's Back, comes back to this step.
   The page's `return`, `tenant` and `other` are kept with it, and for a site's
   own provider too, and put back after a failure. It is used for at most 15 minutes,
@@ -16623,12 +16629,12 @@ tenant with a rule, as for any key.
   rule for the tenant.
 - **In effect** while it is on (in the tenant's own layer, or by the site's
   rule for the tenant) and the tenant has such a single sign-on; it is read
-  from the cached settings by the account's tenant. It then refuses to the
-  tenant's people, as the site's `ssoOnly` does: a password and a passkey
-  (`403 local_login_refused`), accepting a member's invite with a password
-  (`403 local_login_refused`), a password reset link, and **the site's social
-  sign-in** (`?sso_error=sso_required`; the social buttons are left off the
-  tenant's page). It is met by the tenant's own SSO and by a site SSO offered to
+  from the cached settings. It then holds the entry to the organization
+  (`403 tenant_sso_required`), not the account: a password, a passkey and **the
+  site's social sign-in** still sign its people in to their own account, and a
+  password reset link still works, but none of them enters the organization (the
+  social buttons are left off the tenant's page). Accepting a member's invite
+  with a password is refused (`403 local_login_refused`). It is met by the tenant's own SSO and by a site SSO offered to
   the tenant.
 - **Administrators are held too.** Under 3.7 every administrator of the
   organization is held to its single sign-on, to enter it (sessions, tokens and

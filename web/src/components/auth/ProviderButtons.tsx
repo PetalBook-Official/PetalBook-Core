@@ -51,7 +51,12 @@ export const TILE =
 export const TILE_MARK = 'absolute left-3.5 top-1/2 size-5 -translate-y-1/2'
 
 // The one main button of the step an organization's single sign-on has: the app's own colors, whatever the provider.
-export const SSO_BUTTON = cn(buttonVariants({ variant: 'default' }), WIDE)
+// The name of the organization may be long: it wraps, so that the button always ends in what it does.
+export const SSO_BUTTON = cn(
+  buttonVariants({ variant: 'default' }),
+  WIDE,
+  'h-auto min-h-11 py-2 whitespace-normal pointer-coarse:h-auto',
+)
 
 // A choice of a step that is not its main one: plain words, 44px high for a finger.
 export const QUIET =
@@ -112,15 +117,17 @@ export function ProviderLinks({
   )
 }
 
-// How many ways in the first step lists before the rest wait behind a button.
+// How many ways in a step lists before the rest wait behind a button.
 const SHOWN = 3
 
 // Which providers a short list shows. Google and Apple are always among them: Apple asks that its button is prominent
-// and needs no scrolling, Google that its own is as prominent as any other provider's. The order stays.
-export function splitWays(providers: PublicProvider[], passkey: boolean) {
-  if (providers.length + (passkey ? 1 : 0) <= SHOWN) return { shown: providers, rest: [], passkeyShown: passkey }
+// and needs no scrolling, Google that its own is as prominent as any other provider's. The order stays. `before` is how
+// many rows the step lists before them.
+export function splitWays(providers: PublicProvider[], passkey: boolean, before = 0) {
+  if (before + providers.length + (passkey ? 1 : 0) <= SHOWN)
+    return { shown: providers, rest: [], passkeyShown: passkey }
   const always = (p: PublicProvider) => ['google', 'apple'].includes(brandOf(p.icon))
-  let free = SHOWN - providers.filter(always).length
+  let free = SHOWN - before - providers.filter(always).length
   const shown = providers.filter((p) => always(p) || free-- > 0)
   return { shown, rest: providers.filter((p) => !shown.includes(p)), passkeyShown: false }
 }
@@ -132,12 +139,12 @@ export function WaysIn({
   providers,
   ...links
 }: {
-  // A row before the providers, always there and not counted.
+  // A row before the providers, always there: one of those that show.
   lead?: ReactNode
   passkey: ReactNode
 } & Parameters<typeof ProviderLinks>[0]) {
   const [open, setOpen] = useState(false)
-  const { shown, rest, passkeyShown } = splitWays(providers, !!passkey)
+  const { shown, rest, passkeyShown } = splitWays(providers, !!passkey, lead ? 1 : 0)
   const folded = rest.length > 0 || (!!passkey && !passkeyShown)
   return (
     <div>

@@ -314,17 +314,22 @@ The apps and the browser show the same step (owner, 2026-12-21 and 2026-12-22).
    step shows three and "More ways to sign in" opens the rest. Google and Apple always
    show where they are on, as large as the others, as both companies ask.
 2. **Where it is optional,** the step shows the address with Change, the main button
-   "Sign in with {organization} SSO", and a quiet button "Other ways". That opens one
+   "Sign in with {organization} SSO", and a quiet button "More ways to sign in". That opens one
    list of the other ways, in the style of the first step: mailed code, password, Google, GitHub, Apple,
    passkey, each only where it is on.
 3. **Where it is required,** the transition starts at once. After Cancel, a timeout
    or a provider error the step shows the reason, the same main button, and one quiet
-   button, "Sign in with a password". That is the way in for emergency accounts while
-   the identity provider fails. The button carries no remark, and the server checks
-   only after the password is sent whether the account may use it; otherwise anyone
-   could learn from an address which accounts are emergency accounts. A refusal names
-   the reason and leads back to the main button.
-4. The answer gains `organization: {name}` (§9.5). Anyone who types an address of
+   button, "Sign in with a password", with no remark about who may use it. The
+   organization's requirement holds the entry to that organization, not the account: a
+   right password signs the person in to their own account, and entering the
+   organization then asks for its single sign-on (`403 tenant_sso_required`). Only the
+   site's own `signin.ssoOnly` refuses the password (`403 local_login_refused`), from
+   everyone but the server's administrators. It says so only after the password is sent;
+   otherwise anyone could learn from an address which accounts those are. While the
+   identity provider fails, an emergency account signs in here like any other and then
+   enters its organization by emergency access. A refusal names the reason and leads back to the
+   main button.
+4. The answer gains `organization: {name}` (§9.5; the server does not send it yet). Anyone who types an address of
    that domain can see this name.
 5. **An existing personal account linked by the domain rule** is signed in for that
    organization only, as in the browser. The personal space and account settings
@@ -1210,7 +1215,7 @@ and answers every origin, like `/oauth/token`.
 - `GET /api/meta` gains `publicUrl`, `api`, `clients` and the lowest interface
   version.
 - `POST /api/auth/discover` and the routed answer of `email/begin` gain
-  `organization: {name}`.
+  `organization: {name}` (not sent yet).
 
 ### 9.6 The device, seen from the app
 
