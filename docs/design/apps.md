@@ -870,6 +870,9 @@ same code for its drafts later.
 
 ### 9.3 Then (after S): server spaces offline on desktop
 
+The build design, which keeps this section's choice C but sends files
+instead of a bundle, is [milestones/server-spaces-offline.md](milestones/server-spaces-offline.md).
+
 The app keeps, for the spaces the person marks "Keep on this computer", a clone
 inside its engine, shown in the local place, with a sync state per space.
 Options for how it talks to the server:
