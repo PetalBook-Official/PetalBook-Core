@@ -15,6 +15,7 @@ import { th } from '@/i18n/home'
 import { DailyBlock } from './DailyBlock'
 import { Greeting } from './Greeting'
 import { HomeFavorites } from './HomeFavorites'
+import { HomePlaces } from './HomePlaces'
 import { QuickNote } from './QuickNote'
 import { viewAsId } from '@/lib/viewAs'
 import { TEXT_LINK } from '@/lib/density'
@@ -114,6 +115,8 @@ export default function HomePage() {
           />
           <DailyBlock now={now} />
         </header>
+
+        <HomePlaces />
 
         {write && !!inbox && (
           <Block id="home-quick" title={th.quick.title}>
