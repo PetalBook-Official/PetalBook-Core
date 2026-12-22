@@ -838,6 +838,7 @@ export const zhCN = {
     settings: '空间设置…',
     newTitle: '新建空间',
     renameTitle: '重命名空间',
+    made: (name: string) => `已创建空间「${name}」`,
     nameLabel: '空间名称',
     nameHelp: '1 到 80 个字符。',
     nameInvalid: '名称需要 1 到 80 个字符',

@@ -65,7 +65,7 @@ export function SettingsNoticeBanner() {
           ? inPlace(t.settingsNotice.unreadable, t.local.settingsUnreadable)
           : t.settingsNotice.lost}{' '}
         <Link
-          to={settingsPath('types')}
+          to={settingsPath('types', space)}
           {...settingsPreload}
           state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
           className="font-medium underline underline-offset-2"

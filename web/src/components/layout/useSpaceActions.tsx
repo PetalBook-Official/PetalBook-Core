@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { rememberSpace, useActiveSpace, useRenameSpace, useSession } from '@/api/hooks'
+import { useActiveSpace, useRenameSpace, useSession } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { settingsPath } from '@/components/settings/sections'
 import { useOpenSettings, type SettingsState } from '@/components/settings/useSettings'
@@ -17,6 +17,7 @@ import { NameDialog } from './NameDialog'
 import { NewLocalSpaceDialog } from './NewLocalSpaceDialog'
 import { NewSpaceDialog } from './NewSpaceDialog'
 import { RemoveSpaceDialog } from './RemoveSpaceDialog'
+import { useSpaceState } from './useSpaceState'
 
 export interface SpaceAction {
   key: 'new' | 'rename' | 'remove' | 'settings' | 'report'
@@ -35,7 +36,7 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
   const { id, spaces } = useActiveSpace()
   const current = spaces.find((s) => s.id === id)
   const local = isLocalMulti(session)
-  const [dialog, setDialog] = useState<'new' | 'rename' | 'remove' | 'report' | null>(null)
+  const [dialog, setDialog, close] = useSpaceState<'new' | 'rename' | 'remove' | 'report'>()
   const reportable = useReportAvailable() && reportableSpace(current)
   // A view as a person makes nothing, and its settings are not the person's to show (lib/viewAs).
   if (viewAsId() !== null) return { actions: [], dialogs: null }
@@ -64,32 +65,27 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
       {local ? (
         <NewLocalSpaceDialog
           open={dialog === 'new'}
-          onOpenChange={(o) => !o && setDialog(null)}
+          onOpenChange={(o) => !o && close()}
           onCreated={(space) => navigate(spaceUrls(space.id).home())}
         />
       ) : (
         <NewSpaceDialog
           open={dialog === 'new'}
-          onOpenChange={(o) => !o && setDialog(null)}
+          onOpenChange={(o) => !o && close()}
           onCreated={(space, then) => {
             const home = spaceUrls(space.id).home()
             if (!then?.openSync) return navigate(home)
             // Made on this server: the address is given in the new space's sync settings.
-            rememberSpace(space.id)
-            navigate(settingsPath('sync'), { state: { from: home } satisfies SettingsState })
+            navigate(settingsPath('sync', space.id), { state: { from: home } satisfies SettingsState })
           }}
         />
       )}
       {dialog === 'report' && current && (
-        <ReportDialog
-          target={{ kind: 'space', space: current.id }}
-          subject={current.name}
-          onClose={() => setDialog(null)}
-        />
+        <ReportDialog target={{ kind: 'space', space: current.id }} subject={current.name} onClose={close} />
       )}
       <RemoveSpaceDialog
         space={dialog === 'remove' && current ? current : null}
-        onOpenChange={(o) => !o && setDialog(null)}
+        onOpenChange={(o) => !o && close()}
         onRemoved={(gone: SpaceInfo) => {
           // The space in use is gone: `/` goes to the one left, or to the page that asks for a first one.
           if (gone.id === id) navigate('/', { replace: true })
@@ -97,7 +93,7 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
       />
       <NameDialog
         open={dialog === 'rename'}
-        onOpenChange={(o) => !o && setDialog(null)}
+        onOpenChange={(o) => !o && close()}
         title={t.spaces.renameTitle}
         initial={current?.name ?? ''}
         submitLabel={t.spaces.save}

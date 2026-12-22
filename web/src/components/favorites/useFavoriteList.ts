@@ -19,12 +19,13 @@ export function useFavoriteList(enabled = true) {
     (from: number, to: number) => {
       const next = moved(items, from, to)
       if (!next) return
-      order.mutate(next, { onError: () => void toast.error(t.fav.reorderFailed) })
+      // Not by the call's own `onError`: that is not called once another space is shown.
+      order.mutateAsync(next).catch(() => toast.error(t.fav.reorderFailed))
     },
     [items, order],
   )
   const { moveBy, dragProps, keyProps } = useOrderedList(keys, reorder, 'application/x-petalbook-favorite')
-  const clear = (f: Favorite) => remove.mutate(f, { onError: () => void toast.error(t.fav.failed) })
+  const clear = (f: Favorite) => void remove.mutateAsync(f).catch(() => toast.error(t.fav.failed))
 
   return { list, items, moveBy, clear, dragProps, keyProps, busy: order.isPending }
 }

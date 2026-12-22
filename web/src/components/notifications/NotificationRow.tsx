@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import type { NotificationItem } from '@/api/types'
-import { rememberSpace, useMarkNotificationsRead } from '@/api/hooks'
+import { useMarkNotificationsRead } from '@/api/hooks'
 import { ApiError } from '@/api/client'
 import { useAnswerViewRequest, useViewRequests } from '@/api/safeguards'
 import { Button } from '@/components/ui/button'
@@ -28,8 +28,6 @@ export function NotificationRow({
   const d = describeNotification(item)
   const click = () => {
     if (!item.read) mark.mutate([item.id])
-    // The settings of a space are the ones of the space used last.
-    if (d.space) rememberSpace(d.space)
     onOpen?.()
   }
   const inner = (
