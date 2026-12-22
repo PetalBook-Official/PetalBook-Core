@@ -734,11 +734,29 @@ centered dialog keeps clear of it, so no close button is under the controls.
 
 Each row clears only the controls over its own part. The sidebar's head clears
 the left while the sidebar is open beside the page; the top bar clears the right,
-and the left by what of the controls reaches past the sidebar. With controls at
-the left the space switcher takes a line of its own under the head. A side panel
+and the left by what of the controls reaches past the sidebar. A side panel
 docked beside the page sits under the top bar and clears nothing. A banner is as
 tall as the row, clears both sides, and the rows under it clear nothing and do
 not drag. It counts while it is drawn, not while the session could have one.
+
+**The window's buttons.** The menu (where the shell has one), the sidebar's
+button, Back and Forward, in this order and of one size. A desktop window has no
+Back and Forward of its own; each is off when the history has nothing on its side
+(the Navigation API), and its tooltip names the shortcut, which the shell's menu
+has: `⌘[` and `⌘]` on macOS, `Alt+←` and `Alt+→` elsewhere. A browser shows
+neither.
+
+- With controls at the left all of them follow the controls as one group: in the
+  sidebar's head while the sidebar is open, else at the start of the top bar, at
+  the same place in the window, so that nothing moves as the sidebar opens and
+  closes. The space switcher is on the next line, as far from the buttons as the
+  lines below are from each other.
+- With controls at the right, or none, the sidebar's head stays one line (the
+  menu, the switcher, the sidebar's button), and Back and Forward start the top
+  bar. While the sidebar is closed the whole group does.
+
+In the top bar the names of the trail give way last: a short one is shown whole
+until the bar has nothing left to fold.
 
 **Dragging.** The row drags the window. Every control in it does not, nor does a
 popup over it; while a menu or a list is open nothing drags, so that a press on
@@ -767,8 +785,8 @@ that the row shows through. `theme.set` tells the shell the chosen mode, for
 what it draws itself.
 
 **The menu.** Where the system shows no menu bar (Windows, Linux) the shell lists
-`menu.popup` and the web puts one menu button at the start of the row, a
-banner's row included; a press of Alt alone opens it too. The shell owns the
+`menu.popup` and the web puts one menu button at the start of the row (after the
+controls, where they are at the left), a banner's row included; a press of Alt alone opens it too. The shell owns the
 menu and opens it at the given point (times the zoom factor), and the call
 answers when it closes. macOS keeps its menu bar, and its shell does not list
 the call.

@@ -1,8 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { topBarFrame, topBarPanelFrame } from './topBarStyles'
-import { SidebarToggle } from './SidebarToggle'
-import { AppMenuButton } from './AppMenuButton'
+import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { FOLD_MAX, pickFold } from './topBarFold'
 
@@ -10,7 +9,8 @@ import { FOLD_MAX, pickFold } from './topBarFold'
 const FoldContext = createContext(0)
 export const useBarFold = () => useContext(FoldContext)
 
-// The strip above every page: sidebar toggle on the left (only while the sidebar is hidden), the page's own
+// The strip above every page: sidebar toggle on the left (only while the sidebar is hidden; in a window without a title
+// bar, the group it belongs to, see WindowButtons), the page's own
 // title and actions beside it, and the bell of the notification center at the end. The bar never runs over: it
 // measures itself and folds its controls step by step (see topBarFold) until they fit, whatever the width of the page
 // beside the sidebar and whatever the words in it.
@@ -95,8 +95,7 @@ export function TopBar({
 
   return (
     <header ref={bar} data-fold="0" className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`} {...row}>
-      {!panel && <AppMenuButton where="topbar" />}
-      {!panel && <SidebarToggle where="topbar" />}
+      {!panel && <WindowButtons where="topbar" />}
       {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
       <div
         ref={title}
@@ -117,8 +116,9 @@ export function TopBar({
           ref={room}
           aria-hidden="true"
           data-slot="controls-room"
-          // It has a height: an empty box without one is not counted in what overflows.
-          className="w-[max(0px,calc(var(--row-r,0px)-0.75rem))] shrink-0 self-stretch"
+          // It has a height: an empty box without one is not counted in what overflows. It reaches over the bar's own
+          // padding to the window's edge: short of it, the bell could come that much under the controls and still fit.
+          className="-mr-3 w-(--row-r) shrink-0 self-stretch"
         />
       )}
     </header>

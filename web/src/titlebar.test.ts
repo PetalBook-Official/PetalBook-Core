@@ -110,6 +110,19 @@ describe('the room a page without a top bar leaves', () => {
   })
 })
 
+it('shows a short name of the trail whole until the last step', () => {
+  const bar = put('<header data-fold="3"><nav><ol><li><a>x</a></li></ol></nav></header>', app())
+  const name = bar.querySelector('li')!
+  // (jsdom drops the value itself, which it does not know: the rule is asked for by its text.)
+  const rule = css.match(
+    /(html\[data-titlebar\] header\[data-fold\]:not[^{]*)\{\s*min-width: calc-size\(max-content/,
+  )![1]
+  expect(name.matches(rule)).toBe(true)
+  bar.setAttribute('data-fold', '4')
+  expect(name.matches(rule)).toBe(false)
+  expect(values(name, 'min-width')).toEqual(['0px'])
+})
+
 it('lets no size in the top bar change by a transition, which its fit would measure halfway', () => {
   const bar = put('<header data-fold="0"><button>x</button></header>', app())
   const [moves] = values(bar.firstElementChild!, 'transition-property')

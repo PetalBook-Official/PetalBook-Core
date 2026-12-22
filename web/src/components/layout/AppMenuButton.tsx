@@ -59,16 +59,21 @@ function Trigger({ className, row }: { className: string; row: boolean }) {
   )
 }
 
-function InRow({ where }: { where: 'sidebar' | 'topbar' }) {
+interface Place {
+  where: 'sidebar' | 'topbar'
+  className?: string
+}
+
+function InRow({ where, className = 'shrink-0' }: Place) {
   const { isMobile, state } = useSidebar()
   const { banner } = useTitleBar()
   const visible = where === 'sidebar' ? !isMobile && state === 'expanded' : isMobile || state === 'collapsed'
   if (!visible || banner) return null
-  return <Trigger row className={where === 'topbar' ? 'size-9 shrink-0' : 'shrink-0'} />
+  return <Trigger row className={className} />
 }
 
-export function AppMenuButton({ where }: { where: 'sidebar' | 'topbar' }) {
-  return has('menu.popup') ? <InRow where={where} /> : null
+export function AppMenuButton(props: Place) {
+  return has('menu.popup') ? <InRow {...props} /> : null
 }
 
 // In a row that holds it whatever the sidebar does (a banner, a row of the administration, the print view's bar). On a

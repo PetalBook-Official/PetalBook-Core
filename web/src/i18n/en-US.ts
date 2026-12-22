@@ -29,6 +29,8 @@ export const en: Messages = {
     sidebar: 'Sidebar',
     toggleSidebar: 'Show or hide the sidebar',
     menu: 'Menu',
+    back: 'Back',
+    forward: 'Forward',
     import: 'Import Markdown…',
     search: 'Search',
     searchPlaceholder: 'Search pages',

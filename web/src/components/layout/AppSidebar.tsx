@@ -79,6 +79,7 @@ import { HelpMenu } from '@/components/onboarding/HelpMenu'
 import { useQuickCapture } from './QuickCapture'
 import { SidebarToggle } from './SidebarToggle'
 import { AppMenuButton } from './AppMenuButton'
+import { WindowButtons } from './WindowButtons'
 import { useTitleBar } from '@/lib/titleBar'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
@@ -828,8 +829,9 @@ export function AppSidebar() {
   const spaceName = current?.name
 
   // In a window without a title bar the head's first line is the window's top row, as tall as the top bar. With
-  // controls at the left, that line holds them, the menu and the toggle, and the switcher takes a line of its own: too
-  // little would be left beside them for a space's name. A drawer starts under the top row, and a banner takes it.
+  // controls at the left, that line is them and the window's buttons, one group from the left (WindowButtons), and the
+  // switcher takes the next line: too little would be left beside them for a space's name. A drawer starts under the top
+  // row, and a banner takes it.
   const bar = useTitleBar()
   const { isMobile } = useSidebar()
   const top = bar.on && !isMobile && !bar.banner
@@ -854,13 +856,18 @@ export function AppSidebar() {
       <SidebarHeader className={`gap-3 p-3 pb-1 ${top ? 'pt-0' : ''}`}>
         <div
           data-slot="sidebar-head"
-          className={`flex items-center gap-1 ${top ? '-mx-3 h-14 shrink-0 pr-3 pl-[max(0.75rem,var(--row-l,0px))]' : ''} ${top ? '-mb-1.5' : ''}`}
+          className={`flex items-center gap-1 ${top ? '-mx-3 h-14 shrink-0 pr-3 pb-px pl-[max(0.75rem,var(--row-l,0px))]' : ''} ${top ? (beside ? '-mb-1.5' : '-mb-3') : ''}`}
           {...(top ? { 'data-titlebar-row': '' } : {})}
         >
-          {!beside && <div className="flex-1" />}
-          <AppMenuButton where="sidebar" />
-          {beside && space}
-          <SidebarToggle where="sidebar" />
+          {beside ? (
+            <>
+              <AppMenuButton where="sidebar" />
+              {space}
+              <SidebarToggle where="sidebar" />
+            </>
+          ) : (
+            <WindowButtons where="sidebar" />
+          )}
         </div>
         {!beside && <div className="flex">{space}</div>}
         <QuickNoteButton />

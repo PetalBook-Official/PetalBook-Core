@@ -150,12 +150,23 @@ html[data-titlebar] [data-slot="title-strip"] {
     z-index: 40;
 }
 
+/* ---- the sidebar's head ---- */
+/* The mark stands on the line of the name beside it, and in the top row on the line of its buttons. */
+html[data-titlebar] [data-slot="sidebar-header"] a:has(> img) {
+    padding-top: 0;
+}
+
 /* ---- the top bar ---- */
 /* Its fit is measured at once after each step, so no size in it may change by a transition: halfway through one the bar
    seems to fit, and it would fold and unfold without end, the bell under the controls half of the time. */
 html[data-titlebar] header[data-fold] * {
     transition-property:
         color, background-color, border-color, box-shadow, opacity, transform, translate, scale, rotate;
+}
+/* A short name is shown whole, and takes no more room than it needs: the bar folds first. A long one is cut, but not
+   below this. */
+html[data-titlebar] header[data-fold]:not([data-fold="4"]) nav ol > li:has(> a) {
+    min-width: calc-size(max-content, min(size, 6rem));
 }
 /* On the last step the place's name is cut short before it runs into its neighbor. */
 html[data-titlebar] header[data-fold="4"] nav ol > li {

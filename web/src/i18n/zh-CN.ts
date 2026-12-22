@@ -30,6 +30,8 @@ export const zhCN = {
     sidebar: '侧栏',
     toggleSidebar: '收起或展开侧栏',
     menu: '菜单',
+    back: '后退',
+    forward: '前进',
     import: '导入 Markdown…',
     search: '搜索',
     searchPlaceholder: '搜索页面',

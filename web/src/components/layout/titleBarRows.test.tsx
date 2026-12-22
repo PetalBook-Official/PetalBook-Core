@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { installDomShims, settle } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
+import { t } from '@/i18n'
 import { addTenant } from '@/testing/adminScene'
 import { bootApp } from '@/testing/shellApp'
 
@@ -18,7 +19,7 @@ const q = (s: string) => document.querySelector<HTMLElement>(s)
 const ready = () => settle(() => q('header[data-fold]') !== null && q('[data-slot="switcher"]') !== null, 'the page')
 const added = () =>
   document.querySelectorAll(
-    '[data-titlebar-row], [data-titlebar-menu], [data-slot="controls-room"], [data-slot="grab-room"], [data-slot="title-strip"]',
+    '[data-titlebar-row], [data-titlebar-menu], [data-slot="controls-room"], [data-slot="grab-room"], [data-slot="title-strip"], [data-slot="window-buttons"]',
   )
 const open = async () => {
   if (!q('[data-slot="sidebar"][data-state="expanded"]'))
@@ -26,6 +27,19 @@ const open = async () => {
 }
 // The head's first line, in the order Tab reaches it.
 const headLine = () => [...q('[data-slot="sidebar-head"]')!.querySelectorAll('button, a')]
+// The window's buttons, in the top bar or in the sidebar's head.
+const nameOf = (e: Element) =>
+  e.hasAttribute('data-titlebar-menu')
+    ? 'menu'
+    : e.getAttribute('data-slot') === 'sidebar-trigger'
+      ? 'toggle'
+      : e.getAttribute('aria-label')
+const group = (row: 'header[data-fold]' | '[data-slot="sidebar-head"]') =>
+  [...document.querySelectorAll(`${row} [data-slot="window-buttons"] button`)].map(nameOf)
+const close = async () => {
+  if (q('[data-slot="sidebar"][data-state="expanded"]'))
+    await act(async () => q('button[data-slot="sidebar-trigger"]')!.click())
+}
 
 // Goes to the print view of the space's first page.
 async function openPrint() {
@@ -56,6 +70,8 @@ describe('the rows at the window’s top', () => {
     const room = q('header[data-titlebar-row] > [data-slot="controls-room"]')!
     // Without a height the engine leaves it out of what overflows, and the bar would not fold for it.
     expect(room.className).toContain('self-stretch')
+    // As wide as the controls, over the bar's padding: what comes under them by a pixel makes the bar fold.
+    expect(room.className).toMatch(/(^| )-mr-3 w-\(--row-r\)( |$)/)
     await act(async () => app!.fake!.area('left'))
     expect(q('[data-slot="controls-room"]')).toBeNull()
   })
@@ -68,18 +84,74 @@ describe('the rows at the window’s top', () => {
     expect(headLine().map((e) => e.getAttribute('data-slot') ?? '')).toContain('switcher')
   })
 
-  it('gives the switcher a line of its own with controls at the left, after the menu and the toggle', async () => {
+  it('gives the switcher a line of its own with controls at the left, after one group of buttons', async () => {
     app = await bootApp({ shell: { controls: 'left' } })
     await ready()
     await open()
     const line = headLine()
-    expect(line.map((e) => (e.hasAttribute('data-titlebar-menu') ? 'menu' : e.getAttribute('data-slot')))).toEqual([
-      'menu',
-      'sidebar-trigger',
-    ])
+    expect(line.map(nameOf)).toEqual(['menu', 'toggle', t.nav.back, t.nav.forward])
     const switcher = q('[data-slot="switcher"]')!
     expect(q('[data-slot="sidebar-head"]')!.contains(switcher)).toBe(false)
-    expect(line[1].compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(line[3].compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+  })
+})
+
+describe('the window’s buttons', () => {
+  const steps = () => [t.nav.back, t.nav.forward]
+
+  it('are one group after controls at the left, in whichever row is there', async () => {
+    app = await bootApp({ shell: { controls: 'left' } })
+    await ready()
+    await open()
+    expect(group('[data-slot="sidebar-head"]')).toEqual(['menu', 'toggle', ...steps()])
+    expect(group('header[data-fold]')).toEqual([])
+    await close()
+    expect(group('header[data-fold]')).toEqual(['menu', 'toggle', ...steps()])
+    // First in the bar, before the page's own title.
+    expect(q('header[data-fold]')!.firstElementChild!.getAttribute('data-slot')).toBe('window-buttons')
+  })
+
+  it('have no menu where the shell has none', async () => {
+    app = await bootApp({ shell: { controls: 'left', calls: ['titlebar.set'] } })
+    await ready()
+    await open()
+    expect(group('[data-slot="sidebar-head"]')).toEqual(['toggle', ...steps()])
+  })
+
+  it('start the top bar with Back and Forward while the sidebar’s head has the rest', async () => {
+    app = await bootApp({ shell: { controls: 'right' } })
+    await ready()
+    await open()
+    expect(group('header[data-fold]')).toEqual(steps())
+    expect(group('[data-slot="sidebar-head"]')).toEqual([])
+    await close()
+    expect(group('header[data-fold]')).toEqual(['menu', 'toggle', ...steps()])
+  })
+
+  it('are in the top bar while the sidebar is a drawer', async () => {
+    app = await bootApp({ shell: { controls: 'left' }, phone: true })
+    await settle(() => q('header[data-fold]') !== null, 'the page')
+    expect(group('header[data-fold]')).toEqual(['menu', 'toggle', ...steps()])
+  })
+
+  it('leave the sidebar’s head on one line under a banner, which the controls are over', async () => {
+    app = await bootApp({
+      shell: { controls: 'left' },
+      data: (d) => void (d.auth.scoped = addTenant(d, 'acme', 'Acme').id),
+    })
+    await ready()
+    await settle(() => q('[data-slot="scoped-banner"]') !== null, 'the banner')
+    await open()
+    expect(headLine().map((e) => e.getAttribute('data-slot'))).toContain('switcher')
+    expect(group('header[data-fold]')).toEqual(steps())
+  })
+
+  it('are not in a browser, nor in a shell whose window has a title bar', async () => {
+    app = await bootApp({ shell: { calls: ['menu.popup', 'theme.set'] } })
+    await ready()
+    await close()
+    expect(q('[data-slot="window-buttons"]')).toBeNull()
+    expect(q('header[data-fold]')!.firstElementChild!.getAttribute('data-slot')).toBe('sidebar-trigger')
   })
 })
 

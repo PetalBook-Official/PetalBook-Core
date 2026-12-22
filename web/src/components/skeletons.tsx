@@ -27,7 +27,7 @@ import {
   sourceColumn,
 } from '@/components/layout/frames'
 import type { PageWidth } from '@/lib/pageWidth'
-import { AppMenuButton } from '@/components/layout/AppMenuButton'
+import { WindowButtons } from '@/components/layout/WindowButtons'
 import { useTitleRow } from '@/lib/titleBar'
 
 // What a page shows while it is read: bars in the places its content will be. One shape per kind of page, each in the
@@ -787,7 +787,7 @@ export function HomeSkeleton() {
 // The strip above every page of the app (components/layout/TopBar): its height and its rule.
 export function TopBarSkeleton() {
   const row = useTitleRow()
-  // In a window without a title bar the bar's shape is the window's top row, and the menu is in it already.
+  // In a window without a title bar the bar's shape is the window's top row, and its buttons are in it already.
   if (row['data-titlebar-row'] === '')
     return (
       <div
@@ -795,7 +795,7 @@ export function TopBarSkeleton() {
         className="flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
         {...row}
       >
-        <AppMenuButton where="topbar" />
+        <WindowButtons where="topbar" />
       </div>
     )
   return <div data-skeleton="topbar" aria-hidden="true" className="h-(--topbar-h) shrink-0 border-b" />
