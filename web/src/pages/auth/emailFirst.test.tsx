@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData, FixtureOptions } from '@/api/fixtures/data/model'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
@@ -160,6 +160,29 @@ describe('the code step', () => {
     await settle(() => text().includes(ts.emailCode.resent), 'a new code')
     expect(sentTo('/api/auth/email/begin')).toHaveLength(2)
   })
+
+  it.each([0, 1])(
+    'the wait before another code ends though the clock moves between two reads (%i s)',
+    async (after) => {
+      await open()
+      m!.fx.reply(
+        'POST',
+        '/api/auth/email/begin',
+        { sent: true, expires: '2026-12-21T10:10:00Z', resendAfter: after },
+        { status: 202 },
+      )
+      // Every read of the clock is later than the one before, as when a millisecond passes between them.
+      const real = Date.now
+      let last = 0
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => (last = Math.max(last + 1, real())))
+      try {
+        await continueWith(ADMIN_EMAIL)
+        await settle(() => buttonWith(ts.emailCode.resend) !== undefined, 'the resend button')
+      } finally {
+        clock.mockRestore()
+      }
+    },
+  )
 
   it('"Use a password" shows the password field for the address', async () => {
     await open()
