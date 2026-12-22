@@ -33,13 +33,15 @@ package space
 // Deciding what to do
 // and changing the work tree, the index and the history happen under s.mu and
 // the run lock, after what is pending was committed: nothing writes then, so
-// a merge never sees a half-made change. The lock order is s.mu, then the
-// committer's run lock, as everywhere.
+// a merge never sees a half-made change. A move of the files that is cut short
+// all the same is put right before anything else (move.go). The lock order is
+// s.mu, then the committer's run lock, as everywhere.
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -315,6 +317,9 @@ func (s *Space) Sync(ctx context.Context) (SyncResult, error) {
 
 	pushed, merged := false, false
 	done := false
+	if err := s.finishNoted(); err != nil {
+		return res, s.syncStopped(err)
+	}
 	for attempt := 1; attempt <= maxAttempts && !done; attempt++ {
 		res.Attempts = attempt
 		if err := s.syncFlush(); err != nil {
@@ -324,7 +329,7 @@ func (s *Space) Sync(ctx context.Context) (SyncResult, error) {
 			return res, s.syncStopped(err)
 		}
 		y.at("fetched")
-		joined, err := s.syncJoin(ctx, y, JoinOptions{}, &res)
+		joined, err := s.syncJoin(ctx, y, JoinOptions{BeforeMove: s.noteMove}, &res)
 		if err != nil {
 			return res, s.syncStopped(err)
 		}
@@ -679,6 +684,12 @@ func (s *Space) syncJoin(ctx context.Context, y *syncer, o JoinOptions, res *Syn
 	s.cm.runMu.Lock()
 	ids, all, merged, err := s.joinLocked(ctx, y, o, res)
 	s.cm.runMu.Unlock()
+	s.overran = errors.Is(err, context.DeadlineExceeded)
+	if err == nil || gitstore.IndexLocked(err) { // made, or not begun beside another git
+		s.moveEnded()
+	} else if ferr := s.finishNotedLocked(repairLimit); ferr != nil { // at once, or before the next change
+		s.log.Error("a move of the space's files was cut short, and could not be put right yet", "error", ferr)
+	}
 	s.mu.Unlock()
 	if err != nil {
 		return false, err
@@ -743,7 +754,9 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *S
 		if err := o.moving(ctx, repo, head, tip); err != nil {
 			return nil, false, false, err
 		}
-		if err := repo.ResetHard(ctx, tip); err != nil {
+		mctx, end := gitstore.MoveContext(ctx)
+		defer end()
+		if err := repo.ResetHard(mctx, tip); err != nil {
 			return nil, false, false, syncErr(SyncOther, err, "could not take the repository's files: %s", err.Error())
 		}
 		res.Pulled++
@@ -823,7 +836,11 @@ func (s *Space) moveToTip(ctx context.Context, y *syncer, o JoinOptions, head, t
 	if err := o.moving(ctx, repo, head, tip); err != nil {
 		return nil, false, err
 	}
-	if err := repo.ResetHard(ctx, tip); err != nil {
+	// A move that has begun ends by itself: neither a cancel nor the end of the
+	// caller's time stops git between two files.
+	mctx, end := gitstore.MoveContext(ctx)
+	defer end()
+	if err := repo.ResetHard(mctx, tip); err != nil {
 		return nil, false, syncErr(SyncDirty, err, "the space's files could not be moved to the repository's: %s", err.Error())
 	}
 	res.State = SyncPulled
@@ -964,8 +981,43 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 	var pagePaths []string
 	final := map[string]fstate{} // the files that are not pages, as merged
 	copies := map[string]fstate{}
+	// copyFits reports whether neither side has another content at cp.
+	copyFits := func(cp, id string) (bool, error) {
+		for _, c := range []string{head, tip} {
+			at, err := repo.BlobIDAt(ctx, c, cp)
+			if errors.Is(err, gitstore.ErrNoSuchFile) {
+				continue
+			} else if err != nil {
+				return false, err
+			}
+			if at != id {
+				return false, nil
+			}
+		}
+		return true, nil
+	}
+	var keepErr error
 	keep := func(p string, at string, t fstate) {
+		if t.mode == modeGitlink {
+			// There is no file to put beside it, and a second submodule that
+			// .gitmodules does not know breaks git's own commands.
+			s.log.Warn("both sides moved a submodule; the space's stays, and the other is in the history", "path", p, "other", t.id)
+			return
+		}
 		cp := conflictFilePath(p, t.id)
+		for n := 2; ; n++ {
+			// The copy of an earlier merge has the same name, and may have been
+			// edited since.
+			free, err := copyFits(cp, t.id)
+			if err != nil {
+				keepErr = err
+				return
+			}
+			if free {
+				break
+			}
+			cp = numberedCopy(p, t.id, n)
+		}
 		copies[cp] = t
 		fileConflicts = append(fileConflicts, FileConflict{Path: at, CopyPath: cp})
 	}
@@ -1010,6 +1062,9 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 				keep(p, at, f)
 			}
 		}
+	}
+	if keepErr != nil {
+		return nil, false, false, keepErr
 	}
 	for _, p := range paths {
 		if f, ok := final[p]; ok && f != here(p) {
@@ -1238,9 +1293,13 @@ func take(put map[string]gitstore.MergePut, remove *[]string, p string, t fstate
 	put[p] = gitstore.MergePut{ID: t.id, Mode: validMode(t.mode)}
 }
 
+// modeGitlink is the mode of a submodule: its id is a commit of another
+// repository, not a content of this one.
+const modeGitlink = "160000"
+
 func validMode(m string) string {
 	switch m {
-	case "100755", "120000":
+	case "100755", "120000", modeGitlink:
 		return m
 	}
 	return ""
@@ -1249,14 +1308,21 @@ func validMode(m string) string {
 // conflictFilePath is where theirs of a file that is not a page is kept next
 // to ours: its name, then " (conflict copy xxxxxxx)" with the start of its
 // blob id (so the same copy always has the same name), then its extension.
-func conflictFilePath(p, id string) string {
+func conflictFilePath(p, id string) string { return numberedCopy(p, id, 1) }
+
+// numberedCopy is conflictFilePath for the nth copy that needs a name of its own.
+func numberedCopy(p, id string, n int) string {
 	dir, file := path.Split(p)
 	ext := path.Ext(file)
 	stem := strings.TrimSuffix(file, ext)
 	if stem == "" {
 		stem, ext = file, ""
 	}
-	return dir + stem + " (conflict copy " + id[:min(7, len(id))] + ")" + ext
+	stem += " (conflict copy " + id[:min(7, len(id))] + ")"
+	if n > 1 {
+		stem = page.NumberedStem(stem, n)
+	}
+	return dir + stem + ext
 }
 
 // conflictPages counts the pages and files that had a conflict.
@@ -1318,11 +1384,35 @@ func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head s
 	}
 	var clash []string
 	for _, p := range hit {
-		if tracked[onDisk[p]] {
-			continue // a tracked file: its changes are looked at elsewhere
-		}
 		f := in[p]
 		abs := filepath.Join(s.root, filepath.FromSlash(p))
+		fi, err := os.Lstat(abs)
+		isDir := err == nil && fi.IsDir()
+		if isDir && f.mode == modeGitlink {
+			continue // the folder stays as it is
+		}
+		if tracked[onDisk[p]] {
+			if !isDir {
+				continue // a tracked file: its changes are looked at elsewhere
+			}
+			// A file takes the place of a folder: git takes away all that is in it.
+			es, err := repo.ListTreeUnder(ctx, head, onDisk[p])
+			if err != nil {
+				return err
+			}
+			has := make(map[string]bool, len(es))
+			for _, e := range es {
+				has[e.Path] = true
+			}
+			other, err := otherFileIn(s.root, onDisk[p], has)
+			if err != nil {
+				return err
+			}
+			if other != "" {
+				clash = append(clash, other)
+			}
+			continue
+		}
 		if fi, err := os.Lstat(abs); err == nil && fi.Mode().IsRegular() && f.mode != "120000" {
 			if data, err := os.ReadFile(abs); err == nil {
 				id := f.id
@@ -1340,6 +1430,26 @@ func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head s
 		return dirtyErr(clash, "files in the space that no commit has would be overwritten (%s); move them away first")
 	}
 	return nil
+}
+
+// otherFileIn is a file in the folder dir of root that is not one of has, nor one
+// the system leaves everywhere; "" when there is none.
+func otherFileIn(root, dir string, has map[string]bool) (other string, err error) {
+	err = filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(file string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(root, file)
+		if err != nil {
+			return err
+		}
+		if rel = filepath.ToSlash(rel); !has[rel] && !nobodysFile(rel) {
+			other = rel
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return other, err
 }
 
 // diskName is rel with its last element spelled as the directory spells it,

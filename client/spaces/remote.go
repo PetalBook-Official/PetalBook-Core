@@ -99,7 +99,8 @@ type RemoteOptions struct {
 	// either way (DefaultSyncJitter when 0; negative for none).
 	Jitter float64
 	// FinalDeadline bounds the last sync of a space that is being closed
-	// (DefaultFinalDeadline when 0).
+	// (DefaultFinalDeadline when 0). A move of the files that has begun by then
+	// is let end (space.Sync).
 	FinalDeadline time.Duration
 	// NetTimeout bounds each Git command that talks to the repository (the
 	// space's default when 0).
@@ -397,6 +398,9 @@ func (r *RemoteService) note(ctx context.Context, id string, sp *space.Space, re
 		if rec.code == space.SyncOffline {
 			state = SyncOffline
 		}
+		if soon := now.Add(time.Minute); rec.code == space.SyncBusy && rec.due.After(soon) {
+			rec.due = soon // another git is at work, or a dead one's lock is not old enough yet; nothing goes over the network for it
+		}
 		rec.failedAt = now
 		rec.paused = !retryable(rec.code)
 	} else {
@@ -605,7 +609,8 @@ func (r *RemoteService) SyncNow(ctx context.Context, id string, sp *space.Space)
 }
 
 // CloseSpace is what the manager closes a space with: a last sync of a
-// connected one, with a short deadline (skipped when the repository could not
+// connected one, with a short deadline (which a git that is moving the files by
+// then outlasts, see space.Sync; skipped when the repository could not
 // be reached a moment ago, so a closed laptop lid does not make shutting down
 // slow), then the space's own Close, which commits what is pending.
 func (r *RemoteService) CloseSpace(sp *space.Space) error {

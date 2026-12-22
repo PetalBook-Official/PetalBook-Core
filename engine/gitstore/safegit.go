@@ -436,6 +436,10 @@ func subcommand(args []string) (string, []string) {
 //	             adds files to an attachment repository, or takes a space's attachments
 //	             out of its repository, is built without a work tree or an index.
 //	cat-file blob <id>: the contents of a file fetched by its id, copied to the cache.
+//	cat-file --filters --path=<path> <id>, hash-object --stdin-paths without
+//	             --no-filters: what a checkout would write for a file, and what
+//	             an add would take of it, to tell what a checkout that was cut
+//	             short wrote from an edit. They run the filters a checkout runs.
 //
 //	merge-base <a> <b> (no options), ls-tree -z <commit> -- <paths>, commit-tree
 //	             with two -p parents, and diff --raw: the merge of a space's own
@@ -680,6 +684,13 @@ func refuseDestructive(args []string) error {
 		if !ok {
 			return fmt.Errorf("%w: commit-tree %s", errDestructive, strings.Join(rest, " "))
 		}
+	case "cat-file":
+		// --filters runs a program, one that a checkout runs too: only for one
+		// file, in exactly the form of CatCheckedOut.
+		if len(rest) == 3 && rest[0] == "--filters" && strings.HasPrefix(rest[1], "--path=") && hexRe.MatchString(rest[2]) {
+			return nil
+		}
+		fallthrough
 	default:
 		for i := 0; i < len(rest); i++ {
 			a := rest[i]

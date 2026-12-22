@@ -393,6 +393,23 @@ func TestFinishMoveToACommitThatIsGone(t *testing.T) {
 	}
 }
 
+// Nor is a file that git had taken away for that commit taken for deleted.
+func TestFinishMoveOfAFileTakenAwayForACommitThatIsGone(t *testing.T) {
+	t.Parallel()
+	m := stopMove(t, true)
+	want := readDisk(t, m.dev, "Page.md")
+	if err := os.Remove(filepath.Join(m.dev.Root(), "Page.md")); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := m.dev.FinishMove(context.Background(), m.from, strings.Repeat("a", 40)); err != nil || done {
+		t.Fatalf("done %v, %v", done, err)
+	}
+	if got := readDisk(t, m.dev, "Page.md"); got != want || headOf(t, m.dev) != m.from {
+		t.Errorf("the page is %q", got)
+	}
+	consistent(t, m.dev)
+}
+
 // A server set back to an older commit: the device is to go to a commit that
 // it has in its own past. Being past it is not having gone there.
 func TestFinishMoveBackInTime(t *testing.T) {

@@ -137,6 +137,15 @@ type Space struct {
 
 	mu     sync.Mutex // serializes every change to files and the index
 	closed bool       // set by Close, under mu: later changes are refused before they write
+	// moving is the move of the files that was cut short and is not put right
+	// yet, else nil (move.go). Under mu.
+	moving *notedMove
+	// stuck: that is not for a lock of git, but for something that may last. It
+	// is tried again by the next sync only, and changes go on. Under mu.
+	stuck bool
+	// overran: git did not end the last move in its time, so it is taken back
+	// and not begun once more. Under mu.
+	overran bool
 	// late are the changes that were accepted and whose files are not in their
 	// places yet (apply_late.go), in their order, and lateNext is when they are
 	// tried again. Both under mu.
@@ -266,7 +275,7 @@ func Open(opt Options) (*Space, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &gitRepo{dir: root, name: author, email: email}
+	g := &gitRepo{dir: root, alone: opt.ClearStaleGitLocks, name: author, email: email}
 	if opt.Author != "" {
 		an, ae, err := ParseCommitter(opt.Author)
 		if err != nil {
@@ -306,6 +315,26 @@ func Open(opt Options) (*Space, error) {
 		clearStaleLocksIfNoGit(root, dirs, log)
 	}
 
+	// A move of the files that a sync began and that was cut short is put right
+	// before anything looks at the files: settings that git had taken away would
+	// be made anew below, and committed. While that cannot be done nothing is
+	// written here.
+	var moving *notedMove
+	var stuck bool
+	var away []string
+	if opt.Remote == nil {
+		moving = readNotedMove(dirs.git, log)
+		if moving != nil {
+			var err error
+			if _, away, err = g.finishNoted(context.Background(), dirs.git, *moving, finishing{limit: repairLimit, pending: journaledPaths(cmp.Or(opt.StateDir, stateDirIn(dirs.git)))}, log); err != nil {
+				stuck = !errors.Is(err, errGitAtWork)
+				log.Error("a move of the space's files was cut short, and could not be put right yet", "error", err)
+			} else {
+				moving = nil
+			}
+		}
+	}
+
 	heal := &healer{root: root, repo: g.r, log: log, gitDir: dirs.git}
 	// A local space writes space.yml at the start when there is none: a link
 	// or a file where .petalbook belongs is put right before (see
@@ -314,7 +343,7 @@ func Open(opt Options) (*Space, error) {
 	// back is committed with the first commit. A space that follows a remote
 	// writes nothing there by itself; the first change that does puts it
 	// right, and pushes that first.
-	mayWrite := !opt.NoServiceWrites && (opt.WriteGate == nil || opt.WriteGate() == nil)
+	mayWrite := moving == nil && !opt.NoServiceWrites && (opt.WriteGate == nil || opt.WriteGate() == nil)
 	var refilled []string
 	if opt.Remote == nil && mayWrite && firstBlockedOwn(root) != "" {
 		b := firstBlockedOwn(root)
@@ -477,7 +506,7 @@ func Open(opt Options) (*Space, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites}
+	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, moving: moving, stuck: stuck}
 	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A panic from here on leaves nothing open: the caller may recover it and
@@ -570,6 +599,7 @@ func Open(opt Options) (*Space, error) {
 		return s, nil
 	}
 	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs, unfinished...))
+	s.cm.setAway(away)
 	s.cm.setOnCommit(func(paths []string) {
 		heal.committed(paths)
 		if f := s.committed.Load(); f != nil && len(paths) > 0 {
@@ -589,8 +619,9 @@ func Open(opt Options) (*Space, error) {
 	}()
 	// Pages renamed or moved outside PetalBook since it last ran: the links
 	// that carry their ids follow them.
-	if opt.NoServiceWrites {
-		// Not here: the space this is a copy of repairs its own.
+	if opt.NoServiceWrites || moving != nil {
+		// Not here: the space this is a copy of repairs its own, or the files
+		// are not where they belong yet (finishNoted repairs them then).
 	} else if n, err := s.RepairLinks(); err != nil {
 		log.Warn("could not repair links after changes made outside", "error", err)
 	} else if n > 0 {

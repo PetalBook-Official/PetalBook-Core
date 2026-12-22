@@ -83,7 +83,8 @@ func treeSortKey(e treeNode) string {
 
 // TreeEdit is a change to a tree: files to put (path to blob id) and paths to
 // take out (a file, or a folder with everything in it). Modes gives the mode of
-// a file put ("100755", "120000"); one it does not name is "100644".
+// a file put ("100755", "120000", or "160000" for a submodule, whose id is a
+// commit); one it does not name is "100644".
 type TreeEdit struct {
 	Put    map[string]string
 	Modes  map[string]string
@@ -119,7 +120,7 @@ func (r *Repo) EditTree(ctx context.Context, base string, e TreeEdit) (tree stri
 		if mode == "" {
 			mode = "100644"
 		}
-		if !hexRe.MatchString(id) || !validTreePath(p) || (mode != "100644" && mode != "100755" && mode != "120000") {
+		if !hexRe.MatchString(id) || !validTreePath(p) || (mode != "100644" && mode != "100755" && mode != "120000" && mode != modeGitlink) {
 			return "", false, fmt.Errorf("cannot put %q at %q", id, p)
 		}
 		n := walk(p)
@@ -159,7 +160,11 @@ func (r *Repo) editLevel(ctx context.Context, tree string, n *editNode) (string,
 		old, had := byName[name]
 		switch {
 		case len(k.kids) == 0 && k.put != "":
-			byName[name] = treeNode{k.mode, "blob", k.put, name}
+			typ := "blob"
+			if k.mode == modeGitlink {
+				typ = "commit"
+			}
+			byName[name] = treeNode{k.mode, typ, k.put, name}
 		case len(k.kids) == 0 && k.remove:
 			delete(byName, name)
 		default:

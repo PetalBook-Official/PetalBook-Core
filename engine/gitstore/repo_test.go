@@ -138,6 +138,35 @@ func TestDiscardRestoresOnlyTheNamedFiles(t *testing.T) {
 	}
 }
 
+// A file that cannot be written does not keep the others from being put back.
+func TestDiscardBesideAFileThatCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	r := newClone(t, bareRemote(t), nil)
+	write(t, r.Dir(), ".gitattributes", "f3.md filter=bad\n")
+	all := []string{".gitattributes"}
+	for i := range 9 {
+		p := fmt.Sprintf("f%d.md", i)
+		write(t, r.Dir(), p, "x\n")
+		all = append(all, p)
+	}
+	commit(t, r, all...)
+	sh(t, r.Dir(), "config", "filter.bad.smudge", "false")
+	sh(t, r.Dir(), "config", "filter.bad.required", "true")
+	for _, p := range all[1:] {
+		if err := os.Remove(filepath.Join(r.Dir(), p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Discard(ctx, r.Head(ctx), all[1:]); err == nil {
+		t.Error("no error for the file")
+	}
+	if got := sh(t, r.Dir(), "ls-files", "--deleted"); got != "f3.md" {
+		t.Errorf("not put back: %q", got)
+	}
+}
+
 func TestDiscardNeverFollowsASymlinkOutOfTheTree(t *testing.T) {
 	t.Parallel()
 	needGit(t)
