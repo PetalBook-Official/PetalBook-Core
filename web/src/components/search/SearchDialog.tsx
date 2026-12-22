@@ -13,7 +13,7 @@ import {
 import { useNavigate } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowRight, FileText, Folder, Loader2, Search, X } from 'lucide-react'
+import { ArrowRight, FileText, Loader2, Search, X } from 'lucide-react'
 import { keys, useSpaceId, useSpaces, useUrls } from '@/api/hooks'
 import { spaceApi } from '@/api/client'
 import type { PageSummary } from '@/api/types'
@@ -21,14 +21,15 @@ import { TagChip, TagColorsScope } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/native-select'
+import { FoundText, PlainText } from '@/components/files/EntryRows'
 import { ExcerptText } from '@/components/files/ExcerptText'
-import { absoluteTime, relativeTime } from '@/lib/time'
+import { ROW_FOUND, ROW_ICON, ROW_ONE } from '@/lib/listRow'
+import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
 import { useCloseWatcher } from '@/hooks/use-close-watcher'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
-import { Highlighted } from './Highlighted'
 import {
   AllSpacesEmpty,
   AllSpacesFooter,
@@ -275,7 +276,11 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
             )}
           </div>
           <div className="flex min-h-0 flex-1">
-            <div ref={list} className="min-w-0 flex-1 overflow-y-auto overscroll-contain" aria-busy={refreshing}>
+            <div
+              ref={list}
+              className="min-w-0 flex-1 overflow-y-auto overscroll-contain @container"
+              aria-busy={refreshing}
+            >
               {failed ? (
                 <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
                   <p className="text-sm text-muted-foreground">
@@ -406,52 +411,15 @@ function Result({
       aria-selected={selected}
       onMouseMove={onHover}
       onClick={(e) => onOpen(e.metaKey || e.ctrlKey)}
-      className={`mx-1.5 flex cursor-default items-start gap-3 rounded-lg px-2.5 py-2 ${selected ? 'bg-accent text-accent-foreground' : ''}`}
+      // It has the height of its row (lib/listRow), not the least height of an option (index.css).
+      data-touch-free
+      className={`mx-1.5 flex cursor-default items-center gap-2.5 rounded-lg px-2.5 transition-colors duration-150 motion-reduce:transition-none ${query.trim() ? ROW_FOUND : ROW_ONE} ${selected ? 'bg-accent text-accent-foreground' : ''}`}
     >
-      <ResultBody page={page} query={query} />
-    </li>
-  )
-}
-
-// What a result shows: the page's name and time, its folder, a snippet with the matches marked, and its tags.
-export function ResultBody({ page, query }: { page: PageSummary; query: string }) {
-  const name = page.label || t.list.blankPage
-  return (
-    <>
-      <span className="flex h-5 shrink-0 items-center text-muted-foreground">
-        <FileText className="size-[18px]" />
+      <span className={ROW_ICON}>
+        <FileText aria-hidden="true" />
       </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className={`truncate text-[0.95rem]/5 ${page.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
-            <Highlighted text={name} query={query} />
-          </span>
-          <time
-            dateTime={page.updated}
-            title={absoluteTime(page.updated)}
-            className="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-          >
-            {relativeTime(page.updated)}
-          </time>
-        </div>
-        <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-          <Folder className="size-3 shrink-0" />
-          <span className="truncate">{page.folder || t.nav.rootFolder}</span>
-        </div>
-        {page.excerpt && (
-          <div className="mt-1 line-clamp-2 text-[0.8rem] leading-snug break-words text-muted-foreground">
-            <ExcerptText text={page.excerpt} body={(l) => <Highlighted text={l} query={query} />} />
-          </div>
-        )}
-        {page.tags && page.tags.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            {page.tags.slice(0, 4).map((tag) => (
-              <TagChip key={tag} tag={tag} />
-            ))}
-          </div>
-        )}
-      </div>
-    </>
+      {query.trim() ? <FoundText page={page} query={query} /> : <PlainText page={page} />}
+    </li>
   )
 }
 

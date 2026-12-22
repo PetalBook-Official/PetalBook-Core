@@ -61,7 +61,7 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
                 type="button"
                 aria-expanded={open === type.name}
                 onClick={() => setOpen(open === type.name ? null : type.name)}
-                className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50"
+                className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 ${CARD_EDGE}`}
               >
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{type.title || type.name}</span>
@@ -72,7 +72,7 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
                 </span>
               </button>
               {open === type.name && (
-                <div className="border-t p-3">
+                <div className={`border-t p-3 ${CARD_EDGE}`}>
                   {type.error ? (
                     <BrokenType type={type} canManage={canManage} bindings={bindings} onGone={() => setOpen(null)} />
                   ) : (

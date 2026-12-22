@@ -63,11 +63,27 @@ export function secondLine(page: PageSummary, shown: ReadonlySet<Detail>, spansF
   if (shown.has('tags')) for (const text of page.tags ?? []) out.push({ kind: 'tags', text })
   if (shown.has('sources')) for (const text of page.source) out.push({ kind: 'sources', text })
   // An untitled page has its first line for a title already.
-  const text = page.untitled ? '' : page.subtitle || firstLine(page.excerpt, page.label)
+  const text = page.untitled ? '' : page.subtitle || (textLines(page)[0] ?? '')
   if (shown.has('text') && text) out.push({ kind: 'text', text })
   return out
 }
 
-// The first line that says something the title does not (a text often opens with its title again).
-const firstLine = (s: string | undefined, title: string) =>
-  (s ?? '').split('\n').find((l) => l.trim() !== '' && l.trim() !== title) ?? ''
+// A line of an excerpt as its words: a task's mark is left out, as a box in a row is the one that selects the row.
+const words = (line: string) => line.replace(/^\s*\[[ xX]\]\s+/, '').trim()
+
+// The lines of a page's text that say something the title does not (a text often opens with its title again).
+const textLines = (page: Pick<PageSummary, 'excerpt' | 'label'>) =>
+  (page.excerpt ?? '')
+    .split('\n')
+    .map(words)
+    .filter((l) => l !== '' && l !== words(page.label))
+
+/** The text of a page that a search found, under its title. An untitled page's title is its first line, cut: the text
+ *  goes on from there. */
+export function foundLines(page: Pick<PageSummary, 'excerpt' | 'label' | 'untitled'>): string[] {
+  const [first, ...rest] = textLines(page)
+  if (first === undefined) return []
+  const title = words(page.label).replace(/…$/, '')
+  if (!page.untitled || title === '' || !first.startsWith(title)) return [first, ...rest]
+  return [`… ${first.slice(title.length).trim()}`, ...rest]
+}

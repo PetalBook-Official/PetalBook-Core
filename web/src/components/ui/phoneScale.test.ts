@@ -55,6 +55,24 @@ describe('the phone scale', () => {
   })
 })
 
+describe('the bottom of the screen', () => {
+  it('is kept free of what the focus is moved to, as the end of a page is', () => {
+    expect(css).toMatch(/html \{[^}]*scroll-padding-bottom: calc\(var\(--bottom-inset\) \+ 0\.5rem\);/)
+  })
+})
+
+describe('the size of the page on a phone', () => {
+  // A bar that is still too wide while it measures itself made a phone zoom out for a moment, and the scroll that was put
+  // back was cut to what that taller screen allows.
+  it('never goes under the width of the screen', () => {
+    const html: string = readFileSync('index.html', 'utf8')
+    expect(html).toMatch(/name="viewport" content="[^"]*minimum-scale=1\.0/)
+  })
+  it('leaves the zoom to the person', () => {
+    expect(readFileSync('index.html', 'utf8')).not.toMatch(/maximum-scale|user-scalable/)
+  })
+})
+
 describe('the counts of the sidebar', () => {
   it('sit in the middle of a touch row wherever they are, not where someone thought of it', () => {
     const centered = 'pointer-coarse:peer-data-[size=default]/menu-button:top-3'

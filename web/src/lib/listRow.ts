@@ -26,7 +26,8 @@ export const ROW_TITLE = 'min-w-0 truncate text-sm/5 font-medium pointer-coarse:
 // A page without a title shows its first line, lighter.
 export const ROW_UNTITLED = 'min-w-0 truncate text-sm/5 text-muted-foreground pointer-coarse:text-[0.9375rem]/5'
 export const ROW_SECOND = 'min-w-0 truncate text-xs/4 text-muted-foreground'
-export const ROW_DATE = 'shrink-0 text-xs/4 text-muted-foreground tabular-nums'
+// It gives way to the title where the text is so large that a line holds a few words (the width counts in rem).
+export const ROW_DATE = 'shrink-0 text-xs/4 text-muted-foreground tabular-nums @max-[16rem]:hidden'
 export const ROW_MENU = 'size-9 shrink-0 touch-hit'
 
 // A label around a checkbox (a radio button, a switch) and its words, which may take several lines: the box stands on the
@@ -34,4 +35,3 @@ export const ROW_MENU = 'size-9 shrink-0 touch-hit'
 export const CHECK_LABEL = 'grid grid-cols-[auto_minmax(0,1fr)] content-center items-start'
 // The box in such a label: as tall as a line of 20 px with its margins.
 export const CHECK_LINE = 'my-0.5 pointer-coarse:my-px'
-export const RADIO_LINE = 'my-0.5 size-4 accent-[var(--brand)]'

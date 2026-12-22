@@ -14,6 +14,7 @@ import { LangTabs } from './LangTabs'
 import { SourceRows } from './SourceRows'
 import { d } from './words'
 import { CARD_EDGE } from '@/lib/density'
+import { Radio } from '@/components/ui/radio'
 
 // The editor of the server default: which kind it is, and what each kind needs (the sources of each language in order,
 // or the pages of one space with a source for each language). It holds nothing itself but the tab being looked at: the
@@ -65,13 +66,7 @@ export function DefaultEditor({
       <div role="radiogroup" aria-label={d.defaultTitle} className="grid gap-2">
         {(['none', 'list', 'space', 'api'] as const).map((k) => (
           <label key={k} className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="daily-default"
-              checked={kind === k}
-              disabled={disabled}
-              onChange={() => set({ kind: k })}
-            />
+            <Radio name="daily-default" checked={kind === k} disabled={disabled} onChange={() => set({ kind: k })} />
             {d.defaultKinds[k]}
           </label>
         ))}

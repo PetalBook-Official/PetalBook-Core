@@ -62,7 +62,8 @@ function Places() {
   const tops = new Set(folders.filter((f) => f.path !== '' && f.path !== inbox).map((f) => f.path.split('/', 1)[0]))
   return (
     <nav aria-label={tnav.places} data-slot="home-places">
-      <ul className="grid grid-cols-2 gap-2">
+      {/* One column where the text is so large that two would cut the names (the width counts in rem). */}
+      <ul className="grid grid-cols-2 gap-2 @max-[18rem]:grid-cols-1">
         {inbox !== undefined && <Place to={urls.folder(inbox)} Icon={Inbox} label={t.nav.inbox} count={waiting} />}
         <Place to={urls.recent()} Icon={Clock} label={t.nav.recent} />
         {todos && (

@@ -34,7 +34,7 @@ import { OpenBesideButton, useEntryPeek } from '@/components/peek/PeekProvider'
 import { Highlighted } from '@/components/search/Highlighted'
 import { rowKey, type TableRow } from '@/lib/folderTable'
 import { useFolderStyle, usePageStyle } from '@/lib/icons/useStyles'
-import { detailsFor, secondLine, useListDetails, type Detail } from '@/lib/listDetails'
+import { detailsFor, foundLines, secondLine, useListDetails, type Detail } from '@/lib/listDetails'
 import {
   ROW,
   ROW_DATE,
@@ -56,7 +56,6 @@ import type { SpaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { RowCheck } from './BulkSelection'
 import { entryClick, folderItem, pageItem, useDragSourceAs, type EntryState } from './Entries'
-import { ExcerptText } from './ExcerptText'
 import { ENTRY_ATTR, MoreButton } from './FileContextMenu'
 import { useFileOps, type FileOps } from './FileOps'
 import { PinMark } from './PinMark'
@@ -124,7 +123,7 @@ export function SecondLine({
               style={{ background: tagDot(colors.get(p.text)) }}
             />
           )}
-          {p.kind === 'text' ? <ExcerptText text={p.text} /> : p.text}
+          {p.text}
         </span>
       ))}
     </span>
@@ -134,6 +133,7 @@ export function SecondLine({
 /** What a search found of a page: its title, the text with the matches marked (two lines at most), its folder (at the
  *  right where there is room, else before the text) and its date. */
 export function FoundText({ page, query, marks }: { page: PageSummary; query: string; marks?: ReactNode }) {
+  const text = foundLines(page).join(' ')
   return (
     <>
       <span className="min-w-0 flex-1">
@@ -143,21 +143,32 @@ export function FoundText({ page, query, marks }: { page: PageSummary; query: st
           </span>
           {marks}
         </span>
-        {(page.excerpt || page.folder) && (
+        {(text || page.folder) && (
           <span
             data-slot="row-found"
-            className={`mt-0.5 line-clamp-2 text-xs/4 break-words text-muted-foreground ${page.excerpt ? '' : '@xl:hidden'}`}
+            className={`mt-0.5 line-clamp-2 text-xs/4 break-words text-muted-foreground ${text ? '' : '@xl:hidden'}`}
           >
             {page.folder && (
               <span className="@xl:hidden">
                 {page.folder}
-                {page.excerpt && ' · '}
+                {text && ' · '}
               </span>
             )}
-            {page.excerpt && <ExcerptText text={page.excerpt} body={(l) => <Highlighted text={l} query={query} />} />}
+            {text && <Highlighted text={text} query={query} />}
           </span>
         )}
       </span>
+      {page.folder && <Place>{page.folder}</Place>}
+      <DateOf page={page} />
+    </>
+  )
+}
+
+/** A page in a list that nothing was searched in: its title, its folder where there is room, and its date. */
+export function PlainText({ page }: { page: PageSummary }) {
+  return (
+    <>
+      <span className={`flex-1 ${page.untitled ? ROW_UNTITLED : ROW_TITLE}`}>{page.label || t.list.blankPage}</span>
       {page.folder && <Place>{page.folder}</Place>}
       <DateOf page={page} />
     </>

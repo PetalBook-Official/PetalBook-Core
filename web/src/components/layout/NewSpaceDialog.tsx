@@ -26,7 +26,8 @@ import { tp } from '@/i18n/pressure'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
 import { ts } from '@/i18n/storage'
 import { Checkbox } from '@/components/ui/checkbox'
-import { CHECK_LABEL, CHECK_LINE, RADIO_LINE } from '@/lib/listRow'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { Radio } from '@/components/ui/radio'
 
 // A name for a repository from the name of a space: letters, digits and the few
 // marks GitHub keeps; everything else becomes a hyphen. Only a suggestion.
@@ -349,10 +350,9 @@ function NewSpaceForm({
             <legend className="px-1 text-xs text-muted-foreground">{tg.newSpace.legend}</legend>
             {canServer && (
               <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                <input
-                  type="radio"
+                <Radio
                   name="new-space-where"
-                  className={RADIO_LINE}
+                  className={CHECK_LINE}
                   checked={where === ''}
                   onChange={() => setWhere('')}
                 />
@@ -364,10 +364,9 @@ function NewSpaceForm({
             )}
             {shownProviders.map((p) => (
               <label key={p.id} className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                <input
-                  type="radio"
+                <Radio
                   name="new-space-where"
-                  className={RADIO_LINE}
+                  className={CHECK_LINE}
                   checked={where === p.id}
                   onChange={() => setWhere(p.id)}
                 />
@@ -382,10 +381,9 @@ function NewSpaceForm({
             ))}
             {places.includes(OTHER) && (
               <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                <input
-                  type="radio"
+                <Radio
                   name="new-space-where"
-                  className={RADIO_LINE}
+                  className={CHECK_LINE}
                   checked={where === OTHER}
                   onChange={() => setWhere(OTHER)}
                 />
@@ -402,10 +400,9 @@ function NewSpaceForm({
             )}
             {places.includes(SITE) && (
               <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                <input
-                  type="radio"
+                <Radio
                   name="new-space-where"
-                  className={RADIO_LINE}
+                  className={CHECK_LINE}
                   checked={where === SITE}
                   onChange={() => setWhere(SITE)}
                 />
@@ -417,10 +414,9 @@ function NewSpaceForm({
             )}
             {places.includes(TENANT) && (
               <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                <input
-                  type="radio"
+                <Radio
                   name="new-space-where"
-                  className={RADIO_LINE}
+                  className={CHECK_LINE}
                   checked={where === TENANT}
                   onChange={() => setWhere(TENANT)}
                 />
@@ -441,10 +437,9 @@ function NewSpaceForm({
                         key={x}
                         className={`${CHECK_LABEL} min-h-11 gap-x-2 text-sm sm:min-h-10 ${rule.locked || rule.places.length < 2 ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
                       >
-                        <input
-                          type="radio"
+                        <Radio
                           name="new-space-assets"
-                          className={RADIO_LINE}
+                          className={CHECK_LINE}
                           checked={place === x}
                           disabled={rule.locked || rule.places.length < 2}
                           onChange={() => setPlaceChoice(x)}

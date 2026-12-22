@@ -5,7 +5,7 @@
 import { LIST_COLUMN } from '@/components/layout/frames'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { Pin } from 'lucide-react'
+import { Book, Pin } from 'lucide-react'
 import { useSpaces } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -32,8 +32,6 @@ export default function AllSpacesPage() {
   useDocumentTitle(`${t.spaces.allSpaces} · ${t.appName}`)
   const all = useMemo(() => spaces.data?.spaces ?? [], [spaces.data])
   const rows = useMemo(() => searchSpaces(all, search), [all, search])
-  // The names stand on one line: with an icon anywhere, a space without one keeps its place.
-  const icons = rows.some((s) => s.icon)
   // The spaces are those of the organization the app acts in; with several organizations it is named, as the
   // switcher of organizations names it.
   const org = places.length > 1 ? places.find((p) => p.id === current)?.name : undefined
@@ -58,7 +56,7 @@ export default function AllSpacesPage() {
         />
         <ul aria-label={t.spaces.allSpaces} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
           {rows.slice(0, shown).map((s) => (
-            <SpaceRow key={s.id} space={s} icons={icons} onTogglePin={() => togglePin(s)} />
+            <SpaceRow key={s.id} space={s} onTogglePin={() => togglePin(s)} />
           ))}
           {rows.length === 0 && <li className="px-2 py-4 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</li>}
         </ul>
@@ -89,16 +87,14 @@ export default function AllSpacesPage() {
 
 // One space in a line: its icon, its name (which truncates; the line never grows wider than the screen), the marks it
 // has, and the pin.
-function SpaceRow({ space, icons, onTogglePin }: { space: SpaceInfo; icons: boolean; onTogglePin: () => void }) {
+function SpaceRow({ space, onTogglePin }: { space: SpaceInfo; onTogglePin: () => void }) {
   const label = space.pinned ? t.spaces.unpin(space.name) : t.spaces.pin(space.name)
   return (
     <li className={`${ROW} ${ROW_ONE}`} data-slot="all-spaces-row">
       <Link to={spaceUrls(space.id).home()} title={space.name} className={ROW_LINK}>
-        {icons && (
-          <span className={ROW_ICON}>
-            <SpaceMark icon={space.icon} className="size-5" />
-          </span>
-        )}
+        <span className={ROW_ICON}>
+          <SpaceMark icon={space.icon} className="size-5" fallback={<Book aria-hidden="true" />} />
+        </span>
         <span className={ROW_TITLE}>{space.name}</span>
         {space.personal && <span className="shrink-0 text-xs text-muted-foreground">{t.spaces.personal}</span>}
         {(space.storage?.cache === 'archived' || space.storage?.cache === 'restoring') && (

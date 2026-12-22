@@ -7,7 +7,7 @@ import { FileOpsProvider } from '@/components/files/FileOps'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
-import { DETAILS, DETAILS_KEY, detailsFor, secondLine, setListDetail, type Detail } from '@/lib/listDetails'
+import { DETAILS, DETAILS_KEY, detailsFor, foundLines, secondLine, setListDetail, type Detail } from '@/lib/listDetails'
 import { FolderList, RecentList, TagList } from '@/pages/Lists'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 
@@ -148,7 +148,7 @@ describe('a list of pages', () => {
 })
 
 describe('the choice', () => {
-  const page = { folder: 'A', tags: ['t'], source: ['s'], subtitle: '', excerpt: '\nline\nnext', untitled: false }
+  const page = { label: '', folder: 'A', tags: ['t'], source: ['s'], subtitle: '', excerpt: '\nline\nnext', untitled: false }
   const line = (p: object, ...on: Detail[]) =>
     secondLine({ ...page, ...p } as unknown as PageSummary, new Set(on), true).map((x) => x.text)
 
@@ -160,6 +160,10 @@ describe('the choice', () => {
     // A text that opens with the title: the line after it.
     expect(line({ label: 'line' }, 'text')).toEqual(['next'])
   })
+  it('says a task as its words: a box in a row is the one that selects it', () => {
+    expect(line({ excerpt: '[x] water the plant' }, 'text')).toEqual(['water the plant'])
+    expect(line({ label: 'water', excerpt: '[ ] water\n[ ] reply' }, 'text')).toEqual(['reply'])
+  })
   it('ignores names it does not know', () => {
     localStorage.setItem(DETAILS_KEY, '["shoes","text"]')
     setListDetail('tags', true)
@@ -168,5 +172,18 @@ describe('the choice', () => {
   it('has the folder only for a list that spans folders', () => {
     expect(detailsFor(true)).toEqual(DETAILS)
     expect(detailsFor(false)).not.toContain('folder')
+  })
+})
+
+describe('the text of a page that a search found', () => {
+  const lines = (p: object) => foundLines({ excerpt: '', label: '', untitled: false, ...p } as unknown as PageSummary)
+
+  it('leaves out the lines that only repeat the title, and the marks of tasks', () => {
+    expect(lines({ label: 'Plan', excerpt: 'Plan\nfirst\n[x] done' })).toEqual(['first', 'done'])
+    expect(lines({ label: 'A thought', untitled: true, excerpt: 'A thought' })).toEqual([])
+    expect(lines({ label: 'Plan', excerpt: 'Plans for later' })).toEqual(['Plans for later'])
+  })
+  it('goes on where the title of an untitled page was cut', () => {
+    expect(lines({ label: 'One two', untitled: true, excerpt: 'One two three\nfour' })).toEqual(['… three', 'four'])
   })
 })

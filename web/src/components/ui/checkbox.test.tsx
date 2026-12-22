@@ -112,9 +112,15 @@ describe('one checkbox everywhere', () => {
     expect(bad, 'use <Checkbox> (components/ui/checkbox), or RowCheck for a row that is selected').toEqual([])
   })
 
+  it('leaves no raw radio button outside its component', () => {
+    const raw = /type=(?:"radio"|'radio'|\{\s*['"`]radio['"`]\s*\})/
+    const bad = Object.keys(sources).filter((f) => raw.test(sources[f]) && f !== '/src/components/ui/radio.tsx')
+    expect(bad, 'use <Radio> (components/ui/radio)').toEqual([])
+  })
+
   it('is given no size or color of its own', () => {
     const bad = Object.entries(sources).flatMap(([f, text]) =>
-      [...text.matchAll(/<Checkbox\b[\s\S]*?\/>/g)]
+      [...text.matchAll(/<(?:Checkbox|Radio)\b[\s\S]*?\/>/g)]
         .filter((x) => /className="[^"]*(?:size-|\bw-|\bh-|accent-|rounded|border|bg-)/.test(x[0]))
         .map((x) => `${f}: ${x[0]}`),
     )

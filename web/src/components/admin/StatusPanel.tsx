@@ -8,6 +8,7 @@ import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { ta } from '@/i18n/admin'
+import { CARD_EDGE } from '@/lib/density'
 import { ts } from '@/i18n/storage'
 
 // What the server says about itself (GET /api/admin/status).
@@ -65,7 +66,10 @@ export function StatusPanel() {
     <SettingsSection title={st.title} id="status-heading">
       <dl className="divide-y divide-border/60 rounded-lg border" aria-labelledby="status-heading">
         {rows.map(([name, value, help]) => (
-          <div key={name} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 px-3 py-2.5">
+          <div
+            key={name}
+            className={`flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 px-3 py-2.5 ${CARD_EDGE}`}
+          >
             <dt className="text-sm">
               {name}
               {help && <span className="ml-2 text-xs text-muted-foreground">{help}</span>}

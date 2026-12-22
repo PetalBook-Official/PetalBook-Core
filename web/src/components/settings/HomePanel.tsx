@@ -35,6 +35,7 @@ import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './Sett
 import { SourceFields, type SourceChoices } from './SourceFields'
 import { SourceList } from './SourceList'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { Radio } from '@/components/ui/radio'
 
 // The "Home" section: where the text of the day at the top of the space's home page comes from, one page per
 // language (the first is "all languages", which every language without a page of its own falls back to). For each:
@@ -189,8 +190,7 @@ function Editor({
           <div role="radiogroup" aria-label={th.settings.sourceLabel} className="grid gap-2">
             {modes.map((m) => (
               <label key={m} className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
+                <Radio
                   name="daily-mode"
                   checked={draft.mode === m}
                   onChange={() => set({ mode: m })}

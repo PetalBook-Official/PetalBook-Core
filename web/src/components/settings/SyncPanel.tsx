@@ -82,7 +82,8 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
-import { CHECK_LABEL, RADIO_LINE } from '@/lib/listRow'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { Radio } from '@/components/ui/radio'
 
 // What a space owner sees under Sync: the remote repository, connected,
 // followed and disconnected as before. Moved from the old space settings page.
@@ -968,10 +969,8 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
             key={k}
             className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''}`}
           >
-            <input
-              type="radio"
+            <Radio
               name={`credential-${space}`}
-              className="accent-[var(--brand)]"
               checked={kind === k}
               onChange={() => {
                 setKind(k)
@@ -1051,13 +1050,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
                 key={v}
                 className={`${CHECK_LABEL} cursor-pointer gap-x-2 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${via === v ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
               >
-                <input
-                  type="radio"
-                  name={`via-${space}`}
-                  className={RADIO_LINE}
-                  checked={via === v}
-                  onChange={() => setVia(v)}
-                />
+                <Radio name={`via-${space}`} className={CHECK_LINE} checked={via === v} onChange={() => setVia(v)} />
                 <span className="min-w-0">
                   <span className="block font-medium">{v === 'app' ? tg.sync.viaApp : tg.sync.viaUser}</span>
                   <span className="block text-xs text-muted-foreground">

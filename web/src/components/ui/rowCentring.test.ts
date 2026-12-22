@@ -1,3 +1,5 @@
+// @ts-expect-error node types are not part of the app's build
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 // The text of a row stands in its middle. On a touch screen a link and a button are at least 44 px high (index.css), so one
@@ -40,6 +42,11 @@ describe('the text of a row is in its middle', () => {
     .map(([file]) => file.replace('/src/', ''))
   it('has no link and no button that lines its content up at the top or by the baseline', () => {
     expect(found.filter((f) => !(f in SEVERAL_LINES))).toEqual([])
+  })
+  it('is where the 44 px of index.css put a link that is only text, whoever wrote it', () => {
+    const css: string = readFileSync('src/index.css', 'utf8')
+    const net = css.slice(css.indexOf('A safety net for controls'))
+    expect(net.match(/a\[href\][^{]*\{\s*min-height: 2\.75rem !important;[^}]*align-content: center;/)).not.toBeNull()
   })
   it('lists no file that has none any more', () => {
     expect(Object.keys(SEVERAL_LINES).filter((f) => !found.includes(f))).toEqual([])

@@ -33,6 +33,7 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { Notice, PublicKey, StateBadge } from './SyncPanel'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { Radio } from '@/components/ui/radio'
 
 const looksSsh = (url: string) => /^(ssh:\/\/|[\w.-]+@[\w.-]+:)/.test(url.trim())
 const looksHttps = (url: string) => /^https:\/\//i.test(url.trim())
@@ -396,10 +397,8 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
             key={k}
             className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm pointer-coarse:min-h-11 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
           >
-            <input
-              type="radio"
+            <Radio
               name={`credential-${space}`}
-              className="accent-[var(--brand)]"
               checked={kind === k}
               onChange={() => {
                 setKind(k)

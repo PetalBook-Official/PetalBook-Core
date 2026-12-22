@@ -257,6 +257,25 @@
    line is the muted text's color: `--input` is too pale to be the only sign of a control. No margin is set here, so a
    class can. */
 @utility pb-check {
+    @apply pb-choice;
+    border-radius: 5px;
+    &::before {
+        clip-path: polygon(13% 47%, 1% 60%, 39% 94%, 99% 22%, 86% 11%, 38% 69%);
+    }
+    &:indeterminate::before {
+        clip-path: inset(calc(50% - 1px) 10% round 1px);
+    }
+}
+/* A radio button (components/ui/radio): the same, round, with a dot. */
+@utility pb-radio {
+    @apply pb-choice;
+    border-radius: 50%;
+    &::before {
+        clip-path: circle(27%);
+    }
+}
+/* What the two share. (A radio button is `:indeterminate` too, while none of its group is chosen.) */
+@utility pb-choice {
     appearance: none;
     display: inline-grid;
     place-content: center;
@@ -264,7 +283,6 @@
     inline-size: 1rem;
     block-size: 1rem;
     border: 1.5px solid var(--muted-foreground);
-    border-radius: 5px;
     background: transparent;
     cursor: pointer;
     outline: none;
@@ -281,7 +299,6 @@
         inline-size: 0.75rem;
         block-size: 0.75rem;
         background: var(--primary-foreground);
-        clip-path: polygon(13% 47%, 1% 60%, 39% 94%, 99% 22%, 86% 11%, 38% 69%);
         opacity: 0;
         scale: 0.6;
         transition:
@@ -291,17 +308,14 @@
     &:hover:enabled {
         border-color: var(--foreground);
     }
-    &:is(:checked, :indeterminate),
-    &:is(:checked, :indeterminate):hover:enabled {
+    &:is(:checked, [type="checkbox"]:indeterminate),
+    &:is(:checked, [type="checkbox"]:indeterminate):hover:enabled {
         background: var(--primary);
         border-color: var(--primary);
     }
-    &:is(:checked, :indeterminate)::before {
+    &:is(:checked, [type="checkbox"]:indeterminate)::before {
         opacity: 1;
         scale: 1;
-    }
-    &:indeterminate::before {
-        clip-path: inset(calc(50% - 1px) 10% round 1px);
     }
     &:focus-visible {
         box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
@@ -352,6 +366,8 @@
             :is(button, [role="button"], a[href])[aria-label]:has(> svg:only-child)
         ) {
             min-height: 2.75rem !important;
+            /* What is only text stands in the middle of that height; a flex row says so itself. */
+            align-content: center;
         }
         /* A field is 36 px, like the default button, chip and select beside it. An input or a select is a replaced element
            and cannot carry an ::after, so its tap area is the field itself. */
@@ -2336,6 +2352,10 @@ html[data-floating-bar] [data-sonner-toaster] {
     --safe-bottom: var(--shell-bottom, env(safe-area-inset-bottom, 0px));
     --bar-h: 56px;
     --bottom-inset: var(--safe-bottom);
+}
+/* What the focus moves to, or a script brings into view, stops above it too. */
+html {
+    scroll-padding-bottom: calc(var(--bottom-inset) + 0.5rem);
 }
 html[data-bottom-bar="shown"] {
     --bottom-inset: calc(var(--bar-h) + var(--safe-bottom));
