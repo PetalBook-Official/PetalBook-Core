@@ -5,11 +5,11 @@ import { cn } from 'cn'
 
 // A space's icon (docs/api.md, "A space's icon"): an emoji, a Lucide icon (in one of the eight colors, or the color of the text), or the image the space
 // has, drawn in a rounded square so it reads as a small picture, not a person's round avatar. A space with none draws
-// nothing (the name stands alone, as it always has); so does an image that cannot be loaded. `className` gives the size
-// (`size-5`), as for a folder's icon.
+// nothing (the name stands alone, as it always has); so does an image that cannot be loaded. `className` gives the size:
+// that of the other icons beside it, 16 px next to a name of 14 px, and 18 px (ROW_MARK) in a list's row.
 export function SpaceMark({
   icon,
-  className = 'size-5',
+  className = 'size-4',
   fallback = null,
 }: {
   icon: SpaceIcon | null | undefined
