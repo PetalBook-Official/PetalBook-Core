@@ -3,8 +3,8 @@
 [English](server-spaces-offline.md) | 简体中文
 
 状态：构建设计，2026-12-21 对照代码和
-[native-sign-in.zh-CN.md](native-sign-in.zh-CN.md) 核对后修正。这里的内容都还没有
-实现。本文把
+[native-sign-in.zh-CN.md](native-sign-in.zh-CN.md) 核对后修正。引擎部分
+（切片 E1a 和 E1b）已经实现，其余尚未实现。本文把
 [apps.md §9.3](../apps.md#93-then-before-the-shell-server-spaces-offline-on-desktop)
 变成可以动手构建的计划。它是负责人 2026-12-20 定下的 App 顺序中的第 2 步：
 （1）合并在开的拉取请求并发布 Core；（2）服务器空间的离线副本；（3）原生

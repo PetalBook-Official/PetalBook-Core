@@ -3,8 +3,8 @@
 English | [简体中文](server-spaces-offline.zh-CN.md)
 
 Status: build design, corrected on 2026-12-21 after it was checked against the
-code and against [native-sign-in.md](native-sign-in.md). Nothing here is built.
-This document turns
+code and against [native-sign-in.md](native-sign-in.md). The
+engine's part (slices E1a and E1b) is built; nothing else is. This document turns
 [apps.md §9.3](../apps.md#93-then-before-the-shell-server-spaces-offline-on-desktop)
 into a buildable plan. It is step 2 of the owner's app order of 2026-12-20:
 (1) merge the open pull requests and cut a Core release, (2) offline copies
