@@ -1939,12 +1939,13 @@ repeats the request after one of the routes below succeeds.
 - what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
 - an export of spaces by the administration (`POST /api/admin/exports`): it takes the data of many spaces out of the server, so it asks as taking one's own account data would;
 - a person's own account data (`POST /api/account/export`, see "Download my account data");
+- deleting one's own account (`POST /api/account/deletion`, see "Deleting your own account");
 - a bulk action whose single action is one of these (`POST /api/admin/bulk` of `delete_users`, `disable_users`, `enable_users`, `change_capabilities`, `export`): the token is kept for the retry. Each confirmed action is pinned to its single route in the source (`bulkTwins`), so the two ask alike;
 - making a way in for someone, in the organization the request names (where a single sign-on of it within ten minutes counts too, as for its protected acts), once found allowed there: making an account (`POST /api/admin/users`: its link sets the password and proves the address), an invitation that makes an administrator of the organization or of the site (`POST /api/invites` with `role: "admin"` or `siteAdmin: true`; `POST /api/admin/members/batch` when a row, not a dry run, invites someone as `admin`), and making a member an active administrator (`PATCH /api/admin/tenants/{tenant}/members/{id}` to `role: "admin"`, or back to `active` while `admin`). Inviting or setting a member or a viewer does not ask.
 
 Leaving an organization is not one: nobody is kept in by it. (The server has
-no route for ending one's own other sessions or deleting one's own account;
-changing the password ends the other sessions, and its one notice says so.)
+no route for ending one's own other sessions; changing the password ends the
+other sessions, and its one notice says so.)
 The list is pinned in the source (`Routes()` lists it as `StepUp`), so a route
 joins it on purpose.
 
@@ -13552,6 +13553,144 @@ Their username stays taken while they are in the recycle bin.
   a name; a `@mention` or link written as a username in page text points to the
   new holder.
 
+### Deleting your own account
+
+A person deletes their own account from the web (Settings, Account). The apps
+show the same page, so this is also the in-app deletion that app stores ask
+for. Nothing is configured: deleting one's account is a right, so there is no
+site setting, and a site administrator cannot turn it off.
+
+The rules:
+
+1. **Seven days, or now.** A deletion is carried out 7 days after it is asked
+   for (`graceDays`, fixed), or at once when the person chooses "now".
+2. **Asking ends every way in.** Asking signs the account out on every device
+   (the session that asked too), and revokes its API tokens and its OAuth
+   grants (not restored if the deletion is canceled). Repository connections,
+   passkeys and linked sign-ins stay until the deletion is carried out.
+3. **Signing in cancels it.** Any full sign-in within the 7 days (a password,
+   a passkey, a single sign-on or a social sign-in; a session held for a second
+   step cancels it when the step is done) cancels the deletion, and the person
+   is told by mail. There is no other way to cancel, since no session is left
+   to cancel with. Once an attempt has started (the 7 days are over, or "now")
+   a sign-in no longer stops it, and its first step disables the account, so
+   later sign-ins are refused. An attempt that fails before that step gives
+   the account back to the person: a sign-in cancels it again. A failed
+   attempt is tried again an hour later. An administrator disabling the
+   account during the 7 days does not stop the deletion (a disabled account
+   signs in to a data-only session, which does not cancel it).
+4. **Carried out as an administrator's deletion, then purged.** The account is
+   deleted by the rules of "Deleting a user" (personal space and spaces the
+   person owns alone with nobody else in them deleted; a shared space they own
+   alone handed to its earliest member with the `editor` role; other
+   memberships left), and its recycle item is purged at once, as "Restoring
+   and purging a user" describes. Nothing of the person's own is kept for
+   restoring: their data is gone, the row stays as a tombstone, pages they
+   wrote in spaces that stay keep their history. Its audit row is
+   `user_deleted` with `self: true` and the person as actor.
+5. **The address is released** when the account is purged, that is, when the
+   deletion is carried out (not when it is asked for): during the 7 days the
+   address is still the person's, and signing in with it cancels the deletion.
+   The username follows `users.reuseUsernames` as for any purge.
+6. **Blockers**, checked when the person asks and again when the deletion is
+   carried out:
+   - `last_admin`: the last enabled site administrator, or the last one with a
+     password. They make another person a site administrator first
+     (Administration, People).
+   - `last_org_admin`: the only active administrator of an organization that
+     has other active members (`tenants`: `id`, `slug`, `name`). They make
+     another member an administrator first, or remove the other members. An
+     organization with nobody else in it does not block.
+   - `needs_heir`: the only owner of shared spaces where no other member has
+     the `editor` role (`spaces`: `id`, `name`). They make another member an
+     owner or an editor, or remove the other members, in the space's members
+     settings. A deletion never hands a space to someone the person did not
+     choose by role.
+
+   A blocker found when the deletion is due (it appeared during the 7 days)
+   stops it: the person is mailed once for each new reason, it is audited
+   (`account_deletion_blocked`), and the deletion is tried again a day later.
+   To resolve it the person signs in, which cancels the deletion, and asks
+   again once the blocker is gone.
+7. **Not for a disabled account.** A disabled account's data-only session
+   cannot reach these routes; a site administrator deletes it. A session for
+   one organization only cannot either (`403 session_scoped`), nor can a
+   token (`403 token_scope`).
+8. **Changed terms do not stop it.** A person who has not agreed to changed
+   terms may still preview and ask for the deletion (as for their account
+   data).
+
+#### `GET /api/account/deletion`
+
+The preview, from the records alone:
+
+```json
+{"graceDays": 7,
+ "delete": [{"space": {"id": "…", "name": "Nora", "personal": true}, "bytes": 4194304}],
+ "transfer": [{"space": {"id": "…", "name": "Team"}, "to": {"id": "…", "username": "edith"}}],
+ "leave": [{"space": {"id": "…", "name": "Shared"}, "role": "editor"}],
+ "revoke": {"tokens": 2, "grants": 1, "passkeys": 1, "identities": 1, "sessions": 3,
+            "connections": [{"provider": "github", "name": "GitHub"}]},
+ "groups": 4, "bytes": 4194304,
+ "blockers": [{"reason": "needs_heir", "message": "…", "spaces": [{"id": "…", "name": "Readers"}]}]}
+```
+
+`message` is English, for a client that has no text of its own for `reason`.
+
+#### `POST /api/account/deletion`
+
+```json
+{"mode": "scheduled", "confirm": "nora"}
+```
+
+A high-risk route: the session must be fresh (see "Re-verification for
+high-risk actions"; `403 reverify_required` otherwise). `confirm` is the
+account's username, typed by the person, exactly.
+
+- `200` `{"deletion": {"mode": "scheduled", "due": "2026-12-28T09:00:00Z"}}`,
+  or `202` with `"mode": "now"` and `due` the time it was asked. The session's
+  cookie is cleared in the same answer: the client goes to the sign-in page.
+- `400 invalid` for another `mode`; `400 confirm_mismatch` when `confirm` is
+  not the username.
+- `409 deletion_blocked` with `blockers` (as in the preview), before anything
+  is changed.
+- `409 conflict` when a deletion of the account is already being carried out.
+
+Asking again while a deletion is scheduled is not possible (the account is
+signed out); after a sign-in has canceled it, the person asks again and the
+7 days start again.
+
+| Code | Status | When |
+|---|---|---|
+| `confirm_mismatch` | 400 | `confirm` of `POST /api/account/deletion` is not the account's username |
+| `deletion_blocked` | 409 | deleting one's own account while a blocker holds, with `blockers` |
+
+**Mail.** When mail is set up and the account has a verified address, the
+person gets: "scheduled" (when and how to cancel: sign in), "canceled" (by a
+sign-in), "could not be deleted" (a blocker, once per reason) and "deleted"
+(sent to the address the account had when the deletion started, with the row
+removed in the same transaction). A deletion "now" sends only "deleted". These
+messages carry no link, are sent whatever the person's mail preferences, and
+are kept in the outbox until sent.
+
+**Audit.** `account_deletion_scheduled` (`mode`, `due`; the person is actor
+and subject), `account_deletion_canceled` (`by: "signin"`),
+`account_deletion_blocked` (`reason`), and the deletion's own `user_deleted`
+(`self: true`) and `user_purged`.
+
+**Administration.** A site administrator sees `deletionDue` (the time it is
+carried out) on a person in `GET /api/users` and `GET /api/users/{id}` while
+a deletion is scheduled; it is read only. An organization's administrator does
+not see it (accounts are not theirs).
+
+**As built.** The schedule is one row a person in `account_deletions`, deleted
+when the deletion is canceled or finished. The server looks for due rows
+every hour (by an index on the time, 50 at a time), and each deletion is a job
+(`account.delete`, one at a time a person) that is taken up again after a
+restart; a deletion cut short is carried on by the next look and is never done
+twice. A sign-in costs one delete by primary key. The console marks cost one
+query a page of people.
+
 ### Confirmations and bulk actions
 
 #### `POST /api/admin/confirm`
@@ -14028,7 +14167,8 @@ of file, images included.
 | `kind` | When | `detail` |
 |---|---|---|
 | `space_deleted`, `space_restored`, `space_purged` | a space went into, out of, or was purged from the recycle bin | `item`, `space`, `name`, `bytes`, `reason`, `bulk` (job id) |
-| `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk` |
+| `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk`, `self` (`user_deleted`: `true` for the person's own deletion, absent otherwise) |
+| `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | a person's deletion of their own account: asked for, canceled by a sign-in, stopped by a blocker when due | `mode`, `due`; `by`; `reason` |
 | `export_created`, `export_downloaded`, `export_deleted` | an export | `export`, `spaces` (ids), `names` (as they were called); for an export of one space made in the background, `space`, `folder`, `format`, `streamed: false` |
 | `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error` |
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |

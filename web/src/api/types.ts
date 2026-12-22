@@ -1389,6 +1389,8 @@ export type ErrorCode =
   | 'image_type'
   | 'image_invalid'
   | 'heir_required'
+  | 'confirm_mismatch'
+  | 'deletion_blocked'
   | 'owner_required'
   | 'viewer_cannot_own'
   | 'owns_spaces'
@@ -1650,6 +1652,9 @@ export interface User {
   sso?: number
   // The users list only: when the person was last active (absent: never).
   lastActive?: string
+  // A site administrator's lists only: when the person's own deletion of their account is carried out, while one is
+  // scheduled (docs/api.md, "Deleting your own account").
+  deletionDue?: string
   // The storage policy does not ask the spaces this user owns for a remote (absent when false).
   remoteExempt?: boolean
   // One person's page only (GET /api/users/{id}): their addresses, as GET /api/account shows them.
@@ -4585,4 +4590,46 @@ export interface MyExportLimits {
 export interface MyExportList {
   items: MyExport[]
   limits: MyExportLimits
+}
+
+// A person's deletion of their own account (docs/api.md, "Deleting your own account"); the hooks are in accountDeletion.ts.
+export type DeletionBlockerReason = 'last_admin' | 'last_org_admin' | 'needs_heir'
+
+export interface DeletionBlocker {
+  reason: DeletionBlockerReason | (string & {})
+  message: string
+  // last_org_admin: the organizations left with nobody to manage them.
+  tenants?: { id: string; slug: string; name: string }[]
+  // needs_heir: the shared spaces nobody can take over.
+  spaces?: { id: string; name: string }[]
+}
+
+export interface DeletionSpace {
+  id: string
+  name: string
+  personal?: boolean
+}
+
+export interface AccountDeletionPlan {
+  graceDays: number
+  delete: { space: DeletionSpace; bytes: number }[]
+  transfer: { space: DeletionSpace; to: { id: string; username: string } }[]
+  leave: { space: DeletionSpace; role: string }[]
+  revoke: {
+    tokens: number
+    grants: number
+    passkeys: number
+    identities: number
+    sessions: number
+    connections: { provider: string; name: string }[]
+  }
+  groups: number
+  bytes: number
+  blockers: DeletionBlocker[]
+}
+
+export type DeletionMode = 'scheduled' | 'now'
+
+export interface AccountDeletionAnswer {
+  deletion: { mode: DeletionMode; due: string }
 }

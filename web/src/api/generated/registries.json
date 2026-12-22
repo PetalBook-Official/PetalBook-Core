@@ -710,6 +710,21 @@
       "default": true,
       "kinds": [
         {
+          "name": "account_deletion_blocked",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "account_deletion_canceled",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "account_deletion_scheduled",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "attachments_auto_cleanup_changed",
           "site": false,
           "sensitive": false

@@ -3,6 +3,7 @@
 
 import type { Route } from '../kit.ts'
 import { accountRoutes } from './account.ts'
+import { accountDeletionRoutes } from './accountDeletion.ts'
 import { connectionRoutes } from './connections.ts'
 import { dailyRoutes } from './daily.ts'
 import { editorRoutes } from './editor.ts'
@@ -14,6 +15,7 @@ import { settingsRoutes } from './settings.ts'
 export const areaRoutes: Route[] = [
   ...editorRoutes,
   ...accountRoutes,
+  ...accountDeletionRoutes,
   ...memberRoutes,
   ...settingsRoutes,
   ...dailyRoutes,
