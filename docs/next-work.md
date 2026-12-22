@@ -12,7 +12,6 @@ Tasks in Core and Server that anyone, on any machine, can take. The apps for iPh
 
 | # | Task | Repository | Best on |
 |---|---|---|---|
-| 1 | The steps of signing in | Core | Any |
 | 2 | Count what public sites send | Server, Core | Linux |
 | 3 | Offer interface updates | Core, Server | Linux |
 | 4 | Tests that fail now and then | Core, Server | Linux |
@@ -20,16 +19,6 @@ Tasks in Core and Server that anyone, on any machine, can take. The apps for iPh
 | 6 | The interface in Firefox and WebKit | Core | Linux |
 | 7 | The desktop app on Linux | Desktop | Linux with a screen |
 | 8 | Our interface in an Android app: a trial | Core (the report) | Linux with KVM |
-
-## 1. The steps of signing in
-
-Branch `feat/sign-in-steps`. `web/src/pages/auth/`.
-
-- **No button for single sign-on on the first step.** Continue finds the organization by the domain of the address. Remove the button and its texts; `/login/sso` leads to `/login`. The passkey has a whole row again.
-- **An organization where single sign-on is optional:** the address with Change; the main button "Sign in with {organization} SSO" (通过{组织} SSO 登录); a divider; then one list that looks like the first step: mailed code, password, the providers, passkey, each only where it is on. No loose links below the button.
-- **Where it is required,** after a canceled or failed transition: the reason, the same main button, and one quiet button "Sign in with a password" (使用密码登录), with no remark about who may use it. A refusal after the password names the reason and leads back to the main button. The page must not reveal before that which accounts may use a password.
-- **The code step:** its links ("Use a password instead", "Use another address", "Other ways to sign in") stand in one quiet row.
-- **On phones no card frame:** the page is the card. Frames are for wide windows.
 
 ## 2. Count what public sites send
 
