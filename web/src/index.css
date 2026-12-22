@@ -2119,6 +2119,10 @@ html[data-floating-bar] [data-sonner-toaster] {
     @page {
         margin: 18mm;
     }
+    /* Nothing is kept free for the bar of a phone. */
+    :root {
+        --bottom-inset: 0px !important;
+    }
     html,
     html.dark,
     html[data-palette],
@@ -2343,10 +2347,5 @@ html[data-bottom-bar="away"] {
 @media (height < 30rem) {
     :root {
         --bar-h: 48px;
-    }
-}
-@media print {
-    :root {
-        --bottom-inset: 0px !important;
     }
 }
