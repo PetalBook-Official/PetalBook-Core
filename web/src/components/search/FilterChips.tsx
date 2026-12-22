@@ -207,7 +207,8 @@ function DatePicker({ value, onPick }: { value: DateFilter | null; onPick: (f: D
       </div>
       <div className="grid gap-2 border-t pt-2">
         <div className="px-0.5 text-xs font-medium text-muted-foreground">{t.search.presets.custom}</div>
-        <div className="grid grid-cols-2 gap-2">
+        {/* A touch screen's larger text needs the whole width for a date. */}
+        <div className="grid grid-cols-2 gap-2 pointer-coarse:grid-cols-1">
           <label className="grid gap-1 text-xs text-muted-foreground">
             {t.search.from}
             <Input
