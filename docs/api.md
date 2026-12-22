@@ -10979,15 +10979,46 @@ attachments by relative path).
   frames; images only from the same host or an `https` address the page names),
   `Referrer-Policy: strict-origin-when-cross-origin` and no cookie. The `ETag`
   is the stored file's (it changes exactly when what is served does). Readers
-  are limited to 300 requests a minute per address (`429` with `Retry-After`).
+  are limited to 3,000 requests a minute per address (`429` with `Retry-After`):
+  a class behind one address stays below it. The time to send a file follows its
+  size: a minute and the size at 64 KB/s, at least 5 minutes.
 - **Looks**: one built-in theme, light or dark by the reader's system, readable
   at 375 px, with the space's `title`, the page's title and date, a list of the
   space's public pages (by folder with `showFolders`), and a small "Made with
   PetalBook" line. A space has no language of its own yet: the pages' language is
   `zh-CN` when the space's public title (else the first page's title) is written
   in Han characters, and `en-US` otherwise.
-- Nothing about readers is recorded beyond the server's request log: no
-  counters, no analytics.
+- For each published site, the number of bytes sent is kept per day, for 35 days.
+  Nothing about a reader is recorded, and there are no analytics.
+
+#### Traffic of public sites
+
+Counting only: nothing is limited or refused because of it.
+
+- **What counts:** the bytes of the bodies really sent for a site, by the UTC day.
+  A range counts as its part, a `304` and a `HEAD` as nothing, an aborted download
+  as far as it went. What is pushed to GitHub Pages is not served here and does not
+  count.
+- **`sent`** is everything. **`pictures`** is the part that was png, jpg, gif, webp,
+  avif or svg, **`downloads`** every other attachment; pages, the sitemap and the
+  theme's files are in `sent` only. The theme's files have one address for all
+  sites: they count for the site whose page the request names as its `Referer`, and
+  for none without it.
+- **One address** counts for at most 200 MB per site and day in `pictures` and
+  `downloads` together, and in full in `sent`. The addresses are in memory only, at
+  most 100,000, and forgotten at midnight UTC; when there is no more room, the
+  addresses that come new share one such allowance per site.
+- The counters are in memory and written once a minute, and when the server stops.
+- `GET /api/admin/publishing/traffic?sort=today|days30&limit=` (`tenant.spaces.read`)
+  lists the sites that sent something in the last 30 days (today included), most
+  first, by today or by 30 days (`sort`, default `today`; ties by the other, then by
+  the space's id); `limit` is 1 to 200, default 50. A site administrator sees every
+  site, an organization's its own. A space that was deleted for good is left out.
+  `{"day": "2026-12-22", "sites": [{"space": "019a…", "name", "tenant", "slug", "url",
+  "down": false, "today": {"sent", "pictures", "downloads"}, "days30": {"sent",
+  "pictures", "downloads"}}], "more": false}`; `slug` and `url` are `""` when the
+  space has no public name now, `down` says that an administrator took it down.
+  What was sent in the last minute may be missing.
 
 ### GitHub Pages
 
