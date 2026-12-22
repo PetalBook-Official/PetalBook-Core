@@ -9,6 +9,7 @@ import { tnav } from '@/i18n/nav'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { bar, barShown, entry, openApp, setWidth, where, type PhoneApp } from '@/testing/phoneApp'
+import type { SessionInfo } from '@/api/types'
 import type { FixtureServer } from '@/api/fixtures/server'
 
 // The bar at the bottom of a phone in the whole app: where it is, which entry is on, what each does, and how it gives way.
@@ -81,6 +82,10 @@ describe('where the bar is', () => {
   it('is not on the pages around the app', async () => {
     app = await openApp((fx) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}/print`)
     await settle(() => document.querySelector('[data-slot="print-bar"]') !== null, 'the print view')
+    expect(bar()).toBeNull()
+    await app.close()
+    app = await openApp('/oauth/consent')
+    await settle(() => document.querySelector('h1') !== null, 'the consent page')
     expect(bar()).toBeNull()
     await app.close()
     app = await openApp('/login', { signedOut: true })
@@ -165,6 +170,35 @@ describe('what the entries do', () => {
     await click(entry('notifications'))
     await settle(() => text().includes(tnav.needAccount), 'why')
     expect(where()).toBe(at)
+  })
+
+  it('in a view as a person, says why there is nothing to read, and has the way out on Me', async () => {
+    const view = await import('@/lib/viewAs')
+    try {
+      app = await openApp((fx) => {
+        sessionStorage.setItem('petalbook.viewAs', 'va_1')
+        view.startViewAs()
+        // The fixtures have no session of a view: this is what the server says in one.
+        const { user } = fx.handle('GET', '/api/session').body as SessionInfo
+        const until = new Date(Date.now() + 3_600_000).toISOString()
+        const viewAs = { id: 'va_1', viewer: { name: 'admin' }, until, hidden: 0 }
+        fx.reply('GET', '/api/session', { mode: 'accounts', user, viewAs })
+        return home(fx)
+      })
+      await barShown()
+      const at = where()
+      await click(entry('notifications'))
+      await settle(() => text().includes(tnav.notInView), 'why')
+      expect(where()).toBe(at)
+      await click(entry('me'))
+      await settle(() => document.querySelector('[data-slot="me-page"]') !== null, 'me')
+      const me = document.querySelector('[data-slot="me-page"]')!.textContent
+      expect(me).toContain(t.viewAs.exitView)
+      expect(me).not.toContain(t.userMenu.signOut)
+    } finally {
+      sessionStorage.clear()
+      view.forgetViewAs()
+    }
   })
 })
 
