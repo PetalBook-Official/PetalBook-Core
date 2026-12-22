@@ -61,7 +61,10 @@ describe('the ways to the server', () => {
     expect(sources.length).toBeGreaterThan(100)
     expect(using(/\bnew XMLHttpRequest\b|\bsendBeacon\b/)).toEqual(['./exchange.ts'])
     // The other two only ask (GET).
-    expect(using(/(?<![.\w])(?:(?:window|globalThis|self)\.)?fetch\(/).sort()).toEqual(['../lib/mcpEndpoint.ts', './exchange.ts'])
+    expect(using(/(?<![.\w])(?:(?:window|globalThis|self)\.)?fetch\(/).sort()).toEqual([
+      '../lib/mcpEndpoint.ts',
+      './exchange.ts',
+    ])
   })
 
   it('have no form that carries a file', () => {
