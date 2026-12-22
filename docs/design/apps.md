@@ -1517,21 +1517,25 @@ first start works without a network. Newer ones arrive in the background, from t
 first version on every platform (owner, 2026-12-21).
 
 1. After the first screen, and then every 6 hours, the app's own process asks the
-   official server for `/app/ui/<platform>.json`: the interfaces on offer, each with
+   official server for `/app/ui/<platform>.list`: the interfaces on offer, each with
    the app versions it is for ("An interface for each app version", below).
-2. It checks the list's signature with a public key inside the app, takes the newest
+2. It checks the list's signature with the public keys inside the app, takes the newest
    interface that is for its own version, checks the hash, and
    unpacks into a new folder. The private key never lies on the server, so a
    broken-into server cannot send code to apps.
 3. **It is used at the next start**, never under an open page. A desktop app left
    running offers "Restart to Update".
 4. If the new version does not report `app.ready` within 20 seconds, the app
-   returns to the last good one and does not try that version again.
-5. An older version is refused. From version 1 on, text stored on the device stays
-   readable by the version before. Drafts are the exception: when their format
-   changes it gets a new key prefix (`pb.draft2.` after `pb.draft.`). An older
-   interface then neither shows nor touches the newer text, and it is there again
-   in the version that wrote it.
+   returns to the last good one and does not try that version again. The same holds
+   after three starts that ended early, each in front long enough for a good interface
+   to report. A start nobody saw counts for nothing.
+5. A version older than the one in the package is refused, and so is a list with a
+   `serial` at or below the lowest one compiled into the app. A version that was
+   fetched but not used yet is deleted when a newer list no longer offers it. From
+   version 1 on, text stored on the device stays readable by the version before.
+   Drafts are the exception: when their format changes it gets a new key prefix
+   (`pb.draft2.` after `pb.draft.`). An older interface then neither shows nor
+   touches the newer text, and it is there again in the version that wrote it.
 6. For a serious flaw the server names a lowest interface version. The app then
    updates before it opens the account.
 
@@ -1556,17 +1560,35 @@ holds one interface for each line of app versions that is still supported:
   "platform": "ios",
   "serial": 42,
   "interfaces": [
-    { "version": "1.3.1", "app": { "from": "1.3.0" }, "engine": 2,
+    { "version": "1.3.1", "app": { "from": "1.3.0" },
       "url": "/app/ui/ios/1.3.1.zip", "size": 5242880, "sha256": "…" },
-    { "version": "1.2.6", "app": { "from": "1.2.0", "before": "1.3.0" }, "engine": 1,
+    { "version": "1.2.6", "app": { "from": "1.2.0", "before": "1.3.0" },
       "url": "/app/ui/ios/1.2.6.zip", "size": 5120000, "sha256": "…" }
   ]
 }
 ```
 
-- `/app/ui/<platform>.json.sig` is an Ed25519 signature of the list's exact bytes. An
-  app refuses a list with a lower `serial` than the last one it accepted, and one for
-  another platform.
+- **List and signature are one file**, `/app/ui/<platform>.list`: the first line is the
+  Ed25519 signature in Base64, and everything after its line feed is the list, whose
+  exact bytes are signed. As two files they could be read from before and after a
+  change, and a withdrawal would come late. An app refuses a list with a lower `serial`
+  than the last one it accepted, and one for another platform.
+- **The app knows two public keys**, one in use and one in reserve, whose private half
+  is kept apart from the first and never used while all is well. Once an app has
+  accepted a list signed with the reserve key, it refuses the first one for good,
+  deletes the interfaces that came with it and starts from the one in its package. The
+  `serial` of the two keys is counted apart: otherwise a thief could sign so high a
+  `serial` or version that nothing could follow it. So a key that is lost or stolen can
+  be replaced without waiting for an app release; the next release then brings a new
+  reserve. A stolen key still works on an app until that list has reached it.
+- `engine` is named only by an interface that needs one, and an app without an engine
+  leaves such an interface alone. `sha256` is in hexadecimal. An archive has `index.html`
+  at its top.
+- **The version of an interface is made in one place**, by the tool that packs it, and is
+  also in the package as `version.txt`. No version and no `serial` is used twice, and the
+  tool refuses one that is not higher than all before it. The interface inside a new app
+  is higher than every update offered to that app. A correction is built from the Core of
+  the released app, without what came to `main` since.
 - **The app chooses, not the server.** The list is one file for everybody and can be
   cached; a mistake or a break-in at the server cannot give an app an interface that is
   not signed for its version.
