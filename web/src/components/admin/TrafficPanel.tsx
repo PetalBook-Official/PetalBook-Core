@@ -6,7 +6,6 @@ import { useSession } from '@/api/hooks'
 import type { TrafficBytes, TrafficSite, TrafficSort } from '@/api/types'
 import { DataTable, type Column } from '@/components/ui/data-table'
 import { ListToolbar } from '@/components/ui/list-toolbar'
-import { Segmented } from '@/components/ui/segmented'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/publish'
 import { can } from '@/lib/access'
@@ -46,7 +45,8 @@ export function TrafficPanel() {
   const [down, setDown] = useState<TrafficSite | null>(null)
 
   // A link looks like one, as in the other lists. Its tap area is 44px on a touch screen: an invisible box around it,
-  // but padding in a table, whose cells cut off what reaches out of them (what follows is pulled back up under it).
+  // but padding in a table, whose cells cut off what reaches out of them. What follows is pulled back up under it and
+  // has the same padding below, so the name keeps its height in the row.
   const name = (s: TrafficSite, tap = 'relative touch-hit-y'): ReactNode =>
     s.url && !s.down ? (
       <a
@@ -89,8 +89,8 @@ export function TrafficPanel() {
   const actions = (s: TrafficSite) => (
     <RowActionsMenu
       label={words.actions(titleOf(s))}
-      // Room for why an organization cannot lift the site's takedown, on one line.
-      width="min-w-56"
+      // As wide as why an organization cannot lift the site's takedown, on one line where the screen has the room.
+      width="w-max min-w-44 max-w-(--available-width)"
       actions={[
         // What the site took down only the site lifts (409 site_decision): an organization is told so, not offered it.
         s.downBy === 'site' && !site
@@ -112,18 +112,17 @@ export function TrafficPanel() {
       cell: (s) => (
         <div className="min-w-0 whitespace-normal">
           {name(s, 'peer relative z-10 inline-block max-w-full pointer-coarse:py-3')}
-          <div className="empty:hidden pointer-coarse:peer-[a]:-mt-3">
+          <div className="empty:hidden pointer-coarse:peer-[a]:-mt-3 pointer-coarse:peer-[a]:pb-3">
             {organization(s)}
             {marks(s)}
           </div>
         </div>
       ),
     },
-    { id: 'today', header: words.sort.today, min: 160, cell: (s) => figures(s.today) },
-    { id: 'days30', header: words.sort.days30, min: 160, cell: (s) => figures(s.days30) },
+    { id: 'today', header: words.sort.today, sortKey: 'today', min: 160, cell: (s) => figures(s.today) },
+    { id: 'days30', header: words.sort.days30, sortKey: 'days30', min: 160, cell: (s) => figures(s.days30) },
   ]
 
-  const sorts = (['today', 'days30'] as const).map((value) => ({ value, label: words.sort[value] }))
   return (
     <section aria-label={words.list} className="min-w-0">
       <DataTable
@@ -135,15 +134,7 @@ export function TrafficPanel() {
                 <p className="mt-2">{words.helpParts}</p>
               </>
             }
-          >
-            <Segmented
-              label={words.sort.label}
-              options={sorts}
-              value={sort}
-              onChange={(v) => setSort(v as TrafficSort)}
-              className="w-52 max-w-full"
-            />
-          </ListToolbar>
+          />
         }
         card={{
           render: (s) => (
@@ -166,6 +157,9 @@ export function TrafficPanel() {
           actions: manage ? (s) => (s.down || s.slug ? actions(s) : <span className="size-9" />) : undefined,
         }}
         prefs={prefs}
+        sort={{ key: sort, order: 'desc' }}
+        onSort={(s) => setSort(s.key as TrafficSort)}
+        descendingOnly
         columns={columns}
         rows={traffic.data?.sites ?? []}
         rowId={(s) => s.space}

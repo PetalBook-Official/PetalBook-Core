@@ -195,7 +195,7 @@ export const publishZhCN = {
   traffic: {
     list: '公开站点流量',
     name: '站点',
-    sort: { label: '排序方式', today: '今天', days30: '30 天' },
+    sort: { today: '今天', days30: '30 天' },
     pictures: (size: string) => `图片 ${size}`,
     downloads: (size: string) => `下载 ${size}`,
     noAddress: '目前没有公开地址',
@@ -206,7 +206,7 @@ export const publishZhCN = {
     help: (day: string) =>
       `这里统计本服务器为各站点发送的字节数，按 UTC 日期计算（今天是 ${day}）。30 天包含今天，最近一分钟内的流量可能尚未计入，下载在结束后才计入。不记录任何读者信息。`,
     helpParts:
-      '图片和下载是总量的一部分；每个 IP 地址每天在每个站点最多计入 200 MB。由 GitHub Pages 提供的内容不在统计之内。',
+      '图片和下载是总量的一部分。每个 IP 地址每天在每个站点的图片和下载合计最多计入 200 MB，总量则全部计入。由 GitHub Pages 提供的内容不在统计之内。',
   },
   // The notifications.
   notify: {

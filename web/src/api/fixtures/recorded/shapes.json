@@ -2035,7 +2035,27 @@
  "GET /api/admin/publishing/traffic 200": {
   "day": "string",
   "more": "boolean",
-  "sites": []
+  "sites": [
+   {
+    "days30": {
+     "downloads": "number",
+     "pictures": "number",
+     "sent": "number"
+    },
+    "down": "boolean",
+    "downBy": "null|string",
+    "name": "string",
+    "slug": "string",
+    "space": "string",
+    "tenant": "string",
+    "today": {
+     "downloads": "number",
+     "pictures": "number",
+     "sent": "number"
+    },
+    "url": "string"
+   }
+  ]
  },
  "GET /api/admin/publishing/traffic 400": {
   "error": "string",

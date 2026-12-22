@@ -182,12 +182,37 @@ describe('the traffic page', () => {
     expect(first.textContent).not.toContain('Default')
   })
 
-  it('sorts by 30 days with the segmented control', async () => {
+  it('sorts by a header, the most first and never the other way', async () => {
     await open()
     await listed()
-    await click(byText('[role="radio"]', tp.traffic.sort.days30))
+    const th = (id: string) => document.querySelector(`thead th[data-column="${id}"]`)!
+    expect([th('today'), th('days30'), th('name')].map((x) => x.getAttribute('aria-sort'))).toEqual([
+      'descending',
+      'none',
+      null,
+    ])
+    await click(th('days30').querySelector('button'))
     await settle(() => names()[0] === '01SPSITE03', 'the other order')
     expect(asks().at(-1)).toContain('sort=days30')
+    expect(th('days30').getAttribute('aria-sort')).toBe('descending')
+    const before = asks().length
+    await click(th('days30').querySelector('button'))
+    expect(th('days30').getAttribute('aria-sort')).toBe('descending')
+    expect(asks().length).toBe(before)
+    expect(document.querySelector('[role="radio"]')).toBeNull()
+  })
+
+  it('keeps the name in the middle of its row on a touch screen: the same room above and below', async () => {
+    await open((d) => {
+      tenancyOn(d)
+      seedTraffic(d, addTenant(d, 'acme', 'Acme').id)
+    })
+    await listed()
+    const link = row('01SPSITE01').querySelector('a')!
+    expect(link.className).toContain('pointer-coarse:py-3')
+    const below = link.nextElementSibling!.className
+    expect(below).toContain('pointer-coarse:peer-[a]:-mt-3')
+    expect(below).toContain('pointer-coarse:peer-[a]:pb-3')
   })
 
   it('names the organization where the site has several', async () => {
@@ -305,6 +330,10 @@ describe('the traffic page', () => {
       expect(document.querySelector('table')).toBeNull()
       expect(row('01SPSITE01').textContent).toContain(tp.traffic.sort.days30)
       expect(byLabel(menu('Team handbook'))).not.toBeNull()
+      // The sort is a choice of the column alone: there is one order.
+      const pick = document.querySelector<HTMLSelectElement>('[data-slot="card-sort"] select')!
+      expect([...pick.options].map((o) => o.value)).toEqual(['today', 'days30'])
+      expect(document.querySelector('[data-slot="card-sort"] button')).toBeNull()
     } finally {
       back()
     }

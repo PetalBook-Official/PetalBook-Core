@@ -195,7 +195,7 @@ export const publishEn: PublishMessages = {
   traffic: {
     list: 'Public sites by traffic',
     name: 'Site',
-    sort: { label: 'Sort by', today: 'Today', days30: '30 days' },
+    sort: { today: 'Today', days30: '30 days' },
     pictures: (size: string) => `Pictures ${size}`,
     downloads: (size: string) => `Downloads ${size}`,
     noAddress: 'No public address now',
@@ -206,7 +206,7 @@ export const publishEn: PublishMessages = {
     help: (day: string) =>
       `Bytes this server sent for each site, counted by the day in UTC (today is ${day}). The last 30 days include today, the last minute may be missing, and a download counts once it has ended. Nothing is counted about who reads.`,
     helpParts:
-      'Pictures and downloads are parts of the total; one IP address counts for at most 200 MB of them per site and day. What GitHub Pages serves is not counted.',
+      'Pictures and downloads are parts of the total. One IP address counts for at most 200 MB of the two together per site and day; the total counts everything. What GitHub Pages serves is not counted.',
   },
   notify: {
     takenDown: {

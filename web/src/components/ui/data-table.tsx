@@ -116,6 +116,8 @@ export interface DataTableProps<T> {
   }
   sort?: DataTableSort
   onSort?: (s: DataTableSort) => void
+  // The server sorts from the largest down only: a header picks the column, and nothing turns the order round.
+  descendingOnly?: boolean
   // `shift` is set when the tick of one row was clicked with Shift held: a list may then select the run from the last one.
   selection?: {
     selected: ReadonlySet<string>
@@ -264,6 +266,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     paging,
     sort,
     onSort,
+    descendingOnly,
   } = props
   const { selection, bulk, actions, rowAttrs, rowClass, footer, defaultHidden, toolbar, card } = props
   const phone = usePhone()
@@ -681,6 +684,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
     !c.sortKey ? undefined : sort?.key !== c.sortKey ? 'none' : sort.order === 'asc' ? 'ascending' : 'descending'
   const clickSort = (c: Column<T>) => {
     if (!c.sortKey || !onSort) return
+    if (descendingOnly) {
+      if (sort?.key !== c.sortKey) onSort({ key: c.sortKey, order: 'desc' })
+      return
+    }
     onSort({ key: c.sortKey, order: sort?.key === c.sortKey && sort.order === 'asc' ? 'desc' : 'asc' })
   }
 
@@ -957,20 +964,22 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     ))}
                   </NativeSelect>
                 </label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="shrink-0 px-0"
-                  aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
-                  onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
-                >
-                  {sort.order === 'asc' ? (
-                    <ArrowUp className="size-4" aria-hidden="true" />
-                  ) : (
-                    <ArrowDown className="size-4" aria-hidden="true" />
-                  )}
-                </Button>
+                {!descendingOnly && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0 px-0"
+                    aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
+                    onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
+                  >
+                    {sort.order === 'asc' ? (
+                      <ArrowUp className="size-4" aria-hidden="true" />
+                    ) : (
+                      <ArrowDown className="size-4" aria-hidden="true" />
+                    )}
+                  </Button>
+                )}
               </div>
             )}
             {selection && rows.length > 0 && (

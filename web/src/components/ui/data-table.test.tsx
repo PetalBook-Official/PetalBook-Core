@@ -51,6 +51,7 @@ function Probe(props: {
   onSelect?: (s: Set<string>) => void
   error?: string
   card?: boolean
+  descendingOnly?: boolean
 }) {
   const prefs = useTablePrefs('probe')
   const [sort, setSort] = useState<DataTableSort>({ key: 'name', order: 'asc' })
@@ -77,6 +78,7 @@ function Probe(props: {
           setSort(s)
           props.onSort?.(s)
         }}
+        descendingOnly={props.descendingOnly}
         selection={props.onSelect ? { selected: props.selected ?? new Set(), onChange: props.onSelect } : undefined}
         bulk={<div data-slot="bulk">bulk</div>}
         actions={props.bare ? undefined : (r) => <button type="button">act {r.name}</button>}
@@ -333,6 +335,21 @@ describe('the table', () => {
       { key: 'seen', order: 'asc' },
     ])
     expect(th('seen').getAttribute('aria-sort')).toBe('ascending')
+  })
+
+  it('only ever sorts from the largest down where the server has no other order', async () => {
+    const seen: DataTableSort[] = []
+    m = await mount(<Probe descendingOnly onSort={(s) => seen.push(s)} />, { fixtures: true })
+    const th = (id: string) => document.querySelector(`thead th[data-column="${id}"]`)!
+    await click(th('seen').querySelector('button'))
+    expect(th('seen').getAttribute('aria-sort')).toBe('descending')
+    // The column sorted by already: nothing to turn round.
+    await click(th('seen').querySelector('button'))
+    await click(th('name').querySelector('button'))
+    expect(seen).toEqual([
+      { key: 'seen', order: 'desc' },
+      { key: 'name', order: 'desc' },
+    ])
   })
 
   it('ticks rows and the whole page, and shows the bulk bar while something is ticked', async () => {
