@@ -753,9 +753,10 @@ memory, without a database query.
   none of them the mode is still the site's, as the server enforces it (an
   `sso_redirect` site keeps `local: false`). Without `?tenant` they are the
   site's enabled providers, as before; a tenant's own are never listed there.
-- From 3.6 d4, `identifierFirst` and `ssoEntry`: whether the page asks for the
-  address (or username) first and offers "Sign in with SSO"; see "Email
-  domains and the SSO entry". A tenant that requires its own single sign-on
+- `identifierFirst` and `ssoEntry`: whether the page asks for the address (or
+  username) first (`signin.emailFirst`, on by default, or a routed domain; see
+  "The sign-in page: the address first") and offers "Sign in with SSO" (a
+  routed domain; see "Email domains and the SSO entry"). A tenant that requires its own single sign-on
   (`signin.ssoOnly`) is listed without the site's social providers.
 - `emailCode`: whether the page offers signing in with a code mailed to the
   address (see "Signing in with a mailed code"): `signin.emailCode` is on for
@@ -785,6 +786,65 @@ What the page draws comes only from the answer above:
 4. `local_only`: the form only.
 
 A button is a full-page navigation to `GET /api/auth/{kind}/{slug}/start`.
+In every mode the form, when shown, is the address step below while
+`identifierFirst` is true, and the username and password together otherwise.
+
+#### The sign-in page: the address first
+
+`signin.emailFirst` (boolean, site and tenant, on by default, the site's rule
+`allow`) makes the page ask for the address (or a username) alone, with
+"Continue", the way Notion does; the other ways in (the providers, the passkey,
+"Sign in with SSO") stay below it. An organization's own page (`?tenant=`, or its
+host) follows the organization's value, its `signin.emailCode` and its
+`signin.ssoOnly`. Off, the page is the username and the password together,
+unless a routed domain asks for the address first (as in 3.6 d4).
+
+After "Continue" the next step is decided from answers that are the same
+whether an account has the address, so the page shows nothing that tells:
+
+1. A username (no `@`): the password step.
+2. Where `emailCode` is true, one request, `POST /api/auth/email/begin` with
+   `"route": true` (when `ssoEntry` is true; without it no domain is routed and
+   `route` is left out). A domain routed to a single sign-on answers where
+   (`200 {"sso"}`, no code is sent) or `409 sso_required`, and the page goes to
+   it: "Continue with {name}", with the address as the provider's login hint;
+   where the organization does not require it, the step also offers a mailed code
+   and the password. Otherwise a code is sent where one would be (the answer is
+   the same for every address), and the code step is shown: "A code was sent to
+   {address}", the code field (`autocomplete="one-time-code"`, numeric, no
+   length limit: the digits of what is typed or pasted are taken, so "Code:
+   123456" is the code, and a whole code is checked at once), "Send the code
+   again" after the wait `resendAfter` says (the countdown is not a live region;
+   only "you can send the code again" is read out), "Use a password" (the
+   password step for the same address), "Use another address" and "Other ways
+   to sign in" (the providers and the passkey). `400 captcha_failed` shows the
+   captcha on the step that asked (the address step, or the code step for
+   another code; the `login` context, the address as its account);
+   `403 email_code_off` and `409 mail_not_configured` (codes went off since the
+   page was read) go on as in 3.
+3. Otherwise, only where `ssoEntry` is true, `POST /api/auth/discover`, about
+   the domain alone, goes to a routed single sign-on as in 2; else the password
+   step.
+
+An address that signed in with its password last on this device skips the
+code: Continue goes as in 3, and the password step offers "Use a code sent by
+email". The page keeps that in `localStorage` as a hash of the address (FNV-1a
+of the trimmed, lower-case address) and the way (`password` or `email`), the
+last address only, and keeps it when the person signs out; it is a convenience
+of the device and tells the server nothing. A sign-in by a code is kept as the
+last account's method `email`; the page for someone whose session ended then
+offers "Send a code to {address}".
+
+The captcha is asked for up front, for no account, so a site whose `login`
+rule is "always" shows it with the address; it is asked again, for no account,
+when the person goes back to change the address. A request to join that waits
+for approval ends with a link back to the sign-in page.
+
+`POST /api/auth/email/finish` signs in, or, for an address no account has where
+registration would take it, answers the sign-up, which the page asks for an
+optional name and username and, when the site has them, the terms
+(`POST /api/auth/email/signup`). A domain whose organization approves its new
+people answers the request, and the page says it waits for the administrators.
 
 ### `POST /api/setup`
 
@@ -866,7 +926,10 @@ passkey or a single sign-on that is required. There is no link to follow: a
 code typed into the page that asked for it is the only way it is used, so a
 mail read in another browser signs nobody in there.
 
-Offered while `emailCode` of `GET /api/auth/providers` is true. The setting is
+Offered while `emailCode` of `GET /api/auth/providers` is true, which is never
+where single sign-on is required: under the site's `signin.ssoOnly` in effect,
+or on the page of an organization whose own `signin.ssoOnly` is (there the page
+shows the single sign-on, and `begin` is `403 email_code_off`). The setting is
 `signin.emailCode` (boolean, site and tenant, on by default; off is stricter,
 the site's default rule is `tighten`; see "The sign-in policy of a tenant").
 An organization that turns it off refuses codes on its own sign-in page
@@ -885,8 +948,16 @@ database. One instance serves requests (see "More than one process" under
 #### `POST /api/auth/email/begin`
 
 ```json
-{"email": "ann@example.org", "tenant": "acme", "lang": "en-US", "captcha": {"id": "…", "answer": "…"}}
+{"email": "ann@example.org", "tenant": "acme", "lang": "en-US", "captcha": {"id": "…", "answer": "…"}, "route": true}
 ```
+
+`route` (optional) is the sign-in page's Continue: after the form of the
+address (step 3 below) and before the captcha, a domain routed to a single
+sign-on that can sign in now answers `200 {"sso": {…}}`, as
+`POST /api/auth/discover` would (about the domain alone, the same for every
+address), and no code is sent; one whose organization requires it answers
+`409 sso_required`. So one Continue is one of the IP's requests, not a discover
+and a begin. Other addresses go on as below.
 
 `tenant` (a slug, optional) is the organization the sign-in page was opened
 for, as for `POST /api/login`; `lang` is the language of the message (else the
@@ -1868,12 +1939,13 @@ repeats the request after one of the routes below succeeds.
 - what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
 - an export of spaces by the administration (`POST /api/admin/exports`): it takes the data of many spaces out of the server, so it asks as taking one's own account data would;
 - a person's own account data (`POST /api/account/export`, see "Download my account data");
+- deleting one's own account (`POST /api/account/deletion`, see "Deleting your own account");
 - a bulk action whose single action is one of these (`POST /api/admin/bulk` of `delete_users`, `disable_users`, `enable_users`, `change_capabilities`, `export`): the token is kept for the retry. Each confirmed action is pinned to its single route in the source (`bulkTwins`), so the two ask alike;
 - making a way in for someone, in the organization the request names (where a single sign-on of it within ten minutes counts too, as for its protected acts), once found allowed there: making an account (`POST /api/admin/users`: its link sets the password and proves the address), an invitation that makes an administrator of the organization or of the site (`POST /api/invites` with `role: "admin"` or `siteAdmin: true`; `POST /api/admin/members/batch` when a row, not a dry run, invites someone as `admin`), and making a member an active administrator (`PATCH /api/admin/tenants/{tenant}/members/{id}` to `role: "admin"`, or back to `active` while `admin`). Inviting or setting a member or a viewer does not ask.
 
 Leaving an organization is not one: nobody is kept in by it. (The server has
-no route for ending one's own other sessions or deleting one's own account;
-changing the password ends the other sessions, and its one notice says so.)
+no route for ending one's own other sessions; changing the password ends the
+other sessions, and its one notice says so.)
 The list is pinned in the source (`Routes()` lists it as `StepUp`), so a route
 joins it on purpose.
 
@@ -13481,6 +13553,144 @@ Their username stays taken while they are in the recycle bin.
   a name; a `@mention` or link written as a username in page text points to the
   new holder.
 
+### Deleting your own account
+
+A person deletes their own account from the web (Settings, Account). The apps
+show the same page, so this is also the in-app deletion that app stores ask
+for. Nothing is configured: deleting one's account is a right, so there is no
+site setting, and a site administrator cannot turn it off.
+
+The rules:
+
+1. **Seven days, or now.** A deletion is carried out 7 days after it is asked
+   for (`graceDays`, fixed), or at once when the person chooses "now".
+2. **Asking ends every way in.** Asking signs the account out on every device
+   (the session that asked too), and revokes its API tokens and its OAuth
+   grants (not restored if the deletion is canceled). Repository connections,
+   passkeys and linked sign-ins stay until the deletion is carried out.
+3. **Signing in cancels it.** Any full sign-in within the 7 days (a password,
+   a passkey, a single sign-on or a social sign-in; a session held for a second
+   step cancels it when the step is done) cancels the deletion, and the person
+   is told by mail. There is no other way to cancel, since no session is left
+   to cancel with. Once an attempt has started (the 7 days are over, or "now")
+   a sign-in no longer stops it, and its first step disables the account, so
+   later sign-ins are refused. An attempt that fails before that step gives
+   the account back to the person: a sign-in cancels it again. A failed
+   attempt is tried again an hour later. An administrator disabling the
+   account during the 7 days does not stop the deletion (a disabled account
+   signs in to a data-only session, which does not cancel it).
+4. **Carried out as an administrator's deletion, then purged.** The account is
+   deleted by the rules of "Deleting a user" (personal space and spaces the
+   person owns alone with nobody else in them deleted; a shared space they own
+   alone handed to its earliest member with the `editor` role; other
+   memberships left), and its recycle item is purged at once, as "Restoring
+   and purging a user" describes. Nothing of the person's own is kept for
+   restoring: their data is gone, the row stays as a tombstone, pages they
+   wrote in spaces that stay keep their history. Its audit row is
+   `user_deleted` with `self: true` and the person as actor.
+5. **The address is released** when the account is purged, that is, when the
+   deletion is carried out (not when it is asked for): during the 7 days the
+   address is still the person's, and signing in with it cancels the deletion.
+   The username follows `users.reuseUsernames` as for any purge.
+6. **Blockers**, checked when the person asks and again when the deletion is
+   carried out:
+   - `last_admin`: the last enabled site administrator, or the last one with a
+     password. They make another person a site administrator first
+     (Administration, People).
+   - `last_org_admin`: the only active administrator of an organization that
+     has other active members (`tenants`: `id`, `slug`, `name`). They make
+     another member an administrator first, or remove the other members. An
+     organization with nobody else in it does not block.
+   - `needs_heir`: the only owner of shared spaces where no other member has
+     the `editor` role (`spaces`: `id`, `name`). They make another member an
+     owner or an editor, or remove the other members, in the space's members
+     settings. A deletion never hands a space to someone the person did not
+     choose by role.
+
+   A blocker found when the deletion is due (it appeared during the 7 days)
+   stops it: the person is mailed once for each new reason, it is audited
+   (`account_deletion_blocked`), and the deletion is tried again a day later.
+   To resolve it the person signs in, which cancels the deletion, and asks
+   again once the blocker is gone.
+7. **Not for a disabled account.** A disabled account's data-only session
+   cannot reach these routes; a site administrator deletes it. A session for
+   one organization only cannot either (`403 session_scoped`), nor can a
+   token (`403 token_scope`).
+8. **Changed terms do not stop it.** A person who has not agreed to changed
+   terms may still preview and ask for the deletion (as for their account
+   data).
+
+#### `GET /api/account/deletion`
+
+The preview, from the records alone:
+
+```json
+{"graceDays": 7,
+ "delete": [{"space": {"id": "…", "name": "Nora", "personal": true}, "bytes": 4194304}],
+ "transfer": [{"space": {"id": "…", "name": "Team"}, "to": {"id": "…", "username": "edith"}}],
+ "leave": [{"space": {"id": "…", "name": "Shared"}, "role": "editor"}],
+ "revoke": {"tokens": 2, "grants": 1, "passkeys": 1, "identities": 1, "sessions": 3,
+            "connections": [{"provider": "github", "name": "GitHub"}]},
+ "groups": 4, "bytes": 4194304,
+ "blockers": [{"reason": "needs_heir", "message": "…", "spaces": [{"id": "…", "name": "Readers"}]}]}
+```
+
+`message` is English, for a client that has no text of its own for `reason`.
+
+#### `POST /api/account/deletion`
+
+```json
+{"mode": "scheduled", "confirm": "nora"}
+```
+
+A high-risk route: the session must be fresh (see "Re-verification for
+high-risk actions"; `403 reverify_required` otherwise). `confirm` is the
+account's username, typed by the person, exactly.
+
+- `200` `{"deletion": {"mode": "scheduled", "due": "2026-12-28T09:00:00Z"}}`,
+  or `202` with `"mode": "now"` and `due` the time it was asked. The session's
+  cookie is cleared in the same answer: the client goes to the sign-in page.
+- `400 invalid` for another `mode`; `400 confirm_mismatch` when `confirm` is
+  not the username.
+- `409 deletion_blocked` with `blockers` (as in the preview), before anything
+  is changed.
+- `409 conflict` when a deletion of the account is already being carried out.
+
+Asking again while a deletion is scheduled is not possible (the account is
+signed out); after a sign-in has canceled it, the person asks again and the
+7 days start again.
+
+| Code | Status | When |
+|---|---|---|
+| `confirm_mismatch` | 400 | `confirm` of `POST /api/account/deletion` is not the account's username |
+| `deletion_blocked` | 409 | deleting one's own account while a blocker holds, with `blockers` |
+
+**Mail.** When mail is set up and the account has a verified address, the
+person gets: "scheduled" (when and how to cancel: sign in), "canceled" (by a
+sign-in), "could not be deleted" (a blocker, once per reason) and "deleted"
+(sent to the address the account had when the deletion started, with the row
+removed in the same transaction). A deletion "now" sends only "deleted". These
+messages carry no link, are sent whatever the person's mail preferences, and
+are kept in the outbox until sent.
+
+**Audit.** `account_deletion_scheduled` (`mode`, `due`; the person is actor
+and subject), `account_deletion_canceled` (`by: "signin"`),
+`account_deletion_blocked` (`reason`), and the deletion's own `user_deleted`
+(`self: true`) and `user_purged`.
+
+**Administration.** A site administrator sees `deletionDue` (the time it is
+carried out) on a person in `GET /api/users` and `GET /api/users/{id}` while
+a deletion is scheduled; it is read only. An organization's administrator does
+not see it (accounts are not theirs).
+
+**As built.** The schedule is one row a person in `account_deletions`, deleted
+when the deletion is canceled or finished. The server looks for due rows
+every hour (by an index on the time, 50 at a time), and each deletion is a job
+(`account.delete`, one at a time a person) that is taken up again after a
+restart; a deletion cut short is carried on by the next look and is never done
+twice. A sign-in costs one delete by primary key. The console marks cost one
+query a page of people.
+
 ### Confirmations and bulk actions
 
 #### `POST /api/admin/confirm`
@@ -13957,7 +14167,8 @@ of file, images included.
 | `kind` | When | `detail` |
 |---|---|---|
 | `space_deleted`, `space_restored`, `space_purged` | a space went into, out of, or was purged from the recycle bin | `item`, `space`, `name`, `bytes`, `reason`, `bulk` (job id) |
-| `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk` |
+| `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk`, `self` (`user_deleted`: `true` for the person's own deletion, absent otherwise) |
+| `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | a person's deletion of their own account: asked for, canceled by a sign-in, stopped by a blocker when due | `mode`, `due`; `by`; `reason` |
 | `export_created`, `export_downloaded`, `export_deleted` | an export | `export`, `spaces` (ids), `names` (as they were called); for an export of one space made in the background, `space`, `folder`, `format`, `streamed: false` |
 | `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error` |
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |
@@ -15697,19 +15908,23 @@ in-memory map, before anything is written. It says nothing of whether the
 address has an account. Joining the tenant is d5.
 
 **The sign-in page asks for the email or username first** (built in 3.6 d4)
-when some verified domain is routed to a provider that can sign in now.
-`GET /api/auth/providers` says so with two fields:
+when some verified domain is routed to a provider that can sign in now, and
+also, from the address-first page, while `signin.emailFirst` is on (see "The
+sign-in page: the address first"). `GET /api/auth/providers` says so with two
+fields:
 
-- `identifierFirst`: a routed domain exists and the stored `signin.mode` is
-  `dual` or `sso_first` (a mode of `sso_redirect` does not ask first). The
+- `identifierFirst`: `signin.emailFirst` is on for the page's tenant, or a
+  routed domain exists and the stored `signin.mode` is `dual` or `sso_first`
+  (a mode of `sso_redirect` does not ask first). The
   stored mode counts, not the effective one: a server whose only single
   sign-on is an organization's own has no site provider, so its effective mode
   is `local_only`, and its page still asks for the address first.
 - `ssoEntry`: a routed domain exists and the stored mode is not `local_only`.
   The page then links to the "Sign in with SSO" entry (`/login/sso`).
 
-Both are `false` when no domain is routed. They are answered from memory, as
-the rest of that answer.
+`ssoEntry` is `false` when no domain is routed, and so is `identifierFirst`
+while `signin.emailFirst` is off. They are answered from memory, as the rest of
+that answer.
 
 #### `POST /api/auth/discover`
 
@@ -19139,7 +19354,10 @@ never returned: `hasSecret` says whether one is stored.
 - `kind` is fixed once made. Exactly one of `oidc`, `saml`, `github` is present,
   matching it.
 - `name` is 1 to 60 characters; `icon` as in `GET /api/auth/providers`.
-- `order` sorts the buttons (then `name`).
+- `order` sorts the buttons (then `name`). Left out when a provider is made, it
+  is `0`, or the template's own place: Google (`-40`), Microsoft (`-30`), GitHub
+  (`-20`) and GitLab.com (`-10`) come first, Apple (`100`) last. The answer
+  has the number, and an administrator may change it.
 - There is no switch for making accounts at the first sign-in: that is the
   registration mode of the tenant the sign-in lands in (see "Registration"). The
   provider's `tenant` is where its accounts land (a tenant's own provider: that
@@ -19429,7 +19647,7 @@ own `sensitive` says.
 
 ### The sign-in policy of a tenant
 
-`signin.mode`, `signin.passkeyRoles`, `signin.emailCode`, `sessions.idleDays`,
+`signin.mode`, `signin.passkeyRoles`, `signin.emailCode`, `signin.emailFirst`, `sessions.idleDays`,
 `sessions.maxDays` and `captcha.contexts` are site and tenant settings (decided 2026-11-28): the
 organization decides inside what the site allows, with the lower modes of
 "Forced, minimum, default". Written for an organization with
@@ -19447,6 +19665,7 @@ keys, and `features.passkeys`.
 | `captcha.contexts` | `document`: see below | `tighten` |
 | `signin.mode` | none: `local_only` is different from `sso_redirect`, not more or less strict | `allow` |
 | `signin.emailCode` | `lower`: off is stricter | `tighten` |
+| `signin.emailFirst` | none: the shape of the page, not more or less strict | `allow` |
 
 The site may switch any of them to `allow`, `restrict` (a mode has `options`),
 `lock` or, where there is an order, `tighten`; `signin.mode` cannot be

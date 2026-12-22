@@ -50,7 +50,7 @@ async function open(
     entries: [path],
     signIn,
     ...(delay ? { delay } : {}),
-    fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
+    fixtures: { mode: 'accounts', emailFirst: false, data: (d) => void scene?.(d) },
   })
 }
 const onAcme = (d: FixtureData) => {
@@ -143,9 +143,7 @@ describe("the sign-in page on an organization's own host", () => {
     await open('/login', onAcme)
     await settle(() => passwordForm() !== null, 'the form')
     vi.spyOn(hostNav, 'href').mockReturnValue('https://acme.example/s/abc?x=1')
-    const button = [...document.querySelectorAll('button')].find(
-      (b) => b.getAttribute('aria-label') === ts.login.passkeyOnApp(APP),
-    )!
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === ts.login.passkeyOnApp(APP))!
     expect(button).toBeDefined()
     await click(button)
     expect(assigned).toEqual([
@@ -157,11 +155,9 @@ describe("the sign-in page on an organization's own host", () => {
   it('has no such button on the app host, where the server says passkeys work', async () => {
     await open('/login', undefined, false, APP)
     await settle(() => passwordForm() !== null, 'the form')
-    expect(
-      [...document.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === ts.login.passkeyOnApp(APP)),
-    ).toBe(false)
-    expect(
-      [...document.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === ts.login.passkeyButton),
-    ).toBe(true)
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent === ts.login.passkeyOnApp(APP))).toBe(
+      false,
+    )
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent === ts.login.passkeyButton)).toBe(true)
   })
 })

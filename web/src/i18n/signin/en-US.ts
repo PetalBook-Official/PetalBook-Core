@@ -5,8 +5,6 @@ export const signinEn: SigninMessages = {
     tagline: 'Notes and documents, in one place',
     heading: (app: string) => `Sign in to your ${app} account`,
     orSignInWith: 'or continue with',
-    passkeyTile: 'Passkey',
-    ssoTile: 'SSO',
     noAccount: 'No account yet?',
     // "By continuing, you agree to the Terms of Service and the Privacy Policy."
     termsNote: {
@@ -47,11 +45,32 @@ export const signinEn: SigninMessages = {
   // The step after the address when the server signs people in with a code sent to their email.
   emailCode: {
     title: 'Check your email',
-    sent: (address: string) => `We sent a sign-in code to ${address}. Enter it below.`,
+    sent: (address: string) => `A code was sent to ${address}. Enter it below.`,
+    hint: (minutes: number) =>
+      `The code works for ${minutes} minutes. If it has not arrived, check your spam folder or send it again.`,
     code: 'Code',
     submit: 'Continue',
     submitting: 'Checking…',
+    sending: 'Sending a code…',
+    resend: 'Send the code again',
+    resendIn: (seconds: number) => `Send again in ${seconds} s`,
+    resent: 'A new code was sent.',
+    resendReady: 'You can send the code again now.',
+    otherWays: 'Other ways to sign in',
+    sendTo: (address: string) => `Send a code to ${address}`,
+    useCode: 'Use a code sent by email',
     other: 'Use another address',
+  },
+  // A right code for an address with no account: the account is created, where registration allows it.
+  emailSignup: {
+    title: 'Create your account',
+    intro: (email: string) => `The account uses the email address ${email}.`,
+    joins: (org: string) => `The account joins the organization “${org}”.`,
+    name: 'Name (optional)',
+    username: 'Username (optional)',
+    usernameHelp: 'Left empty, one is made from the email address.',
+    submit: 'Create account',
+    submitting: 'Creating…',
   },
   ssoEntry: {
     title: 'Single sign-on',

@@ -14,6 +14,7 @@ import { signinEn } from '@/i18n/signin/en-US'
 import { t } from '@/i18n'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { RememberAccount } from '@/components/auth/RememberAccount'
+import { EMAIL_CODE } from '@/api/fixtures/routes/auth'
 import LoginPage from './LoginPage'
 
 beforeAll(installDomShims)
@@ -74,12 +75,29 @@ async function endSession(mm: FxMounted, reason: EndedReason) {
 // app reads the session again, which lands on the sign-in page.
 async function endedAt(path: string, reason: EndedReason, last: LastMethod | null, fixtures: FixtureOptions = {}) {
   if (last) rememberAccount(admin, last)
-  m = await mount(routes, { entries: [path], signIn: true, fixtures: { mode: 'accounts', ...fixtures } })
+  m = await mount(routes, {
+    entries: [path],
+    signIn: true,
+    fixtures: { mode: 'accounts', emailFirst: false, ...fixtures },
+  })
   await settle(() => document.querySelector('[data-testid="app"]') !== null, 'the app')
   await endSession(m, reason)
   await settle(() => locationText().startsWith('/login'), 'the sign-in page')
   await settle(() => document.querySelector('main') !== null && !text().includes('…'), 'the page')
 }
+
+describe('after a session that began with a mailed code', () => {
+  it('offers a code to the same address, and the code signs in', async () => {
+    await endedAt('/s/abc/p/1', 'expired', { type: 'email' }, { emailFirst: true })
+    expect(text()).toContain(ts.ended.expired)
+    expect(passwordInput()).toBeNull()
+    await click(buttonWith(ts.emailCode.sendTo(admin.email)))
+    await settle(() => document.querySelector('[data-slot="email-code-step"]') !== null, 'the code step')
+    expect(text()).toContain(ts.emailCode.sent(admin.email))
+    await type(document.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!, EMAIL_CODE)
+    await settle(() => locationText() === '/s/abc/p/1', 'back where the session ended')
+  })
+})
 
 describe('the sign-in page after a session ended', () => {
   it.each([
@@ -137,7 +155,7 @@ describe('the sign-in page after a session ended', () => {
 
   it('a plain visit says nothing about a remembered account', async () => {
     rememberAccount(admin, { type: 'password' })
-    m = await mount(routes, { entries: ['/login'], fixtures: { mode: 'accounts' } })
+    m = await mount(routes, { entries: ['/login'], fixtures: { mode: 'accounts', emailFirst: false } })
     await settle(() => visibleUsername() !== null, 'the form')
     expect(document.querySelector('[role="group"]')).toBeNull()
     expect(text()).not.toContain(ts.ended.expired)
@@ -177,7 +195,7 @@ describe('the last way of signing in is offered again', () => {
 
   it('passkey: only the passkey button, which names the person, and signing in returns to the page they were on', async () => {
     rememberAccount({ name: '名 carol', username: 'carol', email: '' }, { type: 'passkey' })
-    m = await mount(routes, { entries: ['/s/abc'], signIn: true, fixtures: { mode: 'accounts' } })
+    m = await mount(routes, { entries: ['/s/abc'], signIn: true, fixtures: { mode: 'accounts', emailFirst: false } })
     m.fx.data.auth.users.push({ ...DEMO_MEMBER, name: '名 carol', passkeys: 1 })
     await settle(() => document.querySelector('[data-testid="app"]') !== null, 'the app')
     await endSession(m, 'signed_out_elsewhere')
@@ -274,7 +292,11 @@ describe('choosing another account', () => {
 
   it('sticks for this visit: the session read again, or the page mounted afresh, does not bring the account back', async () => {
     rememberAccount(admin, { type: 'password' })
-    m = await mount(remountable, { entries: ['/s/abc'], signIn: true, fixtures: { mode: 'accounts' } })
+    m = await mount(remountable, {
+      entries: ['/s/abc'],
+      signIn: true,
+      fixtures: { mode: 'accounts', emailFirst: false },
+    })
     await settle(() => document.querySelector('[data-testid="app"]') !== null, 'the app')
     await endSession(m, 'expired')
     await settle(() => buttonWith(ts.ended.otherAccount) !== undefined, 'the link')
@@ -317,6 +339,7 @@ describe('touch targets', () => {
       entries: ['/login'],
       fixtures: {
         mode: 'accounts',
+        emailFirst: false,
         providers: [company],
         data: (d) => {
           d.auth.forgot = true
@@ -333,7 +356,7 @@ describe('touch targets', () => {
   it('single sign-on first, with the form folded', async () => {
     m = await mount(routes, {
       entries: ['/login'],
-      fixtures: { mode: 'accounts', providers: [company], loginMode: 'sso_first' },
+      fixtures: { mode: 'accounts', emailFirst: false, providers: [company], loginMode: 'sso_first' },
     })
     await settle(() => buttonWith(ts.login.usePassword) !== undefined, 'the page')
     expect(tooSmall()).toEqual([])
@@ -412,7 +435,7 @@ describe('what is kept in the browser', () => {
 
   it('shows the avatar when there is an address for one', async () => {
     rememberAccount({ ...admin, avatarUrl: 'https://img.example/a.png' }, { type: 'password' })
-    m = await mount(routes, { entries: ['/'], signIn: true, fixtures: { mode: 'accounts' } })
+    m = await mount(routes, { entries: ['/'], signIn: true, fixtures: { mode: 'accounts', emailFirst: false } })
     await settle(() => document.querySelector('[data-testid="app"]') !== null, 'the app')
     await endSession(m, 'expired')
     await settle(() => document.querySelector('[role="group"] img') !== null, 'the avatar')
@@ -425,7 +448,7 @@ describe('what is kept in the browser', () => {
         <RememberAccount />
         {routes}
       </>,
-      { entries: ['/'], signIn: true, fixtures: { mode: 'accounts' } },
+      { entries: ['/'], signIn: true, fixtures: { mode: 'accounts', emailFirst: false } },
     )
     await settle(() => lastAccount() !== null, 'the account kept')
     expect(lastAccount()).toMatchObject({ username: MOCK_ADMIN.username, method: { type: 'password' } })

@@ -69,7 +69,7 @@ function stubLocation() {
 }
 
 async function open(path: string, fixtures: FixtureOptions = {}) {
-  m = await mount(routes, { entries: [path], fixtures: { mode: 'accounts', ...fixtures } })
+  m = await mount(routes, { entries: [path], fixtures: { mode: 'accounts', emailFirst: false, ...fixtures } })
   await settle(() => document.querySelector('main') !== null, 'the page')
 }
 
@@ -90,7 +90,7 @@ describe('the sign-in page, in each mode', () => {
       '/api/auth/oidc/company/start?return=%2F',
       '/api/auth/saml/campus/start?return=%2F',
     ])
-    expect(links().map((a) => a.getAttribute('aria-label'))).toEqual([
+    expect(links().map((a) => a.textContent)).toEqual([
       ts.login.withProvider('Company SSO'),
       ts.login.withProvider('Campus login'),
     ])

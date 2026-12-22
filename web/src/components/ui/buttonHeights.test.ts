@@ -36,6 +36,11 @@ const ALLOWED: { file: string; has: string; reason: string }[] = [
       'the re-verification dialog is a sign-in form: its buttons match its own fields, which are 40 px on a phone',
   },
   {
+    file: '/src/components/auth/EmailCodeStep.tsx',
+    has: 'h-10',
+    reason: 'the code step of the sign-in page: its button matches its 40 px field, as on the rest of the page',
+  },
+  {
     file: '/src/pages/auth/LoginPage.tsx',
     has: '-10',
     reason:
