@@ -143,7 +143,7 @@ func (h *Handlers) PutAsset(c *Call) {
 			if errors.As(err, &tooBig) {
 				TooLarge(c.W, max, 0, name)
 			} else {
-				WriteError(c.W, http.StatusBadRequest, "invalid", "Could not read the file.")
+				BodyFailed(c.W, err)
 			}
 			return
 		}

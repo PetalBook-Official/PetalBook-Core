@@ -12,7 +12,7 @@ const hand = () => {
   setTimeout(() => (refocus = false), 300)
 }
 
-export function SidebarToggle({ where }: { where: 'sidebar' | 'topbar' }) {
+export function SidebarToggle({ where, className }: { where: 'sidebar' | 'topbar'; className?: string }) {
   const { isMobile, state } = useSidebar()
   const visible = where === 'sidebar' ? !isMobile && state === 'expanded' : isMobile || state === 'collapsed'
   // Takes focus when it appears because the other one was just clicked.
@@ -24,11 +24,12 @@ export function SidebarToggle({ where }: { where: 'sidebar' | 'topbar' }) {
   }, [])
   if (!visible) return null
   // In the top bar it is as big as the other buttons there (the 40 px tap area); in the sidebar's header it stays small.
+  // A group it stands in gives it the group's size (WindowButtons).
   return (
     <SidebarTrigger
       ref={take}
       aria-label={t.nav.toggleSidebar}
-      className={where === 'topbar' ? 'size-9 shrink-0' : 'shrink-0'}
+      className={className ?? (where === 'topbar' ? 'size-9 shrink-0' : 'shrink-0')}
       onClick={hand}
     />
   )

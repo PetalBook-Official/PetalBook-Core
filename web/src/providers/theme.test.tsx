@@ -61,3 +61,18 @@ describe('the small theme toggle', () => {
     expect(localStorage.getItem('theme')).toBe('dark')
   })
 })
+
+describe('in a shell', () => {
+  it('tells the shell the chosen mode, at the start and on a change', async () => {
+    const { installFakeShell } = await import('@/testing/fakeShell')
+    const fake = installFakeShell({ calls: ['theme.set'] })
+    const m = await mount(<ThemeToggle />, { fixtures: true })
+    await click(document.querySelector(`[aria-label="${t.theme.toggle}"]`))
+    await settle(() => document.querySelectorAll('[role="menuitemradio"]').length === 3, 'menu')
+    await click([...document.querySelectorAll('[role="menuitemradio"]')][1])
+    await settle(() => fake.calls.length === 2, 'told')
+    expect(fake.calls.map((c) => c.payload)).toEqual([{ mode: 'system' }, { mode: 'dark' }])
+    await m.unmount()
+    fake.remove()
+  })
+})

@@ -31,12 +31,30 @@ import { createFixtureServer } from '../src/api/fixtures/server.ts'
 import type { ApprovalExport, ReverifyMethod } from '../src/api/types.ts'
 
 // The body as bytes: an uploaded file must reach the server unchanged. JSON requests read the same bytes as text.
+// It rejects after 30 seconds without a byte, or 2 minutes in all, as the server gives up on one.
 function readBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
-    req.on('data', (c: Buffer) => chunks.push(c))
-    req.on('end', () => resolve(Buffer.concat(chunks)))
-    req.on('error', reject)
+    const late = () => reject(new Error('the body did not arrive in time'))
+    const all = setTimeout(late, 120_000)
+    let idle = setTimeout(late, 30_000)
+    const done = () => {
+      clearTimeout(all)
+      clearTimeout(idle)
+    }
+    req.on('data', (c: Buffer) => {
+      chunks.push(c)
+      clearTimeout(idle)
+      idle = setTimeout(late, 30_000)
+    })
+    req.on('end', () => {
+      done()
+      resolve(Buffer.concat(chunks))
+    })
+    req.on('error', (e) => {
+      done()
+      reject(e)
+    })
   })
 }
 
@@ -926,17 +944,33 @@ export function mockApi(): Plugin {
             'Content-Type': 'text/event-stream',
             'Cache-Control': 'no-store',
             Connection: 'keep-alive',
+            ...fx.mark(req.url, { status: 200 }).headers,
           })
           res.write('retry: 5000\n: connected\n\n')
           streams.add(res)
-          const ping = setInterval(() => res.write(': ping\n\n'), 25_000)
+          const alive = setInterval(() => res.write('event: alive\ndata: {}\n\n'), 25_000)
           req.on('close', () => {
-            clearInterval(ping)
+            clearInterval(alive)
             streams.delete(res)
           })
           return
         }
-        const body = await readBody(req)
+        let body: Buffer
+        try {
+          body = await readBody(req)
+        } catch {
+          // As the server refuses a body that stands still.
+          const late = fx.mark(req.url, {
+            status: 408,
+            body: { error: 'timeout', message: 'The request did not arrive in time.' },
+          })
+          res.writeHead(late.status, {
+            ...late.headers,
+            'Content-Type': 'application/json; charset=utf-8',
+            Connection: 'close',
+          })
+          return res.end(JSON.stringify(late.body))
+        }
         if (delay > 0) await new Promise((r) => setTimeout(r, delay))
         const headers = new Headers()
         for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)

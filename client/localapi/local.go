@@ -145,6 +145,8 @@ type Local struct {
 	searches *searchState
 	drafts   *drafts.Service
 	handler  http.Handler
+	identity *Identity
+	writes   *Writes
 	// The state of the pushes to GitHub Pages, by space (localpages.go).
 	pagesMu sync.Mutex
 	pages   map[string]*pagesState
@@ -189,6 +191,7 @@ type localRoute struct {
 var localRoutes = []localRoute{
 	{"GET", "/api/meta", localPublic, true, true, false, (*Handlers).Meta},
 	{"GET", "/api/session", localPublic, true, true, false, (*Handlers).Session},
+	{"GET", "/api/ping", localPublic, false, false, false, (*Handlers).Ping},
 	{"GET", "/api/spaces", localPerson, true, true, false, (*Handlers).ListSpaces},
 	{"GET", "/api/notifications", localPerson, false, false, false, (*Handlers).ListNotifications},
 	{"GET", "/api/notifications/unread", localPerson, false, false, false, (*Handlers).GetUnreadNotifications},
@@ -333,7 +336,7 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	if opt.Created.IsZero() {
 		opt.Created = time.Now()
 	}
-	l := &Local{opt: opt, spaces: opt.Spaces, searches: newSearchState()}
+	l := &Local{opt: opt, spaces: opt.Spaces, searches: newSearchState(), identity: NewIdentity(), writes: NewWrites(WriteLimits{}, nil)}
 	if l.spaces == nil {
 		l.spaces = spaces.NewFixed(LocalSpaceID, opt.Space, opt.Inbox)
 	}
@@ -425,13 +428,23 @@ func hostOf(origin string) string {
 	return ""
 }
 
+// Mark says that the answer to r is this engine's (Identity.Mark), for one that
+// is given before ServeHTTP is reached.
+func (l *Local) Mark(w http.ResponseWriter, r *http.Request) { l.identity.Mark(w, r) }
+
 // ServeHTTP serves a request.
-func (l *Local) ServeHTTP(w http.ResponseWriter, r *http.Request) { l.handler.ServeHTTP(w, r) }
+func (l *Local) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	l.Mark(w, r)
+	l.handler.ServeHTTP(w, r)
+}
 
 // Close stops the background work of the handlers, the sweeper of the drafts
 // with it, and waits for it. Call it after the HTTP server has stopped and
 // before the space and the state are closed.
-func (l *Local) Close() { l.h.Close() }
+func (l *Local) Close() {
+	l.writes.Close() // before what they write to
+	l.h.Close()
+}
 
 // handle is the engine's middleware for a route: the refusals the single-user
 // server gives to what the engine does not have (tokens, views as a person,
@@ -470,6 +483,7 @@ func (l *Local) handle(rt localRoute) http.HandlerFunc {
 			WriteError(w, http.StatusBadRequest, "invalid", ScopeHeader+" is for administration endpoints only.")
 			return
 		}
+		PatientBody(w, r, BodyTimes{})
 		c := &Call{W: w, R: r, UserID: LocalUserID}
 		if rt.kind == localSpaceEntry {
 			if _, ok := l.spaces.Get(r.PathValue("space")); !ok {
@@ -506,7 +520,15 @@ func (l *Local) handle(rt localRoute) http.HandlerFunc {
 			// author (drafts).
 			c.R = r.WithContext(space.ContextWithMaxFile(r.Context(), l.opt.MaxUpload))
 		}
-		rt.h(l.h, c)
+		if rt.kind == localPublic || !Remembered(rt.method, rt.pattern) {
+			rt.h(l.h, c)
+			return
+		}
+		by := Writer{Person: LocalUserID, MaxBody: l.h.opt.MaxBody, MaxUpload: l.h.opt.MaxUpload}
+		l.writes.Do(w, c.R, by, func(w http.ResponseWriter, r *http.Request) {
+			c.W, c.R = w, r
+			rt.h(l.h, c)
+		})
 	}
 }
 

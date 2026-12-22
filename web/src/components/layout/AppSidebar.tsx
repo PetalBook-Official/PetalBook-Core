@@ -79,6 +79,9 @@ import { SidebarTodos } from '@/components/todos/SidebarTodos'
 import { HelpMenu } from '@/components/onboarding/HelpMenu'
 import { useQuickCapture } from './QuickCapture'
 import { SidebarToggle } from './SidebarToggle'
+import { AppMenuButton } from './AppMenuButton'
+import { WindowButtons } from './WindowButtons'
+import { useTitleBar } from '@/lib/titleBar'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SpaceSwitcher } from './SpaceSwitcher'
@@ -826,24 +829,49 @@ export function AppSidebar() {
   const current = spaces.find((s) => s.id === id)
   const spaceName = current?.name
 
+  // In a window without a title bar the head's first line is the window's top row, as tall as the top bar. With
+  // controls at the left, that line is them and the window's buttons, one group from the left (WindowButtons), and the
+  // switcher takes the next line: too little would be left beside them for a space's name. A drawer starts under the top
+  // row. A banner takes the row; the line is as tall under it, so that its buttons stand level with the top bar's.
+  const bar = useTitleBar()
+  const { isMobile } = useSidebar()
+  const tall = bar.on && !isMobile
+  const top = tall && !bar.banner
+  const beside = !(top && bar.start)
+  const space = (
+    <div className="min-w-0 flex-1">
+      {switcher ? (
+        <SpaceSwitcher />
+      ) : (
+        <NavLink to={urls.home()} className="flex items-center gap-2 px-1 pt-0.5">
+          <Logo />
+          <SpaceMark icon={current?.icon} />
+          <span className="truncate text-sm font-semibold">{spaceName ?? t.appName}</span>
+        </NavLink>
+      )}
+    </div>
+  )
+
   return (
     // Below the banner of a view as a person, in its tab (0 otherwise).
     <Sidebar className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
-      <SidebarHeader className="gap-3 p-3 pb-1">
-        <div className="flex items-center gap-1">
-          <div className="min-w-0 flex-1">
-            {switcher ? (
-              <SpaceSwitcher />
-            ) : (
-              <NavLink to={urls.home()} className="flex items-center gap-2 px-1 pt-0.5">
-                <Logo />
-                <SpaceMark icon={current?.icon} />
-                <span className="truncate text-sm font-semibold">{spaceName ?? t.appName}</span>
-              </NavLink>
-            )}
-          </div>
-          <SidebarToggle where="sidebar" />
+      <SidebarHeader className={`gap-3 p-3 pb-1 ${tall ? 'pt-0' : ''}`}>
+        <div
+          data-slot="sidebar-head"
+          className={`flex items-center gap-1 ${tall ? '-mx-3 h-14 shrink-0 pr-3 pb-px pl-[max(0.75rem,var(--row-l,0px))]' : ''} ${tall ? (beside ? '-mb-1.5' : '-mb-3') : ''}`}
+          {...(top ? { 'data-titlebar-row': '' } : {})}
+        >
+          {beside ? (
+            <>
+              <AppMenuButton where="sidebar" />
+              {space}
+              <SidebarToggle where="sidebar" />
+            </>
+          ) : (
+            <WindowButtons where="sidebar" />
+          )}
         </div>
+        {!beside && <div className="flex">{space}</div>}
         <QuickNoteButton />
         <SearchBox />
       </SidebarHeader>

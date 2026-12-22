@@ -64,6 +64,8 @@ function SheetContent({
           className,
         )}
         {...props}
+        // What it is, whatever `data-slot` the caller gives it (titlebar.css).
+        data-layer="sheet"
         onKeyDown={(e) => {
           onKeyDown?.(e)
           trapTab(e)

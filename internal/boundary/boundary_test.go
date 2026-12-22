@@ -67,7 +67,7 @@ var knownExceptions = map[string]string{}
 // testSupportPackages are packages only tests of the engine and client sets
 // may import. They move out with those sets, so a test using one still needs
 // nothing of the server.
-var testSupportPackages = []string{"testguard", "client/userstate/userstatetest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest"}
+var testSupportPackages = []string{"testguard", "client/userstate/userstatetest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest", "client/unreliable"}
 
 // testExternalOK are the standard-library paths the tests of the engine set
 // may import although the engine itself may not: the git storage's tests serve
