@@ -375,6 +375,7 @@ export const tenantsZhCN = {
       publishing: '发布',
       drop: '中转站',
       feedback: '反馈',
+      todos: '待办',
       welcome: '欢迎页面',
       connections: '连接',
       limits: '凭据限额',
@@ -548,6 +549,7 @@ export const tenantsZhCN = {
       'exports.bytesPerPerson': '每人的导出可占用的存储空间',
       'users.reuseUsernames': '账号被清除后，其用户名才可再次使用（或永不）',
       'features.feedback': '给管理员的站内反馈',
+      'todos.email': '待办的邮件提醒',
       'feedback.publicUrl': '公开想法与投票的链接（仅 https，留空则不提供）',
       'welcome.space': '为新用户提供页面副本的空间',
       'features.ownGithub': '组织自己的 GitHub App',
@@ -661,6 +663,8 @@ export const tenantsZhCN = {
         '批量操作、导出和迁移在整台服务器上可同时运行的数量，其余任务排队等待。调低该值不会中止正在运行的任务。只有站点管理员可设置。',
       'jobs.perTenant':
         '每个组织可同时运行的这类任务数（默认 1）。站点管理员可以通过规则或套餐为某个组织调高或设置上限；组织自己不能更改。',
+      'todos.email':
+        '此组织页面上的待办提醒是否可以通过邮件发送。提醒始终会出现在通知中心；此设置只决定是否可以发送邮件。',
       'drop.maxBytes':
         '每个用户的中转站可存放的总容量，文字和链接也计入。它属于个人，与其空间分开计算。只有站点管理员可设置。',
       'drop.maxFileBytes': '每个用户可放入中转站的单个文件的大小上限。只有站点管理员可设置。',

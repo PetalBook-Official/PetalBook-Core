@@ -5947,6 +5947,10 @@ anything is sent:
 - `mode` is `stream` (the `GET …/export` below sends it) or `job` (it is over the limits; see below). `files` counts the
   pages and the attachments they use, `bytes` is their size in the space. `type` is the media type of the download:
   `text/markdown`, `text/html` or `application/zip`.
+- `days` is in the answer only when `mode` is `job`: how many days the file is kept once made, `exports.days` for the
+  organization the space is in (the one whose value the job is held by), so that it can be said before the export is asked
+  for. The client says the number where the server gives it; where it is absent, only that the file is deleted when it
+  expires.
 - Working out a plan reads the pages, so it is limited too: it has a place of its own among the plans being made (the
   server allows 2 for a person and 4 in all), taken before anything is read; with none, `429 rate_limited` with
   `Retry-After`. The size of the page files comes from the file system and the number of pages from the index, so an
@@ -6036,7 +6040,7 @@ that (forbidden, too large, busy, not found, a plan that cannot be made) writes 
 #### Large exports as jobs
 
 An export over the limits (the plan's `mode` is `job`), or one the person would rather not wait for, is made in the
-background and kept for a few days, to be downloaded from **My exports** (Settings, My data). Only the server has jobs: the single-user
+background and kept for a few days, to be downloaded from **My exports** (Settings, Import & export). Only the server has jobs: the single-user
 engine answers `404` to every route of this section, because it has no limits and always streams (its own folder is the
 person's already). A job writes the same files as a stream (`engine/export`); it is the server's lowest priority.
 
@@ -6147,6 +6151,7 @@ the file is named `petalbook-account-data.zip`.
 | `memberships.json` | `personalHome` (the role and the groups there), `organizations` (slug, `included`, name, role, state, how they joined, when, and the groups of the person in each; only slug, `included: false` and `reason` for one that was not entered), and `spaces` (id, name, organization slug, personal, the role, whether it comes through a group, `owner`, and for the spaces the person owns `exportLink`: the app address of the space's export section, `/settings/general?space={id}#space-export-title`, to put after the address the person uses for PetalBook; the app opens the settings of that space on its export section) |
 | `notifications.json` | `notifications`: id, time, kind, `ref`, `payload`, read and when, newest first (at most 5,000; `truncated` says more were left) |
 | `sign-ins.json` | `events`: the person's own rows of the audit log of the last 90 days in the `security` and `signins` categories, those they made and those about their account: time, `event` (the audit kind), category, `method`, `outcome` (`ok`, `failed` or `blocked`), `by` (`you`; `no one signed in` for a row with no actor, such as a request about the account made by whoever typed its name; `someone else (an administrator)`; or `another account`), `ip` and `userAgent` only on the rows the person made themself (never for the others, so a stranger's address is not given), and the few fields of the row's detail that say how and why; at most 20,000 (`truncated`). The rows of an organization that was not entered are left out. `openSessions`: the sessions open now (started, last used, method, client, user agent; no id; not the held ones nor those past their lifetimes that the sweep has not deleted yet). The server stores no approximate location, so none is given |
+| `todos.json` | `todos`: the person's own to-dos in the To-do shape (see "To-dos"), newest first, done ones included; one whose page was lost lacks `space`, `page` and `pageTitle` |
 | `README.txt` | What each file is, in English and Chinese, what the subject id is, that space contents are exported per space (with how to use `exportLink`), and that an organization left out is included by signing in to it and asking again |
 
 An example, redacted:
@@ -6207,9 +6212,9 @@ an organization's host. It creates no token and no grant. The public routes that
 routes) answer a restricted session as they answer anyone.
 
 **The web.** When `GET /api/session` or a sign-in says `restricted`, the app shows one page in place of the app, at every
-address: that the site's administrator disabled the account, **Download my account data** (the same block as Settings,
-My data, with its states: asking, preparing, ready with its link, and the day's limit, without the list of the person's
-exports and the words about verifying again), and **Sign out**.
+address: that the site's administrator disabled the account, **Download my account data** (what Settings,
+Profile has for the account data, as one block with its states: asking, preparing, ready with its link, and the day's limit,
+without the words about verifying again), and **Sign out**.
 
 #### How jobs are run
 
@@ -6253,7 +6258,7 @@ exports and the words about verifying again), and **Sign out**.
   is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
   many and `admin` is `true`; for a person's account data `format` is `account` and `space` and `name` are empty), with
-  rows of the same names in the audit log (`data`). The web links a person's to **My exports** (Settings, My data) and the administration's to
+  rows of the same names in the audit log (`data`). The web links a person's to **My exports** (Settings, Import & export), one about account data to that part of Settings, Profile, and the administration's to
   the console's Exports.
 - **The administration** exports several spaces in one job with `POST /api/admin/exports` (see "Exports" under
   Administration): a zip with a folder for each space, always the full archive. It needs a fresh session (`403
@@ -6264,18 +6269,28 @@ exports and the words about verifying again), and **Sign out**.
 #### The web
 
 The page menu's **Export…** dialog offers Markdown, HTML and Print or save as PDF. A folder's context menu has **Export
-folder…** (a zip of Markdown, or an HTML site), and the space's settings, Import & export, has **Export space** below the import (it is offered to whoever may read the
-space; the import part, to whoever may write it). They call the
-plan first and show its errors in the dialog: not allowed, or busy (try again in a moment). A plan that says `job` offers
-**Prepare in the background** instead of a download (`POST …/exports`). The person's exports have no menu entry of their
-own: Settings, **My data** (accounts mode only; `/settings/data`) holds **Download my account data**, which says what is
-included, whose button asks to verify again as the other actions that ask do, and which shows the state of the last one, and
-under it **My exports**: every file made, with its state, size and expiry, **Download** and **Delete**. The old address
-`/exports` opens that section. The button is held while one is
-waiting, running or ready, and while the day's limit holds, and then says for how long (`limits.accountNextAllowed`); a
-failed one can be asked for again at once. Settings opens on the space named by `?space={id}` (the space is remembered as the
-last one used, as opening one of its pages does), and on the section named by the hash. The export link in the account data
-(`/settings/general?space={id}#space-export-title`) still works: the app forwards it to Import & export, where that part is.
+folder…** (a zip of Markdown, or an HTML site). Settings, **Import & export** is the one page for the rest: the import (for
+whoever may write the space); **Export space** (for whoever may read it and export from it), one button, **Export space…**,
+which opens a dialog with the two formats; and, for a signed-in person of the accounts server, **My exports**: every file
+made in the background from any space, with its state, size and expiry, **Download** and **Delete**. A person with no space,
+or in one they can neither write nor export, has the page with My exports only, listed with the account's sections.
+
+A dialog asks nothing of the server until a format is picked; it then calls the plan and shows its errors in place (not
+allowed, or busy: try again in a moment), or how much the file holds and **Download**. A plan that says `job` offers
+**Generate in the background** instead (`POST …/exports`), after saying where the file will be and for how long it is kept;
+that button is the only confirmation.
+
+**Download my account data** is on Settings, **Profile**, directly above **Delete account**: it says what is included, its
+button asks to verify again as the other actions that ask do, and it shows the last one with its state, **Download** and
+**Delete** (or cancel). An export of `kind: "account"` is shown there only, not in My exports; the server counts it with the
+others, so the line of limits in My exports says so while it takes room. The button is held while one is waiting, running or
+ready, and while the day's limit holds, and then says for how long (`limits.accountNextAllowed`); a failed one can be asked
+for again at once.
+
+The old addresses `/settings/data` and `/exports` open Import & export at My exports. Settings opens on the space named by
+`?space={id}` (the space is remembered as the last one used, as opening one of its pages does), and on the part named by the
+hash. The export link in the account data (`/settings/general?space={id}#space-export-title`) still works: the app forwards
+it to Import & export, to the space's export, without opening its dialog.
 
 The administration has an **Exports** page in the Content group (`/admin/exports`, for those who hold `tenant.data.export`):
 the exports of the console's scope, to download or delete. A queued or running one shows its state (Waiting, Being made) to everyone; a site administrator also sees the bar and a line of `detail` (when it started, "no progress for N minutes" after 5, the attempt when above 1, and how many are ahead or that the disk or the load holds it), read from the list's own rows, with no job followed. A person's page (`/admin/user/{id}`) has **Export this person's
@@ -8189,7 +8204,8 @@ The template with its body. `404 not_found`.
 
 `{"baseRev": "…" | "", "meta": {…}, "body": "…"}`. `baseRev` `""` creates;
 otherwise it must match (`409 conflict` with `current`). Needs `manage`.
-Names follow page-name rules; at most 200 templates, 256 KiB each
+Names follow page-name rules, so a name Windows keeps for a device (`CON`,
+`aux.notes`) is refused, and a file with such a name is not listed; at most 200 templates, 256 KiB each
 (`400 invalid` with `error: "template_limit"` / `"template_too_large"`).
 
 ### `DELETE /api/spaces/{space}/templates/{name}?baseRev=…`
@@ -8287,7 +8303,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `invite` | adding the person to a space (`POST …/members`), unless they added themselves; a change of role is not one | `{"space", "role", "by"}` |
 | `sync` | the remote of a space the person owns needs attention (`error`, `rewritten`), and works again after it did; "offline" comes back by itself and is not told, and a state is compared with the last one that was not "offline" (error, offline, error is told once; error, offline, ok is told "ok") | `{"space", "event": "failed" \| "ok", "state", "kind"}` (`kind` is the error's kind: `auth`, `hostkey`, `clone`, a connection code) |
 | `mention` | reserved: there are no mentions yet | |
-| `todo` | reserved: the sidebar's reminders (5.x) | |
+| `todo` | the to-do scheduler (see "To-dos"): a to-do's reminder fired; `ref` is the space (`""` for a to-do with no page); written in the firing's transaction, for a person who could read the space then, and for none whose account is disabled | `{"todo": id, "title", "space": name \| "", "page": id \| "", "at": remindAt, "late"?: true, "pageGone"?: true}` (`title` is the to-do's own or the page's title) |
 | `space_taken_over` | an administrator took over a space the person owned (`POST /api/admin/spaces/{space}/takeover`); `ref` is the space; written with the `space_taken_over` audit row | `{"space", "by", "reason"}` |
 | `space_transferred` | an administrator transferred a space the person owned (`…/transfer`); as above, with the `space_transferred` row | `{"space", "by", "reason"}` |
 | `space_refetched` | the server's copy of a space the person owns had lost its repository and was fetched again from the remote (see "A space whose repository is missing"); to each owner, by membership or through a group, who is not disabled and still in the organization, once for each left-over directory, also when nothing was kept; `ref` is the space; written with the `space_refetched` audit row | `{"space", "ref", "files", "unkept", "journalRecords"}` (`ref` is the kept ref, `""` when nothing was kept; `unkept` counts the entries that could not be kept and stay on the server) |
@@ -8382,8 +8398,8 @@ may see; with the preference `pb.notify.details` it says what the newest event
 is (not a problem of a space that was there before). There is
 no push server yet. **Reserved:** Web Push with a VAPID key would reach a
 browser with no tab open: a `GET /api/notifications/push` that gives the public
-key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; email and
-phone push come with the todo reminders.
+key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; phone push
+comes with a later step of the to-do reminders (see "To-dos").
 
 ## Drop area (中转站)
 
@@ -8651,6 +8667,152 @@ the same machine; the local engine has no drop area).
     from pushing each other out in a loop.
 - **Errors**: `drop_file_too_large`, `drop_quota_exceeded`, `drop_full`,
   `inbox_unavailable`.
+
+## To-dos (待办)
+
+Milestone 5.x, step 1 (in-app and email reminders): a person's own list of
+things to do, each with an optional time to be reminded. The design is
+`docs/design/milestones/todo-reminders.md` in the Server repository; this is its
+contract. A to-do is a row of the state database that belongs to one person. It
+may point at a page; it is never written into a page's file, makes no commit and
+is never synced. Phone push, repeats, snooze buttons and calendars are reserved
+and not built in this step.
+
+Accounts mode, signed in, in a browser session. In single-user mode every route
+here answers `404` (as the drop area: the local engine has no to-dos yet).
+
+- **Whose.** The routes are the caller's own and take no user or organization:
+  nobody else's to-do can be named. No administrator route lists or reads another
+  person's to-dos, in the site's scope or in an organization's console
+  (`PetalBook-Scope` on one of these routes is `400 invalid`), and a view as a
+  person is `403 view_as_read_only`. An API token or an OAuth access token gets
+  `403 token_scope`. A session made by an organization's single sign-on by the
+  domain rule sees only the to-dos of that organization's spaces (and none of the
+  to-dos with no page).
+- **Not owned by an organization.** The list shows the person's to-dos from every
+  organization together. An organization controls only the setting `todos.email`
+  for its spaces, and access to its spaces through membership as everywhere.
+- **Limits** (fixed by the product): 1,000 open to-dos and 200 done ones kept for
+  each person (marking one done deletes the oldest done one past 200); a title is
+  1 to 200 characters on one line.
+
+### To-do
+
+```json
+{"id": "01JF8Y2K3M", "title": "", "space": {"id": "6FAVM4ZE32", "name": "Home"},
+ "page": "01FXPLAN04", "pageTitle": "交水电费", "access": "ok",
+ "remindAt": "2026-12-22T01:00:00Z", "tz": "Asia/Shanghai",
+ "email": true, "emailAllowed": true, "repeat": null,
+ "done": null, "firedAt": null, "late": false, "rev": 3,
+ "created": "2026-12-20T08:00:00Z", "updated": "2026-12-20T08:00:00Z"}
+```
+
+`title` is the person's own text (`""` on a to-do made from a page: show
+`pageTitle`). `space`, `page` and `pageTitle` are null for a to-do with no page.
+`access` is `ok`; `lost` when the person can no longer read the space (the row
+has no `space`, `page` or `pageTitle`, and never fires: show only `title`, or
+"A page you can no longer open"; access that returns clears it); or `gone` when
+the page was deleted (the link is dropped; the to-do stays until the person
+removes it, and restoring the page restores the link). `remindAt` is null for a
+to-do with no time. `tz` is the IANA zone the time was chosen in. `email` is the
+person's choice for this reminder; `emailAllowed` is `todos.email` in effect for
+the space's organization (for the site when there is no space or the space is a
+personal home), and when it is false the row keeps its choice but nothing is
+sent; `emailOffBy` (`"site"` or `"organization"`) then says who turned it off: the site when its value is off or locked there, otherwise the organization (the web names it in the picker; absent, it says only that email is off). `repeat` is always null in step 1. `done` is the time it was marked done,
+or null. `firedAt` is when the reminder last fired, `late` whether that firing
+was more than an hour late (so it went in-app only). `rev` counts changes.
+
+### Routes
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "emailAllowed": bool, "emailOffBy"?: "site"}`. `emailAllowed` is `todos.email` in effect for the site (`emailOffBy` is `"site"` when it is false), which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
+| `GET /api/todos/due?before=<RFC 3339>` | | `{"count": n}`: open to-dos with a time before `before` (the client sends the end of its local today), counted up to 100. The web asks it with the bell's poll. |
+| `POST /api/todos` | `{"title", "remindAt"?, "tz"?, "email"?}` | `201 To-do`, with no page. `email` defaults to `true`. |
+| `GET /api/spaces/{space}/pages/{id}/todo` | | `{"todo": To-do \| null, "emailAllowed": bool, "emailOffBy"?: "site" \| "organization"}`: the caller's to-do on the page, and `todos.email` in effect for the page's organization (also when there is no to-do yet, so the picker knows before the first one is made whether to offer email). |
+| `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
+| `DELETE /api/spaces/{space}/pages/{id}/todo` | | `204`. |
+| `PATCH /api/todos/{id}` | `{"title"?, "remindAt"?: … \| null, "tz"?, "email"?, "done"?: bool, "rev"?}` | `200 To-do`. `remindAt: null` removes the reminder (the to-do stays). |
+| `DELETE /api/todos/{id}` | | `204`. |
+| `POST /api/todos/email` | `{"email": false}` | `{"changed": n}`: the email choice of all the caller's open to-dos at once. |
+
+- `remindAt` is RFC 3339 with an offset. It is truncated to the minute and must lie
+  between one minute ago and five years ahead; `tz` (an IANA zone, checked on the
+  server) is required with it.
+- `rev`, when given, must equal the row's (`409 todo_changed`, with the current
+  To-do as `todo`, otherwise); without it the last write wins. Native clients that
+  edit offline send it.
+- A new reminder takes the email choice the client sends. The web sends the
+  person's preference `pb.todos.email` (see "Preferences"), default `true`, which
+  it sets to the last choice the person made in the picker.
+- A `repeat` or `rrule` in a body is `400 invalid` (reserved).
+- Reading the list also finds the rows whose space the person can no longer read
+  (`lost`); the daily cleanup deletes rows lost for more than 30 days.
+
+Errors:
+
+| Code | Status | When |
+|---|---|---|
+| `invalid` | 400 | a bad title, time, zone or cursor, a `repeat` / `rrule`, a scope header |
+| `not_found` | 404 | not the caller's, gone, or a space or page the caller cannot read (the same answer for all) |
+| `todo_changed` | 409 | `rev` does not match; the body has the current To-do |
+| `todos_full` | 409 | the caller has 1,000 open to-dos; `{"limit": 1000}` |
+| `rate_limited` | 429 | more than 120 writes a minute by one person |
+| `token_scope`, `view_as_read_only` | 403 | as above |
+
+### Reminders
+
+A to-do with a time fires once, at that minute, in the person's notification
+center and, when its email choice is on, by email.
+
+- **In-app.** A notification of kind `todo` (see "Notifications"), written in the
+  same transaction as the firing, so it is never doubled. A firing is never
+  dropped for being late; one more than an hour late is marked `late: true` and
+  sends no email.
+- **Email.** Sent when the to-do has the email choice, the setting `todos.email` is
+  in effect for the space's organization (the site's value for a to-do with no page
+  or on a personal home), and the person's primary address is verified. Reminders
+  of one person that fall due together become one email listing up to 10; at most 20
+  reminder emails a person an hour, and past that the notice is in-app only. The
+  email is in the person's language, the time in the `tz` of the to-do, and links to
+  the page (or to `/todos`) with no token.
+- **No email while the account's deletion waits.** A person who asked for their
+  account to be deleted (see "Deleting your own account") gets no reminder email:
+  its link leads to a sign-in, and signing in cancels the deletion. An email that
+  was waiting then is dropped. The notice is written, for a person who comes back.
+- **Nothing for a person who cannot read it.** A disabled account gets nothing. When
+  the person can no longer read the space, no notice or email is written and no
+  title is stored anywhere (`lost`).
+- **When the server was down**, what fell due meanwhile fires at start, oldest
+  first, with the late rule above. Under load (the mail queue more than half full)
+  email waits and in-app notices go on.
+- **Setting.** `todos.email` (Bool; layers site and organization; default `true`;
+  the lower layer may follow, restrict or lock it as for any setting): whether
+  reminders about an organization's pages may leave by email.
+
+### The web
+
+- **Sidebar.** An entry "To-dos" / 待办 after "Recent", with a count of overdue and
+  due-today to-dos (`GET /api/todos/due`, asked with the bell's poll while the
+  window is in front); it opens `/todos`. The list's quick-add input
+  makes a to-do with no page.
+- **`/todos`.** One list of every organization's to-dos, each row labelled with its
+  space, grouped Overdue, Today, Upcoming, No time and a collapsed Done; "today" is
+  the browser's local day. When the person is in more than one organization there
+  is a filter by organization. A row: a checkbox, the title (it opens the page),
+  the time and the space. `lost` and `gone` rows are muted and say why.
+- **On a page.** "Remind me…" in the page's actions; set, a line under the
+  properties says "Reminder: … · Only you can see this", with Change and Remove. It
+  is no property of the page. The picker has quick picks (later today, tomorrow 9:00,
+  next Monday 9:00, and the page's `date` fields), a custom date and time, and
+  "Also send me an email" (hidden when `emailAllowed` is false, with the reason).
+- Phones: the picker is a bottom sheet; touch targets are 44px; no horizontal scroll.
+
+### Not in this step
+
+Phone push and Web Push, repeats, snooze buttons, following a page's date field,
+marking the page's status along with the to-do, reminders on a checklist line,
+assigning to others, calendars, MCP tools and one-click unsubscribe.
 
 ## Feedback
 
@@ -10631,6 +10793,8 @@ space is the one existing way to read it, as for everything in one).
 A display preference is a key of this file like any other, and needs nothing of the server beyond what is above.
 `pb.page.width` is one (`"standard"`, `"wide"` or `"full"`: the column of a page that names no width; see "Page
 width").
+`pb.todos.email` is another (a boolean, default `true`: the person's last choice of "Also send me an
+email" when setting a reminder; see "To-dos").
 
 ### `GET /api/prefs`
 
@@ -15173,6 +15337,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
+| `todos.email` | boolean, default on: whether reminders about an organization's pages may leave by email | S, T (see "To-dos") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |

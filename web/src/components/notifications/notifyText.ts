@@ -1,8 +1,9 @@
 import type { NotificationItem } from '@/api/types'
-import { settingsPath } from '@/components/settings/sections'
+import { ACCOUNT_DATA_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, shortDate } from '@/lib/time'
 import { adminPath, spaceUrls } from '@/lib/urls'
+import { whenText } from '@/lib/todoTime'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { tp } from '@/i18n/publish'
@@ -34,6 +35,10 @@ const PROBLEM_ORDER = [
   'duplicate_title',
   'icon_invalid',
 ] as const
+
+// Where a notice of an export made in the background leads.
+const exportTarget = (p: { admin?: unknown; format?: unknown }): string =>
+  p.admin === true ? adminPath('exports') : p.format === 'account' ? ACCOUNT_DATA_PATH : MY_EXPORTS_PATH
 
 export function describeNotification(n: NotificationItem): Described {
   const p = n.payload
@@ -230,19 +235,19 @@ export function describeNotification(n: NotificationItem): Described {
         to: '',
       }
     }
-    // An export made in the background is ready to download, or could not be made: both lead to the person's My data (the
-    // administration's, to the console's Exports).
+    // An export made in the background is ready to download, or could not be made: both lead to the person's My exports,
+    // one about account data to that part of Profile, and the administration's to the console's Exports.
     case 'export_ready':
       return {
         title: p.format === 'account' ? p2.accountDataReady.title : p2.exportReady.title(str(p.name)),
         body: p2.exportReady.body(formatBytes(num(p.bytes)), str(p.expires) ? shortDate(new Date(str(p.expires))) : ''),
-        to: p.admin === true ? adminPath('exports') : settingsPath('data'),
+        to: exportTarget(p),
       }
     case 'export_failed':
       return {
         title: p.format === 'account' ? p2.accountDataFailed.title : p2.exportFailed.title(str(p.name)),
         body: str(p.error),
-        to: p.admin === true ? adminPath('exports') : settingsPath('data'),
+        to: exportTarget(p),
       }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
@@ -258,8 +263,20 @@ export function describeNotification(n: NotificationItem): Described {
     case 'password_set':
       return { title: p2.passwordSet.title(str(p.by)), body: p2.passwordSet.body, to: settingsPath('profile') }
     case 'mention':
-    case 'todo':
-      return { title: p2[n.kind].title, body: p2[n.kind].body, to: n.ref ? spaceUrls(n.ref).home() : '' }
+      return { title: p2.mention.title, body: p2.mention.body, to: n.ref ? spaceUrls(n.ref).home() : '' }
+    // A reminder fired: the to-do's own words (or its page's title), where it is and when it was for. It leads to the page,
+    // or to the list when there is no page or the page was deleted.
+    case 'todo': {
+      const space = str(p.space)
+      const at = Date.parse(str(p.at))
+      const when = Number.isNaN(at) ? '' : whenText(at)
+      const gone = p.pageGone === true
+      return {
+        title: p2.todo.title(str(p.title)),
+        body: gone ? p2.todo.pageGone : p.late === true ? p2.todo.late : p2.todo.body(space, when),
+        to: n.ref && str(p.page) && !gone ? spaceUrls(n.ref).page(str(p.page)) : '/todos',
+      }
+    }
     default:
       return { title: p2.unknown, body: '', to: '' }
   }

@@ -1,0 +1,248 @@
+import { useId, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { X } from 'lucide-react'
+import { useConsoleAccess } from '@/api/admin'
+import { useSession } from '@/api/hooks'
+import { acrossSite } from '@/lib/access'
+import type { TodoEmailOffBy } from '@/api/types'
+import { categoryOf, groupOfKey } from '@/components/admin/settings/categories'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTitle } from '@/components/ui/popover'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { t } from '@/i18n'
+import { ttd } from '@/i18n/todos'
+import { setTodoEmail, useTodoEmail } from '@/lib/todoPrefs'
+import { browserZone, clockOf, fromInputs, quickPicks, rfc3339, toInputs, whenText } from '@/lib/todoTime'
+import { adminPath } from '@/lib/urls'
+
+// What the picker hands back: a time with the zone it was chosen in, and the person's choice of email.
+export interface ReminderChoice {
+  remindAt: string
+  tz: string
+  email: boolean
+}
+
+export interface ReminderPickerProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  // Where a popover is drawn beside (a phone's sheet needs none). Asked when it opens, so it can name the button that is
+  // shown at that moment.
+  anchor?: () => HTMLElement | null
+  // The date fields of the page's type with their values: each one ahead is a quick pick.
+  dates?: { title: string; value: unknown }[]
+  // The time and email choice the to-do has now, when the person changes it.
+  current?: { remindAt: string | null; email: boolean } | null
+  // `todos.email` in effect where the reminder is; email is not offered when it is false.
+  emailAllowed: boolean
+  // Who turned email off, when the server says.
+  emailOffBy?: TodoEmailOffBy
+  busy?: boolean
+  error?: string
+  onSubmit: (choice: ReminderChoice) => void
+}
+
+// The clock at the moment a button is pressed (the server accepts a time from a minute ago on).
+const wallClock = () => Date.now()
+
+const rowCls =
+  'flex min-h-8 w-full items-center justify-between gap-3 rounded-md px-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:min-h-11 touch-hit-y'
+
+// The settings page brings a category's section to the top (`?category=`; `?tenantCategory=` for an organization's layer
+// beside the site's); `todos.email` is in the category `todos`.
+const SETTING = 'todos.email'
+
+// The sentence that says why there is no email choice and who turned it off (the site, or the organization; just "off" when
+// the server does not say), with, for those who may change the setting, the way to the setting itself in the console.
+function EmailOff({ by }: { by?: TodoEmailOffBy }) {
+  const consoleOpen = useConsoleAccess().open
+  const overSite = acrossSite(useSession().data?.user)
+  // The site's value is the site administrators'; an organization's, those who open the console.
+  const mayChange = by === 'site' ? overSite : consoleOpen
+  const text =
+    by === 'site'
+      ? ttd.picker.emailOffSite
+      : by === 'organization'
+        ? ttd.picker.emailOffOrganization
+        : ttd.picker.emailOffUnknown
+  return (
+    <p data-slot="reminder-email-off" className="px-2 text-xs text-muted-foreground">
+      {text}
+      {mayChange && (
+        <>
+          {' '}
+          <Link
+            to={`${adminPath('settings', groupOfKey(SETTING))}?${by === 'site' || !overSite ? 'category' : 'tenantCategory'}=${categoryOf(SETTING)}`}
+            className="underline underline-offset-4 hover:text-foreground"
+          >
+            {ttd.picker.emailSetting}
+          </Link>
+        </>
+      )}
+    </p>
+  )
+}
+
+// The choices: email, the quick picks and a custom date and time. A quick pick sets the reminder at once.
+function PickerBody({
+  dates,
+  current,
+  emailAllowed,
+  emailOffBy,
+  busy,
+  error,
+  onSubmit,
+}: Omit<ReminderPickerProps, 'open' | 'onOpenChange' | 'anchor'>) {
+  const id = useId()
+  // The clock is read once, when the picker opens: the quick picks do not move while it is on screen.
+  const [now] = useState(() => Date.now())
+  const zone = browserZone()
+  const remembered = useTodoEmail()
+  const [email, setEmail] = useState(current ? current.email : remembered)
+  const [custom, setCustom] = useState(false)
+  const start = current?.remindAt ? Date.parse(current.remindAt) : null
+  const fallback = quickPicks(now, [], zone).find((p) => p.kind === 'tomorrow')!.at
+  const initial = toInputs(start ?? fallback, zone)
+  const [date, setDate] = useState(initial.date)
+  const [time, setTime] = useState(initial.time)
+  const [problem, setProblem] = useState('')
+  const picks = quickPicks(now, dates ?? [], zone)
+
+  const choose = (at: number) => {
+    // What the person chose last is what the next reminder starts with (only where the choice was shown).
+    if (emailAllowed) setTodoEmail(email)
+    // Where email is off nothing is sent whatever is chosen: the to-do says so, and not what was remembered.
+    onSubmit({ remindAt: rfc3339(at, zone), tz: zone, email: emailAllowed && email })
+  }
+  const submitCustom = () => {
+    const at = fromInputs(date, time, zone)
+    if (at === null) return setProblem(ttd.picker.needTime)
+    if (at < wallClock() - 60_000) return setProblem(ttd.picker.pastTime)
+    setProblem('')
+    choose(at)
+  }
+  const label = (p: (typeof picks)[number]) =>
+    p.kind === 'later'
+      ? ttd.picker.later
+      : p.kind === 'tomorrow'
+        ? ttd.picker.tomorrow
+        : p.kind === 'monday'
+          ? ttd.picker.monday
+          : ttd.picker.field(p.field ?? '')
+
+  return (
+    <div className="flex flex-col gap-1 p-2" data-slot="reminder-picker">
+      {emailAllowed ? (
+        <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm pointer-coarse:min-h-11">
+          <input
+            type="checkbox"
+            checked={email}
+            onChange={(e) => setEmail(e.target.checked)}
+            className="size-4 shrink-0 accent-[var(--brand)] pointer-coarse:size-5"
+          />
+          <span>{ttd.picker.email}</span>
+        </label>
+      ) : (
+        <EmailOff by={emailOffBy} />
+      )}
+      <div role="group" aria-label={ttd.picker.quick} className="mt-1 flex flex-col border-t pt-1">
+        {picks.map((p) => (
+          <button
+            key={`${p.kind}-${p.at}`}
+            type="button"
+            disabled={busy}
+            data-pick={p.kind}
+            className={rowCls}
+            onClick={() => choose(p.at)}
+          >
+            <span className="min-w-0">{label(p)}</span>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              {p.kind === 'later' ? clockOf(p.at, zone) : whenText(p.at, now, zone)}
+            </span>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={rowCls}
+          aria-expanded={custom}
+          aria-controls={`${id}-custom`}
+          data-pick="custom"
+          onClick={() => setCustom((c) => !c)}
+        >
+          <span>{ttd.picker.custom}</span>
+        </button>
+      </div>
+      {custom && (
+        <div id={`${id}-custom`} className="flex flex-col gap-2 px-2 pt-1" data-slot="reminder-custom">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-2">
+            <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+              {ttd.picker.date}
+              <Input
+                type="date"
+                value={date}
+                min={toInputs(now, zone).date}
+                onChange={(e) => setDate(e.target.value)}
+                className="text-foreground"
+              />
+            </label>
+            <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+              {ttd.picker.time}
+              <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="text-foreground" />
+            </label>
+          </div>
+          <Button type="button" disabled={busy} onClick={submitCustom} data-slot="reminder-set" className="touch-hit-y">
+            {ttd.picker.set}
+          </Button>
+        </div>
+      )}
+      {(problem || error) && (
+        <p role="alert" className="px-2 text-xs text-destructive">
+          {problem || error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+// The picker of a reminder: a popover beside what opened it on a wide screen, a bottom sheet on a phone. The body is
+// drawn only while it is open, so each opening starts from the clock and the to-do as they are then.
+export function ReminderPicker({ open, onOpenChange, anchor, ...body }: ReminderPickerProps): ReactNode {
+  const phone = useIsMobile()
+  if (phone)
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-xl p-0 pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="flex items-center justify-between pl-4">
+            <SheetTitle>{ttd.picker.title}</SheetTitle>
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              aria-label={t.common.close}
+              className="flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <SheetDescription className="sr-only">{ttd.picker.description}</SheetDescription>
+          {open && <PickerBody {...body} />}
+        </SheetContent>
+      </Sheet>
+    )
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverContent
+        align="end"
+        anchor={anchor}
+        className="max-h-[min(32rem,calc(100dvh-4rem))] w-[min(20rem,calc(100vw-1.5rem))] gap-0 overflow-y-auto p-0"
+      >
+        <PopoverTitle className="px-4 pt-3 pb-1">{ttd.picker.title}</PopoverTitle>
+        {open && <PickerBody {...body} />}
+      </PopoverContent>
+    </Popover>
+  )
+}

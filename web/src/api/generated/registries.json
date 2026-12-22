@@ -1417,6 +1417,7 @@
     "exports.bytesPerPerson",
     "drop.maxBytes",
     "drop.maxFileBytes",
+    "todos.email",
     "jobs.maxRunning",
     "jobs.perTenant",
     "users.emailNonAscii",

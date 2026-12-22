@@ -87,6 +87,8 @@ import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { StarButton } from '@/components/favorites/StarButton'
+import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
+import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
 import { TopBar } from '@/components/layout/TopBar'
 import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
 import {
@@ -326,6 +328,10 @@ export function EditorSession({
   const [conflict, setConflict] = useState<ConflictInfo | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
+  // The reminder picker of the page: opened by the bell of the bar, the page's menu and the reminder line.
+  const [remindOpen, setRemindOpen] = useState(false)
+  const remindBell = useRef<HTMLButtonElement>(null)
+  const remindAvailable = useTodosAvailable() && !peek
   const [deleteOpen, setDeleteOpen] = useState(false)
   // The full page opens with its history when it was asked for from a peek ("History" there opens the full page).
   const [historyOpen, setHistoryOpen] = useState(
@@ -1186,6 +1192,13 @@ export function EditorSession({
                 labels={{ add: t.fav.addPage, remove: t.fav.removePage }}
                 className={`${topBarButton} ${hideFrom[FOLD.extras]}`}
               />
+              {remindAvailable && !historyOpen && (
+                <ReminderBell
+                  ref={remindBell}
+                  onOpen={() => setRemindOpen(true)}
+                  className={`${topBarButton} max-md:hidden ${hideFrom[FOLD.extras]}`}
+                />
+              )}
               {!historyOpen && !peek && <ModeSwitch mode={mode} wide={wide} onChange={changeMode} />}
               {!historyOpen && !peek && (
                 <Button
@@ -1246,6 +1259,7 @@ export function EditorSession({
                   onWidth={chooseWidth}
                   onHistory={openHistory}
                   onBacklinks={peek ? undefined : toggleBacklinks}
+                  onRemind={remindAvailable ? () => setRemindOpen(true) : undefined}
                   onSave={() => void controller.commit()}
                   onMove={() => setMoveOpen(true)}
                   onDelete={() => setDeleteOpen(true)}
@@ -1500,6 +1514,21 @@ export function EditorSession({
                           onFieldRenamed={(from, to) => void fieldRenamed(from, to)}
                         />
                       </Suspense>
+                    )}
+                    {remindAvailable && (
+                      <PageReminder
+                        page={initial.id}
+                        typeName={typeName}
+                        values={propValues}
+                        open={remindOpen}
+                        onOpenChange={setRemindOpen}
+                        anchor={() => {
+                          // The bell when the bar shows it, else the page's menu button it was folded into.
+                          const bell = remindBell.current
+                          if (bell && bell.getClientRects().length > 0) return bell
+                          return document.querySelector<HTMLElement>(`button[aria-label="${t.editor.more}"]`)
+                        }}
+                      />
                     )}
                   </div>
                   {editor && (

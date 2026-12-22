@@ -27,6 +27,15 @@ export function useOpenSettings() {
   )
 }
 
+// For a link into the settings, what `useOpenSettings` does for a button: where to come back to is kept, and a move
+// inside the settings replaces the entry.
+export function useSettingsLink(): { replace: boolean; state: unknown } {
+  const location = useLocation()
+  return isSettingsPath(location.pathname)
+    ? { replace: true, state: location.state }
+    : { replace: false, state: { from: location.pathname + location.search + location.hash } satisfies SettingsState }
+}
+
 // Whether an address is the settings dialog's: `/settings` or `/settings/<section>`, nothing deeper (that is not-found).
 export const isSettingsPath = (pathname: string) => /^\/settings(\/[^/]+)?\/?$/.test(pathname)
 

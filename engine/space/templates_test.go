@@ -234,3 +234,18 @@ func TestMergeTemplateEmptyRequestFields(t *testing.T) {
 		t.Errorf("extra = %v", v)
 	}
 }
+
+// A template's name has to be one that every system can store.
+func TestTemplateNamesOfDevicesAreRefused(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"aux", "aux.notes", "CON.backup", "nul .txt", "com¹", "CONIN$"} {
+		if err := ValidTemplateName(name); err == nil || !strings.Contains(err.Error(), "Windows") {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	for _, name := range []string{"aux_.notes", "console", "COM10", "notes.aux", "日记"} {
+		if err := ValidTemplateName(name); err != nil {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+}

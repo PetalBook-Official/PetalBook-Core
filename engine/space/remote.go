@@ -1272,6 +1272,28 @@ func (t *txn) touch(paths ...string) {
 	}
 }
 
+// mutateLocal is the part of mutateIn for a space that follows no remote, under
+// the space lock.
+func mutateLocal[T any](s *Space, by Author, op func(*txn) (T, error)) (T, error) {
+	s.cm.SwitchTo(by)
+	defer s.cm.begin()()
+	tx := &txn{s: s, by: by}
+	defer func() {
+		// A panic ends the change as a failure: its writes not made are
+		// given up. Not a test's crash, which stands for the process
+		// gone, where nothing more is written.
+		if r := recover(); r != nil {
+			if _, crash := r.(stopHere); !crash {
+				tx.endWrites()
+			}
+			panic(r)
+		}
+	}()
+	res, err := op(tx)
+	tx.endWrites()
+	return res, err
+}
+
 // mutate runs op, a change made by by, under the space lock the way the
 // space's mode requires.
 func mutate[T any](s *Space, by Author, op func(*txn) (T, error)) (T, error) {
@@ -1307,23 +1329,8 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 	}()
 	r := s.rem.Load()
 	if r == nil {
-		s.cm.SwitchTo(by)
-		defer s.cm.begin()()
-		tx := &txn{s: s, by: by}
-		defer func() {
-			// A panic ends the change as a failure: its writes not made are
-			// given up. Not a test's crash, which stands for the process
-			// gone, where nothing more is written.
-			if r := recover(); r != nil {
-				if _, crash := r.(stopHere); !crash {
-					tx.endWrites()
-				}
-				panic(r)
-			}
-		}()
-		res, err := op(tx)
-		tx.endWrites()
-		return res, err
+		s.finishLate()
+		return mutateLocal(s, by, op)
 	}
 	ctx := s.ctx
 	// refused is why the change may not go on after it waited: the space was
@@ -1960,12 +1967,19 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 	// What is pending locally is committed first, so the history that is
 	// compared and pushed is complete.
 	if prev == nil {
+		// The journal of a space that follows a remote keeps nothing of before.
+		s.lateNext = time.Time{}
+		if s.finishLate(); len(s.late) > 0 {
+			return unavailable(nil, "a change from an offline copy is not in place yet; try again")
+		}
 		if err := s.cm.Flush(); err != nil {
 			return fmt.Errorf("could not commit the space's pending changes before connecting: %w", err)
 		}
 		// No packing while the clone is fetched into and pushed from under
 		// the space lock alone (it waits for one that is running).
 		s.cm.pauseMaintenance()
+		// Released after the undoing below, or once the remote is in place.
+		defer s.holdTip(ctx)()
 	}
 	nr := s.newRemote(&o)
 	repo := nr.repo

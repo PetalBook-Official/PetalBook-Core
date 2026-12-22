@@ -246,6 +246,8 @@
   "tenant_not_empty",
   "tenant_sso_required",
   "terms_required",
+  "todo_changed",
+  "todos_full",
   "token_expired",
   "token_invalid",
   "token_limit",
