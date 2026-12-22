@@ -1,0 +1,215 @@
+// Package copies keeps spaces of PetalBook servers on this device and in step
+// with the server (docs/design/milestones/server-spaces-offline.md): the
+// accounts, the first copy, the loop that fetches what changed and sends what
+// was written here, and what becomes of a copy when access ends.
+//
+// Three rules hold everywhere:
+//
+//   - What a person typed is on the disk, in a commit or in a file, before
+//     anything about it is sent, and stays until the server is known to have it.
+//   - A copy is deleted only on a well-formed answer that says so (decide.go).
+//     No failure, no silence, no clock and no missing row ever does.
+//   - Whether a copy has something to send is told by comparing its files with
+//     those of the last commit it shares with the server, never by counting
+//     commits.
+package copies
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	"petalbook.app/core/engine/gitstore"
+)
+
+// Upstream is a server as one credential of an account reaches it. Every error
+// is a *Refusal (the server answered, and says why), an *Ended (the credential
+// itself is refused for good), or an *Unavailable (there is no answer to act
+// on).
+type Upstream interface {
+	// Session says who the credential belongs to.
+	Session(ctx context.Context) (Session, error)
+	// List are the spaces the credential may copy.
+	List(ctx context.Context) ([]Info, error)
+	Info(ctx context.Context, space string) (Info, error)
+	// Register tells the server that this install keeps a copy.
+	Register(ctx context.Context, space, install, device string) error
+	Unregister(ctx context.Context, space, install string) error
+	// Heads asks where the spaces are, at most MaxHeads of them.
+	Heads(ctx context.Context, ask []Ask) ([]Head, error)
+	// Fetch is where and with what Git fetches a space.
+	Fetch(space string) (url string, cred gitstore.Credential)
+	// Stage sends the bytes of a file that is not a page, before the apply that
+	// names it, unless the server has them already.
+	Stage(ctx context.Context, sha256 string, size int64, open func() (io.ReadCloser, error)) error
+	Apply(ctx context.Context, space string, c Change) (Applied, error)
+	// Files gives the attachments at paths (below assets/) to each, one at a
+	// time. One the space does not have is not given.
+	Files(ctx context.Context, space string, paths []string, each func(path string, size int64, r io.Reader) error) error
+	// ConfirmRemoved tells the server that copies it asked to have removed are
+	// gone; no spaces means all of the account's.
+	ConfirmRemoved(ctx context.Context, install string, spaces []string) error
+}
+
+// The bounds of one request.
+const (
+	MaxHeads      = 100
+	MaxFiles      = 100
+	MaxFilesBytes = 32 << 20
+)
+
+// Session is who a credential belongs to. Server names the instance, "" when
+// the server does not say.
+type Session struct{ Person, Name, Server string }
+
+// Info is a space of the server as this person may have it.
+type Info struct {
+	Space, Name, Branch string
+	Personal            bool
+	// Role is for display; Write says whether the person may write.
+	Role  string
+	Write bool
+	// Text, Attachments and History are the known sizes in bytes; Known is
+	// false for a space that was never measured.
+	Text, Attachments, History int64
+	Known                      bool
+	// Assets is where the attachments are: AssetsInSpace or anything else.
+	Assets string
+	// MaxFile is the server's limit on one file, 0 when it did not say.
+	MaxFile int64
+	State   string // as in Head
+}
+
+// AssetsInSpace: the attachments are files of the space's repository, and come
+// with it.
+const AssetsInSpace = "space"
+
+// Ask is one space of a Heads call, with how many files here are not sent.
+type Ask struct {
+	Space  string
+	Unsent int
+}
+
+// Head is what the server says of a space. Tip is "" when it does not know,
+// which is not a change.
+type Head struct{ Space, Tip, Role, State string }
+
+// The states of a Head.
+const (
+	HeadOK        = "ok"
+	HeadReadOnly  = "readonly"
+	HeadOff       = "off"
+	HeadDisabled  = "disabled"
+	HeadRestoring = "restoring"
+	HeadGone      = "gone"
+	HeadRemove    = "remove"
+)
+
+// Change is one apply.
+type Change struct {
+	ID, Base string
+	Files    []ChangeFile
+}
+
+// ChangeFile is one file of a Change: gone, a page with its text, or another
+// file whose staged bytes SHA256 names.
+type ChangeFile struct {
+	Path, ID, BaseBlob string
+	Delete             bool
+	Data               []byte
+	SHA256             string
+}
+
+// Applied is the answer to an apply.
+type Applied struct {
+	Tip       string
+	Conflicts int
+	Written   int
+}
+
+// Refusal is an answer of the server that says no, in its own words: only a
+// JSON body with a code is one.
+type Refusal struct {
+	Status    int
+	Code, Msg string
+	// Path is the file a refused apply is about, "" when it does not say.
+	Path       string
+	RetryAfter time.Duration
+}
+
+func (r *Refusal) Error() string {
+	return fmt.Sprintf("the server refused: %s (%d %s)", r.Msg, r.Status, r.Code)
+}
+
+// The codes of refusals that something is done about.
+const (
+	CodeBaseUnknown   = "base_unknown"
+	CodeConflict      = "conflict"
+	CodeNoPermission  = "no_permission"
+	CodeSpaceDisabled = "space_disabled"
+	CodeFeatureOff    = "feature_off"
+	CodeCopyRemoved   = "copy_removed"
+	CodeRestoring     = "restoring"
+	CodeStageExpired  = "blob_unknown"
+	CodeTooOld        = "client_too_old"
+)
+
+// What an ended credential says is to become of the copies.
+const (
+	KeepCopies    = "keep"
+	ReleaseCopies = "release"
+	RemoveCopies  = "remove"
+)
+
+// Ended is the refusal of the credential itself, from the server or from the
+// source of its tokens.
+type Ended struct {
+	// Copies is KeepCopies, ReleaseCopies or RemoveCopies; "", and whatever else
+	// is not one of them, says nothing and never removes anything.
+	Copies string
+	// Remove are spaces whose copies are to be removed whatever Copies says.
+	Remove []string
+	Code   string
+	Msg    string
+	// Confirm, when set, is how a removal is confirmed; the server's
+	// ConfirmRemoved otherwise.
+	Confirm func(ctx context.Context) error
+}
+
+func (e *Ended) Error() string {
+	return "the server no longer accepts this sign-in: " + e.Msg
+}
+
+// Unavailable is no answer, or one that says nothing but to come later.
+type Unavailable struct {
+	// Offline: the server was not reached, or what answered is not it.
+	Offline    bool
+	RetryAfter time.Duration
+	Err        error
+}
+
+func (u *Unavailable) Error() string { return "the server cannot be reached now: " + u.Err.Error() }
+func (u *Unavailable) Unwrap() error { return u.Err }
+
+func offline(err error) error { return &Unavailable{Offline: true, Err: err} }
+
+// Credential is what an account is reached with. This package keeps tokens in
+// files (tokenFile); the app's sign-in is another source.
+type Credential interface {
+	ID() string
+	Kind() string
+	// Token is the secret to send now. fresh asks for another than the one
+	// that was refused, when there can be one. An *Ended error says the
+	// credential is refused for good; any other is no token now.
+	Token(ctx context.Context, fresh bool) (string, error)
+}
+
+// CredentialToken is the kind of a person's API token.
+const CredentialToken = "token"
+
+func isOffline(err error) bool {
+	var u *Unavailable
+	return errors.As(err, &u) && u.Offline
+}
