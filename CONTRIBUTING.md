@@ -75,7 +75,8 @@ The packages fall into sets, and `internal/boundary` holds each set to its
 rules:
 
 - **The engine** (`engine/...`, and `internal/links`, `internal/icons`,
-  `internal/yamlfile`, `internal/sqlitefile`, `internal/osfile`) imports only
+  `internal/yamlfile`, `internal/sqlitefile`, `internal/osfile`,
+  `internal/secretfile`) imports only
   the engine set: not the client set, and not `net/http`, `net/smtp`,
   `net/rpc` or a database server's driver. Its tests may use `net/http`, `testguard`,
   `client/userstate/userstatetest` and `internal/testlink`.

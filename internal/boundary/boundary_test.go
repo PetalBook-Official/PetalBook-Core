@@ -45,6 +45,8 @@ var enginePackages = []string{
 	// Leaf helpers the engine uses; they carry no server concept either.
 	"engine/langtag", "engine/locale", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
 	"internal/osfile",
+	// Files for the person's account alone (the key ssh reads): the standard library, x/sys and osfile.
+	"internal/secretfile",
 	// Images people give (avatars, a space's icon), re-encoded: the standard
 	// library and golang.org/x/image only.
 	"engine/images",
@@ -218,7 +220,7 @@ func chain(parent map[string]string, to string) string {
 // The server imports them too; they import nothing of the server. Keep in step
 // with the design doc (docs/design/boundary.md, apps.md §5).
 var clientPackages = []string{
-	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/spaces", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "internal/secretfile", "client/ghpages",
+	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/spaces", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages",
 }
 
 // clientForbiddenExternal are import paths the client set may not reach: the

@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -65,15 +66,25 @@ export function ConflictDialog({
   const c = t.conflict
   const draft = info.kind === 'draft'
   const mine = info.mine
+  // Nothing says which text is newer: neither is suggested, since the wrong one would be chosen as easily.
+  const unsure = draft || info.unsure === true
+  const suggested = unsure ? null : info.older ? 'theirs' : 'mine'
+  const header = useRef<HTMLDivElement>(null)
   // An older copy kept in this browser: taking the server's version is the default.
   const when = info.older ? absoluteTime(new Date(info.older.savedAt).toISOString()) : ''
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl" showCloseButton={false}>
-        <DialogHeader>
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
+        showCloseButton={false}
+        // The dialog itself, not its first button: it opens while somebody types, and Enter must not choose for them.
+        initialFocus={() => header.current?.closest<HTMLElement>('[role="dialog"]') ?? true}
+      >
+        <DialogHeader ref={header}>
           <DialogTitle>{info.older ? c.olderTitle : draft ? c.draftTitle : c.title}</DialogTitle>
           <DialogDescription>
             {info.older ? c.olderDescription(when) : draft ? c.draftDescription : c.description}
+            {unsure && <span className="mt-1 block">{c.unsure}</span>}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 md:grid-cols-2">
@@ -95,7 +106,7 @@ export function ConflictDialog({
         <DialogFooter className="gap-2 sm:justify-between">
           <Button
             type="button"
-            variant={info.older ? 'default' : 'outline'}
+            variant={suggested === 'theirs' ? 'default' : 'outline'}
             onClick={onUseTheirs}
             title={draft ? c.draftUseTheirsHint : c.useTheirsHint}
           >
@@ -103,7 +114,7 @@ export function ConflictDialog({
           </Button>
           <Button
             type="button"
-            variant={info.older ? 'outline' : 'default'}
+            variant={suggested === 'mine' ? 'default' : 'outline'}
             onClick={onKeepMine}
             title={info.older ? c.olderKeepMineHint : draft ? c.draftKeepMineHint : c.keepMineHint}
           >

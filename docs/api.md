@@ -5621,10 +5621,12 @@ before it is answered.
 ### Drafts
 
 While someone edits, the app does not rewrite the page file on every pause. It
-stores a draft: one per page and user, kept in the server's database, not in
-the space. Nobody else sees it. Lists and search keep showing the file, except
-that the person's own listings name a page they have a draft of by the draft
-(see "In listings" below).
+stores a draft 1.5 seconds after the last edit, and while somebody types
+without such a pause about every 5 seconds (at most every 30 on a page so large
+that turning it into Markdown is slow). There is one draft per page and user,
+kept in the server's database, not in the space. Nobody else sees it. Lists and
+search keep showing the file, except that the person's own listings name a page
+they have a draft of by the draft (see "In listings" below).
 A draft becomes the file's content, and a Git commit, when it is committed:
 
 - the app asks for it (the user leaves the page or chooses to save a version);
@@ -5686,7 +5688,7 @@ backlinks of pages on screen.
 #### `PUT /api/spaces/{space}/pages/{id}/draft`
 
 ```json
-{"prev": "k3f9…", "baseRev": "3b18e5…", "meta": {"id": "01JD3K8Q7Z", "title": "暮雪"}, "body": "…"}
+{"prev": "k3f9…", "baseRev": "3b18e5…", "meta": {"id": "01JD3K8Q7Z", "title": "暮雪"}, "body": "…", "mark": "k3f9x2ab-1f"}
 ```
 
 Stores or replaces the caller's draft. `baseRev`, `meta` and `body` mean what
@@ -5710,6 +5712,25 @@ typing on two devices cannot silently replace one draft with the other:
   `current` shows what the file holds now). Nothing is stored. `committed`
   (see below) is there only when `draft` is `null`.
 - `404 not_found` when the page does not exist.
+- `400 invalid` as for a save, and for a `mark` that is not one (below).
+
+`mark` is optional: at most 200 characters of `a-z`, `0-9`, `-` and `_`, in
+which a client notes which edits the text contains. The server does not read
+it. It ends the `version` of the stored draft with it, after a dot
+(`"p81c….k3f9x2ab-1f"`), so the mark comes back wherever that version does: in
+the answer, in `draft`, and in `committed` once the server has applied the
+draft. The part before the dot is random and has no dot. The version of a draft
+stored without a mark has none, whatever the one it replaced had. For
+comparing, in `prev` and in `?version=`, a version is still one opaque string.
+
+The app's marks are entries joined by `_`, each an editor's random id and, in
+base 36, how often its text had changed when it was read: `k3f9x2ab-1f`. An
+editor is one opening of the page. Its own entry is the first; those of the
+texts it was opened on follow, at most 8 in all. The copy the browser keeps has
+such a mark too. When the server's text has the entry of the copy's own editor
+with the same count or a higher one, it came after the copy, and the copy is
+dropped without a question when the page is opened. Without that proof the app
+decides by content, and asks when it cannot tell.
 
 #### `DELETE /api/spaces/{space}/pages/{id}/draft`
 

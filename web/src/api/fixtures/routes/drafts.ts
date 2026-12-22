@@ -36,9 +36,16 @@ export const draftRoutes: Route[] = [
       const p = pageOf(s, c.params.id)
       const before = s.drafts[p.id]
       if ((before?.version ?? '') !== (c.body.prev ?? '')) throw conflict(s, p)
+      const mark: string = c.body.mark ?? ''
+      if (!/^[a-z0-9_-]{0,200}$/.test(mark))
+        throw new Refusal(
+          400,
+          'invalid',
+          'The mark of a draft is at most 200 lower-case letters, digits, hyphens and underscores.',
+        )
       const t = c.now()
       const d: DraftRec = {
-        version: newVersion(c.data),
+        version: newVersion(c.data) + (mark && `.${mark}`),
         baseRev: c.body.baseRev,
         meta: structuredClone(c.body.meta),
         body: c.body.body,
