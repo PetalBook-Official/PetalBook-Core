@@ -80,7 +80,7 @@ func quote(s string) string { return `"` + strings.ReplaceAll(s, `"`, `'`) + `"`
 // defaults, so it is not a name.
 func ValidTemplateName(name string) error {
 	if name == "" || name != page.FileStem(name) || name == "defaults" || len(name) > maxTemplateName*4 {
-		return invalidf("A template name is a file name of at most %d characters, without %s, and not \"defaults\".", maxTemplateName, `<>:"/\|?*`)
+		return invalidf("A template name is a file name of at most %d characters, without %s, and not \"defaults\" or a name that Windows keeps for a device (such as CON or aux.notes).", maxTemplateName, `<>:"/\|?*`)
 	}
 	return nil
 }
