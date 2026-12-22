@@ -148,10 +148,11 @@ export function EmailCodeStep({
             <button
               type="button"
               className={QUIET}
+              aria-label={ts.login.moreWays}
               aria-expanded={showOthers}
               onClick={() => setShowOthers(!showOthers)}
             >
-              {ts.login.moreWays}
+              {ts.emailCode.moreWays}
             </button>
           )}
         </div>

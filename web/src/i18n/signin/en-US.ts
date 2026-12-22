@@ -68,11 +68,12 @@ export const signinEn: SigninMessages = {
     resendIn: (seconds: number) => `Send again in ${seconds} s`,
     resent: 'A new code was sent.',
     resendReady: 'You can send the code again now.',
-    // The step's other choices stand in one quiet row, which wraps on a phone: short words.
+    // The step's other choices stand in one row on a phone: short words. The last is named login.moreWays in full.
     usePassword: 'Use a password',
     sendTo: (address: string) => `Send a code to ${address}`,
     useCode: 'Use a code sent by email',
     other: 'Another address',
+    moreWays: 'More ways',
   },
   // A right code for an address with no account: the account is created, where registration allows it.
   emailSignup: {

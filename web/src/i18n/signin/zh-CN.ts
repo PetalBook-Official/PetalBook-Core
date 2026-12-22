@@ -74,6 +74,7 @@ export const signinZhCN = {
     sendTo: (address: string) => `发送验证码到${lead(address)}${address}`,
     useCode: '改用邮箱验证码登录',
     other: '使用其他地址',
+    moreWays: '更多登录方式',
   },
   // 验证码对应的地址还没有账号：创建账号（注册规则允许时）。
   emailSignup: {

@@ -10,6 +10,8 @@ import { t } from '@/i18n'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tm } from '@/i18n/mail'
 import { ts } from '@/i18n/signin'
+import { signinEn } from '@/i18n/signin/en-US'
+import { signinZhCN } from '@/i18n/signin/zh-CN'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import LoginPage from './LoginPage'
 
@@ -196,8 +198,11 @@ describe('the code step', () => {
     expect([...row.children].map((b) => b.textContent)).toEqual([
       ts.emailCode.usePassword,
       ts.emailCode.other,
-      ts.login.moreWays,
+      ts.emailCode.moreWays,
     ])
+    // Short to fit the row, by its whole name for a screen reader.
+    expect(row.lastElementChild!.getAttribute('aria-label')).toBe(ts.login.moreWays)
+    expect([signinEn.emailCode.moreWays, signinZhCN.emailCode.moreWays]).toEqual(['More ways', '更多登录方式'])
     for (const b of row.children) {
       expect(b.className).toMatch(/\btext-muted-foreground\b/)
       expect(b.className).not.toMatch(/\btext-brand\b/)
