@@ -79,6 +79,26 @@ func assetName(given string, sum [32]byte) string {
 	return stem + "-" + hex.EncodeToString(sum[:4]) + ext
 }
 
+// GivenName is the name to save the file at rel under. For a file the store
+// named (assets/<page id>/, see AssetName) it is the name without the
+// hexadecimal digits AssetName added; for any other file it is the file's own.
+func GivenName(rel string) string {
+	name := path.Base(rel)
+	if path.Dir(path.Dir(rel)) != AssetsDir {
+		return name
+	}
+	ext := path.Ext(name)
+	if strings.Contains(ext, "-") {
+		ext = "" // an extension AssetName did not keep, with the digits after it
+	}
+	stem := strings.TrimSuffix(name, ext)
+	i := len(stem) - 9
+	if i <= 0 || stem[i] != '-' || strings.Trim(stem[i+1:], "0123456789abcdef") != "" {
+		return name
+	}
+	return stem[:i] + ext
+}
+
 // PutAsset stores data as a file of page id, named after name (see AssetName),
 // and returns where. The file is part of the space like a page is: journaled
 // and committed in a local space; committed and pushed, or taken back, in one

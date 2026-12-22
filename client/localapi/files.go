@@ -69,8 +69,7 @@ func (h *Handlers) GetFile(c *Call) {
 	}
 	defer f.Close()
 	hdr := c.W.Header()
-	name := path.Base(rel)
-	ct, inline := inlineTypes[strings.ToLower(path.Ext(name))]
+	ct, inline := inlineTypes[strings.ToLower(path.Ext(rel))]
 	disposition := "inline"
 	if inline {
 		h.host.Opened(c, Read{Kind: ReadFile, Subject: rel})
@@ -80,7 +79,7 @@ func (h *Handlers) GetFile(c *Call) {
 	}
 	hdr.Set("Content-Type", ct)
 	// filename* carries any name safely (RFC 6266); no quoted form to escape.
-	hdr.Set("Content-Disposition", disposition+"; filename*=UTF-8''"+filenameStar(name))
+	hdr.Set("Content-Disposition", disposition+"; filename*=UTF-8''"+filenameStar(space.GivenName(rel)))
 	// A browser's PDF viewer does not start inside a sandboxed document, and a
 	// PDF cannot run script in the page's origin, so it goes without the policy.
 	if ct != "application/pdf" {

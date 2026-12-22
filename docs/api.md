@@ -7883,7 +7883,10 @@ The content type comes from the extension, for a fixed list of image, audio,
 video, PDF and plain-text types; those are sent `Content-Disposition:
 inline`. A PDF is sent without the policy header, because browsers' PDF
 viewers do not start under it. Everything else is `application/octet-stream` and
-`Content-Disposition: attachment`.
+`Content-Disposition: attachment`. The `filename*` of either is the file's
+name; for an attachment the server stored (`assets/<page id>/<name>-<8
+hexadecimal digits>.<extension>`) it is the name without those digits, so a
+saved file has the name it was uploaded with.
 
 From milestone 3.1 a space may keep its attachments in an attachment
 repository (see "Server storage", "Attachment repository"). The paths and
