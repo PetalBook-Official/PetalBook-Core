@@ -1966,6 +1966,8 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 		// No packing while the clone is fetched into and pushed from under
 		// the space lock alone (it waits for one that is running).
 		s.cm.pauseMaintenance()
+		// Released after the undoing below, or once the remote is in place.
+		defer s.holdTip(ctx)()
 	}
 	nr := s.newRemote(&o)
 	repo := nr.repo

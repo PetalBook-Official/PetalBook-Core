@@ -56,7 +56,10 @@ func serveHTTP(t testing.TB, r *Repo, tip func(context.Context) (ServedTip, erro
 				body = z
 			}
 			w.Header().Set("Content-Type", "application/x-git-upload-pack-result")
-			err := r.ServeFetch(q.Context(), body, w, tip)
+			req, err := ReadFetchRequest(body)
+			if err == nil {
+				err = r.ServeFetch(q.Context(), req, w, tip)
+			}
 			if errors.Is(err, ErrFetchRequest) {
 				http.Error(w, err.Error(), 400)
 			}
@@ -326,7 +329,7 @@ func TestServeAMissingObjectFailsWithoutTheNetwork(t *testing.T) {
 		t.Errorf("a full clone of a partial clone went through: %s", out)
 	}
 	var b bytes.Buffer
-	err := r.ServeFetch(ctx, strings.NewReader(pkt("command=fetch", "|", "want "+old, "done")), &b, r.ServedTip)
+	err := r.ServeFetch(ctx, []byte(pkt("command=fetch", "|", "want "+old, "done")), &b, r.ServedTip)
 	var ge *GitError
 	if !errors.As(err, &ge) || ge.Sub != "upload-pack" || !strings.Contains(b.String(), "ERR upload-pack: not our ref") {
 		t.Errorf("%v, answer %q", err, b.String())
@@ -361,26 +364,26 @@ func TestServeRefusesWhatIsNotAFetch(t *testing.T) {
 		"a sign in the length": "+012command=fetch\n0000",
 	} {
 		var b bytes.Buffer
-		if err := r.ServeFetch(ctx, strings.NewReader(req), &b, noTip); !errors.Is(err, ErrFetchRequest) || b.Len() > 0 {
+		if err := r.ServeFetch(ctx, []byte(req), &b, noTip); !errors.Is(err, ErrFetchRequest) || b.Len() > 0 {
 			t.Errorf("%s: %v, %q", name, err, b.String())
 		}
 	}
 	var b bytes.Buffer
-	if err := r.ServeFetch(ctx, strings.NewReader("0000"), &b, noTip); err != nil || b.Len() > 0 {
+	if err := r.ServeFetch(ctx, []byte("0000"), &b, noTip); err != nil || b.Len() > 0 {
 		t.Errorf("the empty request: %v, %q", err, b.String())
 	}
 	endless := io.MultiReader(strings.NewReader("0012command=fetch\n0001"), &repeat{s: "0032" + want + "\n"})
-	if err := r.ServeFetch(ctx, endless, &b, noTip); !errors.Is(err, ErrFetchRequestTooLarge) || b.Len() > 0 {
+	if _, err := ReadFetchRequest(endless); !errors.Is(err, ErrFetchRequestTooLarge) {
 		t.Errorf("a request without end: %v", err)
 	}
 	// A ref cannot be named in place of an id: its commit may not be shown.
-	if err := r.ServeFetch(ctx, strings.NewReader(pkt("command=fetch", "|", "want-ref refs/heads/other", "done")), &b, noTip); err == nil || strings.Contains(b.String(), "packfile") {
+	if err := r.ServeFetch(ctx, []byte(pkt("command=fetch", "|", "want-ref refs/heads/other", "done")), &b, noTip); err == nil || strings.Contains(b.String(), "packfile") {
 		t.Errorf("want-ref: %v, %q", err, b.String())
 	}
 	// An error of the tip is the answer, not an empty list.
 	b.Reset()
 	boom := errors.New("boom")
-	if err := r.ServeFetch(ctx, strings.NewReader(pkt("command=ls-refs")), &b, func(context.Context) (ServedTip, error) { return ServedTip{}, boom }); err != boom || b.Len() > 0 {
+	if err := r.ServeFetch(ctx, []byte(pkt("command=ls-refs")), &b, func(context.Context) (ServedTip, error) { return ServedTip{}, boom }); err != boom || b.Len() > 0 {
 		t.Errorf("%v, %q", err, b.String())
 	}
 }
@@ -430,7 +433,7 @@ func TestServeRefusesAFolderOfARepository(t *testing.T) {
 	if err := r.ServeRefs(context.Background(), "version=2", &b); !errors.Is(err, ErrNotServable) {
 		t.Errorf("refs: %v", err)
 	}
-	if err := r.ServeFetch(context.Background(), strings.NewReader(pkt("command=ls-refs")), &b, r.ServedTip); !errors.Is(err, ErrNotServable) || b.Len() > 0 {
+	if err := r.ServeFetch(context.Background(), []byte(pkt("command=ls-refs")), &b, r.ServedTip); !errors.Is(err, ErrNotServable) || b.Len() > 0 {
 		t.Errorf("fetch: %v %q", err, b.String())
 	}
 }
@@ -458,7 +461,7 @@ func TestServeFetchEndsWithItsClient(t *testing.T) {
 	req := pkt("command=fetch", "|", "want "+r.Head(ctx), "done")
 
 	gone := errors.New("the client went away")
-	if err := r.ServeFetch(ctx, strings.NewReader(req), writerFunc(func([]byte) (int, error) { return 0, gone }), nil); err == nil {
+	if err := r.ServeFetch(ctx, []byte(req), writerFunc(func([]byte) (int, error) { return 0, gone }), nil); err == nil {
 		t.Error("a client that went away: no error")
 	}
 
@@ -466,7 +469,7 @@ func TestServeFetchEndsWithItsClient(t *testing.T) {
 	cctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() {
-		done <- r.ServeFetch(cctx, strings.NewReader(req), writerFunc(func(p []byte) (int, error) {
+		done <- r.ServeFetch(cctx, []byte(req), writerFunc(func(p []byte) (int, error) {
 			select {
 			case held <- struct{}{}:
 			default:
@@ -490,6 +493,101 @@ func TestServeFetchEndsWithItsClient(t *testing.T) {
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("the fetch goes on after its context ended")
+	}
+}
+
+// A client may be slow, up to the caller's deadline: what git left in the pipe
+// when it ended still arrives, however long that takes.
+func TestServeFetchWaitsForASlowClient(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	r := New(Options{Dir: t.TempDir()})
+	if err := r.Init(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	// More than one read of the copy, and less than a pipe holds: git ends
+	// while the client is at its first piece.
+	noise := make([]byte, 48<<10)
+	x := uint32(1)
+	for i := range noise {
+		x = x*1664525 + 1013904223
+		noise[i] = byte(x >> 24)
+	}
+	write(t, r.Dir(), "big.bin", string(noise))
+	if _, err := r.CommitPaths(ctx, []string{"big.bin"}, msg, person, svc); err != nil {
+		t.Fatal(err)
+	}
+	req := pkt("command=fetch", "|", "want "+r.Head(ctx), "no-progress", "done")
+	var got bytes.Buffer
+	paused := false
+	err := r.ServeFetch(ctx, []byte(req), writerFunc(func(p []byte) (int, error) {
+		if !paused {
+			paused = true
+			time.Sleep(4 * time.Second)
+		}
+		return got.Write(p)
+	}), nil)
+	// The flush at the end of the answer is the last thing git writes.
+	if err != nil || got.Len() < len(noise) || !strings.HasSuffix(got.String(), "0000") {
+		t.Errorf("a slow client got %d bytes, not the whole answer: %v", got.Len(), err)
+	}
+}
+
+// Every argument of a fetch is one that names objects by their ids only: git
+// takes a revision in some, which would tell what a hidden branch has.
+func TestServeFetchTakesNoRevisions(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	r := servedRepo(t)
+	shown := sh(t, r.Dir(), "rev-parse", "HEAD~1")
+	write(t, r.Dir(), "secret.md", "a.md\n")
+	if _, err := r.CommitPaths(ctx, []string{"secret.md"}, msg, person, svc); err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range []string{
+		"filter sparse:oid=HEAD:secret.md",
+		"filter sparse:oid=HEAD:nope.md",
+		"filter sparse:oid=" + sh(t, r.Dir(), "rev-parse", "HEAD:secret.md"),
+		"filter combine:blob:none+sparse:oid=HEAD:secret.md",
+		"filter combine:blob:none+sparse%3aoid=HEAD:secret.md",
+		"filter blob:none\nfilter sparse:oid=HEAD:secret.md",
+		"filter blob:limit=1x",
+		"filter blob:limit=",
+		"filter",
+		"deepen-not main",
+		"deepen-not refs/heads/other",
+		"deepen -1",
+		"want-ref refs/heads/other",
+		"want HEAD",
+		"want " + shown[:12],
+		"want " + shown + " x",
+		"have main",
+		"shallow main",
+		"packfile-uris https",
+		"sideband-all",
+		"anything",
+		"",
+	} {
+		req := pkt("command=fetch", "|", "want "+shown, arg, "done")
+		var b bytes.Buffer
+		if err := r.ServeFetch(ctx, []byte(req), &b, nil); !errors.Is(err, ErrFetchRequest) || b.Len() > 0 {
+			t.Errorf("%q: %v, %d bytes", arg, err, b.Len())
+		}
+		if err := refuseStdin(uploadPackArgs(false), []byte(req)); !errors.Is(err, errDestructive) {
+			t.Errorf("%q as git's input: %v", arg, err)
+		}
+	}
+	for _, arg := range []string{
+		"filter blob:none", "filter blob:limit=1024", "filter blob:limit=1k", "have " + shown, "have " + strings.Repeat("a", 40),
+		"deepen 1", "deepen 2147483647", "deepen-since 1000000000",
+		"thin-pack", "no-progress", "include-tag", "ofs-delta",
+	} {
+		var b bytes.Buffer
+		if err := r.ServeFetch(ctx, []byte(pkt("command=fetch", "|", "want "+shown, arg, "done")), &b, nil); err != nil || !strings.Contains(b.String(), "PACK") {
+			t.Errorf("%q: %v, %.80q", arg, err, b.String())
+		}
 	}
 }
 

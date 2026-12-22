@@ -18,7 +18,12 @@ package gitstore
 //
 // A fetch names objects by their ids, and any object of the repository can be
 // named (uploadpack.allowAnySHA1InWant: a partial clone asks for old contents
-// that way). So whoever may fetch from a repository may read all of it.
+// that way). So whoever may fetch from a repository may read all of it, except
+// that an id has to be known: of a commit that is not shown, nothing may tell
+// it. Some arguments of a fetch take a revision ("HEAD:a.md") or the name of a
+// ref, which git resolves whatever is hidden, and the answer tells what is
+// there. So only the arguments that a copy needs are taken, and in those only
+// ids and numbers (fetchArgument).
 //
 // Nothing here goes to the network: what a partial clone lacks is an error
 // for the client (GIT_NO_LAZY_FETCH, see baseEnv).
@@ -29,18 +34,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-// MaxFetchRequest bounds the body of a ServeFetch request. A line that asks
+// MaxFetchRequest bounds what ReadFetchRequest takes. A line that asks
 // for an object is 50 bytes, so this is some 300 000 of them in one request.
 const MaxFetchRequest = 16 << 20
 
 var (
-	// ErrFetchRequest: the request is not one that git sends to fetch. Nothing
-	// was written.
+	// ErrFetchRequest: the request is not one that git sends to fetch, or asks
+	// for something that is not served. Nothing was written.
 	ErrFetchRequest = errors.New("not a git fetch request")
 	// ErrFetchRequestTooLarge: the request is longer than MaxFetchRequest.
 	// Nothing was written.
@@ -111,29 +117,34 @@ func (r *Repo) ServeRefs(ctx context.Context, protocol string, w io.Writer) erro
 	return err
 }
 
-// ServeFetch answers POST git-upload-pack: req is the body, uncompressed, and
+// ReadFetchRequest reads the body of a POST git-upload-pack, uncompressed, to
+// its end: a client that sends slowly holds neither a git process nor the
+// space. It ends when body does, so the caller gives body a deadline.
+func ReadFetchRequest(body io.Reader) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(body, MaxFetchRequest+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > MaxFetchRequest {
+		return nil, ErrFetchRequestTooLarge
+	}
+	return b, nil
+}
+
+// ServeFetch answers POST git-upload-pack: req is what ReadFetchRequest read, and
 // the answer (application/x-git-upload-pack-result) is written to w as git
 // makes it. tip is asked for only when the client asks which commit the
 // branch is at; an error of it is returned as it is, with nothing written.
 //
-// The request is read to its end before git is started, so a client that
-// sends slowly holds no process. After git has started, what w was given is
-// part of an answer already: an error then (the client went away, ctx ended,
-// an object is not here, which git has told the client in its own way) is for
-// the log. Canceling ctx ends git and what it started, but ServeFetch does not
+// After git has started, what w was given is part of an answer already: an
+// error then (the client went away, ctx ended, an object is not here, which git
+// has told the client in its own way) is for the log. Canceling ctx ends git and what it started, but ServeFetch does not
 // return while a Write of w is going on: the caller gives w a deadline.
-func (r *Repo) ServeFetch(ctx context.Context, req io.Reader, w io.Writer, tip func(context.Context) (ServedTip, error)) error {
+func (r *Repo) ServeFetch(ctx context.Context, req []byte, w io.Writer, tip func(context.Context) (ServedTip, error)) error {
 	if err := r.servable(ctx); err != nil {
 		return err
 	}
-	body, err := io.ReadAll(io.LimitReader(req, MaxFetchRequest+1))
-	if err != nil {
-		return err
-	}
-	if len(body) > MaxFetchRequest {
-		return ErrFetchRequestTooLarge
-	}
-	command, args, err := parseFetchRequest(body)
+	command, args, err := parseFetchRequest(req)
 	if err != nil {
 		return err
 	}
@@ -148,7 +159,7 @@ func (r *Repo) ServeFetch(ctx context.Context, req io.Reader, w io.Writer, tip f
 		_, err = w.Write(lsRefs(t, args))
 		return err
 	case "fetch":
-		_, err := r.run(ctx, Cmd{Args: uploadPackArgs(false), Stdin: body, Stdout: w})
+		_, err := r.run(ctx, Cmd{Args: uploadPackArgs(false), Stdin: req, Stdout: w})
 		return err
 	}
 	return fmt.Errorf("%w: command %q", ErrFetchRequest, command)
@@ -157,8 +168,8 @@ func (r *Repo) ServeFetch(ctx context.Context, req io.Reader, w io.Writer, tip f
 // parseFetchRequest reads a version 2 request: lines that each begin with
 // their length in four hex digits, first the command and the capabilities,
 // then, after a delimiter (0001), the arguments, and a flush (0000) at the
-// end. It is exactly one request. The command is "" for a lone flush, and the
-// arguments are returned for ls-refs only.
+// end. It is exactly one request. The command is "" for a lone flush. The
+// arguments of a fetch are checked, those of ls-refs returned.
 func parseFetchRequest(b []byte) (command string, args []string, err error) {
 	bad := func(why string) (string, []string, error) {
 		return "", nil, fmt.Errorf("%w: %s", ErrFetchRequest, why)
@@ -196,8 +207,12 @@ func parseFetchRequest(b []byte) (command string, args []string, err error) {
 		line := b[4:n]
 		b = b[n:]
 		if inArgs {
-			if command == "ls-refs" {
-				args = append(args, string(bytes.TrimSuffix(line, []byte("\n"))))
+			arg := string(bytes.TrimSuffix(line, []byte("\n")))
+			switch {
+			case command == "ls-refs":
+				args = append(args, arg)
+			case command == "fetch" && !fetchArgument(arg):
+				return bad(fmt.Sprintf("the argument %.60q is not served", arg))
 			}
 			continue
 		}
@@ -211,6 +226,32 @@ func parseFetchRequest(b []byte) (command string, args []string, err error) {
 		}
 	}
 }
+
+// fetchArgument says whether an argument of a fetch is served: those of
+// git's protocol that a copy needs, full or partial, shallow or not. Refused
+// are the ones git would look up a name in, which finds what is hidden (the
+// filter sparse:oid, deepen-not, want-ref), and other filters.
+func fetchArgument(a string) bool {
+	switch a {
+	case "done", "thin-pack", "no-progress", "include-tag", "ofs-delta", "deepen-relative", "wait-for-done":
+		return true
+	}
+	name, value, _ := strings.Cut(a, " ")
+	switch name {
+	case "want", "have", "shallow":
+		return commitRe.MatchString(value)
+	case "deepen", "deepen-since":
+		return numberRe.MatchString(value)
+	case "filter":
+		return value == "blob:none" || blobLimitRe.MatchString(value)
+	}
+	return false
+}
+
+var (
+	numberRe    = regexp.MustCompile(`^[0-9]+$`)
+	blobLimitRe = regexp.MustCompile(`^blob:limit=[0-9]+[kmg]?$`)
+)
 
 // lsRefs is the answer to ls-refs for a repository with nothing but HEAD and
 // the branch it names.

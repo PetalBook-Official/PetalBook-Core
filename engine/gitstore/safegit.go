@@ -161,7 +161,8 @@ func createRefsArgs() []string { return []string{"update-ref", "--stdin"} }
 
 // refuseStdin judges the input of the commands whose effect it decides:
 // `update-ref --stdin` may only be told to create refs, and upload-pack only
-// to answer one fetch (never to list refs).
+// to answer one fetch (never to list refs), whose arguments name objects by
+// their ids alone (fetchArgument).
 func refuseStdin(args []string, stdin []byte) error {
 	sub, rest := subcommand(args)
 	if sub == "upload-pack" {

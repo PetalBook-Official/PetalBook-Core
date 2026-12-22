@@ -33,6 +33,8 @@ type Cmd struct {
 	Stdin []byte
 	// Stdout, when set, receives standard output as it is produced instead of
 	// it being buffered (history reads use this to look only at what they need).
+	// It may take as long as it likes: all of the output is written to it, also
+	// what is left when git has ended, until the context ends.
 	Stdout io.Writer
 	// Secrets are scrubbed from the error text.
 	Secrets []string
@@ -263,25 +265,61 @@ func (execRunner) Run(ctx context.Context, c Cmd) (string, string, error) {
 	if c.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(c.Stdin)
 	}
+	// How long after git's end, or the context's, its output is still waited for.
 	cmd.WaitDelay = 3 * time.Second
 	var out limitWriter
 	out.max = MaxOutput
 	var errb limitWriter
 	errb.max = 1 << 20
-	if c.Stdout != nil {
-		cmd.Stdout = c.Stdout
-	} else {
-		cmd.Stdout = &out
-	}
 	cmd.Stderr = &errb
 	// A local write under a lock (lockingWrites) is short, and a git killed
 	// in the middle of one leaves its lock and a half-made change behind, so
 	// it is let finish when the server dies; every other command ends with it.
-	err := runChild(cmd, !lockingWrites[sub])
+	run := func() error { return runChild(cmd, !lockingWrites[sub]) }
+	var err error
+	if c.Stdout != nil {
+		err = runStreamed(ctx, cmd, c.Stdout, run)
+	} else {
+		cmd.Stdout = &out
+		err = run()
+	}
 	if err != nil && ctx.Err() != nil {
 		err = fmt.Errorf("%w: %v", ctx.Err(), err)
 	}
 	return out.buf.String(), scrub(errb.buf.String(), c.Secrets), err
+}
+
+// runStreamed calls run, which runs cmd to its end, and copies its standard
+// output to w. os/exec would do the copy, but it cuts it off WaitDelay after
+// the end of the process, whether or not anything was canceled: a client on a
+// slow line is still taking what is in the pipe then. Here only the end of ctx
+// cuts it off. A Write of w that is going on is waited for in any case. When w
+// fails, the pipe is closed, which ends git.
+func runStreamed(ctx context.Context, cmd *exec.Cmd, w io.Writer, run func() error) error {
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	cmd.Stdout = pw
+	copied := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(w, pr)
+		pr.Close()
+		copied <- err
+	}()
+	err = run()
+	pw.Close() // git's end is closed too, so the copy comes to its end
+	var copyErr error
+	select {
+	case copyErr = <-copied:
+	case <-ctx.Done():
+		pr.Close()
+		copyErr = <-copied
+	}
+	if err == nil {
+		err = copyErr
+	}
+	return err
 }
 
 // GitError is a failed git command. Its text never contains the credentials

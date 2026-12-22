@@ -88,7 +88,7 @@ func BenchmarkServe(b *testing.B) {
 		})
 		b.Run("Tip", func(b *testing.B) {
 			for b.Loop() {
-				if err := r.ServeFetch(ctx, strings.NewReader(pkt("command=ls-refs")), io.Discard, r.ServedTip); err != nil {
+				if err := r.ServeFetch(ctx, []byte(pkt("command=ls-refs")), io.Discard, r.ServedTip); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -97,7 +97,7 @@ func BenchmarkServe(b *testing.B) {
 			b.Run(q.name, func(b *testing.B) {
 				var n byteCount
 				for b.Loop() {
-					if err := r.ServeFetch(ctx, strings.NewReader(q.req), &n, nil); err != nil {
+					if err := r.ServeFetch(ctx, []byte(q.req), &n, nil); err != nil {
 						b.Fatal(err)
 					}
 				}

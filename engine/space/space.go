@@ -114,6 +114,8 @@ type Space struct {
 	gate func() error
 	// serving counts the fetches being answered (serve.go).
 	serving servings
+	// held is what fetches are shown while Connect moves the branch, else nil.
+	held atomic.Pointer[heldTip]
 	// evicted is set for a space opened by OpenIndexOnly: it has an index and
 	// no files, so only what the index answers is available.
 	evicted bool

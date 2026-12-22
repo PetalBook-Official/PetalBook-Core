@@ -185,6 +185,86 @@ func TestServeWhileOthersWriteToARemote(t *testing.T) {
 	}
 }
 
+// While a space is being connected to a remote, a fetch is shown the commit
+// from before: what the connection commits is not on the remote yet, and is
+// gone again when the connection fails.
+func TestServeWhileConnecting(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fails=%v", fails), func(t *testing.T) {
+			t.Parallel()
+			// Without a space.yml, which the connection makes and pushes.
+			remote := preloaded(t, map[string]string{"Theirs.md": pageText("THEMS00001", "Theirs", "t\n")}, "main")
+			s := localSpace(t)
+			if err := s.Flush(); err != nil {
+				t.Fatal(err)
+			}
+			before := shown(t, s)
+			entered, hold := make(chan struct{}), make(chan struct{})
+			net := &netRunner{}
+			net.beforePush = func() { close(entered); <-hold; net.setDown(fails) }
+			connected := make(chan error, 1)
+			go func() { connected <- s.Connect(context.Background(), connectOpts(remote, net)) }()
+			select {
+			case <-entered:
+			case err := <-connected:
+				t.Fatalf("connected without a push: %v", err)
+			}
+			if git(t, s.Root(), "rev-parse", "HEAD") == before {
+				t.Error("the branch has not moved; this test shows nothing")
+			}
+			during := shown(t, s)
+			close(hold)
+			if err := <-connected; (err != nil) != fails {
+				t.Fatalf("connect: %v", err)
+			}
+			if during != before {
+				t.Errorf("shown %s during the push, %s before it", during, before)
+			}
+			want := before
+			if !fails {
+				want = git(t, remote, "rev-parse", "main")
+			}
+			if after := shown(t, s); after != want {
+				t.Errorf("shown %s afterwards, want %s", after, want)
+			}
+			if fails { // and it goes on as a space of its own
+				mustCreate(t, s, "", meta("title", "A"), "a\n")
+				if err := s.Flush(); err != nil {
+					t.Fatal(err)
+				}
+				if got, head := shown(t, s), git(t, s.Root(), "rev-parse", "HEAD"); got != head || got == before {
+					t.Errorf("shown %s after a commit, the branch is at %s", got, head)
+				}
+			}
+		})
+	}
+}
+
+// A client that does not finish its request does not hold Close.
+func TestCloseDoesNotWaitForARequestThatStalls(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	s := open(t)
+	body, client := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- s.ServeFetch(context.Background(), body, io.Discard) }()
+	if _, err := client.Write([]byte("0014")); err != nil { // it is being read
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := s.Close(); err != nil {
+		t.Error(err)
+	}
+	if d := time.Since(start); d >= closeServingWait {
+		t.Errorf("Close took %v", d)
+	}
+	go func() { client.Write([]byte("command=ls-refs\n0000")); client.Close() }()
+	if err := <-done; !errors.Is(err, ErrClosed) {
+		t.Errorf("the fetch: %v", err)
+	}
+}
+
 func TestServeEndsWhenTheSpaceCloses(t *testing.T) {
 	t.Parallel()
 	needGit(t)
