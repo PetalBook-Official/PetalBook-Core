@@ -538,10 +538,14 @@ func TestRemoteClosingDoesALastPush(t *testing.T) {
 	for _, how := range []string{"idle", "shutdown"} {
 		t.Run(how, func(t *testing.T) {
 			bare := bareRepo(t)
+			const idle = time.Minute
+			var clock atomic.Int64 // the idle time passes only when the test says so
+			clock.Store(time.Now().UnixNano())
 			e := remoteEngine(t, dataDir(t), nil, func(c *serveConfig) {
 				c.syncEvery = 0 // the timer would do it, so it is off
 				if how == "idle" {
-					c.spaceIdle, c.spaceTick = 300*time.Millisecond, 50*time.Millisecond
+					c.spaceIdle, c.spaceTick = idle, 20*time.Millisecond
+					c.now = func() time.Time { return time.Unix(0, clock.Load()) }
 				}
 			})
 			s := e.newSpace("S")
@@ -557,6 +561,9 @@ func TestRemoteClosingDoesALastPush(t *testing.T) {
 				}
 			}
 			waitFor(t, "the page to reach the repository", func() bool {
+				// Each time, as the last request may let go of the space only
+				// after its answer has arrived.
+				clock.Add(int64(2 * idle))
 				out, err := exec.Command("git", "-C", bare, "ls-tree", "--name-only", "main").Output()
 				return err == nil && strings.Contains(string(out), "Last words")
 			})
