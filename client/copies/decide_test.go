@@ -44,6 +44,8 @@ func TestDecideHead(t *testing.T) {
 		{"gone", situation{}, HeadGone, "", gone},
 		{"gone, reached another way", situation{Other: reachYes}, HeadGone, "", verdict{Known: true}},
 		{"gone, perhaps reached another way", situation{Other: reachUnknown}, HeadGone, "", verdict{Known: true, Access: accessRead, Reason: ReasonGone}},
+		{"gone, another says to remove it", situation{Other: reachRemoved}, HeadGone, "", removalAsked},
+		{"off, another says to remove it", situation{Other: reachRemoved}, HeadOff, "", removalAsked},
 		{"remove", situation{Unsent: true, Other: reachYes}, HeadRemove, "", verdict{Known: true, Reason: ReasonRemoved, Remove: removeCopy, Confirm: true}},
 		{"no state", situation{}, "", commitB, verdict{}},
 		{"a state of a later version", situation{}, "wipe", commitB, verdict{}},
@@ -81,6 +83,9 @@ func TestDecideEnded(t *testing.T) {
 		{"release", ReleaseCopies, nil, reachNone, true, rel},
 		{"release, another reaches it", ReleaseCopies, nil, reachYes, true, verdict{Known: true}},
 		{"release, another may reach it", ReleaseCopies, nil, reachUnknown, true, ro},
+		{"release, another says to remove it", ReleaseCopies, nil, reachRemoved, true, rm},
+		{"keep, another says to remove it", KeepCopies, nil, reachRemoved, true, rm},
+		{"another says to remove it, a copy of another credential", KeepCopies, nil, reachRemoved, false, verdict{}},
 		{"release, a copy of another credential", ReleaseCopies, nil, reachNone, false, verdict{}},
 		{"remove", RemoveCopies, nil, reachNone, true, rm},
 		{"remove takes every copy of the account", RemoveCopies, nil, reachYes, false, rm},
@@ -110,7 +115,7 @@ func FuzzDecideNeverRemovesWithoutBeingTold(f *testing.F) {
 		if json.Unmarshal([]byte(text), &h) != nil {
 			h.State = text
 		}
-		s := situation{Space: "S1", Other: reach(other % 3)}
+		s := situation{Space: "S1", Other: reach(other % 4)}
 		en := &Ended{Remove: e.Remove}
 		if e.Copies != nil {
 			en.Copies = *e.Copies
@@ -119,10 +124,10 @@ func FuzzDecideNeverRemovesWithoutBeingTold(f *testing.F) {
 		for _, r := range e.Remove {
 			named = named || r == "S1"
 		}
-		if v := decideEnded(s, en, mine); v.Remove != keepCopy && !named && en.Copies != RemoveCopies && (en.Copies != ReleaseCopies || s.Other != reachNone || !mine) {
+		if v := decideEnded(s, en, mine); v.Remove != keepCopy && !named && en.Copies != RemoveCopies && (en.Copies != ReleaseCopies || s.Other != reachNone || !mine) && (s.Other != reachRemoved || !mine) {
 			t.Errorf("%q: %+v", text, v)
 		}
-		if v := decideHead(s, Head{Space: "S1", State: h.State, Tip: h.Tip}); v.Remove != keepCopy && h.State != HeadRemove && h.State != HeadOff && (h.State != HeadGone || s.Other != reachNone) {
+		if v := decideHead(s, Head{Space: "S1", State: h.State, Tip: h.Tip}); v.Remove != keepCopy && h.State != HeadRemove && h.State != HeadOff && (h.State != HeadGone || s.Other != reachNone && s.Other != reachRemoved) {
 			t.Errorf("%q: %+v", text, v)
 		}
 	})

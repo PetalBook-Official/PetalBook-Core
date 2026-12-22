@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -298,8 +299,18 @@ type backend struct {
 	mu      sync.Mutex
 	waiting map[string][]chan error
 	running bool
-	none    map[string]bool // what the server does not have
+	none    map[string]absent // what the server did not have
 }
+
+// absent is when a file was not on the server, and at which commit of its.
+type absent struct {
+	at     time.Time
+	shared string
+}
+
+// absentFor is how long the server is taken at its word that it does not have a
+// file: somebody may add it.
+const absentFor = 5 * time.Minute
 
 func (b *backend) Lookup(rel string) (space.AssetInfo, bool) {
 	e, ok := b.a.cache.lookup(b.space, rel)
@@ -309,8 +320,14 @@ func (b *backend) Lookup(rel string) (space.AssetInfo, bool) {
 // Unknown: a file that was not fetched may well exist.
 func (b *backend) Unknown(rel string) bool {
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	return !b.none[rel]
+	no, ok := b.none[rel]
+	b.mu.Unlock()
+	if !ok {
+		return true
+	}
+	r, _ := b.s.row(b.id)
+	age := b.s.now().Sub(no.at)
+	return age < 0 || age >= absentFor || r.Shared != no.shared
 }
 
 // Direct: what is added here goes into the copy's own folder first.
@@ -349,7 +366,7 @@ func (b *backend) fetch(ctx context.Context, rel string) error {
 	lead := !b.running
 	b.running = true
 	b.mu.Unlock()
-	if lead && !b.s.spawn(b.lead) {
+	if lead && !b.s.spawnFor(b.a, b.lead) {
 		b.mu.Lock()
 		b.running, b.waiting = false, nil
 		b.mu.Unlock()
@@ -386,19 +403,17 @@ func (b *backend) lead() {
 
 // get fetches one batch and tells who waits for each file as it comes.
 func (b *backend) get(batch map[string][]chan error) {
-	ctx := b.s.stop
+	ctx := b.a.work
 	tell := func(rel string, err error) {
 		for _, w := range batch[rel] {
 			w <- err
 		}
 		delete(batch, rel)
 	}
-	paths := make([]string, 0, len(batch))
-	for rel := range batch {
-		paths = append(paths, rel)
-	}
-	slices.Sort(paths)
-	err := func() error {
+	var shared string
+	came := 0
+	ask := func() error {
+		paths := slices.Sorted(maps.Keys(batch))
 		r, ok := b.s.row(b.id)
 		cred := b.s.credOf(r)
 		if !ok || cred == nil || cred.Ended {
@@ -407,24 +422,30 @@ func (b *backend) get(batch map[string][]chan error) {
 		if b.s.low() {
 			return ErrDiskFull
 		}
+		shared, came = r.Shared, 0
 		return cred.up.Files(ctx, b.space, paths, func(rel string, size int64, r io.Reader) error {
-			err := b.a.cache.put(ctx, b.space, rel, size, r)
-			tell(rel, err)
+			came++
+			if _, ok := b.s.row(b.id); !ok {
+				return ErrNoCopy // turned off meanwhile
+			}
+			tell(rel, b.a.cache.put(ctx, b.space, rel, size, r))
 			return nil
 		})
-	}()
-	left := make([]string, 0, len(batch))
-	for rel := range batch {
-		left = append(left, rel)
 	}
-	for _, rel := range left {
+	err := ask()
+	for err == nil && came > 0 && len(batch) > 0 {
+		// An answer holds only so many bytes: what is not in it may have had no
+		// room. In one that brings nothing it is not there.
+		err = ask()
+	}
+	for _, rel := range slices.Collect(maps.Keys(batch)) {
 		if err == nil {
 			// Asked for, and the whole answer came without it.
 			b.mu.Lock()
 			if b.none == nil {
-				b.none = map[string]bool{}
+				b.none = map[string]absent{}
 			}
-			b.none[rel] = true
+			b.none[rel] = absent{b.s.now(), shared}
 			b.mu.Unlock()
 			tell(rel, space.ErrNotFound)
 			continue

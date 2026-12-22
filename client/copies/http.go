@@ -24,9 +24,13 @@ import (
 const (
 	// answerTimeout bounds a request that sends and brings little.
 	answerTimeout = 30 * time.Second
-	// applyTimeout is longer: the server may push the change to a remote of its
-	// own before it answers.
-	applyTimeout = 5 * time.Minute
+	// sendIdle and filesIdle bound the time in which nothing moves while a
+	// change or a file is sent, and while attachments come: how long the whole
+	// takes is up to the line. After a change the server may push it to a remote
+	// of its own before it answers, and what is sent is in the system's buffers
+	// long before it is there.
+	sendIdle  = 5 * time.Minute
+	filesIdle = 2 * time.Minute
 	// maxAnswer bounds a JSON answer.
 	maxAnswer = 32 << 20
 )
@@ -37,7 +41,8 @@ type httpUpstream struct {
 	client *http.Client
 	now    func() time.Time
 	// stop ends the requests when the service closes.
-	stop context.Context
+	stop                context.Context
+	sendIdle, filesIdle time.Duration
 }
 
 // ParseOrigin checks the address of a server and returns its origin. Only
@@ -57,7 +62,7 @@ func ParseOrigin(raw string, unsafe bool) (string, error) {
 }
 
 func newHTTPUpstream(stop context.Context, origin string, cred Credential, rt http.RoundTripper, now func() time.Time) *httpUpstream {
-	return &httpUpstream{origin: origin, cred: cred, now: now, stop: stop, client: &http.Client{Transport: rt,
+	return &httpUpstream{origin: origin, cred: cred, now: now, stop: stop, sendIdle: sendIdle, filesIdle: filesIdle, client: &http.Client{Transport: rt,
 		// The token is for this origin only: a redirect is an answer that is
 		// not the server's.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
@@ -73,8 +78,9 @@ type wireError struct {
 
 // send makes one request with a token. body is asked for again when the token
 // was refused and there is a fresh one. The caller closes the answer's body;
-// an answer that is not 2xx is an error.
-func (h *httpUpstream) send(ctx context.Context, method, path, ctype string, body func() (io.ReadCloser, int64, error)) (*http.Response, error) {
+// an answer that is not 2xx is an error. moved, when not nil, is called for
+// each piece that goes or comes.
+func (h *httpUpstream) send(ctx context.Context, moved func(), method, path, ctype string, body func() (io.ReadCloser, int64, error)) (*http.Response, error) {
 	var last string
 	for try := 0; ; try++ {
 		tok, err := h.cred.Token(ctx, try > 0)
@@ -94,7 +100,7 @@ func (h *httpUpstream) send(ctx context.Context, method, path, ctype string, bod
 			if err != nil {
 				return nil, err
 			}
-			req.Body, req.ContentLength = rc, n
+			req.Body, req.ContentLength = watched{rc, moved}, n
 			req.Header.Set("Content-Type", ctype)
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
@@ -108,6 +114,7 @@ func (h *httpUpstream) send(ctx context.Context, method, path, ctype string, bod
 				resp.Body.Close()
 				return nil, offline(fmt.Errorf("what answered (%d) is not the server", resp.StatusCode))
 			}
+			resp.Body = watched{resp.Body, moved}
 			return resp, nil
 		}
 		err = h.refused(resp)
@@ -122,6 +129,20 @@ func (h *httpUpstream) send(ctx context.Context, method, path, ctype string, bod
 		}
 		return nil, err
 	}
+}
+
+// watched is a body that says when something of it is read.
+type watched struct {
+	io.ReadCloser
+	moved func()
+}
+
+func (w watched) Read(p []byte) (int, error) {
+	n, err := w.ReadCloser.Read(p)
+	if n > 0 && w.moved != nil {
+		w.moved()
+	}
+	return n, err
 }
 
 // ours reports whether the server itself answered: it marks every answer. A
@@ -176,6 +197,10 @@ func retryAfter(v string, now time.Time) time.Duration {
 func (h *httpUpstream) call(ctx context.Context, timeout time.Duration, method, path string, in, out any) error {
 	ctx, cancel := h.within(ctx, timeout)
 	defer cancel()
+	return h.exchange(ctx, nil, method, path, in, out)
+}
+
+func (h *httpUpstream) exchange(ctx context.Context, moved func(), method, path string, in, out any) error {
 	var body func() (io.ReadCloser, int64, error)
 	if in != nil {
 		data, err := json.Marshal(in)
@@ -186,7 +211,7 @@ func (h *httpUpstream) call(ctx context.Context, timeout time.Duration, method, 
 			return io.NopCloser(bytes.NewReader(data)), int64(len(data)), nil
 		}
 	}
-	resp, err := h.send(ctx, method, path, "application/json", body)
+	resp, err := h.send(ctx, moved, method, path, "application/json", body)
 	if err != nil {
 		return err
 	}
@@ -215,6 +240,18 @@ func (h *httpUpstream) within(ctx context.Context, d time.Duration) (context.Con
 	}
 	un := context.AfterFunc(h.stop, cancel)
 	return ctx, func() { un(); cancel() }
+}
+
+// moving is a context that ends when nothing has moved for idle, which moved is
+// to be told of.
+func (h *httpUpstream) moving(ctx context.Context, idle time.Duration) (c context.Context, moved func(), done func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	t := time.AfterFunc(idle, cancel)
+	un := func() bool { return true }
+	if h.stop != nil {
+		un = context.AfterFunc(h.stop, cancel)
+	}
+	return ctx, func() { t.Reset(idle) }, func() { t.Stop(); un(); cancel() }
 }
 
 func (h *httpUpstream) Session(ctx context.Context) (Session, error) {
@@ -342,16 +379,15 @@ func (h *httpUpstream) Fetch(space string) string {
 
 func (h *httpUpstream) Stage(ctx context.Context, sum string, size int64, open func() (io.ReadCloser, error)) error {
 	p := "/api/app/blobs/" + url.PathEscape(sum)
-	// A quarter of a megabit a second is the slowest that is waited for.
-	ctx, cancel := h.within(ctx, answerTimeout+time.Duration(size/(32<<10))*time.Second)
-	defer cancel()
-	resp, err := h.send(ctx, "HEAD", p, "", nil)
+	ctx, moved, done := h.moving(ctx, h.sendIdle)
+	defer done()
+	resp, err := h.send(ctx, moved, "HEAD", p, "", nil)
 	if err == nil {
 		resp.Body.Close()
 		return nil
 	}
 	// A HEAD has no body to say why: only the PUT's answer counts.
-	resp, err = h.send(ctx, "PUT", p, "application/octet-stream", func() (io.ReadCloser, int64, error) {
+	resp, err = h.send(ctx, moved, "PUT", p, "application/octet-stream", func() (io.ReadCloser, int64, error) {
 		rc, err := open()
 		return rc, size, err
 	})
@@ -389,7 +425,9 @@ func (h *httpUpstream) Apply(ctx context.Context, space string, c Change) (Appli
 		Conflicts []json.RawMessage `json:"conflicts"`
 		Written   int               `json:"written"`
 	}
-	if err := h.call(ctx, applyTimeout, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/apply", in, &a); err != nil {
+	ctx, moved, done := h.moving(ctx, h.sendIdle)
+	defer done()
+	if err := h.exchange(ctx, moved, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/apply", in, &a); err != nil {
 		return Applied{}, err
 	}
 	if !isCommit(a.Tip) {
@@ -399,13 +437,14 @@ func (h *httpUpstream) Apply(ctx context.Context, space string, c Change) (Appli
 }
 
 func (h *httpUpstream) Files(ctx context.Context, space string, paths []string, each func(string, int64, io.Reader) error) error {
-	ctx, cancel := h.within(ctx, applyTimeout)
-	defer cancel()
+	outer := ctx
+	ctx, moved, done := h.moving(ctx, h.filesIdle)
+	defer done()
 	in, err := json.Marshal(map[string]any{"paths": paths})
 	if err != nil {
 		return err
 	}
-	resp, err := h.send(ctx, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/files", "application/json", func() (io.ReadCloser, int64, error) {
+	resp, err := h.send(ctx, moved, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/files", "application/json", func() (io.ReadCloser, int64, error) {
 		return io.NopCloser(bytes.NewReader(in)), int64(len(in)), nil
 	})
 	if err != nil {
@@ -432,6 +471,9 @@ func (h *httpUpstream) Files(ctx context.Context, space string, paths []string, 
 			continue // never a place the answer chose
 		}
 		if err := each(hd.Name, hd.Size, tr); err != nil {
+			if ctx.Err() != nil && outer.Err() == nil {
+				return offline(err)
+			}
 			return err
 		}
 	}

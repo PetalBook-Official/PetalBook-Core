@@ -14,6 +14,16 @@ func NewUpstream(origin string, cred Credential) Upstream {
 	return newHTTPUpstream(context.Background(), origin, cred, http.DefaultTransport, time.Now)
 }
 
+// NewUpstreamWithin is NewUpstream with another patience.
+func NewUpstreamWithin(origin string, cred Credential, idle time.Duration) Upstream {
+	h := newHTTPUpstream(context.Background(), origin, cred, http.DefaultTransport, time.Now)
+	h.sendIdle, h.filesIdle = idle, idle
+	return h
+}
+
+// SetRoomLeft takes n bytes from what a join is told is free.
+func (s *Service) SetRoomLeft(n int64) { s.roomLeft = n }
+
 // Manual makes the service one that a test drives: no loop, and step is told
 // where the work is.
 func (s *Service) Manual(step func(name string)) { s.manual, s.step = true, step }

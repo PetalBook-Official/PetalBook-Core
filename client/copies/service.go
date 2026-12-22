@@ -38,6 +38,9 @@ const (
 	maxBackoff = 30 * time.Minute
 	// endedEvery is how often a credential that ended is asked about.
 	endedEvery = time.Hour
+	// othersEvery is how often the other sign-ins of an account are asked about
+	// a copy that its own does not reach and that stays for what is in it.
+	othersEvery = time.Hour
 	// farthest is the longest that anything waits: a due time beyond it is a
 	// clock that was set back.
 	farthest = time.Hour
@@ -71,9 +74,9 @@ type Options struct {
 	CacheLimit int64
 	// Transport carries the requests (http.DefaultTransport when nil).
 	Transport http.RoundTripper
-	// NetTimeout is how long a server may be silent in the middle of a fetch, or
-	// of an upload, before that is given up (a minute when 0). A slow one that
-	// goes on is waited for.
+	// NetTimeout is how long a server may be silent in the middle of a fetch
+	// before that is given up (a minute when 0). A slow one that goes on is
+	// waited for.
 	NetTimeout time.Duration
 	// Unsafe accepts a server over http anywhere. For tests only.
 	Unsafe bool
@@ -93,6 +96,15 @@ type credential struct {
 	running bool
 	// notBefore is what the server asked for with Retry-After.
 	notBefore time.Time
+	// failed is why the server does not say where the copies are, when it is
+	// there and does not, and reason one of the Reasons for it, if any.
+	failed, reason string
+	// pending: the copies of the account are still to be taken up with it.
+	pending bool
+	// othersAt is when it may be asked again about copies of other sign-ins,
+	// after othersFails failures.
+	othersAt    time.Time
+	othersFails int
 }
 
 type account struct {
@@ -105,6 +117,14 @@ type account struct {
 	first   chan struct{}
 	cache   *cache
 	owed    []string // removals the server has not been told of
+	// leaving: it is being signed out. Nobody writes in its copies and nothing
+	// new begins. quiet: nothing is sent or fetched either. gone: that is done,
+	// but for the rows.
+	leaving, quiet, gone bool
+	// work ends with the account; busy are those that use it.
+	work context.Context
+	end  context.CancelFunc
+	busy sync.WaitGroup
 }
 
 // copyState is a copy and what is known of it only while the service runs.
@@ -122,7 +142,17 @@ type copyState struct {
 	failed         string // what the last sync hit, "" when it did not
 	quotaAt        string // the commit at which the server had no room for more
 	conflicts      int
-	kept           bool // to be released, but for what is unsent in it
+	kept           bool      // to be released, but for what is unsent in it
+	why            string    // one of the Reasons for failed, or ""
+	askedOthers    time.Time // when the other sign-ins were last asked about it
+	// halfway: a move of the files failed and could not be put right yet.
+	halfway bool
+	// cancel stops the work that holds op, and stopping counts who waits for
+	// it to be over because the copy is to go.
+	cancel   context.CancelFunc
+	stopping int
+	// exported is what the copy held when it was exported to be signed out.
+	exported string
 }
 
 // Service keeps the copies. It is safe for concurrent use.
@@ -154,6 +184,8 @@ type Service struct {
 	manual bool
 	// partFiles is maxPartFiles, but in a test.
 	partFiles int
+	// roomLeft, a test's, is taken from the free space a join is told of.
+	roomLeft int64
 }
 
 var (
@@ -246,7 +278,33 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 		}
 		s.copies[r.ID] = c
 	}
+	s.sweep()
 	return s, nil
+}
+
+// sweep deletes the tokens, and whatever else is kept for an account, that no
+// row names: the process ended between the two.
+func (s *Service) sweep() {
+	dir := filepath.Join(s.opt.Layout.Dir, "accounts")
+	es, _ := os.ReadDir(dir)
+	for _, e := range es {
+		a := s.accounts[e.Name()]
+		if a == nil {
+			if err := spaces.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				s.log.Warn("what is left of an account that was signed out cannot be deleted", "error", err)
+			}
+			continue
+		}
+		toks := filepath.Dir(s.tokenPath(a.ID, "x"))
+		files, _ := os.ReadDir(toks)
+		for _, f := range files {
+			if s.credLocked(a, f.Name()) == nil {
+				if err := os.Remove(filepath.Join(toks, f.Name())); err != nil {
+					s.log.Warn("a token that is not used cannot be deleted", "error", err)
+				}
+			}
+		}
+	}
 }
 
 func newCopy(r row) *copyState { return &copyState{row: r, op: make(chan struct{}, 1)} }
@@ -257,6 +315,7 @@ func (s *Service) newAccount(ctx context.Context, a Account) (*account, error) {
 		return nil, err
 	}
 	ac := &account{Account: a, install: install, fetches: make(chan struct{}, fetchesAtOnce), first: make(chan struct{}, 1)}
+	ac.work, ac.end = context.WithCancel(s.stop)
 	if ac.cache, err = s.openCache(ctx, a.ID); err != nil {
 		return nil, err
 	}
@@ -475,6 +534,62 @@ func (c *copyState) lock(ctx context.Context) error {
 
 func (c *copyState) unlock() { <-c.op }
 
+// errStopped: the work was stopped because its copy is to go.
+var errStopped = errors.New("the copy is being removed")
+
+// hold is lock for work that a removal may stop: by the end of the context it
+// gives. done lets go of the copy.
+func (s *Service) hold(ctx context.Context, c *copyState) (held context.Context, done func(), err error) {
+	if err := c.lock(ctx); err != nil {
+		return ctx, nil, err
+	}
+	held, cancel := context.WithCancelCause(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c.stopping > 0 {
+		cancel(nil)
+		c.unlock()
+		return ctx, nil, errStopped
+	}
+	c.cancel = func() { cancel(errStopped) }
+	return held, func() {
+		s.mu.Lock()
+		c.cancel = nil
+		s.mu.Unlock()
+		cancel(nil)
+		c.unlock()
+	}, nil
+}
+
+// stopped is err, or errStopped when that is why there is one.
+func stopped(held context.Context, err error) error {
+	if err != nil && context.Cause(held) == errStopped {
+		return errStopped
+	}
+	return err
+}
+
+// takeOver is lock that stops whatever is being done with the copy.
+func (s *Service) takeOver(ctx context.Context, c *copyState) error {
+	s.mu.Lock()
+	c.stopping++
+	if c.cancel != nil {
+		c.cancel()
+	}
+	s.mu.Unlock()
+	err := c.lock(ctx)
+	s.mu.Lock()
+	c.stopping--
+	s.mu.Unlock()
+	return err
+}
+
+func (s *Service) isLeaving(a *account) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return a.leaving
+}
+
 func (s *Service) at(name string) {
 	if s.step != nil {
 		s.step(name)
@@ -515,18 +630,21 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 	if again != nil {
 		cr.ID = again.ID
 	}
+	s.wmu.Lock()
+	s.mu.Lock()
+	leaving := s.accounts[id] != nil && s.accounts[id].leaving
+	s.mu.Unlock()
+	if leaving {
+		s.wmu.Unlock()
+		return Account{}, errors.New("the account is just being signed out")
+	}
 	// The file first: a row without its token could never be used.
 	p := s.tokenPath(id, cr.ID)
-	if err := secretfile.MkdirAll(s.accountDir(id)); err != nil {
+	if err := errors.Join(secretfile.MkdirAll(s.accountDir(id)), secretfile.MkdirAll(filepath.Dir(p)), secretfile.Write(p, []byte(token+"\n"))); err != nil {
+		s.wmu.Unlock()
 		return Account{}, err
 	}
-	if err := secretfile.MkdirAll(filepath.Dir(p)); err != nil {
-		return Account{}, err
-	}
-	if err := secretfile.Write(p, []byte(token+"\n")); err != nil {
-		return Account{}, err
-	}
-	s.wmu.Lock()
+	s.at("token written")
 	now := s.now().UnixMilli()
 	err = s.opt.DB.Tx(context.WithoutCancel(ctx), "", func(q userstate.Q) error {
 		if _, err := q.Exec(ctx, `INSERT INTO accounts(id, origin, person, name, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name`,
@@ -536,6 +654,9 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 		_, err := q.Exec(ctx, `INSERT INTO account_credentials(account, id, kind, created) VALUES (?, ?, ?, ?) ON CONFLICT (account, id) DO UPDATE SET state = 'ok', ended_copies = ''`, id, cr.ID, cr.Kind, now)
 		return err
 	})
+	if err != nil && again == nil {
+		err = errors.Join(err, os.Remove(p))
+	}
 	s.wmu.Unlock()
 	if err != nil {
 		return Account{}, err
@@ -562,10 +683,7 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 	cred.Ended, cred.EndedCopies, cred.due = false, "", time.Time{}
 	out := a.Account
 	s.mu.Unlock()
-	if err := s.takeUp(ctx, a, cred); err != nil {
-		// It is tried again with the next heads.
-		s.log.Warn("the copies of an account could not all be taken up with its new sign-in", "account", id, "error", err)
-	}
+	s.takeUpPending(ctx, a, cred)
 	s.Start()
 	return out, nil
 }
@@ -577,33 +695,43 @@ func (givenToken) ID() string                                    { return "" }
 func (givenToken) Kind() string                                  { return CredentialToken }
 func (t givenToken) Token(context.Context, bool) (string, error) { return string(t), nil }
 
+// takeUpPending is takeUp, made again with the next round when it fails.
+func (s *Service) takeUpPending(ctx context.Context, a *account, cred *credential) {
+	err := s.takeUp(ctx, a, cred)
+	s.mu.Lock()
+	cred.pending = err != nil
+	s.mu.Unlock()
+	if err != nil {
+		s.log.Warn("the copies of an account could not all be taken up with its new sign-in", "account", a.ID, "error", err)
+	}
+}
+
 // takeUp registers the copies of an account again through a new credential, as
 // the server keys what it knows of them by the install, and reaches those with
 // it that are not reached, or only for reading, now.
 func (s *Service) takeUp(ctx context.Context, a *account, cred *credential) error {
 	var first error
 	for _, r := range s.rowsOf(a.ID) {
-		if r.Credential == cred.ID && r.State == stateOK {
+		if r.Credential == cred.ID && r.State == stateOK || r.Removing != "" {
 			continue
 		}
 		in, err := cred.up.Info(ctx, r.Space)
+		if err == nil {
+			had := s.credOf(r)
+			if had != nil && !had.Ended && had != cred && (r.State == stateOK || !in.Write) {
+				continue
+			}
+			// Only this names the install: a removal that was asked for while the
+			// copy had no way to be told is said now.
+			err = cred.up.Register(ctx, r.Space, a.install, s.opt.Device)
+		}
 		var re *Refusal
 		if errors.As(err, &re) && re.Code == SaysCopyRemoved {
-			// Asked for while the copy had no way to be told.
-			err = s.act(ctx, r.ID, decideHead(situation{Space: r.Space}, Head{Space: r.Space, State: HeadRemove}), false)
-			first = cmp.Or(first, err)
+			first = cmp.Or(first, s.act(ctx, r.ID, removalAsked, false))
 			continue
 		} else if errors.As(err, &re) {
 			continue // not reached this way
 		} else if err != nil {
-			first = cmp.Or(first, err)
-			continue
-		}
-		had := s.credOf(r)
-		if had != nil && !had.Ended && had != cred && (r.State == stateOK || !in.Write) {
-			continue
-		}
-		if err := cred.up.Register(ctx, r.Space, a.install, s.opt.Device); err != nil {
 			first = cmp.Or(first, err)
 			continue
 		}
@@ -665,10 +793,16 @@ func (s *Service) MayWrite(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.copies[id]
-	if c == nil || c.State != stateReadOnly {
-		return nil
+	switch {
+	case c == nil:
+	case s.accounts[c.Account] != nil && s.accounts[c.Account].leaving:
+		return &ReadOnlyError{Reason: ReasonSignedOut}
+	case c.State == stateReadOnly:
+		return &ReadOnlyError{Reason: c.Reason}
+	case c.halfway:
+		return &ReadOnlyError{Reason: ReasonMoving} // a page may be half of one
 	}
-	return &ReadOnlyError{Reason: c.Reason}
+	return nil
 }
 
 // Attach is called with a copy that was just opened, before anyone has it.
@@ -820,18 +954,21 @@ func (s *Service) poll() time.Time {
 		c *credential
 	}
 	var heads []todo
-	var making, removing []string
+	var making, removing, repairing []string
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return next
 	}
 	for id, c := range s.copies {
+		if a := s.accounts[c.Account]; a != nil && a.leaving {
+			continue
+		}
 		if c.due.Sub(now) > farthest {
 			c.due = now.Add(farthest)
 		}
 		if c.syncing || c.due.After(now) {
-			if c.due.After(now) && (c.State == stateMaking || c.Removing != "") && c.due.Before(next) {
+			if c.due.After(now) && (c.State == stateMaking || c.Removing != "" || c.halfway) && c.due.Before(next) {
 				next = c.due
 			}
 			continue
@@ -843,9 +980,16 @@ func (s *Service) poll() time.Time {
 		case c.State == stateMaking && c.Reason != ReasonNames:
 			c.syncing = true
 			making = append(making, id)
+		case c.halfway:
+			// It needs no server, and nobody can write until it is done.
+			c.syncing = true
+			repairing = append(repairing, id)
 		}
 	}
 	for _, a := range s.accounts {
+		if a.leaving {
+			continue
+		}
 		for _, c := range a.creds {
 			if c.due.Sub(now) > farthest {
 				c.due = now.Add(farthest)
@@ -870,6 +1014,9 @@ func (s *Service) poll() time.Time {
 	for _, id := range making {
 		s.background(func() { s.finish(id, s.make(s.stop, id)) })
 	}
+	for _, id := range repairing {
+		s.background(func() { s.finish(id, s.repair(s.stop, id)) })
+	}
 	for _, h := range heads {
 		s.background(func() { s.round(s.stop, h.a, h.c) })
 	}
@@ -878,7 +1025,7 @@ func (s *Service) poll() time.Time {
 
 // wantedLocked says whether a credential has anything to ask for.
 func (s *Service) wantedLocked(a *account, c *credential) bool {
-	if len(a.owed) > 0 {
+	if len(a.owed) > 0 || c.pending {
 		return true
 	}
 	for _, r := range s.copies {
@@ -911,6 +1058,23 @@ func (s *Service) spawn(f func()) bool {
 	return true
 }
 
+// spawnFor is spawn for work that uses what is kept of an account: it is over
+// before that is deleted.
+func (s *Service) spawnFor(a *account, f func()) bool {
+	s.mu.Lock()
+	if a.gone {
+		s.mu.Unlock()
+		return false
+	}
+	a.busy.Add(1)
+	s.mu.Unlock()
+	if !s.spawn(func() { defer a.busy.Done(); f() }) {
+		a.busy.Done()
+		return false
+	}
+	return true
+}
+
 // finish notes how a piece of work on a copy ended, and when it may be tried
 // again.
 func (s *Service) finish(id string, err error) {
@@ -923,7 +1087,7 @@ func (s *Service) finish(id string, err error) {
 	c.syncing = false
 	now := s.now()
 	if err == nil {
-		c.fails, c.failed, c.due, c.notBefore = 0, "", time.Time{}, time.Time{}
+		c.fails, c.failed, c.why, c.due, c.notBefore = 0, "", "", time.Time{}, time.Time{}
 		if a := s.accounts[c.Account]; a != nil {
 			a.offline = false
 			if c.dirty && c.State == stateOK { // written while it synced
@@ -936,10 +1100,14 @@ func (s *Service) finish(id string, err error) {
 		}
 		return
 	}
-	if s.stop.Err() != nil {
+	if s.stop.Err() != nil || errors.Is(err, errStopped) {
 		return
 	}
-	c.failed = gitstore.Scrub(err.Error())
+	c.failed, c.why = gitstore.Scrub(err.Error()), reasonOf(err)
+	var re *Refusal
+	if errors.As(err, &re) && re.Status == http.StatusForbidden && c.State == stateReadOnly {
+		c.failed, c.why = "", "" // it says so by being read-only
+	}
 	var u *Unavailable
 	wait := time.Duration(0)
 	if errors.As(err, &u) {
@@ -962,6 +1130,18 @@ func (s *Service) finish(id string, err error) {
 	s.log.Warn("a copy did not sync", "space", id, "error", c.failed)
 }
 
+// reasonOf is the Reason for an error, "" when there is none.
+func reasonOf(err error) string {
+	var re *Refusal
+	switch {
+	case errors.As(err, &re) && (re.Status == http.StatusUpgradeRequired || re.Code == SaysTooOld):
+		return ReasonTooOld
+	case errors.Is(err, ErrDiskFull):
+		return ReasonSpace
+	}
+	return ""
+}
+
 // backoff is how long is waited after fails failures and one more.
 func backoff(every time.Duration, fails int) time.Duration {
 	d := every
@@ -978,9 +1158,16 @@ func (s *Service) jittered() time.Duration {
 
 // round asks once where the copies of a credential are and does what follows.
 func (s *Service) round(ctx context.Context, a *account, cred *credential) {
+	s.mu.Lock()
+	pending := cred.pending
+	s.mu.Unlock()
+	if pending {
+		s.takeUpPending(ctx, a, cred)
+	}
 	jobs, err := s.heads(ctx, a, cred, "", false)
 	s.mu.Lock()
 	cred.running = false
+	cred.failed, cred.reason = whyNoHeads(cred, err)
 	cred.due = s.nextAsk(a, cred, err)
 	s.mu.Unlock()
 	s.confirmRemovals(ctx, a, cred)
@@ -990,6 +1177,23 @@ func (s *Service) round(ctx context.Context, a *account, cred *credential) {
 	for _, j := range s.order(jobs) {
 		s.background(func() { s.finish(j.id, s.actIn(ctx, a, j)) })
 	}
+}
+
+// shownAfter is how many times in a row the server has to fail before that is
+// shown.
+const shownAfter = 3
+
+// whyNoHeads is what is shown of a heads call that ended with err: nothing when
+// the server cannot be reached, which is shown as such.
+func whyNoHeads(cred *credential, err error) (failed, reason string) {
+	var u *Unavailable
+	var re *Refusal
+	switch {
+	case err == nil || cred.Ended:
+	case errors.As(err, &re), errors.As(err, &u) && !u.Offline && cred.fails+1 >= shownAfter:
+		return gitstore.Scrub(err.Error()), reasonOf(err)
+	}
+	return "", ""
 }
 
 // nextAsk is when a credential asks again after err. Hold mu.
@@ -1034,7 +1238,12 @@ func (s *Service) order(jobs []job) []job {
 	now := s.now()
 	var out []job
 	for _, j := range jobs {
-		if c := s.copies[j.id]; c != nil && !c.syncing && (!c.due.After(now) || j.v.Remove == removeCopy) {
+		c := s.copies[j.id]
+		if c == nil || s.accounts[c.Account] != nil && s.accounts[c.Account].leaving {
+			continue
+		}
+		// A removal does not wait for a sync that may take hours: it stops it.
+		if j.v.Remove == removeCopy || !c.syncing && !c.due.After(now) {
 			c.syncing = true
 			out = append(out, j)
 		}
@@ -1070,10 +1279,10 @@ func (s *Service) actIn(ctx context.Context, a *account, j job) error {
 // says what is to be done.
 func (s *Service) heads(ctx context.Context, a *account, cred *credential, only string, byHand bool) ([]job, error) {
 	var rows []row
-	kept := map[string]bool{}
+	kept, asked := map[string]bool{}, map[string]time.Time{}
 	s.mu.Lock()
 	for _, c := range s.copies {
-		kept[c.ID] = c.kept
+		kept[c.ID], asked[c.ID] = c.kept, c.askedOthers
 		if c.Account == a.ID && c.Credential == cred.ID && c.State != stateMaking && c.Removing == "" && (only == "" || only == c.ID) {
 			rows = append(rows, c.row)
 		}
@@ -1097,18 +1306,37 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 		for _, h := range heads {
 			by[h.Space] = h
 		}
+		// What this sign-in does not reach another one may: all are asked at
+		// once, and for copies that only stay for what is in them seldom.
+		now := s.now()
+		var elsewhere []row
+		rest := map[string]bool{}
 		for _, r := range part {
+			h, ok := by[r.Space]
+			if !ok {
+				continue
+			}
+			if v := decideHead(s.situation(r, byHand), h); v.Remove == releaseCopy || h.State == HeadOff {
+				if at := asked[r.ID]; !byHand && kept[r.ID] && idle(r, v, true) && !at.After(now) && now.Sub(at) < othersEvery {
+					rest[r.ID] = true
+					continue
+				}
+				elsewhere = append(elsewhere, r)
+			}
+		}
+		others := s.others(ctx, a, elsewhere)
+		for _, r := range part {
+			if rest[r.ID] {
+				continue
+			}
 			h, ok := by[r.Space]
 			if !ok {
 				s.log.Warn("the server did not say where a copy is; nothing is done", "space", r.ID)
 				continue
 			}
 			sit := s.situation(r, byHand)
+			sit.Other = others[r.ID] // reachNone when nobody was asked
 			v := decideHead(sit, h)
-			if v.Remove == releaseCopy || h.State == HeadOff {
-				sit.Other = s.other(ctx, a, r)
-				v = decideHead(sit, h)
-			}
 			if !v.Known {
 				s.log.Warn("the server said something of a copy that is not understood; nothing is done", "space", r.ID, "state", h.State)
 				continue
@@ -1191,6 +1419,11 @@ func (s *Service) syncNow(ctx context.Context, a *account, r row) error {
 			return noSignIn()
 		}
 		jobs, err := s.heads(ctx, a, cred, r.ID, true)
+		if err == nil {
+			s.mu.Lock()
+			cred.failed, cred.reason = "", ""
+			s.mu.Unlock()
+		}
 		for _, j := range jobs {
 			err = cmp.Or(err, s.act(ctx, j.id, j.v, true))
 		}
@@ -1321,6 +1554,10 @@ func (s *Service) statusLocked(c *copyState) Status {
 		st.State = StateOffline
 	case c.failed != "":
 		st.State = StateError
+		st.Reason = cmp.Or(st.Reason, c.why)
+	case a != nil && s.credLocked(a, c.Credential) != nil && s.credLocked(a, c.Credential).failed != "":
+		cr := s.credLocked(a, c.Credential)
+		st.State, st.Error, st.Reason = StateError, cr.failed, cr.reason
 	case c.dirty || c.sending || c.Unsent > 0:
 		st.State = StateUnsent
 	default:

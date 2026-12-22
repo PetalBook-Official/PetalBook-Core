@@ -8,9 +8,15 @@ package space
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -309,6 +315,75 @@ func Remains(ctx context.Context, root, stateDir, commit string) string {
 		return "the copy has files that no commit has"
 	}
 	return ""
+}
+
+// Contents is a mark of all that is in the folder root of a space: the commit it
+// is at, and every file that differs from it or that no commit has, by content.
+// Two that are equal were made of the same words.
+func Contents(ctx context.Context, root string) (string, error) {
+	repo := gitstore.Open(gitstore.Options{Dir: root})
+	head, err := repo.FindCommit(ctx, "HEAD")
+	if err != nil {
+		return "", err
+	}
+	loose, err := looseFiles(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	all := sha256.New()
+	fmt.Fprintf(all, "%s\n", head)
+	add := func(p string) error {
+		file := filepath.Join(root, filepath.FromSlash(p))
+		fi, err := os.Lstat(file)
+		if errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(all, "%q gone\n", p)
+			return nil
+		} else if err != nil {
+			return err
+		}
+		sum := sha256.New()
+		switch {
+		case fi.Mode()&fs.ModeSymlink != 0:
+			to, err := os.Readlink(file)
+			if err != nil {
+				return err
+			}
+			io.WriteString(sum, to)
+		case fi.Mode().IsRegular():
+			f, err := os.Open(file)
+			if err != nil {
+				return err
+			}
+			_, err = io.Copy(sum, f)
+			f.Close()
+			if err != nil {
+				return err
+			}
+		}
+		fmt.Fprintf(all, "%q %v %x\n", p, fi.Mode(), sum.Sum(nil))
+		return nil
+	}
+	for _, p := range loose {
+		if !strings.HasSuffix(p, "/") {
+			if err := add(p); err != nil {
+				return "", err
+			}
+			continue
+		}
+		if err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(p)), func(file string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			rel, err := filepath.Rel(root, file)
+			if err != nil {
+				return err
+			}
+			return add(filepath.ToSlash(rel))
+		}); err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(all.Sum(nil)), nil
 }
 
 // CommitOutside commits these files as they are in the folder: files that a

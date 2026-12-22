@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -74,7 +75,20 @@ func (s *Service) ExportUnsent(ctx context.Context, id, dir string) error {
 		return err
 	}
 	defer in.Close()
-	for _, rel := range loose {
+	for i := 0; i < len(loose); i++ {
+		rel := loose[i]
+		if strings.HasSuffix(rel, "/") {
+			// A repository inside the folder: all of its files.
+			if err := fs.WalkDir(in.FS(), strings.TrimSuffix(rel, "/"), func(p string, d fs.DirEntry, err error) error {
+				if err == nil && !d.IsDir() {
+					loose = append(loose, p)
+				}
+				return err
+			}); err != nil {
+				return err
+			}
+			continue
+		}
 		fi, err := in.Lstat(filepath.FromSlash(rel))
 		if err != nil || !fi.Mode().IsRegular() {
 			continue // deleted, or a link: nothing of its own

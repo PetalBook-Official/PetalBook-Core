@@ -45,6 +45,19 @@ func (o *solo) draft(t *testing.T, body string) {
 	}
 }
 
+// drafts are the texts of the drafts of a copy.
+func (d *device) drafts(id string) (out []string) {
+	d.t.Helper()
+	ds, err := userstate.SpaceDraftTexts(d.t.Context(), d.state.Q(), id, "", "", 10)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	for _, x := range ds {
+		out = append(out, x.Body)
+	}
+	return out
+}
+
 // isGone fails unless nothing of the copy is on the device.
 func (o *solo) isGone(t *testing.T) {
 	t.Helper()
@@ -73,6 +86,10 @@ var words = map[string]func(t *testing.T, o *solo){
 	"a draft": func(t *testing.T, o *solo) { o.draft(t, "only here\n") },
 	"a file nobody added": func(t *testing.T, o *solo) {
 		write(t, o.d.svc.Root(o.id)+"/loose.txt", "only here\n")
+	},
+	"a file that is ignored": func(t *testing.T, o *solo) {
+		write(t, o.d.svc.Root(o.id)+"/.git/info/exclude", "*.log\n")
+		write(t, o.d.svc.Root(o.id)+"/notes.log", "only here\n")
 	},
 	"a file changed outside": func(t *testing.T, o *solo) {
 		f := o.d.svc.Root(o.id) + "/Page.md"
@@ -146,7 +163,7 @@ func TestEndings(t *testing.T) {
 
 				want := c.want
 				switch {
-				case want == released && what == "nothing", want == sent && !slices.Contains([]string{"a draft", "a file nobody added", "a file changed outside"}, what):
+				case want == released && what == "nothing", want == sent && !slices.Contains([]string{"a draft", "a file nobody added", "a file that is ignored", "a file changed outside"}, what):
 					want = deleted
 				case want == released || want == sent:
 					want = readOnly

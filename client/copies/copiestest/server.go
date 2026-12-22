@@ -83,6 +83,7 @@ type Credential struct {
 	Remove []string
 	// Spaces, when not nil, are the only ones the token reaches.
 	Spaces []string
+	tok    string
 }
 
 // Space is a space of the server.
@@ -115,16 +116,22 @@ type Server struct {
 	count    map[string]int
 	in, out  int64
 	unsent   map[string]int
-	copies   map[string]string // space -> install
-	confirms []string
-	seen     []string
+	copies   map[string]string  // space -> install
+	reached  map[[2]string]bool // token, space: registered with it
+	// FilesLimit is how many bytes of attachments one answer has at most; what
+	// is beyond it is left out.
+	FilesLimit int64
+	confirms   []string
+	seen       []string
+	made       int
 }
 
 // New starts a server. Tokens are made with Token.
 func New(t testing.TB) *Server {
 	t.Helper()
 	s := &Server{t: t, spaces: map[string]*Space{}, creds: map[string]*Credential{}, access: map[[2]string]Access{}, removals: map[string]bool{},
-		applies: map[string][]byte{}, staged: map[string][]byte{}, faults: map[string][]Fault{}, count: map[string]int{}, unsent: map[string]int{}, copies: map[string]string{}}
+		applies: map[string][]byte{}, staged: map[string][]byte{}, faults: map[string][]Fault{}, count: map[string]int{}, unsent: map[string]int{}, copies: map[string]string{},
+		reached: map[[2]string]bool{}, FilesLimit: 32 << 20}
 	mux := http.NewServeMux()
 	for pattern, r := range map[string]struct {
 		name string
@@ -163,8 +170,9 @@ func New(t testing.TB) *Server {
 func (s *Server) Token(person string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tok := "pbt_" + person + "_" + strconv.Itoa(len(s.creds)) + "_secret"
-	s.creds[tok] = &Credential{Person: person}
+	tok := "pbt_" + person + "_" + strconv.Itoa(s.made) + "_secret"
+	s.made++ // never the name of a forgotten one
+	s.creds[tok] = &Credential{Person: person, tok: tok}
 	return tok
 }
 
@@ -189,7 +197,10 @@ func (s *Server) Grant(person, spaceID, state string) {
 	s.access[[2]string{person, spaceID}] = Access{State: state, Role: "member"}
 }
 
-// Remove asks for the removal of the copies of a space.
+// Remove asks for the removal of the copies of a space. As the design has it, a
+// sign-in is told so in heads when a copy was registered with it, and in the
+// refusal of whatever it does with the space then; registering is refused to
+// everybody. GET, which names no install, knows nothing of it.
 func (s *Server) Remove(spaceID string, on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -533,14 +544,22 @@ func (s *Server) session(w http.ResponseWriter, _ *http.Request, c *Credential) 
 
 // reach is the space and what the credential may do with it.
 func (s *Server) reach(id string, c *Credential) (*Space, Access) {
+	sp, a := s.granted(id, c)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sp != nil && s.removals[id] && s.reached[[2]string{c.tok, id}] {
+		a.State = "remove"
+	}
+	return sp, a
+}
+
+// granted is reach without a word of a removal.
+func (s *Server) granted(id string, c *Credential) (*Space, Access) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sp, a := s.spaces[id], s.access[[2]string{c.Person, id}]
 	if sp == nil || a.State == "" || c.Spaces != nil && !slices.Contains(c.Spaces, id) {
 		return nil, Access{State: "gone"}
-	}
-	if s.removals[id] {
-		a.State = "remove"
 	}
 	return sp, a
 }
@@ -548,6 +567,10 @@ func (s *Server) reach(id string, c *Credential) (*Space, Access) {
 // enter is reach for a route that needs the space, which it holds.
 func (s *Server) enter(w http.ResponseWriter, r *http.Request, c *Credential, write bool) (*Space, func(), bool) {
 	sp, a := s.reach(r.PathValue("space"), c)
+	return s.enterAs(w, sp, a, write)
+}
+
+func (s *Server) enterAs(w http.ResponseWriter, sp *Space, a Access, write bool) (*Space, func(), bool) {
 	switch {
 	case a.State == "gone":
 		deny(w, http.StatusNotFound, "not_found", "")
@@ -589,7 +612,7 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request, c *Credential) {
 	slices.Sort(ids)
 	out := []any{}
 	for _, id := range ids {
-		if sp, a := s.reach(id, c); sp != nil {
+		if sp, a := s.granted(id, c); sp != nil {
 			out = append(out, s.describe(sp, a))
 		}
 	}
@@ -597,25 +620,32 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request, c *Credential) {
 }
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request, c *Credential) {
-	sp, done, ok := s.enter(w, r, c, false)
+	sp, a := s.granted(r.PathValue("space"), c)
+	sp, done, ok := s.enterAs(w, sp, a, false)
 	if !ok {
 		return
 	}
 	defer done()
-	_, a := s.reach(sp.ID, c)
 	writeJSON(w, 200, s.describe(sp, a))
 }
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request, c *Credential) {
 	var in struct{ Install, DeviceName string }
 	json.NewDecoder(r.Body).Decode(&in)
-	sp, done, ok := s.enter(w, r, c, false)
+	sp, a := s.granted(r.PathValue("space"), c)
+	s.mu.Lock()
+	if sp != nil && s.removals[sp.ID] {
+		a.State = "remove"
+	}
+	s.mu.Unlock()
+	sp, done, ok := s.enterAs(w, sp, a, false)
 	if !ok {
 		return
 	}
 	defer done()
 	s.mu.Lock()
 	s.copies[sp.ID] = in.Install
+	s.reached[[2]string{c.tok, sp.ID}] = true
 	s.mu.Unlock()
 	writeJSON(w, 200, map[string]any{})
 }
@@ -840,6 +870,7 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request, c *Credential) {
 	w.Header().Set("Content-Type", "application/x-tar")
 	tw := tar.NewWriter(w)
 	defer tw.Close()
+	var sent int64
 	for _, p := range in.Paths {
 		f, st, err := sp.sp.OpenFile("assets/" + p)
 		if sp.assets != nil {
@@ -851,6 +882,11 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request, c *Credential) {
 		if err != nil {
 			continue
 		}
+		if sent > 0 && sent+st.Size() > s.FilesLimit {
+			f.Close()
+			continue
+		}
+		sent += st.Size()
 		tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: p, Size: st.Size(), Mode: 0o644})
 		io.Copy(tw, f)
 		f.Close()

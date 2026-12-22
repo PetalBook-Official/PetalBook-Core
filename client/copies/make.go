@@ -107,6 +107,9 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 	}
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
+	if s.isLeaving(a) {
+		return "", ErrNoAccount
+	}
 	if id := s.copyOf(a.ID, in.Space); id != "" {
 		return id, nil
 	}
@@ -217,17 +220,19 @@ func (s *Service) make(ctx context.Context, id string) error {
 	return s.notMade(ctx, r, err)
 }
 
-func (s *Service) makeLocked(ctx context.Context, id string, c *copyState, a *account) error {
+func (s *Service) makeLocked(ctx context.Context, id string, c *copyState, a *account) (err error) {
 	select {
 	case a.first <- struct{}{}:
 		defer func() { <-a.first }()
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	if err := c.lock(ctx); err != nil {
+	ctx, done, err := s.hold(ctx, c)
+	if err != nil {
 		return err
 	}
-	defer c.unlock()
+	defer done()
+	defer func() { err = stopped(ctx, err) }()
 	r, ok := s.row(id)
 	if !ok || r.State != stateMaking || r.Removing != "" {
 		return nil

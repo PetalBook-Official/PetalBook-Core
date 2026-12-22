@@ -3,7 +3,10 @@ package copies
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,8 +29,13 @@ import (
 //	   the rows, in one transaction with the note that the server is to be told
 //	5. the server is told, as often as it takes; nothing waits for that
 
-// reasonByHand: the person turned the copy off, and was told what is unsent.
-const reasonByHand = "by_hand"
+const (
+	// reasonByHand: the person turned the copy off, and was told what is unsent.
+	reasonByHand = "by_hand"
+	// reasonUnkept: they turned it off, or signed out, when nothing was unsent.
+	// When something is after all, the copy stays as it was.
+	reasonUnkept = "unkept"
+)
 
 // forced says whether a copy that goes for this reason goes with what is
 // unsent in it.
@@ -65,7 +73,12 @@ func (s *Service) act(ctx context.Context, id string, v verdict, byHand bool) er
 			case re.Status == 403 && (re.Code == SaysNoPermission || re.Code == SaysSpaceDisabled || re.Code == SaysFeatureOff):
 				// What is unsent stays; the saved change too, until the server
 				// can be asked what became of it.
-				return s.setAccess(ctx, id, stateReadOnly, re.Code)
+				if v.Remove == sendThenRelease {
+					// It was to go once that was sent, and cannot be.
+					s.keepIt(id)
+					return s.setAccess(ctx, id, stateReadOnly, v.Reason)
+				}
+				return cmp.Or(s.setAccess(ctx, id, stateReadOnly, re.Code), err)
 			case re.Status == 404:
 				err = s.where(ctx, r, cred.up, re)
 			case re.Status == 426:
@@ -159,42 +172,132 @@ func (s *Service) setAccess(ctx context.Context, id, state, reason string) error
 // other says whether another credential of the account reaches a copy, and has
 // the copy go on with it when one does.
 func (s *Service) other(ctx context.Context, a *account, r row) reach {
-	s.mu.Lock()
+	return s.others(ctx, a, []row{r})[r.ID]
+}
+
+// others is other for copies that one credential does not reach, in as few
+// requests as can be.
+func (s *Service) others(ctx context.Context, a *account, rows []row) map[string]reach {
+	out := map[string]reach{}
+	if len(rows) == 0 {
+		return out
+	}
+	now := s.now()
 	var rest []*credential
+	unsure := func(rows []row) {
+		for _, r := range rows {
+			if out[r.ID] == reachNone {
+				out[r.ID] = reachUnknown
+			}
+		}
+	}
+	s.mu.Lock()
 	for _, c := range a.creds {
-		if c.ID != r.Credential && !c.Ended {
+		switch wait := c.othersAt.Sub(now); {
+		case c.ID == rows[0].Credential || c.Ended:
+		case wait > 0 && wait <= farthest:
+			unsure(rows) // it did not answer a moment ago
+		default:
 			rest = append(rest, c)
 		}
 	}
+	for _, r := range rows {
+		if c := s.copies[r.ID]; c != nil {
+			c.askedOthers = now
+		}
+	}
 	s.mu.Unlock()
-	out := reachNone
 	for _, c := range rest {
-		heads, err := c.up.Heads(ctx, []Ask{{Space: r.Space, Unsent: r.Unsent}})
-		var ended *Ended
-		if errors.As(err, &ended) {
-			continue
-		}
-		if err != nil {
-			out = reachUnknown
-			continue
-		}
-		i := slices.IndexFunc(heads, func(h Head) bool { return h.Space == r.Space })
-		if i < 0 {
-			out = reachUnknown
-			continue
-		}
-		switch h := heads[i]; h.State {
-		case HeadGone, HeadOff:
-		case HeadOK, HeadReadOnly, HeadDisabled, HeadRestoring:
-			if err := s.update(ctx, r.ID, func(r *row) { r.Credential = c.ID }, nil); err != nil {
-				return reachUnknown
+		open := slices.DeleteFunc(slices.Clone(rows), func(r row) bool { return out[r.ID] == reachYes || out[r.ID] == reachRemoved })
+		for part := range slices.Chunk(open, MaxHeads) {
+			ask := make([]Ask, len(part))
+			for i, r := range part {
+				ask[i] = Ask{Space: r.Space, Unsent: r.Unsent}
 			}
-			return reachYes
-		default:
-			out = reachUnknown
+			heads, err := c.up.Heads(ctx, ask)
+			s.answered(c, err)
+			var ended *Ended
+			if errors.As(err, &ended) {
+				// It reaches nothing, but what it says of a removal counts.
+				for _, r := range part {
+					if decideEnded(situation{Space: r.Space}, ended, false).Remove == removeCopy {
+						out[r.ID] = reachRemoved
+					}
+				}
+				break
+			}
+			if err != nil {
+				unsure(open)
+				break
+			}
+			for _, r := range part {
+				i := slices.IndexFunc(heads, func(h Head) bool { return h.Space == r.Space })
+				if i < 0 {
+					unsure([]row{r})
+					continue
+				}
+				switch got := s.goOver(ctx, a, c, r, heads[i]); got {
+				case reachNone:
+				case reachUnknown:
+					unsure([]row{r})
+				default:
+					out[r.ID] = got
+				}
+			}
 		}
 	}
 	return out
+}
+
+// answered notes whether a credential answered when it was asked about copies of
+// another, which it is not at once again when it did not.
+func (s *Service) answered(c *credential, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ended *Ended
+	if err == nil || errors.As(err, &ended) {
+		c.othersAt, c.othersFails = time.Time{}, 0
+		return
+	}
+	wait := backoff(s.opt.Interval, c.othersFails)
+	var u *Unavailable
+	if errors.As(err, &u) {
+		wait = max(wait, min(u.RetryAfter, farthest))
+	}
+	c.othersAt = s.now().Add(wait)
+	c.othersFails++
+}
+
+// goOver has a copy go on with the credential c when h, what the server says to
+// c, allows it.
+func (s *Service) goOver(ctx context.Context, a *account, c *credential, r row, h Head) reach {
+	switch h.State {
+	case HeadGone, HeadOff:
+		return reachNone
+	case HeadRemove:
+		return reachRemoved
+	case HeadOK, HeadReadOnly, HeadDisabled, HeadRestoring:
+	default:
+		return reachUnknown
+	}
+	// The server tells a sign-in of a removal only for a copy that was
+	// registered with it.
+	err := c.up.Register(ctx, r.Space, a.install, s.opt.Device)
+	var re *Refusal
+	var ended *Ended
+	switch {
+	case errors.As(err, &re) && re.Code == SaysCopyRemoved:
+		return reachRemoved
+	case errors.As(err, &re) && (h.State == HeadDisabled || h.State == HeadRestoring), err == nil:
+	case errors.As(err, &ended):
+		return reachNone
+	default:
+		return reachUnknown
+	}
+	if err := s.update(ctx, r.ID, func(r *row) { r.Credential = c.ID }, nil); err != nil {
+		return reachUnknown
+	}
+	return reachYes
 }
 
 // ended deals with the refusal of a credential, and answers it (or what went
@@ -205,14 +308,14 @@ func (s *Service) ended(ctx context.Context, a *account, cred *credential, e *En
 	}
 	var first error
 	all := e.Copies == RemoveCopies
-	for _, r := range s.rowsOf(a.ID) {
-		mine := r.Credential == cred.ID
+	rows := s.rowsOf(a.ID)
+	others := s.others(ctx, a, slices.DeleteFunc(slices.Clone(rows), func(r row) bool {
+		return r.Credential != cred.ID || r.Removing != "" || decideEnded(situation{Space: r.Space}, e, true).Remove == removeCopy
+	}))
+	for _, r := range rows {
 		sit := s.situation(r, false)
-		v := decideEnded(sit, e, mine)
-		if mine && v.Remove != removeCopy {
-			sit.Other = s.other(ctx, a, r)
-			v = decideEnded(sit, e, mine)
-		}
+		sit.Other = others[r.ID]
+		v := decideEnded(sit, e, r.Credential == cred.ID)
 		if v == (verdict{}) {
 			continue
 		}
@@ -271,15 +374,23 @@ func (s *Service) remove(ctx context.Context, id, reason string, confirm bool) e
 	if c == nil {
 		return nil
 	}
-	if err := c.lock(ctx); err != nil {
-		return err
-	}
-	defer c.unlock()
 	r, ok := s.row(id)
 	if !ok {
 		return nil
 	}
-	if !forced(reason) && r.State != stateMaking {
+	take := c.lock
+	if forced(reason) || reason == reasonUnkept || r.State == stateMaking {
+		// A first copy or a sync may take hours, and is of no use any more.
+		take = func(ctx context.Context) error { return s.takeOver(ctx, c) }
+	}
+	if err := take(ctx); err != nil {
+		return err
+	}
+	defer c.unlock()
+	if r, ok = s.row(id); !ok {
+		return nil
+	}
+	if !forced(reason) && reason != reasonUnkept && r.State != stateMaking {
 		// Seen from outside, before anybody's work is disturbed.
 		if why := s.unsentIn(ctx, r); why != "" {
 			s.keepIt(id)
@@ -303,7 +414,10 @@ func (s *Service) resumeRemoval(ctx context.Context, id string) error {
 		return err
 	}
 	defer c.unlock()
-	return s.removeNoted(ctx, id)
+	if err := s.removeNoted(ctx, id); !errors.Is(err, ErrUnsent) {
+		return err
+	}
+	return nil
 }
 
 // keepIt remembers that a copy that was to go has something unsent, so that it is
@@ -333,7 +447,10 @@ func (s *Service) removeNoted(ctx context.Context, id string) error {
 	if _, err := os.Lstat(s.root(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	} else if whole && err == nil && !forced(r.Removing) {
-		if why := s.unsentIn(ctx, r); why != "" {
+		if why := s.lostWith(ctx, r); why != "" && r.Removing == reasonUnkept {
+			s.log.Info("a copy that was turned off is kept, for what is unsent in it", "space", id, "why", why)
+			return cmp.Or(s.update(ctx, id, func(r *row) { r.Removing, r.Confirm = "", false }, nil), ErrUnsent)
+		} else if why != "" {
 			s.keepIt(id)
 			s.log.Info("a copy that is no longer shared is kept, for what is unsent in it", "space", id, "why", why)
 			return s.update(ctx, id, func(r *row) {
@@ -423,6 +540,81 @@ func (s *Service) unsentIn(ctx context.Context, r row) string {
 	return space.Remains(ctx, s.root(r.ID), s.opt.Layout.StateDir(r.ID), has)
 }
 
+// lostWith is unsentIn, but for what was exported and is still the same. The
+// space is not open.
+func (s *Service) lostWith(ctx context.Context, r row) string {
+	why := s.unsentIn(ctx, r)
+	s.mu.Lock()
+	exported := ""
+	if c := s.copies[r.ID]; c != nil {
+		exported = c.exported
+	}
+	s.mu.Unlock()
+	if why == "" || exported == "" || space.StateClean(s.opt.Layout.StateDir(r.ID)) != "" {
+		return why
+	}
+	if now, err := s.contents(ctx, r.ID); err != nil || now != exported {
+		return "it was changed after it was exported"
+	}
+	return ""
+}
+
+// contents is a mark of all that is in a copy: its commit, its files and its
+// drafts.
+func (s *Service) contents(ctx context.Context, id string) (string, error) {
+	in, err := space.Contents(ctx, s.root(id))
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	fmt.Fprintln(h, in)
+	for page, user := "", ""; ; {
+		drafts, err := userstate.SpaceDraftTexts(ctx, s.opt.DB.Q(), id, page, user, 100)
+		if err != nil {
+			return "", err
+		}
+		if len(drafts) == 0 {
+			return hex.EncodeToString(h.Sum(nil)), nil
+		}
+		for _, d := range drafts {
+			page, user = d.PageID, d.UserID
+			fmt.Fprintf(h, "%q %q %q %q\n", d.PageID, d.UserID, d.Meta, d.Body)
+		}
+	}
+}
+
+// exportLeaving exports a copy that is to go, and remembers what was in it.
+func (s *Service) exportLeaving(ctx context.Context, id, dir string) error {
+	c, _ := s.get(id)
+	if c == nil {
+		return nil
+	}
+	if err := s.takeOver(ctx, c); err != nil {
+		return err
+	}
+	defer c.unlock()
+	sp, release, err := s.opt.Manager.AcquireQuiet(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if err := sp.Flush(); err != nil {
+		return err
+	}
+	// Before the export: what comes after this is not in it for sure.
+	in, err := s.contents(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.ExportUnsent(ctx, id, dir); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	c.exported = in
+	s.mu.Unlock()
+	return nil
+}
+
 // Unkeep takes a copy off this device because the person wants that. With
 // changes that are not on the server it is refused, unless discard says that
 // they were told and want it all the same.
@@ -438,8 +630,13 @@ func (s *Service) Unkeep(ctx context.Context, id string, discard bool) error {
 	}
 	reason := reasonByHand
 	if !discard {
-		reason = ReasonGone // looked at once more, when nothing writes
+		reason = reasonUnkept // looked at once more, when nothing writes
 	}
+	return s.unkeep(ctx, r, reason)
+}
+
+func (s *Service) unkeep(ctx context.Context, r row, reason string) error {
+	id := r.ID
 	if err := s.remove(ctx, id, reason, false); err != nil {
 		return err
 	}
@@ -467,15 +664,35 @@ const (
 )
 
 // SignOut takes an account and all its copies off this device. exportTo is the
-// folder for ExportFirst.
+// folder for ExportFirst. Until it is done or has failed nobody writes in the
+// copies: what is written in the middle of it would be in no export. When
+// something was written all the same, by another program say, it is ErrUnsent;
+// the account and that copy stay.
 func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, exportTo string) error {
 	s.mu.Lock()
 	a := s.accounts[accountID]
-	s.mu.Unlock()
-	if a == nil {
+	if a == nil || a.leaving {
+		s.mu.Unlock()
 		return ErrNoAccount
 	}
+	a.leaving, a.quiet = true, how != SendFirst
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		if s.accounts[accountID] == a { // it failed
+			a.leaving, a.quiet = false, false
+			for _, c := range s.copies {
+				if c.Account == accountID {
+					c.exported = ""
+				}
+			}
+		}
+		s.mu.Unlock()
+		s.poke()
+	}()
+	s.wmu.Lock() // a copy that is just being noted is one of them
 	rows := s.rowsOf(accountID)
+	s.wmu.Unlock()
 	for _, r := range rows {
 		if r.State == stateMaking || how == DiscardThem || s.unsentIn(ctx, r) == "" {
 			continue
@@ -489,22 +706,27 @@ func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, ex
 				return ErrUnsent
 			}
 		case ExportFirst:
-			// Nothing is written in it any more, so that the export has all.
-			if err := s.setAccess(ctx, r.ID, stateReadOnly, ReasonSignedOut); err != nil {
+			if err := s.exportLeaving(ctx, r.ID, filepath.Join(exportTo, r.ID)); err != nil {
 				return err
 			}
-			if err := s.ExportUnsent(ctx, r.ID, filepath.Join(exportTo, r.ID)); err != nil {
-				return errors.Join(err, s.setAccess(ctx, r.ID, r.State, r.Reason))
-			}
+			s.at("exported")
 		}
 	}
+	reason := reasonUnkept // each is looked at once more
+	if how == DiscardThem {
+		reason = reasonByHand
+	}
 	for _, r := range rows {
-		// Sent or not, it is looked at once more unless the person gave it up
-		// or has it elsewhere.
-		if err := s.Unkeep(ctx, r.ID, how != SendFirst); err != nil && !errors.Is(err, ErrNoCopy) {
+		if err := s.unkeep(ctx, r, reason); err != nil && !errors.Is(err, ErrNoCopy) {
 			return err
 		}
 	}
+	// Nothing is brought into its folder any more.
+	s.mu.Lock()
+	a.gone = true
+	a.end()
+	s.mu.Unlock()
+	a.busy.Wait()
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
 	ctx = context.WithoutCancel(ctx)
@@ -517,11 +739,16 @@ func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, ex
 		}
 		return nil
 	}); err != nil {
+		s.mu.Lock()
+		a.gone = false
+		a.work, a.end = context.WithCancel(s.stop)
+		s.mu.Unlock()
 		return err
 	}
 	s.mu.Lock()
 	delete(s.accounts, accountID)
 	s.mu.Unlock()
+	s.at("signed out")
 	return spaces.RemoveAll(s.accountDir(accountID))
 }
 

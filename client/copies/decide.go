@@ -32,6 +32,7 @@ const (
 	ReasonNames        = "names"       // files some systems cannot store
 	ReasonSpace        = "disk_full"
 	ReasonTooOld       = "client_too_old"
+	ReasonMoving       = "moving"            // its files are half way between two versions
 	ReasonRestored     = "no_common_history" // the local state is older than the copy
 	ReasonFailed       = "failed"
 )
@@ -43,6 +44,8 @@ const (
 	reachNone reach = iota
 	reachUnknown
 	reachYes
+	// reachRemoved: it does, or did, and says that the copy is to be removed.
+	reachRemoved
 )
 
 // situation is what is known of a copy when an answer comes.
@@ -98,8 +101,11 @@ func decideHead(s situation, h Head) verdict {
 	case HeadReadOnly:
 		return verdict{Known: true, Access: accessRead, Reason: ReasonNoPermission, Fetch: moved || s.ByHand}
 	case HeadOff:
-		if s.Other == reachYes {
+		switch s.Other {
+		case reachYes:
 			return verdict{Known: true}
+		case reachRemoved:
+			return removalAsked
 		}
 		return verdict{Known: true, Send: true, Reason: ReasonOff, Remove: sendThenRelease}
 	case HeadDisabled:
@@ -109,16 +115,21 @@ func decideHead(s situation, h Head) verdict {
 	case HeadGone:
 		return released(s, ReasonGone)
 	case HeadRemove:
-		return verdict{Known: true, Reason: ReasonRemoved, Remove: removeCopy, Confirm: true}
+		return removalAsked
 	}
 	return verdict{}
 }
+
+// removalAsked: the server asks for the copy to be removed, and to be told.
+var removalAsked = verdict{Known: true, Reason: ReasonRemoved, Remove: removeCopy, Confirm: true}
 
 // released is a copy whose access is lost through one credential.
 func released(s situation, reason string) verdict {
 	switch s.Other {
 	case reachYes:
 		return verdict{Known: true} // reached the other way
+	case reachRemoved:
+		return removalAsked
 	case reachUnknown:
 		return verdict{Known: true, Access: accessRead, Reason: reason}
 	}
@@ -129,14 +140,17 @@ func released(s situation, reason string) verdict {
 // account. mine says that the copy is reached with that credential.
 func decideEnded(s situation, e *Ended, mine bool) verdict {
 	if slices.Contains(e.Remove, s.Space) && s.Space != "" {
-		return verdict{Known: true, Reason: ReasonRemoved, Remove: removeCopy, Confirm: true}
+		return removalAsked
 	}
 	if e.Copies == RemoveCopies {
 		// Every copy of the account on this device.
-		return verdict{Known: true, Reason: ReasonRemoved, Remove: removeCopy, Confirm: true}
+		return removalAsked
 	}
 	if !mine {
 		return verdict{}
+	}
+	if s.Other == reachRemoved {
+		return removalAsked
 	}
 	switch e.Copies {
 	case ReleaseCopies:

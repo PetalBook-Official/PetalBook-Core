@@ -69,7 +69,10 @@ type pass struct {
 	// send and fetch say which halves may be done.
 	send, fetch bool
 	// last: nothing can be fetched from now on, only sent.
-	last    bool
+	last bool
+	// noRoom: what the server has does not fit on the disk.
+	noRoom  bool
+	head    string // the space's commit that the last part was made of
 	current bool   // the server was at the shared commit a moment ago
 	cut     string // the last cut made in this pass: whole for sure
 	tip     string // what was fetched in this pass, "" before
@@ -99,12 +102,16 @@ func (s *Service) sync(ctx context.Context, id string, v verdict, byHand bool) e
 	if c == nil {
 		return ErrNoCopy
 	}
-	if err := c.lock(ctx); err != nil {
+	ctx, done, err := s.hold(ctx, c)
+	if err != nil {
 		return err
 	}
-	defer c.unlock()
+	defer done()
 	r, ok := s.row(id)
-	if !ok || r.State == stateMaking || r.Removing != "" {
+	s.mu.Lock()
+	quiet := a != nil && a.quiet
+	s.mu.Unlock()
+	if !ok || r.State == stateMaking || r.Removing != "" || quiet {
 		return nil
 	}
 	cred := s.credOf(r)
@@ -118,11 +125,14 @@ func (s *Service) sync(ctx context.Context, id string, v verdict, byHand bool) e
 	defer release()
 	p := &pass{s: s, id: id, r: r, c: c, a: a, up: cred.up, sp: sp, byHand: byHand, send: v.Send, fetch: v.Fetch, last: !v.Fetch, current: v.Current, files: s.partFiles, text: maxPartText}
 	if err := p.run(ctx); err != nil {
-		// Whatever it stopped at, there may be something to send.
+		// Whatever it stopped at, there may be something to send; but not when
+		// it had looked at everything and there was no room for it.
 		s.mu.Lock()
-		c.dirty = c.dirty || c.quotaAt == ""
+		if !(errors.Is(err, errQuota) && c.quotaAt != "") && !errors.Is(err, ErrDiskFull) {
+			c.dirty = true
+		}
 		s.mu.Unlock()
-		return err
+		return stopped(ctx, err)
 	}
 	return nil
 }
@@ -146,7 +156,7 @@ func (p *pass) run(ctx context.Context) error {
 	p.s.at("repaired")
 	if p.fetch && p.s.low() {
 		// No room for what the server has; what is here may still go.
-		p.fetch = false
+		p.fetch, p.noRoom = false, !p.current
 	}
 	if err := p.checkShared(ctx); err != nil {
 		return err
@@ -168,17 +178,29 @@ func (p *pass) run(ctx context.Context) error {
 			}
 		}
 		if p.tip != "" && p.tip != p.r.Shared {
-			if err := p.join(ctx, p.r.Shared, nil); err != nil {
+			if err := p.join(ctx, p.r.Shared, nil); err == nil {
+				p.s.at("joined")
+			} else if errors.Is(err, ErrDiskFull) {
+				p.outOfRoom()
+			} else {
 				return err
 			}
-			p.s.at("joined")
 		}
 		more, err := p.part(ctx)
-		if err != nil || !more {
+		if err != nil {
 			return err
+		}
+		if !more && (p.noRoom || p.sent != nil && !p.last) {
+			return ErrDiskFull
+		}
+		if !more {
+			return nil
 		}
 	}
 }
+
+// outOfRoom goes on without taking anything in: what is here may still go.
+func (p *pass) outOfRoom() { p.fetch, p.noRoom, p.tip = false, true, "" }
 
 // refreshLimits asks for the server's limit on a file when one is held for it:
 // the limit may have been raised.
@@ -201,6 +223,12 @@ func (s *Service) low() bool {
 	return err == nil && free < lowDisk
 }
 
+// room says how much a join may write.
+func (s *Service) room() (int64, bool) {
+	free, err := s.opt.FreeDisk(s.opt.Layout.Dir)
+	return free - s.roomLeft, err == nil
+}
+
 // finishMove puts right a move of the files that was cut short, and notes what
 // it was for when it had been made.
 func (s *Service) finishMove(ctx context.Context, id string, sp *space.Space) error {
@@ -211,13 +239,42 @@ func (s *Service) finishMove(ctx context.Context, id string, sp *space.Space) er
 	m := r.Move
 	done, err := sp.FinishMove(ctx, m.From, m.To)
 	if err != nil && !errors.Is(err, space.ErrBaseUnknown) {
+		s.setHalfway(id, true)
 		return err
 	}
+	defer s.setHalfway(id, false)
 	s.at("move finished")
 	if !done {
 		return s.update(ctx, id, func(r *row) { r.Move = nil }, nil)
 	}
 	return s.joined(ctx, id, m.Tip, m.Settle)
+}
+
+func (s *Service) setHalfway(id string, on bool) {
+	s.mu.Lock()
+	if c := s.copies[id]; c != nil {
+		c.halfway = on
+	}
+	s.mu.Unlock()
+}
+
+// repair puts right a move of a copy's files that failed.
+func (s *Service) repair(ctx context.Context, id string) error {
+	c, _ := s.get(id)
+	if c == nil {
+		return nil
+	}
+	ctx, done, err := s.hold(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer done()
+	sp, release, err := s.opt.Manager.AcquireQuiet(ctx, id)
+	if err != nil {
+		return stopped(ctx, err)
+	}
+	defer release()
+	return stopped(ctx, s.finishMove(ctx, id, sp))
 }
 
 // joined notes that the space has everything of tip; settle, that the saved
@@ -324,7 +381,7 @@ func (p *pass) join(ctx context.Context, base string, settle *sendRow) error {
 			return err
 		}
 	}
-	o := space.JoinOptions{RemoteIsOurs: true, Base: base, NoServiceWrites: true, ToTip: true, BeforeMove: func(from, to string) error {
+	o := space.JoinOptions{RemoteIsOurs: true, Base: base, NoServiceWrites: true, ToTip: true, Room: p.s.room, BeforeMove: func(from, to string) error {
 		err := p.update(ctx, func(r *row) { r.Move = &move{Base: base, Tip: tip, From: from, To: to, Settle: settle != nil} }, nil)
 		p.s.at("move noted")
 		return err
@@ -340,7 +397,17 @@ func (p *pass) join(ctx context.Context, base string, settle *sendRow) error {
 			}
 			continue
 		}
+		if errors.Is(err, space.ErrNoRoom) {
+			return ErrDiskFull
+		}
 		if err != nil {
+			if now, ok := p.s.row(p.id); ok && now.Move != nil {
+				// Files may have moved already. Nobody writes over half of one:
+				// it is put right now or, if that fails too, as soon as it can be.
+				if ferr := p.s.finishMove(ctx, p.id, p.sp); ferr != nil {
+					p.s.log.Warn("a copy's files are half way between two versions", "space", p.id, "error", ferr)
+				}
+			}
 			return err
 		}
 		if res.Tip != tip {
@@ -424,6 +491,7 @@ func (p *pass) part(ctx context.Context) (more bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	p.head = head
 	unsent := len(changes)
 	if p.sent != nil {
 		if changes, err = p.sinceSent(ctx, changes); err != nil {
@@ -437,7 +505,13 @@ func (p *pass) part(ctx context.Context) (more bool, err error) {
 		return false, errQuota
 	}
 	if p.all {
-		if left := unsent - len(p.r.Held); left <= 0 {
+		// What is left is what was held, or was written since: a held file with
+		// another content as well.
+		held := map[string]string{}
+		for _, h := range p.r.Held {
+			held[h.Path] = h.Blob
+		}
+		if !slices.ContainsFunc(changes, func(c space.TreeChange) bool { b, ok := held[c.Path]; return !ok || b != c.NewID }) {
 			return false, p.update(ctx, func(r *row) { r.Unsent, r.Looked, r.Synced = unsent, head, p.s.now() }, nil)
 		}
 		p.s.mu.Lock()
@@ -579,11 +653,12 @@ func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
 	}
 	p.s.at("answered")
 	snd.Accepted = got.Tip
+	p.s.mu.Lock()
+	p.c.quotaAt = ""
 	if got.Conflicts > 0 {
-		p.s.mu.Lock()
 		p.c.conflicts = got.Conflicts
-		p.s.mu.Unlock()
 	}
+	p.s.mu.Unlock()
 	return true, p.save(ctx, snd)
 }
 
@@ -655,7 +730,11 @@ func (p *pass) settleOn(ctx context.Context, snd *sendRow) error {
 		// them.
 		p.keepSent(ctx, snd)
 	}
-	if err := p.join(ctx, base, snd); err != nil {
+	if err := p.join(ctx, base, snd); errors.Is(err, ErrDiskFull) {
+		p.outOfRoom()
+		p.sent = snd
+		return nil
+	} else if err != nil {
 		return err
 	}
 	p.s.at("settled")
@@ -721,7 +800,7 @@ func (p *pass) refusedWith(ctx context.Context, snd *sendRow, re *Refusal) error
 	}
 	if re.Status == 507 {
 		p.s.mu.Lock()
-		p.c.quotaAt = headFile(p.sp.Root())
+		p.c.quotaAt = p.head // what is written since may fit
 		p.s.mu.Unlock()
 		return fmt.Errorf("%w: %s", errQuota, re.Msg)
 	}
