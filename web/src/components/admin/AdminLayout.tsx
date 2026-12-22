@@ -227,7 +227,7 @@ function Nav({
         {scopeControl}
       </div>
       <nav aria-label={tc.nav} className="scroll-gutter scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5 pr-2 pl-2">
-        <ul className="grid gap-0.5">
+        <ul className="grid gap-0.5 pointer-coarse:gap-0">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
               sections the person may open is not drawn. On the folded rail the labels are for a screen reader and a thin
               line parts the groups. */}
@@ -248,7 +248,7 @@ function Nav({
               >
                 {g.label}
               </p>
-              <ul aria-labelledby={`${labelId}-${g.key}`} className="grid gap-0.5">
+              <ul aria-labelledby={`${labelId}-${g.key}`} className="grid gap-0.5 pointer-coarse:gap-0">
                 {g.sections.map(item)}
               </ul>
             </li>

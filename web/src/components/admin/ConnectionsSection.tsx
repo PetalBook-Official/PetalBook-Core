@@ -41,6 +41,7 @@ import { ForgeCards } from './ForgeCards'
 import { tg } from '@/i18n/github'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // The connections of "Storage & sync": one card per platform the server can connect to. GitHub is the first;
 // the hosts with an OAuth application (GitLab, Gitea) follow it, one card each. A card is the platform's settings. The
@@ -69,7 +70,7 @@ function GitHubProviders() {
   const shown = ids.includes('github') || list.isPending ? ids : ['github', ...ids]
   if (list.isPending) return <GitHubCard of={{}} />
   return (
-    <div className="space-y-8" data-testid="github-providers">
+    <div className={SECTION_STACK_Y} data-testid="github-providers">
       {(shown.length > 0 ? shown : ['github']).map((id) => (
         <GitHubCard key={id} of={id === 'github' ? {} : { id }} />
       ))}
@@ -95,7 +96,7 @@ export function GitHubCard({ of }: { of: GitHubOf }) {
       <ErrorState message={t.fmt.labeled(tg.admin.loadFailed, app.error.message)} onRetry={() => void app.refetch()} />
     )
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <Returned id={of.id ?? 'github'} org={!!of.org} />
       <AppSettings app={app.data} of={of} />
     </div>

@@ -59,6 +59,8 @@ import {
   isGroupId,
   type SettingGroupId,
 } from './settings/categories'
+import { SECTION_STACK } from '@/lib/density'
+import { SITE_SETTING_ROW } from '@/lib/density'
 
 const ts = tt.settings
 
@@ -508,7 +510,7 @@ export function RuleEditor({
 const COLS = SETTING_COLS
 // --ctl is the height of one line of controls: the rule's segmented control (36px; 44px under 1024px; 48px on touch). Its
 // classes follow those of the Segmented control.
-const ROW = `relative grid scroll-mt-32 items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
+const ROW = `relative grid scroll-mt-32 items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} ${SITE_SETTING_ROW} outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
 
 // The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each
 // control has its label (the Cell's) instead, as it has where a row stands alone (no header).
@@ -537,7 +539,8 @@ function Cell({
 }) {
   return (
     <div
-      className={`grid min-w-0 content-start gap-1.5 ${span ? '@min-[46rem]:col-span-2' : ''} ${below ? '@min-[46rem]:col-span-2 @min-[46rem]:col-start-2' : ''}`}
+      // A phone: a switch stands on the line of its name.
+      className={`grid min-w-0 content-start gap-1.5 phone:has-[[role=switch]]:flex phone:has-[[role=switch]]:items-center phone:has-[[role=switch]]:justify-between ${span ? '@min-[46rem]:col-span-2' : ''} ${below ? '@min-[46rem]:col-span-2 @min-[46rem]:col-start-2' : ''}`}
     >
       {label && (
         <span aria-hidden="true" className="text-xs text-muted-foreground @min-[46rem]:in-data-[columns]:hidden">
@@ -1235,7 +1238,7 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
     setSearch(next, { replace: true })
   }
   return (
-    <SettingsDraft className="grid gap-8">
+    <SettingsDraft className={`grid ${SECTION_STACK}`}>
       {isSite && <SiteLayer group={group} />}
       {isSite && group === 'records' && <SecretsSection />}
       {pickable && <TenantPicker value={tenantId} name={tenantName} onPick={onPick} />}

@@ -179,7 +179,7 @@ describe('the header component', () => {
   })
 
   it('keeps the heights in the constants the loading shape shares, and always draws the slot of the line', () => {
-    expect(ADMIN_HEADER_ROW.split(' ')).toEqual(['h-10'])
+    expect(ADMIN_HEADER_ROW.split(' ')).toEqual(['h-10', 'phone:h-9'])
     expect(ADMIN_HEADER_LINE.split(' ')).toEqual(expect.arrayContaining(['h-10', 'md:h-5']))
     const sources = import.meta.glob('/src/components/admin/AdminPageHeader.tsx', {
       query: '?raw',

@@ -124,6 +124,7 @@ function Form({ data }: { data: AdminDaily }) {
           <BlockError id={partId('allow')} />
           <SettingsRows>
             <SettingsRow
+              inline
               title={d.allowOwn}
               help={d.allowOwnHelp}
               controlId="daily-allow-own"
@@ -137,6 +138,7 @@ function Form({ data }: { data: AdminDaily }) {
               />
             </SettingsRow>
             <SettingsRow
+              inline
               title={d.allowApi}
               help={d.allowApiHelp}
               controlId="daily-allow-api"

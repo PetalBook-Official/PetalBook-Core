@@ -414,13 +414,13 @@ export function MembersList({ tenant }: { tenant: string }) {
                 <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? me?.avatar : undefined} />
                 <div className="min-w-0">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate font-medium">{m.name}</span>
+                    <span className="truncate font-medium pointer-coarse:leading-5">{m.name}</span>
                     {m.you && <span className="shrink-0 text-xs text-muted-foreground">{tm.you}</span>}
                   </div>
                   <div className="truncate text-xs text-muted-foreground">{m.username}</div>
                 </div>
               </div>
-              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-11 text-xs text-muted-foreground">
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pointer-coarse:mt-0.5 pl-11 text-xs text-muted-foreground">
                 <StatusDot tone={m.state === 'suspended' ? 'warning' : 'success'}>
                   {m.state === 'suspended' ? tm.stateSuspended : tm.stateActive}
                 </StatusDot>

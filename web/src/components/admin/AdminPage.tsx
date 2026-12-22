@@ -38,7 +38,14 @@ export function AdminPage({
   children: ReactNode
 }) {
   return (
-    <AdminPageHeader title={title} description={description} actions={actions} leading={leading} meta={meta}>
+    <AdminPageHeader
+      title={title}
+      description={description}
+      actions={actions}
+      leading={leading}
+      meta={meta}
+      tabbed={!!tabs && tabs.length > 1}
+    >
       {tabs && tabs.length > 1 && <AdminTabs tabs={tabs} active={active} label={tabsLabel} />}
       {before}
       <div

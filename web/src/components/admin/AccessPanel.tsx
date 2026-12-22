@@ -29,13 +29,14 @@ import { tk } from '@/i18n/tokens'
 import { SiteRow } from './SettingsPanel'
 import { SettingsDraft } from './settings/draft'
 import { useInScope } from '@/lib/scopedClient'
+import { SECTION_STACK } from '@/lib/density'
 
 // What machines may do on this server: whether API tokens are accepted, and
 // everyone's tokens, which an administrator may revoke. The two switches are settings, saved with the page's bar; the
 // lists are not.
 export function AccessPanel() {
   return (
-    <SettingsDraft className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <SettingsDraft className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
       <TokenSwitch />
       <McpSwitch />
       <AllTokens />

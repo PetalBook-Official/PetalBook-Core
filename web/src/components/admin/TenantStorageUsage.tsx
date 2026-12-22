@@ -8,6 +8,7 @@ import { formatBytes } from '@/lib/bytes'
 import { ownTenantOf } from '@/lib/access'
 import { Meter, NextList, Notice, Waits } from './storageParts'
 import { useScope } from './TenantScope'
+import { SECTION_STACK } from '@/lib/density'
 
 // A tenant's "Usage and waits" (docs/api.md, "Waits people see"), on the page "存储与同步": what its spaces hold against
 // its allocation, how long its people waited for restores, and the spaces of its own the server will probably reclaim
@@ -26,7 +27,7 @@ export function TenantStorageUsage() {
   const limit = u.allocatedBytes
   const share = limit !== null && limit > 0 ? u.usedBytes / limit : 0
   return (
-    <div className="grid min-w-0 gap-8" data-slot="tenant-storage-usage">
+    <div className={`grid min-w-0 ${SECTION_STACK}`} data-slot="tenant-storage-usage">
       <SettingsSection title={tp.usage.title}>
         <div className="grid gap-3 rounded-lg border p-4" data-slot="tenant-usage-figure">
           {limit === null ? (

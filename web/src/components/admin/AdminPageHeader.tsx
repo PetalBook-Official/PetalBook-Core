@@ -20,6 +20,7 @@ export function AdminPageHeader({
   actions,
   leading,
   meta,
+  tabbed = false,
   children,
 }: {
   title: string
@@ -29,6 +30,8 @@ export function AdminPageHeader({
   leading?: ReactNode
   // After the title (a badge).
   meta?: ReactNode
+  // Tabs stand under the header: a phone keeps the description's two lines, so the tabs do not move between pages.
+  tabbed?: boolean
   children?: ReactNode
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
@@ -53,7 +56,7 @@ export function AdminPageHeader({
   )
   return (
     <ActionsSlot.Provider value={slot}>
-      <div data-slot="admin-page" className="min-w-0 space-y-5">
+      <div data-slot="admin-page" className="min-w-0 space-y-5 phone:space-y-page-y">
         <header
           data-slot="admin-page-header"
           className={`flex min-w-0 items-start gap-3 ${detail ? 'flex-wrap sm:flex-nowrap' : ''}`}
@@ -67,7 +70,7 @@ export function AdminPageHeader({
               <div className="flex min-w-0 flex-1 items-center gap-x-2 max-sm:basis-40">
                 <h1
                   title={title}
-                  className={`min-w-0 text-xl font-semibold tracking-tight ${detail ? '[overflow-wrap:anywhere]' : 'truncate'}`}
+                  className={`min-w-0 text-xl font-semibold tracking-tight phone:text-lg phone:leading-6 ${detail ? '[overflow-wrap:anywhere]' : 'truncate'}`}
                 >
                   {title}
                 </h1>
@@ -78,7 +81,7 @@ export function AdminPageHeader({
             <p
               data-slot="page-description"
               title={description}
-              className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate`}
+              className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate phone:text-xs phone:leading-4 ${tabbed ? '' : 'phone:h-auto phone:empty:hidden'}`}
             >
               {description}
             </p>

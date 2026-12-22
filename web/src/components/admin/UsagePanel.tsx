@@ -22,6 +22,7 @@ import { tu } from '@/i18n/usage'
 import { OwnLimits } from './OwnLimits'
 import { ownTenantOf } from '@/lib/access'
 import { Avatar } from '@/components/people/Avatar'
+import { SECTION_STACK } from '@/lib/density'
 
 // Usage, for administrators: what each tenant uses (a site administrator sees them all) and what each person uses, the
 // most disk first. A tenant's row narrows the people to it. Every number is a stored measurement: nothing here measures.
@@ -40,7 +41,7 @@ export function UsagePanel() {
   const own = ownTenantOf(useSession().data?.user)?.id
   const exportTenant = site ? null : (scope ?? own ?? null)
   return (
-    <div className="grid min-w-0 gap-8">
+    <div className={`grid min-w-0 ${SECTION_STACK}`}>
       {exportTenant && <UsageExport tenant={exportTenant} />}
       {site && tenants.data && (many || tenants.data.some((t) => t.usage.over.length > 0)) && (
         <TenantUsageList

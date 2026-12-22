@@ -30,6 +30,7 @@ import { useAcrossSite } from './TenantScope'
 import { Fact, Line, Meter, NextList, Notice, stepName, Waits } from './storageParts'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
+import { SECTION_STACK } from '@/lib/density'
 
 // The site's storage budget and the pressure controller (docs/api.md, "Storage pressure"): where the server stands, the
 // one number that sets how much disk it may use, what it reclaimed and will reclaim next, and, folded away, the
@@ -68,7 +69,7 @@ function Budget() {
   const adv = settings.data?.advanced
   return (
     <div className="min-w-0" data-slot="storage-budget" data-band={p.band}>
-      <SettingsDraft className="grid min-w-0 gap-8">
+      <SettingsDraft className={`grid min-w-0 ${SECTION_STACK}`}>
         <Status p={p} />
         <BudgetForm
           key={`${settings.isSuccess}-${settings.data?.siteBudget ?? 'disk'}`}
@@ -76,7 +77,7 @@ function Budget() {
           saved={settings.data?.siteBudget ?? null}
           ready={settings.isSuccess}
         />
-        <div className="grid min-w-0 gap-8 @3xl:grid-cols-2">
+        <div className={`grid min-w-0 ${SECTION_STACK} @3xl:grid-cols-2`}>
           <Recent p={p} />
           <NextList next={p.next} />
         </div>
@@ -452,6 +453,7 @@ function AdvancedForm({ doc }: { doc: StorageAdvancedDoc }) {
             </NativeSelect>
           </SettingsRow>
           <SettingsRow
+            inline
             title={a.prefetch}
             help={a.prefetchHelp}
             changed={d.prefetchEnabled !== draftOf(doc).prefetchEnabled}

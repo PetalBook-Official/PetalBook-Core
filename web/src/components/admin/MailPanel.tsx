@@ -17,6 +17,7 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
+import { SECTION_STACK } from '@/lib/density'
 
 // The server's outgoing mail (docs/api.md, "Mail"): the SMTP settings (saved with the page's bar), the state of the queue,
 // and a test message to an address typed here (an action, with a button of its own, not part of Save). Nothing is sent
@@ -32,7 +33,7 @@ export function MailPanel() {
       />
     )
   return (
-    <SettingsDraft className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <SettingsDraft className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
       <MailGuided mail={mail.data} />
     </SettingsDraft>
   )
@@ -56,7 +57,7 @@ function MailGuided({ mail: data }: { mail: MailSettings }) {
     { id: 'test', title: g.test.title, outside: false, body: <p>{g.test.body}</p>, children: <TestMessage /> },
   ]
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
       <GuideSwitch
         initial={mail.data.host === '' ? 'guide' : 'form'}
         guide={<Guide title={g.title} intro={g.intro} steps={steps} />}

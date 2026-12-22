@@ -178,7 +178,7 @@ export function RuleDialog({
           {header}
           <FormMessage>{problem || error}</FormMessage>
           <SettingsRows>
-            <SettingsRow title={tx.valueLabel} controlId="rule-value">
+            <SettingsRow inline={s.kind === 'boolean'} title={tx.valueLabel} controlId="rule-value">
               <div className="grid gap-2">
                 <label className="flex min-h-10 items-center gap-2 text-sm lg:min-h-0">
                   <input

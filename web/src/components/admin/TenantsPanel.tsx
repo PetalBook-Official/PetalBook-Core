@@ -56,6 +56,7 @@ import type { TenantContents } from '@/i18n/tenants/zh-CN'
 import { tu } from '@/i18n/usage'
 import { formatUsed } from '@/lib/usage'
 import { joinList } from '@/lib/list'
+import { SECTION_STACK } from '@/lib/density'
 
 const tl = tt.list
 
@@ -96,7 +97,7 @@ export function TenantsPanel() {
   if (tenancy.isError) return <ErrorState message={tt.tenancy.loadFailed} onRetry={() => void tenancy.refetch()} />
   const { enabled, tenants } = tenancy.data
   return (
-    <SettingsDraft className="grid gap-8">
+    <SettingsDraft className={`grid ${SECTION_STACK}`}>
       <SettingsSection
         title={tt.tenancy.title}
         id="tenancy-heading"
@@ -289,7 +290,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
               <div className="flex min-w-0 items-center gap-3">
                 <OrgLogo logo={tn.logo} name={tn.name} size={32} letter />
                 <div className="min-w-0">
-                  <div className="truncate font-medium">{tn.name}</div>
+                  <div className="truncate font-medium pointer-coarse:leading-5">{tn.name}</div>
                   <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                     {state(tn)}
                     <span aria-hidden="true">·</span>

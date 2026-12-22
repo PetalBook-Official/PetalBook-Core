@@ -236,7 +236,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
           className="rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground"
         >
           {d.list.apiLocked}{' '}
-          <Link to={path('daily', 'settings')} className="underline">
+          <Link to={path('daily', 'settings')} className="touch-hit-y underline">
             {d.list.apiLockedLink}
           </Link>
         </p>

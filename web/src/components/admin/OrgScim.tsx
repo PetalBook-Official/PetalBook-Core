@@ -183,7 +183,7 @@ function EnableRow({ tenant, enabled }: { tenant: string; enabled: boolean }) {
   return (
     <div className="grid min-w-0 gap-1" data-slot="scim-enable">
       <SettingsRows>
-        <SettingsRow title={ts.enable.label} help={ts.enable.help} controlId={id}>
+        <SettingsRow inline title={ts.enable.label} help={ts.enable.help} controlId={id}>
           <Switch id={id} checked={enabled} disabled={put.isPending} onCheckedChange={change} />
         </SettingsRow>
       </SettingsRows>

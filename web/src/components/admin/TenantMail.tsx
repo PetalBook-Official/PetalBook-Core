@@ -33,6 +33,7 @@ import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { UseSite } from './settings/UseSite'
 import { ownTenantOf } from '@/lib/access'
+import { SECTION_STACK } from '@/lib/density'
 
 const to = tm.org
 const OWN_SENDER = 'mail.ownSender'
@@ -61,7 +62,7 @@ export function TenantMail({ tenant }: { tenant: string }) {
   if (settings.isPending) return <SectionSkeleton />
   if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
-    <SettingsDraft key={tenant} className="grid w-full min-w-0 grid-cols-1 gap-8" slot="tenant-mail">
+    <SettingsDraft key={tenant} className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`} slot="tenant-mail">
       {off ? (
         <SettingsSection title={to.title}>
           <p className="text-sm text-muted-foreground" data-slot="org-mail-off">

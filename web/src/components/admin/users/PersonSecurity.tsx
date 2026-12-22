@@ -146,11 +146,12 @@ function SecurityCards({
         <CardRows>
           <BlockPart id={REQUIRED}>
             <SettingsRow
+              inline
               title={tsec.users.passkeyRequired}
               help={tsec.users.passkeysHelp}
               changed={form.changed.length > 0}
             >
-              <div className="grid justify-items-end gap-1 @max-xl:justify-items-start">
+              <div className="grid justify-items-end gap-1 pointer-fine:@max-xl:justify-items-start">
                 <Switch
                   checked={roleRequires || form.values.required}
                   disabled={busy || saving || roleRequires}

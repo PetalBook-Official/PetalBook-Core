@@ -41,6 +41,7 @@ import {
   type Part,
   type RoleChoice,
 } from './securityDraft'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 const MODES: readonly LoginMode[] = ['dual', 'sso_first', 'sso_redirect', 'local_only']
 const CAPTCHAS: readonly CaptchaProvider[] = ['image', 'turnstile', 'recaptcha', 'hcaptcha']
@@ -178,7 +179,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
   )
 
   return (
-    <div className="min-w-0 space-y-8" data-slot="security-form">
+    <div className={`min-w-0 ${SECTION_STACK_Y}`} data-slot="security-form">
       <Notices settings={settings} />
 
       <BlockPart id={partId('login')}>
@@ -207,6 +208,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
               </div>
             </SettingsRow>
             <SettingsRow
+              inline
               title={tsec.login.ssoOnly}
               help={tsec.login.ssoOnlyHelp}
               controlId="security-ssoonly"
@@ -248,6 +250,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
           )}
           <SettingsRows>
             <SettingsRow
+              inline
               title={tsec.passkeys.enabled}
               help={tsec.passkeys.enabledHelp}
               controlId="security-pk-enabled"
@@ -454,6 +457,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
           {err('lockout')}
           <SettingsRows>
             <SettingsRow
+              inline
               title={tsec.lockout.enabled}
               controlId="security-lock-enabled"
               changed={differs(draft.lockEnabled, base.lockEnabled)}

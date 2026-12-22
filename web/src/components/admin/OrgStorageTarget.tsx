@@ -36,6 +36,7 @@ import { t } from '@/i18n'
 import { tst } from '@/i18n/storageTarget'
 import { useAdminPaths, useScope } from './TenantScope'
 import { ownTenantOf } from '@/lib/access'
+import { SECTION_STACK } from '@/lib/density'
 
 const PREFIX = /^[a-z0-9][a-z0-9-]{0,19}-?$/
 
@@ -60,7 +61,7 @@ export function OrgStorageTarget() {
     )
   const { target, old } = targets.data
   return (
-    <div className="grid w-full max-w-3xl min-w-0 grid-cols-1 gap-8" data-slot="org-storage-target">
+    <div className={`grid w-full max-w-3xl min-w-0 grid-cols-1 ${SECTION_STACK}`} data-slot="org-storage-target">
       <SettingsSection title={tst.title} description={tst.intro}>
         {target ? (
           <Current tenant={tenant} target={target} />

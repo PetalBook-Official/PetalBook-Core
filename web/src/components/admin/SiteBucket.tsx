@@ -28,6 +28,7 @@ import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tb } from '@/i18n/bucket'
 import { useAcrossSite } from './TenantScope'
+import { SECTION_STACK } from '@/lib/density'
 
 // The refusal in words: what the server says of a failed check comes with its reason.
 const errorText = (e: unknown) => {
@@ -56,7 +57,7 @@ function Part() {
     return <ErrorState message={t.fmt.labeled(tb.loadFailed, errorText(q.error))} onRetry={() => void q.refetch()} />
   const bucket = q.data.bucket
   return (
-    <div className="grid w-full max-w-3xl min-w-0 grid-cols-1 gap-8" data-slot="site-bucket">
+    <div className={`grid w-full max-w-3xl min-w-0 grid-cols-1 ${SECTION_STACK}`} data-slot="site-bucket">
       <SettingsSection title={tb.title} description={tb.intro}>
         {bucket ? <Current bucket={bucket} /> : <p className="text-sm text-muted-foreground">{tb.none}</p>}
         <Form key={bucket ? `${bucket.endpoint}|${bucket.bucket}|${bucket.prefix}` : 'none'} bucket={bucket} />

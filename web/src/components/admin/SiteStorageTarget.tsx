@@ -35,6 +35,7 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { useAcrossSite } from './TenantScope'
 import { SiteStorageRebuild } from './SiteStorageRebuild'
+import { SECTION_STACK } from '@/lib/density'
 
 const reasonOf = (e: ApiError): string => {
   const reason = (e.body as { reason?: unknown } | undefined)?.reason
@@ -69,7 +70,7 @@ function Part() {
     )
   const { target, old } = targets.data
   return (
-    <div className="grid w-full max-w-3xl min-w-0 grid-cols-1 gap-8" data-slot="site-storage-target">
+    <div className={`grid w-full max-w-3xl min-w-0 grid-cols-1 ${SECTION_STACK}`} data-slot="site-storage-target">
       <SettingsSection title={tss.title} description={tss.intro}>
         {target ? <Current target={target} /> : <p className="text-sm text-muted-foreground">{tss.none}</p>}
         <Choose target={target} />

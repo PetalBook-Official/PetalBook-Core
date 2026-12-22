@@ -9,6 +9,7 @@ import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
 import { AddGitHubProvider, GitHubCard } from './ConnectionsSection'
 import { useAdminPaths } from './TenantScope'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // The organization's own GitHub installations, in its console (Storage, GitHub): any of its administrators installs the
 // site's App on the organization's GitHub organization, sees it and disconnects it. GitHub sends the browser back
@@ -17,7 +18,7 @@ import { useAdminPaths } from './TenantScope'
 export function OrgGitHub() {
   const { path } = useAdminPaths()
   return (
-    <div className="max-w-3xl space-y-8">
+    <div className={`max-w-3xl ${SECTION_STACK_Y}`}>
       <OrgGitHubProviders />
       <GitHubInstallations of="org" returnTo={path('storage', 'github')} />
     </div>
