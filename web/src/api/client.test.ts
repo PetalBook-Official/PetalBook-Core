@@ -19,6 +19,7 @@ import {
 } from './client'
 import { adminApi } from './admin'
 import { fixtureFetch } from './fixtures/fetch'
+import { LARGE, limits } from './limits'
 import { FakeXhr, installFakeXhr } from '@/testing/fakeXhr'
 import { MOCK_ADMIN } from './fixtures/data/people'
 import { createFixtureServer, type FixtureServer } from './fixtures/server'
@@ -669,6 +670,34 @@ describe('an upload that reports its progress', () => {
   it('turns a refusal into the same error as every other call', async () => {
     fx.reply('POST', '/api/drop/files', { error: 'drop_full' }, { status: 413 })
     await expect(api.dropUpload(file(), 'a.bin', undefined, () => {})).rejects.toMatchObject({ status: 413 })
+  })
+
+  // The apps' web view says nothing of an upload on its way: the silence is no sign that it stands still.
+  it('is not given up for being silent where nothing is said of its way', async () => {
+    const { sending } = limits
+    limits.sending = 20
+    FakeXhr.onSend = () => new Promise((r) => setTimeout(r, 100))
+    fx.reply('POST', '/api/spaces/default/import', {})
+    try {
+      await expect(api.dropUpload(file(), 'a.bin')).resolves.toBeDefined()
+      await expect(spaceApi('default').importMarkdown(new Blob([new Uint8Array(LARGE + 1)]))).resolves.toBeDefined()
+    } finally {
+      limits.sending = sending
+    }
+  })
+
+  it('is given up when what was said of its way stops', async () => {
+    const { sending } = limits
+    limits.sending = 20
+    FakeXhr.onSend = (x) => {
+      x.progress(4, 10)
+      return new Promise(() => {})
+    }
+    try {
+      await expect(api.dropUpload(file(), 'a.bin', undefined, () => {})).rejects.toMatchObject({ code: 'network' })
+    } finally {
+      limits.sending = sending
+    }
   })
 
   it('can be called off while it is on its way', async () => {

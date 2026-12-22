@@ -27,6 +27,7 @@ import { useSession } from '@/api/hooks'
 import type { DropExpiryDays } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { Skeleton } from '@/components/ui/skeleton'
 import { TopBar } from '@/components/layout/TopBar'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import {
@@ -384,7 +385,7 @@ export default function DropPage() {
                   <div className="flex justify-between gap-2">
                     <span className="min-w-0 [overflow-wrap:anywhere]">{tdr.add.sending(s.name)}</span>
                     <span className="shrink-0 tabular-nums" data-slot="percent">
-                      {allSent(s) ? tdr.add.processing : `${percent(s)}%`}
+                      {allSent(s) ? tdr.add.processing : s.loaded > 0 && `${percent(s)}%`}
                     </span>
                   </div>
                   <div
@@ -392,10 +393,15 @@ export default function DropPage() {
                     aria-label={tdr.add.sending(s.name)}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    aria-valuenow={percent(s)}
+                    aria-valuenow={s.loaded > 0 ? percent(s) : undefined}
                     className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
                   >
-                    <div className="h-full bg-brand transition-[width]" style={{ width: `${percent(s)}%` }} />
+                    {s.loaded > 0 ? (
+                      <div className="h-full bg-brand transition-[width]" style={{ width: `${percent(s)}%` }} />
+                    ) : (
+                      // No share of it is known (yet, or ever, in the apps).
+                      <Skeleton className="h-full rounded-full bg-brand/40 motion-reduce:animate-none" />
+                    )}
                   </div>
                 </div>
                 <Button
