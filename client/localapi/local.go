@@ -103,6 +103,9 @@ type LocalOptions struct {
 	// GitHub Pages with the person's own connection: the publishing routes are
 	// answered. Nil: they are not.
 	Pages *PagesOptions
+	// MayWrite says whether the person may write in a space now: not in a copy
+	// of a server's space that is read-only. Nil: in every one.
+	MayWrite func(id string) bool
 	// State keeps the person's own state (client/localstate); required. The
 	// caller closes it after Close.
 	State State
@@ -573,10 +576,11 @@ func (s localSpaces) Acquire(ctx context.Context, id string) (*space.Space, func
 	return sp, release, err
 }
 
-// MayWrite: the person may write in every space there is, as its owner.
-func (s localSpaces) MayWrite(_ context.Context, id, _ string) (bool, error) {
+// MayWrite: the person may write in every space there is, as its owner, but for
+// a copy of a server's space that is read-only: a draft of it waits.
+func (s localSpaces) MayWrite(_ context.Context, _, id string) (bool, error) {
 	_, ok := s.l.spaces.Get(id)
-	return ok, nil
+	return ok && (s.l.opt.MayWrite == nil || s.l.opt.MayWrite(id)), nil
 }
 
 func (localSpaces) AuthorByID(context.Context, string) (space.Author, error) {

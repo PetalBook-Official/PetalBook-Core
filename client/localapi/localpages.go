@@ -152,11 +152,27 @@ type PublishedPageResp struct {
 }
 
 func (l *Local) pagesRoutes() []localRoute {
-	return []localRoute{
+	rts := []localRoute{
 		{"GET", "/api/spaces/{space}/publishing", localSpace, false, false, false, func(_ *Handlers, c *Call) { l.getPublishing(c) }},
 		{"PUT", "/api/spaces/{space}/publishing", localSpace, false, false, false, func(_ *Handlers, c *Call) { l.putPublishing(c) }},
 		{"PUT", "/api/spaces/{space}/pages/{id}/publish", localSpace, false, false, false, func(_ *Handlers, c *Call) { l.putPagePublish(c) }},
 		{"POST", "/api/spaces/{space}/publishing/github-pages/publish", localSpace, false, false, false, func(_ *Handlers, c *Call) { l.postPagesPublish(c) }},
+	}
+	for i := range rts {
+		rts[i].h = l.notForCopies(rts[i].h)
+	}
+	return rts
+}
+
+// notForCopies refuses a route for a copy of a server's space: what is public
+// of it is decided on the server, which publishes it.
+func (l *Local) notForCopies(h func(*Handlers, *Call)) func(*Handlers, *Call) {
+	return func(hs *Handlers, c *Call) {
+		if e, ok := l.spaces.Get(c.Space.ID); ok && e.IsCopy() {
+			WriteError(c.W, http.StatusForbidden, "forbidden", "This space is a copy of a space on a server; publish it there.")
+			return
+		}
+		h(hs, c)
 	}
 }
 

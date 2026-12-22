@@ -109,7 +109,8 @@ func (l *Local) RunAutoCleanup(ctx context.Context) int {
 		// A space that follows a remote is not cleaned on its own: the engine knows
 		// only its own drafts, and a person on another machine may have a draft or a
 		// page naming a file that has not been pulled yet. The manual route stays.
-		if e.Sync != spaces.SyncLocal {
+		// The same goes for a copy of a server's space, which its server cleans.
+		if e.Sync != spaces.SyncLocal || e.IsCopy() {
 			continue
 		}
 		own, err := l.autoOwn(ctx, e.ID)

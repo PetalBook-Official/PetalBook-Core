@@ -74,6 +74,14 @@ type Options struct {
 	// its own (space.yml, the repair of links); it only finishes what an
 	// earlier run was making.
 	WriteGate func() error
+	// NoServiceWrites: Open and Join write and commit nothing of the
+	// service's own (space.yml, the repair of links), only what a person
+	// changed. For a copy of a space whose own commits go nowhere
+	// (docs/design/milestones/server-spaces-offline.md, 3.5).
+	NoServiceWrites bool
+	// Assets is what SetAssets gives the space, known from the start: Open
+	// judges which attachments are missing.
+	Assets AssetBackend
 	// OnRebuild, when set, is told the phases of a big sync of the index that
 	// Open makes (index.PhaseWaiting while it waits for one of the server's
 	// slots, then index.PhaseRebuilding), while Open runs.
@@ -117,6 +125,8 @@ type Space struct {
 
 	// gate is Options.WriteGate.
 	gate func() error
+	// noServiceWrites is Options.NoServiceWrites.
+	noServiceWrites bool
 	// serving counts the fetches being answered (serve.go).
 	serving servings
 	// held is what fetches are shown while Connect moves the branch, else nil.
@@ -304,7 +314,7 @@ func Open(opt Options) (*Space, error) {
 	// back is committed with the first commit. A space that follows a remote
 	// writes nothing there by itself; the first change that does puts it
 	// right, and pushes that first.
-	mayWrite := opt.WriteGate == nil || opt.WriteGate() == nil
+	mayWrite := !opt.NoServiceWrites && (opt.WriteGate == nil || opt.WriteGate() == nil)
 	var refilled []string
 	if opt.Remote == nil && mayWrite && firstBlockedOwn(root) != "" {
 		b := firstBlockedOwn(root)
@@ -467,7 +477,8 @@ func Open(opt Options) (*Space, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), gate: opt.WriteGate}
+	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites}
+	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A panic from here on leaves nothing open: the caller may recover it and
 	// open the space again, which must not find this index and committer running.
@@ -578,7 +589,9 @@ func Open(opt Options) (*Space, error) {
 	}()
 	// Pages renamed or moved outside PetalBook since it last ran: the links
 	// that carry their ids follow them.
-	if n, err := s.RepairLinks(); err != nil {
+	if opt.NoServiceWrites {
+		// Not here: the space this is a copy of repairs its own.
+	} else if n, err := s.RepairLinks(); err != nil {
 		log.Warn("could not repair links after changes made outside", "error", err)
 	} else if n > 0 {
 		log.Info("repaired the paths of links to pages that were moved outside", "files", n)

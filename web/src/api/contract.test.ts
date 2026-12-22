@@ -545,6 +545,8 @@ function suite(target: Target) {
         const meta = await call(b, 'GET', '/api/meta')
         expect(meta.status).toBe(200)
         expect(meta.json.spaces).toEqual([])
+        // Only a server told its address says one (scripts/contract.sh does not), with no slash at the end.
+        if (meta.json.publicUrl !== undefined) expect(meta.json.publicUrl).toMatch(/^https?:\/\/[^/]+$/)
         const session = await call(b, 'GET', '/api/session')
         expect(session.status).toBe(200)
         expect(session.json.user).toBeNull()

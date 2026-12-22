@@ -72,6 +72,9 @@ set's own rule is unchanged: it may not import the client set, and not
   and the registry table of the spaces the engine serves.
 - `client/spaces`: that registry in memory, and the manager that opens a space
   when a request needs it and closes it when none does.
+- `client/copies`: the copies of a PetalBook server's spaces on this device: the
+  accounts, the first copy, the sync over the server's routes, and what becomes
+  of a copy when access ends. Its test server is `client/copies/copiestest`.
 - `client/drafts`: the draft engine, which takes a database and the spaces it
   is given and knows nothing of tenants.
 - `internal/importer`, `client/webui`, `internal/webdist` and

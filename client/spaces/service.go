@@ -16,6 +16,7 @@ import (
 	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/osfile"
 )
 
 // Errors of the service besides the registry's. Callers compare with
@@ -189,7 +190,7 @@ func (s *Service) create(ctx context.Context, name, inbox string, fill func(ctx 
 	id, root := e.ID, s.opt.Layout.Root(e)
 	undo := func() {
 		os.RemoveAll(s.opt.Layout.StateDir(id))
-		removeAll(root)
+		RemoveAll(root)
 	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		undo()
@@ -400,6 +401,9 @@ func (s *Service) Update(ctx context.Context, id string, name, inbox *string) (E
 	if !ok {
 		return Entry{}, ErrNotFound
 	}
+	if e.IsCopy() {
+		return Entry{}, ErrCopy
+	}
 	if inbox == nil {
 		newInbox = e.Inbox
 	}
@@ -449,6 +453,9 @@ func (s *Service) Remove(ctx context.Context, id string, deleteFiles bool) (prom
 	if !ok {
 		return "", ErrNotFound
 	}
+	if e.IsCopy() {
+		return "", ErrCopy
+	}
 	if deleteFiles && !s.opt.Layout.Managed(e) {
 		return "", ErrExternalPath
 	}
@@ -461,12 +468,12 @@ func (s *Service) Remove(ctx context.Context, id string, deleteFiles bool) (prom
 	if promoted, err = s.reg.Delete(ctx, id); err != nil {
 		return "", err
 	}
-	if err := os.RemoveAll(s.opt.Layout.StateDir(id)); err != nil {
+	if err := RemoveAll(s.opt.Layout.StateDir(id)); err != nil {
 		// Derived data of a space that is gone: the next start removes it.
 		s.log.Warn("removing the state of a removed space", "space", id, "error", err)
 	}
 	if deleteFiles {
-		if err := removeAll(s.opt.Layout.Root(e)); err != nil {
+		if err := RemoveAll(s.opt.Layout.Root(e)); err != nil {
 			return promoted, fmt.Errorf("the space is removed, but its files could not be deleted: %w", err)
 		}
 	}
@@ -498,9 +505,23 @@ func (s *Service) CleanOrphans() (int, error) {
 	return n, nil
 }
 
-// removeAll deletes a folder tree. Git's pack files are read only, and
+// RemoveAll deletes a folder tree. Git's pack files are read only, and
 // Windows refuses to delete a read-only file; a folder without write access
-// refuses on the other systems: the bits are cleared and it is tried again.
+// refuses on the other systems: the bits are cleared and it is tried again. On
+// Windows a file that is open cannot be deleted either: a scanner looks at it,
+// or a Git that was stopped is not quite gone. That is waited for, a moment.
+func RemoveAll(path string) error {
+	err := removeAll(path)
+	for wait, end := 10*time.Millisecond, time.Now().Add(removeRetry); osfile.InUse(err) && time.Now().Before(end); wait = min(2*wait, 200*time.Millisecond) {
+		time.Sleep(wait)
+		err = removeAll(path)
+	}
+	return err
+}
+
+// removeRetry is how long RemoveAll waits for others to be done with a file.
+const removeRetry = 2 * time.Second
+
 func removeAll(path string) error {
 	err := os.RemoveAll(path)
 	if err == nil {

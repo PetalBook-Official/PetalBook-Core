@@ -215,6 +215,8 @@ export interface AuthData {
   host?: SessionHost
   // The host name[:port] each organization is served at, by tenant id: the memberships say it, and a handoff to it works.
   tenantHosts: Record<string, string>
+  // The address people reach the server at (--public-url), as GET /api/meta says it; '' for a server without one.
+  publicUrl: string
   // What an organization asks of the session before it is entered, by tenant id (docs/api.md, "Security rules per
   // organization"): the session says it of the membership, every request into the organization answers its code,
   // and a verification (its single sign-on, a passkey) lifts it. Absent: nothing is asked.
@@ -464,6 +466,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
       joinDomains: {},
       joinWaiting: {},
       tenantHosts: {},
+      publicUrl: 'https://notes.example.test',
       invite: options.invite ?? null,
       ssoDomains: options.ssoDomains ?? {},
       captcha: null,

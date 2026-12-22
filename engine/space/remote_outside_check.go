@@ -1,8 +1,11 @@
 package space
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -39,10 +42,13 @@ type changeContent struct {
 // This tells the change's own writes from an outside edit only because every
 // write of the change is atomic (a temporary file, then a rename, a link or a
 // removal): a file is never left half written, so it is never mistaken for an
-// edit. Nothing is followed: a link, or anything that is not a regular file,
+// edit. Files that git itself writes can be: for a change that has git move the
+// files, partOf (nil otherwise) names the contents git may have been writing at
+// a path, and a file that is one of them written in part is the change's own.
+// Nothing is followed: a link, or anything that is not a regular file,
 // is an outside change, and a file behind one is not looked at. The cost is
 // one hash per named file and a few lookups in git, at a recovery only.
-func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string, ours changeContent, files []string, log *slog.Logger) (restore, keep []string, err error) {
+func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string, ours changeContent, files []string, partOf func(p string) (ids []string), log *slog.Logger) (restore, keep []string, err error) {
 	dirs := map[string]map[string]bool{} // the exact names of the folders listed so far
 	// Names found only under another spelling, and the files kept: a name
 	// put back must not write over a kept file it is a spelling of.
@@ -102,6 +108,14 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 			restore = append(restore, p)
 			continue
 		}
+		if partOf != nil && !absent && fi.Mode().IsRegular() {
+			if ok, err := writtenInPart(ctx, repo, filepath.Join(root, filepath.FromSlash(p)), partOf(p)); err != nil {
+				return nil, nil, err
+			} else if ok {
+				restore = append(restore, p)
+				continue
+			}
+		}
 		log.Warn("a file of a change an earlier run did not finish was changed outside PetalBook while the server was down: the edit is kept and will be committed", "path", p)
 		keep = append(keep, p)
 		if fi != nil && !absent {
@@ -121,6 +135,86 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 		restore = restore[:n]
 	}
 	return restore, keep, nil
+}
+
+// writtenInPart reports whether the file is one of the contents named by ids as
+// a write that did not end leaves it: empty, its beginning, or its beginning and
+// zeros where the rest was to be (some file systems after a power cut).
+// Everything in such a file is in the content it is a part of.
+func writtenInPart(ctx context.Context, repo gitstore.Store, file string, ids []string) (bool, error) {
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		f, err := os.Open(file)
+		if err != nil {
+			return false, err
+		}
+		c := &beginning{of: bufio.NewReader(f)}
+		err = repo.CatBlob(ctx, id, c)
+		if err == nil || c.ended {
+			err = c.end()
+		}
+		f.Close()
+		if err != nil {
+			return false, err
+		}
+		if !c.differs {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// beginning is told a content and finds out whether a file is its beginning,
+// but for zeros at the end of the file.
+type beginning struct {
+	of      *bufio.Reader
+	buf     []byte
+	ended   bool // the file is known to end, or to go on with something else
+	differs bool
+}
+
+var errEnded = errors.New("no more is needed")
+
+func (b *beginning) Write(p []byte) (int, error) {
+	if b.ended {
+		return 0, errEnded
+	}
+	if len(b.buf) < len(p) {
+		b.buf = make([]byte, len(p))
+	}
+	n, err := io.ReadFull(b.of, b.buf[:len(p)])
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return 0, err
+	}
+	i := 0
+	for i < n && b.buf[i] == p[i] {
+		i++
+	}
+	if i < n {
+		b.ended, b.differs = true, len(bytes.Trim(b.buf[i:n], "\x00")) > 0
+		return 0, errEnded
+	}
+	if n < len(p) {
+		b.ended = true
+		return 0, errEnded
+	}
+	return n, nil
+}
+
+// end looks at what the file has beyond the content.
+func (b *beginning) end() error {
+	for !b.differs {
+		c, err := b.of.ReadByte()
+		if err == io.EOF {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		b.differs = c != 0
+	}
+	return nil
 }
 
 func sameAsAny(fi fs.FileInfo, l []fs.FileInfo) bool {

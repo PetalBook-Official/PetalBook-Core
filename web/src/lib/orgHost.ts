@@ -5,6 +5,7 @@
 
 import type { SessionHost } from '@/api/types'
 import { useSession } from '@/api/hooks'
+import { pageIsServed } from '@/lib/publicAddress'
 
 // The browser's location, behind one object so that a test can stand in for it (jsdom cannot navigate).
 export const hostNav = {
@@ -26,12 +27,14 @@ export const originOf = (host: string, path = '/'): string => `${hostNav.protoco
 //  - on the app's host: an organization with a host of its own is reached by a handoff;
 //  - on an organization's host: any other place is reached by going to its origin (the app's for the home and for an
 //    organization without a host, the organization's own host otherwise);
-//  - anything else (nobody uses hosts, or the place is served here): null.
+//  - anything else (nobody uses hosts, the place is served here, or an app, which never loads an organization's host
+//    and switches in place): null.
 export function moveTo(
   place: { home: boolean; host?: string | undefined },
   sessionHost: Pick<SessionHost, 'app'> | undefined,
   here: string = hostNav.here(),
 ): Move | null {
+  if (!pageIsServed()) return null
   if (sessionHost) {
     if (!place.home && place.host) return place.host === here ? null : { kind: 'go', url: originOf(place.host) }
     return sessionHost.app === here ? null : { kind: 'go', url: originOf(sessionHost.app) }
