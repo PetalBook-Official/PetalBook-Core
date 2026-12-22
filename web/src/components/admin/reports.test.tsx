@@ -8,6 +8,7 @@ import { asPhone, chooseChip, click, installDomShims, mount, settle, type, type 
 import { addPerson } from '@/api/fixtures/data/scenes'
 import { addTenant } from '@/testing/adminScene'
 import { tc } from '@/i18n/console'
+import { adoptCurrentTenantId } from '@/lib/currentTenant'
 import { tmo } from '@/i18n/moderation'
 import { tra } from '@/i18n/reportsAdmin'
 import { reportsAdminEn } from '@/i18n/reportsAdmin/en-US'
@@ -250,6 +251,32 @@ describe('the Reports page of the site’s console', () => {
     await submit()
     await settle(() => posts().length === 1, 'the close')
     expect(JSON.parse(posts()[0]!.body!).person).toBe(m!.fx.data.auth.users.find((u) => u.username === 'tang')!.id)
+  })
+
+  it('sends a confirmed close for the organization it was confirmed in, however the tab moves meanwhile', async () => {
+    restore = () => adoptCurrentTenantId(null)
+    await open('site', (d) => void addPerson(d, 'tang'))
+    await openItem('01RPSITE02')
+    await startClose()
+    await click(action('disable_account'))
+    await type(closer()!.querySelector('textarea')!, 'Note.')
+    await type(closer()!.querySelector('select')!, 'other')
+    await type(closer()!.querySelector<HTMLInputElement>('input[type="text"]')!, 'tang')
+    adoptCurrentTenantId('T1')
+    const real = globalThis.fetch
+    const asked: (string | null)[] = []
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      if (url.startsWith('/api/users?') || url.startsWith('/api/admin/reports/close'))
+        asked.push(new Headers(init?.headers).get('x-petalbook-tenant'))
+      // The tab moves to another organization while the name is looked up.
+      if (url.startsWith('/api/users?')) adoptCurrentTenantId('T2')
+      return real(input, init)
+    }
+    await submit()
+    await settle(() => asked.length === 2, 'the close')
+    globalThis.fetch = real
+    expect(asked).toEqual(['T1', 'T1'])
   })
 
   it('offers somebody else than the owners too', async () => {

@@ -1582,7 +1582,9 @@ export function useReportChange() {
 export function useReportsClose() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: ReportsClose) => adminApi.closeReports(input),
+    // `madeFor` (keepMadeFor): the dialog may look a name up between the press and this request.
+    mutationFn: ({ madeFor, ...input }: ReportsClose & { madeFor: ReturnType<typeof keepMadeFor> }) =>
+      madeFor(() => adminApi.closeReports(input)),
     // An action changes a space or a person too, which the console's other lists show.
     onSettled: () => qc.invalidateQueries({ queryKey: ['admin'] }),
   })
@@ -1591,16 +1593,18 @@ export function useReportsClose() {
 // server's search finds parts of names, so its pages are read until the whole one is there; null when there is none.
 export async function findByUsername(username: string, organization: string | null): Promise<{ id: string } | null> {
   const want = username.trim().toLowerCase()
+  // Every page is asked for the organization and the scope the search began in.
+  const madeFor = keepMadeFor()
   let cursor: string | undefined
   for (let page = 0; page < 20; page++) {
     let next: string | null
     if (organization === null) {
-      const r = await adminApi.users({ q: want, limit: 200, cursor })
+      const r = await madeFor(() => adminApi.users({ q: want, limit: 200, cursor }))
       const u = r.users.find((x) => x.username.toLowerCase() === want)
       if (u) return { id: u.id }
       next = r.next
     } else {
-      const r = await adminApi.orgMembers(organization, { q: want, state: 'active', limit: 200, cursor })
+      const r = await madeFor(() => adminApi.orgMembers(organization, { q: want, state: 'active', limit: 200, cursor }))
       const m = r.members.find((x) => x.username.toLowerCase() === want)
       if (m) return { id: m.userId }
       next = r.next
