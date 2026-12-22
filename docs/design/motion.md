@@ -14,7 +14,7 @@ How the web app moves: which changes have a transition, how long it takes, and w
 
 1. **Nothing waits for motion.** No request, navigation, focus or keystroke. The finished page is put in place first and the motion is drawn over it: the new field has the focus and takes text in the first frame.
 2. **It can be cut short.** The next change starts from the finished page. Two changes in quick succession end in the right place, with nothing left over.
-3. **Copies are for the eye alone.** What leaves is a copy: inert, out of the accessibility tree, without ids, names, roles or anything typed, except fields marked `data-ghost-text`.
+3. **Copies are for the eye alone.** What leaves is a copy: inert, out of the accessibility tree, without ids, names, roles or anything typed, except fields marked `data-ghost-text` (an address, a used code, the search of a list).
 4. **Less motion means none.** With `prefers-reduced-motion`, nothing moves, no copy is made, and the page is the same. What waits before it shows (a spinner, a placeholder) still waits.
 5. **Only `transform`, `opacity` and colors move freely.** Height moves where the room itself changes (a message, a step), on small surfaces.
 6. **Few things at a time.** One surface changes; rows do not come in one after another.
@@ -44,7 +44,7 @@ Fades use `ease-out`. Arriving content travels 8 px, no more. Another duration o
 | Fade | `pb-fade`, `<Swap on>` | content that takes the place of other content |
 | Reveal | `<Reveal open>` | something that needs room of its own (a message, a captcha): the room opens and closes, and the gap of a flex column with it |
 | Steps | `<Steps step depth>` | one surface with several stages (below) |
-| Placeholder | `pb-late` | shows only after 150 ms, so a quick answer never shows it; `<Late>` takes the place of a placeholder already shown at once |
+| Placeholder | `pb-late` | shows only after 150 ms, so a quick answer never shows it; `<Late>` takes the place of a placeholder already shown at once. One wait counts once: a placeholder that follows another, or is drawn anew, goes on with its delay (`lib/wait`) |
 | Cover | `raiseCover`, `raisePageCover`, `<Crossover>` | a copy of the page left fades off the finished new one (below) |
 
 A message about a failed try stays while the next try runs, at 60%, and fades in again even when its words are the same (`useNotice`, `FormNotice`).
@@ -83,10 +83,12 @@ The app and the administration have one frame (`layout/AppShell`). The sidebar's
 | Section to section, tab to tab, a person or an organization | no copy | the content under title and tabs fades in, 150 ms |
 
 - **The cover** (`components/ui/cover.ts`, shared with the sign-in). A copy of the whole page as it is on the screen, scrolled as it is, lies over the finished new one, takes no tap and fades. The bottom bar of a phone is left out, so it answers at once. It stays in full for 250 ms at most while something waits under it (`useHoldCover`: a placeholder, a redirect). A page of more than 2,500 elements is not copied: the new one fades in.
-- **Code is read ahead** (`lib/preload`) when a way in is reached: the menu that holds the entry opens, or a pointer, a finger or the keyboard touches the entry, a section or a tab. Only code: data is never read for a pointer. A page whose code is read is drawn at once, with no placeholder.
+- **A drawer** that is open on a phone slides out over the crossing, as it does when a section is chosen: a sheet whose page goes while it closes leaves a copy that goes on from there (`useExitOwner`).
+- **Code is read ahead** (`lib/preload`) when a way in is reached: the menu that holds the entry opens, or a pointer, a finger or the keyboard touches the entry, a section or a tab. Only code: data is never read for a pointer. A page whose code is read is drawn at once, with no placeholder. A read ahead that fails says and does nothing (`readAhead`); only code that was asked for may reload the page after an update.
 - **The way back** leads to the page the administration was entered from, as far down as the person was. It is kept for the tab, the person and the organization. With nothing to return to it leads to the space's home.
-- **Scroll** (`lib/navPlaces`), on every width: a new page opens at the top; Back and Forward put it where it was.
-- **While an answer is read** the frame is drawn with what is known (sections, scope, title, tabs) and only the content waits.
+- **Scroll** (`lib/navPlaces`), on every width: a new page opens at the top; Back and Forward put it where it was. The app's sidebar comes back scrolled as it was left.
+- **While an answer is read** the frame is drawn with what is known (sections, scope, title, tabs) and only the content waits. An answer that cannot be read is said in the content's place, with a way to try again.
+- **An address that is not the person's** (no administration, no such organization) is an ordinary page beside the app's own sidebar (`useAdminAbsent`).
 - **Focus** that is lost in a crossing goes to the page (`main`) in the first frame; after a change of scope, to the scope control.
 - The sidebar is open or folded by one choice for the app and the administration (`lib/sidebarMemory`); folded, the administration keeps a rail of icons. Its width is not animated through a crossing.
 
