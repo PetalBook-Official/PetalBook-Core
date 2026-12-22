@@ -55,7 +55,7 @@ export default function BacklinksPanel({
           data-testid="backlinks-backdrop"
           aria-hidden="true"
           onClick={onClose}
-          className={`fixed inset-0 top-(--topbar-h) z-30 bg-black/30 duration-150 animate-in fade-in-0 ${leaving ? 'animate-out fade-out-0' : ''}`}
+          className={`fixed inset-0 top-(--topbar-h) z-30 bg-black/30 duration-fast animate-in fade-in-0 ${leaving ? 'animate-out fade-out-0' : ''}`}
         />
       )}
       <aside
@@ -63,7 +63,7 @@ export default function BacklinksPanel({
         tabIndex={-1}
         aria-label={t.pageLinks.backlinks}
         inert={leaving}
-        className={`fixed top-(--topbar-h) right-0 bottom-0 max-md:bottom-(--bottom-inset) z-30 flex w-80 max-w-[calc(100%-3rem)] flex-col border-l bg-background shadow-lg outline-none duration-150 animate-in slide-in-from-right-8 fade-in-0 lg:shadow-none ${leaving ? 'animate-out slide-out-to-right-8 fade-out-0' : ''}`}
+        className={`fixed top-(--topbar-h) right-0 bottom-0 max-md:bottom-(--bottom-inset) z-30 flex w-80 max-w-[calc(100%-3rem)] flex-col border-l bg-background shadow-lg outline-none duration-fast animate-in slide-in-from-right-8 fade-in-0 lg:shadow-none ${leaving ? 'animate-out slide-out-to-right-8 fade-out-0' : ''}`}
       >
         <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
           <h2 className="flex-1 text-sm font-medium">{t.pageLinks.backlinks}</h2>

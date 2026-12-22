@@ -18,7 +18,8 @@ How the web app moves: which changes have a transition, how long it takes, and w
 4. **Less motion means none.** With `prefers-reduced-motion`, nothing moves, no copy is made, and the page is the same. What waits before it shows (a spinner, a placeholder) still waits.
 5. **Only `transform`, `opacity` and colors move freely.** Height moves where the room itself changes (a message, a step), on small surfaces.
 6. **Few things at a time.** One surface changes; rows do not come in one after another.
-7. **What is used all day is quicker than what is seen once.** Typing, moving through a list and switching pages by keyboard have no motion.
+7. **What is used all day is quicker than what is seen once.** Typing, results that follow the words as they are typed, and moving through a list have no motion. A page that is opened has a fade and nothing more, however it was opened.
+8. **Nothing pops.** What takes the place of a placeholder, and what appears, opens, goes or moves by itself, has one of the patterns below. What stays still is on a list, with the reason.
 
 ## Tokens
 
@@ -41,12 +42,44 @@ Fades use `ease-out`. Arriving content travels 8 px, no more. Another duration o
 | Press | `pb-press` with an `active:` look; built into `Button` | darker in the same frame, lets go in 100 ms |
 | Busy | `<Button busy>` | keeps its full color and its place, takes no second press; the spinner comes after 300 ms. A button as wide as its words takes `busy={waiting && 'Saving…'}`: it keeps its words and its width, the spinner takes their place, and the text is for screen readers |
 | Appear | the first card of `Steps join` | a surface whose room is already there: its content fades in from 8 px below |
-| Fade | `pb-fade`, `<Swap on>` | content that takes the place of other content |
-| Reveal | `<Reveal open>` | something that needs room of its own (a message, a captcha): the room opens and closes, and the gap of a flex column with it |
+| Fade | `pb-fade`, `<Swap on>` | content that takes the place of other content, or that appears where nothing was and moves nothing |
+| Arrive | the shapes of `skeletons.tsx`, `<Skeleton>`, `<Arrive waiting>` | the content fades in where its placeholder was (below) |
+| Open | `useOpening(on)` | a page, a tab or a view that takes the place of another fades in, also when it is there at once |
+| Rows | `<Rows>` | a list whose rows come, go and change places (below) |
+| Reveal | `<Reveal open>` | something that needs room of its own (a message, a section, a banner with `edge`): the room opens and closes, and the gap of a flex column with it |
 | Steps | `<Steps step depth>` | one surface with several stages (below) |
-| Placeholder | `pb-late` | shows only after 150 ms, so a quick answer never shows it |
+| Placeholder | `[data-placeholder]`, `pb-late` | shows only after 150 ms, so a quick answer never shows it |
 
 A message about a failed try stays while the next try runs, at 60%, and fades in again even when its words are the same (`useNotice`, `FormNotice`).
+
+### What was waited for
+
+- **By itself.** A component that starts with `if (query.isPending) return <SectionSkeleton />` needs nothing more. A placeholder says that it is one (`usePlaceholder`), and when it leaves the page, what stands in its place fades in over 200 ms, without travel. The content is not wrapped and not made anew: focus, values and scrolling are its own.
+- **Words, a spinner.** `<Arrive waiting={query.isPending && <p>{t.loading}</p>}>…</Arrive>`. Never bare.
+- **Nothing at all.** A part that shows nothing while it waits is given `pb-fade` where it moves nothing, `<Reveal>` where it needs room.
+- **Late, once.** A placeholder shows after 150 ms. One that follows another (the code of a page, then its data) goes on with the same wait: it neither waits again nor fades in again.
+- **The same room.** The placeholder has the size of what comes. Where the number of rows is known, it has that many.
+- **Not again.** An answer that is there from the start, and one that is read again, play nothing. A page that is opened from the cache has the fade of the page.
+- **What stands.** The top bar, its bell and the button of the sidebar are the same from page to page: `data-stands="frame"` keeps an element and fades what is in it, `data-stands="all"` keeps all of it.
+- **Code.** `chunk(() => import(…))` with `waiting={…}` instead of `lazy` and `Suspense`: React holds back what follows a fallback for 300 ms, and leaves the old page on screen while the code of the new one is read.
+
+### Rows
+
+- `<Rows>` is the list itself (`as` is `ul`, `ol`, `div` or `tbody`), and each child a row with a key. A new row fades in, one that is gone leaves a copy that fades out in its place, the others move there in 200 ms, and what is below follows the end of the list.
+- A list that became another one, or was sorted anew, fades in as a whole. One row that was moved goes to its place, and the others make room.
+- Nothing is measured unless the keys change. Rows that follow typing stay still by themselves; `still` is for a list under a hand that drags.
+- In a table the rows move, and what is gone goes at once: a table has no place for a copy.
+
+### What is laid over the page
+
+| What | Comes | Goes |
+| --- | --- | --- |
+| Dialog, its ground | 200 ms, `ease-enter` | 150 ms |
+| Menu, popover, tooltip | 150 ms, `ease-enter` | 150 ms |
+| Sheet, drawer | 250 ms, `ease-move` | 200 ms, `ease-leave` |
+| Floating bar | 200 ms, `ease-enter` | 150 ms |
+
+A dialog whose code is read when it is asked for opens when it is there, with its own motion.
 
 ### Steps
 
@@ -73,3 +106,5 @@ A message about a failed try stays while the next try runs, at 60%, and fades in
 ## Tests
 
 Unit tests run with motion off (`exitGhostSwitch.off`), so they find the page only once. A test of motion switches it on with a recorded `animate` and checks what moves and which way, that the page is usable in the first frame, that a change cut short leaves nothing, and that less motion records nothing. No test waits for real time or asserts pixels.
+
+`placeholders.test.ts` reads the sources: words, a spinner or nothing in place of content, `Suspense`, a bar drawn by hand and a duration that is not a token fail it, unless the file is on its short list with a reason.

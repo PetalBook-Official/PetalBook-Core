@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Bell } from 'lucide-react'
 import { useMarkAllNotificationsRead, useNotificationList, useSession, useUnreadCount } from '@/api/hooks'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Arrive } from '@/components/ui/motion'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { tn } from '@/i18n/notify'
 import { topBarButton } from '@/components/layout/topBarStyles'
@@ -19,7 +20,7 @@ function Dot({ count }: { count: number }) {
     <span
       aria-hidden="true"
       data-slot="bell-dot"
-      className={`absolute top-1.5 right-1.5 size-2.5 rounded-full border-2 border-background bg-destructive transition-all duration-200 ${count > 0 ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
+      className={`absolute top-1.5 right-1.5 size-2.5 rounded-full border-2 border-background bg-destructive transition-all duration-base ${count > 0 ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
     />
   )
 }
@@ -38,7 +39,7 @@ export function NotificationBell() {
   const label = count > 0 ? tn.bell.unread(count) : tn.bell.label
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger aria-label={label} data-slot="bell" className={triggerCls}>
+      <PopoverTrigger aria-label={label} data-slot="bell" data-stands="all" className={triggerCls}>
         <Bell className="size-[18px]" />
         <Dot count={count} />
       </PopoverTrigger>
@@ -68,7 +69,7 @@ function BellPanel({ close }: { close: () => void }) {
         </button>
       </div>
       <div className="max-h-[min(26rem,60vh)] overflow-y-auto overscroll-contain">
-        {list.isPending && <p className="px-4 py-6 text-sm text-muted-foreground">{tn.loading}</p>}
+        {list.isPending && <Arrive waiting={<p className="px-4 py-6 text-sm text-muted-foreground">{tn.loading}</p>} />}
         {list.isError && (
           <div className="flex flex-col items-start gap-2 px-4 py-4 text-sm">
             <p className="text-muted-foreground">{tn.loadFailed}</p>

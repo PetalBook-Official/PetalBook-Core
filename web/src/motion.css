@@ -36,9 +36,16 @@
 .pb-fade {
     animation: pb-fade var(--transition-duration-fast) ease-out;
 }
-/* A placeholder, which shows only once something has really been waited for. */
-.pb-late {
+/* A placeholder (ui/arrive), which shows only once something has really been waited for. */
+.pb-late,
+[data-placeholder] {
     animation: pb-fade var(--transition-duration-fast) ease-out var(--pb-late, 150ms) backwards;
+}
+/* A bar on its own also breathes; the fade is over it for as long as it runs. */
+.animate-pulse[data-placeholder] {
+    animation:
+        var(--animate-pulse),
+        pb-fade var(--transition-duration-fast) ease-out var(--pb-late, 150ms) backwards;
 }
 /* The mark of a request that runs, in a button: a quick answer never shows it. */
 .pb-spinner {
@@ -84,7 +91,8 @@
     .pb-words-wait {
         animation-delay: var(--pb-wait) !important;
     }
-    .pb-late {
+    .pb-late,
+    [data-placeholder] {
         animation-delay: var(--pb-late, 150ms) !important;
     }
     /* The line stands still, with its run in the middle. */

@@ -81,7 +81,7 @@ export default function NotificationsPage() {
               aria-pressed={filter === f}
               data-filter={f}
               onClick={() => pick(f)}
-              className={`h-8 pointer-coarse:h-9 touch-hit-y shrink-0 rounded-full border px-4 text-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/50 ${filter === f ? 'border-brand bg-brand/10 font-medium text-brand' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}`}
+              className={`h-8 pointer-coarse:h-9 touch-hit-y shrink-0 rounded-full border px-4 text-sm whitespace-nowrap outline-none transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-ring/50 ${filter === f ? 'border-brand bg-brand/10 font-medium text-brand' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}`}
             >
               {tn.filters[f]}
             </button>

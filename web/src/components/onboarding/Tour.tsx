@@ -71,7 +71,7 @@ export function Tour({
           <div
             key={id}
             data-slot="tour-step"
-            className="flex flex-1 flex-col gap-3 animate-in duration-200 fade-in-0 slide-in-from-right-2 motion-reduce:animate-none"
+            className="flex flex-1 flex-col gap-3 animate-in duration-base fade-in-0 slide-in-from-right-2 motion-reduce:animate-none"
           >
             <span aria-hidden className="flex size-10 items-center justify-center rounded-xl bg-brand/10 text-brand">
               <Icon className="size-5" />
@@ -101,7 +101,7 @@ export function Tour({
             {steps.map((s, n) => (
               <span
                 key={s}
-                className={`h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none ${n === i ? 'w-6 bg-brand' : n < i ? 'w-1.5 bg-brand/50' : 'w-1.5 bg-border'}`}
+                className={`h-1.5 rounded-full transition-all duration-slow motion-reduce:transition-none ${n === i ? 'w-6 bg-brand' : n < i ? 'w-1.5 bg-brand/50' : 'w-1.5 bg-border'}`}
               />
             ))}
           </div>

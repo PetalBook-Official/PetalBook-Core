@@ -17,7 +17,7 @@ export const ROW_TWO = 'min-h-12 pointer-coarse:min-h-14'
 export const ROW_FOUND = 'min-h-18'
 // The surface alone, for a row that brings its own height.
 export const ROW_FACE =
-  'rounded-lg transition-colors duration-150 motion-reduce:transition-none hover:bg-muted/70 active:bg-muted has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/50'
+  'rounded-lg transition-colors duration-fast motion-reduce:transition-none hover:bg-muted/70 active:bg-muted has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/50'
 export const ROW = `group/entry relative flex min-w-0 items-center gap-2.5 px-2 ${ROW_FACE}`
 export const ROW_SELECTED = 'bg-primary/10 hover:bg-primary/15'
 export const ROW_LINK = 'flex min-w-0 flex-1 items-center gap-2.5 self-stretch outline-none'

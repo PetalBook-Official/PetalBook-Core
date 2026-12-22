@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Skeleton } from '@/components/ui/skeleton'
 import { startCollapsed } from '@/components/admin/adminRail'
 import { SECTION_SHAPE, type AdminShape } from '@/components/admin/adminShapes'
@@ -52,20 +53,24 @@ import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 // inside a container of the page (a panel, a dialog, a drawer) has none of its own.
 
 // A shape is announced once: the outermost one of a tree is the status (busy, with the words for a screen reader), and the
-// shapes drawn inside it (a page in a frame, its cards in the page) are only bars.
+// shapes drawn inside it (a page in a frame, its cards in the page) are only bars. It is also the placeholder of the motion
+// (ui/arrive): it shows after a moment, and what takes its place fades in.
 const Inside = createContext(false)
 function Busy({ slot, className, children }: { slot: string; className: string; children: ReactNode }) {
   const inside = useContext(Inside)
+  const place = usePlaceholder()
   if (inside)
     return (
-      <div data-skeleton={slot} className={className}>
-        {children}
+      <div data-skeleton={slot} className={className} {...place}>
+        <Waiting.Provider value>{children}</Waiting.Provider>
       </div>
     )
   return (
-    <div data-skeleton={slot} role="status" aria-busy="true" className={className}>
+    <div data-skeleton={slot} role="status" aria-busy="true" className={className} {...place}>
       <span className="sr-only">{t.common.loading}</span>
-      <Inside.Provider value>{children}</Inside.Provider>
+      <Inside.Provider value>
+        <Waiting.Provider value>{children}</Waiting.Provider>
+      </Inside.Provider>
     </div>
   )
 }
@@ -820,13 +825,16 @@ export function TopBarSkeleton() {
     return (
       <div
         data-skeleton="topbar"
+        data-stands="all"
         className="flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
         {...row}
       >
         <WindowButtons where="topbar" />
       </div>
     )
-  return <div data-skeleton="topbar" aria-hidden="true" className="h-(--topbar-h) shrink-0 border-b" />
+  return (
+    <div data-skeleton="topbar" data-stands="all" aria-hidden="true" className="h-(--topbar-h) shrink-0 border-b" />
+  )
 }
 
 // The settings dialog before it is there: the dialog's size, the list of sections, the section's head and its body.

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { RouteSkeleton, type RouteKind } from '@/components/skeletons'
 import { Navigate, Outlet, RouterProvider, useLocation, type RouteObject } from 'react-router'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -39,6 +39,7 @@ import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
 import { MY_EXPORTS_PATH } from '@/components/settings/sections'
+import { chunk } from '@/lib/chunk'
 import { loadSettings, settingsReady } from '@/lib/preload'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
@@ -62,7 +63,7 @@ import { ME_PATH } from '@/lib/navEntries'
 // views do not need any of it, so it loads only when a page is opened. The
 // pages around signing in and the account are rarely visited and load on
 // their own as well.
-const PageEditor = lazy(() => import('@/pages/PageEditor'))
+const PageEditor = chunk(() => import('@/pages/PageEditor'))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
 const SsoEntryPage = lazy(() => import('@/pages/auth/SsoEntryPage'))
 const SetupPage = lazy(() => import('@/pages/auth/SetupPage'))
@@ -101,23 +102,23 @@ function SettingsRoute() {
   )
 }
 // The print view of a page: the page alone, with no app around it (it is a route outside AppShell).
-const PrintPage = lazy(() => import('@/pages/PrintPage'))
-const RulesPage = lazy(() => import('@/pages/RulesPage'))
-const ReportPage = lazy(() => import('@/pages/ReportPage'))
-const ImportPage = lazy(() => import('@/pages/ImportPage'))
-const CheckPage = lazy(() => import('@/pages/CheckPage'))
-const TagsPage = lazy(() => import('@/pages/TagsPage'))
-const AllFoldersPage = lazy(() => import('@/pages/AllFoldersPage'))
-const AllSpacesPage = lazy(() => import('@/components/spaces/AllSpacesPage'))
+const PrintPage = chunk(() => import('@/pages/PrintPage'))
+const RulesPage = chunk(() => import('@/pages/RulesPage'))
+const ReportPage = chunk(() => import('@/pages/ReportPage'))
+const ImportPage = chunk(() => import('@/pages/ImportPage'))
+const CheckPage = chunk(() => import('@/pages/CheckPage'))
+const TagsPage = chunk(() => import('@/pages/TagsPage'))
+const AllFoldersPage = chunk(() => import('@/pages/AllFoldersPage'))
+const AllSpacesPage = chunk(() => import('@/components/spaces/AllSpacesPage'))
 // What the last entry of a phone's bar opens: the person, the spaces, the settings, the help.
-const MePage = lazy(() => import('@/pages/MePage'))
-const NotificationsPage = lazy(() => import('@/components/notifications/NotificationsPage'))
+const MePage = chunk(() => import('@/pages/MePage'))
+const NotificationsPage = chunk(() => import('@/components/notifications/NotificationsPage'))
 // The drop area: the person's own place for what to take to another device (not in a space).
-const DropPage = lazy(() => import('@/components/drop/DropPage'))
+const DropPage = chunk(() => import('@/components/drop/DropPage'))
 // The person's own to-dos with reminders, across every organization.
-const TodosPage = lazy(() => import('@/components/todos/TodosPage'))
+const TodosPage = chunk(() => import('@/components/todos/TodosPage'))
 // The home page of a space: the default landing, in a chunk of its own so the lists do not carry it.
-const HomePage = lazy(() => import('@/components/home/HomePage'))
+const HomePage = chunk(() => import('@/components/home/HomePage'))
 
 // The person's own preferences (table columns and widths, the tour) live in their personal space: this is the store the
 // screens read them from, in place of the one that only knows this browser (see lib/syncedPrefs.ts).
@@ -150,22 +151,15 @@ function PrefsGate({ userId, children }: { userId: string; children: ReactNode }
   useEffect(() => {
     if (ready) liftCover()
   }, [ready])
-  return ready ? children : <Waiting />
+  return ready ? children : <PageFallback />
 }
-
-// The first answers: nothing to see for a moment, as they are mostly there by then, and the plain shape after it.
-const Waiting = () => (
-  <div className="pb-late">
-    <PageFallback />
-  </div>
-)
 
 // The pages without a session (and those a session is held at) are one card in a quiet frame, there from the start.
 const card = (el: ReactNode) => <Suspense fallback={<AuthFallback />}>{el}</Suspense>
 
 // A route's chunk is read: the page's own shape in its place (RouteSkeleton), the plain one for a page with none.
-const later = (el: ReactNode, kind?: RouteKind) => (
-  <Suspense fallback={kind ? <RouteSkeleton kind={kind} /> : <PageFallback />}>{el}</Suspense>
+const later = (Page: ComponentType<{ waiting?: ReactNode }>, kind?: RouteKind) => (
+  <Page waiting={kind ? <RouteSkeleton kind={kind} /> : <PageFallback />} />
 )
 
 // A request refused with 403 feature_off means what is on screen is out of date: the features are read again, and what
@@ -203,7 +197,7 @@ function AuthGate() {
   // A tab that views the app as a person is not that person's browser.
   const own = session.data?.viewAs ? undefined : session.data?.user
   useAdoptAccountLanguage(session.data !== undefined, own?.id ?? null, own?.lang)
-  if (session.isPending) return <Waiting />
+  if (session.isPending) return <PageFallback />
   // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.
   if (viewAsId() !== null) {
     const view = session.data?.viewAs
@@ -264,7 +258,7 @@ function ToLastSpace() {
   const session = useSession()
   const { search, hash } = useLocation()
   useHoldCover(spaces.isPending)
-  if (spaces.isPending) return <Waiting />
+  if (spaces.isPending) return <PageFallback />
   if (spaces.isError && !spaces.data)
     return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   const list = spaces.data.spaces
@@ -288,32 +282,32 @@ function ToTheServer() {
 const pages: RouteObject[] = [
   { index: true, element: <ToLastSpace /> },
   // The full page of the notification center; on a phone it is where the bell goes.
-  { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
-  { path: ME_PATH.slice(1), element: later(<MePage />, 'narrow') },
+  { path: 'notifications', element: later(NotificationsPage, 'narrow') },
+  { path: ME_PATH.slice(1), element: later(MePage, 'narrow') },
   // The exports made in the background were a page of their own: they are in the settings now (Import & export).
   { path: 'exports', element: <Navigate to={MY_EXPORTS_PATH} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
-  { path: 'drop', element: later(<DropPage />, 'narrow') },
+  { path: 'drop', element: later(DropPage, 'narrow') },
   // The person's to-dos (待办): theirs alone, in no space.
-  { path: 'todos', element: later(<TodosPage />, 'narrow') },
+  { path: 'todos', element: later(TodosPage, 'narrow') },
   // Every space of the person, to find one and to pin it.
-  { path: 'spaces', element: later(<AllSpacesPage />, 'list') },
+  { path: 'spaces', element: later(AllSpacesPage, 'list') },
   { path: 'admin/*', element: <AdminGate /> },
   {
     path: 's/:space',
     element: <SpaceGate />,
     children: [
-      { index: true, element: later(<HomePage />, 'home') },
+      { index: true, element: later(HomePage, 'home') },
       { path: 'recent', element: <RecentList /> },
       { path: 'f/*', element: <FolderList /> },
       { path: 't/*', element: <TagList /> },
-      { path: 'tags', element: later(<TagsPage />, 'list') },
+      { path: 'tags', element: later(TagsPage, 'list') },
       // Every folder of the space, searchable: the sidebar lists only the first few.
-      { path: 'folders', element: later(<AllFoldersPage />, 'list') },
+      { path: 'folders', element: later(AllFoldersPage, 'list') },
       { path: 'search', element: <SearchList /> },
-      { path: 'import', element: later(<ImportPage />, 'import') },
-      { path: 'check', element: later(<CheckPage />, 'list') },
-      { path: 'p/:id', element: later(<PageEditor />, 'editor') },
+      { path: 'import', element: later(ImportPage, 'import') },
+      { path: 'check', element: later(CheckPage, 'list') },
+      { path: 'p/:id', element: later(PageEditor, 'editor') },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
@@ -337,8 +331,8 @@ const router = createOrgRouter([
   { path: 'as/:id', element: <ToViewAs /> },
   // The content rules and where a public page's "Report" link leads: signed in or not (docs/api.md, "Reports and
   // content rules").
-  { path: 'rules', element: later(<RulesPage />) },
-  { path: 'report', element: later(<ReportPage />) },
+  { path: 'rules', element: later(RulesPage) },
+  { path: 'report', element: later(ReportPage) },
   {
     element: <AuthGate />,
     children: [
@@ -356,7 +350,7 @@ const router = createOrgRouter([
           // (A layout without a path of its own: with one, `/s/{space}` alone would be this route, and blank.)
           {
             element: <SpaceGate />,
-            children: [{ path: 's/:space/p/:id/print', element: later(<PrintPage />) }],
+            children: [{ path: 's/:space/p/:id/print', element: later(PrintPage) }],
           },
         ],
       },

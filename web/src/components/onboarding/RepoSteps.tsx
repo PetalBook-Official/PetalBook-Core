@@ -67,7 +67,7 @@ export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
                 key={s.id}
                 data-step={s.id}
                 data-state={s.done ? 'done' : now ? 'now' : 'todo'}
-                className={`rounded-lg border p-3 transition-colors duration-200 ${now ? 'border-brand/50 bg-brand/5' : ''}`}
+                className={`rounded-lg border p-3 transition-colors duration-base ${now ? 'border-brand/50 bg-brand/5' : ''}`}
               >
                 <div className="flex items-start gap-2">
                   <span aria-hidden className="mt-0.5 shrink-0 text-muted-foreground">

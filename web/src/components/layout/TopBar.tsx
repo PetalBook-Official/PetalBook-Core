@@ -94,7 +94,13 @@ export function TopBar({
   }, [controlsAtEnd, grab])
 
   return (
-    <header ref={bar} data-fold="0" className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`} {...row}>
+    <header
+      ref={bar}
+      data-fold="0"
+      data-stands="frame"
+      className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}
+      {...row}
+    >
       {!panel && <WindowButtons where="topbar" />}
       {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
       <div
@@ -108,7 +114,11 @@ export function TopBar({
       </div>
       {/* The bar folds to keep it; on the last step, where nothing is left to fold, it gives way. */}
       {grab && <div aria-hidden="true" data-slot="grab-room" className="w-20 shrink-0 self-stretch fold-4:shrink" />}
-      <div ref={end} className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}>
+      <div
+        ref={end}
+        data-stands="frame"
+        className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}
+      >
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && <NotificationBell />}
       </div>

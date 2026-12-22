@@ -1,3 +1,4 @@
+import { Rows } from '@/components/ui/motion'
 import { useId, type ReactNode } from 'react'
 import {
   ArrowDownUp,
@@ -73,7 +74,11 @@ export function SettingsNote({ children }: { children: ReactNode }) {
 // Rows are divided by a hairline; a section's own form sits below its heading
 // without that.
 export function SettingsRows({ children }: { children: ReactNode }) {
-  return <div className="divide-y divide-border/60">{children}</div>
+  return (
+    <Rows as="div" className="divide-y divide-border/60">
+      {children}
+    </Rows>
+  )
 }
 
 // `label` ties the name to the control for a screen reader; the help line is

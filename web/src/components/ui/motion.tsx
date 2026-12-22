@@ -1,11 +1,64 @@
-import { Component, createRef, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
+import {
+  Children,
+  Component,
+  createRef,
+  isValidElement,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import { cn } from 'cn'
+import { arrive, usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
-import { EASE, flow, motionOk, MS, SHIFT } from '@/lib/motion'
+import { EASE, flow, motionOk, MS, SHIFT, typing } from '@/lib/motion'
 
 // The shared pieces of the app's motion (docs/design/motion.md). In every one of them React puts the finished page in
 // place first, and the motion is a layer over it: focus, values and what a screen reader finds are right in the first
 // frame, nothing waits for a motion to end, and without motion the page is the same.
+
+// --- what was waited for ------------------------------------------------------------
+
+// What stands in for content that is not there yet, and then the content: `waiting` is the placeholder for as long as
+// there is one to show, else false. It shows after a moment, so a quick answer never shows it, and the content fades in
+// where it was, without a wrapper around it. An answer that is there from the start is simply drawn, and reading it
+// again plays nothing. A part that shows nothing while it waits has no placeholder: it is given `pb-fade`.
+// The shapes of components/skeletons and the bars of ui/skeleton do this by themselves: a component that starts with
+// `if (query.isPending) return <SectionSkeleton />` needs nothing more. This is for words, spinners and nothing at all.
+export function Arrive({
+  waiting,
+  children,
+  className,
+}: {
+  waiting: ReactNode
+  children?: ReactNode
+  // Of the box around the placeholder.
+  className?: string
+}) {
+  return waiting ? <Placeholder className={className}>{waiting}</Placeholder> : children
+}
+
+function Placeholder({ children, className }: { children: ReactNode; className?: string }) {
+  const place = usePlaceholder()
+  return (
+    <div className={className} {...place}>
+      <Waiting.Provider value>{children}</Waiting.Provider>
+    </div>
+  )
+}
+
+// A page, a tab or a view that takes the place of another in the element this is the ref of: what is in it fades in
+// when `on` changes, whether it was there already (from the cache) or not. Not when it is first drawn.
+export function useOpening<T extends HTMLElement>(on: string) {
+  const root = useRef<T>(null)
+  const shown = useRef(on)
+  useLayoutEffect(() => {
+    if (shown.current === on) return
+    shown.current = on
+    if (root.current) arrive([...root.current.children])
+  }, [on])
+  return root
+}
 
 // --- open and close ---------------------------------------------------------------
 
@@ -13,9 +66,10 @@ const REVEAL = 'pb-reveal'
 
 // Something that needs room of its own: a message, a section, a captcha. Opening pushes what is below it, closing lets
 // it come back. While it closes it keeps its last content, for the eye only; closed, it is not in the page at all.
+// `edge` is for what fills its parent from side to side, with nothing at its sides to spare (a banner).
 // Its parent is best a flex column, whose gap opens and closes with it (a grid cannot give back a gap: there it cuts).
 export class Reveal extends Component<
-  { open: boolean; children: ReactNode; className?: string },
+  { open: boolean; children: ReactNode; className?: string; edge?: boolean },
   { phase: 'open' | 'closing' | 'closed'; content: ReactNode }
 > {
   state = { phase: 'closed' as 'open' | 'closing' | 'closed', content: null as ReactNode }
@@ -86,7 +140,7 @@ export class Reveal extends Component<
         className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)]', this.props.className)}
       >
         {/* Four pixels of room, given back by the margin: a focus ring is not cut off. */}
-        <div className="-m-1 min-h-0 overflow-clip p-1">{content}</div>
+        <div className={cn('min-h-0 overflow-clip', !this.props.edge && '-m-1 p-1')}>{content}</div>
       </div>
     )
   }
@@ -340,6 +394,141 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
     const { step: _step, depth: _depth, join: _join, className, ...props } = this.props
     void [_step, _depth, _join]
     return <div ref={this.root} {...props} className={cn('relative *:shrink-0', className)} />
+  }
+}
+
+// --- rows -----------------------------------------------------------------------------
+
+// Further than this the end of a list does not travel: what is below it is simply there.
+const ROOM_MAX = 240
+
+// Whether two orders of the same things differ by one of them having been moved.
+function oneMoved<T>(a: T[], b: T[]): boolean {
+  const i = a.findIndex((x, n) => x !== b[n])
+  if (i < 0) return true
+  const without = (list: T[], x: T) => list.filter((y) => y !== x)
+  return [a[i], b[i]].some((x) => {
+    const [p, q] = [without(a, x), without(b, x)]
+    return p.every((y, n) => y === q[n])
+  })
+}
+
+// A list whose rows come, go and change places while it is looked at: a new row fades in, one that is gone fades out
+// where it was, and the others move to their new places. Each child is a row, with a key. Nothing is measured unless the
+// keys change. A list that became another one (nothing in common, or sorted anew) fades in as a whole.
+// Rows that follow the words of a search as they are typed stay still by themselves (lib/motion, `typing`); `still` is
+// for another reason to, such as a hand that drags them.
+export class Rows extends Component<
+  { as?: 'ul' | 'ol' | 'div' | 'tbody'; still?: boolean } & Omit<ComponentProps<'div'>, 'ref'>
+> {
+  private root = createRef<HTMLElement>()
+  private running: Animation[] = []
+  private layer: HTMLElement | null = null
+
+  private static keys(children: ReactNode) {
+    const keys: (string | null)[] = []
+    Children.forEach(children, (c) => void (isValidElement(c) && keys.push(c.key)))
+    return keys.join('\n')
+  }
+
+  getSnapshotBeforeUpdate(prev: { children?: ReactNode }): Map<HTMLElement, DOMRect> | null {
+    const root = this.root.current
+    if (!root || this.props.still || prev.children === this.props.children) return null
+    if (Rows.keys(prev.children) === Rows.keys(this.props.children)) return null
+    if (typing() || !motionOk()) return null
+    // Where they are now, halfway to a place if need be; the box as it will be left.
+    const at = new Map(this.rows().map((el) => [el, el.getBoundingClientRect()]))
+    this.rest()
+    return at.set(root, root.getBoundingClientRect())
+  }
+
+  componentDidUpdate(_: unknown, __: unknown, before: Map<HTMLElement, DOMRect> | null) {
+    const root = this.root.current
+    if (!root || !before) return
+    const box = before.get(root)!
+    before.delete(root)
+    const now = this.rows()
+    const box2 = root.getBoundingClientRect()
+    const kept = now.filter((el) => before.has(el))
+    const old = [...before.keys()].filter((el) => el.isConnected)
+    if ((kept.length === 0 && before.size > 0) || !oneMoved(old, kept)) return arrive(now)
+    const seen = (r: DOMRect) => r.bottom > 0 && r.top < window.innerHeight
+    const places = kept.map((el) => [el, before.get(el)!, el.getBoundingClientRect()] as const)
+    const gone = [...before].filter(([el, r]) => !el.isConnected && seen(r))
+    arrive(now.filter((el) => !before.has(el)))
+    for (const [el, from, to] of places) {
+      const [x, y] = [from.left - box.left - (to.left - box2.left), from.top - box.top - (to.top - box2.top)]
+      if ((Math.abs(x) > 0.5 || Math.abs(y) > 0.5) && (seen(from) || seen(to)))
+        this.running.push(flow(el, { transform: `translate(${x}px, ${y}px)` }, { ease: EASE.move }))
+    }
+    // What is below the list goes along with its end. (The rows of a table have no margin: there it cuts.)
+    const more = box.height - box2.height
+    if (Math.abs(more) > 0.5 && Math.abs(more) <= ROOM_MAX && root.tagName !== 'TBODY') {
+      const m = parseFloat(getComputedStyle(root).marginBottom) || 0
+      this.running.push(
+        flow(root, [{ marginBottom: `${m + more}px` }, { marginBottom: `${m}px` }], { ease: EASE.move }),
+      )
+    }
+    if (gone.length > 0 && root.tagName !== 'TBODY') this.copies(root, box, gone)
+    const mine = this.running
+    void Promise.allSettled(mine.map((a) => a.finished)).then(() => this.running === mine && this.rest())
+  }
+
+  componentWillUnmount() {
+    this.rest()
+  }
+
+  private rows() {
+    return [...(this.root.current?.children ?? [])].filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el !== this.layer,
+    )
+  }
+
+  // What is gone, for the eye alone, over the place it had.
+  private copies(root: HTMLElement, box: DOMRect, gone: [HTMLElement, DOMRect][]) {
+    const layer = document.createElement(root.tagName === 'DIV' ? 'div' : 'li')
+    layer.dataset.motionGhost = ''
+    layer.setAttribute('inert', '')
+    layer.setAttribute('aria-hidden', 'true')
+    layer.style.cssText = 'position:absolute;inset:0;margin:0;padding:0;border:0;list-style:none;pointer-events:none'
+    for (const [el, r] of gone) {
+      const ghost = makeGhost(el)
+      Object.assign(ghost.style, {
+        position: 'absolute',
+        boxSizing: 'border-box',
+        margin: '0',
+        left: `${r.left - box.left - root.clientLeft}px`,
+        top: `${r.top - box.top - root.clientTop}px`,
+        width: `${r.width}px`,
+        height: `${r.height}px`,
+        opacity: '0',
+      })
+      layer.append(ghost)
+      this.running.push(flow(ghost, [{ opacity: 1 }, { opacity: 0 }], { ms: MS.fast, ease: 'ease-out' }))
+    }
+    root.append(layer)
+    this.layer = layer
+  }
+
+  private rest() {
+    const was = this.running
+    this.running = []
+    for (const a of was) a.cancel()
+    this.layer?.remove()
+    this.layer = null
+  }
+
+  render() {
+    const { as: As = 'ul', still: _still, className, ...props } = this.props
+    void _still
+    const Tag = As as 'div'
+    return (
+      <Tag
+        ref={this.root as React.RefObject<HTMLDivElement>}
+        {...props}
+        className={cn(As === 'tbody' ? '' : 'relative', className)}
+      />
+    )
   }
 }
 

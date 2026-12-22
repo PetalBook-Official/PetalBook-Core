@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router'
 import { ChevronRight, FileText, Folder, Star, Table2 } from 'lucide-react'
 import { favoriteKey, useCanFavorite, useUrls } from '@/api/hooks'
 import type { Favorite } from '@/api/types'
+import { Reveal } from '@/components/ui/motion'
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -37,7 +38,6 @@ export function SidebarFavorites() {
   const urls = useUrls()
   const { pathname, search } = useLocation()
   const { items, moveBy, clear, dragProps, keyProps } = useFavoriteList(allowed)
-  if (!allowed || items.length === 0) return null
   const toggle = () =>
     setOpen((o) => {
       try {
@@ -47,44 +47,49 @@ export function SidebarFavorites() {
       }
       return !o
     })
+  // It comes once it is read, or with the first star, and takes its room then.
   return (
-    <SidebarGroup data-slot="sidebar-favorites">
-      <SidebarGroupLabel
-        render={
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={open ? t.fav.collapse : t.fav.expand}
-            onClick={toggle}
+    <Reveal open={allowed && items.length > 0} className="shrink-0">
+      <SidebarGroup data-slot="sidebar-favorites">
+        <SidebarGroupLabel
+          render={
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={open ? t.fav.collapse : t.fav.expand}
+              onClick={toggle}
+            />
+          }
+          className="cursor-pointer hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"
+        >
+          <Star className="mr-1.5 size-3.5" />
+          {t.fav.title}
+          <ChevronRight
+            className={`ml-auto size-3.5 transition-transform duration-base ease-move ${open ? 'rotate-90' : ''}`}
           />
-        }
-        className="cursor-pointer hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"
-      >
-        <Star className="mr-1.5 size-3.5" />
-        {t.fav.title}
-        <ChevronRight className={`ml-auto size-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
-      </SidebarGroupLabel>
-      {open && (
-        <SidebarGroupContent className="max-h-[min(16rem,35vh)] overflow-y-auto overscroll-contain">
-          <SidebarMenu aria-label={t.fav.section}>
-            {items.map((f, i) => (
-              <Row
-                key={favoriteKey(f)}
-                f={f}
-                index={i}
-                count={items.length}
-                href={favoriteHref(f, urls)}
-                active={favoriteHref(f, urls) === pathname + search}
-                moveBy={moveBy}
-                clear={clear}
-                drag={dragProps(favoriteKey(f))}
-                keys={keyProps(favoriteKey(f))}
-              />
-            ))}
-          </SidebarMenu>
-        </SidebarGroupContent>
-      )}
-    </SidebarGroup>
+        </SidebarGroupLabel>
+        <Reveal open={open}>
+          <SidebarGroupContent className="max-h-[min(16rem,35vh)] overflow-y-auto overscroll-contain">
+            <SidebarMenu aria-label={t.fav.section}>
+              {items.map((f, i) => (
+                <Row
+                  key={favoriteKey(f)}
+                  f={f}
+                  index={i}
+                  count={items.length}
+                  href={favoriteHref(f, urls)}
+                  active={favoriteHref(f, urls) === pathname + search}
+                  moveBy={moveBy}
+                  clear={clear}
+                  drag={dragProps(favoriteKey(f))}
+                  keys={keyProps(favoriteKey(f))}
+                />
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </Reveal>
+      </SidebarGroup>
+    </Reveal>
   )
 }
 

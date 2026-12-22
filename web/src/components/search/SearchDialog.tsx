@@ -228,7 +228,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           ref={ghost}
           data-search-dialog=""
           initialFocus={input}
-          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-popover text-sm text-popover-foreground outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-[10vh] md:left-1/2 md:h-[min(36rem,80dvh)] md:w-[min(58rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95"
+          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-popover text-sm text-popover-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-[10vh] md:left-1/2 md:h-[min(36rem,80dvh)] md:w-[min(58rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95"
         >
           <DialogTitle className="sr-only">{t.search.title}</DialogTitle>
           <div className="flex items-center gap-2 border-b px-3">
@@ -413,7 +413,7 @@ function Result({
       onClick={(e) => onOpen(e.metaKey || e.ctrlKey)}
       // It has the height of its row (lib/listRow), not the least height of an option (index.css).
       data-touch-free
-      className={`mx-1.5 flex cursor-default items-center gap-2.5 rounded-lg px-2.5 transition-colors duration-150 motion-reduce:transition-none ${query.trim() ? ROW_FOUND : ROW_ONE} ${selected ? 'bg-accent text-accent-foreground' : ''}`}
+      className={`mx-1.5 flex cursor-default items-center gap-2.5 rounded-lg px-2.5 transition-colors duration-fast motion-reduce:transition-none ${query.trim() ? ROW_FOUND : ROW_ONE} ${selected ? 'bg-accent text-accent-foreground' : ''}`}
     >
       <span className={ROW_ICON}>
         <FileText aria-hidden="true" />

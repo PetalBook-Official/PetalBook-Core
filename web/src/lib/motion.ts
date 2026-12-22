@@ -21,6 +21,18 @@ export function motionOk(): boolean {
   )
 }
 
+// When a person last typed: what follows the words of a search as they are typed is simply there. Enter and a press end
+// it (what they ask for is not typing).
+let typed = -Infinity
+const TYPING_MS = 1500
+if (typeof window !== 'undefined') {
+  const done = () => void (typed = -Infinity)
+  window.addEventListener('input', () => void (typed = performance.now()), { capture: true, passive: true })
+  window.addEventListener('keydown', (e) => e.key === 'Enter' && done(), { capture: true, passive: true })
+  window.addEventListener('pointerdown', done, { capture: true, passive: true })
+}
+export const typing = () => performance.now() - typed < TYPING_MS
+
 // Runs an element from how it looked to how it is. Nothing is kept when it ends or is cut short: the element is then
 // simply in its final state, so a motion can never leave a page half drawn.
 export function flow(

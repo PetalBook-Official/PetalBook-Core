@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   BookOpen,
@@ -43,6 +43,7 @@ import {
 import type { ListParams, PageSummary, PropFilter, SortKey, ViewScope } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
+import { useOpening } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageEntriesSkeleton } from '@/components/skeletons'
 import { ErrorState, Spinner } from '@/components/common'
@@ -53,6 +54,7 @@ import { TopBar, useBarFold } from '@/components/layout/TopBar'
 import { ViewBar } from '@/components/views/ViewBar'
 import { ManualList } from '@/components/views/ManualList'
 import { useManualOrder } from '@/components/views/useManualOrder'
+import { chunk } from '@/lib/chunk'
 import { MANUAL, MAX_ORDER } from '@/lib/manualOrder'
 import { useWorkingCopy } from '@/components/views/useWorkingCopy'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
@@ -100,13 +102,16 @@ import { t } from '@/i18n'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 
 // The table view, with the virtual list it needs, is a chunk of its own: it loads when a table is first shown.
-const TableView = lazy(() => import('@/components/table/TableView'))
+const TableView = chunk(() => import('@/components/table/TableView'))
 // So are the board, continuous reading and the tools of a view: each is fetched when first shown.
-const BoardView = lazy(() => import('@/components/board/BoardView'))
-const ReadingView = lazy(() => import('@/components/reading/ReadingView'))
-const CalendarView = lazy(() => import('@/components/calendar/CalendarView'))
-const TimelineView = lazy(() => import('@/components/calendar/TimelineView'))
-const ViewTools = lazy(() => import('@/components/views/ViewTools'))
+const BoardView = chunk(() => import('@/components/board/BoardView'))
+const ReadingView = chunk(() => import('@/components/reading/ReadingView'))
+const CalendarView = chunk(() => import('@/components/calendar/CalendarView'))
+const TimelineView = chunk(() => import('@/components/calendar/TimelineView'))
+const ViewTools = chunk(() => import('@/components/views/ViewTools'))
+
+// Where the listing will be, while its code is read.
+const WAITING = <Skeleton className="h-40 w-full" />
 
 export type ListSource =
   | { kind: 'recent' }
@@ -740,6 +745,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     folders.length === 0 &&
     treeReady
 
+  // Another way of looking at the same pages: it fades in, under the tools, which stay.
+  const listing = useOpening<HTMLDivElement>(mode)
+
   return (
     <PeekProvider order={peekOrder}>
       <TopBar
@@ -860,12 +868,17 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
           afterAction={clear}
         >
           <div
+            ref={listing}
             className={`mx-auto w-full flex-1 px-2 py-4 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' || ranged ? 'max-w-[96rem]' : 'max-w-3xl'}`}
           >
             {above && <div className="mb-2">{above}</div>}
             {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
               wraps when there is no room, so a phone does not spend a row on a lone "+". */}
-            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0">
+            <div
+              key={viewsPending ? 'waiting' : 'tools'}
+              data-stands="all"
+              className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 pb-fade empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0"
+            >
               {scope && !viewsPending && (
                 <ViewBar
                   scope={scope}
@@ -899,16 +912,14 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             </div>
             {views.isError && <p className="mb-2 text-xs text-muted-foreground">{t.views.loadFailed}</p>}
             {scope && !viewsPending && (typeName !== '' || source.kind === 'tag' || filters.length > 0 || ranged) && (
-              <Suspense fallback={null}>
-                <ViewTools
-                  isTag={source.kind === 'tag'}
-                  type={type}
-                  state={{ ...state, layout: mode }}
-                  group={group}
-                  onChange={setPatch}
-                  disabled={busy}
-                />
-              </Suspense>
+              <ViewTools
+                isTag={source.kind === 'tag'}
+                type={type}
+                state={{ ...state, layout: mode }}
+                group={group}
+                onChange={setPatch}
+                disabled={busy}
+              />
             )}
             {pinned.length > 0 && !viewsPending && (
               <PinnedSection
@@ -946,22 +957,21 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               typeName === '' ? (
                 <Skeleton className="h-40 w-full" />
               ) : (
-                <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-                  <TableView
-                    bulk={bulk}
-                    folder={source.folder}
-                    typeName={typeName}
-                    type={type}
-                    sort={sortQ === MANUAL ? undefined : sortQ || undefined}
-                    onSort={setSort}
-                    sortDisabled={busy}
-                    filters={filters}
-                    hidden={state.hidden}
-                  />
-                </Suspense>
+                <TableView
+                  waiting={WAITING}
+                  bulk={bulk}
+                  folder={source.folder}
+                  typeName={typeName}
+                  type={type}
+                  sort={sortQ === MANUAL ? undefined : sortQ || undefined}
+                  onSort={setSort}
+                  sortDisabled={busy}
+                  filters={filters}
+                  hidden={state.hidden}
+                />
               )
             ) : mode === 'board' && scope ? (
-              <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+              <>
                 {manual.tooMany && (
                   <p
                     role="note"
@@ -972,6 +982,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   </p>
                 )}
                 <BoardView
+                  waiting={WAITING}
                   bulk={bulk}
                   scope={scope}
                   type={type}
@@ -981,39 +992,36 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   cardFields={state.cardFields}
                   manual={manual.on && active ? { ...manual, view: active.id } : null}
                 />
-              </Suspense>
+              </>
             ) : mode === 'calendar' && scope ? (
-              <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-                <CalendarView
-                  scope={scope}
-                  field={state.date}
-                  filters={filters}
-                  compact={mobile}
-                  onCreate={createOnDay}
-                />
-              </Suspense>
+              <CalendarView
+                waiting={WAITING}
+                scope={scope}
+                field={state.date}
+                filters={filters}
+                compact={mobile}
+                onCreate={createOnDay}
+              />
             ) : mode === 'timeline' && scope ? (
-              <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-                <TimelineView
-                  scope={scope}
-                  type={type}
-                  start={state.start}
-                  end={state.end}
-                  filters={filters}
-                  compact={mobile}
-                />
-              </Suspense>
+              <TimelineView
+                waiting={WAITING}
+                scope={scope}
+                type={type}
+                start={state.start}
+                end={state.end}
+                filters={filters}
+                compact={mobile}
+              />
             ) : mode === 'read' && scope ? (
-              <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-                <ReadingView
-                  params={{
-                    ...('folder' in scope ? { folder: scope.folder } : { tag: [scope.tag] }),
-                    ...(sortQ ? { sort: sortQ as ListParams['sort'] } : {}),
-                    ...(manual.on && active ? { view: active.id } : {}),
-                    ...(filters.length ? { filter: filters } : {}),
-                  }}
-                />
-              </Suspense>
+              <ReadingView
+                waiting={WAITING}
+                params={{
+                  ...('folder' in scope ? { folder: scope.folder } : { tag: [scope.tag] }),
+                  ...(sortQ ? { sort: sortQ as ListParams['sort'] } : {}),
+                  ...(manual.on && active ? { view: active.id } : {}),
+                  ...(filters.length ? { filter: filters } : {}),
+                }}
+              />
             ) : query.isPending ? (
               <PageEntriesSkeleton
                 height={isSearch ? ROW_FOUND : details.some((d) => shownDetails.has(d)) ? ROW_TWO : ROW_ONE}

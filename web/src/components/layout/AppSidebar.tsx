@@ -68,6 +68,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { Reveal, Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { boundedNodes, SIDEBAR_FOLDER_ENTRIES } from '@/lib/folderList'
 import { loadOpen, pruneOpen, saveOpen, setOpen, type OpenState } from '@/lib/sidebarOpen'
@@ -123,21 +124,22 @@ function SearchBox() {
 function QuickNoteButton() {
   const { open, available } = useQuickCapture()
   const { write } = useSpacePermissions()
-  // A note is a page: it needs `write`.
-  if (!write) return null
+  // A note is a page: it needs `write`, which is known a moment after the sidebar is there.
   return (
-    <button
-      type="button"
-      disabled={!available}
-      onClick={open}
-      className="flex h-8 w-full touch-hit-y items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm outline-none pointer-coarse:h-9 transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
-    >
-      <PenLine className="size-4 text-muted-foreground" />
-      <span className="flex-1 text-left">{t.nav.quickNote}</span>
-      <kbd className="pointer-events-none hidden rounded border bg-muted px-1 font-sans text-[10px] text-muted-foreground md:inline">
-        {isMac ? '⌥⇧N' : 'Alt+Shift+N'}
-      </kbd>
-    </button>
+    <Reveal open={write} className="shrink-0">
+      <button
+        type="button"
+        disabled={!available}
+        onClick={open}
+        className="flex h-8 w-full touch-hit-y items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm outline-none pointer-coarse:h-9 transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+      >
+        <PenLine className="size-4 text-muted-foreground" />
+        <span className="flex-1 text-left">{t.nav.quickNote}</span>
+        <kbd className="pointer-events-none hidden rounded border bg-muted px-1 font-sans text-[10px] text-muted-foreground md:inline">
+          {isMac ? '⌥⇧N' : 'Alt+Shift+N'}
+        </kbd>
+      </button>
+    </Reveal>
   )
 }
 
@@ -371,7 +373,7 @@ function FolderBranch({
   // Counted from the tree, so it holds while the pages are read; a failed read leaves them all to the folder's page.
   const more = loading ? 0 : subfolders.length - kids.shown.length + Math.max(0, pages - shown.length - (extra ? 1 : 0))
   return (
-    <ul role="group" className="flex min-w-0 flex-col gap-1 pt-1 pointer-coarse:gap-0 pointer-coarse:pt-0">
+    <Rows role="group" className="flex min-w-0 flex-col gap-1 pt-1 pointer-coarse:gap-0 pointer-coarse:pt-0">
       {kids.shown.map((c) => (
         <FolderRow key={c.path} node={c} depth={depth + 1} level={level + 1} ctx={ctx} />
       ))}
@@ -393,7 +395,7 @@ function FolderBranch({
         </li>
       )}
       {more > 0 && <MoreRow path={path} depth={depth + 1} level={level + 1} count={more} ctx={ctx} />}
-    </ul>
+    </Rows>
   )
 }
 
@@ -474,7 +476,9 @@ function FolderItem({
             data-touch-free=""
             className="absolute top-1.5 left-(--cl) z-10 flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground pointer-coarse:top-0 pointer-coarse:left-(--clc) pointer-coarse:size-11 pointer-coarse:rounded-none"
           >
-            <ChevronRight className={`size-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
+            <ChevronRight
+              className={`size-3.5 transition-transform duration-base ease-move ${open ? 'rotate-90' : ''}`}
+            />
           </button>
         )}
         <SidebarMenuButton
@@ -512,7 +516,7 @@ function FolderItem({
         </SidebarMenuButton>
         <SidebarMenuBadge>{count}</SidebarMenuBadge>
       </div>
-      {open && (
+      <Reveal open={open}>
         <FolderBranch
           path={path}
           depth={depth}
@@ -521,7 +525,7 @@ function FolderItem({
           subfolders={isRoot ? [] : subfolders}
           ctx={ctx}
         />
-      )}
+      </Reveal>
     </li>
   )
 }
@@ -532,7 +536,10 @@ function onTreeKey(e: KeyboardEvent<HTMLElement>, ctx: TreeCtx) {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
   const row = (e.target as HTMLElement).closest<HTMLElement>('[data-tree-row]')
   if (!row) return
-  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-tree-row]')]
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-tree-row]')].filter(
+    // Not those of a folder that is closing.
+    (r) => !r.closest('[inert]'),
+  )
   const at = rows.indexOf(row)
   const path = row.dataset.treePath
   const expanded = row.getAttribute('aria-expanded')
@@ -554,7 +561,7 @@ function onTreeKey(e: KeyboardEvent<HTMLElement>, ctx: TreeCtx) {
       if (path === undefined || expanded === null) return
       e.preventDefault()
       if (expanded === 'false') ctx.expand(path)
-      else go(item?.querySelector<HTMLElement>(':scope > [role="group"] [data-tree-row]'))
+      else go(item?.querySelector<HTMLElement>('[role="group"] [data-tree-row]'))
       return
     case 'ArrowLeft':
       if (path !== undefined && expanded === 'true') {
@@ -719,7 +726,7 @@ function TagCloud({ activeTag }: { activeTag: string | null }) {
   }, [tags, activeTag])
   if (tags.length === 0) return null
   return (
-    <div className="grid gap-1.5 pointer-coarse:gap-2">
+    <div className="grid gap-1.5 pb-fade pointer-coarse:gap-2">
       <TagColorMenu colorOf={(tag) => colors.get(tag)} className="px-2">
         <div className={`flex flex-wrap gap-1.5 ${PILL_GROUP}`} role="list" aria-label={t.nav.tags}>
           {shown.map((tag) => (

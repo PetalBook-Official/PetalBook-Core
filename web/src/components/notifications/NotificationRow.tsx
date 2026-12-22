@@ -37,7 +37,7 @@ export function NotificationRow({
       <span aria-hidden="true" className="flex h-5 shrink-0 items-center">
         <span
           data-slot="notification-dot"
-          className={`size-2 rounded-full transition-colors duration-200 motion-reduce:transition-none ${item.read ? 'bg-transparent' : 'bg-destructive'}`}
+          className={`size-2 rounded-full transition-colors duration-base motion-reduce:transition-none ${item.read ? 'bg-transparent' : 'bg-destructive'}`}
         />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">

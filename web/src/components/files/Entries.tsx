@@ -111,7 +111,7 @@ function CardCheck({ state, label }: { state: EntryState; label: string }) {
       checked={state.selected}
       label={t.manage.selectItem(label)}
       onPick={state.pick}
-      className={`absolute top-0 left-0 z-10 opacity-0 transition-opacity duration-150 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 ${show ? 'opacity-100' : ''} motion-reduce:transition-none pointer-coarse:-top-1 [&>input:not(:checked)]:bg-card`}
+      className={`absolute top-0 left-0 z-10 opacity-0 transition-opacity duration-fast group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 ${show ? 'opacity-100' : ''} motion-reduce:transition-none pointer-coarse:-top-1 [&>input:not(:checked)]:bg-card`}
     />
   )
 }
