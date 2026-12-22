@@ -1,5 +1,4 @@
 import { Check, Circle } from 'lucide-react'
-import { rememberSpace } from '@/api/hooks'
 import { Button } from '@/components/ui/button'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { absoluteTime } from '@/lib/time'
@@ -21,9 +20,8 @@ export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
     )
   const name = g.providerName || '…'
   const go = (section: 'connections' | 'sync') => {
-    rememberSpace(g.space!.id)
     onNavigate?.()
-    openSettings(section)
+    openSettings(section, g.space!.id)
   }
   const text: Record<
     RepoStepId,

@@ -9,6 +9,7 @@ import {
 } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import {
@@ -65,6 +66,7 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
   const [error, setError] = useState('')
   const [fields, setFields] = useState<{ category?: string; text?: string }>({})
   const [sent, setSent] = useState<ReportSent | null>(null)
+  const { told } = useToldByToast()
   const ids = { category: useId(), text: useId(), categoryError: useId(), textError: useId() }
   // An organization gets what happens inside it, unless the person asks for the site's administrators; public pages,
   // the personal home and reports about the safety of minors are the site's whatever is asked.
@@ -93,6 +95,7 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
         }),
       )
     } catch (err) {
+      if (told(err, w.title[target.kind])) return
       setError(failure(err))
     }
     setBusy(false)

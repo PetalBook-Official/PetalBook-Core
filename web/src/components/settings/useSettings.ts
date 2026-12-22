@@ -1,12 +1,14 @@
-import { useCallback, useMemo } from 'react'
-import { useLocation, useNavigate } from 'react-router'
-import { rememberSpace } from '@/api/hooks'
+import { useCallback, useContext, useMemo, useState } from 'react'
+import { matchPath, parsePath, useLocation, useNavigate } from 'react-router'
+import { HeldSpace, rememberSpace, useActiveSpace } from '@/api/hooks'
 import { settingsPath, type SectionId } from './sections'
 
 // Carried in the location state of the settings address: where the person was,
 // so closing returns there (and a deep link, which has none, closes to home).
 export interface SettingsState {
   from?: string
+  // The space they are of, once a section was changed in them (useHeldSettingsSpace).
+  space?: string
 }
 
 // Opens the settings dialog on a section (the first one there is, without one).
@@ -14,26 +16,38 @@ export interface SettingsState {
 // leaves settings whatever was visited inside.
 export function useOpenSettings() {
   const navigate = useNavigate()
-  const location = useLocation()
+  const { replace, state } = useSettingsLink()
   return useCallback(
-    (section?: SectionId) => {
-      const inSettings = location.pathname.startsWith('/settings')
-      const state: SettingsState = inSettings
-        ? ((location.state as SettingsState | null) ?? {})
-        : { from: location.pathname + location.search + location.hash }
-      navigate(section ? settingsPath(section) : '/settings', { state, replace: inSettings })
-    },
-    [navigate, location],
+    (section?: SectionId, space?: string) =>
+      void navigate(section ? settingsPath(section, space) : '/settings', { state, replace }),
+    [navigate, state, replace],
   )
 }
 
 // For a link into the settings, what `useOpenSettings` does for a button: where to come back to is kept, and a move
-// inside the settings replaces the entry.
-export function useSettingsLink(): { replace: boolean; state: unknown } {
+// inside the settings replaces the entry and stays with their space.
+export function useSettingsLink(): { replace: boolean; state: SettingsState } {
   const location = useLocation()
-  return isSettingsPath(location.pathname)
-    ? { replace: true, state: location.state }
-    : { replace: false, state: { from: location.pathname + location.search + location.hash } satisfies SettingsState }
+  const space = useContext(HeldSpace)
+  return useMemo(() => {
+    if (!isSettingsPath(location.pathname))
+      return { replace: false, state: { from: location.pathname + location.search + location.hash } }
+    const state = (location.state as SettingsState | null) ?? {}
+    return { replace: true, state: space ? { ...state, space } : state }
+  }, [location, space])
+}
+
+// For what leaves the app for a sign-in elsewhere and comes back to a section: the same space's, by the address, or by
+// the space used last when it failed (the server's address for that names none).
+export function useOutside(section: SectionId): { back: string; leave: (url: string) => void } {
+  const space = useContext(HeldSpace)
+  return {
+    back: settingsPath(section, space ?? undefined),
+    leave: (url) => {
+      if (space) rememberSpace(space)
+      window.location.assign(url)
+    },
+  }
 }
 
 // Whether an address is the settings dialog's: `/settings` or `/settings/<section>`, nothing deeper (that is not-found).
@@ -52,13 +66,32 @@ export function isSettingsHop(
   return isSettingsPath(current.pathname) && (current.state as SettingsState | null)?.from === there
 }
 
-// A link may name the space whose settings it opens: `/settings/general?space=<id>#space-export-title` (the address the
-// account data gives for exporting a space). The space is taken as the one used last, which is what the settings read when
-// the address has none, so the dialog and the page behind it are that space's. A name that is not one of the person's
-// spaces changes nothing they see: the settings fall back to the first space, as for any last space that is gone.
-export function useSettingsSpace(location: { pathname: string; search: string }): void {
-  const id = isSettingsPath(location.pathname) ? new URLSearchParams(location.search).get('space') : null
-  useMemo(() => {
-    if (id) rememberSpace(id)
-  }, [id])
+// The space the open settings are of. It is said by their entry in the history, so that a reload, back and forward and
+// another tab find the same one:
+// - the address of a link to a space's settings names it (`?space=<id>`; the account data has such an address too);
+// - a move between sections keeps it in the state;
+// - else it is the one of the page they were opened from.
+// An entry that says nothing is of the space the settings were already of, or this tab's. A name that is not one of the
+// person's spaces changes nothing they see: it falls back to the first (useActiveSpace). `at` is null while they are closed.
+export function useHeldSettingsSpace(
+  at: { search: string; state: unknown; key: string } | null,
+  moved: boolean,
+): string | null {
+  // Not while a space only an administrator may open is still asked for: the first one stands in for it then.
+  const { id: now, resolving } = useActiveSpace()
+  const id = resolving ? null : now
+  const [held, setHeld] = useState<{ space: string; from?: string; key: string } | null>(null)
+  if (!at) {
+    if (held) setHeld(null)
+    return null
+  }
+  const state = at.state as SettingsState | null
+  const from = state?.from
+  const page = from ? matchPath({ path: '/s/:space', end: false }, parsePath(from).pathname ?? '') : null
+  // Back and forward (`moved` is false) may come to settings opened at another time over the same page.
+  const kept = held && held.from === from && (moved || held.key === at.key) ? held.space : null
+  const space = new URLSearchParams(at.search).get('space') ?? state?.space ?? kept ?? page?.params.space ?? id
+  if (space && (space !== held?.space || from !== held.from || at.key !== held.key))
+    setHeld({ space, from, key: at.key })
+  return space
 }

@@ -86,7 +86,7 @@ export function StorageNoticeBanner() {
         )}
         {manage && (
           <Link
-            to={settingsPath('sync')}
+            to={settingsPath('sync', space)}
             {...settingsPreload}
             state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
             className="font-medium underline underline-offset-2"

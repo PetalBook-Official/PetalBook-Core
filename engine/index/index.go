@@ -27,6 +27,14 @@ import (
 // version is thrown away and rebuilt.
 const schemaVersion = 20
 
+// What the full-text table is made of, here and in a Matcher.
+const (
+	ftsColumns  = "title, subtitle, source, body"
+	ftsTokenize = "tokenize='unicode61'"
+	// ftsRank orders matches: title matches count more than body matches.
+	ftsRank = "bm25(fts, 10.0, 5.0, 3.0, 1.0)"
+)
+
 const schema = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE pages (
@@ -120,7 +128,7 @@ CREATE TABLE checks (kind TEXT NOT NULL, path TEXT NOT NULL, seq INTEGER NOT NUL
 CREATE INDEX checks_path ON checks(path);
 CREATE INDEX checks_target ON checks(target) WHERE target <> '';
 CREATE INDEX pages_folder_title ON pages(folder, title_key) WHERE untitled = 0;
-CREATE VIRTUAL TABLE fts USING fts5(title, subtitle, source, body, content='', contentless_delete=1, tokenize='unicode61');
+CREATE VIRTUAL TABLE fts USING fts5(` + ftsColumns + `, content='', contentless_delete=1, ` + ftsTokenize + `);
 INSERT INTO folders(path) VALUES ('');
 `
 

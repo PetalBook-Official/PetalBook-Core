@@ -8321,7 +8321,7 @@ function suite(target: Target) {
     const store = (p: Page, over: Parameters<typeof draftOf>[1] = {}, prev = '') =>
       S.putDraft(p.id, { ...draftOf(p, over), prev })
 
-    it("a stored draft leaves the file and search alone, names the page in its author's lists; GET carries it, with its version", async () => {
+    it("a stored draft leaves the file alone, names the page in its author's lists and is found by their search; GET carries it, with its version", async () => {
       const p = await mk(`${root}/dr1`, { title: `草稿${run}`, tags: [`dt${run}`] }, '原文\n')
       const receipt = await store(p, { title: `草稿新题${run}`, body: `仅在草稿里的${run}\n` })
       expect(receipt.baseRev).toBe(p.rev)
@@ -8348,7 +8348,17 @@ function suite(target: Target) {
       expect(item.untitled).toBe(false)
       expect(item.tags).toEqual([`dt${run}`])
       expect(item.updated).toBe(p.updated)
-      expect(await walk({ q: `仅在草稿里的${run}`, folder: '', recursive: true })).toEqual([])
+      const q = `仅在草稿里的${run}`
+      const found = await S.listPages({ q, folder: '', recursive: true })
+      expect(found.items).toEqual([])
+      expect(found.drafts?.map((d) => [d.id, d.title, d.tags])).toEqual([[p.id, `草稿新题${run}`, [`dt${run}`]]])
+      const group = (await api.searchAll(q)).groups.find((g) => g.drafts?.some((d) => d.id === p.id))
+      expect(group?.items).toEqual([])
+      // Once it is in the file, it is a page like any other.
+      await S.commitPage(p.id, receipt.version)
+      const saved = await S.listPages({ q, folder: '', recursive: true })
+      expect(saved.items.map((d) => d.id)).toEqual([p.id])
+      expect('drafts' in saved).toBe(false)
     })
 
     it('a page without a draft has no `draft` in GET, and neither do save, create or commit answers', async () => {

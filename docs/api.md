@@ -2588,7 +2588,8 @@ never merged into one ranked list.
 ```json
 {"groups": [{"space": {"id": "…", "name": "…", "icon": null},
              "items": [/* page summaries, by relevance, at most 5 */],
-             "more": true}],
+             "more": true,
+             "drafts": [/* at most 5 */]}],
  "searched": 12, "total": 40, "next": "opaque-or-empty",
  "skipped": {"archived": 2, "disabled": 1}}
 ```
@@ -2596,6 +2597,11 @@ never merged into one ranked list.
 - `q` is 2 to 200 characters (`400 invalid` otherwise). A space with no match
   has no group. `more` says the space has more matches: the client links to
   that space's own search (`GET /api/spaces/{space}/pages?q=`).
+- **Own drafts**: a group may have `drafts`, as in "Drafts: in search", at most
+  5; the field is absent when there are none. They do not take the place of
+  `items`. `more` is also true when there are more than 5. A space where only
+  drafts match has a group with empty `items`. The limits on drafts are for the
+  whole request, over the readable spaces it has still to reach.
 - **Order of the spaces**: those the caller visited, the most recent first; then
   their pinned ones (see "Pinned and recent spaces"); then the rest by name.
 - **Bounded cost**: the server searches up to 4 spaces at a time and stops
@@ -2617,7 +2623,8 @@ never merged into one ranked list.
   per request; requests by one person are not run in parallel (a second waits
   for the first).
 - Tokens: the `read` scope, over the spaces the token reaches (a token bound to one space searches that one); MCP gets
-  `pages_search_all` with the same arguments and answer.
+  `pages_search_all` with the same arguments and answer. Neither searches
+  drafts.
 - The local engine (`--data`) answers the same over its spaces (none is ever
   evicted or archived there); with `--space` it is the one space's search in
   this shape.
@@ -5340,7 +5347,7 @@ Query parameters, all optional:
 | `folder` | only pages directly in this folder (empty string = root) |
 | `recursive` | `true` to include subfolders of `folder` |
 | `tag` | only pages with this tag (repeatable: all must match; at most 10 different tags, repeats count once, more is `400 invalid`) |
-| `q` | full-text search over title, subtitle, source and body |
+| `q` | full-text search over title, subtitle, source and body; the caller's own drafts are searched too (see "Drafts: in search") |
 | `in` | with `q`: `title` searches titles only |
 | `updatedFrom`, `updatedTo` | only pages last written on or after / on or before this day (`2026-11-01`, UTC) |
 | `createdFrom`, `createdTo` | the same for the `created` date of the header; a page without one never matches |
@@ -5374,11 +5381,17 @@ page pinned meanwhile would be in neither and one unpinned meanwhile in both.
 List again from the first page (no `cursor`). A cursor of a listing without
 `pins=first` is `400 invalid` with it, and the other way round.
 
+With `q`, the first page (no `cursor`) also has `"drafts": [/* page summaries */]`
+when pages match by the caller's own draft and not by their file (see "Drafts:
+in search"). They are not in `items`, do not count toward `limit`, and do not
+affect `next`. The field is absent when there are none.
+
 `next` is an empty string when there are no more results. Sorting by title
 puts untitled pages last in both directions, ordered by `created`; titles
-compare by code point, case-insensitively. The titles sorted by and the text
-searched are the files', also for a page the caller has a draft of, whose
-summary names it by the draft (see "Drafts: in listings"). Search terms separated by spaces
+compare by code point, case-insensitively. The titles sorted by, and the text
+that puts a page in `items`, are the files', also for a page the caller has a
+draft of, whose summary names it by the draft (see "Drafts: in listings").
+Search terms separated by spaces
 must all match; a term matches as a run of adjacent characters and does not
 match across punctuation or a line break.
 
@@ -5662,9 +5675,10 @@ While someone edits, the app does not rewrite the page file on every pause. It
 stores a draft 1.5 seconds after the last edit, and while somebody types
 without such a pause about every 5 seconds (at most every 30 on a page so large
 that turning it into Markdown is slow). There is one draft per page and user,
-kept in the server's database, not in the space. Nobody else sees it. Lists and
-search keep showing the file, except that the person's own listings name a page
-they have a draft of by the draft (see "In listings" below).
+kept in the server's database, not in the space. Nobody else sees it. Lists keep
+showing the file, except that the person's own listings name a page they have a
+draft of by the draft (see "In listings" below), and their own search also finds
+what only their draft says (see "In search").
 A draft becomes the file's content, and a Git commit, when it is committed:
 
 - the app asks for it (the user leaves the page or chooses to save a version);
@@ -5700,9 +5714,9 @@ server writes it to the file minutes later. Nothing else changes:
   can stand among the pages without a title while showing the title of its
   draft; the cursors of a listing name places in that order and stay valid
   however the caller's drafts change between pages of it.
-- A search matches the text of the files (the index): a page is found by what
-  its file says, and shown with its draft's name; a word only the draft has
-  does not find it.
+- In a search, `items` are the pages whose files match, shown with their
+  drafts' names. Pages that only the draft matches are in `drafts` (see "In
+  search").
 - The shape of the answers is the same; nothing says a name comes from a draft.
 
 The cost is one query of the state database for the listing: the caller's
@@ -5722,6 +5736,35 @@ folder's 300 pages (before the query was by page): about 1.7 ms without it,
 The web app reads the listings on screen again after it stores or drops a
 draft that changes the page's name, and only then; with them the links and
 backlinks of pages on screen.
+
+#### In search
+
+`GET …/pages?q=` and `GET /api/search` also search the caller's own stored
+drafts, with the same matching as pages: title, subtitle, source and body, or
+the title alone with `in=title`. A page whose draft matches and whose file does
+not is answered in `drafts`, apart from `items`.
+
+- **Whose**: only the caller's own drafts, in spaces they may read now. No one
+  else's answer changes in any way. An API token, MCP, an administrator's view
+  as a person and public pages never search drafts.
+- **What a row shows**: a page summary whose `title`, `label`, `untitled`,
+  `subtitle`, `source` and `excerpt` are the draft's. Everything else, `props`
+  and `rev` included, is the file's. With `body=1` these rows have no `body`.
+- **Order**: by relevance among the drafts, whatever `sort` is.
+- **Filters**: `folder`, `tag`, `filter` and the dates are judged by the file.
+- **A page whose file matches** is in `items` as always, whether or not its
+  draft still has the words.
+- **Between pages**: a draft committed while a listing is read can make its page
+  appear in a later page's `items` as well; a client drops the repeat by `id`.
+- **Limits**: the newest 200 drafts and 2 MiB of their headers and bodies in all
+  for each request. A draft that does not fit is passed over, so one larger than
+  2 MiB is found by its text only once it is saved to the page.
+- **Cost**: one query by person when they have no drafts (about 0.03 ms on
+  SQLite); about 2 ms for one draft of 5 KB, 8 ms for three of 10 KB, 65 ms for
+  three of 100 KB. At the limits it is about a second of one processor for
+  ordinary text, and several seconds for one very large draft made of short
+  lines (a long table). A canceled request stops between drafts, not within
+  one. Storing a draft costs nothing more.
 
 #### `PUT /api/spaces/{space}/pages/{id}/draft`
 
@@ -11903,6 +11946,7 @@ with the folders bound to the type, so a client knows which fields
 
 `{"space", "q", "in": "title"?, "folder"?, "recursive"?, "tag": [...]?, "cursor", "limit"}`:
 full-text search, as `GET …/pages?q=` (same matching, ordered by relevance).
+Drafts are not searched.
 `q` is required, at most 500 characters. `limit` 1–50, default 20.
 `{"items": [Page item], "next"}`.
 

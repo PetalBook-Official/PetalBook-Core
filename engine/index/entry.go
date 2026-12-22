@@ -72,7 +72,6 @@ func BuildEntry(rel string, data []byte, mtimeNs int64) (*Entry, *page.Problem) 
 	m := doc.Meta()
 	title := m.Title()
 	label, untitled := page.Label(title, doc.Body)
-	plain := page.PlainText(doc.Body)
 	e := &Entry{
 		ID: m.ID(), Path: rel, Folder: folderOf(rel),
 		Title: title, Subtitle: m.Subtitle(), Label: label, Untitled: untitled,
@@ -80,8 +79,9 @@ func BuildEntry(rel string, data []byte, mtimeNs int64) (*Entry, *page.Problem) 
 		MtimeNs: mtimeNs, Size: int64(len(data)), Rev: page.Rev(data),
 		Excerpt: page.Excerpt(doc.Body),
 		Icon:    m.Icon(), Color: m.Color(),
-		ftsTitle: Fold(title), ftsSubtitle: Fold(m.Subtitle()), ftsSource: Fold(strings.Join(m.Sources(), " ")), ftsBody: Fold(plain),
 	}
+	texts := ftsTexts(title, m.Subtitle(), m.Sources(), doc.Body)
+	e.ftsTitle, e.ftsSubtitle, e.ftsSource, e.ftsBody = texts[0], texts[1], texts[2], texts[3]
 	if e.Tags == nil {
 		e.Tags = []string{}
 	}
@@ -145,6 +145,13 @@ func BuildEntry(rel string, data []byte, mtimeNs int64) (*Entry, *page.Problem) 
 // imageExt are the extensions of the images a client shows (the list of the
 // web app's page files).
 var imageExt = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".avif": true, ".svg": true, ".bmp": true, ".ico": true}
+
+// ftsTexts is what a full-text table is given of a page, in the order of its
+// columns (ftsColumns): the index and a Matcher make their rows with it. body
+// is Markdown.
+func ftsTexts(title, subtitle string, sources []string, body string) [4]string {
+	return [4]string{Fold(title), Fold(subtitle), Fold(strings.Join(sources, " ")), Fold(page.PlainText(body))}
+}
 
 // coverOf is the cover a listing shows for the address a header names in a
 // page of folder: the path of an image of the space, resolved like an image
