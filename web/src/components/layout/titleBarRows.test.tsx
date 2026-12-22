@@ -44,6 +44,8 @@ const close = async () => {
 
 // Goes to the print view of the space's first page.
 async function openPrint() {
+  // The bar is there before the space is (RouteWaiting).
+  await settle(() => window.location.pathname.includes('/s/'), 'the space')
   const space = window.location.pathname.match(/\/s\/([^/]+)/)![1]
   const { spaceApi } = await import('@/api/client')
   const tree = await spaceApi(space).listPages()

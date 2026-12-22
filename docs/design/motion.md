@@ -16,9 +16,9 @@ How the web app moves: which changes have a transition, how long it takes, and w
 2. **It can be cut short.** The next change starts from the finished page. Two changes in quick succession end in the right place, with nothing left over.
 3. **Copies are for the eye alone.** What leaves is a copy: inert, out of the accessibility tree, without ids, names, roles or anything typed, except fields marked `data-ghost-text`.
 4. **Less motion means none.** With `prefers-reduced-motion`, nothing moves, no copy is made, and the page is the same. What waits before it shows (a spinner, a placeholder) still waits.
-5. **Only `transform`, `opacity` and colors move freely.** Height moves where the room itself changes (a message, a step), on small surfaces.
+5. **Only `transform`, `opacity` and colors move freely.** Height and margins move where the room itself changes (a message, a step, a list that got longer), on small surfaces.
 6. **Few things at a time.** One surface changes; rows do not come in one after another.
-7. **What is used all day is quicker than what is seen once.** Typing, results that follow the words as they are typed, and moving through a list have no motion. A page that is opened has a fade and nothing more, however it was opened.
+7. **What is used all day is quicker than what is seen once.** Typing, results that follow the words as they are typed, and moving through a list have no motion. Only what writes text counts as typing: a tick, a switch or a choice from a list does not. A page that is opened has a fade and nothing more, however it was opened.
 8. **Nothing pops.** What takes the place of a placeholder, and what appears, opens, goes or moves by itself, has one of the patterns below. What stays still is on a list, with the reason.
 
 ## Tokens
@@ -48,6 +48,7 @@ Fades use `ease-out`. Arriving content travels 8 px, no more. Another duration o
 | Rows | `<Rows>` | a list whose rows come, go and change places (below) |
 | Reveal | `<Reveal open>` | something that needs room of its own (a message, a section, a banner with `edge`): the room opens and closes, and the gap of a flex column with it |
 | Steps | `<Steps step depth>` | one surface with several stages (below) |
+| Theme | `providers/theme.tsx` | the browser fades a picture of the page in its old colors out over the page in the new ones |
 | Placeholder | `[data-placeholder]`, `pb-late` | shows only after 150 ms, so a quick answer never shows it |
 
 A message about a failed try stays while the next try runs, at 60%, and fades in again even when its words are the same (`useNotice`, `FormNotice`).
@@ -58,10 +59,16 @@ A message about a failed try stays while the next try runs, at 60%, and fades in
 - **Words, a spinner.** `<Arrive waiting={query.isPending && <p>{t.loading}</p>}>…</Arrive>`. Never bare.
 - **Nothing at all.** A part that shows nothing while it waits is given `pb-fade` where it moves nothing, `<Reveal>` where it needs room.
 - **Late, once.** A placeholder shows after 150 ms. One that follows another (the code of a page, then its data) goes on with the same wait: it neither waits again nor fades in again.
-- **The same room.** The placeholder has the size of what comes. Where the number of rows is known, it has that many.
+- **The same room.** The placeholder has the size of what comes. Where the number of rows is known, it has that many. Words that are known before the answer stand in it unseen, so they break where the real ones do.
+- **What is left of the difference** is handed over: when a placeholder leaves, what is below it goes to its new place in 200 ms instead of jumping. `Rows` and `Swap` do the same. Over 240 px it goes at once: that much of a page in motion says nothing.
 - **Not again.** An answer that is there from the start, and one that is read again, play nothing. A page that is opened from the cache has the fade of the page.
-- **What stands.** The top bar, its bell and the button of the sidebar are the same from page to page: `data-stands="frame"` keeps an element and fades what is in it, `data-stands="all"` keeps all of it.
+- **What stands.** The top bar, its bell and the button of the sidebar are the same from page to page: `data-stands="frame"` keeps an element and fades what is in it, `data-stands="all"` keeps all of it. `data-stands="name"` is the title in the bar: it stands when the next page has the same words in it, and fades otherwise.
+- **The bar of a page whose code is read.** `RouteWaiting` draws the real top bar with the page's name, and the placeholder below it with what the page has over its list. A bar is never a placeholder.
 - **Code.** `chunk(() => import(…))` with `waiting={…}` instead of `lazy` and `Suspense`: React holds back what follows a fallback for 300 ms, and leaves the old page on screen while the code of the new one is read.
+
+### The theme
+
+A change of theme or palette touches every element. A transition on each of them costs more the longer the page is, and holds up the first frame; `document.startViewTransition` fades one picture instead, whatever is on the page. Only the old page is a picture. The new one is the page itself, so presses and keys reach it while the picture fades. Without it, or with less motion, the colors change at once.
 
 ### Rows
 
