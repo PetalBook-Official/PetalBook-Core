@@ -138,7 +138,7 @@ func (w *draftWorld) call(t testing.TB, user string, viewAs bool, h func(*Handle
 		r.SetPathValue(pathValues[i], pathValues[i+1])
 	}
 	rec := httptest.NewRecorder()
-	h(w.l.h, &Call{W: rec, R: r, UserID: user, ViewAs: viewAs, Space: &Opened{Space: w.sp, ID: LocalSpaceID, Name: "Notes", CanManage: true}})
+	h(w.l.h, &Call{W: rec, R: r, UserID: user, OwnDrafts: !viewAs, Space: &Opened{Space: w.sp, ID: LocalSpaceID, Name: "Notes", CanManage: true}})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%s: %d %s", target, rec.Code, rec.Body)
 	}
