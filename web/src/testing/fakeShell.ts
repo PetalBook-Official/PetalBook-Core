@@ -1,4 +1,4 @@
-// A stand-in for a desktop shell, for tests only: `window.petalbookShell` (apps.md §7.1), and the area the window's
+// A stand-in for a shell (a desktop's, unless told otherwise), for tests only: `window.petalbookShell` (apps.md §7.1), and the area the window's
 // controls leave free (navigator.windowControlsOverlay, and the variables titlebar.css reads it into). Never imported
 // by the app.
 
@@ -23,10 +23,12 @@ export function installFakeShell(
     controls?: Controls
     bridge?: number
     reject?: boolean
+    platform?: 'desktop' | 'ios' | 'android'
   } = {},
 ): FakeShell {
   const calls: FakeShell['calls'] = []
   const listeners = new Map<string, Set<(p: unknown) => void>>()
+  const now = new Map<string, unknown>()
   let menus: (() => void)[] = []
   const overlay = new EventTarget() as EventTarget & {
     visible: boolean
@@ -50,8 +52,8 @@ export function installFakeShell(
   Object.defineProperty(navigator, 'windowControlsOverlay', { configurable: true, value: overlay })
   ;(window as { petalbookShell?: unknown }).petalbookShell = {
     bridge: options.bridge ?? 1,
-    platform: 'desktop',
-    os: 'linux',
+    platform: options.platform ?? 'desktop',
+    os: options.platform && options.platform !== 'desktop' ? options.platform : 'linux',
     place: 'local',
     calls: options.calls ?? ['titlebar.set', 'menu.popup', 'theme.set'],
     events: options.events ?? [],
@@ -64,13 +66,18 @@ export function installFakeShell(
     on: (name: string, handler: (p: unknown) => void) => {
       const set = listeners.get(name) ?? new Set()
       listeners.set(name, set.add(handler))
+      // What is so now is said at once to whoever starts to listen (apps.md §7.2).
+      if (name === 'keyboard.frame' && now.has(name)) handler(now.get(name))
       return () => set.delete(handler)
     },
   }
   return {
     calls,
     area,
-    emit: (name, payload) => listeners.get(name)?.forEach((h) => h(payload)),
+    emit: (name, payload) => {
+      now.set(name, payload)
+      listeners.get(name)?.forEach((h) => h(payload))
+    },
     closeMenu: async () => {
       menus.forEach((done) => done())
       menus = []

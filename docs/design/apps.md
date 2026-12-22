@@ -992,7 +992,7 @@ them on desktop):
 
 | Name | Kind | Payload | Why |
 |---|---|---|---|
-| `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
+| `keyboard.frame` | event | `{bottom, duration}` (below) | Where the shell makes the web view shorter by the keyboard: the page then sees no difference between its two viewports. The bar above the keyboard goes by it |
 | `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `insets` | event | `{top, right, bottom, left}`, in CSS pixels, again on every change | Safe areas where `env(safe-area-inset-*)` is not enough. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
@@ -1000,6 +1000,24 @@ them on desktop):
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
 | `app.state` | event | `{active}` | Foreground and background; the web refetches when active. The call `app.state` above has the same name and another meaning; A1 renames one of them |
+
+**`keyboard.frame`.** A shell lists it only if it also ends the web view where the
+keyboard starts, so that nothing of the page is under the keyboard.
+
+- `bottom`: how much of the app's window the keyboard covers from the bottom edge
+  up, in CSS pixels, with the system's bar under it. **0 means that there is no
+  keyboard**: the shell sends it when the keyboard closes, however it closes. Up to
+  120 counts as none (the row of keys that a hardware keyboard has).
+- `duration`: how long the system takes to move it, in milliseconds; 0 if that is not known.
+  The web does not use it yet.
+- **When**: once for every change of the height the keyboard comes to rest at: it opens, gets
+  another height (another keyboard, a row of suggestions, the phone turned), or
+  closes. Not for the steps of the animation. It may come before or after the web view has its new
+  height.
+- **At once, too, to a page that starts to listen** (`on`), with what is so now, as
+  `insets` is: a page can be opened while the keyboard is up.
+- **Without it** (a browser, or a shell that leaves the keyboard to the web view, as on iOS)
+  the web goes by `visualViewport` alone. On Android that needs WebView 139.
 
 App lock and biometrics have no call at all: the shell covers the window and
 unlocks it; the web neither knows nor can bypass it.

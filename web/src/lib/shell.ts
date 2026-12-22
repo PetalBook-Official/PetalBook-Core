@@ -85,3 +85,13 @@ export function onInsets(handler: (bottom: number) => void): (() => void) | null
     if (typeof bottom === 'number' && Number.isFinite(bottom) && bottom >= 0) handler(bottom)
   })
 }
+
+// Follows the keyboard of a shell that makes the web view shorter by it: how much it covers at the bottom of the window,
+// 0 when it is gone (null: the shell does not say, and the visual viewport tells). The shell says at once what is so now.
+export function onKeyboardFrame(handler: (bottom: number) => void): (() => void) | null {
+  if (!hasEvent('keyboard.frame')) return null
+  return current()!.on('keyboard.frame', (payload) => {
+    const bottom = (payload as { bottom?: unknown } | null)?.bottom
+    if (typeof bottom === 'number' && Number.isFinite(bottom) && bottom >= 0) handler(bottom)
+  })
+}

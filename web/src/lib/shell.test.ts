@@ -7,6 +7,7 @@ import {
   inShell,
   onAppFocus,
   onInsets,
+  onKeyboardFrame,
   onNavSelect,
   popupMenu,
   setNavBar,
@@ -68,6 +69,25 @@ describe('in a shell', () => {
     off()
     fake.emit('app.focus', { focused: true })
     expect(seen.mock.calls).toEqual([[false]])
+  })
+})
+
+describe('the keyboard', () => {
+  it('is handed on where the shell sends it, and nothing of another shape', () => {
+    expect(onKeyboardFrame(() => {})).toBeNull()
+    fake = installFakeShell({ events: ['insets'] })
+    expect(onKeyboardFrame(() => {})).toBeNull()
+    fake.remove()
+    fake = installFakeShell({ events: ['keyboard.frame'] })
+    const seen = vi.fn()
+    const off = onKeyboardFrame(seen)!
+    fake.emit('keyboard.frame', { bottom: 280, duration: 250 })
+    fake.emit('keyboard.frame', { bottom: 0, duration: 0 })
+    for (const wrong of [{ bottom: -1 }, { bottom: NaN }, { bottom: '280' }, {}, null])
+      fake.emit('keyboard.frame', wrong)
+    off()
+    fake.emit('keyboard.frame', { bottom: 300, duration: 0 })
+    expect(seen.mock.calls).toEqual([[280], [0]])
   })
 })
 

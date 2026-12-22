@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react'
+import { onKeyboardFrame } from '@/lib/shell'
 
 // Whether the on-screen keyboard is up, told by the part of the page that is in view: a phone's keyboard shrinks the
-// visual viewport and leaves the layout viewport as it was, so the difference is the keyboard.
+// visual viewport and leaves the layout viewport as it was, so the difference is the keyboard. In an app that makes the
+// web view itself shorter there is no difference, and its shell tells (`keyboard.frame`, docs/design/apps.md §7.2).
 //
 // It is one state that changes once, not a reading of the viewport at each of its events:
 // - it is on with the first event that shows a keyboard (what needs it, the bar above it, waits for nothing);
@@ -20,7 +22,11 @@ export const KEYBOARD_TURN_MS = 1000
 
 const viewport = () => (typeof window === 'undefined' ? null : window.visualViewport)
 
+// What the shell said last. Nothing where it says nothing: the viewport alone tells.
+let told = 0
+
 function keyboardSeen(): boolean {
+  if (told > KEYBOARD_MIN) return true
   const vv = viewport()
   if (!vv) return false
   // The page without a keyboard is as high as the root element. `innerHeight` does not tell it: iOS shrinks it with the
@@ -34,6 +40,7 @@ let open = false
 let turned = false
 let width = 0
 let gone: ReturnType<typeof setTimeout> | undefined
+let stopTelling: (() => void) | null = null
 
 function set(next: boolean) {
   clearTimeout(gone)
@@ -59,6 +66,10 @@ function look() {
 function subscribe(onChange: () => void) {
   if (listeners.size === 0) {
     const vv = viewport()
+    stopTelling = onKeyboardFrame((bottom) => {
+      told = bottom
+      look()
+    })
     open = keyboardSeen()
     width = vv?.width ?? 0
     vv?.addEventListener('resize', look)
@@ -73,6 +84,9 @@ function subscribe(onChange: () => void) {
     vv?.removeEventListener('resize', look)
     vv?.removeEventListener('scroll', look)
     window.removeEventListener('resize', look)
+    stopTelling?.()
+    stopTelling = null
+    told = 0
     set(false)
   }
 }

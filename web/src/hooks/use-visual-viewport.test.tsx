@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { KEYBOARD_GONE_MS, KEYBOARD_TURN_MS, useKeyboardOpen } from './use-visual-viewport'
 
 // The keyboard's state is a yes or no: what shows it is drawn again when it changes, not on every scroll of the
@@ -181,5 +182,83 @@ describe('the keyboard as a yes or no', () => {
     await change({ height: 790 })
     expect(said.length).toBeLessThan(6)
     expect(said.at(-1)).toBe(true)
+  })
+
+  // An app whose web view gets shorter by the keyboard: both viewports shrink together, and only the shell can tell.
+  // Measured on Android with WebView 113 and 133: 867 without the keyboard, 611 with it, in both.
+  describe('told by a shell', () => {
+    let fake: FakeShell | null = null
+    afterEach(() => {
+      unmount?.()
+      unmount = null
+      fake?.remove()
+      fake = null
+    })
+    const tell = (bottom: number) => act(async () => fake!.emit('keyboard.frame', { bottom, duration: 0 }))
+    const shorten = (height: number) => {
+      Object.assign(sizes, { client: height, inner: height })
+      return change({ height })
+    }
+
+    it('comes and goes with keyboard.frame, whichever is first, the event or the new size', async () => {
+      fake = installFakeShell({ platform: 'android', calls: [], events: ['keyboard.frame'] })
+      await shorten(867)
+      const said = await answers()
+      await tell(280)
+      await shorten(611)
+      expect(said).toEqual([false, true])
+      await shorten(867)
+      await wait(5_000)
+      expect(said).toEqual([false, true])
+      await tell(0)
+      await wait(KEYBOARD_GONE_MS)
+      expect(said).toEqual([false, true, false])
+      await shorten(611)
+      await tell(280)
+      expect(said).toEqual([false, true, false, true])
+    })
+
+    it('stays while the keyboard is given another height, or is away for a moment', async () => {
+      fake = installFakeShell({ platform: 'android', calls: [], events: ['keyboard.frame'] })
+      const said = await answers()
+      await tell(280)
+      await tell(320)
+      await tell(0)
+      await wait(KEYBOARD_GONE_MS - 50)
+      await tell(200)
+      await wait(5_000)
+      expect(said).toEqual([false, true])
+    })
+
+    it('takes a row of keys of a hardware keyboard for none', async () => {
+      fake = installFakeShell({ platform: 'android', calls: [], events: ['keyboard.frame'] })
+      const said = await answers()
+      await tell(48)
+      expect(said).toEqual([false])
+    })
+
+    // The shell says it again to whoever starts to listen: a page opened while the keyboard is up knows of it.
+    it('is known to a page that is opened with the keyboard up, and forgotten when nobody listens', async () => {
+      fake = installFakeShell({ platform: 'android', calls: [], events: ['keyboard.frame'] })
+      let said = await answers()
+      await tell(280)
+      expect(said).toEqual([false, true])
+      unmount!()
+      said = await answers()
+      expect(said.at(-1)).toBe(true)
+      unmount!()
+      await tell(0)
+      said = await answers()
+      expect(said).toEqual([false])
+    })
+
+    it('goes by the viewport alone where the shell does not send it', async () => {
+      fake = installFakeShell({ platform: 'ios', calls: [], events: ['insets'] })
+      const said = await answers()
+      await tell(280)
+      expect(said).toEqual([false])
+      await change({ height: 480 })
+      expect(said).toEqual([false, true])
+    })
   })
 })
