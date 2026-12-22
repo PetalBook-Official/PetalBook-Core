@@ -122,7 +122,7 @@ func (r *Repo) run(ctx context.Context, c Cmd) (string, error) {
 		defer cancel()
 	}
 	sub, _ := subcommand(c.Args)
-	out, errOut, err := r.runner().Run(ctx, c)
+	out, errOut, err := r.runOnce(ctx, sub, c)
 	// Maintain runs beside commits (it takes no lock), and its repack -d and
 	// prune-packed remove every objects/xx directory they leave empty. A
 	// write that loses its directory between git's mkdir of it and the
@@ -133,12 +133,28 @@ func (r *Repo) run(ctx context.Context, c Cmd) (string, error) {
 	// again; output streamed to c.Stdout cannot be taken back, so not then.
 	for try := 1; err != nil && try < looseWriteTries && looseObjectWriters[sub] && c.Stdout == nil &&
 		lostObjectDir(errOut) && ctx.Err() == nil; try++ {
-		out, errOut, err = r.runner().Run(ctx, c)
+		out, errOut, err = r.runOnce(ctx, sub, c)
 	}
 	if err != nil {
 		return "", &GitError{Sub: sub, Stderr: errOut, Err: err}
 	}
 	return out, nil
+}
+
+// errNotWritten is a git that ended well but said it could not write an object.
+var errNotWritten = errors.New("git did not write an object")
+
+// runOnce is one run of c, whose subcommand is sub. git mktree prints the id of
+// a tree it failed to write and exits 0 all the same: only its standard error
+// ("error: ...") tells. Taken for written, a lost root fails the commit, and a
+// lost folder is worse: commit-tree looks at the root only, so the commit is
+// made with a folder that is not in the repository. Such a run has failed.
+func (r *Repo) runOnce(ctx context.Context, sub string, c Cmd) (out, errOut string, err error) {
+	out, errOut, err = r.runner().Run(ctx, c)
+	if err == nil && sub == "mktree" && (strings.HasPrefix(errOut, "error: ") || strings.Contains(errOut, "\nerror: ")) {
+		err = errNotWritten
+	}
+	return out, errOut, err
 }
 
 // lostObjectDir says whether git failed to create a loose object's temporary
@@ -462,10 +478,12 @@ func (r *Repo) CommitPaths(ctx context.Context, paths []string, message func([]C
 
 // Blob is the content a path is committed with, whatever the work tree has
 // there now: ID is its blob id, and Data gives the content, asked for only
-// when the work tree does not have it.
+// when the work tree does not have it. Stored says the repository has the
+// content already (HashFiles), so that it is not looked for anywhere.
 type Blob struct {
-	ID   string
-	Data func() ([]byte, error)
+	ID     string
+	Data   func() ([]byte, error)
+	Stored bool
 }
 
 // CommitPathsAs is CommitPaths, but the paths in known are committed with the
@@ -819,6 +837,10 @@ func (r *Repo) writeBlobs(ctx context.Context, paths []string, known map[string]
 	for _, p := range paths {
 		b, ok := known[p]
 		if !ok || b.ID == "" {
+			continue
+		}
+		if b.Stored {
+			out[p] = b.ID
 			continue
 		}
 		abs := filepath.Join(r.opt.Dir, filepath.FromSlash(p))

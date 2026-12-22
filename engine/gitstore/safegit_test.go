@@ -125,6 +125,8 @@ func problems(c Cmd) []string {
 		if len(rest) > 1 && rest[1] != "origin" {
 			out = append(out, "remote "+rest[0]+" "+rest[1])
 		}
+	case "receive-pack", "send-pack", "http-backend", "daemon":
+		out = append(out, "command that lets others write "+sub)
 	case "gc", "prune", "reflog", "filter-branch", "replace", "notes":
 		out = append(out, "history rewriting command "+sub)
 	}
