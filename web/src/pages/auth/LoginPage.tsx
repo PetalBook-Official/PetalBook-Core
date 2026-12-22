@@ -248,10 +248,13 @@ function LoginForm({
   // One clock for the wait the server asked for and the wait before another code.
   useEffect(() => {
     const deadline = Math.max(until, resendUntil)
-    if (deadline <= Date.now()) return
+    // Also for a wait that is over by now: the page may still show the time from before its end.
+    if (deadline === 0) return
     const timer = setInterval(() => {
-      setNow(Date.now())
-      if (Date.now() >= deadline) clearInterval(timer)
+      // Read once: with a second read, the clock could stop while the page still shows a second to go.
+      const at = Date.now()
+      setNow(at)
+      if (at >= deadline) clearInterval(timer)
     }, 1000)
     return () => clearInterval(timer)
   }, [until, resendUntil])
@@ -272,8 +275,9 @@ function LoginForm({
   // A refusal to wait: the countdown and the message.
   const waitFor = (err: ApiError) => {
     const wait = err.retryAfter ?? 60
-    setNow(Date.now())
-    setUntil(Date.now() + wait * 1000)
+    const at = Date.now()
+    setNow(at)
+    setUntil(at + wait * 1000)
     setError(ts.login.rateLimited(t.auth.wait(wait)))
   }
 
@@ -301,8 +305,9 @@ function LoginForm({
     }
     // The answer was spent: another code needs a new one.
     if (sent) void captcha.refresh(address.toLowerCase())
-    setNow(Date.now())
-    setResendUntil(Date.now() + r.resendAfter * 1000)
+    const at = Date.now()
+    setNow(at)
+    setResendUntil(at + r.resendAfter * 1000)
     setCodeError('')
     setStep('code')
   }
@@ -400,8 +405,9 @@ function LoginForm({
       setCodeInfo(ts.emailCode.resent)
     } catch (err) {
       if (err instanceof ApiError && err.code === 'rate_limited') {
-        setNow(Date.now())
-        setResendUntil(Date.now() + (err.retryAfter ?? 60) * 1000)
+        const at = Date.now()
+        setNow(at)
+        setResendUntil(at + (err.retryAfter ?? 60) * 1000)
       } else if (!refusedAddress(err, id, setCodeError))
         setCodeError(err instanceof ApiError ? err.message : t.login.failed)
     }

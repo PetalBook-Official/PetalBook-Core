@@ -1,21 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Download, Loader2, type LucideIcon } from 'lucide-react'
+import { toast } from 'sonner'
 import { ApiError, exportUrl } from '@/api/client'
 import { useSpaceApi, useSpaceId } from '@/api/hooks'
 import { useStartExportJob } from '@/api/myExports'
 import type { ExportFormat, ExportPlan, ExportScope } from '@/api/types'
-import { settingsPath } from '@/components/settings/sections'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { MY_EXPORTS_PATH } from '@/components/settings/sections'
+import { useSettingsLink } from '@/components/settings/useSettings'
 import { Button } from '@/components/ui/button'
 import { failureText } from '@/lib/failure'
 import { formatBytes } from '@/lib/bytes'
@@ -69,30 +61,42 @@ export function ExportChoices({
   options,
   label,
   children,
+  onLeave,
 }: {
   scope: ExportScope
   options: ExportOption[]
   label: string
   children?: ReactNode
+  // Run when a link to My exports is followed: the dialog that holds the choices closes.
+  onLeave?: () => void
 }) {
   const space = useSpaceId()
   const api = useSpaceApi()
   const [state, setState] = useState<State>({ kind: 'idle' })
-  // The background export asks once more before it loads the server: which format, and where it will be.
-  const [confirming, setConfirming] = useState(false)
   // The newest choice is the one that counts: an answer that comes after another choice is dropped.
   const latest = useRef<AbortController | null>(null)
-  useEffect(() => () => latest.current?.abort(), [])
+  // Whether the choices are still there to say what came of the background export.
+  const shown = useRef(false)
+  useEffect(() => {
+    shown.current = true
+    return () => {
+      shown.current = false
+      latest.current?.abort()
+    }
+  }, [])
 
   const start = useStartExportJob(space)
   const background = (format: 'md' | 'site', plan: ExportPlan) => {
     if (!('folder' in scope)) return
     setState({ kind: 'starting', format, plan })
-    start.mutate(
-      { folder: scope.folder, format },
-      {
-        onSuccess: () => setState({ kind: 'started', format }),
-        onError: (e) => setState({ kind: 'problem', format, ...jobProblem(e, scope) }),
+    // The promise, not callbacks of `mutate`: those are dropped once the dialog is closed, and a refusal has to be told all
+    // the same, or the person believes the export is being made.
+    start.mutateAsync({ folder: scope.folder, format }).then(
+      () => shown.current && setState({ kind: 'started', format }),
+      (e: unknown) => {
+        const problem = jobProblem(e, scope)
+        if (shown.current) setState({ kind: 'problem', format, ...problem })
+        else toast.error(problem.text)
       },
     )
   }
@@ -117,6 +121,8 @@ export function ExportChoices({
       setState({ kind: 'problem', format, text: problemText(e, scope) })
     }
   }
+
+  const toExports = useSettingsLink()
 
   const picked = state.kind === 'idle' ? null : state.format
   return (
@@ -146,7 +152,7 @@ export function ExportChoices({
             {state.mine && (
               <>
                 {' '}
-                <Link to={settingsPath('data')} className="underline underline-offset-4">
+                <Link to={MY_EXPORTS_PATH} {...toExports} onClick={onLeave} className="underline underline-offset-4">
                   {tmx.job.manage}
                 </Link>
               </>
@@ -161,34 +167,17 @@ export function ExportChoices({
             <p className="basis-full text-muted-foreground">
               {tmx.job.intro(state.plan.files, formatBytes(state.plan.bytes))}
             </p>
-            <Button disabled={state.kind === 'starting'} data-export-background onClick={() => setConfirming(true)}>
+            {/* What it says of itself before its button is the only question asked before it is made. */}
+            <p className="basis-full text-muted-foreground">{tmx.job.where(state.plan.days)}</p>
+            <Button
+              disabled={state.kind === 'starting'}
+              data-export-background
+              onClick={() => background(state.format, state.plan)}
+            >
               {state.kind === 'starting' && <Loader2 className="animate-spin" aria-hidden="true" />}
               {state.kind === 'starting' ? tmx.job.starting : tmx.job.button}
             </Button>
           </div>
-        )}
-        {(state.kind === 'job' || state.kind === 'starting') && (
-          <AlertDialog open={confirming} onOpenChange={setConfirming}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  {tmx.job.confirmTitle(options.find((o) => o.format === state.format)?.label ?? state.format)}
-                </AlertDialogTitle>
-                <AlertDialogDescription>{tmx.job.confirmBody}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{tmx.job.keep}</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => {
-                    setConfirming(false)
-                    background(state.format, state.plan)
-                  }}
-                >
-                  {tmx.job.button}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
         )}
         {state.kind === 'started' && (
           <div
@@ -196,7 +185,12 @@ export function ExportChoices({
             data-slot="export-started"
           >
             <p className="min-w-0 flex-1 text-muted-foreground">{tmx.job.started}</p>
-            <Link to={settingsPath('data')} className="text-primary underline underline-offset-4 touch-hit-y">
+            <Link
+              to={MY_EXPORTS_PATH}
+              {...toExports}
+              onClick={onLeave}
+              className="text-primary underline underline-offset-4 touch-hit-y"
+            >
               {tmx.job.open}
             </Link>
           </div>

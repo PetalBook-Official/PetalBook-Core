@@ -1126,7 +1126,6 @@
       "remoteExempt?": "boolean"
      },
      "origin?": "string",
-     "outcome?": "string",
      "ownerGroups?": "null",
      "page?": "string",
      "password?": "string",
@@ -1244,7 +1243,6 @@
        ]
       ]
      },
-     "sent?": "number",
      "streamed?": "boolean",
      "subject?": {
       "id": "string",
@@ -5235,6 +5233,66 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/spaces/{}/pages/{}/todo 200": {
+  "emailAllowed": "boolean",
+  "todo": {
+   "$or": [
+    "null",
+    {
+     "access": "string",
+     "created": "string",
+     "done": {
+      "$or": [
+       "null",
+       "string"
+      ]
+     },
+     "email": "boolean",
+     "emailAllowed": "boolean",
+     "firedAt": {
+      "$or": [
+       "null",
+       "string"
+      ]
+     },
+     "id": "string",
+     "late": "boolean",
+     "page": {
+      "$or": [
+       "null",
+       "string"
+      ]
+     },
+     "pageTitle": {
+      "$or": [
+       "null",
+       "string"
+      ]
+     },
+     "remindAt": {
+      "$or": [
+       "null",
+       "string"
+      ]
+     },
+     "repeat": "null",
+     "rev": "number",
+     "space": {
+      "$or": [
+       "null",
+       {
+        "id": "string",
+        "name": "string"
+       }
+      ]
+     },
+     "title": "string",
+     "tz": "string",
+     "updated": "string"
+    }
+   ]
+  }
+ },
  "GET /api/spaces/{}/pages/{}/versions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 404": {
   "error": "string",
   "message": "string"
@@ -5503,6 +5561,75 @@
   ]
  },
  "GET /api/spaces/{}/views 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/todos 200": {
+  "emailAllowed": "boolean",
+  "items": [
+   {
+    "access": "string",
+    "created": "string",
+    "done": {
+     "$or": [
+      "null",
+      "string"
+     ]
+    },
+    "email": "boolean",
+    "emailAllowed": "boolean",
+    "firedAt": {
+     "$or": [
+      "null",
+      "string"
+     ]
+    },
+    "id": "string",
+    "late": "boolean",
+    "page": {
+     "$or": [
+      "null",
+      "string"
+     ]
+    },
+    "pageTitle": {
+     "$or": [
+      "null",
+      "string"
+     ]
+    },
+    "remindAt": {
+     "$or": [
+      "null",
+      "string"
+     ]
+    },
+    "repeat": "null",
+    "rev": "number",
+    "space": {
+     "$or": [
+      "null",
+      {
+       "id": "string",
+       "name": "string"
+      }
+     ]
+    },
+    "title": "string",
+    "tz": "string",
+    "updated": "string"
+   }
+  ],
+  "next": "null"
+ },
+ "GET /api/todos 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/todos/due 200": {
+  "count": "number"
+ },
+ "GET /api/todos/due 404": {
   "error": "string",
   "message": "string"
  },
@@ -6199,6 +6326,114 @@
   },
   "error": "string",
   "message": "string"
+ },
+ "PATCH /api/todos/{} 200": {
+  "access": "string",
+  "created": "string",
+  "done": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "email": "boolean",
+  "emailAllowed": "boolean",
+  "firedAt": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "id": "string",
+  "late": "boolean",
+  "page": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "pageTitle": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "remindAt": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "repeat": "null",
+  "rev": "number",
+  "space": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "title": "string",
+  "tz": "string",
+  "updated": "string"
+ },
+ "PATCH /api/todos/{} 409": {
+  "error": "string",
+  "message": "string",
+  "todo": {
+   "access": "string",
+   "created": "string",
+   "done": {
+    "$or": [
+     "null",
+     "string"
+    ]
+   },
+   "email": "boolean",
+   "emailAllowed": "boolean",
+   "firedAt": {
+    "$or": [
+     "null",
+     "string"
+    ]
+   },
+   "id": "string",
+   "late": "boolean",
+   "page": {
+    "$or": [
+     "null",
+     "string"
+    ]
+   },
+   "pageTitle": {
+    "$or": [
+     "null",
+     "string"
+    ]
+   },
+   "remindAt": {
+    "$or": [
+     "null",
+     "string"
+    ]
+   },
+   "repeat": "null",
+   "rev": "number",
+   "space": {
+    "$or": [
+     "null",
+     {
+      "id": "string",
+      "name": "string"
+     }
+    ]
+   },
+   "title": "string",
+   "tz": "string",
+   "updated": "string"
+  }
  },
  "PATCH /api/users/{} 200": {
   "user": {
@@ -8789,6 +9024,73 @@
   "error": "string",
   "message": "string"
  },
+ "POST /api/todos 201": {
+  "access": "string",
+  "created": "string",
+  "done": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "email": "boolean",
+  "emailAllowed": "boolean",
+  "firedAt": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "id": "string",
+  "late": "boolean",
+  "page": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "pageTitle": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "remindAt": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "repeat": "null",
+  "rev": "number",
+  "space": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "title": "string",
+  "tz": "string",
+  "updated": "string"
+ },
+ "POST /api/todos 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/todos 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/todos/email 200": {
+  "changed": "number"
+ },
+ "POST /api/todos/email 404": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/users/{}/password 400": {
   "error": "string",
   "message": "string"
@@ -10434,6 +10736,58 @@
  "PUT /api/spaces/{}/pages/{}/publish 409": {
   "error": "string",
   "message": "string"
+ },
+ "PUT /api/spaces/{}/pages/{}/todo 200": {
+  "access": "string",
+  "created": "string",
+  "done": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "email": "boolean",
+  "emailAllowed": "boolean",
+  "firedAt": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "id": "string",
+  "late": "boolean",
+  "page": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "pageTitle": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "remindAt": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "repeat": "null",
+  "rev": "number",
+  "space": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "title": "string",
+  "tz": "string",
+  "updated": "string"
  },
  "PUT /api/spaces/{}/publishing 200": {
   "githubPages": "null",

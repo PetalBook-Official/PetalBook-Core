@@ -100,7 +100,12 @@ export const notifyEn: NotifyMessages = {
       },
     },
     mention: { title: 'Someone mentioned you', body: 'Open it to view.' },
-    todo: { title: 'A reminder', body: 'Open it to view.' },
+    todo: {
+      title: (title: string) => `Reminder: ${title}`,
+      body: (space: string, when: string) => (space ? `${space} · ${when}` : when),
+      late: 'Sent late because the server was unavailable.',
+      pageGone: 'This page was deleted.',
+    },
     accountChanged: {
       title: (by: string) => (by ? `${by} changed your account` : 'Your account was changed'),
       body: (fields: string) => `What changed: ${fields}. Open your profile to see it.`,

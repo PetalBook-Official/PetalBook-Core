@@ -275,6 +275,13 @@ const DEFS: SiteSetting[] = [
     layers: ['site', 'tenant'],
     site: { value: true, lower: { mode: 'allow' } },
   },
+  // Whether reminders about pages may be sent by email (docs/api.md, "To-dos").
+  {
+    key: 'todos.email',
+    kind: 'boolean',
+    layers: ['site', 'tenant'],
+    site: { value: true, lower: { mode: 'allow' } },
+  },
   // Where the dialog's "Public ideas and votes" link goes: https only, empty for none.
   {
     key: 'feedback.publicUrl',

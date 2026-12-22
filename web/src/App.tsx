@@ -34,7 +34,7 @@ import { RememberAccount } from '@/components/auth/RememberAccount'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
-import { settingsPath } from '@/components/settings/sections'
+import { MY_EXPORTS_PATH } from '@/components/settings/sections'
 import { loadSettings, settingsReady } from '@/lib/preload'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
@@ -101,6 +101,8 @@ const AllSpacesPage = lazy(() => import('@/components/spaces/AllSpacesPage'))
 const NotificationsPage = lazy(() => import('@/components/notifications/NotificationsPage'))
 // The drop area: the person's own place for what to take to another device (not in a space).
 const DropPage = lazy(() => import('@/components/drop/DropPage'))
+// The person's own to-dos with reminders, across every organization.
+const TodosPage = lazy(() => import('@/components/todos/TodosPage'))
 // The home page of a space: the default landing, in a chunk of its own so the lists do not carry it.
 const HomePage = lazy(() => import('@/components/home/HomePage'))
 
@@ -255,10 +257,12 @@ const pages: RouteObject[] = [
   { index: true, element: <ToLastSpace /> },
   // The full page of the notification center; on a phone it is where the bell goes.
   { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
-  // The exports made in the background were a page of their own: they are in the settings now (My data).
-  { path: 'exports', element: <Navigate to={settingsPath('data')} replace /> },
+  // The exports made in the background were a page of their own: they are in the settings now (Import & export).
+  { path: 'exports', element: <Navigate to={MY_EXPORTS_PATH} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
   { path: 'drop', element: later(<DropPage />, 'narrow') },
+  // The person's to-dos (待办): theirs alone, in no space.
+  { path: 'todos', element: later(<TodosPage />, 'narrow') },
   // Every space of the person, to find one and to pin it.
   { path: 'spaces', element: later(<AllSpacesPage />, 'list') },
   { path: 'admin/*', element: <AdminGate /> },

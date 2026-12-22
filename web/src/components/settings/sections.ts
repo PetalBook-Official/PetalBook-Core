@@ -9,7 +9,6 @@ export type SectionId =
   | 'tokens'
   | 'connections'
   | 'usage'
-  | 'data'
   | 'organizations'
   | 'groups'
   | 'general'
@@ -35,7 +34,6 @@ export const SECTIONS: readonly SectionDef[] = [
   { id: 'tokens', group: 'account' },
   { id: 'connections', group: 'account' },
   { id: 'usage', group: 'account' },
-  { id: 'data', group: 'account' },
   { id: 'organizations', group: 'account' },
   { id: 'groups', group: 'account' },
   { id: 'general', group: 'space' },
@@ -72,7 +70,19 @@ export interface Visibility {
   // That space is switched off: its members cannot be listed, but a member may
   // still leave it, and that is on the members section.
   disabled?: boolean
+  // The spaces are still being read, so it is not yet known where Import & export belongs.
+  spacesPending?: boolean
 }
+
+// Whether Import & export has something about the space: an import into it, or its export.
+export const hasSpaceParts = (v: Visibility): boolean =>
+  v.hasSpace && (v.canWrite || (v.canRead && v.canExport !== false))
+
+// My exports and the copy of the account data: where each is on its page. `/settings/data`, the address of the section
+// that held them before, still leads to My exports.
+export const MY_EXPORTS_HASH = '#my-exports-heading'
+export const MY_EXPORTS_PATH = `/settings/import${MY_EXPORTS_HASH}`
+export const ACCOUNT_DATA_PATH = '/settings/profile#account-data-heading'
 
 // Single-user mode has no account, no remote repository and no members: only
 // what applies is listed. Accounts mode lists the space sections while there is
@@ -80,7 +90,8 @@ export interface Visibility {
 // /admin.)
 export function visibleSections(v: Visibility): SectionDef[] {
   if (v.mode === undefined) return []
-  return SECTIONS.filter((s) => {
+  const account = v.mode === 'accounts' && v.signedIn
+  const shown = SECTIONS.filter((s) => {
     switch (s.id) {
       // Tokens and connected apps can always be listed and revoked, so 'tokens' stays with the features off.
       case 'tokens':
@@ -88,7 +99,6 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'security':
       case 'connections':
       case 'usage':
-      case 'data':
       case 'organizations':
         return v.mode === 'accounts' && v.signedIn
       case 'groups':
@@ -103,9 +113,10 @@ export function visibleSections(v: Visibility): SectionDef[] {
         return v.hasSpace && v.canRead
       case 'home':
         return v.hasSpace && v.canRead && v.canManage === true
-      // Importing writes pages; exporting the space only reads them: the section is for whoever may do either.
+      // Importing writes pages; exporting the space only reads them: the section is for whoever may do either. It also
+      // holds the person's exports from every space, so a signed-in person always has it.
       case 'import':
-        return v.hasSpace && (v.canWrite || (v.canRead && v.canExport !== false))
+        return hasSpaceParts(v) || (account && !v.spacesPending)
       case 'members':
         return v.mode === 'accounts' && v.hasSpace && (v.canRead || v.canMembers === true || v.disabled === true)
       case 'sync':
@@ -115,6 +126,12 @@ export function visibleSections(v: Visibility): SectionDef[] {
         return v.mode === 'accounts' && v.hasSpace && v.canRead
     }
   })
+  if (hasSpaceParts(v) || !shown.some((s) => s.id === 'import')) return shown
+  // With nothing about a space on it, it is not listed under the heading of one: it goes with the account's sections.
+  const rest = shown.filter((s) => s.id !== 'import')
+  const at = rest.findIndex((s) => s.id === 'organizations')
+  rest.splice(at, 0, { id: 'import', group: 'account' })
+  return rest
 }
 
 // What this server cannot offer, as far as it is known now: a field is left out while it is not known (nothing is hidden

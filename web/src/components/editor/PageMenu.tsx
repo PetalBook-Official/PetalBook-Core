@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
   Palette,
   MoveHorizontal,
+  Bell,
   Pin,
   PinOff,
   Maximize2,
@@ -42,6 +43,10 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
 import { tp } from '@/i18n/publish'
+import { ttd } from '@/i18n/todos'
+import { todosEn } from '@/i18n/todos/en-US'
+import { todosZhCN } from '@/i18n/todos/zh-CN'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
@@ -85,6 +90,7 @@ export function PageMenu({
   onWidth,
   onHistory,
   onBacklinks,
+  onRemind,
   onSave,
   onMove,
   onDelete,
@@ -116,11 +122,14 @@ export function PageMenu({
   onHistory: () => void
   // Absent in a peek, which has no backlinks panel.
   onBacklinks?: () => void
+  // Opens the reminder picker; absent where a page has no to-dos (a peek, a server with no accounts, a view as a person).
+  onRemind?: () => void
   onSave: () => void
   onMove: () => void
   onDelete: () => void
 }) {
   const fold = useBarFold()
+  const phone = useIsMobile()
   const space = useSpaceId()
   const urls = useUrls()
   const ops = useFileOps()
@@ -178,6 +187,15 @@ export function PageMenu({
         icon: <Star className={favorite.on ? 'fill-amber-400 text-amber-500' : ''} />,
         disabled: favorite.busy,
         onSelect: favorite.toggle,
+      },
+    // The bell of the bar does it on a wide screen; a phone's bar has none, and a bar that folded it away has it here.
+    remind: !!onRemind &&
+      (phone || fold >= FOLD.extras) && {
+        id: 'remind',
+        label: ttd.page.action,
+        keywords: `${todosEn.page.action} ${todosZhCN.page.action} reminder to-do todo 提醒 待办`,
+        icon: <Bell />,
+        onSelect: onRemind,
       },
     save: fold >= FOLD.secondary &&
       !readOnly && {
@@ -292,6 +310,7 @@ export function PageMenu({
         'history',
         'backlinks',
         'favorite',
+        'remind',
         'save',
         'pin',
         'publish',

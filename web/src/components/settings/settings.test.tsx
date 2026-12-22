@@ -87,7 +87,6 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.security,
       t.settingsUi.sections.tokens,
       t.settingsUi.sections.usage,
-      t.settingsUi.sections.data,
       t.settingsUi.sections.organizations,
       t.settingsUi.sections.general,
       t.settingsUi.sections.types,
@@ -169,9 +168,13 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('the navigation has an icon for each entry', async () => {
     await open('/settings/profile')
-    await settle(() => !navLinks().includes(t.settingsUi.sections.connections), 'the entry to go')
+    // Entries that depend on what the server offers come and go with their answers: wait for all of them.
+    await settle(
+      () => navLinks().length === 14 && !navLinks().includes(t.settingsUi.sections.connections),
+      'the sections',
+    )
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(15)
+    expect(items).toHaveLength(14)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 

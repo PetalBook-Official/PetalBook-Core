@@ -30,6 +30,7 @@ import type {
 import { createAdminData, type AdminData } from './admin.ts'
 import { createArea, type AreaData } from './area.ts'
 import { createDrop, type DropStore } from './drop.ts'
+import { createTodos, type TodoStore } from './todos.ts'
 import type { MyExport } from '../../types.ts'
 import { DEMO_EMPTY_FOLDERS, DEMO_NAME, DEMO_PAGES, DEMO_TAG_COLORS } from './demo.ts'
 import { DEMO_SINGLE_USER, DEMO_ADMIN, SETUP_TOKEN, type UserRec } from './people.ts'
@@ -265,6 +266,8 @@ export interface FixtureData {
   area: AreaData
   // Each person's drop area (data/drop.ts).
   drop: DropStore
+  // Each person's to-dos with reminders (data/todos.ts).
+  todos: TodoStore
   // The exports people made in the background, newest last (routes/exports.ts); `owner` is the person's id.
   myExports: (MyExport & { owner: string })[]
   // When each person's account data was made last (their id and the time, RFC 3339), which deleting the file does not
@@ -469,6 +472,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
     spaces: [space],
     area: createArea(),
     drop: createDrop(),
+    todos: createTodos(),
     myExports: [],
     accountMade: [],
     counter: 0,

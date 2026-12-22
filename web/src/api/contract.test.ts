@@ -457,6 +457,11 @@ function suite(target: Target) {
         ['POST', '/api/drop', { kind: 'text', text: 'x' }],
         ['GET', '/api/drop/events'],
         ['PUT', '/api/drop/expiry', { days: 7 }],
+        // The to-dos are a person's own: accounts only.
+        ['GET', '/api/todos'],
+        ['GET', '/api/todos/due?before=2099-01-01T00:00:00Z'],
+        ['POST', '/api/todos', { title: 'x' }],
+        ['POST', '/api/todos/email', { email: false }],
         ['GET', '/api/oauth/consent?req=x'],
         ['POST', '/api/oauth/consent', { req: 'x', approve: false }],
         ['GET', '/api/admin/grants'],
@@ -7725,6 +7730,55 @@ function suite(target: Target) {
       } finally {
         for (const id of made) await call(admin, 'DELETE', `/api/drop/${id}`)
         if (pageId) await call(admin, 'DELETE', `/api/spaces/${spaceId}/pages/${pageId}`)
+      }
+    })
+  })
+
+  describe.skipIf(!accounts)("the to-dos (待办): a person's own list with reminders", () => {
+    it('makes a to-do with no page and one on a page, lists them, changes and finishes them, and removes them', async () => {
+      let pageId = ''
+      const made: string[] = []
+      try {
+        const remindAt = new Date(Date.now() + 3 * 86400_000).toISOString().replace(/:\d\d\.\d+Z$/, ':00Z')
+        const plain = await call(admin, 'POST', '/api/todos', { title: `water ${run}`, remindAt, tz: 'Asia/Shanghai' })
+        expect(plain.status, JSON.stringify(plain.json)).toBe(201)
+        made.push(plain.json.id)
+        expect([plain.json.space, plain.json.page, plain.json.access, plain.json.email]).toEqual([
+          null,
+          null,
+          'ok',
+          true,
+        ])
+        const page = await mk(`todos${run}`, { title: `todo page ${run}` }, 'x\n')
+        pageId = page.id
+        const url = `/api/spaces/${spaceId}/pages/${pageId}/todo`
+        expect((await call(admin, 'GET', url)).json).toEqual({ todo: null, emailAllowed: true })
+        const put = await call(admin, 'PUT', url, { remindAt, tz: 'Asia/Shanghai', email: false })
+        expect(put.status, JSON.stringify(put.json)).toBe(200)
+        expect([put.json.page, put.json.email]).toEqual([pageId, false])
+        const list = await call(admin, 'GET', '/api/todos')
+        expect(list.status).toBe(200)
+        const ids = list.json.items.map((t: any) => t.id)
+        expect(ids).toContain(plain.json.id)
+        expect(ids).toContain(put.json.id)
+        const due = await call(admin, 'GET', '/api/todos/due?before=2099-01-01T00:00:00Z')
+        expect(due.json.count).toBeGreaterThanOrEqual(2)
+        const done = await call(admin, 'PATCH', `/api/todos/${plain.json.id}`, { done: true, rev: plain.json.rev })
+        expect(done.status, JSON.stringify(done.json)).toBe(200)
+        expect(done.json.done).not.toBeNull()
+        const stale = await call(admin, 'PATCH', `/api/todos/${plain.json.id}`, { title: 'again', rev: plain.json.rev })
+        expect([stale.status, stale.json.error]).toEqual([409, 'todo_changed'])
+        expect((await call(admin, 'POST', '/api/todos/email', { email: false })).json).toHaveProperty('changed')
+        expect((await call(admin, 'GET', '/api/todos?state=done')).json.items.map((t: any) => t.id)).toContain(
+          plain.json.id,
+        )
+        expect((await call(admin, 'POST', '/api/todos', { title: '' })).status).toBe(400)
+      } finally {
+        for (const id of made) await call(admin, 'DELETE', `/api/todos/${id}`)
+        if (pageId) {
+          await call(admin, 'DELETE', `/api/spaces/${spaceId}/pages/${pageId}/todo`)
+          await call(admin, 'DELETE', `/api/spaces/${spaceId}/pages/${pageId}`)
+        }
       }
     })
   })

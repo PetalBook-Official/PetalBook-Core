@@ -34,11 +34,15 @@ function useNow(...deadlines: number[]): number {
   const latest = Math.max(0, ...deadlines)
   useEffect(() => {
     if (latest <= 0) return
-    const tick = () => setNow(Date.now())
+    // The clock is read once a tick: with a second read it could stop while the page still shows a second to go.
+    const tick = () => {
+      const at = Date.now()
+      setNow(at)
+      return at
+    }
     tick()
     const id = setInterval(() => {
-      tick()
-      if (Date.now() >= latest) clearInterval(id)
+      if (tick() >= latest) clearInterval(id)
     }, 1000)
     return () => clearInterval(id)
   }, [latest])
