@@ -57,6 +57,7 @@ function AlertDialogContent({
           className,
         )}
         {...props}
+        data-layer="dialog"
         onKeyDown={(e) => {
           onKeyDown?.(e)
           trapTab(e)

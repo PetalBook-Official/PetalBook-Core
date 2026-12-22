@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createElement, type ReactElement } from 'react'
 import { t } from '@/i18n'
 import { ROW_ONE, ROW_TWO } from '@/lib/listRow'
+import { installDomShims } from '@/testing/harness'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
 import { createRoot } from 'react-dom/client'
@@ -58,6 +59,8 @@ const has = (el: Element | null, constant: string) => {
   const have = tokens(el!.getAttribute('class') ?? '')
   for (const c of tokens(constant)) expect(have, `${c} in ${el!.getAttribute('class')}`).toContain(c)
 }
+
+beforeAll(installDomShims)
 
 let host: HTMLElement | undefined
 let root: ReturnType<typeof createRoot> | undefined

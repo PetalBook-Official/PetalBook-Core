@@ -289,7 +289,11 @@ func runServe(ctx context.Context, c serveConfig) error {
 		if c.gateClock != nil {
 			g.now = c.gateClock
 		}
-		handler = g
+		// The gate's own refusals are the engine's answers too.
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			api.Mark(w, r)
+			g.ServeHTTP(w, r)
+		})
 	}
 	// Requests still running when the shutdown's grace ends are canceled,
 	// and the git commands they run (a clone, a push) with them.

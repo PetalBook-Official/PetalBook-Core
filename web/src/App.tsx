@@ -23,6 +23,7 @@ import { AdminGate } from '@/components/admin/AdminGate'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
 import { AppShell } from '@/components/layout/AppShell'
+import { TitleStrip } from '@/components/layout/AppMenuButton'
 import { BareShell } from '@/components/layout/BareShell'
 import { AppPages } from '@/components/layout/AppPages'
 import { ErrorState, PageFallback } from '@/components/common'
@@ -404,6 +405,7 @@ export default function App() {
           <RememberAccount />
           <ReverifyHost />
           {viewEnded ? <ViewAsEnded /> : <RouterProvider router={router} />}
+          <TitleStrip />
           <RescuedTexts />
           <Toaster position="bottom-right" />
         </TooltipProvider>

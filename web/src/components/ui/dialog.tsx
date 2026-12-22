@@ -73,6 +73,8 @@ function DialogContent({
         )}
         data-sheet={sheet || scroll ? '' : undefined}
         {...props}
+        // What it is, whatever `data-slot` the caller gives it (titlebar.css).
+        data-layer="dialog"
         onKeyDown={(e) => {
           onKeyDown?.(e)
           trapTab(e)

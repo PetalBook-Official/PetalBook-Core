@@ -70,7 +70,8 @@ export function AppShell() {
             {/* The page is a container: what is inside it follows its own width, not the screen's. */}
             <SidebarInset
               ref={setMain}
-              className="@container/main min-w-0 max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) print:pb-0"
+              // Beside an open sidebar the page does not reach the window's left edge (titlebar.css).
+              className="@container/main min-w-0 max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)] print:pb-0"
             >
               <MainWidthProvider el={main}>
                 <ErrorBoundary>

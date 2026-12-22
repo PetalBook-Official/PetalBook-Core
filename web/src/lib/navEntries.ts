@@ -1,4 +1,4 @@
-// The five entries of the bar at the bottom of a phone (docs/design/apps.md §7.5): one list for the web's own bar and for
+// The five entries of the bar at the bottom of a phone (docs/design/apps.md §7.6): one list for the web's own bar and for
 // a shell that draws it. The apps read the same file, so the entries, their order, words and icons are written once.
 import { Bell, CircleUserRound, House, Plus, Search, type LucideIcon } from 'lucide-react'
 import { pick, type ByContent } from '@/i18n/current'

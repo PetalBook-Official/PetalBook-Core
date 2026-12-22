@@ -51,7 +51,7 @@ What the owner decided, stated here as decided:
   Face ID or fingerprint app lock); what is inside the content area stays
   shared.
 - **Phones: a thin native shell around the web app** (owner, 2026-12-21; §9.4).
-  The bottom navigation (§7.5: in a browser the web has the same bar), notifications, share, quick capture, the app lock, the
+  The bottom navigation (§7.6: in a browser the web has the same bar), notifications, share, quick capture, the app lock, the
   back button and the top bar are native; the web app does everything
   else. A new feature is written once, for the web. A single screen becomes
   native later only if it is not good enough on a phone.
@@ -500,7 +500,8 @@ option 1.
 | The shell | The web content |
 |---|---|
 | Windows: open, close, restore size and place, one window per place (§7.2 `places.*`), the window title from `nav.changed` | Everything inside the page: navigation, spaces, editor, search, settings pages |
-| Menus and system shortcuts (New window, Close, Quit, Find in page); menu items that are app commands are sent as `menu.command` | Shortcuts inside the page (the editor's, `/`, search) |
+| Menus and system shortcuts (New window, Close, Quit, Find in page); menu items that are app commands are sent as `menu.command` | Shortcuts inside the page (the editor's, `/`, search). Where the system shows no menu bar: the button that opens the menu, and Alt (§7.5) |
+| Title bar: the window's controls, their place and their drawing | The row under them, what in it drags the window, and the controls' colors (§7.5) |
 | Links to other sites: opened in the system browser, never in the window (§11) | Deciding what is a link and where it goes |
 | Downloads: `will-download`, a native save dialog | The links and buttons that start them |
 | File pickers: Chromium's own (`<input type=file>`) | Uploads |
@@ -955,6 +956,8 @@ Calls (web to shell):
 | `notify.show` | `{id, title, body, path}` | none | The browser's `Notification`, as `BrowserNotifier` does |
 | `badge.set` | `{count}` (0 clears) | none | Nothing |
 | `theme.set` | `{mode: 'light' \| 'dark' \| 'system'}` | none | Nothing (the page's own theme still applies) |
+| `titlebar.set` | `{height, color, symbolColor}`: CSS px, an integer from 24 to 120; `#rrggbb`, what is behind the controls; `#rrggbb` | none | Nothing: the window keeps a title bar of its own (§7.5) |
+| `menu.popup` | `{x, y}`: CSS px in the page | none, when the menu closes | No menu button is shown (§7.5) |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name}]` | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
 | `account.signIn` | `{tenant?}` | none (the shell shows the sign-in page in the account's window) | The web's sign-in page |
@@ -990,8 +993,8 @@ them on desktop):
 | Name | Kind | Payload | Why |
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
-| `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.5) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed |
-| `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.5) | The web goes where its own bar would go |
+| `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed |
+| `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `insets` | event | `{top, right, bottom, left}`, in CSS pixels, again on every change | Safe areas where `env(safe-area-inset-*)` is not enough. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
@@ -1030,7 +1033,105 @@ unlocks it; the web neither knows nor can bypass it.
 - An interface names the oldest shell it works with. A shell never loads one that
   needs more than it has.
 
-### 7.5 The bar at the bottom of a phone
+### 7.5 The title bar
+
+A window has no title bar of its own: one row at the top of the page takes its
+place, and the system draws its window controls over that row. The shell lists
+`titlebar.set` exactly for such a window, and the web changes nothing without
+it. In Electron this is `titleBarStyle: 'hidden'` with `titleBarOverlay`.
+
+**Where the controls are.** The web reads the area they leave free, from
+`env(titlebar-area-x)` and `env(titlebar-area-width)` in the stylesheet and
+`navigator.windowControlsOverlay` in the script (again at every `resize`: on
+Windows `geometrychange` may come before the page has its new width), and never
+from the name of the system: macOS has them at the left, Windows at the right, Linux at either side
+or both, as the person set it. A side with no controls, and an empty area (full
+screen on some systems), leaves nothing free at that side. Where the area stays
+reduced in full screen (Windows), the room stays.
+
+**The row.** The window's top 56 px belong to one row, and only these reach it:
+the docked sidebar's head, the top bar, a banner above the app, or, on a page
+with none of them (sign-in, errors, loading), a bare strip
+in the page's own color, which what scrolls goes under. In the administration
+its own sidebar's head and the trail beside it are the row, on a narrow window
+its header, and in an organization's scope the bar that says so. Everything that floats (the phone's drawer, sheets,
+the peek over the page, settings on a narrow window) starts below it, and a
+centered dialog keeps clear of it, so no close button is under the controls.
+
+Each row clears only the controls over its own part. The sidebar's head clears
+the left while the sidebar is open beside the page; the top bar clears the right,
+and the left by what of the controls reaches past the sidebar. A side panel
+docked beside the page sits under the top bar and clears nothing. A banner is as
+tall as the row, clears both sides, and the rows under it clear nothing and do
+not drag. It counts while it is drawn, not while the session could have one.
+
+**The window's buttons.** The menu (where the shell has one), the sidebar's
+button, Back and Forward, in this order and of one size. A desktop window has no
+Back and Forward of its own; each is off when the history has nothing on its side
+(the Navigation API), and its tooltip names the shortcut, which the shell's menu
+has: `⌘[` and `⌘]` on macOS, `Alt+←` and `Alt+→` elsewhere. A browser shows
+neither.
+
+- With controls at the left all of them follow the controls as one group: in the
+  sidebar's head while the sidebar is open, else at the start of the top bar, at
+  the same place in the window, so that nothing moves as the sidebar opens and
+  closes. The space switcher is on the next line, as far from the buttons as the
+  lines below are from each other.
+- With controls at the right, or none, the sidebar's head stays one line (the
+  menu, the switcher, the sidebar's button), and Back and Forward start the top
+  bar. While the sidebar is closed the whole group does.
+
+- The administration has the same row with the menu, Back and Forward; its
+  sidebar folds from its foot. With controls at the left the buttons stay at
+  their place while it folds, and the trail then starts at the window's edge,
+  above the narrow sidebar. On a narrow window the button of its sections stands
+  where the sidebar's button does. Under a banner, or the bar of an organization's
+  scope, Back and Forward start the trail.
+- Under a banner the sidebar's head is as tall as the top bar, so that the
+  buttons of both stand level.
+
+In the top bar the names of the trail give way last: a short one is shown whole
+even when the bar has nothing left to fold, as the room to grab gives way to it.
+
+**Dragging.** The row drags the window. Every control in it does not, nor does a
+popup over it; while a menu or a list is open nothing drags, so that a press on
+the row closes it. Text in the row is not selected. The top bar keeps 80 px free
+of controls to take the window by: it folds for them as it does for a button,
+and gives them up only on its last step, where nothing is left to fold, to a
+trail of up to 128 px (192 px where all of it is shown); after them the title gives way, so that no button comes
+under the controls. For the row
+to have what it needs, a window is at least 600 px wide, and wider when the page
+is zoomed in: at least 380 CSS px stay free of the controls, as far as the screen
+has them.
+
+What drags is set only on a row, and what does not only on a control in a row
+and on popups, each by name. The property is inherited, an element with
+`no-drag` cuts its whole box out even where its scroller hides it, and an
+explicit `none` counts as `no-drag`: a rule that reaches the page's content makes
+holes in the row above it.
+
+**Height.** `titlebar.set` sends 55 CSS px: the bar is 56 with its line, which
+so runs on under the controls. The controls keep their own size when the page
+is zoomed, so the shell multiplies the height by the window's zoom factor, and
+the web calls again after a zoom. The call applies to the calling window.
+
+**Colors.** The web sends the color behind the controls (the page's ground, or a
+banner's) and the color of the controls' symbols, again when the theme, the
+palette or a banner changes. The symbols are muted while the window is not the
+one in use (`app.focus`, or the page's own focus where the shell does not send
+it). A shell that draws a ground behind the controls draws it transparent, so
+that the row shows through. `theme.set` tells the shell the chosen mode, for
+what it draws itself.
+
+**The menu.** Where the system shows no menu bar (Windows, Linux) the shell lists
+`menu.popup` and the web puts one menu button at the start of the row (after the
+controls, where they are at the left), a banner's row included; a press of Alt alone opens it too. The shell owns the
+menu and opens it at the given point (times the zoom factor), and the call
+answers when it closes. The call is `denied` for a window that is not in front,
+and while the window's menu is open. macOS keeps its menu bar, and its shell does
+not list the call.
+
+### 7.6 The bar at the bottom of a phone
 
 Under 768 px there is one bar at the bottom, in a phone's browser as in the apps:
 **Home, Search, New, Notifications, Me**, in this order. New opens the quick note.
@@ -1230,7 +1331,7 @@ account itself is deleted.
 replaces the wider native part of 2026-12-03 (page lists, search and settings
 were to be native too).
 
-- **Native** in PetalBook-iOS and PetalBook-Android: the bottom navigation (§7.5; the
+- **Native** in PetalBook-iOS and PetalBook-Android: the bottom navigation (§7.6; the
   web has the same bar in a phone's browser; in a wide window a sidebar in its place), notifications, share, quick capture, the app lock,
   the back button and the top bar. For sign-in the native part only opens the
   system's sheets: the browser sheet, the passkey sheet and Apple's.
@@ -1666,3 +1767,7 @@ Facts this design relies on that could not be checked from documentation:
   memory with one open page on each system.
 - The git build to ship on Windows and macOS, its size, the oldest git the
   allow-list accepts.
+- The title bar (§7.5) on a real Windows, macOS and Linux desktop: where the
+  system puts and centers its controls, the transparent ground behind them and
+  their hover, dragging with a finger and a pen, the right click and double
+  click on the row, Windows' snap layouts, and full screen.
