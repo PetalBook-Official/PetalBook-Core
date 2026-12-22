@@ -15,7 +15,11 @@ const viewport = () => (typeof window === 'undefined' ? null : window.visualView
 function keyboardOpen(): boolean {
   const vv = viewport()
   // Zooming in with two fingers shrinks it too, and is not a keyboard.
-  return !!vv && vv.scale <= 1.01 && vv.height < window.innerHeight - KEYBOARD_MIN
+  return (
+    !!vv &&
+    vv.scale <= 1.01 &&
+    vv.height < Math.max(window.innerHeight, document.documentElement.clientHeight) - KEYBOARD_MIN
+  )
 }
 
 function subscribe(onChange: () => void) {

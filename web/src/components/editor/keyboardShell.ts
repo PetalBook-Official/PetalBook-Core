@@ -53,7 +53,9 @@ export function useKeyboardShell(
     const root = document.documentElement
 
     // Across the page's width beside a sidebar (on a tablet): the place it has in the flow, or the panel it is in.
-    const host = hostRef?.current ?? shell.parentElement ?? shell
+    // A `display: contents` wrapper has no box of its own: the nearest ancestor that has one is the place.
+    let host = hostRef?.current ?? shell.parentElement ?? shell
+    while (host.parentElement && getComputedStyle(host).display === 'contents') host = host.parentElement
     let left = NaN
     let width = NaN
     const place = () => {

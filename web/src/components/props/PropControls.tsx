@@ -209,7 +209,7 @@ export function DateControl({
         disabled={readOnly}
         value={isDay(value) ? value : ''}
         onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
-        className={className}
+        className={`appearance-none ${className ?? ''}`}
       />
       {wrong && (
         <span data-wrong="true" className="mt-0.5 text-xs text-destructive">
