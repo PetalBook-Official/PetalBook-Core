@@ -1,6 +1,7 @@
 package gitstore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -319,6 +320,126 @@ func TestACommitSurvivesARepackRemovingItsObjectDirectory(t *testing.T) {
 	}
 	sh(t, dir, "fsck", "--strict")
 	if got := sh(t, dir, "show", "HEAD:a.md"); got != "two" {
+		t.Fatalf("HEAD has %q", got)
+	}
+}
+
+// lostTrees makes the first mktree lose trees the way git does when their
+// objects/xx directory goes away under it: the ids are printed, the error is on
+// standard error, the exit status is 0, and the trees are not in the
+// repository. all loses every tree of the run, else all but the root (the last).
+type lostTrees struct {
+	all     bool
+	scratch string // a repository the lost trees go to
+	runs    int
+}
+
+func (l *lostTrees) Run(ctx context.Context, c Cmd) (string, string, error) {
+	if sub, _ := subcommand(c.Args); sub != "mktree" {
+		return RunReal(ctx, c)
+	}
+	l.runs++
+	if l.runs > 1 {
+		return RunReal(ctx, c)
+	}
+	lost := c
+	lost.Dir = l.scratch
+	out, _, err := RunReal(ctx, lost)
+	if err == nil && !l.all {
+		root := c
+		trees := bytes.Split(c.Stdin, []byte("\x00\x00"))
+		root.Stdin = trees[len(trees)-1]
+		_, _, err = RunReal(ctx, root)
+	}
+	return out, "error: unable to create temporary file: No such file or directory\n", err
+}
+
+// A tree that git did not write, but gave the id of and exited 0, is written
+// again: the commit neither fails nor names a folder that is not there.
+func TestACommitNeverNamesATreeThatWasNotWritten(t *testing.T) {
+	needGit(t)
+	for name, all := range map[string]bool{"every tree": true, "the folder only": false} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			dir, scratch := t.TempDir(), t.TempDir()
+			for _, d := range []string{dir, scratch} {
+				if err := New(Options{Dir: d}).Init(ctx, "main"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(t, dir, "notes/a.md", "a\n")
+			if _, err := New(Options{Dir: dir}).CommitPaths(ctx, []string{"notes/a.md"}, msg, person, svc); err != nil {
+				t.Fatal(err)
+			}
+			l := &lostTrees{all: all, scratch: scratch}
+			write(t, dir, "notes/b.md", "b\n")
+			if _, err := New(Options{Dir: dir, Runner: l}).CommitPaths(ctx, []string{"notes/b.md"}, msg, person, svc); err != nil {
+				t.Fatalf("the commit failed: %v", err)
+			}
+			sh(t, dir, "fsck", "--strict")
+			if got := sh(t, dir, "ls-tree", "-r", "--name-only", "HEAD"); got != "notes/a.md\nnotes/b.md" {
+				t.Fatalf("HEAD has %q", got)
+			}
+			if l.runs != 2 {
+				t.Fatalf("mktree ran %d times, want 2", l.runs)
+			}
+		})
+	}
+}
+
+// The real git's failed write of a tree is an error, whatever the reason.
+func TestATreeGitCannotWriteIsAnError(t *testing.T) {
+	needGit(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	r := New(Options{Dir: dir})
+	if err := r.Init(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	// A file where each objects/xx directory would be: nothing can be written.
+	for i := 0; i < 256; i++ {
+		write(t, dir, fmt.Sprintf(".git/objects/%02x", i), "")
+	}
+	id, err := r.mkTree(ctx, []treeNode{{"100644", "blob", strings.Repeat("1", 40), "a.md"}})
+	if err == nil {
+		t.Fatalf("a tree that was not written was given as %s", id)
+	}
+}
+
+// A folder that HEAD has but whose tree cannot be read is not taken for an
+// empty one: the commit would drop its other files from the history.
+func TestACommitDoesNotEmptyAFolderItCannotRead(t *testing.T) {
+	needGit(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	r := New(Options{Dir: dir})
+	if err := r.Init(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "notes/a.md", "a\n")
+	if _, err := r.CommitPaths(ctx, []string{"notes/a.md"}, msg, person, svc); err != nil {
+		t.Fatal(err)
+	}
+	head, tree := sh(t, dir, "rev-parse", "HEAD"), sh(t, dir, "rev-parse", "HEAD:notes")
+	obj := filepath.Join(dir, ".git", "objects", tree[:2], tree[2:])
+	if err := os.Rename(obj, obj+".away"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "notes/b.md", "b\n")
+	if _, err := r.CommitPaths(ctx, []string{"notes/b.md"}, msg, person, svc); err == nil {
+		t.Fatal("a commit was made on a folder that cannot be read")
+	}
+	if got := sh(t, dir, "rev-parse", "HEAD"); got != head {
+		t.Fatal("HEAD moved")
+	}
+	// Readable again, the same commit is made whole.
+	if err := os.Rename(obj+".away", obj); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.CommitPaths(ctx, []string{"notes/b.md"}, msg, person, svc); err != nil {
+		t.Fatal(err)
+	}
+	if got := sh(t, dir, "ls-tree", "-r", "--name-only", "HEAD"); got != "notes/a.md\nnotes/b.md" {
 		t.Fatalf("HEAD has %q", got)
 	}
 }

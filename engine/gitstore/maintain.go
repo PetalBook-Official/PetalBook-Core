@@ -36,7 +36,8 @@ import "context"
 // One thing a concurrent writer does see: repack -d and prune-packed remove
 // each objects/xx directory they leave empty, and a git writing an object
 // into that directory just then fails ("unable to create temporary file").
-// Repo.run runs such a write again (lostObjectDir).
+// Repo.run runs such a write again (lostObjectDir). mktree fails that way with
+// exit status 0 (Repo.runOnce).
 func (r *Repo) Maintain(ctx context.Context) error {
 	for _, args := range maintainArgs() {
 		if _, err := r.git(ctx, args...); err != nil {
