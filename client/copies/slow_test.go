@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,12 +23,12 @@ type slowServer struct {
 	least time.Duration
 }
 
-const slowPause = 100 * time.Millisecond
+const slowPause = 300 * time.Millisecond
 
 func newSlowServer(t *testing.T) *slowServer {
 	s := &slowServer{least: time.Hour}
 	end := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("PetalBook-API", "1")
 		if r.Method == "HEAD" {
 			w.WriteHeader(404)
@@ -75,6 +76,12 @@ func newSlowServer(t *testing.T) *slowServer {
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"tip":"`+strings.Repeat("a", 40)+`"}`)
 	}))
+	srv.Config.ConnState = func(c net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			c.(*net.TCPConn).SetReadBuffer(64 << 10)
+		}
+	}
+	srv.Start()
 	t.Cleanup(func() { close(end); srv.CloseClientConnections(); srv.Close() })
 	s.url = srv.URL
 	return s

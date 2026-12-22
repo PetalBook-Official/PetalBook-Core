@@ -3,6 +3,7 @@ package copies
 import (
 	"context"
 	"database/sql"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,9 +15,17 @@ func NewUpstream(origin string, cred Credential) Upstream {
 	return newHTTPUpstream(context.Background(), origin, cred, http.DefaultTransport, time.Now)
 }
 
-// NewUpstreamWithin is NewUpstream with another patience.
+// NewUpstreamWithin is NewUpstream with another patience, and with little room
+// in the system for what is on its way, so that sent is nearly received.
 func NewUpstreamWithin(origin string, cred Credential, idle time.Duration) Upstream {
-	h := newHTTPUpstream(context.Background(), origin, cred, http.DefaultTransport, time.Now)
+	h := newHTTPUpstream(context.Background(), origin, cred, &http.Transport{DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := new(net.Dialer).DialContext(ctx, network, addr)
+			if err == nil {
+				err = c.(*net.TCPConn).SetWriteBuffer(64 << 10)
+			}
+			return c, err
+		}}, time.Now)
 	h.sendIdle, h.filesIdle = idle, idle
 	return h
 }

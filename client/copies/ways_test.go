@@ -349,7 +349,7 @@ func TestSlowTransfers(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	slow := newSlowServer(t)
-	up := copies.NewUpstreamWithin(slow.url, &secret{[]string{"tok"}}, 400*time.Millisecond)
+	up := copies.NewUpstreamWithin(slow.url, &secret{[]string{"tok"}}, 2*time.Second)
 	data := make([]byte, 8<<20)
 	for i := range data {
 		data[i] = 'a' + byte(i%7)
@@ -365,7 +365,7 @@ func TestSlowTransfers(t *testing.T) {
 	if err := up.Files(ctx, "S", []string{"f"}, countInto(&n)); err != nil || n != 4000 {
 		t.Errorf("slow attachments: %d bytes, %v", n, err)
 	}
-	if slow.least < 800*time.Millisecond {
+	if slow.least < 2500*time.Millisecond {
 		t.Fatalf("too fast to say anything: %v", slow.least)
 	}
 	slow.stall.Store(true)
