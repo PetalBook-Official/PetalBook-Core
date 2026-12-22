@@ -151,35 +151,34 @@ export function loadDraft(
 
 // The draft as this interface reads it, or null when it cannot.
 function parseDraft(id: string, raw: string): StoredDraft | null {
-  try {
-    const d = JSON.parse(raw) as StoredDraft
-    if (
-      d &&
-      d.v === 1 &&
-      d.id === id &&
-      typeof d.baseRev === 'string' &&
-      typeof d.token === 'string' &&
-      isFields(d.fields) &&
-      (d.header === undefined || (typeof d.header === 'object' && d.header !== null && !Array.isArray(d.header))) &&
-      (d.bodyText === undefined || typeof d.bodyText === 'string') &&
-      typeof d.savedAt === 'number' &&
-      (d.confirmed === undefined || typeof d.confirmed === 'string') &&
-      (d.mark === undefined || typeof d.mark === 'string') &&
-      (d.sent === undefined ||
-        (Array.isArray(d.sent) &&
-          d.sent.every(
-            (x) =>
-              x &&
-              typeof x.baseRev === 'string' &&
-              typeof x.digest === 'string' &&
-              (x.onto === undefined || typeof x.onto === 'string'),
-          )))
-    )
-      return d
-  } catch {
-    // unreadable
-  }
-  return null
+  const v = parseObject(raw)
+  return isDraft(id, v) ? v : null
+}
+
+function isDraft(id: string, v: object | null): v is StoredDraft {
+  const d = v as StoredDraft | null
+  return (
+    d !== null &&
+    d.v === 1 &&
+    d.id === id &&
+    typeof d.baseRev === 'string' &&
+    typeof d.token === 'string' &&
+    isFields(d.fields) &&
+    (d.header === undefined || (typeof d.header === 'object' && d.header !== null && !Array.isArray(d.header))) &&
+    (d.bodyText === undefined || typeof d.bodyText === 'string') &&
+    typeof d.savedAt === 'number' &&
+    (d.confirmed === undefined || typeof d.confirmed === 'string') &&
+    (d.mark === undefined || typeof d.mark === 'string') &&
+    (d.sent === undefined ||
+      (Array.isArray(d.sent) &&
+        d.sent.every(
+          (x) =>
+            x &&
+            typeof x.baseRev === 'string' &&
+            typeof x.digest === 'string' &&
+            (x.onto === undefined || typeof x.onto === 'string'),
+        )))
+  )
 }
 
 // What a stored text holds: null when it is not a JSON object, which holds nothing that could be saved.
@@ -192,8 +191,16 @@ function parseObject(raw: string | null): { savedAt?: unknown; keptAt?: unknown 
   }
 }
 
+// What this tab wrote last for each page. A save comes at every pause in typing, and reading a long page's draft again
+// each time, only to see whose it is, takes longer than the save.
+const written = new Map<string, string>()
+
 // A draft of some other format than this one: not to be written over or removed (see PREFIX).
-const isForeign = (id: string, raw: string) => parseObject(raw) !== null && parseDraft(id, raw) === null
+function isForeign(id: string, raw: string): boolean {
+  if (written.get(id) === raw) return false
+  const v = parseObject(raw)
+  return v !== null && !isDraft(id, v)
+}
 
 // When a draft was written; without a time that can be (none, or one still to come), when the cleaning first met it.
 function timeOf(v: { savedAt?: unknown; keptAt?: unknown }, now: number): number | undefined {
@@ -212,7 +219,7 @@ function otherDrafts(id: string, storage: KeyValueStorage): { key: string; saved
       const v = parseObject(raw)
       // unreadable entries go first; of two of the same age, the one this interface reads
       const savedAt = v ? (timeOf(v, now) ?? now) : 0
-      out.push({ key, savedAt, foreign: Number(isForeign(key.slice(PREFIX.length), raw)) })
+      out.push({ key, savedAt, foreign: Number(v !== null && !isDraft(key.slice(PREFIX.length), v)) })
     }
   } catch {
     return []
@@ -243,6 +250,7 @@ export function saveDraft(
   const attempt = () => {
     try {
       storage.setItem(keyOf(id), payload)
+      written.set(id, payload)
       return true
     } catch {
       return false
@@ -264,6 +272,7 @@ export function clearDraft(id: string, storage: KeyValueStorage | null = browser
   try {
     const raw = storage?.getItem(keyOf(id))
     if (raw != null && !isForeign(id, raw)) storage!.removeItem(keyOf(id))
+    written.delete(id)
   } catch {
     // Nothing to do: a draft that cannot be removed is compared with the
     // server version when the page opens, and discarded if it is the same.
@@ -311,7 +320,9 @@ export function clearDraftIf(id: string, token: string, storage: KeyValueStorage
   if (!storage) return
   try {
     const raw = storage.getItem(keyOf(id))
-    if (raw !== null && parseDraft(id, raw)?.token === token) storage.removeItem(keyOf(id))
+    if (raw === null || parseDraft(id, raw)?.token !== token) return
+    storage.removeItem(keyOf(id))
+    written.delete(id)
   } catch {
     // Unreadable or storage failing: leave it.
   }

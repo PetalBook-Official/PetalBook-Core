@@ -971,6 +971,31 @@ describe('a draft of a format this interface does not know', () => {
     },
   )
 
+  it('is looked for without reading the own draft again at every save', () => {
+    const storage = new FakeStorage()
+    const parse = vi.spyOn(JSON, 'parse')
+    const save = (n: number) => saveDraft(ID, { ...mine, bodyText: `text ${n}` }, storage)
+    try {
+      for (let n = 0; n < 10; n++) expect(save(n)).toBe(true)
+      expect(parse).not.toHaveBeenCalled()
+      // Another tab wrote in between: looked at once.
+      storage.setItem(main, JSON.stringify({ ...JSON.parse(storage.getItem(main)!), token: 'theirs' }))
+      parse.mockClear()
+      expect(save(10)).toBe(true)
+      expect(save(11)).toBe(true)
+      expect(parse).toHaveBeenCalledTimes(1)
+      storage.setItem(main, newer)
+      expect(save(12)).toBe(false)
+      expect(save(13)).toBe(false)
+      expect(storage.getItem(main)).toBe(newer)
+      parse.mockClear()
+      clearDraft(ID, storage)
+      expect(parse).toHaveBeenCalledTimes(1)
+    } finally {
+      parse.mockRestore()
+    }
+  })
+
   it('makes room after a readable draft of the same age, and after older ones', () => {
     const storage = new FakeStorage()
     const unknown = JSON.stringify({ v: 2, savedAt: now - 5000, text: 'x'.repeat(300) })
