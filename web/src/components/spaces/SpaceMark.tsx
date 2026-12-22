@@ -21,6 +21,7 @@ export function SpaceMark({
   if (!icon) return fallback
   if ('url' in icon) {
     if (broken === icon.url) return fallback
+    // The corners go with the size: a fixed radius makes a circle of a small one.
     return (
       <img
         src={icon.url}
@@ -29,7 +30,7 @@ export function SpaceMark({
         decoding="async"
         data-slot="space-icon"
         onError={() => setBroken(icon.url)}
-        className={cn('shrink-0 rounded-md bg-muted object-cover', className)}
+        className={cn('shrink-0 rounded-[22%] bg-muted object-cover', className)}
       />
     )
   }
