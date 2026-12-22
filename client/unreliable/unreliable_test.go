@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -75,7 +76,7 @@ func TestFaults(t *testing.T) {
 	}
 
 	s.Set(Fault{Kind: Reset, Times: 1})
-	if _, _, _, err := ask(); !errors.Is(err, syscall.ECONNRESET) {
+	if _, _, _, err := ask(); !isReset(err) {
 		t.Errorf("reset: %v", err)
 	}
 	if status, _, _, _ := ask(); status != 200 {
@@ -114,4 +115,10 @@ func TestControl(t *testing.T) {
 	if got, want := ask("DELETE", ControlPath, ""), `{"faults":[],"requests":[]}`; got != want {
 		t.Errorf("got %s", got)
 	}
+}
+
+// Windows has a number of its own for it (WSAECONNRESET), which is not syscall.ECONNRESET there.
+func isReset(err error) bool {
+	var no syscall.Errno
+	return errors.As(err, &no) && (no == syscall.ECONNRESET || runtime.GOOS == "windows" && no == 10054)
 }
