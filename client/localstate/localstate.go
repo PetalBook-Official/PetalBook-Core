@@ -162,7 +162,10 @@ CREATE TABLE account_credentials (
 -- commit means something is to be sent. unsent counts the files that differ
 -- from shared. move (JSON) is a move of the files that was begun, '' for none.
 -- removing says why the copy is being removed, '' when it is not, and confirm
--- whether the server is told once it is.
+-- whether the server is told once it is. gone_seen and gone_for are for a space
+-- the server does not know: the latest date at which it said so (NULL while the
+-- last word was another), and how many milliseconds that is counted to have
+-- lasted by then.
 CREATE TABLE copies (
   id         TEXT PRIMARY KEY,
   account    TEXT NOT NULL,
@@ -185,6 +188,8 @@ CREATE TABLE copies (
   confirm    INTEGER NOT NULL DEFAULT 0,
   synced     INTEGER,
   created    INTEGER NOT NULL,
+  gone_seen  INTEGER,
+  gone_for   INTEGER NOT NULL DEFAULT 0,
   UNIQUE (account, space)
 );
 

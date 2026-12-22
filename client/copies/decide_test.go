@@ -20,7 +20,10 @@ func TestDecideHead(t *testing.T) {
 	ro := verdict{Known: true, Access: accessRead, Reason: ReasonNoPermission}
 	roFetch := ro
 	roFetch.Fetch = true
-	gone := verdict{Known: true, Access: accessRead, Reason: ReasonGone, Remove: releaseCopy}
+	unshared := verdict{Known: true, Access: accessRead, Reason: ReasonUnshared, Remove: releaseCopy}
+	held := verdict{Known: true, Access: accessRead, Reason: ReasonGone}
+	gone := held
+	gone.Remove = releaseCopy
 	writeCurrent, fetchCurrent := write, fetch // the server is where this device knows it
 	writeCurrent.Current, fetchCurrent.Current = true, true
 	for _, c := range []struct {
@@ -41,7 +44,14 @@ func TestDecideHead(t *testing.T) {
 		{"off", situation{Unsent: true}, HeadOff, "", verdict{Known: true, Send: true, Reason: ReasonOff, Remove: sendThenRelease}},
 		{"disabled", situation{Unsent: true}, HeadDisabled, commitB, verdict{Known: true, Access: accessRead, Reason: ReasonDisabled}},
 		{"restoring", situation{Unsent: true}, HeadRestoring, "", verdict{Known: true}},
-		{"gone", situation{}, HeadGone, "", gone},
+		{"restoring, and was not known", situation{Gone: true}, HeadRestoring, "", verdict{Known: true, Access: accessRead, Reason: ReasonRestoring}},
+		{"unshared", situation{}, HeadUnshared, "", unshared},
+		{"unshared, held before", situation{Gone: true}, HeadUnshared, "", unshared},
+		{"unshared, reached another way", situation{Other: reachYes}, HeadUnshared, "", verdict{Known: true}},
+		{"gone", situation{}, HeadGone, "", held},
+		{"gone, for long", situation{Waited: true}, HeadGone, "", gone},
+		{"gone for long, reached another way", situation{Waited: true, Other: reachYes}, HeadGone, "", verdict{Known: true}},
+		{"gone for long, perhaps reached another way", situation{Waited: true, Other: reachUnknown}, HeadGone, "", held},
 		{"gone, reached another way", situation{Other: reachYes}, HeadGone, "", verdict{Known: true}},
 		{"gone, perhaps reached another way", situation{Other: reachUnknown}, HeadGone, "", verdict{Known: true, Access: accessRead, Reason: ReasonGone}},
 		{"gone, another says to remove it", situation{Other: reachRemoved}, HeadGone, "", removalAsked},
@@ -103,7 +113,7 @@ func TestDecideEnded(t *testing.T) {
 // Whatever comes, a copy is deleted for one of the words that say so and for
 // nothing else.
 func FuzzDecideNeverRemovesWithoutBeingTold(f *testing.F) {
-	for _, s := range []string{`{"copies":"remove"}`, `{"copies":null}`, `{"remove":[""]}`, `{"state":"gone"}`, `{"state":"GONE"}`, `<html>`, `{"copies":"release "}`} {
+	for _, s := range []string{`{"copies":"remove"}`, `{"copies":null}`, `{"remove":[""]}`, `{"state":"gone"}`, `{"state":"unshared"}`, `{"state":"GONE"}`, `<html>`, `{"copies":"release "}`} {
 		f.Add(s, uint8(0), true)
 	}
 	f.Fuzz(func(t *testing.T, text string, other uint8, mine bool) {
@@ -115,7 +125,7 @@ func FuzzDecideNeverRemovesWithoutBeingTold(f *testing.F) {
 		if json.Unmarshal([]byte(text), &h) != nil {
 			h.State = text
 		}
-		s := situation{Space: "S1", Other: reach(other % 4)}
+		s := situation{Space: "S1", Other: reach(other % 4), Waited: other&4 != 0}
 		en := &Ended{Remove: e.Remove}
 		if e.Copies != nil {
 			en.Copies = *e.Copies
@@ -127,7 +137,8 @@ func FuzzDecideNeverRemovesWithoutBeingTold(f *testing.F) {
 		if v := decideEnded(s, en, mine); v.Remove != keepCopy && !named && en.Copies != RemoveCopies && (en.Copies != ReleaseCopies || s.Other != reachNone || !mine) && (s.Other != reachRemoved || !mine) {
 			t.Errorf("%q: %+v", text, v)
 		}
-		if v := decideHead(s, Head{Space: "S1", State: h.State, Tip: h.Tip}); v.Remove != keepCopy && h.State != HeadRemove && h.State != HeadOff && (h.State != HeadGone || s.Other != reachNone && s.Other != reachRemoved) {
+		if v := decideHead(s, Head{Space: "S1", State: h.State, Tip: h.Tip}); v.Remove != keepCopy && h.State != HeadRemove && h.State != HeadOff && s.Other != reachRemoved &&
+			(h.State != HeadUnshared && (h.State != HeadGone || !s.Waited) || s.Other != reachNone) {
 			t.Errorf("%q: %+v", text, v)
 		}
 	})

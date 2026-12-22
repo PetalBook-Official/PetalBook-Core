@@ -25,7 +25,8 @@ var ErrNotEmpty = errors.New("the folder for the export is not empty")
 // from what the server is known to have, files no commit has, and drafts, each
 // as a page of its own. The folder opens as a space. Nothing in the copy
 // changes. Files that were deleted here are not in it: there is nothing to
-// write.
+// write. Of a copy that is held because the server does not have the space it is
+// everything, with the attachments that are on this device.
 func (s *Service) ExportUnsent(ctx context.Context, id, dir string) error {
 	r, ok := s.row(id)
 	if !ok || r.State == stateMaking {
@@ -109,8 +110,11 @@ func (s *Service) ExportUnsent(ctx context.Context, id, dir string) error {
 	} else if snd != nil && snd.Accepted != "" {
 		has = snd.Cut
 	}
-	_, changes, err := sp.ChangesSince(ctx, has)
-	if errors.Is(err, space.ErrBaseUnknown) {
+	var changes []space.TreeChange
+	if !r.Gone.held() {
+		_, changes, err = sp.ChangesSince(ctx, has)
+	}
+	if r.Gone.held() || errors.Is(err, space.ErrBaseUnknown) {
 		changes, err = sp.AllFiles(ctx) // what the server has is not known: everything
 	}
 	if err != nil {
@@ -124,7 +128,28 @@ func (s *Service) ExportUnsent(ctx context.Context, id, dir string) error {
 			return err
 		}
 	}
+	if a := s.accountOf(r); a != nil && r.Gone.held() {
+		if err := exportCached(ctx, a.cache, r.Space, write); err != nil {
+			return err
+		}
+	}
 	return s.exportDrafts(ctx, id, sp, write)
+}
+
+// exportCached writes the attachments of a space that are only in the cache.
+func exportCached(ctx context.Context, c *cache, spaceID string, write func(string, func(io.Writer) error) error) error {
+	for _, rel := range c.paths(spaceID) {
+		f, _, ok := c.open(ctx, spaceID, rel)
+		if !ok {
+			continue // its file is lost; the rest is not
+		}
+		err := write(space.AssetsDir+"/"+rel, func(w io.Writer) error { _, err := io.Copy(w, f); return err })
+		f.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) exportDrafts(ctx context.Context, id string, sp *space.Space, write func(string, func(io.Writer) error) error) error {

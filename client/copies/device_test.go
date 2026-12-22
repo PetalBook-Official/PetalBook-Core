@@ -35,6 +35,7 @@ type device struct {
 	mu    sync.Mutex
 	free  int64
 	clock time.Time
+	ran   time.Duration // by the clock that nobody sets
 	// live: the service runs by itself.
 	live bool
 	// step, when set, is told of every step.
@@ -94,7 +95,8 @@ func (d *device) open() {
 				return time.Now()
 			}
 			return d.clock
-		}})
+		},
+		Running: func() time.Duration { d.mu.Lock(); defer d.mu.Unlock(); return d.ran }})
 	if err != nil {
 		d.t.Fatal(err)
 	}
@@ -136,6 +138,14 @@ func (d *device) restart() {
 }
 
 func (d *device) pass(by time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.clock = d.clock.Add(by)
+	d.ran += by
+}
+
+// jump sets the date and nothing else.
+func (d *device) jump(by time.Duration) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.clock = d.clock.Add(by)

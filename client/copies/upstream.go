@@ -8,7 +8,8 @@
 //   - What a person typed is on the disk, in a commit or in a file, before
 //     anything about it is sent, and stays until the server is known to have it.
 //   - A copy is deleted only on a well-formed answer that says so (decide.go).
-//     No failure, no silence, no clock and no missing row ever does.
+//     No failure, no silence, no clock and no missing row ever does. One that
+//     may be the last of its space is held for a time first (gone.go).
 //   - Whether a copy has something to send is told by comparing its files with
 //     those of the last commit it shares with the server, never by counting
 //     commits.
@@ -101,8 +102,11 @@ const (
 	HeadOff       = "off"
 	HeadDisabled  = "disabled"
 	HeadRestoring = "restoring"
-	HeadGone      = "gone"
-	HeadRemove    = "remove"
+	// HeadGone: the server does not know the space. HeadUnshared: it does, and
+	// this person, who had a copy, may not have it any more.
+	HeadGone     = "gone"
+	HeadUnshared = "unshared"
+	HeadRemove   = "remove"
 )
 
 // Change is one apply.

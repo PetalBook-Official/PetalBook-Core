@@ -41,8 +41,9 @@ const (
 // unsent in it.
 func forced(reason string) bool { return reason == ReasonRemoved || reason == reasonByHand }
 
-// ErrUnsent: the copy has changes that are not on the server.
-var ErrUnsent = errors.New("the copy has changes that are not on the server yet")
+// ErrUnsent: the copy has changes that are not on the server, or the server does
+// not have the space (ReasonGone).
+var ErrUnsent = errors.New("the copy has something that is not on the server")
 
 // retireWait is how long a removal waits for the requests that use the space.
 const retireWait = 30 * time.Second
@@ -97,8 +98,11 @@ func (s *Service) act(ctx context.Context, id string, v verdict, byHand bool) er
 		if !errors.As(err, &st) || again {
 			return err
 		}
+		if r, err = s.heard(ctx, r, st.head); err != nil {
+			return err
+		}
 		sit := s.situation(r, byHand)
-		if v = decideHead(sit, st.head); v.Remove == releaseCopy || st.head.State == HeadOff {
+		if v = decideHead(sit, st.head); asksOthers(st.head.State) {
 			sit.Other = s.other(ctx, a, r)
 			v = decideHead(sit, st.head)
 		}
@@ -272,7 +276,7 @@ func (s *Service) answered(c *credential, err error) {
 // c, allows it.
 func (s *Service) goOver(ctx context.Context, a *account, c *credential, r row, h Head) reach {
 	switch h.State {
-	case HeadGone, HeadOff:
+	case HeadGone, HeadUnshared, HeadOff:
 		return reachNone
 	case HeadRemove:
 		return reachRemoved
@@ -452,7 +456,7 @@ func (s *Service) removeNoted(ctx context.Context, id string) error {
 			return cmp.Or(s.update(ctx, id, func(r *row) { r.Removing, r.Confirm = "", false }, nil), ErrUnsent)
 		} else if why != "" {
 			s.keepIt(id)
-			s.log.Info("a copy that is no longer shared is kept, for what is unsent in it", "space", id, "why", why)
+			s.log.Info("a copy that was to be released is kept, for what is unsent in it", "space", id, "why", why)
 			return s.update(ctx, id, func(r *row) {
 				r.State, r.Reason, r.Removing, r.Confirm = stateReadOnly, r.Removing, "", false
 			}, nil)
@@ -540,10 +544,13 @@ func (s *Service) unsentIn(ctx context.Context, r row) string {
 	return space.Remains(ctx, s.root(r.ID), s.opt.Layout.StateDir(r.ID), has)
 }
 
-// lostWith is unsentIn, but for what was exported and is still the same. The
-// space is not open.
+// lostWith is unsentIn, or onlyHere when it is the person who lets the copy go,
+// but for what was exported and is still the same. The space is not open.
 func (s *Service) lostWith(ctx context.Context, r row) string {
 	why := s.unsentIn(ctx, r)
+	if r.Removing == reasonUnkept {
+		why = s.onlyHere(ctx, r)
+	}
 	s.mu.Lock()
 	exported := ""
 	if c := s.copies[r.ID]; c != nil {
@@ -616,15 +623,16 @@ func (s *Service) exportLeaving(ctx context.Context, id, dir string) error {
 }
 
 // Unkeep takes a copy off this device because the person wants that. With
-// changes that are not on the server it is refused, unless discard says that
-// they were told and want it all the same.
+// changes that are not on the server, or when the server does not have the
+// space at all, it is refused, unless discard says that they were told and want
+// it all the same.
 func (s *Service) Unkeep(ctx context.Context, id string, discard bool) error {
 	r, ok := s.row(id)
 	if !ok {
 		return ErrNoCopy
 	}
 	if !discard && r.State != stateMaking {
-		if why := s.unsentIn(ctx, r); why != "" {
+		if why := s.onlyHere(ctx, r); why != "" {
 			return ErrUnsent
 		}
 	}
@@ -694,7 +702,7 @@ func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, ex
 	rows := s.rowsOf(accountID)
 	s.wmu.Unlock()
 	for _, r := range rows {
-		if r.State == stateMaking || how == DiscardThem || s.unsentIn(ctx, r) == "" {
+		if r.State == stateMaking || how == DiscardThem || s.onlyHere(ctx, r) == "" {
 			continue
 		}
 		switch how {
@@ -702,7 +710,7 @@ func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, ex
 			if err := s.SyncNow(ctx, r.ID); err != nil {
 				return err
 			}
-			if now, ok := s.row(r.ID); ok && s.unsentIn(ctx, now) != "" {
+			if now, ok := s.row(r.ID); ok && s.onlyHere(ctx, now) != "" {
 				return ErrUnsent
 			}
 		case ExportFirst:

@@ -41,6 +41,9 @@ type cache struct {
 	dir     string
 	limit   int64
 	now     func() time.Time
+	// held are the spaces whose files stay and are not counted in the limit:
+	// the server may have them no more.
+	held func() map[string]bool
 
 	mu      sync.Mutex
 	entries map[string]*cached
@@ -55,7 +58,7 @@ const touchBatch = 200
 func assetKey(space, path string) string { return space + "\x00" + path }
 
 func (s *Service) openCache(ctx context.Context, account string) (*cache, error) {
-	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, entries: map[string]*cached{}}
+	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, held: func() map[string]bool { return s.heldSpaces(account) }, entries: map[string]*cached{}}
 	rows, err := s.opt.DB.Q().Query(ctx, `SELECT space, path, blob, size, used FROM copy_assets WHERE account = ?`, account)
 	if err != nil {
 		return nil, err
@@ -223,16 +226,22 @@ func (c *cache) evictLocked(ctx context.Context, keep string) error {
 	if c.total <= c.limit {
 		return nil
 	}
+	held := c.held()
+	left := c.total
 	keys := make([]string, 0, len(c.entries))
-	for k := range c.entries {
-		if k != keep {
+	for k, e := range c.entries {
+		if held[e.space] {
+			left -= e.size
+		} else if k != keep {
 			keys = append(keys, k)
 		}
+	}
+	if left <= c.limit {
+		return nil
 	}
 	slices.SortFunc(keys, func(a, b string) int { return c.entries[a].used.Compare(c.entries[b].used) })
 	// A tenth more than needed, so that not every new file does this.
 	var out []string
-	left := c.total
 	for _, k := range keys {
 		if left <= c.limit-c.limit/10 {
 			break
@@ -275,6 +284,20 @@ func (c *cache) unlinkLocked(blob string) {
 		}
 	}
 	os.Remove(c.file(blob))
+}
+
+// paths are the files there are of a space.
+func (c *cache) paths(space string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for _, e := range c.entries {
+		if e.space == space {
+			out = append(out, e.path)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // forget lets everything of a space go.

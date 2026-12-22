@@ -26,15 +26,19 @@ const (
 	ReasonNoPermission = "no_permission" // the person may read only
 	ReasonDisabled     = "space_disabled"
 	ReasonOff          = "feature_off" // no copies in the space's organization
-	ReasonGone         = "gone"        // no longer shared with the person
-	ReasonSignedOut    = "signed_out"  // the credential ended
-	ReasonRemoved      = "removed"     // removal asked for
-	ReasonNames        = "names"       // files some systems cannot store
-	ReasonSpace        = "disk_full"
-	ReasonTooOld       = "client_too_old"
-	ReasonMoving       = "moving"            // its files are half way between two versions
-	ReasonRestored     = "no_common_history" // the local state is older than the copy
-	ReasonFailed       = "failed"
+	ReasonUnshared     = "unshared"    // no longer shared with the person
+	// ReasonGone: the server does not know the space, and the copy may be the
+	// last one: it is held for a time (Status.KeptUntil).
+	ReasonGone      = "gone"
+	ReasonRestoring = "restoring"  // known again, and not to be had yet
+	ReasonSignedOut = "signed_out" // the credential ended
+	ReasonRemoved   = "removed"    // removal asked for
+	ReasonNames     = "names"      // files some systems cannot store
+	ReasonSpace     = "disk_full"
+	ReasonTooOld    = "client_too_old"
+	ReasonMoving    = "moving"            // its files are half way between two versions
+	ReasonRestored  = "no_common_history" // the local state is older than the copy
+	ReasonFailed    = "failed"
 )
 
 // reach is whether another credential of the account still reaches a space.
@@ -61,6 +65,9 @@ type situation struct {
 	Other reach
 	// ByHand: a person asked for this.
 	ByHand bool
+	// Gone: the copy is read-only because the server did not know the space.
+	// Waited: it has not known it for as long as such a copy is held.
+	Gone, Waited bool
 }
 
 // verdict is what to do. The zero verdict is nothing at all.
@@ -111,13 +118,29 @@ func decideHead(s situation, h Head) verdict {
 	case HeadDisabled:
 		return verdict{Known: true, Access: accessRead, Reason: ReasonDisabled}
 	case HeadRestoring:
+		if s.Gone {
+			// It is there after all; what may be done with it is not known yet.
+			return verdict{Known: true, Access: accessRead, Reason: ReasonRestoring}
+		}
 		return verdict{Known: true}
+	case HeadUnshared:
+		return released(s, ReasonUnshared)
 	case HeadGone:
-		return released(s, ReasonGone)
+		v := released(s, ReasonGone)
+		if v.Remove == releaseCopy && !s.Waited {
+			v.Remove = keepCopy
+		}
+		return v
 	case HeadRemove:
 		return removalAsked
 	}
 	return verdict{}
+}
+
+// asksOthers says whether a state of one sign-in counts only when no other of
+// the account reaches the space.
+func asksOthers(state string) bool {
+	return state == HeadGone || state == HeadUnshared || state == HeadOff
 }
 
 // removalAsked: the server asks for the copy to be removed, and to be told.

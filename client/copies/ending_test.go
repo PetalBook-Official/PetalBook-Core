@@ -132,7 +132,8 @@ func TestEndings(t *testing.T) {
 		want   int
 		reason string
 	}{
-		"gone":                      {grant(""), released, copies.ReasonGone},
+		"no longer shared":          {grant(""), released, copies.ReasonUnshared},
+		"space not known":           {func(o *solo) { o.srv.Delete(o.sp.ID, true) }, readOnly, copies.ReasonGone},
 		"removal asked for":         {func(o *solo) { o.srv.Remove(o.sp.ID, true) }, deleted, ""},
 		"copies turned off":         {grant("off"), sent, copies.ReasonOff},
 		"space disabled":            {grant("disabled"), readOnly, copies.ReasonDisabled},
@@ -396,7 +397,7 @@ func TestRemovalKilled(t *testing.T) {
 		write(t, o.d.svc.Root(o.id)+"/loose.txt", "only here\n")
 		o.d.pass(time.Hour)
 		o.d.svc.Poll()
-		if s := o.d.status(o.id); s.State != copies.StateReadOnly || s.Reason != copies.ReasonGone {
+		if s := o.d.status(o.id); s.State != copies.StateReadOnly || s.Reason != copies.ReasonUnshared {
 			t.Errorf("%+v", s)
 		}
 		has(t, o.d.svc.Root(o.id), "only here")

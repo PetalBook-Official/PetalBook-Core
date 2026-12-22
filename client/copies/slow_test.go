@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"petalbook.app/core/client/localapi"
 )
 
 // slowServer takes what is sent, and sends files, a piece at a time with
@@ -29,7 +31,7 @@ func newSlowServer(t *testing.T) *slowServer {
 	s := &slowServer{least: time.Hour}
 	end := make(chan struct{})
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("PetalBook-API", "1")
+		w.Header().Set(localapi.APIHeader, "1")
 		if r.Method == "HEAD" {
 			w.WriteHeader(404)
 			return

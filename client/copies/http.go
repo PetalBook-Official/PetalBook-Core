@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/engine/gitstore"
 )
 
@@ -147,7 +148,7 @@ func (w watched) Read(p []byte) (int, error) {
 
 // ours reports whether the server itself answered: it marks every answer. A
 // network's sign-in page, or a proxy, is no answer, whatever it says.
-func ours(resp *http.Response) bool { return resp.Header.Get("PetalBook-API") == "1" }
+func ours(resp *http.Response) bool { return resp.Header.Get(localapi.APIHeader) == "1" }
 
 func scrubbed(err error, tok string) error {
 	return errors.New(strings.ReplaceAll(gitstore.Scrub(err.Error()), tok, "***"))

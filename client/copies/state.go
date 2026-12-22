@@ -80,6 +80,7 @@ type row struct {
 	Removing                       string
 	Confirm                        bool // with Removing: the server is told after
 	Synced, Created                time.Time
+	Gone                           goneCount
 }
 
 // sendFile is one file of a saved change. Its content is the blob Blob of the
@@ -135,7 +136,7 @@ func loadAccounts(ctx context.Context, q userstate.Q) (accounts []Account, creds
 	return accounts, creds, cr.Err()
 }
 
-const copyCols = `id, account, space, credential, name, personal, role, branch, assets, max_file, state, reason, shared, looked, unsent, held, move, removing, confirm, synced, created`
+const copyCols = `id, account, space, credential, name, personal, role, branch, assets, max_file, state, reason, shared, looked, unsent, held, move, removing, confirm, synced, created, gone_seen, gone_for`
 
 func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 	rows, err := q.Query(ctx, `SELECT `+copyCols+` FROM copies`)
@@ -147,10 +148,10 @@ func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 	for rows.Next() {
 		var c row
 		var held, mv string
-		var synced sql.NullInt64
-		var created int64
+		var synced, goneSeen sql.NullInt64
+		var created, goneFor int64
 		if err := rows.Scan(&c.ID, &c.Account, &c.Space, &c.Credential, &c.Name, &c.Personal, &c.Role, &c.Branch, &c.Assets, &c.MaxFile, &c.State, &c.Reason,
-			&c.Shared, &c.Looked, &c.Unsent, &held, &mv, &c.Removing, &c.Confirm, &synced, &created); err != nil {
+			&c.Shared, &c.Looked, &c.Unsent, &held, &mv, &c.Removing, &c.Confirm, &synced, &created, &goneSeen, &goneFor); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(held), &c.Held); err != nil {
@@ -166,6 +167,9 @@ func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 			c.Synced = time.UnixMilli(synced.Int64).UTC()
 		}
 		c.Created = time.UnixMilli(created).UTC()
+		if goneSeen.Valid {
+			c.Gone = goneCount{Seen: time.UnixMilli(goneSeen.Int64).UTC(), For: time.Duration(goneFor) * time.Millisecond}
+		}
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -188,16 +192,20 @@ func putCopy(ctx context.Context, q userstate.Q, c row) error {
 		}
 		mv = string(b)
 	}
-	var synced any
+	var synced, goneSeen any
+	if c.Gone.held() {
+		goneSeen = c.Gone.Seen.UnixMilli()
+	}
 	if !c.Synced.IsZero() {
 		synced = c.Synced.UnixMilli()
 	}
-	_, err := q.Exec(ctx, `INSERT INTO copies(`+copyCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := q.Exec(ctx, `INSERT INTO copies(`+copyCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET credential = excluded.credential, name = excluded.name, personal = excluded.personal, role = excluded.role, branch = excluded.branch,
   assets = excluded.assets, max_file = excluded.max_file, state = excluded.state, reason = excluded.reason, shared = excluded.shared, looked = excluded.looked,
-  unsent = excluded.unsent, held = excluded.held, move = excluded.move, removing = excluded.removing, confirm = excluded.confirm, synced = excluded.synced`,
+  unsent = excluded.unsent, held = excluded.held, move = excluded.move, removing = excluded.removing, confirm = excluded.confirm, synced = excluded.synced,
+  gone_seen = excluded.gone_seen, gone_for = excluded.gone_for`,
 		c.ID, c.Account, c.Space, c.Credential, c.Name, c.Personal, c.Role, c.Branch, c.Assets, c.MaxFile, c.State, c.Reason, c.Shared, c.Looked, c.Unsent,
-		string(held), mv, c.Removing, c.Confirm, synced, c.Created.UnixMilli())
+		string(held), mv, c.Removing, c.Confirm, synced, c.Created.UnixMilli(), goneSeen, c.Gone.For.Milliseconds())
 	return err
 }
 

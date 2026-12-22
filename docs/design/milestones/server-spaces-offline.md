@@ -486,21 +486,54 @@ apply (§1.3), which stores them where the space keeps attachments.
   - the device sends what is unsent, then removes the copy and says why. If
     the send fails, the copy stays read-only with "Send" and "Export unsent
     changes" until it succeeds or the person exports and removes it.
-- **Losing access** (removed from the space or its organization, the space
-  deleted): fetch and apply answer `404`, and heads reports `gone`. The copy is
+- **Losing access** (removed from the space or its organization): fetch and
+  apply answer `404`, and heads reports `unshared`. The copy is
   **released**: with no unsent changes the device removes it at once. Otherwise
   it becomes read-only and is marked "No longer shared with you". "Export
   unsent changes" writes the pages and files the device changed (and nothing
   else) to a folder the person chooses, as Markdown. The person then removes
   the copy.
+- **A space the server does not know** (deleted, or the server was restored from
+  a backup older than it): fetch and apply answer `404` too, and heads reports
+  `gone`. The copy may be the last one, so it is not removed at once. It is
+  **held**: read-only, marked "No longer on the server", with the date until
+  which it is kept.
+  - **It is removed 30 days after the first such answer**, or at once when the
+    person confirms that. With unsent changes it stays after the 30 days too,
+    without a date, until the person removes it.
+  - **A wrong system date does not shorten the 30 days.** They are added up from
+    one `gone` to the next: the time the engine ran between the two, by the
+    system's monotonic clock, or else what the date says has passed since the
+    latest date of any earlier such answer. Each answer adds at most one day,
+    however long ago the last one was. One jump of the date therefore counts for a
+    day at most. A date that was too far
+    ahead once and was corrected makes it slower, as only running time counts
+    then, and a device that is off for long finds the date moved back. Nothing is
+    removed by the count alone: that takes one more `gone`, and that no other
+    credential of the account reaches the space or fails to answer.
+  - **"Export" writes all of it**, not only what is unsent: every page and file,
+    drafts, and the attachments that are on the device. Those are not evicted
+    while the copy is held, and do not count towards the cache's limit.
+  - **The person's own removal and sign-out ask first**, as for unsent changes:
+    all of the copy is something the server does not have.
+  - **When the server knows the space again**, the copy goes on as before, with
+    what was unsent in it and without a new download, and the count starts from
+    nothing the next time. If the answer then is `unshared`, `off` or `remove`,
+    that rule applies.
+  - A credential that ends is another matter: `keep`, `release` and `remove`
+    (§3.6) mean for a held copy what they mean for any.
+- **`unshared` is said only to a person who has, or had, a copy** (a row in
+  `offline_copies`, §5.3). Anyone else who asks gets `gone`, so heads does not
+  tell a stranger that a space exists. Where the server cannot tell the two apart
+  it says `gone`, which removes nothing at once.
 - **An archived or evicted space** is not lost: fetch answers `503 restoring`
   with `Retry-After`, and the copy stays as it is.
 - **A space an administrator disabled**, or whose organization is disabled, or in
   whose organization the person's membership is suspended: `403 space_disabled`,
   and heads reports `disabled`. The copy stays, read-only, unsent changes
   included, until the space is enabled again or the suspension is lifted. The
-  web answers a suspended member `404`; the device routes must not, because a
-  `404` releases the copy. An organization that does not want to leave the copy
+  web answers a suspended member `404`; the device routes must not, because the
+  copy would then be released. An organization that does not want to leave the copy
   there asks for its removal (§3.7).
 - **Made a viewer:** apply answers `403 no_permission`. The copy becomes
   read-only. Unsent changes are kept, with "Export unsent changes", until the
@@ -550,9 +583,9 @@ in every refusal of a credential it knows:
 | Signed out on the device itself | The device forgets the token | Revoked by the app | `keep`; the device has already asked and removed them (§3.4) |
 | All sessions ended by a site administrator | Goes on | Ended | `keep` |
 | Temporary password set by an administrator | Revoked | Ended | `keep` |
-| Left the organization, or removed from it by its administrator or by SCIM (`DELETE`) | Revoked, when bound to it | Goes on without that organization's proof; its spaces are `gone` | `release` |
+| Left the organization, or removed from it by its administrator or by SCIM (`DELETE`) | Revoked, when bound to it | Goes on without that organization's proof; its spaces are `unshared` | `release` |
 | Membership suspended, by SCIM (`active: false`) or by an administrator | By SCIM: revoked, when bound to it, and not given back when the suspension is lifted. By an administrator: goes on | Goes on; its spaces are `disabled` (§3.4) | `keep` |
-| Organization deleted | Already revoked, when bound to it: an organization is deleted only once its members have left. The row goes with it | Goes on; its spaces are `gone` | `release` |
+| Organization deleted | Already revoked, when bound to it: an organization is deleted only once its members have left. The row goes with it | Goes on; its spaces are `gone`, and their copies are held (§3.4) | `release` |
 | Organization merged into another | Revoked when the person is moved, if bound to the one that went. The row goes later, when that organization leaves the recycle bin | Goes on; the spaces are in the target | `keep` for a person who is a member of the target, otherwise `release` |
 | Logout sent by the identity provider (SAML) | Goes on | Ended when that provider was the sign-in. Otherwise it goes on without that provider's proof | `keep` |
 | Sign-in provider deleted, or Apple reports that the person stopped using it | Goes on | Ended when it was the sign-in | `keep` |
@@ -565,8 +598,9 @@ in every refusal of a credential it knows:
 Rules for all rows:
 
 - **An app's sign-in that goes on** has no ending to report. Its copies of the
-  spaces that were lost are released through `gone` in heads, so the outcome is
-  the one in the last column.
+  spaces that were lost are released through `unshared` in heads, so the outcome is
+  the one in the last column. Spaces that were deleted are `gone`, and their
+  copies are held first (§3.4).
 - **A merge is not a removal.** The server takes each person out of the merged
   organization with the same call as an ordinary removal. The merge passes its own
   value, so that `release` is not written.
@@ -682,7 +716,8 @@ these differences:
 - **Offline detection** comes from the engine's own requests: a request that
   cannot connect sets the account `offline`, with no probe traffic of its own.
   An answer counts only when it carries `PetalBook-API: 1` (apps.md §9.6), so a
-  network's sign-in page is "offline" and never releases or removes a copy.
+  network's sign-in page is "offline", never releases or removes a copy, and
+  does not count towards the 30 days of a held one (§3.4).
   While offline nothing is retried on a timer except a heads call every 60
   seconds. The shell's network events cut that wait short.
 - **Backoff** per copy for failures that are not offline (`5xx`, `429`):
@@ -807,7 +842,8 @@ All under `/api/app/`, all needing a credential (§5.1):
 | `off` | `features.offline` is off | Sent, then removed (§3.4) |
 | `disabled` | The space or its organization is disabled, or the person's membership is suspended | Read-only until that is lifted |
 | `restoring` | Evicted or archived | Stays; fetches when it is back |
-| `gone` | Access lost, or the space deleted | Released (§3.4) |
+| `unshared` | Access lost; the space is there. Only to a person with a row in `offline_copies` | Released (§3.4) |
+| `gone` | The server does not know the space: deleted, or missing after a restore | Held for 30 days, then removed (§3.4) |
 | `remove` | An administrator asked for its removal | Deleted and confirmed (§3.7) |
 
 **The tips** come from a map in memory, updated by every commit and pull. After
@@ -1078,7 +1114,9 @@ edits; a kill at every stage of §1.4; a device back after nine days with its
 apply row swept; a rewound server; every row of §3.6 with and without unsent
 changes, asked while the token's row exists and again after it is gone; a
 suspension that is lifted; a merge, before and after the recycle bin is purged;
-a removal still waiting after 14 months for a token that never expires; an
+a removal still waiting after 14 months for a token that never expires; a space
+the server does not know for 30 days, with a date that jumps, and one it knows
+again before that; an
 organization's removal confirmed after the account was purged; an apply with
 `features.offline` off; the removal of one of two spaces on a credential that
 has expired, was revoked or is refused, and after connecting again with a new

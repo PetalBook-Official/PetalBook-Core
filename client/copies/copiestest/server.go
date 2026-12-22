@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
 )
@@ -103,13 +104,15 @@ type Space struct {
 // Server is the server.
 type Server struct {
 	*httptest.Server
-	t testing.TB
+	t    testing.TB
+	mark *localapi.Identity
 
 	mu       sync.Mutex
 	spaces   map[string]*Space
 	creds    map[string]*Credential
 	access   map[[2]string]Access // person, space
 	removals map[string]bool      // space
+	deleted  map[string]bool      // space
 	applies  map[string][]byte
 	staged   map[string][]byte
 	faults   map[string][]Fault
@@ -118,6 +121,7 @@ type Server struct {
 	unsent   map[string]int
 	copies   map[string]string  // space -> install
 	reached  map[[2]string]bool // token, space: registered with it
+	keptBy   map[[2]string]bool // person, space: has, or had, a copy
 	// FilesLimit is how many bytes of attachments one answer has at most; what
 	// is beyond it is left out.
 	FilesLimit int64
@@ -129,9 +133,9 @@ type Server struct {
 // New starts a server. Tokens are made with Token.
 func New(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{t: t, spaces: map[string]*Space{}, creds: map[string]*Credential{}, access: map[[2]string]Access{}, removals: map[string]bool{},
+	s := &Server{t: t, mark: localapi.NewIdentity(), deleted: map[string]bool{}, spaces: map[string]*Space{}, creds: map[string]*Credential{}, access: map[[2]string]Access{}, removals: map[string]bool{},
 		applies: map[string][]byte{}, staged: map[string][]byte{}, faults: map[string][]Fault{}, count: map[string]int{}, unsent: map[string]int{}, copies: map[string]string{},
-		reached: map[[2]string]bool{}, FilesLimit: 32 << 20}
+		reached: map[[2]string]bool{}, keptBy: map[[2]string]bool{}, FilesLimit: 32 << 20}
 	mux := http.NewServeMux()
 	for pattern, r := range map[string]struct {
 		name string
@@ -190,7 +194,16 @@ func (s *Server) Forget(tok string) {
 	delete(s.creds, tok)
 }
 
-// Grant says what a person may do with a space.
+// Delete makes a space one the server does not know, or knows again: it was
+// deleted and brought back, or the server was restored from a backup older than
+// the space and then from a newer one. Nothing else of it changes.
+func (s *Server) Delete(spaceID string, on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deleted[spaceID] = on
+}
+
+// Grant says what a person may do with a space; "" takes their access away.
 func (s *Server) Grant(person, spaceID, state string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -449,7 +462,7 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 			s.mu.Unlock()
 		}()
 		if !f.Foreign && !f.HTML && f.Redirect == "" {
-			w.Header().Set("PetalBook-API", "1")
+			s.mark.Mark(w, r)
 		}
 		if f.RetryAfter > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(f.RetryAfter))
@@ -553,12 +566,20 @@ func (s *Server) reach(id string, c *Credential) (*Space, Access) {
 	return sp, a
 }
 
-// granted is reach without a word of a removal.
+// granted is reach without a word of a removal. That a space exists is said only
+// to somebody who has a copy of it; to anybody else it is one the server does
+// not know.
 func (s *Server) granted(id string, c *Credential) (*Space, Access) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sp, a := s.spaces[id], s.access[[2]string{c.Person, id}]
-	if sp == nil || a.State == "" || c.Spaces != nil && !slices.Contains(c.Spaces, id) {
+	if sp == nil || s.deleted[id] {
+		return nil, Access{State: "gone"}
+	}
+	if a.State == "" || c.Spaces != nil && !slices.Contains(c.Spaces, id) {
+		if s.keptBy[[2]string{c.Person, id}] {
+			return nil, Access{State: "unshared"}
+		}
 		return nil, Access{State: "gone"}
 	}
 	return sp, a
@@ -572,7 +593,7 @@ func (s *Server) enter(w http.ResponseWriter, r *http.Request, c *Credential, wr
 
 func (s *Server) enterAs(w http.ResponseWriter, sp *Space, a Access, write bool) (*Space, func(), bool) {
 	switch {
-	case a.State == "gone":
+	case a.State == "gone", a.State == "unshared":
 		deny(w, http.StatusNotFound, "not_found", "")
 	case a.State == "remove":
 		deny(w, http.StatusForbidden, "copy_removed", "")
@@ -646,6 +667,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request, c *Credential)
 	s.mu.Lock()
 	s.copies[sp.ID] = in.Install
 	s.reached[[2]string{c.tok, sp.ID}] = true
+	s.keptBy[[2]string{c.Person, sp.ID}] = true
 	s.mu.Unlock()
 	writeJSON(w, 200, map[string]any{})
 }

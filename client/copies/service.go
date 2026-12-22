@@ -83,7 +83,10 @@ type Options struct {
 	// FreeDisk says how many bytes may still be written at a folder.
 	FreeDisk func(dir string) (int64, error)
 	Now      func() time.Time
-	Logger   *slog.Logger
+	// Running is how long the engine has been running, by a clock that nobody
+	// can set.
+	Running func() time.Duration
+	Logger  *slog.Logger
 }
 
 // credential is one way to reach an account.
@@ -145,6 +148,9 @@ type copyState struct {
 	kept           bool      // to be released, but for what is unsent in it
 	why            string    // one of the Reasons for failed, or ""
 	askedOthers    time.Time // when the other sign-ins were last asked about it
+	// goneAt is how long the engine had been running at the last answer that
+	// was counted in Gone, nil before the first of this run.
+	goneAt *time.Duration
 	// halfway: a move of the files failed and could not be put right yet.
 	halfway bool
 	// cancel stops the work that holds op, and stopping counts who waits for
@@ -235,6 +241,10 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 	}
 	if opt.Now == nil {
 		opt.Now = time.Now
+	}
+	if opt.Running == nil {
+		start := time.Now()
+		opt.Running = func() time.Duration { return time.Since(start) }
 	}
 	if opt.Logger == nil {
 		opt.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -473,7 +483,7 @@ func sameRow(a, b row) bool {
 // key is a row without what cannot be compared.
 func (r row) key() rowKey {
 	return rowKey{r.ID, r.Account, r.Space, r.Credential, r.Name, r.Role, r.Branch, r.Assets, r.State, r.Reason, r.Shared, r.Looked, r.Removing,
-		r.Personal, r.Confirm, r.MaxFile, r.Unsent, r.Synced, r.Created}
+		r.Personal, r.Confirm, r.MaxFile, r.Unsent, r.Synced, r.Created, r.Gone}
 }
 
 type rowKey struct {
@@ -482,6 +492,7 @@ type rowKey struct {
 	maxFile                                                                                             int64
 	unsent                                                                                              int
 	synced, created                                                                                     time.Time
+	gone                                                                                                goneCount
 }
 
 func (s *Service) row(id string) (row, bool) {
@@ -1311,13 +1322,18 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 		now := s.now()
 		var elsewhere []row
 		rest := map[string]bool{}
-		for _, r := range part {
+		for i, r := range part {
 			h, ok := by[r.Space]
 			if !ok {
 				continue
 			}
-			if v := decideHead(s.situation(r, byHand), h); v.Remove == releaseCopy || h.State == HeadOff {
-				if at := asked[r.ID]; !byHand && kept[r.ID] && idle(r, v, true) && !at.After(now) && now.Sub(at) < othersEvery {
+			if r, err = s.heard(ctx, r, h); err != nil {
+				return nil, err
+			}
+			part[i] = r
+			if asksOthers(h.State) {
+				v := decideHead(s.situation(r, byHand), h)
+				if at := asked[r.ID]; !byHand && (kept[r.ID] || v.Remove == keepCopy) && idle(r, v, true) && !at.After(now) && now.Sub(at) < othersEvery {
 					rest[r.ID] = true
 					continue
 				}
@@ -1373,7 +1389,8 @@ func (s *Service) situation(r row, byHand bool) situation {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.copies[r.ID]
-	return situation{Space: r.Space, Shared: r.Shared, Unsent: c != nil && (c.dirty || c.sending), ByHand: byHand}
+	return situation{Space: r.Space, Shared: r.Shared, Unsent: c != nil && (c.dirty || c.sending), ByHand: byHand,
+		Gone: r.Reason == ReasonGone, Waited: r.Gone.over()}
 }
 
 // SyncNow brings a copy in step now, by a person's hand: nothing but what the
@@ -1506,6 +1523,10 @@ type Status struct {
 	Held      []Held
 	Conflicts int
 	Synced    time.Time
+	// KeptUntil is, for ReasonGone, the date until which the copy is held as
+	// things stand: later when the device is off meanwhile. It is zero when that
+	// is over and the copy stays for what is unsent in it.
+	KeptUntil time.Time
 }
 
 // The states of a Status.
@@ -1537,6 +1558,9 @@ func (s *Service) List() []Status {
 func (s *Service) statusLocked(c *copyState) Status {
 	st := Status{ID: c.ID, Account: c.Account, Space: c.Space, Name: c.Name, Personal: c.Personal, Role: c.Role, Reason: c.Reason, Error: c.failed,
 		Unsent: c.Unsent, Held: slices.Clone(c.Held), Conflicts: c.conflicts, Synced: c.Synced}
+	if c.Reason == ReasonGone && c.Gone.held() && !(c.kept && c.Gone.over()) {
+		st.KeptUntil = c.Gone.until(s.now())
+	}
 	a := s.accounts[c.Account]
 	switch {
 	case c.Removing != "":
