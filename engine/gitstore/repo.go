@@ -1251,7 +1251,7 @@ func (r *Repo) Discard(ctx context.Context, parent string, paths []string) error
 	if parent == "" {
 		return errors.New("no commit to go back to")
 	}
-	if _, err := r.git(ctx, "reset", "--quiet", parent); err != nil {
+	if err := r.withIndex(ctx, func() error { _, err := r.git(ctx, "reset", "--quiet", parent); return err }); err != nil {
 		return err
 	}
 	if len(paths) == 0 {
@@ -1291,12 +1291,16 @@ func (r *Repo) Discard(ctx context.Context, parent string, paths []string) error
 		if had[p] {
 			continue
 		}
-		abs, err := safeJoin(r.opt.Dir, p)
-		if err != nil {
-			errs = append(errs, err)
-			continue
+		// p itself may be a link, which is removed and not followed.
+		dir := r.opt.Dir
+		if d := path.Dir(p); d != "." {
+			var err error
+			if dir, err = safeJoin(dir, d); err != nil {
+				errs = append(errs, err)
+				continue
+			}
 		}
-		if err := os.Remove(abs); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Remove(filepath.Join(dir, path.Base(p))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 		}
 	}
@@ -1315,13 +1319,20 @@ const maxFailedCheckouts = 64
 // checkoutPaths puts files back as the index has them. git stops at the first
 // file it cannot write (a filter that fails), so a list that fails is done in
 // halves, until only such files are left. tries is how many more commands may
-// fail: when every one does, it is not for a few files.
+// fail: when every one does, it is not for a few files. One that its time ended
+// (a filter that hangs) is the last: each half would take as long again.
 func (r *Repo) checkoutPaths(ctx context.Context, paths []string, tries *int) error {
-	_, err := r.gitIn(ctx, nil, nulList(paths), "checkout", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul")
+	err := r.withIndex(ctx, func() error {
+		_, err := r.gitIn(ctx, nil, nulList(paths), "checkout", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul")
+		return err
+	})
 	if err == nil {
 		return nil
 	}
 	*tries--
+	if errors.Is(err, context.DeadlineExceeded) {
+		*tries = 0
+	}
 	if len(paths) == 1 || *tries <= 0 || ctx.Err() != nil {
 		return err
 	}
@@ -1360,8 +1371,7 @@ func (r *Repo) ResetHard(ctx context.Context, commit string) error {
 	if !commitRe.MatchString(commit) {
 		return fmt.Errorf("not a commit id: %q", commit)
 	}
-	_, err := r.git(ctx, "reset", "--quiet", "--hard", commit)
-	return err
+	return r.withIndex(ctx, func() error { _, err := r.git(ctx, "reset", "--quiet", "--hard", commit); return err })
 }
 
 // Connecting -----------------------------------------------------------------

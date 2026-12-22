@@ -183,6 +183,7 @@ func TestSettingsThatAFilterKeepsAway(t *testing.T) {
 	}
 	smudge(t, dev.Root(), "cat")
 	inStep(t, f, dev)
+	dev = reopen(t, f, dev) // a name that a sync brings is read at the open
 	if got := git(t, f.remote, "show", "main:.petalbook/space.yml"); !strings.Contains(got, newName) || dev.Name() != newName {
 		t.Errorf("the settings are %q, the name %q", got, dev.Name())
 	}

@@ -2,6 +2,8 @@ package gitstore
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -112,5 +114,87 @@ func TestStaleGitLocks(t *testing.T) {
 	}
 	if left, err := r.StaleGitLocks(ctx, now.Add(2*StaleLockAge)); err != nil || len(left) != 0 {
 		t.Errorf("an old lock: %v %v", left, err)
+	}
+}
+
+// killedGit is a git that takes the lock of the index, does not end in its time
+// and is killed: the lock stays.
+type killedGit struct {
+	Runner
+	verb string
+	runs int
+}
+
+func (k *killedGit) Run(ctx context.Context, c Cmd) (string, string, error) {
+	sub, args := subcommand(c.Args)
+	if !strings.HasPrefix(strings.Join(append([]string{sub}, args...), " "), k.verb) {
+		return k.Runner.Run(ctx, c)
+	}
+	k.runs++
+	f, err := os.OpenFile(filepath.Join(c.Dir, ".git", "index.lock"), os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return "", "fatal: Unable to create '" + filepath.Join(c.Dir, ".git", "index.lock") + "': File exists.", errors.New("exit status 128")
+	}
+	f.Close()
+	<-ctx.Done()
+	return "", "", ctx.Err()
+}
+
+// The lock of a git that its time ended is ours and goes; one that was there
+// before is not touched, and is told apart.
+func TestTheLockOfAMoveThatItsTimeEnded(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	r := newClone(t, bareRemote(t), nil)
+	for i := range 4 {
+		write(t, r.Dir(), fmt.Sprintf("f%d.md", i), "x\n")
+	}
+	paths := []string{"f0.md", "f1.md", "f2.md", "f3.md"}
+	commit(t, r, paths...)
+	head := r.Head(context.Background())
+	lock := filepath.Join(r.Dir(), ".git", "index.lock")
+	for verb, run := range map[string]func(ctx context.Context, r *Repo) error{
+		"reset --quiet --hard": func(ctx context.Context, r *Repo) error { return r.ResetHard(ctx, head) },
+		"checkout":             func(ctx context.Context, r *Repo) error { return r.Discard(ctx, head, paths) },
+	} {
+		k := &killedGit{Runner: r.runner(), verb: verb}
+		o := r.opt
+		o.Runner = k
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		err := run(ctx, New(o))
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) || IndexLocked(err) || k.runs != 1 {
+			t.Errorf("%s: %v, run %d times", verb, err, k.runs)
+		}
+		if _, err := os.Lstat(lock); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: the lock is left: %v", verb, err)
+		}
+	}
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ResetHard(context.Background(), head); !IndexLocked(err) {
+		t.Errorf("beside another git: %v", err)
+	}
+	if _, err := os.Lstat(lock); err != nil {
+		t.Errorf("another git's lock: %v", err)
+	}
+}
+
+// A move is not stopped by its caller, and has at least MoveLimit.
+func TestMoveContext(t *testing.T) {
+	t.Parallel()
+	for _, within := range []time.Duration{0, time.Second, 3 * MoveLimit} {
+		parent, cancel := context.WithCancel(context.Background())
+		if within > 0 {
+			parent, cancel = context.WithTimeout(context.Background(), within)
+		}
+		cancel()
+		c, end := MoveContext(parent)
+		d, ok := c.Deadline()
+		if left, want := time.Until(d), max(within, MoveLimit); c.Err() != nil || !ok || left > want || left < want-time.Minute {
+			t.Errorf("%v: %v left, %v", within, left, c.Err())
+		}
+		end()
 	}
 }

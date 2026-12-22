@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -306,6 +308,13 @@ func (c *committer) PrepareBuild(by Author, b *txBuild, extra ...jrec) (uint64, 
 		c.mu.Lock()
 	}
 	return tx, nil
+}
+
+// uncommitted are the paths that changed and are not committed yet.
+func (c *committer) uncommitted() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.AppendSeq(slices.Collect(maps.Keys(c.paths)), maps.Keys(c.heldPaths))
 }
 
 // setAway names the files that a move left neither as they were nor as they

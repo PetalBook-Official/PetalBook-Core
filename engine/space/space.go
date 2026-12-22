@@ -143,6 +143,9 @@ type Space struct {
 	// stuck: that is not for a lock of git, but for something that may last. It
 	// is tried again by the next sync only, and changes go on. Under mu.
 	stuck bool
+	// overran: git did not end the last move in its time, so it is taken back
+	// and not begun once more. Under mu.
+	overran bool
 	// late are the changes that were accepted and whose files are not in their
 	// places yet (apply_late.go), in their order, and lateNext is when they are
 	// tried again. Both under mu.
@@ -323,7 +326,7 @@ func Open(opt Options) (*Space, error) {
 		moving = readNotedMove(dirs.git, log)
 		if moving != nil {
 			var err error
-			if _, away, err = g.finishNoted(context.Background(), dirs.git, *moving, time.Now(), log); err != nil {
+			if _, away, err = g.finishNoted(context.Background(), dirs.git, *moving, finishing{limit: repairLimit, pending: journaledPaths(cmp.Or(opt.StateDir, stateDirIn(dirs.git)))}, log); err != nil {
 				stuck = !errors.Is(err, errGitAtWork)
 				log.Error("a move of the space's files was cut short, and could not be put right yet", "error", err)
 			} else {

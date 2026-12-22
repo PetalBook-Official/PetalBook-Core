@@ -47,7 +47,9 @@ type changeContent struct {
 // contents git may have been writing, whole or in part, as a checkout writes
 // it, is the change's own. So is a folder where the move has a file or a
 // submodule on one side only, unless it holds a file of somebody else's.
-// Nothing is followed: a link, or anything that is not a regular file,
+// So is a link to where the move has one, and a file that differs from to only
+// in the mode that the move changes.
+// Nothing is followed: any other link, or anything that is not a regular file,
 // is an outside change, and a file behind one is not looked at. The cost is
 // one hash per named file and a few lookups in git, at a recovery only.
 func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string, ours changeContent, files []string, byGit *gitWrites, log *slog.Logger) (restore, keep []string, err error) {
@@ -75,6 +77,9 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 			// A link or a file where a folder of its path was: nothing under
 			// it is ours to put back, nor can Git commit it.
 			log.Warn("a file of a change an earlier run did not finish cannot be looked at: something other than a folder is on its way; it is left as it is", "path", p, "in the way", blocked)
+			if byGit != nil {
+				byGit.blocked = true
+			}
 			continue
 		case lerr != nil && !absent:
 			return nil, nil, lerr
@@ -86,6 +91,13 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 			}
 		} else if !absent {
 			disk = "\x00not a regular file"
+			if byGit != nil && fi.Mode()&fs.ModeSymlink != 0 {
+				target, err := os.Readlink(filepath.Join(root, filepath.FromSlash(p)))
+				if err != nil {
+					return nil, nil, err
+				}
+				disk = gitstore.BlobID([]byte(filepath.ToSlash(target)))
+			}
 		}
 		isDir := byGit != nil && !absent && fi.IsDir()
 		// same reports whether the disk has what commit has at q. A name
@@ -105,6 +117,9 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 		if ok, err := same(to, p); err != nil {
 			return nil, nil, err
 		} else if ok {
+			if byGit != nil && !absent && byGit.kindMoved(to, p, fi) {
+				restore, goes[p] = append(restore, p), true
+			}
 			continue
 		}
 		if ok, err := ours.has(p, disk, func(c, q string) (bool, error) {

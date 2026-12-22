@@ -467,7 +467,9 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 	}
 	s.cm.runMu.Lock()
 	defer s.cm.runMu.Unlock()
-	done, touched, _, err := s.cm.git.finishMove(ctx, repo, from, to, s.now(), s.log)
+	o := finishing{limit: gitstore.MoveLimit, back: s.overran, locks: func() error { return noGitLocks(ctx, repo, s.now()) }}
+	s.overran = false
+	done, touched, _, err := s.cm.git.finishMove(ctx, repo, from, to, o, s.log)
 	if touched {
 		s.filesMoved()
 	}
@@ -498,14 +500,31 @@ func noGitLocks(ctx context.Context, repo gitstore.Store, now time.Time) error {
 	return err
 }
 
+// finishing says how finishMove is to go about it.
+type finishing struct {
+	// limit is the time for all of it. A move that takes all of it is taken
+	// back, for which there is repairLimit once more.
+	limit time.Duration
+	back  bool // the move is taken back, not made to its end
+	// pending are the files, and folders, that were changed and are not
+	// committed: they are the change's, however they look.
+	pending []string
+	locks   func() error // fails while there is a lock of another git
+}
+
 // finishMove is FinishMove for one that has made sure that nothing else is at
-// work on the files, and that nothing is pending. touched says whether files
-// may have changed; left are, beside an error, the files known to be neither as
-// they were nor anybody's edit: nothing may be written or committed there.
-func (g *gitRepo) finishMove(ctx context.Context, repo gitstore.Store, from, to string, now time.Time, log *slog.Logger) (done, touched bool, left []string, err error) {
-	h, err := g.lookHalfway(ctx, repo, from, to, log)
-	if err != nil || h.done || len(h.restore) == 0 && len(h.keep) == 0 {
-		return h.done, false, nil, err
+// work on the files. touched says whether files may have changed; left are,
+// beside an error, the files that may be neither as they were nor anybody's
+// edit: nothing may be written or committed there.
+func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to string, o finishing, log *slog.Logger) (done, touched bool, left []string, err error) {
+	ctx, cancel := context.WithTimeout(all, o.limit)
+	defer cancel()
+	h, err := g.lookHalfway(ctx, repo, from, to, o.pending, log)
+	if err != nil {
+		return false, false, h.restore, err
+	}
+	if h.done || len(h.restore) == 0 && len(h.keep) == 0 {
+		return h.done, false, nil, nil
 	}
 	// Putting files back would end a merge that a person has going, and what
 	// that left in the files would be committed as their edit.
@@ -514,29 +533,34 @@ func (g *gitRepo) finishMove(ctx context.Context, repo gitstore.Store, from, to 
 	} else if what != "" {
 		return false, false, h.restore, syncErr(SyncBusy, nil, "the repository is in the middle of a %s", what)
 	}
-	if h.onward {
+	if h.onward && !o.back {
 		rerr := repo.ResetHard(ctx, to)
 		if rerr == nil {
 			log.Info("finished a move of the space's files that was cut short", "files", len(h.restore))
 			return true, true, nil, nil
 		}
-		if err := noGitLocks(ctx, repo, now); err != nil {
-			return false, true, nil, err
+		if err := o.locks(); err != nil {
+			return false, true, h.restore, err
+		}
+		if errors.Is(rerr, context.DeadlineExceeded) {
+			back, end := context.WithTimeout(all, repairLimit)
+			defer end()
+			ctx = back
 		}
 		// A file of it cannot be written: a filter that fails (Git LFS without its
 		// server), a content that is not there. It may be so for long, and the
 		// space is of use as it was.
 		log.Warn("a move of the space's files cannot be made; it is taken back", "error", rerr)
-		if h, err = g.lookHalfway(ctx, repo, from, to, log); err != nil || h.done {
-			return h.done, true, nil, err
+		if h, err = g.lookHalfway(ctx, repo, from, to, o.pending, log); err != nil || h.done {
+			return h.done, true, h.restore, err
 		}
 	}
 	if err := repo.Discard(ctx, h.head, h.restore); err != nil {
-		if err := noGitLocks(ctx, repo, now); err != nil {
-			return false, true, nil, err
+		if err := o.locks(); err != nil {
+			return false, true, h.restore, err
 		}
 		err = syncErr(SyncOther, err, "could not put the space's files back: %s", err.Error())
-		after, lerr := g.lookHalfway(ctx, repo, from, to, log)
+		after, lerr := g.lookHalfway(ctx, repo, from, to, o.pending, log)
 		if lerr != nil {
 			return false, true, h.restore, err
 		}
@@ -562,8 +586,10 @@ type halfway struct {
 	restore, keep []string
 }
 
-// lookHalfway finds out how far the move from from to to came. It changes nothing.
-func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to string, log *slog.Logger) (h halfway, err error) {
+// lookHalfway finds out how far the move from from to to came, but for the files
+// that are pending. It changes nothing. Beside an error restore are the files
+// that the move may have changed.
+func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to string, pending []string, log *slog.Logger) (h halfway, err error) {
 	head, err := repo.FindCommit(ctx, "HEAD")
 	if err != nil {
 		return h, err
@@ -604,43 +630,37 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 		}
 	}
 
-	files, err := repo.ModifiedTracked(ctx)
-	if err != nil {
-		return h, err
-	}
-	ids := &knownIDs{Store: repo, at: map[string]map[string]string{from: {}, head: {}}, links: map[string]bool{}}
+	// What the move changes comes first, so that it is known when the rest cannot
+	// be found out.
+	ids := &knownIDs{Store: repo, at: map[string]map[string]string{from: {}, head: {}}, modes: map[string]map[string]string{from: {}, head: {}}, links: map[string]bool{}}
 	ours := changeContent{commits: []string{from}, written: map[string][]string{}}
 	seen := map[string]bool{}
-	for _, p := range files {
-		seen[p] = true
-		if !known {
-			ours.written[p] = []string{""}
-		}
-	}
-	var written []string // the files that to has other than from
+	var files, written []string // written are the files that to has other than from
 	if known && to != from {
-		ids.at[to] = map[string]string{}
+		ids.at[to], ids.modes[to] = map[string]string{}, map[string]string{}
 		ours.commits = append(ours.commits, to)
 		raw, err := repo.DiffRaw(ctx, from, to)
 		if err != nil {
 			return h, err
 		}
 		for _, c := range treeChanges(raw) {
-			for commit := range ids.at {
-				ids.at[commit][c.Path] = c.OldID
+			if isPending(c.Path, pending) {
+				continue
 			}
-			ids.at[to][c.Path] = c.NewID
+			for commit := range ids.at {
+				ids.note(commit, c.Path, c.OldID, c.OldMode)
+			}
+			ids.note(to, c.Path, c.NewID, c.NewMode)
 			ids.noteLinks(c)
 			ours.written[c.Path] = []string{""} // git takes the old file away, then writes the new one
 			if !c.Deleted() && c.NewMode != modeGitlink {
 				written = append(written, c.Path)
 			}
-			if !seen[c.Path] {
-				seen[c.Path] = true
-				files = append(files, c.Path)
-			}
+			seen[c.Path] = true
+			files = append(files, c.Path)
 		}
 	}
+	h.restore = files
 	if head != from {
 		raw, err := repo.DiffRaw(ctx, from, head)
 		if err != nil {
@@ -648,25 +668,45 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 		}
 		for _, c := range treeChanges(raw) {
 			if _, ok := ids.at[from][c.Path]; !ok {
-				ids.at[from][c.Path] = c.OldID
+				ids.note(from, c.Path, c.OldID, c.OldMode)
 				if known {
-					ids.at[to][c.Path] = c.OldID
+					ids.note(to, c.Path, c.OldID, c.OldMode)
 				}
 			}
-			ids.at[head][c.Path] = c.NewID
+			ids.note(head, c.Path, c.NewID, c.NewMode)
 			ids.noteLinks(c)
 		}
 	}
-	sort.Strings(files)
-	byGit := &gitWrites{ids: ids, root: g.dir, named: seen}
-	if err := byGit.look(ctx, files); err != nil {
-		return h, err
-	}
-	h.restore, h.keep, err = splitForRecovery(ctx, ids, g.dir, head, ours, files, byGit, log)
+	mod, err := repo.ModifiedTracked(ctx)
 	if err != nil {
 		return h, err
 	}
-	h.onward = known && head == from && len(h.keep) == 0
+	modified := map[string]bool{}
+	for _, p := range mod {
+		if isPending(p, pending) {
+			continue
+		}
+		modified[p] = true
+		if !seen[p] {
+			seen[p] = true
+			files = append(files, p)
+			if !known {
+				ours.written[p] = []string{""}
+			}
+		}
+	}
+	h.restore = files
+	files = slices.Sorted(slices.Values(files))
+	byGit := &gitWrites{ids: ids, root: g.dir, named: seen, modified: modified}
+	if err := byGit.look(ctx, files); err != nil {
+		return h, err
+	}
+	restore, keep, err := splitForRecovery(ctx, ids, g.dir, head, ours, files, byGit, log)
+	if err != nil {
+		return h, err
+	}
+	h.restore, h.keep = restore, keep
+	h.onward = known && head == from && len(h.keep) == 0 && len(pending) == 0 && !byGit.blocked
 	for _, p := range written {
 		if !h.onward {
 			break
@@ -681,6 +721,11 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 	return h, nil
 }
 
+// isPending reports whether p is one of these files, or in one of these folders.
+func isPending(p string, pending []string) bool {
+	return slices.ContainsFunc(pending, func(q string) bool { return p == q || strings.HasPrefix(p, q+"/") })
+}
+
 // gitWrites is what splitForRecovery has to know of files that git itself was
 // writing, taking away, or making folders for.
 type gitWrites struct {
@@ -688,6 +733,35 @@ type gitWrites struct {
 	root      string
 	named     map[string]bool   // the files that are looked at
 	checkedIn map[string]string // the blob ids of the files as git would take them in, where known
+	modified  map[string]bool   // the files that git finds changed
+	// blocked, which splitForRecovery sets: something of a person's is where a
+	// folder was, and git would take it away to put the folder back.
+	blocked bool
+}
+
+// kindMoved reports whether the file, whose content is what commit has, has the
+// mode of another end of the move: the executable bit, or that it is a link.
+// Whether the file system has such modes git knows (modified).
+func (w *gitWrites) kindMoved(commit, p string, fi fs.FileInfo) bool {
+	want := w.ids.modes[commit][p]
+	var is string
+	switch m := fi.Mode(); {
+	case m&fs.ModeSymlink != 0:
+		is = "120000"
+	case m.IsRegular() && m&0o100 != 0:
+		is = "100755"
+	case m.IsRegular():
+		is = "100644"
+	}
+	if !w.modified[p] || is == "" || want == "" || want == is {
+		return false
+	}
+	for _, at := range w.ids.modes {
+		if at[p] == is {
+			return true
+		}
+	}
+	return false
 }
 
 // look asks git what the files that are there would be in a commit: line ends
@@ -769,7 +843,12 @@ func (w *gitWrites) othersIn(p string) (bool, error) {
 type knownIDs struct {
 	gitstore.Store
 	at    map[string]map[string]string // commit -> path -> id, "" for no file
+	modes map[string]map[string]string // the same for the modes
 	links map[string]bool              // whether an id is a submodule's commit
+}
+
+func (k *knownIDs) note(commit, p, id, mode string) {
+	k.at[commit][p], k.modes[commit][p] = id, mode
 }
 
 func (k *knownIDs) noteLinks(c TreeChange) {

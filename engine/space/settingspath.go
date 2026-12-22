@@ -359,9 +359,9 @@ func isAside(rel string) bool { return strings.Contains(path.Base(rel), unreadab
 func (s *Space) localWay(tx *txn) wayWriter {
 	return wayWriter{
 		record: func(rel string, deleted bool, data []byte) (func(), error) {
-			tx.touch(rel)
 			if !deleted && data == nil {
 				// A thing moved aside that is no file: committed as it is.
+				tx.touch(rel)
 				return func() {}, nil
 			}
 			w, err := tx.journalFiles(fileWrite{rel: rel, data: data, del: deleted, create: !deleted && data != nil && isAside(rel)})

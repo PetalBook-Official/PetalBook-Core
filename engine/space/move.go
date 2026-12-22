@@ -17,7 +17,8 @@ package space
 // back, for as long as anything (a filter that fails, as Git LFS does without
 // its server), or that a person has a merge going there. The note then waits for
 // the next sync or open, nothing is synced, and all can be changed but the files
-// that are not right (committer.setAway).
+// that are not right (committer.setAway). Such a change is the person's: the
+// files that are changed and not committed yet are left out of what is put right.
 //
 // A copy of a server's space notes its moves in the engine's state file instead
 // (JoinOptions.BeforeMove, FinishMove): there what is shared with the server
@@ -33,8 +34,13 @@ import (
 	"path/filepath"
 	"time"
 
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/internal/osfile"
 )
+
+// repairLimit bounds putting a move right when somebody waits for it: an open,
+// or a change. A sync has gitstore.MoveLimit for it.
+var repairLimit = time.Minute
 
 // moveNoteFile, in the Git directory of the work tree, is the note.
 const moveNoteFile = "petalbook-move"
@@ -96,17 +102,43 @@ func dropNotedMove(gitDir string, log *slog.Logger) {
 // finishNoted puts a move right and takes its note away. Nothing else may be at
 // work on the files. touched says whether files may have changed, and left is
 // finishMove's.
-func (g *gitRepo) finishNoted(ctx context.Context, gitDir string, m notedMove, now time.Time, log *slog.Logger) (touched bool, left []string, err error) {
+func (g *gitRepo) finishNoted(ctx context.Context, gitDir string, m notedMove, o finishing, log *slog.Logger) (touched bool, left []string, err error) {
 	repo := g.r()
-	if err := noGitLocks(ctx, repo, now); err != nil {
+	o.locks = func() error { return g.noLocksOfOthers(log) }
+	if err := o.locks(); errors.Is(err, errGitAtWork) {
 		return false, nil, err
+	} else if err != nil {
+		ctx, cancel := context.WithTimeout(ctx, o.limit)
+		defer cancel()
+		h, _ := g.lookHalfway(ctx, repo, m.From, m.To, o.pending, log)
+		return false, h.restore, err
 	}
-	_, touched, left, err = g.finishMove(ctx, repo, m.From, m.To, now, log)
+	_, touched, left, err = g.finishMove(ctx, repo, m.From, m.To, o, log)
 	if err != nil && !errors.Is(err, ErrBaseUnknown) { // unknown: the repository is another one now
 		return touched, left, err
 	}
 	dropNotedMove(gitDir, log)
 	return touched, nil, nil
+}
+
+// noLocksOfOthers is noGitLocks for a repository that is a person's own: a git
+// of theirs may hold a lock for as long as a message is being written, so an old
+// one goes only when no git is at work there. While one is, that is no reason to
+// refuse changes: the error of an old lock is not errGitAtWork.
+func (g *gitRepo) noLocksOfOthers(log *slog.Logger) error {
+	clearStaleLocksIfNoGit(g.dir, g.dirs, log)
+	for _, n := range []string{"index.lock", "HEAD.lock"} {
+		fi, err := os.Lstat(filepath.Join(g.dirs.git, n))
+		if err != nil {
+			continue
+		}
+		cause := errGitAtWork
+		if time.Since(fi.ModTime()).Abs() >= gitstore.StaleLockAge {
+			cause = nil
+		}
+		return syncErr(SyncBusy, cause, "another git may still be at work in the repository (%s)", n)
+	}
+	return nil
 }
 
 // noteMove is Sync's JoinOptions.BeforeMove. Hold mu and the run lock.
@@ -139,7 +171,7 @@ func (s *Space) finishNoted() error {
 		return ErrClosed
 	}
 	was := s.moving != nil
-	err := s.finishNotedLocked()
+	err := s.finishNotedLocked(gitstore.MoveLimit)
 	s.mu.Unlock()
 	if err == nil && was && !s.noServiceWrites {
 		s.repairLinksAfterSync(nil, true)
@@ -153,23 +185,28 @@ func (s *Space) mayChangeLocked() error {
 	if s.stuck {
 		return nil // not tried with every change: it may take git long to fail
 	}
-	if err := s.finishNotedLocked(); err != nil && !s.stuck {
+	if err := s.finishNotedLocked(repairLimit); err != nil && !s.stuck {
 		return unavailable(err, "the space is being put right after a sync that was cut short; try again in a minute")
 	}
 	return nil
 }
 
 // finishNotedLocked puts right the move that was cut short, if there is one. It
-// is not stopped by the caller's context: it is a move itself. Hold mu.
-func (s *Space) finishNotedLocked() error {
+// is not stopped by the caller's context, being a move itself, but by the close
+// of the space (between two gits that move files) and by the limit. Hold mu.
+func (s *Space) finishNotedLocked(limit time.Duration) error {
 	if s.moving == nil {
 		return nil
 	}
 	s.cm.runMu.Lock()
-	touched, left, err := s.cm.git.finishNoted(context.Background(), s.cm.git.dirs.git, *s.moving, s.now(), s.log)
+	o := finishing{limit: limit, back: s.overran, pending: s.cm.uncommitted()}
+	s.overran = false
+	touched, left, err := s.cm.git.finishNoted(s.ctx, s.cm.git.dirs.git, *s.moving, o, s.log)
 	s.cm.runMu.Unlock()
 	s.stuck = err != nil && !errors.Is(err, errGitAtWork)
-	s.cm.setAway(left)
+	if err == nil || len(left) > 0 { // else it was not found out, and what was known stands
+		s.cm.setAway(left)
+	}
 	if touched || err == nil { // git may also have ended the move itself
 		s.filesMoved()
 	}

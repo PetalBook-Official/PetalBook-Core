@@ -172,7 +172,9 @@ func (r *Repo) CommitMerge(ctx context.Context, theirs string, put map[string]Me
 		}
 	}
 	// Once begun it ends by itself, also when the caller's time is over.
-	if err := r.ResetHard(context.WithoutCancel(ctx), commit); err != nil {
+	mctx, end := MoveContext(ctx)
+	defer end()
+	if err := r.ResetHard(mctx, commit); err != nil {
 		return "", err
 	}
 	return commit, nil
