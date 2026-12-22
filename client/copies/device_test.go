@@ -35,6 +35,8 @@ type device struct {
 	mu    sync.Mutex
 	free  int64
 	clock time.Time
+	// live: the service runs by itself.
+	live bool
 	// step, when set, is told of every step.
 	step func(string)
 }
@@ -83,10 +85,23 @@ func (d *device) open() {
 		return sp, nil
 	}})
 	svc, err = copies.New(ctx, copies.Options{DB: d.state, Registry: d.reg, Manager: d.mgr, Layout: lay, Inbox: "Inbox", Device: "laptop", Jitter: -1, Unsafe: true,
-		FreeDisk: func(string) (int64, error) { d.mu.Lock(); defer d.mu.Unlock(); return d.free, nil },
-		Now:      func() time.Time { d.mu.Lock(); defer d.mu.Unlock(); return d.clock }})
+		FreeDisk:    func(string) (int64, error) { d.mu.Lock(); defer d.mu.Unlock(); return d.free, nil },
+		CommitDelay: 100 * time.Millisecond,
+		Now: func() time.Time {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			if d.live {
+				return time.Now()
+			}
+			return d.clock
+		}})
 	if err != nil {
 		d.t.Fatal(err)
+	}
+	d.svc = svc
+	if d.live {
+		svc.Start()
+		return
 	}
 	svc.Manual(func(name string) {
 		d.mu.Lock()
@@ -96,7 +111,6 @@ func (d *device) open() {
 			f(name)
 		}
 	})
-	d.svc = svc
 }
 
 func (d *device) close() {
@@ -395,4 +409,10 @@ func removeAll(t *testing.T, dir string) {
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (d *device) now() time.Time {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.clock
 }

@@ -1201,6 +1201,14 @@ func (s *Service) syncNow(ctx context.Context, a *account, r row) error {
 // waits. The spaces are closed after it (the manager does that): nothing is
 // lost when the time is too short, the next start goes on.
 func (s *Service) Close(ctx context.Context) {
+	// What was saved in the last seconds is in no commit yet, and goes too.
+	s.opt.Manager.EachOpen(func(e spaces.Entry, sp *space.Space) {
+		if e.IsCopy() {
+			if err := sp.Flush(); err != nil {
+				s.log.Warn("the last changes of a copy are not in a commit yet", "space", e.ID, "error", err)
+			}
+		}
+	})
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -1209,7 +1217,7 @@ func (s *Service) Close(ctx context.Context) {
 	s.closed = true
 	var last []string
 	for id, c := range s.copies {
-		if a := s.accounts[c.Account]; c.State == stateOK && (c.dirty || c.sending) && c.Removing == "" && !c.syncing && !a.offline && !c.due.After(s.now()) {
+		if a := s.accounts[c.Account]; c.State == stateOK && (c.dirty || c.sending || c.syncing) && c.Removing == "" && !a.offline && !c.due.After(s.now()) {
 			if cr := s.credLocked(a, c.Credential); cr != nil && !cr.Ended {
 				last = append(last, id)
 			}

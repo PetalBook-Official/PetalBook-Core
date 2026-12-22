@@ -55,6 +55,9 @@ type serveConfig struct {
 	syncEvery, syncTick, syncFinal time.Duration
 	// closeHook, a test's, is told the id of every connected space that is closed.
 	closeHook func(id string)
+	// copiesHook, a test's, is given the copies of servers' spaces: nothing
+	// connects an account yet but a test.
+	copiesHook func(*copies.Service)
 	// allowLocalRemote lets a repository be a path or a file:// address
 	// (hidden --allow-local-remote, for tests).
 	allowLocalRemote      bool
@@ -503,6 +506,9 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	}
 	ok = true
 	held.Start()
+	if c.copiesHook != nil {
+		c.copiesHook(held)
+	}
 	return &backend{
 		opts: localapi.LocalOptions{Spaces: mgr, MayWrite: func(id string) bool { return held.MayWrite(id) == nil }, Manage: svc, Remote: remote, State: state, Inbox: c.inbox, Created: created,
 			// Publishing to GitHub Pages goes with the token the space syncs with.
