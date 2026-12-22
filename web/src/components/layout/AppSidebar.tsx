@@ -75,6 +75,7 @@ import { useEditorPage, type CurrentPage } from '@/lib/currentPage'
 import { buildFolderTree, ancestorsOf, isSameOrUnder, pathAfter, type FileItem, type FolderNode } from '@/lib/folders'
 import { t } from '@/i18n'
 import { SidebarFavorites } from '@/components/favorites/SidebarFavorites'
+import { SidebarTodos } from '@/components/todos/SidebarTodos'
 import { HelpMenu } from '@/components/onboarding/HelpMenu'
 import { useQuickCapture } from './QuickCapture'
 import { SidebarToggle } from './SidebarToggle'
@@ -866,6 +867,7 @@ export function AppSidebar() {
                   <span>{t.nav.recent}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              <SidebarTodos />
               {dropAvailable && (
                 <SidebarMenuItem>
                   <SidebarMenuButton

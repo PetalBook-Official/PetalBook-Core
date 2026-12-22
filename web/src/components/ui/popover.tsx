@@ -17,9 +17,10 @@ function PopoverContent({
   side = 'bottom',
   sideOffset = 4,
   contain = true,
+  anchor,
   ...props
 }: PopoverPrimitive.Popup.Props &
-  Pick<PopoverPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'> & {
+  Pick<PopoverPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor'> & {
     // The popover is a container (`@container/popover`): what is in it lays out by its width, as it does by the width
     // of the page or a dialog elsewhere, since a portal is outside every other container. A popover as wide as its
     // content (`w-auto`) cannot be one (a container does not take its width from what is in it): it says false.
@@ -32,6 +33,7 @@ function PopoverContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        anchor={anchor}
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup

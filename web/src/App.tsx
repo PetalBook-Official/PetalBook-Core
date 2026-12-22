@@ -101,6 +101,8 @@ const AllSpacesPage = lazy(() => import('@/components/spaces/AllSpacesPage'))
 const NotificationsPage = lazy(() => import('@/components/notifications/NotificationsPage'))
 // The drop area: the person's own place for what to take to another device (not in a space).
 const DropPage = lazy(() => import('@/components/drop/DropPage'))
+// The person's own to-dos with reminders, across every organization.
+const TodosPage = lazy(() => import('@/components/todos/TodosPage'))
 // The home page of a space: the default landing, in a chunk of its own so the lists do not carry it.
 const HomePage = lazy(() => import('@/components/home/HomePage'))
 
@@ -259,6 +261,8 @@ const pages: RouteObject[] = [
   { path: 'exports', element: <Navigate to={settingsPath('data')} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
   { path: 'drop', element: later(<DropPage />, 'narrow') },
+  // The person's to-dos (待办): theirs alone, in no space.
+  { path: 'todos', element: later(<TodosPage />, 'narrow') },
   // Every space of the person, to find one and to pin it.
   { path: 'spaces', element: later(<AllSpacesPage />, 'list') },
   { path: 'admin/*', element: <AdminGate /> },

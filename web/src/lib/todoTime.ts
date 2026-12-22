@@ -205,6 +205,10 @@ export function toInputs(ms: number, zone: string = browserZone()): { date: stri
   return { date: `${p.y}-${pad(p.m)}-${pad(p.d)}`, time: `${pad(p.h)}:${pad(p.min)}` }
 }
 
+// The clock of a moment in a zone, 24-hour: "09:00".
+export const clockOf = (ms: number, zone: string = browserZone()): string =>
+  new Intl.DateTimeFormat(lang, { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
+
 // "Tue 22 Dec, 09:00" / "12月22日周二 09:00": the weekday, the date (with the year when it is not this one) and the clock.
 export function whenText(ms: number, now: number = Date.now(), zone: string = browserZone()): string {
   const sameYear = partsOf(ms, zone).y === partsOf(now, zone).y
@@ -215,11 +219,5 @@ export function whenText(ms: number, now: number = Date.now(), zone: string = br
     month: 'short',
     ...(sameYear ? {} : { year: 'numeric' }),
   }).format(ms)
-  const clock = new Intl.DateTimeFormat(lang, {
-    timeZone: zone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(ms)
-  return `${day}, ${clock}`
+  return `${day}${lang.startsWith('zh') ? ' ' : ', '}${clockOf(ms, zone)}`
 }
