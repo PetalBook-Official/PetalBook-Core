@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Calendar, Check, ChevronDown, Folder, Tag as TagIcon, Type, X } from 'lucide-react'
 import { useTags, useTree } from '@/api/hooks'
 import { TagChip } from '@/components/TagChip'
+import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { t } from '@/i18n'
 import { type DateFilter, type DatePreset, type SearchFilters } from './searchModel'
@@ -209,22 +210,22 @@ function DatePicker({ value, onPick }: { value: DateFilter | null; onPick: (f: D
         <div className="grid grid-cols-2 gap-2">
           <label className="grid gap-1 text-xs text-muted-foreground">
             {t.search.from}
-            <input
+            <Input
               type="date"
               value={from}
               max={to || undefined}
               onChange={(e) => setFrom(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-1.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="rounded-md px-1.5 text-sm text-foreground"
             />
           </label>
           <label className="grid gap-1 text-xs text-muted-foreground">
             {t.search.to}
-            <input
+            <Input
               type="date"
               value={to}
               min={from || undefined}
               onChange={(e) => setTo(e.target.value)}
-              className="h-8 rounded-md border border-input bg-background px-1.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="rounded-md px-1.5 text-sm text-foreground"
             />
           </label>
         </div>
