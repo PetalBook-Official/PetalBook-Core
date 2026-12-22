@@ -16,6 +16,7 @@ export const todosEn: TodosMessages = {
     added: 'To-do added',
     failed: 'Could not add the to-do.',
     tooLong: 'A title is at most 200 characters.',
+    timePassed: 'That reminder time has already passed. Pick a new time.',
   },
   groups: {
     overdue: 'Overdue',

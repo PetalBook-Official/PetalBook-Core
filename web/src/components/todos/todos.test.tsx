@@ -172,6 +172,31 @@ describe('the list', () => {
     })
   })
 
+  describe('a time that has passed by the time the to-do is added', () => {
+    it('is not submitted: the person is told and picks again', async () => {
+      await boot()
+      await type(document.querySelector<HTMLInputElement>('form input')!, '寄信')
+      await click(document.querySelector('form button[aria-pressed]'))
+      await settle(() => pick('tomorrow') !== null, 'the picker')
+      await click(pick('tomorrow'))
+      await settle(() => document.querySelector('[data-slot="todo-chosen"]') !== null, 'the chosen time')
+      // The page stays open past the chosen moment (tomorrow 9:00).
+      clock = Date.parse('2026-12-22T10:00:00+08:00')
+      await click(document.querySelector('form button[type="submit"]'))
+      await settle(() => document.body.textContent!.includes(ttd.add.timePassed), 'the message')
+      expect(requests('POST', '/api/todos')).toHaveLength(0)
+      expect(document.querySelector('[data-slot="todo-chosen"]')).toBeNull()
+      // The title is kept, and the same time can be picked again from the new moment.
+      expect(document.querySelector<HTMLInputElement>('form input')!.value).toBe('寄信')
+      await click(document.querySelector('form button[aria-pressed]'))
+      await settle(() => pick('tomorrow') !== null, 'the picker again')
+      await click(pick('tomorrow'))
+      await click(document.querySelector('form button[type="submit"]'))
+      await settle(() => requests('POST', '/api/todos').length === 1, 'the to-do')
+      expect(JSON.parse(requests('POST', '/api/todos')[0].body!).remindAt).toBe('2026-12-23T09:00:00+08:00')
+    })
+  })
+
   describe('the filter by organization', () => {
     const inOrgs =
       (...slugs: string[]) =>

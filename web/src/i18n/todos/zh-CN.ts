@@ -14,6 +14,7 @@ export const todosZhCN = {
     added: '已添加待办',
     failed: '无法添加待办。',
     tooLong: '标题最多 200 个字符。',
+    timePassed: '所选的提醒时间已经过去，请重新选择。',
   },
   groups: {
     overdue: '已逾期',

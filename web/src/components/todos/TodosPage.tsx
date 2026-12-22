@@ -29,6 +29,10 @@ const messageOf = (e: unknown, fallback: string) =>
   e instanceof ApiError && e.code === 'invalid' ? e.message : fallback
 
 // The clock the groups are drawn by, read again every minute (a to-do slides from Today to Overdue at midnight).
+// A moment already passed by less than this is still the moment chosen (the picker allows the same minute).
+const PAST_GRACE = 60_000
+const wallClock = () => Date.now()
+
 function useNow() {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -100,6 +104,11 @@ export default function TodosPage() {
     const title = draft.trim()
     if (title === '') return
     if ([...title].length > MAX_TITLE) return setError(ttd.add.tooLong)
+    // The time was picked earlier: it may have passed while the page stayed open.
+    if (chosen && Date.parse(chosen.remindAt) < wallClock() - PAST_GRACE) {
+      setChosen(null)
+      return setError(ttd.add.timePassed)
+    }
     setError('')
     create.mutate(chosen ? { title, ...chosen } : { title }, {
       onSuccess: () => {
