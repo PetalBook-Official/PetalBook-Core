@@ -6,6 +6,7 @@ import {
   Database,
   FileArchive,
   FileText,
+  Flag,
   Layers,
   LayoutDashboard,
   LayoutGrid,
@@ -72,6 +73,7 @@ const OrgScim = lazyNamed(() => import('./OrgScim'), 'OrgScim')
 const WelcomePanel = lazyNamed(() => import('./WelcomePanel'), 'WelcomePanel')
 const SiteFeedback = lazyNamed(() => import('./FeedbackPanel'), 'SiteFeedback')
 const OrgFeedback = lazyNamed(() => import('./FeedbackPanel'), 'OrgFeedback')
+const ReportsPanel = lazyNamed(() => import('./ReportsPanel'), 'ReportsPanel')
 const SiteRequests = lazyNamed(() => import('./SiteRequests'), 'SiteRequests')
 const ApprovalsPanel = lazyNamed(() => import('./ApprovalsPanel'), 'ApprovalsPanel')
 const SiteDomains = lazyNamed(() => import('./SiteDomains'), 'SiteDomains')
@@ -123,6 +125,8 @@ export interface NavSection {
   Icon: typeof Users
   // The group the sidebar lists it under; none for the home.
   group?: NavGroup
+  // A number that waits to be seen to, at the end of the sidebar's item, and what it counts.
+  badge?: { text: string; label: string }
   siteOnly?: boolean
   // Only in an organization's console (the console shows it only where roles are on and the person may read them).
   orgOnly?: boolean
@@ -347,6 +351,32 @@ export const NAV: readonly NavSection[] = [
     group: 'oversight',
     Icon: FileText,
     tabs: [{ key: 'audit', label: tc.sections.audit, wide: true, render: () => later(<AuditSection />) }],
+  },
+  {
+    key: 'reports',
+    label: tc.sections.reports,
+    group: 'oversight',
+    Icon: Flag,
+    // What people reported: the organization's in its console, the site's in the site's (each by its own key; the scope
+    // of the console says which).
+    tabs: [
+      {
+        key: 'reports',
+        label: tc.sections.reports,
+        siteOnly: true,
+        needs: 'site.reports.manage',
+        wide: true,
+        render: () => later(<ReportsPanel />),
+      },
+      {
+        key: 'reports',
+        label: tc.sections.reports,
+        orgOnly: true,
+        needs: 'tenant.reports.manage',
+        wide: true,
+        render: () => later(<ReportsPanel />),
+      },
+    ],
   },
   {
     key: 'feedback',

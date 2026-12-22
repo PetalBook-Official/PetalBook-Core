@@ -79,6 +79,8 @@ import type {
   ErrorCode,
   DropExpiryDays,
   DropInput,
+  ReportInput,
+  ReportSent,
   Todo,
   TodoChange,
   TodoCreate,
@@ -1072,6 +1074,10 @@ export const api = {
     request<{ id: string }>('/feedback', { method: 'POST', body: input, signal }),
   uploadFeedbackScreenshot: (file: Blob, signal?: AbortSignal) =>
     request<FeedbackUpload>('/feedback/uploads', { method: 'POST', blob: file, signal }),
+
+  // Reporting a page, a space, a person or something public (docs/api.md, "Reports and content rules").
+  sendReport: (input: ReportInput, signal?: AbortSignal) =>
+    request<ReportSent>('/reports', { method: 'POST', body: input, signal }),
 
   // The person's exports made in the background (docs/api.md, "Large exports as jobs"): the list with what they may have,
   // and the call that takes one back (a queued or running one is canceled). The file is a plain link, myExportUrl.

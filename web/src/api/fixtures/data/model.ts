@@ -10,6 +10,7 @@ import type {
   DiscoveredSSO,
   EndedReason,
   FolderBinding,
+  HandledBy,
   Favorite,
   PageMeta,
   PageType,
@@ -76,6 +77,8 @@ export interface SpaceData {
   info: SpaceInfo
   // The tenant the space is in; absent: the personal home (the default tenant).
   tenant?: string
+  // Set while the space is disabled by the site's administrators, which an organization's cannot undo.
+  disabledBySite?: boolean
   pages: StoredPage[]
   // The versions of pages that have a history of their own, oldest first, by page id. A page without one has the
   // version it is now.
@@ -110,7 +113,7 @@ export interface SpaceData {
   // public pages in the order they were made public. What the layers above allow is `targets`.
   publishing: {
     section: PublishSection
-    takenDown: { at: number; reason: string } | null
+    takenDown: { at: number; reason: string; by: HandledBy } | null
     order: string[]
     // Public pages the server could not store (too large): a scene says it.
     notPublished?: number

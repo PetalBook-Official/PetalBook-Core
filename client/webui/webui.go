@@ -99,7 +99,7 @@ func captchaCSP(providers []string) string {
 			style += " " + c.style
 		}
 	}
-	pol := "default-src 'self'; script-src 'self'" + script + "; frame-src" + frame +
+	pol := "default-src 'self'; script-src 'self'" + script + "; frame-src 'self'" + frame +
 		"; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'" + style +
 		"; font-src 'self' data:; connect-src 'self'" + connect + "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 	captchaPolicies.Store(key, pol)

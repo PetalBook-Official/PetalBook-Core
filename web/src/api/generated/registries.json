@@ -106,6 +106,13 @@
       "builtInOnly": false
     },
     {
+      "name": "site.reports.manage",
+      "scope": "site",
+      "feature": "",
+      "description": "Read the reports sent to the site's administrators and close them",
+      "builtInOnly": false
+    },
+    {
       "name": "tenant.settings.read",
       "scope": "tenant",
       "feature": "",
@@ -341,6 +348,13 @@
       "scope": "tenant",
       "feature": "",
       "description": "Read the feedback sent to the organisation, close it and answer it",
+      "builtInOnly": false
+    },
+    {
+      "name": "tenant.reports.manage",
+      "scope": "tenant",
+      "feature": "",
+      "description": "Read the reports sent to the organisation's administrators and close them",
       "builtInOnly": false
     },
     {
@@ -905,6 +919,11 @@
           "sensitive": false
         },
         {
+          "name": "profile_cleared",
+          "site": false,
+          "sensitive": true
+        },
+        {
           "name": "publishing_changed",
           "site": false,
           "sensitive": false
@@ -931,6 +950,31 @@
         },
         {
           "name": "registered",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "report_closed",
+          "site": false,
+          "sensitive": true
+        },
+        {
+          "name": "report_held",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "report_overturned",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "report_received",
+          "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "report_viewed",
           "site": false,
           "sensitive": false
         },
@@ -1394,6 +1438,7 @@
     "legal.termsUrl",
     "legal.privacyUrl",
     "legal.version",
+    "legal.contact",
     "admin.viewAs.notify",
     "admin.viewAs.approval",
     "daily.own",
@@ -1432,6 +1477,8 @@
     "features.scim",
     "features.feedback",
     "feedback.publicUrl",
+    "moderation.respondHours",
+    "moderation.keepDays",
     "welcome.space",
     "features.tenancy",
     "features.passkeys",

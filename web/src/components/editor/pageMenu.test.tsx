@@ -9,6 +9,7 @@ import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { t } from '@/i18n'
+import { tmo } from '@/i18n/moderation'
 import { ttd } from '@/i18n/todos'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
@@ -122,9 +123,10 @@ describe('the page menu on a computer', () => {
       widthRow,
       t.exporting.menu,
       t.editor.move,
+      tmo.report.page,
       t.editor.delete,
     ])
-    expect(list.querySelectorAll('[role="option"]').length).toBe(8)
+    expect(list.querySelectorAll('[role="option"]').length).toBe(9)
     // Nothing is active until the arrows or a query say so.
     expect(f.getAttribute('aria-activedescendant')).toBeNull()
     // The delete is last, alone, in its own color.
@@ -271,7 +273,7 @@ describe('the page menu on a computer', () => {
     await key('Escape')
     expect(dialog()).not.toBeNull()
     expect(field().value).toBe('')
-    expect(options().length).toBe(8)
+    expect(options().length).toBe(9)
     await key('Escape')
     await closed()
     await settle(() => document.activeElement === trigger(), 'the focus back on the button')
@@ -279,6 +281,14 @@ describe('the page menu on a computer', () => {
     await open()
     expect(field().value).toBe('')
     expect(field().getAttribute('aria-activedescendant')).toBeNull()
+  })
+
+  it('reports the page from "Report page…", named in the dialog', async () => {
+    await openEditorPage('正文', 'viewer')
+    await open()
+    await click(options().find((o) => o.textContent === tmo.report.page)!)
+    await settle(() => q('[data-slot="report-dialog"]') !== null, 'the dialog')
+    expect(q('[data-slot="report-dialog"]')!.textContent).toContain(tmo.report.title.page)
   })
 
   it('runs an action that is clicked, and closes', async () => {
@@ -399,6 +409,7 @@ describe('the page menu, when the bar is narrow', () => {
       widthRow,
       t.exporting.menu,
       t.editor.move,
+      tmo.report.page,
       t.editor.delete,
     ])
     // There is nothing to save yet: the line is there and cannot be used.
@@ -424,6 +435,7 @@ describe('the page menu, when the bar is narrow', () => {
       widthRow,
       t.exporting.menu,
       t.editor.move,
+      tmo.report.page,
       t.editor.delete,
     ])
   })
@@ -485,6 +497,8 @@ describe('the page menu for someone who cannot write', () => {
       t.fav.addPage,
       ttd.page.action,
       t.exporting.menu,
+      // Whoever can read a page of a shared space can report it.
+      tmo.report.page,
     ])
   })
 })
@@ -682,6 +696,7 @@ describe('the page menu in a peek', () => {
       widthRow,
       t.exporting.menu,
       t.editor.move,
+      tmo.report.page,
       t.editor.delete,
     ])
     // In either language.

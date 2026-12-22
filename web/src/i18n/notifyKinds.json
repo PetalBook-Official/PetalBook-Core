@@ -29,5 +29,8 @@
   "feedback_received",
   "feedback_reply",
   "export_ready",
-  "export_failed"
+  "export_failed",
+  "report_received",
+  "report_closed",
+  "moderation_notice"
 ]

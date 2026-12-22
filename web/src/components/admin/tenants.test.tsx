@@ -610,6 +610,7 @@ describe('administrators and tenants in the Users page and the navigation', () =
       tc.sections.mail,
       tc.sections.daily,
       tc.sections.audit,
+      tc.sections.reports,
       tc.sections.feedback,
       tc.sections.status,
     ])

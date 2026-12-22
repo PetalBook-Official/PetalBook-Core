@@ -50,6 +50,7 @@ export const ADMIN_SECTIONS = [
   'settings',
   'tenants',
   'audit',
+  'reports',
   'feedback',
   'status',
 ] as const

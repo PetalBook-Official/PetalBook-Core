@@ -12,6 +12,7 @@ import { addTenant, setSite } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
+import { tmo } from '@/i18n/moderation'
 import { MAX_CHARS } from './FeedbackDialog'
 
 // "Send feedback" (docs/api.md, "Feedback"): the account menu's entry and the error pages' button, and the dialog they
@@ -108,7 +109,16 @@ describe('where it is offered', () => {
   it('is in the account menu', async () => {
     await boot()
     await openMenu()
-    expect(menuItems()).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, t.userMenu.signOut])
+    expect(menuItems()).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, tmo.rules.title, t.userMenu.signOut])
+  })
+
+  it('has the content rules of the organization the person acts in beside it', async () => {
+    await boot(undefined, { org: true })
+    await openMenu()
+    const link = [...document.querySelectorAll('a[role="menuitem"]')].find(
+      (a) => a.textContent?.trim() === tmo.rules.title,
+    )
+    expect(link?.getAttribute('href')).toBe('/rules?tenant=acme')
   })
 
   it('is not there while the organization has the feature off', async () => {

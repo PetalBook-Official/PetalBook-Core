@@ -68,8 +68,8 @@ function pruned(shape: Shape, v: unknown): [Shape, unknown] {
 }
 
 // What the fixtures say that the server does not say yet: the labels of a daily option keyed by registry tag
-// (docs/api.md, "Languages"), where the server still has `zh` and `en`. They are not recorded until the server sends
-// them; this goes when they are.
+// (docs/api.md, "Languages"), where the server still has `zh` and `en`, and what other parts of the contract name. They
+// are not recorded until the server sends them; each goes when it is.
 const AHEAD: RegExp[] = [
   /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en|zh): missing$/,
   /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en-US|zh-CN): a new key$/,
@@ -151,7 +151,7 @@ function probes(fx: FixtureServer): Call[] {
       '/api/auth/email/signup',
       () => {
         fx.data.auth.emailSignups['probe-ticket'] = { email: 'probe.signup@nowhere.example', expires: Infinity }
-        return { ticket: 'probe-ticket' }
+        return { ticket: 'probe-ticket', acceptTerms: true }
       },
     ],
     ['GET', '/api/captcha'],
@@ -310,7 +310,11 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/account/passkeys/begin', { name: 'Key' }],
     ['POST', '/api/account/passkeys/finish?ceremony=c', { id: 'cred' }],
     ['GET', '/api/register'],
-    ['POST', '/api/register', { username: 'tang', email: 'tang@example.test', password: 'a-long-password' }],
+    [
+      'POST',
+      '/api/register',
+      { username: 'tang', email: 'tang@example.test', password: 'a-long-password', acceptTerms: true },
+    ],
     ['POST', '/api/register/confirm', { token: 'tok' }],
     // The waiting page of a sign-up that asked to join (3.6 d5): its request is made here, as a confirmation makes one.
     [

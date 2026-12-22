@@ -87,6 +87,8 @@ type Site struct {
 	// Home is the address of the list of pages, Static the address of the
 	// folder of static files (with its trailing slash).
 	Home, Static string
+	// Report is the address where the list of pages is reported, "" for no link.
+	Report string
 }
 
 // Entry is a public page in the list of pages.
@@ -106,6 +108,9 @@ type View struct {
 	// Fields are the header fields the space lists, shown under the title.
 	Fields []Field
 	Body   Rendered
+	// Report is the address where this page is reported, "" for no link (a site
+	// PetalBook does not serve itself).
+	Report string
 }
 
 // Field is one header field shown on the page.
@@ -129,6 +134,7 @@ blockquote{margin:1em 0;padding:0 1em;border-left:3px solid var(--line);color:va
 .math.display{overflow-x:auto;margin:1em 0}ul.pages{list-style:none;padding:0}ul.pages li{padding:6px 0;border-bottom:1px solid var(--line)}
 h2.folder{font-size:1rem;color:var(--mute);margin:1.6em 0 .4em}
 footer{padding-top:12px;padding-bottom:32px;color:var(--mute);font-size:.85rem}footer a{color:var(--mute)}
+@media (pointer:coarse){footer a{position:relative}footer a:after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}}
 input[type=checkbox]{margin-right:.4em}
 body.wide header,body.wide main,body.wide footer{max-width:52rem}body.full header,body.full main,body.full footer{max-width:none}`
 
@@ -155,7 +161,7 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 {{end}}<li><a href="{{.URL}}">{{.Title}}</a></li>
 {{end}}</ul>{{end}}
 </main>
-<footer>Made with PetalBook</footer>
+<footer>{{.Made}}{{if .Report}} · <a href="{{.Report}}" rel="nofollow">{{.ReportText}}</a>{{end}}</footer>
 </body>
 </html>
 `))
@@ -197,6 +203,12 @@ func rows(s Site, entries []Entry) []pageRow {
 	return out
 }
 
+// footers are the words of the footer, by the tag whose texts a language has.
+var footers = map[string]struct{ made, report string }{
+	locale.EnUS: {"Made with PetalBook", "Report this page"},
+	locale.ZhCN: {"使用 PetalBook 制作", "举报此页面"},
+}
+
 type pageData struct {
 	Lang, DocTitle, SiteTitle, Title, Static, Home, Cover, Date, Width string
 	CSS                                                                template.CSS
@@ -204,6 +216,7 @@ type pageData struct {
 	Fields                                                             []fieldView
 	Content                                                            template.HTML
 	Pages                                                              []pageRow
+	Made, Report, ReportText                                           string
 }
 
 func render(d pageData) []byte {
@@ -219,7 +232,12 @@ func (s Site) common() pageData {
 	if lang == "" {
 		lang = locale.EnUS
 	}
-	return pageData{Lang: lang, SiteTitle: s.Title, CSS: template.CSS(pageCSS), Static: s.Static, Home: s.Home, Index: s.Index}
+	words, ok := footers[locale.ContentOf(lang)]
+	if !ok {
+		words = footers[locale.EnUS]
+	}
+	return pageData{Lang: lang, SiteTitle: s.Title, CSS: template.CSS(pageCSS), Static: s.Static, Home: s.Home, Index: s.Index,
+		Made: words.made, ReportText: words.report}
 }
 
 // Page renders one page. The body's HTML was made by Body: it is the only part
@@ -234,6 +252,7 @@ func Page(s Site, v View) []byte {
 		d.DocTitle = s.Title
 	}
 	d.Cover = v.Cover
+	d.Report = v.Report
 	if v.Width == page.WidthWide || v.Width == page.WidthFull {
 		d.Width = v.Width
 	}
@@ -255,6 +274,7 @@ func Index(s Site, entries []Entry) []byte {
 	d := s.common()
 	d.DocTitle = s.Title
 	d.Title = s.Title
+	d.Report = s.Report
 	d.Pages = rows(s, entries)
 	return render(d)
 }

@@ -1,5 +1,9 @@
-import { RefreshCw } from 'lucide-react'
+import { Link } from 'react-router'
+import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { useAdminStatus } from '@/api/admin'
+import type { LegalNotice, LegalStatus } from '@/api/types'
+import { adminPath } from '@/lib/urls'
+import { groupOfKey } from './settings/categories'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -9,6 +13,44 @@ import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { ta } from '@/i18n/admin'
 import { ts } from '@/i18n/storage'
+
+// What the site's terms and contact address lack (docs/api.md, "Reports and content rules"), each with the way to the
+// setting that fixes it.
+const LEGAL_SETTING: Record<LegalNotice, string> = {
+  contact_missing: 'legal.contact',
+  terms_missing: 'legal.termsUrl',
+  version_missing: 'legal.version',
+}
+
+function LegalWarnings({ legal }: { legal: LegalStatus }) {
+  const st = ta.status.legal
+  if (legal.notices.length === 0) return null
+  const why = [legal.registrationOpen ? st.registrationOpen : '', legal.publicSpaces ? st.publicSpaces : '']
+    .filter(Boolean)
+    .join(st.and)
+  return (
+    <ul className="grid gap-2" data-slot="legal-warnings">
+      {legal.notices.map((n) => (
+        <li
+          key={n}
+          data-notice={n}
+          className="flex min-w-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger-soft p-3 text-sm"
+        >
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger-text" aria-hidden="true" />
+          <div className="min-w-0 break-words">
+            <p>{st[n](why)}</p>
+            <Link
+              to={`${adminPath('settings', groupOfKey(LEGAL_SETTING[n]))}?category=legal`}
+              className="underline underline-offset-4 touch-hit-y"
+            >
+              {st.change}
+            </Link>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 // What the server says about itself (GET /api/admin/status).
 export function StatusPanel() {
@@ -63,6 +105,7 @@ export function StatusPanel() {
   ]
   return (
     <SettingsSection title={st.title} id="status-heading">
+      <LegalWarnings legal={s.legal} />
       <dl className="divide-y rounded-lg border" aria-labelledby="status-heading">
         {rows.map(([name, value, help]) => (
           <div key={name} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 px-3 py-2.5">

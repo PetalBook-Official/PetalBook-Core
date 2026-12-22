@@ -139,6 +139,19 @@ const (
 	// NotifyExportFailed: an export made in the background could not be made
 	// (payload: export, space, name, error).
 	NotifyExportFailed = "export_failed"
+	// NotifyReportReceived: a report opened for the administrators of the
+	// organization or the site (payload {"to": "organisation" | "site", "count":
+	// how many opened in the hour}; ref is the organization's id or "site"). Sent
+	// to those who handle it, at most one an hour each.
+	NotifyReportReceived = "report_received"
+	// NotifyReportClosed: a report the person sent was closed (payload {"kind",
+	// "title", "action": whether anything was done}; ref is their entry).
+	NotifyReportClosed = "report_closed"
+	// NotifyModerationNotice: an administrator took action on something of the
+	// person's, or withdrew the decision (payload {"actions", "kind", "title",
+	// "category", "note", "contact", "overturned", "username"}; ref is the space,
+	// or the person). Never says who reported.
+	NotifyModerationNotice = "moderation_notice"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -149,6 +162,7 @@ var NotifyKindNames = []string{
 	NotifyDomainLapsed, NotifyJoinRequested, NotifyJoinApproved, NotifyEmergencySignin, NotifyEmergencyUnready, NotifyEmergencyAction,
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPagesLeftOnGitHub,
 	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply, NotifyExportReady, NotifyExportFailed,
+	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice,
 }
 
 // KnownNotifyKind says whether the registry has the kind.
