@@ -70,7 +70,7 @@ export default function AllFoldersPage() {
           <span className="shrink-0 text-xs text-muted-foreground">{t.allFolders.summary(all.length)}</span>
         )}
       </TopBar>
-      <div className={`${LIST_COLUMN} space-y-4`} data-slot="all-folders-page">
+      <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-folders-page">
         {body}
       </div>
     </>

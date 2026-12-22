@@ -83,7 +83,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       data-drop-item={item.id}
       data-kind={item.kind}
       data-pinned={item.pinned ? 'true' : 'false'}
-      className="rounded-xl border bg-card p-3 text-card-foreground"
+      className="rounded-xl border bg-card p-3 text-card-foreground pointer-coarse:py-2.5"
     >
       <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <KindIcon kind={item.kind} picture={item.kind === 'file' && isShown(item.type)} />
@@ -204,7 +204,14 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
         >
           <Inbox aria-hidden="true" />
         </Button>
-        <span className="min-w-0 flex-1" />
+        <span className="min-w-0 flex-1 pointer-coarse:hidden" />
+        {/* A line of its own for a mouse; on a touch screen it stands between the actions and Delete. */}
+        <p
+          className="min-w-0 flex-1 px-1 text-xs text-muted-foreground pointer-fine:order-last pointer-fine:basis-full pointer-fine:px-0"
+          data-slot="expires"
+        >
+          {item.expires ? tdr.item.expires(relativeTime(item.expires)) : tdr.item.keeps}
+        </p>
         {sure ? (
           <Button
             variant="destructive"
@@ -229,9 +236,6 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           </Button>
         )}
       </div>
-      <p className="mt-1 text-xs text-muted-foreground" data-slot="expires">
-        {item.expires ? tdr.item.expires(relativeTime(item.expires)) : tdr.item.keeps}
-      </p>
     </li>
   )
 }

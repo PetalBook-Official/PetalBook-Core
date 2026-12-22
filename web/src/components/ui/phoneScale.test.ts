@@ -1,0 +1,56 @@
+// @ts-expect-error node types are not part of the app's build
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import * as density from '@/lib/density'
+
+// The phone's density (lib/density, index.css): one scale of rows and gaps, applied only where the pointer is coarse (rows,
+// shared with tablets) or where the screen is a phone's too (page frames). A mouse matches neither, so the desktop is as it was.
+
+const read = (files: Record<string, unknown>) => files as Record<string, string>
+// index.css as written: the bundler would hand back the compiled stylesheet.
+const css: string = readFileSync('src/index.css', 'utf8')
+const sources = read(
+  import.meta.glob(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}'], {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+)
+
+describe('the phone scale', () => {
+  it('has its variant and its four tokens', () => {
+    expect(css).toContain('@custom-variant phone (@media (pointer: coarse) and (width < 48rem));')
+    for (const token of [
+      '--spacing-row: 2.75rem;',
+      '--spacing-row-y: 0.375rem;',
+      '--spacing-section: 1.5rem;',
+      '--spacing-page-y: 0.75rem;',
+    ])
+      expect(css).toContain(token)
+  })
+
+  it('takes a phone height, padding or gap from a token outside the shared parts', () => {
+    const shared = /\/(lib\/density\.ts|components\/layout\/frames\.ts|components\/ui\/)/
+    const raw = /phone:-?(?:min-h|max-h|h|p[xytrbl]?|gap(?:-[xy])?|space-[xy])-(?:\d|\[)/g
+    const bad = Object.entries(sources)
+      .filter(([f]) => !shared.test(f))
+      .flatMap(([f, text]) => (text.match(raw) ?? []).map((m) => `${f}: ${m}`))
+    expect(bad).toEqual([])
+  })
+
+  it('has no bare section gap of 32 px in the settings and the administration', () => {
+    const bad = Object.entries(sources)
+      .filter(([f]) => /\/components\/(settings|admin)\//.test(f))
+      .filter(([, text]) => /(?<![\w:-])(gap-8|space-y-8)(?![\w-])/.test(text))
+      .map(([f]) => f)
+    expect(bad).toEqual([])
+  })
+
+  it('changes nothing for a mouse: every class of density is scoped, but for the desktop base of the section gap', () => {
+    const base = new Set(['gap-8', 'space-y-8'])
+    for (const [name, value] of Object.entries(density))
+      for (const c of (value as string).split(/\s+/).filter(Boolean))
+        if (!base.has(c) && !c.startsWith('touch-hit'))
+          expect(c, name).toMatch(/^(?:[\w-]+:)*(?:phone|pointer-coarse):/)
+  })
+})

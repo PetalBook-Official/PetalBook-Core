@@ -50,6 +50,7 @@ function Probe(props: {
   selected?: Set<string>
   onSelect?: (s: Set<string>) => void
   error?: string
+  card?: boolean
 }) {
   const prefs = useTablePrefs('probe')
   const [sort, setSort] = useState<DataTableSort>({ key: 'name', order: 'asc' })
@@ -80,6 +81,7 @@ function Probe(props: {
         bulk={<div data-slot="bulk">bulk</div>}
         actions={props.bare ? undefined : (r) => <button type="button">act {r.name}</button>}
         toolbar={props.bare ? <div /> : undefined}
+        card={props.card ? { render: (r) => r.name } : undefined}
       />
     </>
   )
@@ -1175,5 +1177,34 @@ describe('row actions in a narrow box', () => {
     // 250 less the 96 of the actions leaves 154: the column takes its narrow least width, 140, and nothing scrolls.
     expect(document.querySelector('table')!.style.minWidth).toBe('236px')
     expect(parseFloat(document.querySelector('col')!.style.width)).toBe(154)
+  })
+})
+
+describe('rows as cards on a phone', () => {
+  let real: typeof window.matchMedia
+  beforeEach(() => {
+    real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width: 639px'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia
+  })
+  afterEach(() => void (window.matchMedia = real))
+
+  it('puts the sort and "select all" on one line, and offers no columns menu', async () => {
+    m = await mount(<Probe card onSelect={() => {}} />, { fixtures: true })
+    const head = document.querySelector('[data-slot="card-head"]')!
+    expect(head.querySelector('[data-slot="card-sort"] select')).not.toBeNull()
+    expect(head.querySelector('label input[type="checkbox"]')).not.toBeNull()
+    expect(head.className).toContain('phone:flex')
+    expect(document.querySelector('[data-slot="table-settings"]')).toBeNull()
+    // A card is a row of 44 px on a touch screen.
+    expect(document.querySelector('li[data-row] div')!.className).toContain('pointer-coarse:min-h-row')
   })
 })

@@ -7,6 +7,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useMainBelow } from '@/hooks/use-main-width'
 import { collapseCrumbs, crumbsOf, type Crumb } from '@/lib/folders'
 import { t } from '@/i18n'
+import { TEXT_LINK } from '@/lib/density'
 import { useFileOps } from './FileOps'
 import { useDropTarget } from './useDropTarget'
 
@@ -99,9 +100,10 @@ function CrumbLink({ crumb, current }: { crumb: Crumb; current: boolean }) {
       <Link
         to={urls.folder(crumb.path)}
         aria-current={current ? 'page' : undefined}
-        className={`block max-w-40 truncate rounded-md px-1.5 py-0.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 @xl/main:max-w-56 ${drop.over ? 'bg-primary/15 text-primary ring-2 ring-primary/40' : 'hover:bg-muted'} ${current ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+        className={`${TEXT_LINK} block max-w-40 rounded-md px-1.5 py-0.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 @xl/main:max-w-56 ${drop.over ? 'bg-primary/15 text-primary ring-2 ring-primary/40' : 'hover:bg-muted'} ${current ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
       >
-        {crumb.name}
+        {/* The text is cut inside the link: a link that cuts its overflow would cut its tap box. */}
+        <span className="block truncate">{crumb.name}</span>
       </Link>
     </li>
   )

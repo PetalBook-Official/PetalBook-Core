@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ttd } from '@/i18n/todos'
 import { whenText } from '@/lib/todoTime'
 import { spaceUrls } from '@/lib/urls'
+import { LIST_BOX_ITEM } from '@/lib/density'
 
 export interface RowActions {
   toggle: (todo: Todo) => void
@@ -38,7 +39,7 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
       data-todo={todo.id}
       data-access={todo.access}
       data-done={done ? 'true' : 'false'}
-      className="flex items-start gap-1 rounded-xl border bg-card py-1 pr-1 pl-1 text-card-foreground"
+      className={`flex items-start gap-1 rounded-xl border bg-card py-1 pr-1 pl-1 text-card-foreground pointer-coarse:py-0 ${LIST_BOX_ITEM}`}
     >
       <label className="flex size-9 shrink-0 cursor-pointer items-center justify-center touch-hit">
         <input

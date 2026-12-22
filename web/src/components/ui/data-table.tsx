@@ -41,6 +41,7 @@ import {
   stepColumn,
 } from '@/lib/columnLayout'
 import { orderIds, PAGE_SIZES, useTablePrefs, type Density } from '@/lib/tablePrefs'
+import { LIST_ROW } from '@/lib/density'
 
 // A table of rows the server pages by cursor, for lists that grow to hundreds and thousands. What it does, so a list
 // does not have to:
@@ -941,45 +942,51 @@ export function DataTable<T>(props: DataTableProps<T>) {
       </div>
       {cards && card && (
         <div data-slot="data-cards" aria-busy={fetching || loading || undefined} className="min-w-0 space-y-2">
-          {sortable.length > 0 && onSort && sort && (
-            <div className="flex items-center gap-2" data-slot="card-sort">
-              <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
-                <span className="shrink-0">{tc.table.sort}</span>
-                <NativeSelect value={sort.key} onChange={(e) => onSort({ key: e.target.value, order: sort.order })}>
-                  {sortable.map((c) => (
-                    <option key={c.id} value={c.sortKey}>
-                      {c.header}
-                    </option>
-                  ))}
-                </NativeSelect>
+          {/* A phone: "select all" and the sort on one line; where the words leave the sort no room, a line each. */}
+          <div
+            data-slot="card-head"
+            className="space-y-2 phone:flex phone:flex-row-reverse phone:flex-wrap phone:items-center phone:justify-between phone:gap-2 phone:space-y-0 empty:hidden"
+          >
+            {sortable.length > 0 && onSort && sort && (
+              <div className="flex items-center gap-2 phone:min-w-40 phone:flex-1" data-slot="card-sort">
+                <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground phone:justify-end">
+                  <span className="shrink-0 phone:sr-only">{tc.table.sort}</span>
+                  <NativeSelect value={sort.key} onChange={(e) => onSort({ key: e.target.value, order: sort.order })}>
+                    {sortable.map((c) => (
+                      <option key={c.id} value={c.sortKey}>
+                        {c.header}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0 px-0"
+                  aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
+                  onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
+                >
+                  {sort.order === 'asc' ? (
+                    <ArrowUp className="size-4" aria-hidden="true" />
+                  ) : (
+                    <ArrowDown className="size-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </div>
+            )}
+            {selection && rows.length > 0 && (
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={allOnPage}
+                  onChange={toggleAll}
+                  className="size-4 accent-[var(--color-primary)]"
+                />
+                {tc.table.selectAll}
               </label>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="shrink-0 px-0"
-                aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
-                onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
-              >
-                {sort.order === 'asc' ? (
-                  <ArrowUp className="size-4" aria-hidden="true" />
-                ) : (
-                  <ArrowDown className="size-4" aria-hidden="true" />
-                )}
-              </Button>
-            </div>
-          )}
-          {selection && rows.length > 0 && (
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={allOnPage}
-                onChange={toggleAll}
-                className="size-4 accent-[var(--color-primary)]"
-              />
-              {tc.table.selectAll}
-            </label>
-          )}
+            )}
+          </div>
           <ul
             className={`divide-y overflow-hidden rounded-lg border transition-opacity duration-150 ${fetching ? 'opacity-60' : ''}`}
           >
@@ -1016,8 +1023,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     )}
                   </>
                 )
-                const face =
-                  'flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60'
+                const face = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60 ${LIST_ROW}`
                 return (
                   <li
                     key={rid}

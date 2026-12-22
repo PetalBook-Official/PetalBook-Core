@@ -28,13 +28,14 @@ export const HISTORY_COLUMN = 'mx-auto w-full max-w-[39rem] px-4 @min-[46rem]:px
 // The console's page beside its sidebar: one column for every page of it (a section's, a person's, an organization's, in
 // the site's scope or an organization's), so the title, the tabs and the frame's edges stand in the same place from page to
 // page. A page of a form keeps a readable width inside it (AdminPage, `narrow`), at the column's left edge.
-export const ADMIN_MAIN = 'mx-auto w-full min-w-0 flex-1 px-4 py-5 md:px-8 md:py-7'
+export const ADMIN_MAIN = 'mx-auto w-full min-w-0 flex-1 px-4 py-5 md:px-8 md:py-7 phone:py-page-y'
 export const ADMIN_MAX = 'max-w-[1600px]'
 // The header of an administration page (AdminPageHeader, and its skeleton): the title's row is 40 px with or without an
 // action, and the line under it is always there (two lines high on a phone, where the text wraps and is cut at two; one
 // on a tablet and a desktop, where it is cut at one), so the tabs stand at the same height on every page.
-export const ADMIN_HEADER_ROW = 'h-10'
-export const ADMIN_HEADER_LINE = 'mt-1 h-10 md:h-5'
+export const ADMIN_HEADER_ROW = 'h-10 phone:h-9'
+// (A phone: two lines of 12/16 with no margin, kept only on a page with tabs.)
+export const ADMIN_HEADER_LINE = 'mt-1 h-10 md:h-5 phone:mt-0 phone:h-8'
 // The readable width of the content of a page that is a form or a detail.
 export const ADMIN_READABLE = 'max-w-6xl'
 // The console's sidebar, open and folded.
@@ -42,18 +43,18 @@ export const ADMIN_RAIL_OPEN = 'w-[232px]'
 export const ADMIN_RAIL_FOLDED = 'w-16'
 
 // The body of a section of the settings dialog (and of its page on a phone).
-export const SETTINGS_BODY = 'mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-7'
+export const SETTINGS_BODY = 'mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-7 phone:py-page-y'
 
 // The home page of a space.
 export const HOME_COLUMN =
-  'mx-auto grid w-full max-w-3xl grid-cols-1 flex-1 content-start gap-8 px-4 py-8 @min-[46rem]:px-8 @min-[46rem]:py-10'
+  'mx-auto grid w-full max-w-3xl grid-cols-1 flex-1 content-start gap-8 px-4 py-8 @min-[46rem]:px-8 @min-[46rem]:py-10 phone:gap-section phone:py-page-y'
 
 // A page that lists (the tags, the folders, the spaces): one column under the top bar.
-export const LIST_COLUMN = 'mx-auto w-full max-w-[760px] min-w-0 flex-1 px-4 py-6 @xl:px-5'
+export const LIST_COLUMN = 'mx-auto w-full max-w-[760px] min-w-0 flex-1 px-4 py-6 @xl:px-5 phone:py-page-y'
 // The import page's form.
-export const IMPORT_COLUMN = 'mx-auto w-full max-w-[640px] flex-1 px-4 py-6 @xl:px-5'
+export const IMPORT_COLUMN = 'mx-auto w-full max-w-[640px] flex-1 px-4 py-6 @xl:px-5 phone:py-page-y'
 // A page of a narrow column with the bell's and the drop area's rows (notifications, the drop area).
-export const NARROW_COLUMN = 'mx-auto w-full max-w-2xl flex-1 px-4 py-4'
+export const NARROW_COLUMN = 'mx-auto w-full max-w-2xl flex-1 px-4 py-4 phone:py-page-y'
 
 // The settings dialog's size on a tablet and a desktop (a phone shows it as a screen of its own), and the width of its
 // list of sections.

@@ -18,7 +18,16 @@
 @custom-variant calm-3 (&:where(:is([data-fold="0"], [data-fold="1"], [data-fold="2"]) *));
 @custom-variant calm-4 (&:where(:is([data-fold="0"], [data-fold="1"], [data-fold="2"], [data-fold="3"]) *));
 
+/* A phone: a touch screen under the width of a tablet. Its frames are denser (lib/density); rows are denser on every touch
+   screen (`pointer-coarse:`). A mouse matches neither. */
+@custom-variant phone (@media (pointer: coarse) and (width < 48rem));
+
 @theme inline {
+    /* The scale of a touch screen: a row, its padding, the gap between sections and above a page. */
+    --spacing-row: 2.75rem;
+    --spacing-row-y: 0.375rem;
+    --spacing-section: 1.5rem;
+    --spacing-page-y: 0.75rem;
     --font-heading: var(--font-sans);
     --font-sans:
         "Geist Variable", ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
@@ -190,6 +199,14 @@
     }
     html {
         @apply font-sans;
+    }
+}
+/* A row that is 44 px tall to the finger and 36 to the eye: 4 px of the box, above and below, are not painted. For a
+   row that cuts its overflow, where the box of touch-hit would be cut. */
+@utility row-inset {
+    @media (pointer: coarse) {
+        border-block: 4px solid transparent;
+        background-clip: padding-box;
     }
 }
 /* The tap area of a small control on a touch screen. A control keeps its compact look (the size it has for a mouse, at most

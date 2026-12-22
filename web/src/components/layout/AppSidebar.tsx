@@ -89,6 +89,7 @@ import { viewAsId } from '@/lib/viewAs'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useDropAvailable } from '@/components/drop/DropShortcut'
 import { tdr } from '@/i18n/drop'
+import { PILL, PILL_GROUP } from '@/lib/density'
 
 // A folder that would accept what is being dragged.
 const DROP_CLASS = 'bg-primary/15 text-primary ring-2 ring-primary/40'
@@ -109,7 +110,7 @@ function SearchBox() {
         if (isMobile) setOpenMobile(false)
         open()
       }}
-      className="flex h-8 w-full items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex h-8 w-full touch-hit-y items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm text-muted-foreground pointer-coarse:h-9 outline-none transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <Search className="size-4" />
       <span className="flex-1 text-left">{t.nav.searchPlaceholder}</span>
@@ -136,7 +137,7 @@ function QuickNoteButton() {
         if (isMobile) setOpenMobile(false)
         open()
       }}
-      className="flex h-8 w-full items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm outline-none transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+      className="flex h-8 w-full touch-hit-y items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm outline-none pointer-coarse:h-9 transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
     >
       <PenLine className="size-4 text-muted-foreground" />
       <span className="flex-1 text-left">{t.nav.quickNote}</span>
@@ -377,7 +378,7 @@ function FolderBranch({
   // Counted from the tree, so it holds while the pages are read; a failed read leaves them all to the folder's page.
   const more = loading ? 0 : subfolders.length - kids.shown.length + Math.max(0, pages - shown.length - (extra ? 1 : 0))
   return (
-    <ul role="group" className="flex min-w-0 flex-col gap-1 pt-1">
+    <ul role="group" className="flex min-w-0 flex-col gap-1 pt-1 pointer-coarse:gap-0 pointer-coarse:pt-0">
       {kids.shown.map((c) => (
         <FolderRow key={c.path} node={c} depth={depth + 1} level={level + 1} ctx={ctx} />
       ))}
@@ -727,9 +728,9 @@ function TagCloud({ activeTag }: { activeTag: string | null }) {
   }, [tags, activeTag])
   if (tags.length === 0) return null
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-1.5 pointer-coarse:gap-2">
       <TagColorMenu colorOf={(tag) => colors.get(tag)} className="px-2">
-        <div className="flex flex-wrap gap-1.5" role="list" aria-label={t.nav.tags}>
+        <div className={`flex flex-wrap gap-1.5 ${PILL_GROUP}`} role="list" aria-label={t.nav.tags}>
           {shown.map((tag) => (
             <TagLink
               key={tag.tag}
@@ -775,7 +776,7 @@ function TagLink({
         style={tagPillStyle(color)}
         className={tagPillClass(
           color,
-          `pr-2 transition-colors hover:brightness-95 dark:hover:brightness-125 ${color ? '' : 'hover:bg-sidebar-accent'} ${active ? (color ? 'ring-2 ring-brand/60' : 'border-brand/50 bg-sidebar-accent text-sidebar-accent-foreground') : ''}`,
+          `${PILL} pr-2 transition-colors hover:brightness-95 dark:hover:brightness-125 ${color ? '' : 'hover:bg-sidebar-accent'} ${active ? (color ? 'ring-2 ring-brand/60' : 'border-brand/50 bg-sidebar-accent text-sidebar-accent-foreground') : ''}`,
         )}
       >
         <span className="max-w-32 truncate">{tag}</span>

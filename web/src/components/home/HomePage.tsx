@@ -17,6 +17,7 @@ import { Greeting } from './Greeting'
 import { HomeFavorites } from './HomeFavorites'
 import { QuickNote } from './QuickNote'
 import { viewAsId } from '@/lib/viewAs'
+import { TEXT_LINK } from '@/lib/density'
 
 const CONTINUE_COUNT = 8
 const INBOX_COUNT = 5
@@ -35,7 +36,7 @@ function Block({
   id: string
 }) {
   return (
-    <section aria-labelledby={id} className="grid grid-cols-1 gap-2">
+    <section aria-labelledby={id} className="grid grid-cols-1 gap-2 pointer-coarse:gap-3">
       <div className="flex items-center justify-between gap-2">
         <h2 id={id} className="text-sm font-semibold">
           {title}
@@ -126,7 +127,7 @@ export default function HomePage() {
           action={
             <Link
               to={urls.recent()}
-              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+              className={`flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground ${TEXT_LINK}`}
             >
               {th.cont.all}
               <ArrowRight className="size-3" />
@@ -149,7 +150,7 @@ export default function HomePage() {
             action={
               <Link
                 to={urls.folder(inbox)}
-                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                className={`flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground ${TEXT_LINK}`}
               >
                 <InboxIcon className="size-3" />
                 {th.inbox.tidy}

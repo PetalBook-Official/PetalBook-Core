@@ -35,28 +35,33 @@ export function NotificationRow({
       <span
         aria-hidden="true"
         data-slot="notification-dot"
-        className={`mt-2 size-2 shrink-0 rounded-full transition-colors duration-200 ${item.read ? 'bg-border' : 'bg-destructive'}`}
+        className={`mt-2 size-2 shrink-0 pointer-coarse:mt-1.5 rounded-full transition-colors duration-200 ${item.read ? 'bg-border' : 'bg-destructive'}`}
       />
-      <span className="flex min-w-0 flex-col gap-0.5">
+      {/* A touch screen: when it was, at the end of the title's line. */}
+      <span className="flex min-w-0 flex-col gap-0.5 pointer-coarse:grid pointer-coarse:flex-1 pointer-coarse:grid-cols-[minmax(0,1fr)_auto] pointer-coarse:gap-x-2">
         <span className="text-sm font-semibold break-words">
           {d.title}
           {!item.read && <span className="sr-only"> ({tn.unreadMark})</span>}
         </span>
-        {d.body && <span className="text-[0.8125rem] break-words text-muted-foreground">{d.body}</span>}
-        <span className="text-xs text-muted-foreground">{item.at ? relativeTime(item.at, now) : tn.ongoing}</span>
+        {d.body && (
+          <span className="text-[0.8125rem] break-words text-muted-foreground pointer-coarse:col-span-2">{d.body}</span>
+        )}
+        <span className="text-xs text-muted-foreground pointer-coarse:col-start-2 pointer-coarse:row-start-1 pointer-coarse:leading-5">
+          {item.at ? relativeTime(item.at, now) : tn.ongoing}
+        </span>
       </span>
     </>
   )
   // An administrator's request to view the app as the person: while it waits, the two answers are on the notice.
   const asking = item.kind === 'viewed_as' && item.payload.pending === true
   const request = useViewRequests(asking).data?.requests.find((r) => r.id === item.ref)
-  const cls = `flex min-h-10 gap-3 border-b px-4 py-3 text-left outline-none transition-colors duration-150 last:border-b-0 hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset ${item.read ? '' : 'bg-brand/5'}`
+  const cls = `flex min-h-10 gap-3 border-b px-4 py-3 pointer-coarse:py-2 text-left outline-none transition-colors duration-150 last:border-b-0 hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset ${item.read ? '' : 'bg-brand/5'}`
   if (asking && request)
     return (
       <div
         data-slot="notification"
         data-unread={!item.read}
-        className={`flex min-w-0 flex-col gap-2 border-b px-4 py-3 last:border-b-0 ${item.read ? '' : 'bg-brand/5'}`}
+        className={`flex min-w-0 flex-col gap-2 border-b px-4 py-3 pointer-coarse:py-2 last:border-b-0 ${item.read ? '' : 'bg-brand/5'}`}
       >
         <div className="flex min-w-0 gap-3">{inner}</div>
         <ViewRequestAnswers

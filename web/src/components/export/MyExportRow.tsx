@@ -58,7 +58,7 @@ export function MyExportRow({
   ) : item.space.open ? (
     <Link
       to={spaceUrls(item.space.id).home()}
-      className="font-medium underline-offset-4 outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="touch-hit-y font-medium underline-offset-4 outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       {item.space.name}
     </Link>

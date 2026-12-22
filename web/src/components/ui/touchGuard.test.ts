@@ -16,9 +16,8 @@ const BIG = new RegExp(BIG_PATTERN, 'g')
 
 const ALLOWED: Record<string, { max: number; why: string }> = {
   'components/editor/BubbleToolbar.tsx': { max: 1, why: 'the address field of the link bubble' },
-  'components/layout/TenantSwitcher.tsx': { max: 2, why: 'the search field of a menu' },
   'components/layout/SpaceSwitcher.tsx': {
-    max: 6,
+    max: 4,
     why: 'rows of the switcher (a row has its phone and its touch class), and its menu item',
   },
   'components/ui/dropdown-menu.tsx': { max: 4, why: 'rows of a menu' },
@@ -46,6 +45,7 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 7,
     why: 'rows of the sidebar, and the chevron of a folder row (44 by 44 beside its icon, which the row is indented for: a box around a smaller one would cover the icon)',
   },
+  'components/files/NarrowRows.tsx': { max: 1, why: 'a row of a list (the whole row is the target)' },
   'components/layout/NewLocalSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/RemoveSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/spaces/AllSpacesPage.tsx': { max: 2, why: 'a row link of a list (the whole row is the target)' },
@@ -65,6 +65,7 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 1,
     why: 'the row that shows the address in place of its field: as tall as the fields of the same card',
   },
+  'lib/density.ts': { max: 1, why: 'the row of a list: the whole row is the target' },
   'lib/touch.ts': { max: 1, why: 'the helper itself: a segment 44 px wide' },
 }
 

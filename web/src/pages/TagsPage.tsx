@@ -120,7 +120,7 @@ export default function TagsPage() {
         <h1 className="truncate text-sm font-medium">{t.tags.title}</h1>
         {tags.data && <span className="shrink-0 text-xs text-muted-foreground">{t.tags.summary(all.length)}</span>}
       </TopBar>
-      <div className={`${LIST_COLUMN} space-y-4`}>{body}</div>
+      <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`}>{body}</div>
     </>
   )
 }

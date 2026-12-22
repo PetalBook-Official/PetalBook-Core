@@ -8,7 +8,7 @@
 // The whole row opens it. The "⋯" button, and a long press, open the menu that holds every action, favorite among
 // them; the star before the button is only there for a page or folder that is a favorite, so that the state shows
 // without a second button on every row. While something is selected the icon is a checkbox and a tap on the row
-// selects. Rows are separated by hairlines, 56px at least, and every control is 44px.
+// selects. Rows are separated by hairlines, 56px at least (44 on a touch screen), and every control is 44px.
 //
 // A list may have hundreds of rows, so a row does as little as it can. What every row needs alike (the permissions,
 // the favorites, the tags' colors, where a row leads) is read once by the list; the menu is the list's one menu
@@ -52,13 +52,16 @@ import { useEntryPeek } from '@/components/peek/PeekProvider'
 import { entryClick, folderItem, pageItem, useDragSourceAs, type EntryState } from './Entries'
 
 // The classes of the parts whose sizes the fitting depends on: the probe row is drawn with the same ones.
-const LINK = 'flex min-w-0 flex-1 items-start gap-3 py-2.5 pr-2 pl-3'
-const ICON = 'mt-0.5 flex size-6 shrink-0 items-center justify-center text-muted-foreground'
-const META = 'mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground'
+// A touch screen's row is 44 px: 6 px of padding around lines of 20, 16 and 16, 2 apart. A row of one line is centered.
+const LINK = 'flex min-w-0 flex-1 items-start gap-3 py-2.5 pr-2 pl-3 pointer-coarse:py-row-y'
+const ICON =
+  'mt-0.5 flex size-6 shrink-0 items-center justify-center text-muted-foreground pointer-coarse:mt-0 pointer-coarse:h-5'
+const META = 'mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground pointer-coarse:mt-0.5'
 const FOLDER = 'inline-flex max-w-[45%] min-w-0 shrink-0 items-center gap-1'
 const SHOWN = 'flex min-w-0 items-center gap-1'
-const TAG = 'shrink-0 max-w-full'
-const SOURCE = 'inline-block max-w-full min-w-0 shrink-0 truncate rounded-full border px-2 py-0.5 text-xs leading-tight'
+const TAG = 'shrink-0 max-w-full pointer-coarse:py-0 pointer-coarse:leading-4'
+const SOURCE =
+  'inline-block max-w-full min-w-0 shrink-0 truncate rounded-full border px-2 py-0.5 text-xs leading-tight pointer-coarse:py-0 pointer-coarse:leading-4'
 const MORE = 'shrink-0 text-xs text-muted-foreground tabular-nums'
 const STAR = 'flex size-6 shrink-0 items-center justify-center self-center'
 const MENU = 'size-11 shrink-0 self-center'
@@ -170,14 +173,17 @@ const RowIcon = memo(function RowIcon({
   icon,
   color,
   hidden,
+  alone,
 }: {
   kind: 'page' | 'folder'
   icon?: string
   color?: string
   hidden: boolean
+  // The row has its title's line only.
+  alone: boolean
 }) {
   return (
-    <span className={`${ICON} ${hidden ? 'invisible' : ''}`}>
+    <span className={`${ICON} ${alone ? 'pointer-coarse:self-center' : ''} ${hidden ? 'invisible' : ''}`}>
       <PageIcon
         icon={icon}
         color={color}
@@ -201,7 +207,7 @@ const RowHead = memo(function RowHead({ m }: { m: NarrowRowModel }) {
         {m.pinned && <PinMark className="self-center" />}
         {m.public && <PublicMark className="self-center" />}
         <span
-          className={`min-w-0 flex-1 truncate text-[0.95rem] ${m.untitled ? 'text-muted-foreground' : 'font-medium'}`}
+          className={`min-w-0 flex-1 truncate text-[0.95rem] pointer-coarse:text-[0.9375rem] pointer-coarse:leading-5 ${m.untitled ? 'text-muted-foreground' : 'font-medium'}`}
         >
           {m.title}
         </span>
@@ -215,7 +221,11 @@ const RowHead = memo(function RowHead({ m }: { m: NarrowRowModel }) {
           </time>
         )}
       </span>
-      {m.subtitle && <span className="block truncate text-sm text-muted-foreground">{m.subtitle}</span>}
+      {m.subtitle && (
+        <span className="block truncate text-sm text-muted-foreground pointer-coarse:mt-0.5 pointer-coarse:text-[0.8125rem] pointer-coarse:leading-4">
+          {m.subtitle}
+        </span>
+      )}
     </>
   )
 })
@@ -250,6 +260,7 @@ function NarrowRowView({
   const shared = useContext(SharedCtx)!
   const { urls, write, select, colors, ops, navigate, live } = shared
   const m = modelOf(row, spansFolders)
+  const hasMeta = !!(m.folder || m.note || m.chips.length > 0)
   const drag = useDragSourceAs(write, () => {
     const state = live.current(row)
     return state.selected ? state.dragItems() : [row.kind === 'page' ? pageItem(row.page) : folderItem(row.folder)]
@@ -287,7 +298,7 @@ function NarrowRowView({
       data-slot="narrow-row"
       data-kind={m.kind}
       {...(row.kind === 'folder' ? drop.props : {})}
-      className={`group/entry relative flex min-h-14 items-stretch transition-colors [contain-intrinsic-size:auto_4.5rem] [content-visibility:auto] ${over ? 'bg-primary/15 ring-2 ring-primary/40 ring-inset' : selected ? 'bg-primary/10' : ''} ${drag.dragging ? 'opacity-50' : ''}`}
+      className={`group/entry relative flex min-h-14 items-stretch transition-colors [contain-intrinsic-size:auto_4.5rem] pointer-coarse:min-h-row pointer-coarse:[contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] ${over ? 'bg-primary/15 ring-2 ring-primary/40 ring-inset' : selected ? 'bg-primary/10' : ''} ${drag.dragging ? 'opacity-50' : ''}`}
     >
       <a
         href={to}
@@ -295,10 +306,10 @@ function NarrowRowView({
         onClick={onClick}
         className={`${LINK} outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset`}
       >
-        <RowIcon kind={row.kind} icon={icon} color={color} hidden={selecting} />
-        <span className="min-w-0 flex-1">
+        <RowIcon kind={row.kind} icon={icon} color={color} hidden={selecting} alone={!m.subtitle && !hasMeta} />
+        <span className={`min-w-0 flex-1 ${!m.subtitle && !hasMeta ? 'pointer-coarse:self-center' : ''}`}>
           <RowHead m={m} />
-          {(m.folder || m.note || m.chips.length > 0) && <MetaLine m={m} shown={shown} cap={cap} colors={colors} />}
+          {hasMeta && <MetaLine m={m} shown={shown} cap={cap} colors={colors} />}
         </span>
       </a>
       {favorite && <FavoriteMark />}
