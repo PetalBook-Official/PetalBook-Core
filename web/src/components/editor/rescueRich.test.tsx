@@ -4,7 +4,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Editor } from '@tiptap/core'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { spaceApi } from '@/api/client'
+import { keys } from '@/api/hooks'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
@@ -109,7 +111,16 @@ async function showCard() {
   const el = document.createElement('div')
   document.body.append(el)
   const root = createRoot(el)
-  await act(async () => root.render(<RescuedTexts />))
+  // Above the sign-in page: nobody is signed in.
+  const qc = new QueryClient()
+  qc.setQueryData(keys.session, { mode: 'accounts', user: null })
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={qc}>
+        <RescuedTexts />
+      </QueryClientProvider>,
+    ),
+  )
   card = { root, el }
 }
 

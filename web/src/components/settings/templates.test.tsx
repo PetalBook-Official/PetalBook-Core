@@ -7,6 +7,9 @@ import { click, installDomShims, mount, settle, type, type FxMounted } from '@/t
 import { shareSpace } from '@/api/fixtures/data/scenes'
 import SettingsRoute from './SettingsRoute'
 
+// What the page keeps in the browser: all but the name of who is signed in (api/client).
+const kept = () => Object.keys(localStorage).filter((k) => k !== 'pb.signedIn')
+
 // The templates section of a space's settings, against the fixture server.
 
 // Counts the times the section's code is loaded (the factory runs on the first import).
@@ -259,13 +262,13 @@ describe('the templates section: someone who manages the space', () => {
 
   it('a conflict: taking their version replaces the form with it and forgets the text kept in the browser', async () => {
     await openInConflict()
-    expect(localStorage.length).toBe(1)
+    expect(kept()).toHaveLength(1)
     expect(dialog().querySelector('[data-conflict]')!.textContent).toContain(tt.settings.conflict.changed)
     await click(button(tt.settings.conflict.useTheirs))
     expect(field('template-title').value).toBe('别人的标题')
     expect(field('template-body').value).toBe('别人的正文')
     expect(dialog().querySelector('[data-conflict]')).toBeNull()
-    expect(localStorage.length).toBe(0)
+    expect(kept()).toHaveLength(0)
     expect(puts()).toHaveLength(1)
   })
 
@@ -283,7 +286,7 @@ describe('the templates section: someone who manages the space', () => {
     await settle(() => dialog().querySelector('[data-conflict]') === null, 'resolved')
     expect(listed().templates.find((x) => x.name === '日记')!.meta.title).toBe('我的标题')
     expect(field('template-body').value).toBe('我的正文')
-    expect(localStorage.length).toBe(0)
+    expect(kept()).toHaveLength(0)
   })
 
   // After saving over theirs the list and the template are read again; whichever comes back first, the form ends on
@@ -312,7 +315,7 @@ describe('the templates section: someone who manages the space', () => {
       await settle(() => dialog().querySelector('[data-conflict]') === null, 'resolved')
       expect(field('template-title').value).toBe('我的标题')
       expect(field('template-body').value).toBe('我的正文')
-      expect(localStorage.length).toBe(0)
+      expect(kept()).toHaveLength(0)
     })
   }
 

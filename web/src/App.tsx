@@ -13,13 +13,15 @@ import {
   onAlreadyDone,
   onForbidden,
   onHold,
+  onOtherPerson,
   onTermsNeeded,
   onSignedOut,
   onSpaceAccess,
   onUnavailable,
   onViewAsEnded,
+  watchPerson,
 } from '@/api/client'
-import { keys, lastSpace, refreshSpaceAccess, useSession, useSpaces } from '@/api/hooks'
+import { applyOtherPerson, keys, lastSpace, refreshSpaceAccess, useSession, useSpaces } from '@/api/hooks'
 import { AdminGate } from '@/components/admin/AdminGate'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
@@ -42,7 +44,7 @@ import { MY_EXPORTS_PATH } from '@/components/settings/sections'
 import { loadSettings, settingsReady } from '@/lib/preload'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
-import { activeTenantClient } from '@/lib/tenantClient'
+import { clientOfTenant } from '@/lib/tenantClient'
 import { ConnectionLabel } from '@/components/ConnectionLabel'
 import { anyUnsaved } from '@/editor/saveController'
 import { watchConnection, watchQueries } from '@/lib/connectionWatch'
@@ -391,14 +393,24 @@ export default function App() {
   // stays until the page is reloaded says why.
   useEffect(() => onForbidden((message) => void toast.error(message, { id: 'forbidden', duration: Infinity })), [])
   // A write that was made before, whose answer is not given again: what is on screen shows it once it is read again.
-  useEffect(() => onAlreadyDone(() => void (activeTenantClient() ?? queryClient).invalidateQueries()), [])
+  useEffect(() => onAlreadyDone((tenant) => void (clientOfTenant(tenant) ?? queryClient).invalidateQueries()), [])
   // The first 401 (the client reports it once) marks the session as gone.
   useEffect(
     () =>
       onSignedOut((endedReason) => {
-        void prefs.reset()
+        prefs.reset()
         // The sign-in page says why from the session it is given.
         queryClient.setQueryData<SessionInfo>(keys.session, (prev) => prev && { ...prev, user: null, endedReason })
+      }),
+    [],
+  )
+  // Another person signed in in another tab: this one shows their app, and nothing of the one before.
+  useEffect(() => watchPerson(), [])
+  useEffect(
+    () =>
+      onOtherPerson((session) => {
+        applyOtherPerson(queryClient, session)
+        toast(t.auth.otherPerson(session.user?.name ?? ''), { id: 'other-person', duration: 10_000 })
       }),
     [],
   )
@@ -415,15 +427,17 @@ export default function App() {
   // is read again (and the space an administrator is viewing, which the list lacks).
   useEffect(
     () =>
-      onSpaceAccess((space, notFound) => void refreshSpaceAccess(activeTenantClient() ?? queryClient, space, notFound)),
+      onSpaceAccess(
+        (space, notFound, tenant) => void refreshSpaceAccess(clientOfTenant(tenant) ?? queryClient, space, notFound),
+      ),
     [],
   )
   // A write refused because the remote cannot be reached says the sync state
   // changed: look again, so the indicator by the space name is not out of date.
   useEffect(
     () =>
-      onUnavailable(() => {
-        const qc = activeTenantClient() ?? queryClient
+      onUnavailable((tenant) => {
+        const qc = clientOfTenant(tenant) ?? queryClient
         void qc.invalidateQueries({ queryKey: keys.spaces })
         void qc.invalidateQueries({
           predicate: (q) => q.queryKey[0] === 'space' && q.queryKey[2] === 'remote',

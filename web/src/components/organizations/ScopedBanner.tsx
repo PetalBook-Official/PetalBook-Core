@@ -8,6 +8,7 @@ import { RowMenuButton, onBanner } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { flushAllSaves } from '@/editor/saveController'
 import { signOutTo } from '@/lib/auth'
+import { didNotLeave, mayLeave } from '@/lib/leaving'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { useTitleBanner } from '@/lib/titleBar'
 import { t } from '@/i18n'
@@ -28,17 +29,20 @@ export function ScopedBanner({ org }: { org: string }) {
   }, [])
 
   const signInFully = async () => {
+    if (!mayLeave()) return
     setBusy(true)
     // What is typed goes to the server first, if it will take it within a few seconds.
     await Promise.race([flushAllSaves(), new Promise((r) => setTimeout(r, 4000))]).catch(() => undefined)
+    await Promise.race([syncedPrefs()?.flush(), new Promise((r) => setTimeout(r, 2000))]).catch(() => undefined)
     try {
       await api.logout()
     } catch (e) {
+      didNotLeave()
       setBusy(false)
       toast.error(e instanceof Error ? e.message : t.auth.failed)
       return
     }
-    void syncedPrefs()?.reset()
+    syncedPrefs()?.reset()
     // The app leaves for the sign-in page once the session is gone: this one.
     signOutTo('/login?local=1')
     applySession(qc, null)

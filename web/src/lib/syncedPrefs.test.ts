@@ -272,13 +272,117 @@ describe('whose they are', () => {
     expect(api.server).toEqual({ 'pb.table.users': { hidden: ['email'] }, 'pb.files.mixed': true })
   })
 
-  it('reset sends what is waiting first', async () => {
+  it('reset sends nothing and keeps it for that person', async () => {
     const api = fake()
     const p = createSyncedPrefs({ api, quietMs: 60_000 })
     await p.hydrate('U1')
     p.write('a', 1)
-    await p.reset()
+    p.reset()
+    expect(api.patches).toEqual([])
+    expect(p.read('a')).toBeNull()
+    await p.hydrate('U1')
+    await p.flush()
     expect(api.server).toEqual({ a: 1 })
+  })
+
+  it('another person’s sign-in leaves what was not sent', async () => {
+    const a = fake()
+    const pa = createSyncedPrefs({ api: a, quietMs: 60_000 })
+    await pa.hydrate('A')
+    pa.write('x', 1)
+    pa.reset()
+    const b = fake()
+    await pa.hydrate('B')
+    const second = createSyncedPrefs({ api: b })
+    await second.hydrate('B')
+    expect(second.read('x')).toBeNull()
+    expect(b.patches).toEqual([])
+    expect(browserPrefs.read('pb.prefs.unsent/A')).toEqual({ x: 1 })
+  })
+
+  it('a send that fails after another person came is not put in their queue', async () => {
+    const api = fake()
+    let fail!: () => void
+    const p = createSyncedPrefs({
+      api: { get: () => api.get(), patch: () => new Promise((_, no) => (fail = () => no(new Error('offline')))) },
+      quietMs: 60_000,
+    })
+    await p.hydrate('A')
+    p.write('x', 1)
+    const sent = p.flush()
+    await p.hydrate('B')
+    fail()
+    await sent
+    expect(p.status().waiting).toBe(0)
+    expect(browserPrefs.read('pb.prefs.unsent/A')).toEqual({ x: 1 })
+    expect(browserPrefs.read('pb.prefs.unsent/B')).toBeNull()
+  })
+})
+
+describe('what was not sent', () => {
+  it('follows what the person sets while the personal space is away', async () => {
+    const api = fake()
+    api.down = false
+    const p = createSyncedPrefs({ api, quietMs: 10, retryMs: 60_000 })
+    await p.hydrate('U1')
+    api.down = true
+    p.write('x', 1)
+    await vi.advanceTimersByTimeAsync(20)
+    api.down = false
+    api.personal = false
+    const away = createSyncedPrefs({ api, quietMs: 10 })
+    await away.hydrate('U1')
+    away.write('x', 2)
+    const next = createSyncedPrefs({ api, quietMs: 10 })
+    await next.hydrate('U1')
+    expect(next.read('x')).toBe(2)
+    api.personal = true
+    const back = createSyncedPrefs({ api, quietMs: 10 })
+    await back.hydrate('U1')
+    await vi.advanceTimersByTimeAsync(20)
+    expect(api.server).toEqual({ x: 2 })
+  })
+
+  it('follows what the person sets after the space went away during a send, too', async () => {
+    let answer!: (r: { personal: boolean }) => void
+    const p = createSyncedPrefs({
+      api: {
+        get: async () => ({ personal: true, prefs: {} }),
+        patch: () => new Promise((r) => (answer = r)),
+      },
+      quietMs: 10,
+    })
+    await p.hydrate('U1')
+    p.write('y', 1)
+    await vi.advanceTimersByTimeAsync(20)
+    p.write('x', 1)
+    answer({ personal: false })
+    await vi.advanceTimersByTimeAsync(0)
+    p.write('x', 2)
+    p.reset()
+    expect(browserPrefs.read('pb.prefs.unsent/U1')).toEqual({ x: 2 })
+  })
+
+  it('gives way to what is written while the file is being read', async () => {
+    const api = fake({}, false)
+    browserPrefs.write('pb.prefs.unsent/U1', { x: 1 })
+    const p = createSyncedPrefs({ api })
+    const read = p.hydrate('U1')
+    p.write('x', 2)
+    await read
+    expect(p.read('x')).toBe(2)
+    expect(browserPrefs.read('pb.prefs.unsent/U1')).toEqual({ x: 2 })
+  })
+
+  it('written before the file was read goes from this browser with its person', async () => {
+    const api = fake()
+    api.down = true
+    const p = createSyncedPrefs({ api })
+    await p.hydrate('A')
+    p.write('pb.table.x', 1)
+    p.reset()
+    expect(p.read('pb.table.x')).toBeNull()
+    expect(browserPrefs.read('pb.prefs.unsent/A')).toEqual({ 'pb.table.x': 1 })
   })
 })
 

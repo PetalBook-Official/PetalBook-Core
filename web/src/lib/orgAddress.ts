@@ -6,8 +6,10 @@
 // so every link, `navigate()` and test of a page stays as it is. The address is made at the edge, by the history the
 // router is created on (createOrgRouter): it takes `/o/{slug}` off what it reads (a reload, back and forward, a link
 // opened in a new tab) and puts it on what the router writes, for the organization the tab is in. Who decides which
-// organization that is, is TenantProvider: it reads the address (addressSlug) and tells the history what to write
-// (writeAddressOrg).
+// organization that is, is TenantProvider: it reads the address of the location it renders (addressSlug) and tells the
+// history what to write (writeAddressOrg). The browser's address runs ahead of what is rendered (the router applies a
+// location in a transition, and a blocked back or forward shows its target for a moment), so the history notes the
+// organization of each entry it writes or reads.
 
 import {
   UNSAFE_createBrowserHistory as createBrowserHistory,
@@ -63,9 +65,27 @@ export function addressFor(slug: string | null | undefined, path: string): strin
   return `/o/${encodeURIComponent(slug)}${path}`
 }
 
-// The organization the browser's address names now: its slug, or null when it names none.
-export function addressSlug(): string | null {
+const slugs = new Map<string, string | null>()
+const note = (key: string, address: Pick<Location, 'pathname'>) => slugs.set(key, parseAddress(address.pathname).slug)
+
+// The organization an address names: its slug, or null when it names none. With `key`, the address of that entry of the
+// history; else, or for an entry the history has not seen, the browser's address now.
+export function addressSlug(key?: string): string | null {
+  const noted = key === undefined ? undefined : slugs.get(key)
+  if (noted !== undefined) return noted
   return typeof window === 'undefined' ? null : parseAddress(window.location.pathname).slug
+}
+
+// Writes the address of the current entry again for another organization, in place: the router's location stays.
+export function rewriteAddress(key: string, slug: string | null): void {
+  writeAddressOrg(slug)
+  const { path } = parseAddress(window.location.pathname)
+  window.history.replaceState(
+    window.history.state,
+    '',
+    addressFor(slug, path) + window.location.search + window.location.hash,
+  )
+  slugs.set(key, slug)
 }
 // The browser's address, as the router sees it only with `/o/{slug}` on: for a place to come back to.
 export function browserAddress(): string {
@@ -108,19 +128,29 @@ const without = <L extends Pick<Location, 'pathname'>>(loc: L): L => {
 // is its mask (the router's own way of showing another address than the location it holds).
 export function createOrgHistory(window?: Window) {
   const base = createBrowserHistory({ window })
+  // A location that comes with a mask of its own (a change of organization) is written as it says.
   const masked = (to: Location | To): Location | To => {
     if (typeof to === 'string' || !('key' in to)) return to
-    const mask = withOrg({ pathname: to.pathname, search: to.search, hash: to.hash })
-    return mask.pathname === to.pathname ? to : { ...to, mask }
+    let out = to
+    if (!to.mask) {
+      const mask = withOrg({ pathname: to.pathname, search: to.search, hash: to.hash })
+      if (mask.pathname !== to.pathname) out = { ...to, mask }
+    }
+    note(out.key, out.mask ?? out)
+    return out
+  }
+  const read = (loc: Location): Location => {
+    note(loc.key, loc.mask ?? loc)
+    return without(loc)
   }
   return {
     get action() {
       return base.action
     },
     get location() {
-      return without(base.location)
+      return read(base.location)
     },
-    listen: (fn: Parameters<typeof base.listen>[0]) => base.listen((u) => fn({ ...u, location: without(u.location) })),
+    listen: (fn: Parameters<typeof base.listen>[0]) => base.listen((u) => fn({ ...u, location: read(u.location) })),
     createHref: (to: To) => base.createHref(withOrg(to)),
     createURL: base.createURL,
     encodeLocation: base.encodeLocation,

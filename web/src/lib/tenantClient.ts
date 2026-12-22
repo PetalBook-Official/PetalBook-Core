@@ -95,6 +95,10 @@ let active: QueryClient | null = null
 
 export const activeTenantClient = (): QueryClient | null => active
 
+// The client of an organization that has one (none for no organization), whichever the app is under.
+export const clientOfTenant = (tenant: string | null): QueryClient | undefined =>
+  tenant === null ? undefined : made.get(tenant)
+
 // The QueryClient of tenant's cache for the site's client `main`: the same one while the same person looks at the same
 // tenant. A different person starts over.
 export function tenantClient(main: QueryClient, who: string | null, tenant: string): QueryClient {

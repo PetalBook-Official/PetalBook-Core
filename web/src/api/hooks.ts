@@ -15,12 +15,12 @@ import {
 } from '@tanstack/react-query'
 import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
-import { forgetTenantClients, mainClientOf } from '@/lib/tenantClient'
+import { forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
 import { browserNotifyOn } from '@/lib/browserNotify'
 import { waitForSaves } from '@/editor/saveController'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { spaceUrls } from '@/lib/urls'
-import { api, ApiError, spaceApi } from './client'
+import { api, ApiError, setTermsNeeded, spaceApi } from './client'
 import { clearPendingMethod } from '@/lib/lastAccount'
 import { signOutTo } from '@/lib/auth'
 import { parseTagColor } from '../lib/tagColors.ts'
@@ -485,7 +485,13 @@ function startOverEverywhere(qc: QueryClient) {
   if (main !== qc) startOver(main)
   forgetTenantClients()
   adoptCurrentTenantId(null)
+  setTermsNeeded(null)
   return main
+}
+
+// Another person signed in in another tab (api/client): the cache starts over, with their session.
+export function applyOtherPerson(qc: QueryClient, session: SessionInfo) {
+  startOverEverywhere(qc).setQueryData<SessionInfo>(keys.session, session)
 }
 
 // A new picture of the person (or the default again): every place that shows them takes it at once, the session's
@@ -547,9 +553,15 @@ export function applySignIn(qc: QueryClient, answer: SignInAnswer) {
 // change of space, and without the key the next render gives a request still on its way the other space's callbacks:
 // its answer would go to that space's cache. With it, the request ends as it was sent (api/spaceWrites.test.ts).
 
+// The requests of a space for what may go on sending after its page has gone: they stay with the organization of the
+// page's client.
+export function useSpaceApiOf(space: string) {
+  const qc = useQueryClient()
+  return useMemo(() => spaceApi(space, tenantOfClient(qc)), [space, qc])
+}
+
 export function useSpaceApi() {
-  const space = useSpaceId()
-  return useMemo(() => spaceApi(space), [space])
+  return useSpaceApiOf(useSpaceId())
 }
 
 // A space that is switched off (or one the list does not show yet) is not asked

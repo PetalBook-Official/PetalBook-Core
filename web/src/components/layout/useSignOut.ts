@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { applySession } from '@/api/hooks'
 import { flushAllSaves } from '@/editor/saveController'
+import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { t } from '@/i18n'
 
@@ -12,6 +13,8 @@ export function useSignOut(): () => Promise<void> {
   const qc = useQueryClient()
   const navigate = useNavigate()
   return async () => {
+    // Asked before anything ends: a refusal leaves the session and the page as they are.
+    if (!mayLeave()) return
     // What is typed goes to the server first, if it will take it within a few
     // seconds; the browser's own draft keeps whatever does not make it.
     await Promise.race([flushAllSaves(), new Promise((r) => setTimeout(r, 4000))]).catch(() => undefined)
@@ -21,13 +24,14 @@ export function useSignOut(): () => Promise<void> {
     try {
       idp = await api.logout()
     } catch (e) {
+      didNotLeave()
       toast.error(e instanceof Error ? e.message : t.auth.failed)
       return
     }
-    void syncedPrefs()?.reset()
+    syncedPrefs()?.reset()
     applySession(qc, null)
     // A SAML identity provider's own logout comes next, and sends the browser back to the sign-in page.
     if (idp) return window.location.assign(idp)
-    navigate('/login', { replace: true })
+    withoutAsking(() => void navigate('/login', { replace: true }))
   }
 }

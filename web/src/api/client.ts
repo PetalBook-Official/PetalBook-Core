@@ -8,7 +8,7 @@ import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { noteRestoring } from '@/lib/restoring'
-import { keepMadeFor, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
+import { currentTenantId, keepMadeFor, runInTenant, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 import { tcn } from '@/i18n/connection'
 
 import { connection, exchange, Lost, type Answer } from './exchange'
@@ -298,6 +298,102 @@ let knownUser: string | null = null
 export const currentUserId = () => knownUser
 export function rememberUser(id: string | null) {
   knownUser = id
+  writeMarker(id ?? '')
+}
+// Forgets whom this tab has seen, and says nothing to the other tabs: a view as a person that is left was the only
+// place that person was signed in, and what the tab asks next is its own person's again.
+export function forgetUser() {
+  knownUser = null
+}
+
+// --- another person in another tab -----------------------------------------------------------
+//
+// The cookie is the browser's, so a sign-in in one tab changes whom every other tab's requests are made as. The tab that
+// learns who is signed in leaves the id here for the others ('' after a sign-out). It is only a hint: a tab that reads
+// another name asks the server, whose session decides. A tab that views the app as a person neither writes nor looks.
+const PERSON_KEY = 'pb.signedIn'
+
+function writeMarker(id: string) {
+  if (viewAsId() !== null) return
+  try {
+    localStorage.setItem(PERSON_KEY, id)
+  } catch {
+    // Without storage a tab reads the session each time it becomes visible (watchPerson). A full one still lets the
+    // old name be taken out, which would else stand for good (removing needs no room).
+    try {
+      localStorage.removeItem(PERSON_KEY)
+    } catch {
+      // No storage at all.
+    }
+  }
+}
+
+// null: nothing is said (no marker, or no storage). undefined: storage cannot be read.
+function readMarker(): string | null | undefined {
+  try {
+    return localStorage.getItem(PERSON_KEY)
+  } catch {
+    return undefined
+  }
+}
+
+const namesAnother = () => {
+  if (knownUser === null || viewAsId() !== null) return false
+  const marker = readMarker()
+  return typeof marker === 'string' && marker !== knownUser
+}
+
+// One read of the session for all who wait for it.
+let checking: Promise<void> | null = null
+function checkPerson(): Promise<void> {
+  // Read for no organization: the next person may be none of the one this tab is in, which is a 404.
+  checking ??= api
+    .session(undefined, { tenant: null })
+    .then((s) => {
+      if (!s.user) markSignedOut(undefined)
+    })
+    .finally(() => {
+      checking = null
+    })
+  return checking
+}
+
+type OtherPersonListener = (session: SessionInfo) => void
+const otherPersonListeners = new Set<OtherPersonListener>()
+// The session is another person's than the one this tab showed: the app starts over for them.
+export function onOtherPerson(fn: OtherPersonListener): () => void {
+  otherPersonListeners.add(fn)
+  return () => void otherPersonListeners.delete(fn)
+}
+
+function personChanged(session: SessionInfo & { user: User }) {
+  // First what is typed is put away as the person's it was: nothing is sent while the session is gone.
+  markSignedOut(undefined)
+  rememberUser(session.user.id)
+  markSignedIn()
+  otherPersonListeners.forEach((fn) => fn(session))
+}
+
+// Looks for another person when another tab says one signed in, and when this tab is looked at again (a frozen or
+// restored tab misses the event).
+export function watchPerson(): () => void {
+  const look = () => {
+    if (!signedOut && namesAnother()) void checkPerson().catch(() => undefined)
+  }
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === PERSON_KEY) look()
+  }
+  const onVisible = () => {
+    if (document.visibilityState !== 'visible') return
+    if (readMarker() !== undefined) look()
+    else if (knownUser !== null && !signedOut && viewAsId() === null) void checkPerson().catch(() => undefined)
+  }
+  window.addEventListener('storage', onStorage)
+  document.addEventListener('visibilitychange', onVisible)
+  return () => {
+    window.removeEventListener('storage', onStorage)
+    document.removeEventListener('visibilitychange', onVisible)
+  }
 }
 
 // Tells the server the language the person chose, when someone is signed in (docs/api.md, "The account's language").
@@ -445,7 +541,7 @@ const USER_LEVEL_403 =
 // while the remote is out of reach or paused. The app learns of it once, from
 // whichever request hit it, so the sync indicator can look again.
 
-type UnavailableListener = () => void
+type UnavailableListener = (tenant: string | null) => void
 const unavailableListeners = new Set<UnavailableListener>()
 export function onUnavailable(fn: UnavailableListener): () => void {
   unavailableListeners.add(fn)
@@ -472,7 +568,8 @@ export function onViewAsEnded(fn: ViewAsEndedListener): () => void {
 // it can as well be a page that is gone: `notFound` says which kind it was, and the
 // app decides how much to look again. The app is told once per refusal.
 
-type AccessListener = (space: string | null, notFound: boolean) => void
+// `tenant` is the organization the refused request was made for.
+type AccessListener = (space: string | null, notFound: boolean, tenant: string | null) => void
 const accessListeners = new Set<AccessListener>()
 export function onSpaceAccess(fn: AccessListener): () => void {
   accessListeners.add(fn)
@@ -502,6 +599,10 @@ interface RequestOptions {
   onProgress?: (loaded: number, total: number) => void
   // Nobody waits for it (a poll): it is not made while PetalBook is away.
   background?: boolean
+  // The person it is made for, when that was decided before the request (spaceApi); else the one signed in now.
+  who?: string | null
+  // Made for no organization, whatever the one the tab is in.
+  tenant?: null
 }
 
 // Called off for taking too long (AbortSignal.timeout), as opposed to called off on purpose.
@@ -574,7 +675,7 @@ const CHECKS_FIRST = [401, 403, 404, 507]
 const aborted = () => new DOMException('The operation was aborted.', 'AbortError')
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
-type AlreadyDoneListener = () => void
+type AlreadyDoneListener = (tenant: string | null) => void
 const alreadyDoneListeners = new Set<AlreadyDoneListener>()
 // A write turned out to have been made before, and its answer is not given again: what is on screen is read again.
 export function onAlreadyDone(fn: AlreadyDoneListener): () => void {
@@ -588,8 +689,9 @@ export function onAlreadyDone(fn: AlreadyDoneListener): () => void {
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   // The organization the request is made for, and the scope, decided now, before the first await (lib/currentTenant,
   // lib/adminScope): its headers and what its refusal is about, however often it is sent.
-  const tenant = tenantOfRequest(opts.signal)
+  const tenant = opts.tenant === null ? null : tenantOfRequest(opts.signal)
   const scope = scopeOfRequest(opts.signal)
+  const who = opts.who !== undefined ? opts.who : knownUser
   const method = opts.method ?? 'GET'
   const barePath = path.split('?')[0]
   const kind = kindOf(method, barePath, opts.blob !== undefined, opts.body)
@@ -601,7 +703,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   let again = false
   let verified = false
   const once = (over: Partial<Sending> = {}) =>
-    send<T>({ path, method, barePath, kind, body, opts, tenant, scope, id: id?.id, again, ...over })
+    send<T>({ path, method, barePath, kind, body, opts, tenant, scope, who, id: id?.id, again, ...over })
   const noAnswer = (lost: NonNullable<ApiError['lost']>, retry = false) => {
     const err = new ApiError(0, 'network', lostText(kind, barePath, lost, retry))
     err.lost = lost
@@ -661,7 +763,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
         }
         if (e.code === 'already_done') {
           if (id) writeIds.made(place, id)
-          alreadyDoneListeners.forEach((fn) => fn())
+          alreadyDoneListeners.forEach((fn) => fn(tenant))
           // Only the address of the thing itself: it answers what the write would have.
           const made = e.location?.startsWith(`${API_BASE}${barePath}/`) ? e.location.slice(API_BASE.length) : null
           if (made)
@@ -702,6 +804,7 @@ interface Sending {
   opts: RequestOptions
   tenant: string | null
   scope: string | null
+  who: string | null
   id: string | undefined
   again: boolean
 }
@@ -711,7 +814,17 @@ async function send<T>(s: Sending): Promise<T> {
   const { path, method, barePath, opts, tenant } = s
   const { signal, contentType } = opts
   const isSignIn = SIGN_IN_PATHS.test(barePath)
-  if (signedOut && !isSignIn) throw new ApiError(401, 'unauthenticated', t.errors.signedOut)
+  if (!isSignIn) {
+    if (!signedOut && namesAnother())
+      await checkPerson().catch(() => {
+        const unsent = new ApiError(0, 'network', tcn.write.notSent)
+        unsent.lost = 'notSent'
+        throw unsent
+      })
+    // What was made for a person who is not the one signed in now is not sent in the other's name.
+    if (signedOut || (s.who !== null && s.who !== knownUser))
+      throw new ApiError(401, 'unauthenticated', t.errors.signedOut)
+  }
   // A file goes out as its bytes: every fetch implementation sends those the
   // same way, which cannot be said of a Blob made by another library.
   const blob = typeof s.body === 'object'
@@ -787,16 +900,24 @@ async function send<T>(s: Sending): Promise<T> {
     if (res.status === 401 && !isSignIn && !gated) markSignedOut(endedReasonOf(err.reason))
     if (res.status === 403 && err.error === 'passkey_required' && !isSignIn && !gated)
       holdListeners.forEach((fn) => fn('passkey'))
-    if (res.status === 403 && err.error === 'terms_required' && !isSignIn) setTermsNeeded(asTermsNeeded(json))
+    if (res.status === 403 && err.error === 'terms_required' && !isSignIn) {
+      const terms = asTermsNeeded(json)
+      // An organization's terms cover that organization: a late refusal of one the tab has left says nothing here, and
+      // neither does one of a request that named none (made before the tab knew its organization, so answered for the
+      // one the server remembers). A refused switch is about the organization being asked for. A view as a person
+      // names none at all.
+      const here = tenant === currentTenantId() && (tenant !== null || viewAsId() !== null)
+      if (terms?.layer === 'site' || here || barePath === '/session/tenant') setTermsNeeded(terms)
+    }
     if (res.status === 403 && err.error === 'password_change_required' && !isSignIn)
       holdListeners.forEach((fn) => fn('password'))
-    if (err.error === 'unavailable') unavailableListeners.forEach((fn) => fn())
+    if (err.error === 'unavailable') unavailableListeners.forEach((fn) => fn(tenant))
     if (err.error === 'view_as_ended' && viewAsId() !== null) viewAsEndedListeners.forEach((fn) => fn())
     if (err.error === 'space_disabled' || err.error === 'no_permission' || err.error === 'not_found') {
       const space = /^\/spaces\/([^/]+)/.exec(barePath)?.[1]
       // Only requests inside a space say anything about the space.
       if (space || err.error !== 'not_found')
-        accessListeners.forEach((fn) => fn(space ? decodeURIComponent(space) : null, err.error === 'not_found'))
+        accessListeners.forEach((fn) => fn(space ? decodeURIComponent(space) : null, err.error === 'not_found', tenant))
     }
     const retry = Number(res.headers.get('Retry-After'))
     const wait = Number.isFinite(retry) && retry > 0 ? retry : undefined
@@ -884,9 +1005,20 @@ export const myExportUrl = (id: string): string => `${API_BASE}/exports/${enc(id
 const exportQuery = (scope: ExportScope, format: ExportFormat): string =>
   `?${'page' in scope ? `page=${enc(scope.page)}` : `folder=${enc(scope.folder)}`}&format=${format}`
 
+// `request`, for a person and (when given) an organization decided beforehand.
+function requestFor(who: string | null, tenant: string | undefined) {
+  return <T>(path: string, opts: RequestOptions = {}): Promise<T> => {
+    const go = () => request<T>(path, { ...opts, who })
+    return tenant === undefined ? go() : runInTenant(tenant, go)
+  }
+}
+
 // Everything under one space. A space id is a path segment of the URL, so each
 // caller says which space it means; there is no "current" space in this module.
-export function spaceApi(space: string) {
+// What it sends is for the person signed in when it was made, and, with `tenant`, for that organization, also after
+// the page that made it has gone (an editor's last commit, the next file of an import).
+export function spaceApi(space: string, tenant?: string) {
+  const request = requestFor(knownUser, tenant)
   const base = (rest = '') => `/spaces/${enc(space)}${rest}`
   const pageBase = (id: string, rest = '') => base(`/pages/${enc(id)}${rest}`)
   return {
@@ -1235,14 +1367,19 @@ export const api = {
     request<DropMoved>(`/drop/${encodeURIComponent(id)}/inbox`, { method: 'POST', signal }),
 
   // --- session and signing in ---
-  session: async (signal?: AbortSignal) => {
-    const s = await request<SessionInfo>('/session', { signal })
+  session: async (signal?: AbortSignal, of: Pick<RequestOptions, 'tenant'> = {}) => {
+    const before = knownUser
+    const s = await request<SessionInfo>('/session', { signal, ...of })
     rememberDefaultLanguage(s.defaultLanguage)
     notePlace(s)
     accountsServer = s.mode === 'accounts'
-    if (s.user) {
-      markSignedIn()
-      rememberUser(s.user.id)
+    // An answer asked for before someone signed in here says nothing of who is signed in now.
+    if (s.user && knownUser === before) {
+      if (before !== null && s.user.id !== before && viewAsId() === null) personChanged({ ...s, user: s.user })
+      else {
+        markSignedIn()
+        rememberUser(s.user.id)
+      }
     }
     return s
   },
@@ -1331,10 +1468,9 @@ export const api = {
   // go on to sign out there (a signed request): that address, else null.
   logout: async (): Promise<string | null> => {
     const r = await request<{ idpLogout?: string } | undefined>('/logout', { method: 'POST' })
-    setTermsNeeded(null)
     // On purpose: the browser forgets who it was too (a session that ended by itself keeps it).
     forgetLastAccount()
-    knownUser = null
+    rememberUser(null)
     return typeof r?.idpLogout === 'string' && r.idpLogout.startsWith('https://') ? r.idpLogout : null
   },
   // What the sign-in page draws: the enabled providers, the mode in effect and whether passkeys work.
@@ -1476,7 +1612,10 @@ export const api = {
   registerConfirm: async (token: string) => {
     const r = await request<RegisterConfirmAnswer>('/register/confirm', { method: 'POST', body: { token } })
     // A request to join signs nobody in.
-    if (!r.request) markSignedIn()
+    if (!r.request) {
+      markSignedIn()
+      rememberUser(r.user.id)
+    }
     return r
   },
   // The waiting page of a sign-up that asked to join an organization (3.6 d5): the registration link's token shows the

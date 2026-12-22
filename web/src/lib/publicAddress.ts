@@ -5,10 +5,11 @@
 // be on. The engine and a server without --public-url have none, and then there is no link to give.
 // A lint rule keeps the page's address out of other code (eslint.config.js).
 
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { currentTenantId } from '@/lib/currentTenant'
+import { tenantOfClient } from '@/lib/tenantClient'
 import { inShell } from '@/lib/shell'
 
 // A browser on the server itself: the page's own address is the public one.
@@ -43,7 +44,9 @@ export function useServerOrigin(): string | null | undefined {
 export function usePublicOrigin(): string | null {
   const meta = useMeta()
   const tenants = useSession().data?.user?.tenants
-  return publicOrigin(meta.data?.publicUrl, tenants?.find((x) => x.id === currentTenantId())?.host)
+  // Of the organization's own client: the tab's value is set only once the organization's pages are on screen.
+  const tenant = tenantOfClient(useQueryClient()) ?? currentTenantId()
+  return publicOrigin(meta.data?.publicUrl, tenants?.find((x) => x.id === tenant)?.host)
 }
 
 // The address of the page being looked at, for another person; null as for usePublicOrigin.
