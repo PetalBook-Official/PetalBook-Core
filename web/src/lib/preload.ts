@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { readAhead } from './staleChunk'
 
 // The settings dialog and the administration are chunks of their own. Reading one when a person clicks makes the click
 // wait, so it is read before: when a pointer or the keyboard reaches a way in (and the settings once the app is idle after
@@ -12,6 +13,7 @@ interface Connection {
 
 // Whether this connection can spare a read nobody asked for yet.
 export function mayPreload(): boolean {
+  if (navigator.onLine === false) return false
   const c = (navigator as { connection?: Connection }).connection
   if (!c) return true
   return c.saveData !== true && !/(^|-)2g$/.test(c.effectiveType ?? '')
@@ -36,7 +38,8 @@ function ahead<T extends Chunk>(read: () => Promise<T>) {
     pending = now
     now.then(
       (m) => {
-        ready = m.default
+        // Nothing at all while the page is being reloaded for a build that is gone (lib/staleChunk).
+        ready = (m as T | undefined)?.default ?? null
       },
       () => {
         if (pending === now) pending = null
@@ -50,7 +53,7 @@ function ahead<T extends Chunk>(read: () => Promise<T>) {
     // Ahead of the click: a no-op on a connection that should not.
     preload: () => {
       if (pending || !mayPreload()) return
-      void load().catch(() => {})
+      void readAhead(load)
     },
   }
 }

@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { safeReturn } from '@/lib/auth'
+import { readAhead } from '@/lib/staleChunk'
 import { hostReturn, useTenantHost } from '@/lib/orgHost'
 import { HostReturn } from './hostReturn'
 import {
@@ -79,8 +80,8 @@ const DEPTH = { identify: 0, password: 1, code: 1, sso: 1, signup: 2, requested:
 function useReadAhead() {
   useEffect(() => {
     const read = () => {
-      void import('./MailPages')
-      void import('./SsoEntryPage')
+      void readAhead(() => import('./MailPages'))
+      void readAhead(() => import('./SsoEntryPage'))
     }
     const timer = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(read) : read()), 1500)
     return () => clearTimeout(timer)

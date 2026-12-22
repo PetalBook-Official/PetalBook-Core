@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react'
 import { mayPreload } from '@/lib/preload'
+import { readAhead } from '@/lib/staleChunk'
 import {
   Activity,
   BadgeCheck,
@@ -55,7 +56,7 @@ function lazyNamed<K extends string>(load: () => Promise<Record<K, ComponentType
     return <Chosen />
   }
   Page.preload = () => {
-    if (!ready && mayPreload()) void read().catch(() => {})
+    if (!ready && mayPreload()) void readAhead(read)
   }
   return Page
 }

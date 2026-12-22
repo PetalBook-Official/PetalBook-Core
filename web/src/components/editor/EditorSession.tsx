@@ -127,6 +127,7 @@ import { SourcesEditor } from '@/components/editor/SourceEditor'
 import { DEFAULT_SOURCES } from '@/lib/sources'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { failureText } from '@/lib/failure'
+import { readAhead } from '@/lib/staleChunk'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
 import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
@@ -1230,8 +1231,8 @@ export function EditorSession({
                 <Button
                   variant="ghost"
                   onClick={openHistory}
-                  onPointerEnter={() => void loadHistory()}
-                  onFocus={() => void loadHistory()}
+                  onPointerEnter={() => void readAhead(loadHistory)}
+                  onFocus={() => void readAhead(loadHistory)}
                   title={t.history.openHint}
                   aria-label={t.history.open}
                   className={`${topBarTextButton} ${hideFrom[FOLD.secondary]}`}

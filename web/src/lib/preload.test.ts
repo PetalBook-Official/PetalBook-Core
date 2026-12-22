@@ -126,6 +126,38 @@ describe('reading the administration ahead', () => {
     expect(admin.times).toBe(1)
   })
 
+  it('reads nothing while the browser is offline', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    preload.preloadAdmin()
+    await Promise.resolve()
+    expect(admin.times).toBe(0)
+    online.mockRestore()
+  })
+
+  it('does not reload the page for a read that failed, whoever listens for it', async () => {
+    const stale = await import('./staleChunk')
+    const reload = vi.fn()
+    stale.env.reload = reload
+    stale.installStaleChunkHandler()
+    const fail = () =>
+      Promise.resolve().then(() => {
+        const error = new TypeError('Failed to fetch dynamically imported module: http://x/assets/A-1.js')
+        const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload: error })
+        window.dispatchEvent(event)
+        if (!event.defaultPrevented) throw error
+      })
+    vi.mocked(preload.chunks.admin).mockImplementation(fail as never)
+    vi.mocked(preload.chunks.settings).mockImplementation(fail as never)
+    preload.preloadAdmin()
+    preload.preloadSettings()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reload).not.toHaveBeenCalled()
+    // Asked for, it is the only way to the page.
+    await preload.loadAdmin().catch(() => {})
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
   it('tries again after a read that failed', async () => {
     vi.mocked(preload.chunks.admin).mockImplementationOnce(() => Promise.reject(new Error('gone')) as never)
     preload.preloadAdmin()
