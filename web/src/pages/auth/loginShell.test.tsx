@@ -8,7 +8,6 @@ import { ts } from '@/i18n/signin'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
 import LoginPage from './LoginPage'
-import SsoEntryPage from './SsoEntryPage'
 import SetupPage from './SetupPage'
 import { ForgotPage, RegisterPage } from './MailPages'
 
@@ -26,7 +25,6 @@ afterEach(async () => {
 const routes = (
   <Routes>
     <Route path="/login" element={<LoginPage />} />
-    <Route path="/login/sso" element={<SsoEntryPage />} />
     <Route path="/setup" element={<SetupPage />} />
     <Route path="/register" element={<RegisterPage />} />
     <Route path="/forgot" element={<ForgotPage />} />
@@ -132,7 +130,6 @@ describe('copy', () => {
 describe('the shared shell', () => {
   it.each([
     ['/login', 'sign in'],
-    ['/login/sso', 'single sign-on'],
     ['/setup', 'setup'],
     ['/register', 'register'],
     ['/forgot', 'forgot'],
@@ -147,7 +144,7 @@ describe('the shared shell', () => {
 })
 
 describe('the tiles and the lines around them', () => {
-  it('lists each way in under the other, saying in full what it does: providers, the passkey, single sign-on', async () => {
+  it('lists each way in under the other, saying in full what it does: providers, then the passkey', async () => {
     await open('/login', { ...branded, ...routedSso })
     await settle(() => buttons().length === 4, 'the list')
     const rows = [...document.querySelectorAll('[data-slot="tiles"] > *')]
@@ -157,12 +154,18 @@ describe('the tiles and the lines around them', () => {
       ts.login.withProvider('GitHub'),
       ts.login.withProvider('Company SSO'),
       ts.login.passkeyButton,
-      ts.login.ssoEntry,
     ])
     // One column: every row as wide as the list.
     expect(document.querySelector('[data-slot="tiles"]')!.className).toContain('grid-cols-1')
-    expect(document.querySelector('[data-slot="tiles"] a[href="/login/sso"]')).not.toBeNull()
     expect(document.body.textContent).toContain(ts.login.orSignInWith)
+  })
+
+  it('has no card on a phone: every part of the frame is for a wide window', async () => {
+    await open('/login')
+    await settle(() => document.querySelector('[data-slot="auth-card"]') !== null, 'the card')
+    const frame = document.querySelector('[data-slot="auth-card"]')!.className.split(/\s+/)
+    expect(frame.filter((c) => /^(border|rounded|shadow|bg-)/.test(c))).toEqual([])
+    expect(frame).toContain('sm:border')
   })
 
   it('has the heading of the account and the product line above it', async () => {

@@ -845,8 +845,8 @@ memory, without a database query.
   site's enabled providers, as before; a tenant's own are never listed there.
 - `identifierFirst` and `ssoEntry`: whether the page asks for the address (or
   username) first (`signin.emailFirst`, on by default, or a routed domain; see
-  "The sign-in page: the address first") and offers "Sign in with SSO" (a
-  routed domain; see "Email domains and the SSO entry"). A tenant that requires its own single sign-on
+  "The sign-in page: the address first") and whether some domain is routed to
+  a single sign-on (see "Email domains and the SSO entry"). A tenant that requires its own single sign-on
   (`signin.ssoOnly`) is listed without the site's social providers.
 - `emailCode`: whether the page offers signing in with a code mailed to the
   address (see "Signing in with a mailed code"): `signin.emailCode` is on for
@@ -883,8 +883,9 @@ In every mode the form, when shown, is the address step below while
 
 `signin.emailFirst` (boolean, site and tenant, on by default, the site's rule
 `allow`) makes the page ask for the address (or a username) alone, with
-"Continue", the way Notion does; the other ways in (the providers, the passkey,
-"Sign in with SSO") stay below it. An organization's own page (`?tenant=`, or its
+"Continue", the way Notion does; the other ways in (the providers, the passkey)
+stay below it. There is no button for single sign-on: Continue finds the
+organization by the domain of the address. An organization's own page (`?tenant=`, or its
 host) follows the organization's value, its `signin.emailCode` and its
 `signin.ssoOnly`. Off, the page is the username and the password together,
 unless a routed domain asks for the address first (as in 3.6 d4).
@@ -897,17 +898,21 @@ whether an account has the address, so the page shows nothing that tells:
    `"route": true` (when `ssoEntry` is true; without it no domain is routed and
    `route` is left out). A domain routed to a single sign-on answers where
    (`200 {"sso"}`, no code is sent) or `409 sso_required`, and the page goes to
-   it: "Continue with {name}", with the address as the provider's login hint;
-   where the organization does not require it, the step also offers a mailed code
-   and the password. Otherwise a code is sent where one would be (the answer is
+   it, with the address as the provider's login hint. Where the organization
+   requires it, the browser leaves at once; after Cancel or a failure
+   (`?sso_error=`) the page shows why, the main button "Sign in with
+   {organization} SSO" and a quiet "Sign in with a password". Where it is
+   optional, the step has the same main button and, below it, one list of the
+   other ways that are on: a mailed code, the password, the providers, the
+   passkey. Otherwise a code is sent where one would be (the answer is
    the same for every address), and the code step is shown: "A code was sent to
    {address}", the code field (`autocomplete="one-time-code"`, numeric, no
    length limit: the digits of what is typed or pasted are taken, so "Code:
    123456" is the code, and a whole code is checked at once), "Send the code
    again" after the wait `resendAfter` says (the countdown is not a live region;
    only "you can send the code again" is read out), "Use a password" (the
-   password step for the same address), "Use another address" and "Other ways
-   to sign in" (the providers and the passkey). `400 captcha_failed` shows the
+   password step for the same address), "Another address" and "Other ways" (the
+   providers and the passkey), these three in one quiet row. `400 captcha_failed` shows the
    captcha on the step that asked (the address step, or the code step for
    another code; the `login` context, the address as its account);
    `403 email_code_off` and `409 mail_not_configured` (codes went off since the
@@ -16511,7 +16516,8 @@ fields:
   sign-on is an organization's own has no site provider, so its effective mode
   is `local_only`, and its page still asks for the address first.
 - `ssoEntry`: a routed domain exists and the stored mode is not `local_only`.
-  The page then links to the "Sign in with SSO" entry (`/login/sso`).
+  The page then asks for the address first in every mode that shows its form,
+  since Continue is the way to the organization.
 
 `ssoEntry` is `false` when no domain is routed, and so is `identifierFirst`
 while `signin.emailFirst` is off. They are answered from memory, as the rest of
@@ -16547,11 +16553,13 @@ or `{"sso": null}`.
   `providers`, the site's SSO offered to the tenant as `offered`
   (`[{id, slug, kind, name, icon, enabled}]`, read only), for the route's list.
 - `enforced` is whether the routed tenant itself requires single sign-on (its
-  `signin.ssoOnly`, below). The page then shows only "Continue with <name>",
-  focused, and "Use a password instead", which opens the password step:
-  administrators keep the password back door, and the server refuses everyone
-  else after the password (`403 local_login_refused`). Without `enforced`, the
-  password step shows the button above the password field.
+  `signin.ssoOnly`, below). The page then goes there at once. After Cancel or a
+  failure it shows the reason, the same button, focused, and "Sign in with a
+  password", which opens the password step and says nothing of who may use it:
+  the server refuses everyone it does not let in this way only after the
+  password (`403 local_login_refused`), and the page then says so and goes back
+  to the button. Where the browser left for is kept in `sessionStorage` with the
+  address, for at most 15 minutes, so that a failure comes back to this step.
 - The start carries the address as the hint: the page adds `login_hint` to
   `start` (`GET …/start?login_hint=`; a hint over 254 bytes or with a control
   character is dropped, for both kinds). An OpenID
@@ -16568,9 +16576,8 @@ or `{"sso": null}`.
   domains' map (with each domain's route), the providers in memory and the
   settings' cache; no query.
 
-The **"Sign in with SSO"** entry (`/login/sso`) asks only for a work address
-and sends the browser to `start` with the hint; an address that routes nowhere
-is told so ("no single sign-on is set up for this address").
+There is no entry of its own for single sign-on: the old address `/login/sso`
+leads to `/login`, with its `return`.
 
 **Usernames still sign in with a password** as before, in every mode.
 

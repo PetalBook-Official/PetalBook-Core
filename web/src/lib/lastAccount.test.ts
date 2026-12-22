@@ -6,6 +6,7 @@ import {
   forgetLastAccount,
   lastAccount,
   noteSession,
+  pendingRoute,
   rememberAccount,
   safeAvatar,
   setPendingMethod,
@@ -34,6 +35,27 @@ describe('the last account of this browser', () => {
     expect(takePendingMethod()).toBeNull()
     setPendingMethod(sso)
     expect(takePendingMethod(Date.now() + 16 * 60_000)).toBeNull()
+  })
+
+  it('the address that led to an organization is kept while its single sign-on is pending, and read with suspicion', () => {
+    const method = { type: 'sso', kind: 'oidc', slug: 'acme', name: 'Acme' } as const
+    const sso = { slug: 'acme', kind: 'oidc', name: 'Acme', icon: '', start: '/x', enforced: true } as const
+    const route = { address: 'tang@acme.example', sso }
+    setPendingMethod(method, route)
+    // Read again as often as the page is loaded, for as long as it is recent.
+    expect(pendingRoute()).toEqual(route)
+    expect(pendingRoute()).toEqual(route)
+    expect(pendingRoute(Date.now() + 16 * 60_000)).toBeNull()
+    // Leaving for another provider, or being back with a session, ends it.
+    setPendingMethod({ ...method, slug: 'google' })
+    expect(pendingRoute()).toBeNull()
+    setPendingMethod(method, route)
+    expect(takePendingMethod()).toEqual(method)
+    expect(pendingRoute()).toBeNull()
+    for (const bad of [{ ...route, address: 1 }, { ...route, sso: { ...sso, kind: 'x' } }, { address: 'a@b' }, 'x']) {
+      sessionStorage.setItem('petalbook.signinMethod', JSON.stringify({ method, at: Date.now(), route: bad }))
+      expect(pendingRoute()).toBeNull()
+    }
   })
 
   it('a session that is back from the provider keeps the method that was pending; one that began otherwise keeps what was known', () => {

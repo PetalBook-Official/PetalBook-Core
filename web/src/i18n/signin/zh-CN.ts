@@ -46,10 +46,13 @@ export const signinZhCN = {
     next: '继续',
     finding: '正在查找登录方式……',
     change: '更换',
-    ssoRequired: (name: string) => `你的组织要求通过${named(name)}登录。`,
-    ssoEntry: '通过单点登录（SSO）登录',
+    // 地址所在组织使用单点登录时的步骤；`name` 是组织的名称，没有时为 ''。
+    ssoSignIn: (name: string) => `通过${lead(name)}${name} SSO 登录`,
+    ssoNotDone: '未完成单点登录。你的组织要求使用单点登录。',
+    passwordSignIn: '使用密码登录',
+    codeSignIn: '使用邮箱验证码登录',
+    passwordRefused: '这个账号不能使用密码登录。请使用组织的单点登录。',
   },
-  // The "Sign in with SSO" page (/login/sso): a work address, then the organization's identity provider.
   // 地址之后的一步：服务器通过邮件验证码登录时使用。
   emailCode: {
     title: '查收邮件',
@@ -63,6 +66,7 @@ export const signinZhCN = {
     resendIn: (seconds: number) => `${seconds} 秒后可重新发送`,
     resent: '新的验证码已发送。',
     resendReady: '现在可以重新发送验证码。',
+    usePassword: '改用密码登录',
     otherWays: '其他登录方式',
     sendTo: (address: string) => `发送验证码到${lead(address)}${address}`,
     useCode: '改用邮箱验证码登录',
@@ -78,13 +82,6 @@ export const signinZhCN = {
     usernameHelp: '留空则根据邮箱地址生成。',
     submit: '创建账号',
     submitting: '正在创建……',
-  },
-  ssoEntry: {
-    title: '单点登录',
-    intro: '输入你的工作邮箱，你将被转到所在组织的登录页面。',
-    email: '工作邮箱',
-    notFound: '这个地址没有设置单点登录。请用其他方式登录。',
-    needAddress: '请输入完整的邮箱地址（包含 @）。',
   },
   // Coming back after a session ended (docs/api.md, "Why a session ended").
   ended: {

@@ -43,8 +43,12 @@ export const signinEn: SigninMessages = {
     next: 'Continue',
     finding: 'Finding how you sign in…',
     change: 'Change',
-    ssoRequired: (name: string) => `Your organization signs you in with ${name}.`,
-    ssoEntry: 'Sign in with SSO',
+    // The step after an address whose organization has single sign-on; `name` is the organization's, '' for none.
+    ssoSignIn: (name: string) => `Sign in with ${name && `${name} `}SSO`,
+    ssoNotDone: 'Single sign-on was not completed. Your organization requires it.',
+    passwordSignIn: 'Sign in with a password',
+    codeSignIn: 'Sign in with a code sent by email',
+    passwordRefused: 'This account cannot sign in with a password. Use your organization’s single sign-on.',
   },
   // The step after the address when the server signs people in with a code sent to their email.
   emailCode: {
@@ -60,10 +64,12 @@ export const signinEn: SigninMessages = {
     resendIn: (seconds: number) => `Send again in ${seconds} s`,
     resent: 'A new code was sent.',
     resendReady: 'You can send the code again now.',
-    otherWays: 'Other ways to sign in',
+    // The step's other choices stand in one row on a phone: short words.
+    usePassword: 'Use a password',
+    otherWays: 'Other ways',
     sendTo: (address: string) => `Send a code to ${address}`,
     useCode: 'Use a code sent by email',
-    other: 'Use another address',
+    other: 'Another address',
   },
   // A right code for an address with no account: the account is created, where registration allows it.
   emailSignup: {
@@ -75,13 +81,6 @@ export const signinEn: SigninMessages = {
     usernameHelp: 'Left empty, one is made from the email address.',
     submit: 'Create account',
     submitting: 'Creating…',
-  },
-  ssoEntry: {
-    title: 'Single sign-on',
-    intro: 'Enter your work email address and we will take you to your organization’s sign-in page.',
-    email: 'Work email',
-    notFound: 'No single sign-on is set up for this address. Sign in another way.',
-    needAddress: 'Enter a whole email address, with the @.',
   },
   // Coming back after a session ended (docs/api.md, "Why a session ended").
   ended: {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
-import { Building2 } from 'lucide-react'
+import { Mail, RectangleEllipsis } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, providerStartUrl } from '@/api/client'
@@ -23,8 +23,18 @@ import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
 import { goingFrame, useGoing } from '@/components/auth/going'
 import { GoingCancel } from '@/components/auth/GoingTo'
 import { PasskeyButton } from '@/components/auth/PasskeyButton'
-import { ProviderLinks, TILE, TILE_MARK, TileGrid, providerButtonClass } from '@/components/auth/ProviderButtons'
+import {
+  ProviderLinks,
+  QUIET,
+  SSO_BUTTON,
+  TILE,
+  TILE_MARK,
+  TileGrid,
+  TileSpinner,
+  providerButtonClass,
+} from '@/components/auth/ProviderButtons'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
+import { ssoName } from '@/components/auth/ssoName'
 import { ErrorState, Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
@@ -33,7 +43,9 @@ import { safeReturn } from '@/lib/auth'
 import { hostReturn, useTenantHost } from '@/lib/orgHost'
 import { HostReturn } from './hostReturn'
 import {
+  clearPendingMethod,
   lastAccount,
+  pendingRoute,
   rememberAccount,
   rememberWayIn,
   setPendingMethod,
@@ -78,10 +90,7 @@ const DEPTH = { identify: 0, password: 1, code: 1, sso: 1, signup: 2, requested:
 // The pages a person goes on to from here are read ahead once this one is at rest, so going there shows no wait.
 function useReadAhead() {
   useEffect(() => {
-    const read = () => {
-      void import('./MailPages')
-      void import('./SsoEntryPage')
-    }
+    const read = () => void import('./MailPages')
     const timer = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(read) : read()), 1500)
     return () => clearTimeout(timer)
   }, [])
@@ -204,7 +213,9 @@ function LoginForm({
   // The person the page speaks to, if their last way of signing in still works here; until they asked for a code (the
   // code step is the ordinary page's).
   const [leftReturning, setLeftReturning] = useState(false)
-  const returning = account && !leftReturning && usable(account.method, providers) ? account : null
+  // Back from an organization's single sign-on that failed: its step again, for the address that led there.
+  const [back] = useState(() => (ssoError && (providers.identifierFirst || providers.ssoEntry) ? pendingRoute() : null))
+  const returning = account && !back && !leftReturning && usable(account.method, providers) ? account : null
   // With no enabled provider the page is the form alone, whatever else the answer says.
   const mode = list.length === 0 ? 'local_only' : providers.loginMode
   const showButtons = list.length > 0 && providers.sso && mode !== 'local_only'
@@ -220,7 +231,7 @@ function LoginForm({
   // `sso_first` folds the form behind a link; `sso_redirect` has it only on `?local=1`.
   const formByDefault = mode === 'dual' || mode === 'local_only' || (mode === 'sso_redirect' && local) || local
   // Derived, not stored: the same form stays mounted when `?local=1` is added to the address.
-  const [openedByClick, setOpenedByClick] = useState(false)
+  const [openedByClick, setOpenedByClick] = useState(!!back)
   const formOpen = formByDefault || openedByClick
 
   useEffect(() => {
@@ -230,7 +241,7 @@ function LoginForm({
     }
   }, [redirecting, list, ret])
 
-  const [username, setUsername] = useState(returning?.username ?? '')
+  const [username, setUsername] = useState(back?.address ?? returning?.username ?? '')
   const [pass, setPass] = useState('')
   const [busy, setBusy] = useState(false)
   // What the page says; while another try is on its way the last message stays, dimmed (`hold`), until the answer.
@@ -247,10 +258,11 @@ function LoginForm({
   // Address first (signin.emailFirst, on by default; and 3.6 d4's routed domains): the address or username, then the
   // step the address leads to, decided from answers that are the same whether an account has it (docs/api.md,
   // "The sign-in page: the address first"): the organization's single sign-on its domain routes to, else a mailed
-  // code where codes are on, else the password.
-  const identifierFirst = !!providers.identifierFirst
+  // code where codes are on, else the password. Where a domain is routed the page always asks this way: Continue is
+  // the way to the organization.
+  const identifierFirst = !!(providers.identifierFirst || providers.ssoEntry)
   const [step, setStep] = useState<'identify' | 'sso' | 'code' | 'signup' | 'requested' | 'password'>(
-    identifierFirst ? 'identify' : 'password',
+    back ? 'sso' : identifierFirst ? 'identify' : 'password',
   )
   // The code step: what is being checked, its message, a line about a new code, and when another may be sent.
   const [codeBusy, setCodeBusy] = useState(false)
@@ -262,13 +274,13 @@ function LoginForm({
   const [signup, setSignup] = useState<EmailCodeSignup | null>(null)
   const [requested, setRequested] = useState<JoinStatus | null>(null)
   // Where the address signs in, when its domain has a single sign-on.
-  const [found, setFound] = useState<DiscoveredSSO | null>(null)
+  const [found, setFound] = useState<DiscoveredSSO | null>(back?.sso ?? null)
   const [finding, setFinding] = useState(false)
-  // The "Continue with" of the SSO step takes focus, as a field would: it is the step's one action.
+  // The main button of the SSO step takes focus, as a field would; also when the way there was canceled.
   const ssoLinkRef = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
-    if (step === 'sso') ssoLinkRef.current?.focus()
-  }, [step])
+    if (step === 'sso' && !going.to) ssoLinkRef.current?.focus()
+  }, [step, going.to])
   // Someone who is back is asked about by name from the start. Otherwise the captcha is asked for no name up front, so
   // a site whose rule is "always" shows it with the first field; one asked for by a name's failures comes with the
   // refusal.
@@ -326,6 +338,22 @@ function LoginForm({
     usernameLeft()
   }
 
+  // Before leaving for it: what the page needs when the browser comes back.
+  const noteRoute = (sso: DiscoveredSSO, address: string) =>
+    setPendingMethod({ type: 'sso', kind: sso.kind, slug: sso.slug, name: sso.name }, { address, sso })
+
+  // The step of an organization's single sign-on. One that requires it is gone to at once: the step is what is there
+  // after Cancel, or when the person comes back.
+  const toSso = (sso: DiscoveredSSO, address: string) => {
+    setFound(sso)
+    setStep('sso')
+    if (!sso.enforced) return
+    setError('')
+    noteRoute(sso, address)
+    going.go({ ...sso, name: ssoName(sso) || sso.name, org: true })
+    window.location.assign(providerStartUrl(sso.kind, sso.slug, ret, address))
+  }
+
   // Sends a code to the address (the answer is the same whether an account has it): the code step, with the wait
   // before another. With `route` (the Continue), a domain routed to a single sign-on answers where instead, and no code
   // goes out: the SSO step. A refusal is the caller's.
@@ -338,11 +366,7 @@ function LoginForm({
       ...(tenant ? { tenant } : {}),
       ...(route ? { route } : {}),
     })
-    if (r.sso) {
-      setFound(r.sso)
-      setStep('sso')
-      return
-    }
+    if (r.sso) return toSso(r.sso, address)
     // The answer was spent: another code needs a new one.
     if (sent) void captcha.refresh(address.toLowerCase())
     const at = Date.now()
@@ -359,8 +383,7 @@ function LoginForm({
     if (err.code === 'sso_required') {
       const sso = (err.body as { sso?: DiscoveredSSO } | undefined)?.sso
       if (sso) {
-        setFound(sso)
-        setStep('sso')
+        toSso(sso, address)
         return true
       }
     }
@@ -404,14 +427,10 @@ function LoginForm({
             throw err
         }
       }
-      // Only where some domain routes to a single sign-on (the SSO entry is offered): about the domain alone.
+      // Only where some domain routes to a single sign-on: about the domain alone.
       if (providers.ssoEntry) {
         const { sso } = await api.discover(id)
-        if (sso) {
-          setFound(sso)
-          setStep('sso')
-          return
-        }
+        if (sso) return toSso(sso, id)
       }
       toPassword()
     } catch (err) {
@@ -496,6 +515,7 @@ function LoginForm({
 
   // Back to the first step, to give another address or username.
   const changeIdentifier = () => {
+    clearPendingMethod()
     setStep('identify')
     setFound(null)
     setPass('')
@@ -536,8 +556,11 @@ function LoginForm({
         // A new challenge, and say whether the old one was missing or wrong.
         setError(sent ? ts.captcha.failed : ts.captcha.required)
         void captcha.refresh(username.trim().toLowerCase())
-      } else if (err instanceof ApiError && err.code === 'local_login_refused') setError(ts.login.localRefused)
-      else if (err instanceof ApiError && err.code === 'passkey_required') setPasskeyOnly(true)
+      } else if (err instanceof ApiError && err.code === 'local_login_refused') {
+        // Said only now that the password was right; and back to the organization's own button.
+        setError(found ? ts.login.passwordRefused : ts.login.localRefused)
+        if (found) setStep('sso')
+      } else if (err instanceof ApiError && err.code === 'passkey_required') setPasskeyOnly(true)
       else setError(err instanceof ApiError ? err.message : t.login.failed)
       settle()
       setPass('')
@@ -575,6 +598,8 @@ function LoginForm({
   }
 
   const waiting = remaining > 0
+  // `?local=1` is asked for by someone who wants the form, on a page that otherwise keeps it away.
+  const canPassword = providers.local || local
   // Also called with nothing as another try begins.
   const passkeyFailed = (m: string) => {
     if (!m) return hold()
@@ -587,30 +612,72 @@ function LoginForm({
     canPasskey && (
       <PasskeyButton username={username} ret={ret} tile={tile} onDone={passkeyDone} onError={passkeyFailed} />
     )
-  // The way in through an organization's single sign-on, by its work address.
-  const ssoTile = providers.ssoEntry && (
-    <Link to={ret === '/' ? '/login/sso' : `/login/sso?return=${encodeURIComponent(ret)}`} className={TILE}>
-      <Building2 aria-hidden="true" className={TILE_MARK} />
-      <span className="min-w-0 truncate">{ts.login.ssoEntry}</span>
-    </Link>
-  )
-  const hasTiles = showButtons || canPasskey || !!ssoTile
   const note = (p: { kind: Parameters<typeof providerStartUrl>[0]; slug: string; name: string }) =>
     setPendingMethod({ type: 'sso', kind: p.kind, slug: p.slug, name: p.name })
   const pick = (p: PublicProvider, e: MouseEvent, key: string) => {
     note(p)
     going.follow(e, key, p)
   }
-  const sso = showButtons && <ProviderLinks providers={list} ret={ret} onPick={pick} pressed={going.pressed} />
-  // The other ways in, under the address and the password, and behind a link on the code step.
+  // Once an organization is known by the address, its own single sign-on is not in the list a second time.
+  const others = showButtons ? list.filter((p) => !(found && p.kind === found.kind && p.slug === found.slug)) : []
+  const sso = others.length > 0 && <ProviderLinks providers={others} ret={ret} onPick={pick} pressed={going.pressed} />
+  // Why the step of an organization that requires its single sign-on is there at all, unless a message says more.
+  const ssoWhy = step === 'sso' && !!found?.enforced && !error && !waiting
+  // The link to the organization's single sign-on: the main button of its step, a row under the password.
+  const ssoLink = (row: boolean) =>
+    found && (
+      <a
+        href={providerStartUrl(found.kind, found.slug, ret, username.trim())}
+        onClick={(e) => {
+          noteRoute(found, username.trim())
+          going.follow(e, 'found', { ...found, name: ssoName(found) || found.name, org: true })
+        }}
+        className={row ? TILE : SSO_BUTTON}
+        {...(row
+          ? {}
+          : { ref: ssoLinkRef, 'data-carry': 'submit', 'aria-describedby': ssoWhy ? 'sso-not-done' : undefined })}
+      >
+        {going.pressed === 'found' ? (
+          row ? (
+            <TileSpinner />
+          ) : (
+            <Spinner />
+          )
+        ) : (
+          <ProviderIcon icon={found.icon} color={row} className={row ? TILE_MARK : 'size-4'} />
+        )}
+        <span className="min-w-0 truncate">{ts.login.ssoSignIn(ssoName(found))}</span>
+      </a>
+    )
+  // An organization that requires its single sign-on refuses the other ways, so they are not offered.
+  const optional = !found?.enforced
+  const rows = (
+    <>
+      {step === 'password' && ssoLink(true)}
+      {step === 'sso' && optional && providers.emailCode && (
+        <button type="button" className={TILE} onClick={() => void codeInstead()} disabled={finding || waiting}>
+          {finding ? <TileSpinner /> : <Mail aria-hidden="true" className={TILE_MARK} />}
+          <span className="min-w-0 truncate">{finding ? ts.emailCode.sending : ts.login.codeSignIn}</span>
+        </button>
+      )}
+      {step === 'sso' && optional && canPassword && (
+        <button type="button" className={TILE} onClick={toPassword}>
+          <RectangleEllipsis aria-hidden="true" className={TILE_MARK} />
+          <span className="min-w-0 truncate">{ts.login.passwordSignIn}</span>
+        </button>
+      )}
+      {optional && sso}
+      {optional && !passkeyOnly && passkey(true)}
+    </>
+  )
+  const hasRows =
+    (step === 'password' && !!found) ||
+    (optional && (!!sso || (canPasskey && !passkeyOnly) || (step === 'sso' && (!!providers.emailCode || canPassword))))
+  // The other ways in, under the address, the single sign-on and the password, and behind a button on the code step.
   const otherWays = (
     <>
       <OrDivider label={ts.login.orSignInWith} />
-      <TileGrid>
-        {sso}
-        {!passkeyOnly && passkey(true)}
-        {ssoTile}
-      </TileGrid>
+      <TileGrid>{rows}</TileGrid>
     </>
   )
   const retry = () => {
@@ -723,7 +790,7 @@ function LoginForm({
       <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
         {waiting ? ts.login.rateLimited(t.auth.wait(remaining)) : error}
       </FormNotice>
-      <Reveal open={!!(ssoError && error && showButtons)} className="self-start">
+      <Reveal open={!!(ssoError && error && showButtons && step !== 'sso')} className="self-start">
         <Button type="button" variant="outline" className="h-10" onClick={retry}>
           {ts.login.ssoRetry}
         </Button>
@@ -739,7 +806,6 @@ function LoginForm({
           <TileGrid>
             {sso}
             {passkey(true)}
-            {ssoTile}
           </TileGrid>
           <button type="button" className={LINK} onClick={() => setOpenedByClick(true)}>
             {ts.login.usePassword}
@@ -751,7 +817,6 @@ function LoginForm({
           <TileGrid>
             {sso}
             {passkey(true)}
-            {ssoTile}
           </TileGrid>
           <Link to={loginHref(ret, other, { local: '1' })} className={LINK}>
             {ts.login.usePassword}
@@ -793,34 +858,17 @@ function LoginForm({
           {(step === 'sso' || step === 'password') && identifierFirst && (
             <IdentifierRow value={username.trim()} onChange={changeIdentifier} />
           )}
-          {(step === 'sso' || step === 'password') && found && (
-            <div className="grid gap-2">
-              {found.enforced && <p className="text-sm text-muted-foreground">{ts.login.ssoRequired(found.name)}</p>}
-              <a
-                href={providerStartUrl(found.kind, found.slug, ret, username.trim())}
-                onClick={(e) => {
-                  note(found)
-                  going.follow(e, 'found', { ...found, org: true })
-                }}
-                data-carry={step === 'sso' ? 'submit' : undefined}
-                className={providerButtonClass(found.icon, step === 'sso' ? 'default' : 'outline')}
-                ref={ssoLinkRef}
-              >
-                {going.pressed === 'found' ? <Spinner /> : <ProviderIcon icon={found.icon} color />}
-                <span className="min-w-0 truncate">{ts.ended.continueWith(found.name)}</span>
-              </a>
-            </div>
+          {ssoWhy && (
+            <p id="sso-not-done" className="text-sm text-muted-foreground">
+              {ts.login.ssoNotDone}
+            </p>
           )}
-          {step === 'sso' && found && !found.enforced && providers.emailCode && (
-            // A domain that routes to its single sign-on without requiring it: a mailed code is a way in too.
-            <button type="button" className={LINK} onClick={() => void codeInstead()} disabled={finding}>
-              {finding ? ts.emailCode.sending : ts.emailCode.useCode}
-            </button>
-          )}
-          {step === 'sso' && (
-            // The administrators' way in while the identity provider fails; the server refuses everyone else.
-            <button type="button" className={LINK} onClick={toPassword}>
-              {ts.login.usePassword}
+          {step === 'sso' && ssoLink(false)}
+          {step === 'sso' && found?.enforced && (
+            // The way in of an emergency account while the identity provider fails. Whose password works is said to
+            // nobody before the server has it: anyone could learn from an address which accounts those are.
+            <button type="button" className={`${QUIET} self-center`} onClick={toPassword}>
+              {ts.login.passwordSignIn}
             </button>
           )}
           {step === 'code' && (
@@ -830,7 +878,7 @@ function LoginForm({
               onOther={changeIdentifier}
               onResend={() => void resend()}
               resendIn={resendIn}
-              onPassword={providers.local ? toPassword : undefined}
+              onPassword={canPassword ? toPassword : undefined}
               busy={codeBusy}
               error={codeNotice.text}
               attempt={codeNotice.attempt}
@@ -838,7 +886,7 @@ function LoginForm({
               info={codeInfo}
               captcha={<CaptchaField captcha={captcha} disabled={codeBusy} />}
               captchaMissing={captcha.missing}
-              others={hasTiles ? otherWays : undefined}
+              others={hasRows ? otherWays : undefined}
             />
           )}
           {step === 'signup' && signup && (
@@ -866,7 +914,6 @@ function LoginForm({
               </button>
             </>
           )}
-          {step === 'password' && found && !found.enforced && <OrDivider />}
           {step === 'password' && (
             <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
               {identifierFirst ? (
@@ -934,10 +981,7 @@ function LoginForm({
                 {finding ? ts.emailCode.sending : ts.emailCode.useCode}
               </button>
             )}
-          {(step === 'identify' || step === 'password') &&
-            hasTiles &&
-            !(passkeyOnly && !showButtons && !ssoTile) &&
-            otherWays}
+          {(step === 'identify' || step === 'sso' || step === 'password') && hasRows && otherWays}
           {(step === 'identify' || step === 'password') && (providers.register || providers.orgCreation) && (
             <div className="grid justify-items-center text-center text-sm">
               {providers.register && (

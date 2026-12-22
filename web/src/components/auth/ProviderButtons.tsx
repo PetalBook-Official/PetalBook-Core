@@ -49,6 +49,13 @@ export const TILE =
 // Where the mark sits in a row of the list: at the start, so the words of every row line up in the middle.
 export const TILE_MARK = 'absolute left-3.5 top-1/2 size-5 -translate-y-1/2'
 
+// The one main button of the step an organization's single sign-on has: the app's own colors, whatever the provider.
+export const SSO_BUTTON = cn(buttonVariants({ variant: 'default' }), WIDE)
+
+// A choice of a step that is not its main one: plain words, 44px high for a finger.
+export const QUIET =
+  'inline-flex min-h-11 items-center justify-center text-sm text-muted-foreground pb-press hover:text-foreground active:opacity-60'
+
 // In place of the mark while the row's request or navigation is on its way.
 export function TileSpinner() {
   return (

@@ -6,7 +6,7 @@
 // Never a password, a token, a cookie value or anything else that proves who they are. Signing out on purpose
 // forgets it (`api.logout`); a session that ended passively keeps it.
 
-import type { ProviderKind, User } from '@/api/types'
+import type { DiscoveredSSO, ProviderKind, User } from '@/api/types'
 
 // `email`: a code mailed to the address.
 export type LastMethod =
@@ -24,8 +24,8 @@ export interface LastAccount {
 }
 
 const KEY = 'petalbook.lastAccount'
-// The method of a sign-in that goes through the provider's own page: it is only known to this tab, and only until the
-// person is back.
+// The method of a sign-in that goes through the provider's own page (and the address that led to an organization's):
+// it is only known to this tab, and only until the person is back with a session.
 const PENDING = 'petalbook.signinMethod'
 const PENDING_MS = 15 * 60_000
 
@@ -96,12 +96,57 @@ export function forgetLastAccount() {
   }
 }
 
-// Before the browser leaves for a provider's page: how this sign-in is going to happen.
-export function setPendingMethod(m: LastMethod) {
+// The address that led to an organization's single sign-on, and where it signs in.
+export interface PendingRoute {
+  address: string
+  sso: DiscoveredSSO
+}
+
+// Before the browser leaves for a provider's page: how this sign-in is going to happen, and, for an organization's
+// single sign-on, the address that led there, so that a failure comes back to that step.
+export function setPendingMethod(m: LastMethod, route?: PendingRoute) {
   try {
-    sessionStorage.setItem(PENDING, JSON.stringify({ method: m, at: Date.now() }))
+    sessionStorage.setItem(PENDING, JSON.stringify({ method: m, at: Date.now(), ...(route ? { route } : {}) }))
   } catch {
     // As above.
+  }
+}
+
+function parseRoute(v: unknown): PendingRoute | null {
+  if (typeof v !== 'object' || v === null) return null
+  const { address, sso } = v as Record<string, unknown>
+  if (!str(address, 254) || !address || typeof sso !== 'object' || sso === null) return null
+  const s = sso as Record<string, unknown>
+  const org = s.organization as { name?: unknown } | null | undefined
+  if (!str(s.kind, 10) || !KINDS.includes(s.kind) || !str(s.slug, 100) || !s.slug) return null
+  if (!str(s.name) || !str(s.icon) || !str(s.start, 2000) || typeof s.enforced !== 'boolean') return null
+  return {
+    address,
+    sso: {
+      slug: s.slug,
+      kind: s.kind as ProviderKind,
+      name: s.name,
+      icon: s.icon,
+      start: s.start,
+      enforced: s.enforced,
+      ...(org && str(org.name) ? { organization: { name: org.name } } : {}),
+    },
+  }
+}
+
+// What is pending, while it is recent.
+function readPending(now: number): Record<string, unknown> | null {
+  const v = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null') as Record<string, unknown> | null
+  return typeof v?.at === 'number' && now - v.at <= PENDING_MS && now >= v.at ? v : null
+}
+
+// When the person is back without a session: the organization's single sign-on they had left for. It stays, for a
+// page that is loaded again.
+export function pendingRoute(now = Date.now()): PendingRoute | null {
+  try {
+    return parseRoute(readPending(now)?.route)
+  } catch {
+    return null
   }
 }
 
@@ -117,12 +162,9 @@ export function clearPendingMethod() {
 // When the person is back with a session: the method that was pending, once, if it is recent.
 export function takePendingMethod(now = Date.now()): LastMethod | null {
   try {
-    const raw = sessionStorage.getItem(PENDING)
-    if (!raw) return null
+    const v = readPending(now)
     sessionStorage.removeItem(PENDING)
-    const v = JSON.parse(raw) as { method?: unknown; at?: unknown }
-    if (typeof v.at !== 'number' || now - v.at > PENDING_MS || now < v.at) return null
-    return parseMethod(v.method)
+    return parseMethod(v?.method)
   } catch {
     return null
   }

@@ -1995,7 +1995,7 @@ export interface AuthProviders {
   // A person may register an organization of their own (features.orgCreation).
   orgCreation?: boolean
   // 3.6 d4: a verified domain routes sign-in to a single sign-on, so the page asks for the address (or username)
-  // first, and offers the "Sign in with SSO" entry (/login/sso).
+  // first; `ssoEntry`: some domain is routed, so its Continue asks where the address signs in.
   identifierFirst?: boolean
   ssoEntry?: boolean
   // Signing in (and signing up) with a code mailed to the address is offered here (signin.emailCode, mail on, the
@@ -2033,6 +2033,9 @@ export interface DiscoveredSSO {
   icon: string
   start: string
   enforced: boolean
+  // The domain's organization (docs/design/milestones/native-sign-in.md §9.5). A server that does not say it: the page
+  // names the provider.
+  organization?: { name: string }
 }
 
 // --- mail, registration, email verification and password reset (3.3) ---
