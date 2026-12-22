@@ -148,9 +148,14 @@ export function watchConnection(unsent: () => boolean): void {
   // React Query asks its polls only while the page has the focus: it has none while PetalBook is away.
   focusManager.setEventListener((focus) => {
     let spread: ReturnType<typeof setTimeout> | undefined
+    let last = true
     const look = () => {
       clearTimeout(spread)
-      focus(!hidden() && connection.state() !== 'away')
+      const now = !hidden() && connection.state() !== 'away'
+      // Looked at again without having been away from it: what is old is read again all the same.
+      if (now === last) return focus()
+      last = now
+      focus(now)
     }
     connection.subscribe(() => {
       if (connection.state() === 'away') look()
@@ -159,8 +164,8 @@ export function watchConnection(unsent: () => boolean): void {
       clearTimeout(spread)
       spread = setTimeout(look, serverWasAway ? Math.random() * again.shown : 0)
     })
-    document.addEventListener('visibilitychange', look)
-    return () => document.removeEventListener('visibilitychange', look)
+    window.addEventListener('visibilitychange', look)
+    return () => window.removeEventListener('visibilitychange', look)
   })
 
   connection.onBack((serverWasAway) => {
