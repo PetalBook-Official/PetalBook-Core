@@ -200,7 +200,7 @@ func (p *pass) readPages(ctx context.Context, items []*item, f func(it *item, ol
 
 // groups joins the changes that are one: a page that moved (the new place and
 // the old), two that changed places, a name that changed only its case, a file
-// that became a folder or the other way round.
+// that became a folder or the other way round, and that file where it made way.
 func groups(items []*item) {
 	root := func(i int) int {
 		for items[i].group != i {
@@ -233,6 +233,17 @@ func groups(items []*item) {
 			gone[it.Path] = i
 		} else {
 			put[it.Path] = i
+		}
+	}
+	byBlob := map[string][]int{}
+	for _, i := range put {
+		byBlob[items[i].NewID] = append(byBlob[items[i].NewID], i)
+	}
+	for _, i := range gone {
+		for _, j := range byBlob[items[i].OldID] {
+			if space.IsCopyOf(items[j].Path, items[i].Path, items[i].OldID) {
+				join(i, j)
+			}
 		}
 	}
 	for i, it := range items {
