@@ -56,7 +56,6 @@ Core 和 Server 中的任务，任何人在任何机器上都可以领取。iPho
 
 - `FeedbackDialog.tsx` 用 `innerHeight` 计算键盘高度，在 iPhone App 中不正确。改用共用的 `use-visual-viewport`。
 - 本地引擎的错误信息提到了服务器。在本地 App 中应说“这台电脑”。
-- 同步时为有冲突的页面生成的副本，即使原页面是公开的，也不应公开。检查生成这种副本的每一条途径，并各写一个测试。
 
 ## 6. 在 Firefox 和 WebKit 中检查界面
 
