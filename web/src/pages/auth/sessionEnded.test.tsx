@@ -14,6 +14,7 @@ import { signinEn } from '@/i18n/signin/en-US'
 import { t } from '@/i18n'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { RememberAccount } from '@/components/auth/RememberAccount'
+import { EMAIL_CODE } from '@/api/fixtures/routes/auth'
 import LoginPage from './LoginPage'
 
 beforeAll(installDomShims)
@@ -84,6 +85,19 @@ async function endedAt(path: string, reason: EndedReason, last: LastMethod | nul
   await settle(() => locationText().startsWith('/login'), 'the sign-in page')
   await settle(() => document.querySelector('main') !== null && !text().includes('…'), 'the page')
 }
+
+describe('after a session that began with a mailed code', () => {
+  it('offers a code to the same address, and the code signs in', async () => {
+    await endedAt('/s/abc/p/1', 'expired', { type: 'email' }, { emailFirst: true })
+    expect(text()).toContain(ts.ended.expired)
+    expect(passwordInput()).toBeNull()
+    await click(buttonWith(ts.emailCode.sendTo(admin.email)))
+    await settle(() => document.querySelector('[data-slot="email-code-step"]') !== null, 'the code step')
+    expect(text()).toContain(ts.emailCode.sent(admin.email))
+    await type(document.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!, EMAIL_CODE)
+    await settle(() => locationText() === '/s/abc/p/1', 'back where the session ended')
+  })
+})
 
 describe('the sign-in page after a session ended', () => {
   it.each([

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import { ts } from '@/i18n/signin'
@@ -25,6 +25,9 @@ export function EmailCodeStep({
   busy,
   error,
   info,
+  captcha,
+  captchaMissing,
+  others,
 }: {
   address: string
   onSubmit: (code: string) => void
@@ -39,7 +42,17 @@ export function EmailCodeStep({
   error?: string
   // A line that is not an error ("a new code was sent").
   info?: string
+  // The captcha the server asks for before another code (wrong codes counted against the address, or the site's
+  // rule), and whether it still needs an answer: another code waits for it.
+  captcha?: ReactNode
+  captchaMissing?: boolean
+  // The other ways in (providers, passkey), behind "Other ways to sign in".
+  others?: ReactNode
 }) {
+  const [showOthers, setShowOthers] = useState(false)
+  // The countdown is not read out every second: only that another code may be sent, once it ran.
+  const [counted, setCounted] = useState(resendIn > 0)
+  if (resendIn > 0 && !counted) setCounted(true)
   const [code, setCode] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   // A wrong code is cleared, for the next one, and the field takes focus again.
@@ -70,49 +83,62 @@ export function EmailCodeStep({
     if (digits.length === CODE_LENGTH) hand(digits)
   }
   return (
-    <form className="grid gap-4" onSubmit={submit} data-slot="email-code-step">
-      <p className="text-center text-sm text-muted-foreground">{ts.emailCode.sent(address)}</p>
-      <FormMessage>{error}</FormMessage>
-      {info && !error && <FormMessage tone="info">{info}</FormMessage>}
-      <Field
-        label={ts.emailCode.code}
-        help={ts.emailCode.hint(CODE_MINUTES)}
-        value={code}
-        onChange={(e) => change(e.target.value)}
-        inputRef={inputRef}
-        name="code"
-        autoComplete="one-time-code"
-        inputMode="numeric"
-        pattern="[0-9]*"
-        maxLength={CODE_LENGTH + 4}
-        enterKeyHint="go"
-        className="h-10 text-center font-mono text-lg tracking-[0.4em]"
-        autoFocus
-        required
-      />
-      <Button type="submit" className="h-10" disabled={busy || code.length !== CODE_LENGTH}>
-        {busy ? ts.emailCode.submitting : ts.emailCode.submit}
-      </Button>
-      <div className="flex flex-wrap items-center justify-between gap-x-4">
-        {onResend &&
-          (resendIn > 0 ? (
-            <span className="inline-flex min-h-11 items-center text-sm text-muted-foreground" aria-live="polite">
-              {ts.emailCode.resendIn(resendIn)}
-            </span>
-          ) : (
-            <button type="button" className={LINK} onClick={onResend} disabled={busy}>
-              {ts.emailCode.resend}
+    <>
+      <form className="grid gap-4" onSubmit={submit} data-slot="email-code-step">
+        <p className="text-center text-sm text-muted-foreground">{ts.emailCode.sent(address)}</p>
+        <FormMessage>{error}</FormMessage>
+        {info && !error && <FormMessage tone="info">{info}</FormMessage>}
+        <Field
+          label={ts.emailCode.code}
+          help={ts.emailCode.hint(CODE_MINUTES)}
+          value={code}
+          onChange={(e) => change(e.target.value)}
+          inputRef={inputRef}
+          name="code"
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          enterKeyHint="go"
+          className="h-10 text-center font-mono text-lg tracking-[0.4em]"
+          autoFocus
+          required
+        />
+        <Button type="submit" className="h-10" disabled={busy || code.length !== CODE_LENGTH}>
+          {busy ? ts.emailCode.submitting : ts.emailCode.submit}
+        </Button>
+        {resendIn === 0 && captcha}
+        <span className="sr-only" aria-live="polite">
+          {counted && resendIn === 0 ? ts.emailCode.resendReady : ''}
+        </span>
+        <div className="flex flex-wrap items-center justify-between gap-x-4">
+          {onResend &&
+            (resendIn > 0 ? (
+              <span className="inline-flex min-h-11 items-center text-sm text-muted-foreground">
+                {ts.emailCode.resendIn(resendIn)}
+              </span>
+            ) : (
+              <button type="button" className={LINK} onClick={onResend} disabled={busy || captchaMissing}>
+                {ts.emailCode.resend}
+              </button>
+            ))}
+          {onPassword && (
+            <button type="button" className={LINK} onClick={onPassword}>
+              {ts.login.usePassword}
             </button>
-          ))}
-        {onPassword && (
-          <button type="button" className={LINK} onClick={onPassword}>
-            {ts.login.usePassword}
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-x-6">
+          <button type="button" className={LINK} onClick={onOther}>
+            {ts.emailCode.other}
           </button>
-        )}
-      </div>
-      <button type="button" className={`${LINK} justify-self-center`} onClick={onOther}>
-        {ts.emailCode.other}
-      </button>
-    </form>
+          {others && !showOthers && (
+            <button type="button" className={LINK} onClick={() => setShowOthers(true)}>
+              {ts.emailCode.otherWays}
+            </button>
+          )}
+        </div>
+      </form>
+      {showOthers && others}
+    </>
   )
 }

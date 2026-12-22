@@ -8,8 +8,12 @@
 
 import type { ProviderKind, User } from '@/api/types'
 
+// `email`: a code mailed to the address.
 export type LastMethod =
-  { type: 'password' } | { type: 'passkey' } | { type: 'sso'; kind: ProviderKind; slug: string; name: string }
+  | { type: 'password' }
+  | { type: 'passkey' }
+  | { type: 'email' }
+  | { type: 'sso'; kind: ProviderKind; slug: string; name: string }
 
 export interface LastAccount {
   name: string
@@ -31,7 +35,7 @@ const str = (v: unknown, max = 200): v is string => typeof v === 'string' && v.l
 function parseMethod(v: unknown): LastMethod | null {
   if (typeof v !== 'object' || v === null) return null
   const m = v as Record<string, unknown>
-  if (m.type === 'password' || m.type === 'passkey') return { type: m.type }
+  if (m.type === 'password' || m.type === 'passkey' || m.type === 'email') return { type: m.type }
   if (m.type === 'sso' && str(m.kind, 10) && KINDS.includes(m.kind) && str(m.slug, 100) && m.slug && str(m.name))
     return { type: 'sso', kind: m.kind as ProviderKind, slug: m.slug, name: m.name }
   return null
@@ -140,4 +144,42 @@ export function noteSession(user: User) {
     },
     method,
   )
+}
+
+// How an address signed in last on this device, password or a mailed code, so the address step does not mail a code
+// to someone who signs in with their password. Kept apart from the account above, and kept when the person signs out
+// (that is when the address step is shown): only a hash of the address, never the address, so the browser's storage
+// does not list who signed in. One address, the last.
+const WAY = 'petalbook.signinWay'
+export type WayIn = 'password' | 'email'
+
+// FNV-1a over the address as the page compares it (trimmed, lower case): enough to tell one address from another on
+// one device; it proves nothing and is not meant to.
+function addressHash(address: string): string {
+  let h = 0x811c9dc5
+  for (const ch of address.trim().toLowerCase()) {
+    h ^= ch.codePointAt(0)!
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(16).padStart(8, '0')
+}
+
+export function rememberWayIn(address: string, way: WayIn) {
+  if (!address.includes('@')) return
+  try {
+    localStorage.setItem(WAY, JSON.stringify({ a: addressHash(address), way }))
+  } catch {
+    // As above.
+  }
+}
+
+// The way the address signed in last here, or null for another address (or none kept).
+export function wayInFor(address: string): WayIn | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(WAY) ?? 'null') as { a?: unknown; way?: unknown } | null
+    if (!v || v.a !== addressHash(address)) return null
+    return v.way === 'password' || v.way === 'email' ? v.way : null
+  } catch {
+    return null
+  }
 }

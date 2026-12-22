@@ -803,23 +803,42 @@ After "Continue" the next step is decided from answers that are the same
 whether an account has the address, so the page shows nothing that tells:
 
 1. A username (no `@`): the password step.
-2. Only where `ssoEntry` is true (some domain is routed),
-   `POST /api/auth/discover`, about the domain alone. A domain routed to a single
-   sign-on goes to it: "Continue with {name}", with the address as the
-   provider's login hint. Where the organization does not require it, the step
-   also offers a mailed code (when `emailCode`) and the password.
-3. Otherwise, where `emailCode` is true, `POST /api/auth/email/begin`: a code is
-   sent where one would be (the answer is the same for every address), and the
-   code step is shown: "A code was sent to {address}", the code field
-   (`autocomplete="one-time-code"`, numeric; a pasted code, with or without a
-   space, is taken whole and checked at once), "Send the code again" after the
-   wait `resendAfter` says, "Use a password" (the password step for the same
-   address) and "Use another address". `409 sso_required` from `begin` goes to
-   the single sign-on, as in 2; `400 captcha_failed` shows the captcha on the
-   address step (the `login` context, the address as its account);
+2. Where `emailCode` is true, one request, `POST /api/auth/email/begin` with
+   `"route": true` (when `ssoEntry` is true; without it no domain is routed and
+   `route` is left out). A domain routed to a single sign-on answers where
+   (`200 {"sso"}`, no code is sent) or `409 sso_required`, and the page goes to
+   it: "Continue with {name}", with the address as the provider's login hint;
+   where the organization does not require it, the step also offers a mailed code
+   and the password. Otherwise a code is sent where one would be (the answer is
+   the same for every address), and the code step is shown: "A code was sent to
+   {address}", the code field (`autocomplete="one-time-code"`, numeric, no
+   length limit: the digits of what is typed or pasted are taken, so "Code:
+   123456" is the code, and a whole code is checked at once), "Send the code
+   again" after the wait `resendAfter` says (the countdown is not a live region;
+   only "you can send the code again" is read out), "Use a password" (the
+   password step for the same address), "Use another address" and "Other ways
+   to sign in" (the providers and the passkey). `400 captcha_failed` shows the
+   captcha on the step that asked (the address step, or the code step for
+   another code; the `login` context, the address as its account);
    `403 email_code_off` and `409 mail_not_configured` (codes went off since the
-   page was read) go on to the password.
-4. Otherwise the password step.
+   page was read) go on as in 3.
+3. Otherwise, only where `ssoEntry` is true, `POST /api/auth/discover`, about
+   the domain alone, goes to a routed single sign-on as in 2; else the password
+   step.
+
+An address that signed in with its password last on this device skips the
+code: Continue goes as in 3, and the password step offers "Use a code sent by
+email". The page keeps that in `localStorage` as a hash of the address (FNV-1a
+of the trimmed, lower-case address) and the way (`password` or `email`), the
+last address only, and keeps it when the person signs out; it is a convenience
+of the device and tells the server nothing. A sign-in by a code is kept as the
+last account's method `email`; the page for someone whose session ended then
+offers "Send a code to {address}".
+
+The captcha is asked for up front, for no account, so a site whose `login`
+rule is "always" shows it with the address; it is asked again, for no account,
+when the person goes back to change the address. A request to join that waits
+for approval ends with a link back to the sign-in page.
 
 `POST /api/auth/email/finish` signs in, or, for an address no account has where
 registration would take it, answers the sign-up, which the page asks for an
@@ -907,7 +926,10 @@ passkey or a single sign-on that is required. There is no link to follow: a
 code typed into the page that asked for it is the only way it is used, so a
 mail read in another browser signs nobody in there.
 
-Offered while `emailCode` of `GET /api/auth/providers` is true. The setting is
+Offered while `emailCode` of `GET /api/auth/providers` is true, which is never
+where single sign-on is required: under the site's `signin.ssoOnly` in effect,
+or on the page of an organization whose own `signin.ssoOnly` is (there the page
+shows the single sign-on, and `begin` is `403 email_code_off`). The setting is
 `signin.emailCode` (boolean, site and tenant, on by default; off is stricter,
 the site's default rule is `tighten`; see "The sign-in policy of a tenant").
 An organization that turns it off refuses codes on its own sign-in page
@@ -926,8 +948,16 @@ database. One instance serves requests (see "More than one process" under
 #### `POST /api/auth/email/begin`
 
 ```json
-{"email": "ann@example.org", "tenant": "acme", "lang": "en-US", "captcha": {"id": "…", "answer": "…"}}
+{"email": "ann@example.org", "tenant": "acme", "lang": "en-US", "captcha": {"id": "…", "answer": "…"}, "route": true}
 ```
+
+`route` (optional) is the sign-in page's Continue: after the form of the
+address (step 3 below) and before the captcha, a domain routed to a single
+sign-on that can sign in now answers `200 {"sso": {…}}`, as
+`POST /api/auth/discover` would (about the domain alone, the same for every
+address), and no code is sent; one whose organization requires it answers
+`409 sso_required`. So one Continue is one of the IP's requests, not a discover
+and a begin. Other addresses go on as below.
 
 `tenant` (a slug, optional) is the organization the sign-in page was opened
 for, as for `POST /api/login`; `lang` is the language of the message (else the

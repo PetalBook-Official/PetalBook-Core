@@ -4,6 +4,7 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData, FixtureOptions } from '@/api/fixtures/data/model'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { EMAIL_CODE } from '@/api/fixtures/routes/auth'
+import { lastAccount } from '@/lib/lastAccount'
 import type { DiscoveredSSO } from '@/api/types'
 import { t } from '@/i18n'
 import { apiErrorText } from '@/i18n/apiErrors'
@@ -174,9 +175,9 @@ describe('the code step', () => {
   })
 
   it('a captcha the server asks for is shown on the address step, and sent with the next try', async () => {
-    await open({}, (d) => {
-      d.auth.captcha = { provider: 'image', id: 'cap-1', image: 'data:image/png;base64,iVBORw0KGgo=' }
-    })
+    await open()
+    // Asked for this address only (its failures), not by the site's rule: the page learns it from the refusal.
+    m!.fx.data.auth.captcha = { provider: 'image', id: 'cap-1', image: 'data:image/png;base64,iVBORw0KGgo=' }
     m!.fx.fail('POST', '/api/auth/email/begin', 400, { code: 'captcha_failed' }, { times: 1 })
     await continueWith(ADMIN_EMAIL)
     await settle(() => document.querySelector('[data-slot="captcha"] input') !== null, 'the captcha')
@@ -185,6 +186,67 @@ describe('the code step', () => {
     await click(buttonWith(ts.login.next))
     await settle(() => codeStep() !== null, 'the code step')
     expect(JSON.parse(sentTo('/api/auth/email/begin')[1].body!).captcha).toEqual({ id: 'cap-1', answer: '4821' })
+  })
+
+  it('a captcha the server asks for before another code is shown on the code step, and sent with it', async () => {
+    await open()
+    m!.fx.reply(
+      'POST',
+      '/api/auth/email/begin',
+      { sent: true, expires: '2026-12-21T10:10:00Z', resendAfter: 0 },
+      { status: 202 },
+    )
+    await continueWith(ADMIN_EMAIL)
+    await settle(() => buttonWith(ts.emailCode.resend) !== undefined, 'the resend button')
+    // Wrong codes counted against the address: the next code needs a captcha.
+    m!.fx.data.auth.captcha = { provider: 'image', id: 'cap-2', image: 'data:image/png;base64,iVBORw0KGgo=' }
+    m!.fx.fail('POST', '/api/auth/email/begin', 400, { code: 'captcha_failed' }, { times: 1 })
+    await click(buttonWith(ts.emailCode.resend))
+    await settle(
+      () => codeStep()!.querySelector('[data-slot="captcha"] input') !== null,
+      'the captcha on the code step',
+    )
+    expect(codeStep()!.textContent).toContain(ts.captcha.required)
+    expect(buttonWith(ts.emailCode.resend)!.disabled).toBe(true)
+    await type(codeStep()!.querySelector<HTMLInputElement>('[data-slot="captcha"] input')!, '7310')
+    await click(buttonWith(ts.emailCode.resend))
+    await settle(() => text().includes(ts.emailCode.resent), 'a new code')
+    expect(JSON.parse(sentTo('/api/auth/email/begin').at(-1)!.body!).captcha).toEqual({ id: 'cap-2', answer: '7310' })
+  })
+
+  it('takes the digits of a pasted line with words around the code', async () => {
+    await open()
+    await continueWith(ADMIN_EMAIL)
+    await settle(() => codeInput() !== null, 'the code step')
+    // No length cut: "Code: 123456" would lose the last digits to it.
+    expect(codeInput()!.hasAttribute('maxlength')).toBe(false)
+    await type(codeInput()!, `Code: ${EMAIL_CODE}`)
+    await settle(() => locationText() === '/', 'signed in')
+  })
+
+  it('does not read the countdown out every second; says when another code may be sent', async () => {
+    await open()
+    m!.fx.reply(
+      'POST',
+      '/api/auth/email/begin',
+      { sent: true, expires: '2026-12-21T10:10:00Z', resendAfter: 1 },
+      { status: 202 },
+    )
+    await continueWith(ADMIN_EMAIL)
+    await settle(() => codeStep() !== null, 'the code step')
+    const live = () => [...codeStep()!.querySelectorAll('[aria-live]')].map((e) => e.textContent).join('|')
+    expect(live()).not.toMatch(/\d/)
+    await settle(() => buttonWith(ts.emailCode.resend) !== undefined, 'the resend button', 3000)
+    expect(live()).toContain(ts.emailCode.resendReady)
+  })
+
+  it('keeps the other ways in a click away', async () => {
+    await open()
+    await continueWith(ADMIN_EMAIL)
+    await settle(() => codeStep() !== null, 'the code step')
+    expect(buttonWith(ts.login.passkeyButton)).toBeUndefined()
+    await click(buttonWith(ts.emailCode.otherWays))
+    await settle(() => buttonWith(ts.login.passkeyButton) !== undefined, 'the other ways in')
   })
 
   it('its buttons and links are 44px for a finger', async () => {
@@ -241,6 +303,9 @@ describe('the sign-up a code opens', () => {
     await click(buttonWith(ts.emailSignup.submit))
     await settle(() => text().includes(tm.waiting.pending('Acme')), 'the request')
     expect(locationText()).toBe('/login')
+    // And back to the page, for another address or another way in.
+    await click(buttonWith(ts.ended.backToSignIn))
+    await settle(() => identifierInput() !== null, 'the address step again')
   })
 })
 
@@ -262,17 +327,79 @@ describe('an address whose domain routes to a single sign-on', () => {
     await settle(() => linkWith(ts.ended.continueWith('Acme')) !== undefined, 'the SSO step')
     expect(text()).toContain(ts.login.ssoRequired('Acme'))
     expect(buttonWith(ts.emailCode.useCode)).toBeUndefined()
-    expect(sentTo('/api/auth/email/begin')).toHaveLength(0)
+    expect(m!.fx.sent.mail).toHaveLength(0)
   })
 
-  it('goes to one that offers it, with a code a click away', async () => {
+  it('goes to one that offers it in one request, with a code a click away', async () => {
     await open(routed)
     await continueWith('ann@beta.example')
     await settle(() => linkWith(ts.ended.continueWith('Beta')) !== undefined, 'the SSO step')
-    expect(sentTo('/api/auth/email/begin')).toHaveLength(0)
+    // One Continue, one request: begin answers where the domain signs in, and sends nothing.
+    expect(sentTo('/api/auth/discover')).toHaveLength(0)
+    expect(sentTo('/api/auth/email/begin').map((r) => JSON.parse(r.body!).route)).toEqual([true])
+    expect(m!.fx.sent.mail).toHaveLength(0)
     await click(buttonWith(ts.emailCode.useCode))
     await settle(() => codeStep() !== null, 'the code step')
     expect(text()).toContain(ts.emailCode.sent('ann@beta.example'))
+  })
+})
+
+describe('the way this device signed in last', () => {
+  it('after a password, Continue on the address goes to the password, with a code a click away', async () => {
+    await open()
+    await continueWith(ADMIN_EMAIL)
+    await settle(() => codeStep() !== null, 'the code step')
+    await click(buttonWith(ts.login.usePassword))
+    await settle(() => passwordInput() !== null, 'the password step')
+    await type(passwordInput()!, MOCK_ADMIN.password)
+    await click(buttonWith(t.login.submit))
+    await settle(() => locationText() === '/', 'signed in')
+    await m!.unmount()
+    // Signed out on purpose: the account is forgotten, the way in is not.
+    localStorage.removeItem('petalbook.lastAccount')
+    await open()
+    await continueWith(ADMIN_EMAIL.toUpperCase())
+    await settle(() => passwordInput() !== null, 'the password step')
+    expect(sentTo('/api/auth/email/begin')).toHaveLength(0)
+    await click(buttonWith(ts.emailCode.useCode))
+    await settle(() => codeStep() !== null, 'the code step')
+    // Another address is not this one: a code, as for anyone.
+    await click(buttonWith(ts.emailCode.other))
+    await continueWith('someone@example.test')
+    await settle(() => codeStep() !== null, 'the code step for another address')
+  })
+
+  it('a code sign-in is remembered as "email"', async () => {
+    await open()
+    await continueWith(ADMIN_EMAIL)
+    await settle(() => codeInput() !== null, 'the code step')
+    await type(codeInput()!, EMAIL_CODE)
+    await settle(() => locationText() === '/', 'signed in')
+    expect(lastAccount()?.method).toEqual({ type: 'email' })
+  })
+})
+
+describe('the captcha of the address step', () => {
+  it('is there from the start where the site asks for it always', async () => {
+    await open({}, (d) => {
+      d.auth.captcha = { provider: 'image', id: 'cap-3', image: 'data:image/png;base64,iVBORw0KGgo=' }
+    })
+    await settle(() => document.querySelector('[data-slot="captcha"] input') !== null, 'the captcha')
+    await type(identifierInput()!, ADMIN_EMAIL)
+    expect(buttonWith(ts.login.next)!.disabled).toBe(true)
+    await type(document.querySelector<HTMLInputElement>('[data-slot="captcha"] input')!, '1111')
+    await click(buttonWith(ts.login.next))
+    await settle(() => codeStep() !== null, 'the code step')
+    expect(JSON.parse(sentTo('/api/auth/email/begin')[0].body!).captcha).toEqual({ id: 'cap-3', answer: '1111' })
+  })
+
+  it('is asked again, for no address, when the address changes', async () => {
+    await open()
+    await continueWith(ADMIN_EMAIL)
+    await settle(() => codeStep() !== null, 'the code step')
+    const before = sentTo('/api/captcha?ctx=login').length
+    await click(buttonWith(ts.emailCode.other))
+    await settle(() => sentTo('/api/captcha?ctx=login').length > before, 'a new captcha for no address')
   })
 })
 
