@@ -7,8 +7,9 @@ import { MENU_ATTR, useTitleBar } from '@/lib/titleBar'
 import { t } from '@/i18n'
 
 // The button that opens the shell's application menu, on a system that shows no menu bar (apps.md §7.5). Exactly one is
-// mounted: the sidebar's head has it while the sidebar is open beside the page, else the page's top row, and a page
-// with neither has one of its own in the same corner. None in a browser, and none where the shell has no `menu.popup`.
+// mounted, in the window's top row: a banner above the app, else the sidebar's head while the sidebar is open beside
+// the page, else the page's top row; a page with none of them has one of its own in the same corner. None in a browser,
+// and none where the shell has no `menu.popup`.
 
 // A click this soon after the menu closed is the click that closed it.
 const REOPEN_MS = 200
@@ -60,8 +61,9 @@ function Trigger({ className, row }: { className: string; row: boolean }) {
 
 function InRow({ where }: { where: 'sidebar' | 'topbar' }) {
   const { isMobile, state } = useSidebar()
+  const { banner } = useTitleBar()
   const visible = where === 'sidebar' ? !isMobile && state === 'expanded' : isMobile || state === 'collapsed'
-  if (!visible) return null
+  if (!visible || banner) return null
   return <Trigger row className={where === 'topbar' ? 'size-9 shrink-0' : 'shrink-0'} />
 }
 
@@ -69,11 +71,19 @@ export function AppMenuButton({ where }: { where: 'sidebar' | 'topbar' }) {
   return has('menu.popup') ? <InRow where={where} /> : null
 }
 
+// In a row that holds it whatever the sidebar does (a banner, a row of the administration, the print view's bar). On a
+// banner it takes the banner's own color.
+export function RowMenuButton({ className = '' }: { className?: string }) {
+  return has('menu.popup') ? <Trigger row className={`size-9 shrink-0 ${className}`} /> : null
+}
+export const onBanner =
+  'text-current hover:bg-white/15 hover:text-current aria-expanded:bg-white/15 aria-expanded:text-current dark:hover:bg-white/15'
+
 function Lone() {
   const { on } = useTitleBar()
   const others = useSyncExternalStore(subscribe, () => placed)
   if (!on || others > 0) return null
-  // Its place is in titlebar.css: the top row's start, under a banner.
+  // Its place is in titlebar.css: the top row's start.
   return (
     <div data-slot="title-strip" className="print:hidden">
       <Trigger row={false} className="size-9 shrink-0" />

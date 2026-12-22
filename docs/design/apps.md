@@ -726,7 +726,9 @@ reduced in full screen (Windows), the room stays.
 **The row.** The window's top 56 px belong to one row, and only these reach it:
 the docked sidebar's head, the top bar, a banner above the app, or, on a page
 with none of them (sign-in, errors, loading, the administration), a bare strip
-in the page's own color. Everything that floats (the phone's drawer, sheets,
+in the page's own color, which what scrolls goes under. In the administration
+the bar that says it acts in an organization's scope is the row, and on a narrow
+window its own header is. Everything that floats (the phone's drawer, sheets,
 the peek over the page, settings on a narrow window) starts below it, and a
 centered dialog keeps clear of it, so no close button is under the controls.
 
@@ -736,11 +738,20 @@ and the left by what of the controls reaches past the sidebar. With controls at
 the left the space switcher takes a line of its own under the head. A side panel
 docked beside the page sits under the top bar and clears nothing. A banner is as
 tall as the row, clears both sides, and the rows under it clear nothing and do
-not drag.
+not drag. It counts while it is drawn, not while the session could have one.
 
 **Dragging.** The row drags the window. Every control in it does not, nor does a
 popup over it; while a menu or a list is open nothing drags, so that a press on
-the row closes it. Text in the row is not selected.
+the row closes it. Text in the row is not selected. The top bar keeps 80 px free
+of controls to take the window by: it folds for them as it does for a button,
+and gives them up only on its last step, where nothing is left to fold. For that
+to hold at 100 % zoom, a window is at least 600 px wide.
+
+What drags is set only on a row, and what does not only on a control in a row
+and on popups, each by name. The property is inherited, an element with
+`no-drag` cuts its whole box out even where its scroller hides it, and an
+explicit `none` counts as `no-drag`: a rule that reaches the page's content makes
+holes in the row above it.
 
 **Height.** `titlebar.set` sends 55 CSS px: the bar is 56 with its line, which
 so runs on under the controls. The controls keep their own size when the page
@@ -756,10 +767,11 @@ that the row shows through. `theme.set` tells the shell the chosen mode, for
 what it draws itself.
 
 **The menu.** Where the system shows no menu bar (Windows, Linux) the shell lists
-`menu.popup` and the web puts one menu button at the start of the row; a press
-of Alt alone opens it too. The shell owns the menu and opens it at the given
-point (times the zoom factor), and the call answers when it closes. macOS keeps
-its menu bar, and its shell does not list the call.
+`menu.popup` and the web puts one menu button at the start of the row, a
+banner's row included; a press of Alt alone opens it too. The shell owns the
+menu and opens it at the given point (times the zoom factor), and the call
+answers when it closes. macOS keeps its menu bar, and its shell does not list
+the call.
 
 ## 8. Sign-in for native clients
 

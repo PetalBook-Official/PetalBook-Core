@@ -21,6 +21,9 @@ html[data-titlebar] {
     --titlebar-h: 3.5rem;
     --row-l: var(--tb-l);
     --row-r: var(--tb-r);
+    /* What is behind the controls (a colored row sets it, lib/titleBar), and the line under the row. */
+    --titlebar-ground: var(--background);
+    --titlebar-line: var(--border);
 }
 /* Only where there are controls: in full screen the area may be empty, and says nothing of the sides. */
 html[data-titlebar-start] {
@@ -30,9 +33,13 @@ html[data-titlebar-end] {
     --tb-r: max(0px, calc(100vw - var(--wco-x) - var(--wco-w)));
 }
 
-/* A banner above the app is the row, and as tall; the rows under it clear nothing and do not drag. */
-html[data-titlebar][data-view-as],
-html[data-titlebar][data-scoped] {
+/* A banner above the app is the row, and as tall; the rows under it clear nothing and do not drag. It counts while it is
+   drawn: a view that has ended has none. */
+html[data-titlebar]:is([data-view-as], [data-scoped]):not([data-titlebar-covered]) {
+    --viewas-h: 0px;
+    --app-top: 0px;
+}
+html[data-titlebar][data-titlebar-covered] {
     --viewas-h: 3.5rem;
     --app-top: var(--viewas-h);
     --row-l: 0px;
@@ -51,15 +58,16 @@ html[data-titlebar] body::before {
     -webkit-app-region: drag;
     app-region: drag;
 }
-html[data-titlebar] [data-titlebar-row] {
+/* Under a banner a row says nothing of dragging: `none`, said out loud, counts as `no-drag`, and the bar, which is sticky
+   and reaches under the banner, would cut its whole box out of the banner's. */
+html[data-titlebar]:not([data-titlebar-covered]) [data-titlebar-row],
+html[data-titlebar] [data-titlebar-banner] {
     -webkit-app-region: drag;
     app-region: drag;
+}
+html[data-titlebar] [data-titlebar-row] {
     -webkit-user-select: none;
     user-select: none;
-}
-html[data-titlebar]:is([data-view-as], [data-scoped]) [data-titlebar-row]:not([data-titlebar-banner]) {
-    -webkit-app-region: none;
-    app-region: none;
 }
 html[data-titlebar] [data-titlebar-row] :is(input, textarea, [contenteditable]) {
     -webkit-user-select: text;
@@ -83,23 +91,36 @@ html[data-titlebar]
         [title],
         [data-no-drag]
     ),
+html[data-titlebar] [data-titlebar-menu] {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+}
 /* ...the 44 px touch area around them too. */
-html[data-titlebar] [data-titlebar-row] :is(button, a, [role="button"], [role="tab"])::after,
-html[data-titlebar] [data-titlebar-menu],
-/* Popups and notices over the row stay clickable. */
+html[data-titlebar] [data-titlebar-row] :is(button, a, [role="button"], [role="tab"])::after {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+}
+/* Popups and notices over the row stay clickable. Each is named: app-region is inherited, and what scrolls under the row
+   (`sidebar-content`, `admin-page-content`) would cut holes in it, as the engine does not clip it to its scroller. */
 html[data-titlebar]
     :is(
-        [data-slot$="-content"],
+        [data-slot="alert-dialog-content"],
+        [data-slot="context-menu-content"],
+        [data-slot="dialog-content"],
+        [data-slot="dropdown-menu-content"],
+        [data-slot="dropdown-menu-sub-content"],
+        [data-slot="popover-content"],
+        [data-slot="sheet-content"],
+        [data-slot="tooltip-content"],
         [data-layer],
         [data-slot="settings-dialog"],
         [data-slot="search-dialog"],
-        [role="menu"],
-        [role="listbox"],
-        [role="dialog"],
-        [role="alertdialog"],
-        [role="tooltip"],
         [data-sonner-toast]
-    ) {
+    ),
+html[data-titlebar]
+    body
+    > :not(#root)
+    :is([role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
 }
@@ -124,36 +145,121 @@ html[data-titlebar][data-window-inactive] [data-titlebar-row] > * {
 /* The menu button of a page with no row of its own to hold it. */
 html[data-titlebar] [data-slot="title-strip"] {
     position: fixed;
-    top: calc(var(--viewas-h) + 0.625rem);
+    top: 0.625rem;
     left: max(0.75rem, var(--row-l));
     z-index: 40;
 }
 
-/* ---- pages with no top bar: the row's height stays free ---- */
-html[data-titlebar][data-titlebar-bare] [data-slot="sidebar-inset"],
+/* ---- the top bar ---- */
+/* Its fit is measured at once after each step, so no size in it may change by a transition: halfway through one the bar
+   seems to fit, and it would fold and unfold without end, the bell under the controls half of the time. */
+html[data-titlebar] header[data-fold] * {
+    transition-property:
+        color, background-color, border-color, box-shadow, opacity, transform, translate, scale, rotate;
+}
+/* On the last step the place's name is cut short before it runs into its neighbor. */
+html[data-titlebar] header[data-fold="4"] nav ol > li {
+    min-width: 0;
+}
+
+/* ---- the print view's bar ----
+   Its tools keep to the paper's column, moved only by what the menu's corner and the controls take. */
+html[data-titlebar] [data-slot="print-bar"] {
+    --paper: 39rem;
+    display: grid;
+    grid-template-columns:
+        minmax(calc(max(0.75rem, var(--row-l)) + 1.5rem), 1fr) minmax(0, var(--paper))
+        minmax(var(--row-r), 1fr);
+}
+html[data-titlebar] [data-width="wide"] > [data-slot="print-bar"] {
+    --paper: 52rem;
+}
+html[data-titlebar] [data-width="full"] > [data-slot="print-bar"] {
+    --paper: 100vw;
+}
+@media (max-width: 767px) {
+    html[data-titlebar] [data-width] > [data-slot="print-bar"] {
+        --paper: 100vw;
+    }
+}
+html[data-titlebar] [data-slot="print-tools"] {
+    grid-column: 2;
+    width: 100%;
+}
+
+/* ---- pages with no top bar: the row's height stays free, and has a ground that what scrolls goes under ---- */
+html[data-titlebar][data-titlebar-bare] {
+    --titlebar-line: var(--titlebar-ground);
+}
+/* Beside the sidebar: the first thing of the page, which stays. (The administration leaves its own room, below.) */
+html[data-titlebar][data-titlebar-bare]
+    [data-slot="sidebar-inset"]:not(:has([data-slot="admin-layout"], [data-skeleton="admin-frame"]))::before {
+    content: "";
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    flex: none;
+    height: var(--titlebar-h);
+    background: var(--background);
+}
 html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]),
 html[data-titlebar] #root > :is([data-slot="page-fallback"], [data-slot="error-state"]) {
     padding-top: var(--titlebar-h);
 }
-/* The administration has sidebars and bars of its own, which already leave room for a banner: the same room. */
-html[data-titlebar]:not([data-view-as], [data-scoped]) :is([data-slot="admin-layout"], [data-skeleton="admin-frame"]) {
-    --viewas-h: 3.5rem;
-}
-html[data-titlebar] [data-slot="admin-layout"]::before {
+/* The page's own ground may let the window's through (sign-in): the window's first, and the page's over it. */
+html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::before,
+html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::after {
     content: "";
     position: fixed;
     inset: 0 0 auto 0;
-    height: 55px;
+    height: var(--titlebar-h);
     z-index: 25;
+}
+html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::before {
     background: var(--background);
 }
-@media (max-width: 767px) {
-    html[data-titlebar] [data-slot="admin-layout"]:not([data-banner]) > div {
+html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::after {
+    background: inherit;
+}
+
+/* ---- the administration ----
+   Its rail and its trail stand under the row, which stays bare above them: the room they leave for a banner. On a narrow
+   window its own bar is the row. In an organization's scope the bar that says so is, at every width. */
+@media (min-width: 768px) {
+    html[data-titlebar]:not([data-titlebar-covered]) [data-slot="admin-layout"]:not([data-banner]) {
+        --viewas-h: 3.5rem;
+    }
+    html[data-titlebar]:not([data-titlebar-covered]) [data-slot="admin-layout"]:not([data-banner])::before {
+        content: "";
+        position: fixed;
+        inset: 0 0 auto 0;
+        height: var(--titlebar-h);
+        z-index: 25;
+        background: var(--background);
+    }
+    html[data-titlebar]:not([data-titlebar-covered])
+        [data-skeleton="admin-frame"]:not(:has([data-skeleton="scope-bar"])) {
         padding-top: var(--titlebar-h);
     }
-    html[data-titlebar] [data-slot="admin-layout"]:not([data-banner]) header {
-        top: var(--titlebar-h);
-    }
+}
+html[data-titlebar]:not([data-titlebar-covered]) [data-slot="admin-layout"][data-banner] {
+    --banner-h: 3.5rem;
+}
+html[data-titlebar] [data-slot="admin-layout"][data-banner] header {
+    --row-l: 0px;
+}
+html[data-titlebar] [data-slot="admin-layout"] header[data-titlebar-row] {
+    padding-right: max(0.75rem, var(--row-r));
+}
+/* Its loading shape: the same rows, clear of the controls and of the menu button, which stands alone until then. */
+html[data-titlebar]:not([data-titlebar-covered]) [data-skeleton="admin-frame"] [data-skeleton="scope-bar"] {
+    height: 3.5rem;
+    padding-top: 0;
+}
+html[data-titlebar]:not([data-titlebar-covered])
+    [data-skeleton="admin-frame"]
+    :is([data-skeleton="scope-bar"], [data-skeleton="admin-bar"]) {
+    padding-left: calc(max(0.75rem, var(--row-l)) + 2.75rem);
 }
 
 /* ---- what floats starts under the row ---- */
@@ -195,9 +301,14 @@ html[data-titlebar] [data-layer="dialog"]:not([data-sheet]) {
 
 /* ---- the page's scrollbar stays below the row ----
    Only with controls at the right. The bar's ground and bottom line run on above it. */
+/* (A change of a variable alone does not paint the scrollbar again; one of its scroller's color does. Nothing is drawn in
+   it: the body has a color of its own.) */
+html[data-titlebar-end] {
+    color: var(--titlebar-ground);
+}
 html[data-titlebar-end]::-webkit-scrollbar {
     width: 12px;
-    background: linear-gradient(var(--background) 55px, var(--border) 55px 56px, transparent 56px);
+    background: linear-gradient(var(--titlebar-ground) 55px, var(--titlebar-line) 55px 56px, transparent 56px);
 }
 html[data-titlebar-end]::-webkit-scrollbar-track {
     margin-top: var(--titlebar-h);

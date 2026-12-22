@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { vi } from 'vitest'
 import { markSignedIn } from '@/api/client'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
+import type { FixtureData } from '@/api/fixtures/data/model'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createFixtureServer } from '@/api/fixtures/server'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
@@ -14,6 +15,8 @@ export async function bootApp(options: {
   path?: string
   signIn?: boolean
   phone?: boolean
+  // Changes the fixture server's data once the person is signed in.
+  data?: (d: FixtureData) => void
 }) {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null)
   const realFetch = globalThis.fetch
@@ -32,6 +35,7 @@ export async function bootApp(options: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password }),
     })
+  options.data?.(fx.data)
   window.history.pushState({}, '', options.path ?? '/')
   const { installTitleBar } = await import('@/lib/titleBar')
   const uninstall = installTitleBar()

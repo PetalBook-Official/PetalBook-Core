@@ -633,7 +633,7 @@ export function AdminFrameSkeleton({ shape = SECTION_SHAPE.home }: { shape?: Adm
           <div className="hidden h-12 shrink-0 items-center border-b pl-8 md:flex">
             <Skeleton className="h-4 w-40" />
           </div>
-          <div className="flex h-14 shrink-0 items-center border-b px-3 md:hidden">
+          <div data-skeleton="admin-bar" className="flex h-14 shrink-0 items-center border-b px-3 md:hidden">
             <Skeleton className="h-4 w-32" />
           </div>
           <main data-skeleton="admin-main" className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { addTitleBanner, addTitleRow, installTitleBar, titleBarState } from './titleBar'
+import { addTitleBanner, addTitleGround, addTitleRow, installTitleBar, titleBarState } from './titleBar'
 
 const root = document.documentElement
 let fake: FakeShell | null = null
@@ -116,9 +116,33 @@ describe('the title bar', () => {
     const off = addTitleBanner(banner)
     expect(titleBarState().banner).toBe(true)
     expect(sent().at(-1)).toEqual({ height: 55, color: '#6d28d9', symbolColor: '#ffffff' })
+    expect(root.hasAttribute('data-titlebar-covered')).toBe(true)
+    // The column of the page's scrollbar beside the banner is of its color too (titlebar.css).
+    expect(root.style.getPropertyValue('--titlebar-ground')).toBe('#6d28d9')
     off()
     expect(titleBarState().banner).toBe(false)
+    expect(root.hasAttribute('data-titlebar-covered')).toBe(false)
+    expect(root.style.getPropertyValue('--titlebar-ground')).toBe('')
     expect(sent().at(-1)).toMatchObject({ color: '#ffffff' })
+  })
+
+  it('takes the colors of a colored row that is part of the page, under a banner’s', () => {
+    start()
+    const el = (color: string) => {
+      const e = document.createElement('div')
+      e.style.backgroundColor = color
+      e.style.color = '#111'
+      return document.body.appendChild(e)
+    }
+    const banner = addTitleBanner(el('rgb(109, 40, 217)'))
+    const row = addTitleGround(el('rgb(255, 255, 255)'))
+    expect(sent().at(-1)).toMatchObject({ color: '#6d28d9' })
+    banner()
+    expect(titleBarState().banner).toBe(false)
+    expect(root.hasAttribute('data-titlebar-covered')).toBe(false)
+    expect(root.style.getPropertyValue('--titlebar-ground')).toBe('#ffffff')
+    row()
+    expect(root.style.getPropertyValue('--titlebar-ground')).toBe('')
   })
 
   it('is bare only while no row is mounted, without a flash between two pages', async () => {

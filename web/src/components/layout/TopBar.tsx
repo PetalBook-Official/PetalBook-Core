@@ -34,7 +34,10 @@ export function TopBar({
   // room is a child of its own, so that the bar's fit counts it: padding at the end is not part of what overflows.
   const row = useTitleRow(!panel)
   const room = useRef<HTMLDivElement>(null)
-  const controlsAtEnd = useTitleBar().end && !panel
+  const titleBar = useTitleBar()
+  const controlsAtEnd = titleBar.end && !panel
+  // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
+  const grab = titleBar.on && !titleBar.banner && !panel
 
   useLayoutEffect(() => {
     const el = bar.current
@@ -88,7 +91,7 @@ export function TopBar({
       watch.disconnect()
       parts?.disconnect()
     }
-  }, [controlsAtEnd])
+  }, [controlsAtEnd, grab])
 
   return (
     <header ref={bar} data-fold="0" className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`} {...row}>
@@ -103,6 +106,8 @@ export function TopBar({
       >
         {children}
       </div>
+      {/* The bar folds to keep it; on the last step, where nothing is left to fold, it gives way. */}
+      {grab && <div aria-hidden="true" data-slot="grab-room" className="w-20 shrink-0 self-stretch fold-4:shrink" />}
       <div ref={end} className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}>
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && <NotificationBell />}

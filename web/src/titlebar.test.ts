@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+// @ts-expect-error: a test runs in Node, whose types the app does not load
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+// What titlebar.css says of an element, read from the rules that match it. (jsdom does no layout and knows no
+// app-region, so the rules themselves are asked.)
+
+const css: string = readFileSync('src/titlebar.css', 'utf8')
+const root = document.documentElement
+let sheet: HTMLStyleElement
+beforeEach(() => {
+  sheet = document.createElement('style')
+  // jsdom drops a property it does not know; a custom one it keeps.
+  sheet.textContent = css.replace(/(?<!-)app-region:/g, '--app-region:')
+  document.head.appendChild(sheet)
+  root.setAttribute('data-titlebar', '')
+})
+afterEach(() => {
+  sheet.remove()
+  document.body.innerHTML = ''
+  for (const name of root.getAttributeNames()) if (name.startsWith('data-')) root.removeAttribute(name)
+})
+
+// The parts of a selector list (a comma inside parentheses is not between two of them).
+const parts = (list: string) => list.split(/,(?![^(]*\))/).map((s) => s.trim())
+
+// The values `prop` is given for `el` (or its ::before), outside the media queries.
+function values(el: Element, prop: string, pseudo = ''): string[] {
+  const found: string[] = []
+  for (const rule of [...sheet.sheet!.cssRules] as CSSStyleRule[]) {
+    const value = rule.selectorText && rule.style.getPropertyValue(prop)
+    if (!value) continue
+    const own = parts(rule.selectorText)
+      .filter((s) => (pseudo ? s.endsWith(pseudo) : !s.includes('::')))
+      .map((s) => (pseudo ? s.slice(0, -pseudo.length) : s))
+    if (own.some((s) => el.matches(s))) found.push(value)
+  }
+  return found
+}
+const put = (html: string, at: Element = document.body) => {
+  at.insertAdjacentHTML('beforeend', html)
+  return at.lastElementChild!
+}
+const app = () => put('<div id="root"></div>')
+
+describe('what drags the window', () => {
+  it('is the banner while there is one, and the bar under it says nothing of dragging', () => {
+    root.setAttribute('data-scoped', '')
+    root.setAttribute('data-titlebar-covered', '')
+    const at = app()
+    const banner = put('<div data-titlebar-row data-titlebar-banner></div>', at)
+    const bar = put('<header data-titlebar-row><button>x</button></header>', at)
+    expect(values(banner, '--app-region')).toEqual(['drag'])
+    // Not `none`: said out loud it counts as `no-drag`, and the sticky bar would cut its box out of the banner.
+    expect(values(bar, '--app-region')).toEqual([])
+    expect(values(bar.firstElementChild!, '--app-region')).toEqual(['no-drag'])
+    root.removeAttribute('data-titlebar-covered')
+    expect(values(bar, '--app-region')).toEqual(['drag'])
+  })
+
+  it('is not cut by what scrolls under the row', () => {
+    const at = app()
+    for (const slot of ['sidebar-content', 'sidebar-group-content', 'admin-page-content'])
+      expect(values(put(`<div data-slot="${slot}"></div>`, at), '--app-region'), slot).toEqual([])
+    expect(values(put('<ul role="listbox"></ul>', at), '--app-region')).toEqual([])
+  })
+
+  it('is cut by every popup', () => {
+    app()
+    const popups = [
+      'alert-dialog',
+      'context-menu',
+      'dialog',
+      'dropdown-menu',
+      'dropdown-menu-sub',
+      'popover',
+      'sheet',
+      'tooltip',
+    ]
+    for (const name of popups) {
+      const el = put(`<div><div data-slot="${name}-content"></div></div>`).firstElementChild!
+      expect(values(el, '--app-region'), name).toContain('no-drag')
+    }
+    const list = put('<div><div role="listbox"></div></div>').firstElementChild!
+    expect(values(list, '--app-region')).toContain('no-drag')
+  })
+})
+
+describe('the room a page without a top bar leaves', () => {
+  const inset = (inside: string) => put(`<main data-slot="sidebar-inset">${inside}</main>`, app())
+
+  it('is left once: the administration leaves its own', () => {
+    root.setAttribute('data-titlebar-bare', '')
+    const room = (el: Element) => [...values(el, 'padding-top'), ...values(el, 'height', '::before')]
+    expect(room(inset('<div data-slot="admin-layout"></div>'))).toEqual([])
+    document.body.innerHTML = ''
+    expect(room(inset('<div data-skeleton="admin-frame"></div>'))).toEqual([])
+    document.body.innerHTML = ''
+    expect(room(inset('<p>Not found</p>'))).toEqual(['var(--titlebar-h)'])
+  })
+
+  it('has a ground, so that what scrolls goes under it', () => {
+    root.setAttribute('data-titlebar-bare', '')
+    expect(values(inset('<p>Not found</p>'), 'background', '::before')).toEqual(['var(--background)'])
+    for (const slot of ['auth-shell', 'view-as-ended', 'tenant-verify'])
+      expect(values(put(`<div data-slot="${slot}"></div>`), 'background', '::before'), slot).toEqual([
+        'var(--background)',
+      ])
+  })
+})
+
+it('lets no size in the top bar change by a transition, which its fit would measure halfway', () => {
+  const bar = put('<header data-fold="0"><button>x</button></header>', app())
+  const [moves] = values(bar.firstElementChild!, 'transition-property')
+  expect(moves).toContain('background-color')
+  expect(moves).not.toMatch(/all|width|padding|font|gap/)
+})

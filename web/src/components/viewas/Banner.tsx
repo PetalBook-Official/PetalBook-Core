@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Eye, LogOut } from 'lucide-react'
 import { manageApi } from '@/api/manage'
 import type { ViewAsInfo } from '@/api/types'
+import { RowMenuButton, onBanner } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { forgetViewAs, leaveView, minutesLeft, viewAsReturn } from '@/lib/viewAs'
 import { useTitleBanner } from '@/lib/titleBar'
@@ -49,6 +50,7 @@ export function ViewAsBanner({
       data-slot="view-as-banner"
       className="fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-violet-700 pt-[env(safe-area-inset-top)] pr-[max(0.5rem,env(safe-area-inset-right),var(--tb-r,0px))] pl-[max(0.75rem,env(safe-area-inset-left),var(--tb-l,0px))] text-sm text-white shadow-sm dark:bg-violet-900"
     >
+      {'ref' in titleRow && <RowMenuButton className={onBanner} />}
       <Eye className="size-4 shrink-0" aria-hidden="true" />
       <p className="min-w-0 flex-1 truncate">
         <span className="font-medium">{t.viewAs.viewing(name)}</span>

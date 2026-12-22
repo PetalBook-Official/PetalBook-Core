@@ -3,6 +3,8 @@ import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { installDomShims, settle } from '@/testing/harness'
+import type { FixtureData } from '@/api/fixtures/data/model'
+import { addTenant } from '@/testing/adminScene'
 import { bootApp } from '@/testing/shellApp'
 
 beforeAll(installDomShims)
@@ -16,7 +18,7 @@ const q = (s: string) => document.querySelector<HTMLElement>(s)
 const ready = () => settle(() => q('header[data-fold]') !== null && q('[data-slot="switcher"]') !== null, 'the page')
 const added = () =>
   document.querySelectorAll(
-    '[data-titlebar-row], [data-titlebar-menu], [data-slot="controls-room"], [data-slot="title-strip"]',
+    '[data-titlebar-row], [data-titlebar-menu], [data-slot="controls-room"], [data-slot="grab-room"], [data-slot="title-strip"]',
   )
 const open = async () => {
   if (!q('[data-slot="sidebar"][data-state="expanded"]'))
@@ -24,6 +26,19 @@ const open = async () => {
 }
 // The head's first line, in the order Tab reaches it.
 const headLine = () => [...q('[data-slot="sidebar-head"]')!.querySelectorAll('button, a')]
+
+// Goes to the print view of the space's first page.
+async function openPrint() {
+  const space = window.location.pathname.match(/\/s\/([^/]+)/)![1]
+  const { spaceApi } = await import('@/api/client')
+  const tree = await spaceApi(space).listPages()
+  const router = window.history
+  await act(async () => {
+    router.pushState({}, '', `/s/${space}/p/${tree.items[0].id}/print`)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await settle(() => q('[data-slot="print-bar"]') !== null, 'the print view')
+}
 
 describe('the rows at the window’s top', () => {
   it('leave a browser as it was', async () => {
@@ -65,6 +80,102 @@ describe('the rows at the window’s top', () => {
     const switcher = q('[data-slot="switcher"]')!
     expect(q('[data-slot="sidebar-head"]')!.contains(switcher)).toBe(false)
     expect(line[1].compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+  })
+})
+
+describe('the room to grab the window by', () => {
+  it('is in the top bar, and goes last where the bar has no more to fold', async () => {
+    app = await bootApp({ shell: { controls: 'right' } })
+    await ready()
+    const room = q('header[data-titlebar-row] > [data-slot="grab-room"]')!
+    // It does not shrink, so the bar folds for it, up to the last step.
+    expect(room.className).toMatch(/\bshrink-0\b/)
+    expect(room.className).toMatch(/\bfold-4:shrink\b/)
+  })
+
+  it('is not there in a browser', async () => {
+    app = await bootApp({})
+    await ready()
+    expect(q('[data-slot="grab-room"]')).toBeNull()
+  })
+})
+
+describe('a banner above the app', () => {
+  const scoped = (d: FixtureData) => void (d.auth.scoped = addTenant(d, 'acme', 'Acme').id)
+
+  it('is the window’s row: the menu is in it, and the bar under it needs no room to grab', async () => {
+    app = await bootApp({ shell: {}, data: scoped })
+    await ready()
+    await settle(() => q('[data-slot="scoped-banner"]') !== null, 'the banner')
+    expect(document.documentElement.hasAttribute('data-titlebar-covered')).toBe(true)
+    expect(document.querySelectorAll('[data-titlebar-menu]')).toHaveLength(1)
+    expect(q('[data-slot="scoped-banner"] [data-titlebar-menu]')).not.toBeNull()
+    expect(q('[data-slot="grab-room"]')).toBeNull()
+  })
+
+  it('has the only menu over the print view too', async () => {
+    app = await bootApp({ shell: {}, data: scoped })
+    await ready()
+    await openPrint()
+    expect(document.querySelectorAll('[data-titlebar-menu]')).toHaveLength(1)
+    expect(q('[data-slot="scoped-banner"] [data-titlebar-menu]')).not.toBeNull()
+  })
+
+  it('has no menu in a browser', async () => {
+    app = await bootApp({ data: scoped })
+    await ready()
+    await settle(() => q('[data-slot="scoped-banner"]') !== null, 'the banner')
+    expect(added()).toHaveLength(0)
+  })
+})
+
+describe('the administration', () => {
+  const frame = () => settle(() => q('[data-slot="admin-layout"]') !== null, 'the console')
+  const menus = () => document.querySelectorAll('[data-titlebar-menu]')
+
+  it('leaves the row free on a wide window, with the menu alone in it', async () => {
+    app = await bootApp({ shell: {}, path: '/admin/users' })
+    await frame()
+    await settle(() => document.documentElement.hasAttribute('data-titlebar-bare'), 'no row of its own')
+    expect(menus()).toHaveLength(1)
+    expect(q('[data-slot="title-strip"] [data-titlebar-menu]')).not.toBeNull()
+  })
+
+  it('has its own header as the row on a narrow window, with one hamburger', async () => {
+    app = await bootApp({ shell: {}, path: '/admin/users', phone: true })
+    await frame()
+    await settle(() => q('[data-slot="admin-layout"] header[data-titlebar-row]') !== null, 'the row')
+    const row = q('[data-slot="admin-layout"] header[data-titlebar-row]')!
+    expect(menus()).toHaveLength(1)
+    expect(row.contains(menus()[0])).toBe(true)
+    expect(row.querySelectorAll('svg.lucide-menu')).toHaveLength(1)
+    expect(document.documentElement.hasAttribute('data-titlebar-bare')).toBe(false)
+  })
+
+  it.each([false, true])('has the bar of an organization’s scope as the row (phone: %s)', async (phone) => {
+    app = await bootApp({
+      shell: {},
+      path: '/admin/t/01TNACMEXX/users',
+      phone,
+      data: (d) => void addTenant(d, 'acme', 'Acme'),
+    })
+    await frame()
+    await settle(() => q('[data-slot="scope-banner"][data-titlebar-row]') !== null, 'the row')
+    expect(menus()).toHaveLength(1)
+    expect(q('[data-slot="scope-banner"] [data-titlebar-menu]')).not.toBeNull()
+    expect(q('[data-slot="admin-layout"] header[data-titlebar-row]')).toBeNull()
+  })
+
+  it('is as it was in a browser', async () => {
+    app = await bootApp({
+      path: '/admin/t/01TNACMEXX/users',
+      phone: true,
+      data: (d) => void addTenant(d, 'acme', 'Acme'),
+    })
+    await frame()
+    await settle(() => q('[data-slot="scope-banner"]') !== null, 'the bar')
+    expect(added()).toHaveLength(0)
+    expect(document.querySelectorAll('[data-slot="admin-layout"] header svg.lucide-menu')).toHaveLength(1)
   })
 })
 
@@ -111,16 +222,10 @@ describe('the print bar and the bar’s loading shape', () => {
   it('the print view’s bar holds the menu, and is a row', async () => {
     app = await bootApp({ shell: {} })
     await ready()
-    const space = window.location.pathname.match(/\/s\/([^/]+)/)![1]
-    const { spaceApi } = await import('@/api/client')
-    const tree = await spaceApi(space).listPages()
-    const router = window.history
-    await act(async () => {
-      router.pushState({}, '', `/s/${space}/p/${tree.items[0].id}/print`)
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    })
-    await settle(() => q('[data-slot="print-bar"]') !== null, 'the print view')
+    await openPrint()
     expect(q('[data-slot="print-bar"]')!.hasAttribute('data-titlebar-row')).toBe(true)
-    expect(q('[data-slot="print-bar"] [data-titlebar-menu]')).not.toBeNull()
+    const menu = q('[data-slot="print-bar"] [data-titlebar-menu]')!
+    // In the window's corner, not in the paper's column.
+    expect(menu.parentElement).toBe(q('[data-slot="print-bar"]'))
   })
 })

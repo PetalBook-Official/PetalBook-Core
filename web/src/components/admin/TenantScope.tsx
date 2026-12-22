@@ -8,7 +8,9 @@ import type { ConsoleScope, SessionInfo } from '@/api/types'
 import { acrossSite } from '@/lib/access'
 import { scopedClient } from '@/lib/scopedClient'
 import { adminPath, adminTenantPath, adminUserPath, type AdminSection } from '@/lib/urls'
+import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
+import { useColoredTitleRow, useTitleBar } from '@/lib/titleBar'
 import { tt } from '@/i18n/tenants'
 
 // The console's acting scope (the server's docs/design/3-6-c.md section 5): the whole site (null), or one tenant, in which a site
@@ -135,13 +137,17 @@ export function bannerExpected(
 // The bar that says the console is in a tenant's scope and leads out of it, back to the tenant's page. It is the first
 // thing in the page, above the top bar and the sidebar, and stays while the page scrolls.
 export function ScopeBanner({ tenantId, name }: { tenantId: string; name: string | undefined }) {
+  // In a window without a title bar it is the window's top row, unless a banner above the app is.
+  const row = useColoredTitleRow(!useTitleBar().banner)
   return (
     <div
+      {...row}
       role="region"
       aria-label={tt.scope.bannerLabel}
       data-slot="scope-banner"
-      className="sticky top-0 z-40 flex h-(--banner-h) shrink-0 items-center gap-2 border-b border-info/30 bg-info-soft pt-[max(env(safe-area-inset-top),var(--viewas-h))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] text-sm"
+      className="sticky top-0 z-40 flex h-(--banner-h) shrink-0 items-center gap-2 border-b border-info/30 bg-info-soft pt-[max(env(safe-area-inset-top),var(--viewas-h))] pr-[max(0.75rem,env(safe-area-inset-right),var(--row-r,0px))] pl-[max(0.75rem,env(safe-area-inset-left),var(--row-l,0px))] text-sm"
     >
+      {'ref' in row && <RowMenuButton />}
       <UserCog className="size-4 shrink-0 text-info-text" aria-hidden="true" />
       <p className="min-w-0 flex-1 truncate">{name ? tt.scope.managing(name) : tt.scope.managingLoading}</p>
       <Button

@@ -1,8 +1,12 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
 import { can } from '@/lib/access'
+import { has } from '@/lib/shell'
+import { useTitleBar, useTitleRow } from '@/lib/titleBar'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { Logo } from '@/components/brand/Logo'
 import { COLLAPSED_KEY, startCollapsed } from './adminRail'
 import { ADMIN_MAIN, ADMIN_MAX, ADMIN_RAIL_FOLDED, ADMIN_RAIL_OPEN } from '@/components/layout/frames'
@@ -65,6 +69,13 @@ export function AdminLayout({
       return !c
     })
   const back = id ? spaceUrls(id).home() : '/'
+  // In a window without a title bar a phone's top bar is the window's top row, unless a banner is. With the shell's menu
+  // button beside it, the button of the sections looks like the app's own sidebar button, not like a second menu.
+  const phone = useIsMobile()
+  const covered = useTitleBar().banner
+  const titleRow = useTitleRow(phone && !banner && !covered)
+  const isRow = titleRow['data-titlebar-row'] === ''
+  const SectionsIcon = has('menu.popup') ? PanelLeft : Menu
   const current = sections.find((s) => s.key === active)
 
   return (
@@ -113,7 +124,9 @@ export function AdminLayout({
           <header
             className={`${topBarFrame} md:hidden`}
             style={banner ? { top: 'var(--banner-h)', paddingTop: 0, height: '3.5rem' } : undefined}
+            {...titleRow}
           >
+            {isRow && <RowMenuButton />}
             <button
               type="button"
               onClick={() => setOpen(true)}
@@ -121,7 +134,7 @@ export function AdminLayout({
               aria-haspopup="dialog"
               className={topBarButton}
             >
-              <Menu className="size-5" aria-hidden="true" />
+              <SectionsIcon className="size-5" aria-hidden="true" />
             </button>
             <p className="min-w-0 flex-1 truncate text-sm font-medium">{current?.label ?? tc.title}</p>
           </header>

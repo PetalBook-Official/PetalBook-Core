@@ -78,19 +78,28 @@ export function useTitleRow(active = true): { 'data-titlebar-row'?: '' } {
   return row ? { 'data-titlebar-row': '' } : {}
 }
 
+// What is behind the controls in place of the page's ground: a banner above the app, or else a row of the page that has
+// a color of its own.
 const banners: HTMLElement[] = []
+const grounds: HTMLElement[] = []
 let send = () => {}
 
-export function addTitleBanner(el: HTMLElement): () => void {
-  banners.push(el)
-  change({ banner: true })
-  send()
-  return () => {
-    banners.splice(banners.indexOf(el), 1)
+function add(list: HTMLElement[], el: HTMLElement): () => void {
+  const told = () => {
+    mark('data-titlebar-covered', banners.length > 0)
     change({ banner: banners.length > 0 })
     send()
   }
+  list.push(el)
+  told()
+  return () => {
+    list.splice(list.indexOf(el), 1)
+    told()
+  }
 }
+
+export const addTitleBanner = (el: HTMLElement) => add(banners, el)
+export const addTitleGround = (el: HTMLElement) => add(grounds, el)
 
 // A banner above the app is the window's top row: its ref, and the marks it carries. Nothing in a browser.
 export function useTitleBanner() {
@@ -98,6 +107,15 @@ export function useTitleBanner() {
   const [el, ref] = useState<HTMLElement | null>(null)
   useLayoutEffect(() => (on && el ? addTitleBanner(el) : undefined), [on, el])
   return on ? { ref, 'data-titlebar-row': '', 'data-titlebar-banner': '' } : {}
+}
+
+// The same for a row that has a color of its own and is part of the page (it scrolls or sticks with it).
+export function useColoredTitleRow(active = true) {
+  const row = useTitleRow(active)
+  const [el, ref] = useState<HTMLElement | null>(null)
+  const on = row['data-titlebar-row'] === ''
+  useLayoutEffect(() => (on && el ? addTitleGround(el) : undefined), [on, el])
+  return on ? { ref, ...row } : {}
 }
 
 // Any CSS color as '#rrggbb', which is what the shell takes; null where there is no canvas to paint it on.
@@ -125,13 +143,18 @@ function installBar(): () => void {
 
   const paint = () => {
     if (!ctx) return
-    const banner = banners.at(-1)
+    const banner = banners.at(-1) ?? grounds.at(-1)
     const page = getComputedStyle(root())
     const style = banner ? getComputedStyle(banner) : null
     const color = style ? style.backgroundColor : page.getPropertyValue('--background').trim()
     const symbol = style ? style.color : page.getPropertyValue(inactive ? '--muted-foreground' : '--foreground').trim()
     if (!color || !symbol) return
     const bar = { height: TITLE_BAR_HEIGHT, color: hex(color, ctx), symbolColor: hex(symbol, ctx) }
+    // For what the page draws beside a colored row (its scrollbar's column, titlebar.css); there is no
+    // line under such a row.
+    for (const name of ['--titlebar-ground', '--titlebar-line'])
+      if (banner) root().style.setProperty(name, bar.color)
+      else root().style.removeProperty(name)
     // The zoom is part of what was sent: the shell sizes its strip by it.
     const key = `${JSON.stringify(bar)} ${window.devicePixelRatio}`
     if (key === last) return
@@ -187,11 +210,13 @@ function installBar(): () => void {
     window.removeEventListener('focus', gained)
     window.removeEventListener('blur', lost)
     send = () => {}
-    for (const name of ['', '-start', '-end', '-bare']) mark(`data-titlebar${name}`, false)
+    for (const name of ['--titlebar-ground', '--titlebar-line']) root().style.removeProperty(name)
+    for (const name of ['', '-start', '-end', '-bare', '-covered']) mark(`data-titlebar${name}`, false)
     mark('data-window-inactive', false)
     state = off
     rows = 0
     banners.length = 0
+    grounds.length = 0
   }
 }
 
