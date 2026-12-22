@@ -1,5 +1,6 @@
 import { Component, createRef, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { cn } from 'cn'
+import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS, SHIFT } from '@/lib/motion'
 
@@ -359,4 +360,65 @@ export function Swap({ on, children, className }: { on: string; children: ReactN
       {children}
     </span>
   )
+}
+
+// --- between the app and the administration ------------------------------------------
+
+// The longest the page that was left stays in full while the next one is not there.
+const CROSS_HOLD_MS = 250
+
+// Where focus is, when it is on something that is still there after a crossing: it stays.
+function keepsFocus(root: HTMLElement): boolean {
+  const at = document.activeElement
+  if (!at || at === document.body || !at.isConnected) return false
+  return root.contains(at) || at.closest('[role="dialog"]') !== null
+}
+
+// The one frame of the app and the administration (layout/AppShell). When `realm` changes (the app, the administration,
+// an organization's console), a copy of the page that was left fades off the finished new one. Into the administration
+// its page comes from the right and out of it goes back there; between two scopes, which are as deep, nothing travels.
+// The app's page is never moved: it stands where it was left.
+export class Crossover extends Component<{
+  realm: string
+  root: HTMLElement | null
+  main: HTMLElement | null
+  children: ReactNode
+}> {
+  getSnapshotBeforeUpdate(prev: { realm: string }): { into: boolean; big: boolean } | null {
+    const { realm, root, main } = this.props
+    if (prev.realm === realm || !root) return null
+    // The sidebar's width is not animated through a crossing (motion.css).
+    root.dataset.crossing = ''
+    const out = realm === 'app'
+    const copied = raisePageCover(root, CROSS_HOLD_MS, (copy) => {
+      const left = copy.querySelector('[data-slot="sidebar-inset"]')
+      if (out && left)
+        flow(left, [{ transform: 'translateX(0)' }, { transform: `translateX(${SHIFT}px)` }], { ease: EASE.enter })
+      // The administration's page arrives as the copy starts to go.
+      if (prev.realm === 'app' && main?.isConnected) flow(main, { transform: `translateX(${SHIFT}px)` })
+    })
+    return { into: prev.realm === 'app', big: !copied }
+  }
+
+  componentDidUpdate(_: unknown, __: unknown, crossed: { into: boolean; big: boolean } | null) {
+    const { root, main } = this.props
+    if (!crossed || !root) return
+    // In the first frame, so that the page's name is read and Tab goes on into it.
+    if (!keepsFocus(root)) main?.focus({ preventScroll: true })
+    if (crossed.big && main) {
+      main.classList.add('pb-fade')
+      main.addEventListener('animationend', () => main.classList.remove('pb-fade'), { once: true })
+      if (crossed.into) flow(main, { transform: `translateX(${SHIFT}px)` })
+    }
+    liftCover()
+    requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.crossing))
+  }
+
+  componentWillUnmount() {
+    dropCover()
+  }
+
+  render() {
+    return this.props.children
+  }
 }

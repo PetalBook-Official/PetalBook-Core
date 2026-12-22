@@ -1,4 +1,5 @@
-import { Navigate, useLocation } from 'react-router'
+import { Navigate, useLocation, type NavigateProps } from 'react-router'
+import { useHoldCover } from '@/components/ui/cover'
 import { shapeOfPath } from './adminShapes'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
@@ -31,6 +32,12 @@ import { TenantPage } from './TenantPage'
 import { PersonPage } from './users/PersonPage'
 import { CARD_EDGE } from '@/lib/density'
 
+// A redirect passes through an empty page: a copy that lies over it from the crossing into the administration stays.
+function Redirect(props: NavigateProps) {
+  useHoldCover(true)
+  return <Navigate {...props} />
+}
+
 // The administration: the sidebar's sections, each with the pages along its top, and a page of its own for each person.
 // It is a route of its own, loaded only when an administrator goes there (see the gate in App.tsx), and everything on
 // it is an endpoint only administrators may call. The address is `/admin/<section>/<tab>` or `/admin/user/<id>/<tab>`;
@@ -57,7 +64,7 @@ export default function AdminRoute() {
   // of places it may administer is not open to it, so the address is the organization's own.
   const forced = usePlace().emergency?.tenant ?? null
   if (forced !== null && scope !== forced)
-    return <Navigate to={['/admin', 't', encodeURIComponent(forced), ...(scoped ? rest : parts)].join('/')} replace />
+    return <Redirect to={['/admin', 't', encodeURIComponent(forced), ...(scoped ? rest : parts)].join('/')} replace />
   // Who is not a site administrator may enter the scope of a tenant they hold a role in besides their own (the list
   // of scopes says which); their own tenant is their console already, and any other is an address that leads there.
   if (scope !== null && !siteUser && forced === null) {
@@ -67,13 +74,13 @@ export default function AdminRoute() {
     // send them straight back here: a loop that never settles).
     const own = scope === ownTenantOf(user)?.id
     const listed = scopes.data?.some((s) => s.kind === 'tenant' && s.id === scope)
-    if (!listed || (own && administers(user))) return <Navigate to={['/admin', ...rest].join('/')} replace />
+    if (!listed || (own && administers(user))) return <Redirect to={['/admin', ...rest].join('/')} replace />
   }
   // Someone who administers nothing in their own tenant, only others (a role there), lands in the first of them.
   if (scope === null && !administers(user)) {
     if (scopes.isPending) return <AdminPagePlaceholder shape={shapeOfPath(pathname)} />
     const first = scopes.data?.find((s) => s.kind === 'tenant' && s.id)
-    if (first?.id) return <Navigate to={['/admin', 't', encodeURIComponent(first.id), ...rest].join('/')} replace />
+    if (first?.id) return <Redirect to={['/admin', 't', encodeURIComponent(first.id), ...rest].join('/')} replace />
   }
   return (
     <TenantScope tenant={scope}>
@@ -199,7 +206,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     const asked = q.get('category') ?? q.get('tenantCategory')
     if (second === 'settings' || asked !== null)
       return (
-        <Navigate
+        <Redirect
           to={`${path('settings', asked === 'welcome' ? 'welcome' : asked !== null ? groupOfCategory(asked) : GROUP_IDS[0])}${search}`}
           replace
         />
@@ -207,14 +214,14 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   }
   if (!reading) {
     // /admin/home is the home's own address, /admin.
-    if (first === 'home' && section) return <Navigate to={path('home')} replace />
-    if (!section) return <Navigate to={path(sections[0]?.key)} replace />
+    if (first === 'home' && section) return <Redirect to={path('home')} replace />
+    if (!section) return <Redirect to={path(sections[0]?.key)} replace />
     // A person's page is their account's, which only the site's administrators act on: an organization's console lists
     // its members and has no page of a person (3.7).
-    if (person && scope !== null) return <Navigate to={path('users')} replace />
+    if (person && scope !== null) return <Redirect to={path('users')} replace />
     if (!person && !ofTenant && second !== undefined && tab?.key !== second)
-      return <Navigate to={path(section.key)} replace />
-    if (!person && !ofTenant && third !== undefined) return <Navigate to={path(section.key, tab?.key)} replace />
+      return <Redirect to={path(section.key)} replace />
+    if (!person && !ofTenant && third !== undefined) return <Redirect to={path(section.key, tab?.key)} replace />
   }
 
   return (

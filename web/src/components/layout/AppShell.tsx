@@ -16,7 +16,8 @@ import { viewAsId } from '@/lib/viewAs'
 import { useWidthClass } from '@/hooks/use-width-class'
 import { MainWidthProvider } from '@/hooks/use-main-width'
 import { preloadSettingsWhenIdle } from '@/lib/preload'
-import { isAdminPath } from '@/lib/realm'
+import { isAdminPath, realmOf } from '@/lib/realm'
+import { Crossover } from '@/components/ui/motion'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { tc } from '@/i18n/console'
 import { SideHost } from './sideHost'
@@ -37,7 +38,9 @@ export function AppShell() {
   useEffect(() => preloadSettingsWhenIdle(), [])
   // The administration has the app's frame, with contents of its own in the sidebar (but on a phone, where each has a
   // drawer of its own).
-  const inAdmin = isAdminPath(usePagePath())
+  const page = usePagePath()
+  const inAdmin = isAdminPath(page)
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null)
   const isMobile = useIsMobile()
   const [sideHost, setSideHost] = useState<HTMLElement | null>(null)
   // An emergency proof opens the administration only: nothing that reads spaces, notifications or copies is started.
@@ -55,6 +58,7 @@ export function AppShell() {
   }
   return (
     <SidebarProvider
+      ref={setWrapper}
       // The administration's folded rail of icons.
       style={{ '--sidebar-width-icon': '4rem' } as CSSProperties}
       open={open}
@@ -66,41 +70,44 @@ export function AppShell() {
       <QuickCaptureProvider>
         <SearchDialogProvider>
           <FileOpsProvider>
-            <CloseMobileOnNavigate />
-            <DropShortcut />
-            {/* None of these in a view as a person: the notices and the tour are the
+            {/* Between the app and the administration a copy of the page left fades off the new one. */}
+            <Crossover realm={realmOf(page)} root={wrapper} main={main}>
+              <CloseMobileOnNavigate />
+              <DropShortcut />
+              {/* None of these in a view as a person: the notices and the tour are the
                 administrator's own, or the person's (lib/viewAs). */}
-            {viewAsId() === null && !emergency && (
-              <>
-                <BrowserNotifier />
-                <OnboardingHost />
-              </>
-            )}
-            {(!isMobile || !inAdmin) && (
-              <AppSidebar app={!inAdmin}>
-                <div ref={setSideHost} className="contents" />
-              </AppSidebar>
-            )}
-            {/* The page is a container: what is inside it follows its own width, not the screen's. */}
-            <SidebarInset
-              ref={setMain}
-              // Focus comes here when what had it is gone with a crossing, and the page's name is then read.
-              tabIndex={-1}
-              aria-label={inAdmin ? tc.title : undefined}
-              // Beside an open sidebar the page does not reach the window's left edge (titlebar.css).
-              className="@container/main min-w-0 outline-none max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)] print:pb-0"
-            >
-              <SideHost value={sideHost}>
-                <MainWidthProvider el={main}>
-                  <ErrorBoundary>
-                    {/* An address of an organization that is not the person's: the ordinary page, and nothing else. */}
-                    {notFound ? <NotFoundPage /> : <Outlet />}
-                  </ErrorBoundary>
-                </MainWidthProvider>
-              </SideHost>
-            </SidebarInset>
-            {/* On a phone: the way around the app. (An emergency proof opens the administration, and nothing else.) */}
-            {!emergency && <BottomBar main={main} />}
+              {viewAsId() === null && !emergency && (
+                <>
+                  <BrowserNotifier />
+                  <OnboardingHost />
+                </>
+              )}
+              {(!isMobile || !inAdmin) && (
+                <AppSidebar app={!inAdmin}>
+                  <div ref={setSideHost} className="contents" />
+                </AppSidebar>
+              )}
+              {/* The page is a container: what is inside it follows its own width, not the screen's. */}
+              <SidebarInset
+                ref={setMain}
+                // Focus comes here when what had it is gone with a crossing, and the page's name is then read.
+                tabIndex={-1}
+                aria-label={inAdmin ? tc.title : undefined}
+                // Beside an open sidebar the page does not reach the window's left edge (titlebar.css).
+                className="@container/main min-w-0 outline-none max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)] print:pb-0"
+              >
+                <SideHost value={sideHost}>
+                  <MainWidthProvider el={main}>
+                    <ErrorBoundary>
+                      {/* An address of an organization that is not the person's: the ordinary page, and nothing else. */}
+                      {notFound ? <NotFoundPage /> : <Outlet />}
+                    </ErrorBoundary>
+                  </MainWidthProvider>
+                </SideHost>
+              </SidebarInset>
+              {/* On a phone: the way around the app. (An emergency proof opens the administration, and nothing else.) */}
+              {!emergency && <BottomBar main={main} />}
+            </Crossover>
           </FileOpsProvider>
         </SearchDialogProvider>
       </QuickCaptureProvider>

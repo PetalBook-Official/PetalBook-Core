@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { useNotice, type Notice } from '@/lib/useNotice'
 import { installDomShims } from '@/testing/harness'
-import { dropCover, liftCover, raiseCover, useHoldCover } from './cover'
+import { dropCover, liftCover, raiseCover, useHoldCover } from '@/components/ui/cover'
 import { useGoing, type Going } from './going'
 
 // What the sign-in shows while something is on its way: the copy that lies over the app until it is there, the page
