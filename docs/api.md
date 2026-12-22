@@ -19214,7 +19214,10 @@ never returned: `hasSecret` says whether one is stored.
 - `kind` is fixed once made. Exactly one of `oidc`, `saml`, `github` is present,
   matching it.
 - `name` is 1 to 60 characters; `icon` as in `GET /api/auth/providers`.
-- `order` sorts the buttons (then `name`).
+- `order` sorts the buttons (then `name`). Left out when a provider is made, it
+  is `0`, or the template's own place: Google (`-40`), Microsoft (`-30`), GitHub
+  (`-20`) and GitLab.com (`-10`) come first, Apple (`100`) last. The answer
+  has the number, and an administrator may change it.
 - There is no switch for making accounts at the first sign-in: that is the
   registration mode of the tenant the sign-in lands in (see "Registration"). The
   provider's `tenant` is where its accounts land (a tenant's own provider: that

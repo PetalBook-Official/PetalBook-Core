@@ -990,16 +990,20 @@ function SignupStep({
   )
 }
 
-// The address or username of the first step, with the way back to change it.
+// The address or username of the first step, with the way back to change it. As high as the fields under it (40px, 44px
+// on touch): the link takes no height of its own, only a larger area to tap.
 function IdentifierRow({ value, onChange }: { value: string; onChange: () => void }) {
   return (
-    <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-1">
+    <div
+      data-slot="identifier-row"
+      className="flex h-10 min-w-0 items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 pointer-coarse:h-11"
+    >
       <span className="min-w-0 truncate text-sm" title={value}>
         {value}
       </span>
       <button
         type="button"
-        className={`${LINK} shrink-0`}
+        className="shrink-0 text-sm text-brand underline underline-offset-4 touch-hit"
         onClick={onChange}
         aria-label={`${ts.login.change}: ${value}`}
       >

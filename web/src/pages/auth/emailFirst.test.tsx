@@ -369,6 +369,19 @@ describe('the way this device signed in last', () => {
     await settle(() => codeStep() !== null, 'the code step for another address')
   })
 
+  it('shows who is signing in as high as the password field under it', async () => {
+    await open()
+    await continueWith('admin')
+    await settle(() => passwordInput() !== null, 'the password step')
+    const row = document.querySelector('[data-slot="identifier-row"]')!
+    expect(row.textContent).toContain('admin')
+    expect(row.classList).toContain('h-10')
+    expect(passwordInput()!.classList).toContain('h-10')
+    // The link in it does not push it higher; it is easy to tap all the same.
+    expect(row.querySelector('button')!.className).not.toMatch(/min-h-/)
+    expect(row.querySelector('button')!.classList).toContain('touch-hit')
+  })
+
   it('a code sign-in is remembered as "email"', async () => {
     await open()
     await continueWith(ADMIN_EMAIL)
