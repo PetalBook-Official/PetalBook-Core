@@ -50,7 +50,8 @@ type Writer struct {
 	// token, an invitation); another session of the person is told only that the
 	// write was made.
 	Session string
-	// MaxBody and MaxUpload are the largest JSON body and the largest file.
+	// MaxBody and MaxUpload are the largest JSON body and the largest file. (A
+	// route may take larger files than that.)
 	MaxBody, MaxUpload int64
 }
 
@@ -110,6 +111,8 @@ type outcome struct {
 	// sum is the digest of the request's body, when whole says there is one.
 	sum   uint64
 	whole bool
+	// read is how many bytes of a file were read.
+	read int64
 }
 
 func (o *outcome) made() bool { return o.status >= 200 && o.status < 300 }
@@ -253,20 +256,23 @@ func (m *Writes) Do(w http.ResponseWriter, r *http.Request, by Writer, h func(ht
 		if e.out.cut {
 			continue
 		}
-		whole := true
+		same := !e.out.whole || sum == e.out.sum
 		if file != nil {
-			sum, whole = 0, false
+			same = true
 			if e.out.made() {
 				// The caller is still sending the file, and would not see an answer
-				// given over its head.
-				if err := file.drain(by.MaxUpload); err != nil {
+				// given over its head. The same file is as long as the first one was,
+				// which may be more than MaxUpload: a route can have a limit of its own.
+				if err := file.drain(max(by.MaxUpload, e.out.read)); err != nil {
 					BodyFailed(w, err)
 					return
 				}
-				sum, whole = file.sum()
+				got, whole := file.sum()
+				// (Not whole: it is longer than the first.)
+				same = !e.out.whole || whole && got == e.out.sum
 			}
 		}
-		if whole && e.out.whole && sum != e.out.sum {
+		if !same {
 			WriteError(w, http.StatusBadRequest, "invalid", "This "+RequestHeader+" was used for a write with another body.")
 			return
 		}
@@ -319,6 +325,7 @@ func (m *Writes) run(e *write, file *fileBody, w http.ResponseWriter, r *http.Re
 		o.session, o.sum, o.whole = by.Session, sum, true
 		if file != nil {
 			o.sum, o.whole = file.sum()
+			o.read = file.size()
 			o.cut = !o.whole && !o.made()
 		}
 		m.end(e, o)
@@ -534,9 +541,10 @@ type fileBody struct {
 
 	mu    sync.Mutex
 	h     maphash.Hash
-	whole bool // the last byte was read
-	away  bool // it gave way
-	over  bool // its request has ended: rc is not to be used any more
+	n     int64 // bytes read
+	whole bool  // the last byte was read
+	away  bool  // it gave way
+	over  bool  // its request has ended: rc is not to be used any more
 }
 
 func newFileBody(w http.ResponseWriter, body io.ReadCloser, seed maphash.Seed) *fileBody {
@@ -556,6 +564,7 @@ func (b *fileBody) Read(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.h.Write(p[:n])
+	b.n += int64(n)
 	if err == io.EOF {
 		b.whole = true
 	}
@@ -587,6 +596,12 @@ func (b *fileBody) sum() (uint64, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.h.Sum64(), b.whole
+}
+
+func (b *fileBody) size() int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.n
 }
 
 // drain reads what is left of the body, at most max bytes, and drops it.

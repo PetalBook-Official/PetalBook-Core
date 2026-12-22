@@ -401,6 +401,48 @@ func TestUploadIsMadeOnce(t *testing.T) {
 	}
 }
 
+// A route may take larger files than MaxUpload, as the drop area does: the file
+// sent again is read to its end before the answer, or its sender never sees it.
+func TestAnUploadLargerThanMaxUploadIsReadWholeWhenSentAgain(t *testing.T) {
+	t.Parallel()
+	m := newMemory(t, WriteLimits{}, nil)
+	made := 0
+	send := func(file string) (w *httptest.ResponseRecorder, unread int) {
+		body := strings.NewReader(file)
+		r := writeReq("POST", "/api/file", "a", "application/octet-stream", "")
+		r.Body, r.ContentLength = io.NopCloser(body), int64(len(file))
+		w = m.send(r, func(w http.ResponseWriter, r *http.Request) {
+			if _, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 8<<20)); err != nil {
+				BodyFailed(w, err)
+				return
+			}
+			made++
+			WriteJSON(w, 201, map[string]int{"n": made})
+		})
+		return w, body.Len()
+	}
+	file := strings.Repeat("x", 3<<20) // MaxUpload is 1 MiB
+	first, _ := send(file)
+	if first.Code != 201 {
+		t.Fatalf("the first: %d %s", first.Code, first.Body)
+	}
+	if again, unread := send(file); again.Code != 201 || again.Body.String() != first.Body.String() || unread != 0 {
+		t.Errorf("a repeat: %d %s, %d bytes not read", again.Code, again.Body, unread)
+	}
+	for what, other := range map[string]string{"another end": file[1:] + "y", "a longer file": file + "y"} {
+		if w, _ := send(other); w.Code != 400 || code(w) != "invalid" {
+			t.Errorf("%s: %d %s", what, w.Code, w.Body)
+		}
+	}
+	// What is no file the first request could have sent is not read without end.
+	if w, unread := send(strings.Repeat("x", 6<<20)); w.Code != 400 || unread == 0 {
+		t.Errorf("a much longer file: %d, %d bytes not read", w.Code, unread)
+	}
+	if made != 1 {
+		t.Errorf("made %d", made)
+	}
+}
+
 // slowBody sends body in pieces of n bytes, one each wait.
 func slowBody(t *testing.T, addr, head, body string, n int, wait time.Duration) string {
 	t.Helper()
