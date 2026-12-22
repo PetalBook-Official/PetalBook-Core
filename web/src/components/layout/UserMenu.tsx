@@ -1,11 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
 import { LogOut, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
-import { toast } from 'sonner'
-import { api } from '@/api/client'
-import { applySession, useSession } from '@/api/hooks'
-import { useConsoleAccess } from '@/api/admin'
+import { useSession } from '@/api/hooks'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,48 +12,24 @@ import {
 import { Avatar } from '@/components/people/Avatar'
 import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
 import { useOpenSettings } from '@/components/settings/useSettings'
-import { flushAllSaves } from '@/editor/saveController'
-import { syncedPrefs } from '@/lib/syncedPrefs'
-import { adminPath } from '@/lib/urls'
-import { useOrgConsole } from '@/components/admin/useOrgConsole'
+import { useConsolePath } from '@/components/admin/useConsolePath'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
 import { settingsPreload } from '@/lib/preload'
+import { useSignOut } from './useSignOut'
 
 // Accounts mode only: the person's name, and settings, users (administrators)
 // and sign out behind it. The language and theme live in Settings, Preferences.
 export function UserMenu() {
   const session = useSession().data
-  const qc = useQueryClient()
   const navigate = useNavigate()
   const openSettings = useOpenSettings()
   const user = session?.user
-  const consoleOpen = useConsoleAccess().open
-  // In an organization the person administers, the console is that organization's.
-  const orgConsole = useOrgConsole()
+  const consolePath = useConsolePath()
+  const signOut = useSignOut()
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   if (!user) return null
-
-  const signOut = async () => {
-    // What is typed goes to the server first, if it will take it within a few
-    // seconds; the browser's own draft keeps whatever does not make it.
-    await Promise.race([flushAllSaves(), new Promise((r) => setTimeout(r, 4000))]).catch(() => undefined)
-    // What was set since the last batch goes to the person's file before the session ends.
-    await Promise.race([syncedPrefs()?.flush(), new Promise((r) => setTimeout(r, 2000))]).catch(() => undefined)
-    let idp: string | null
-    try {
-      idp = await api.logout()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : t.auth.failed)
-      return
-    }
-    void syncedPrefs()?.reset()
-    applySession(qc, null)
-    // A SAML identity provider's own logout comes next, and sends the browser back to the sign-in page.
-    if (idp) return window.location.assign(idp)
-    navigate('/login', { replace: true })
-  }
 
   return (
     <>
@@ -77,8 +49,8 @@ export function UserMenu() {
             <Settings />
             {t.userMenu.settings}
           </DropdownMenuItem>
-          {consoleOpen && (
-            <DropdownMenuItem onClick={() => navigate(orgConsole ?? adminPath())}>
+          {consolePath && (
+            <DropdownMenuItem onClick={() => navigate(consolePath)}>
               <ShieldCheck />
               {t.userMenu.admin}
             </DropdownMenuItem>

@@ -1,0 +1,232 @@
+import { useId, useState, type ReactNode } from 'react'
+import { Navigate } from 'react-router'
+import {
+  Check,
+  Layers,
+  LogOut,
+  MessageSquareText,
+  MoreHorizontal,
+  Plus,
+  Settings,
+  ShieldCheck,
+  Upload,
+} from 'lucide-react'
+import { syncOf, useActiveSpace, useSession, useSpacePermissions, useUrls } from '@/api/hooks'
+import { useConsolePath } from '@/components/admin/useConsolePath'
+import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
+import { NARROW_COLUMN } from '@/components/layout/frames'
+import { MeRow } from '@/components/layout/MeRow'
+import { ModeControl } from '@/components/layout/ModeControl'
+import { SyncIndicator } from '@/components/layout/SyncIndicator'
+import { useTenant } from '@/components/layout/TenantProvider'
+import { asksSomething, Locked, Mark } from '@/components/layout/TenantSwitcher'
+import { TopBar } from '@/components/layout/TopBar'
+import { useSignOut } from '@/components/layout/useSignOut'
+import { useSpaceActions } from '@/components/layout/useSpaceActions'
+import { useHelpItems } from '@/components/onboarding/useHelpItems'
+import { Avatar } from '@/components/people/Avatar'
+import { ProblemDot } from '@/components/settings/ProblemDot'
+import { useOpenSettings } from '@/components/settings/useSettings'
+import { SpaceMark } from '@/components/spaces/SpaceMark'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { exitViewAs } from '@/components/viewas/Banner'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { navLabel } from '@/lib/navEntries'
+import { settingsPreload } from '@/lib/preload'
+import { switcherSpaces } from '@/lib/spaceList'
+import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
+import { useDocumentTitle } from '@/lib/useDocumentTitle'
+import { viewAsId } from '@/lib/viewAs'
+import { t } from '@/i18n'
+import { tfb } from '@/i18n/feedback'
+import { tnav } from '@/i18n/nav'
+import { to } from '@/i18n/onboard'
+
+// Beside the space in use: the first of the switcher's, and the page of all of them has the rest.
+const OTHERS_SHOWN = 5
+
+function Group({ title, children }: { title?: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={title ? id : undefined}>
+      {title && (
+        <h2 id={id} className="mb-1 px-2 text-xs/4 text-muted-foreground">
+          {title}
+        </h2>
+      )}
+      <div className="flex flex-col gap-px">{children}</div>
+    </section>
+  )
+}
+
+// The last entry of a phone's bar (layout/BottomBar): the person, the organizations and spaces, and what a wider page has
+// at the foot of its sidebar. Wider than a phone there is that sidebar, and no such page.
+export default function MePage() {
+  const mobile = useIsMobile()
+  return mobile ? <Me /> : <Navigate to="/" replace />
+}
+
+function Me() {
+  const session = useSession().data
+  const user = session?.mode === 'accounts' ? session.user : null
+  const viewing = viewAsId() !== null
+  const { write } = useSpacePermissions()
+  const urls = useUrls()
+  const openSettings = useOpenSettings()
+  const consolePath = useConsolePath()
+  const help = useHelpItems()
+  const feedback = useFeedbackAvailable()
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const signOut = useSignOut()
+  const title = navLabel('me')
+  useDocumentTitle(`${title} · ${t.appName}`)
+  return (
+    <>
+      <TopBar>
+        <h1 className="truncate text-base font-semibold">{title}</h1>
+      </TopBar>
+      <div className={`${NARROW_COLUMN} flex flex-col gap-6`} data-slot="me-page">
+        {user && (
+          <MeRow
+            mark={<Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={40} />}
+            label={user.name}
+            note={user.email || user.username}
+            strong
+            onClick={() => openSettings('profile')}
+            {...settingsPreload}
+          />
+        )}
+        <Organizations />
+        <Spaces />
+        <Group>
+          <MeRow
+            Icon={Settings}
+            label={t.userMenu.settings}
+            onClick={() => openSettings(user ? 'profile' : 'preferences')}
+            {...settingsPreload}
+          />
+          {write && <MeRow Icon={Upload} label={t.nav.import} to={urls.import()} />}
+          {user && consolePath && <MeRow Icon={ShieldCheck} label={t.userMenu.admin} to={consolePath} />}
+        </Group>
+        <Group title={help.length > 0 ? to.help.label : undefined}>
+          {help.map(({ key, label, Icon, run }) => (
+            <MeRow key={key} Icon={Icon} label={label} onClick={run} />
+          ))}
+          {feedback && <MeRow Icon={MessageSquareText} label={tfb.menu} onClick={() => setFeedbackOpen(true)} />}
+        </Group>
+        <Group title={tnav.appearance}>
+          <div className="px-2">
+            <ModeControl />
+          </div>
+        </Group>
+        {viewing && user ? (
+          <MeRow Icon={LogOut} label={t.viewAs.exitView} onClick={() => void exitViewAs(user.id)} />
+        ) : user ? (
+          <MeRow Icon={LogOut} label={t.userMenu.signOut} onClick={() => void signOut()} />
+        ) : null}
+      </div>
+      {feedback && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
+    </>
+  )
+}
+
+// The personal home and the organizations, once the person has more than the first.
+function Organizations() {
+  const { current, places, switchTo } = useTenant()
+  if (places.length < 2) return null
+  return (
+    <Group title={t.tenantSwitcher.sectionTitle}>
+      {places.map((p) => (
+        <MeRow
+          key={p.id}
+          mark={<Mark place={p} />}
+          label={p.name}
+          current={p.id === current}
+          onClick={() => p.id !== current && switchTo(p.id)}
+          end={
+            <>
+              {p.home && <span className="shrink-0 text-xs text-muted-foreground">{t.tenantSwitcher.homeNote}</span>}
+              {asksSomething(p) && <Locked />}
+              {p.id === current && <Here />}
+            </>
+          }
+        />
+      ))}
+    </Group>
+  )
+}
+
+const Here = () => <Check aria-hidden="true" className="size-4 shrink-0 text-brand" />
+
+function Spaces() {
+  const { id, spaces } = useActiveSpace()
+  const { actions, dialogs } = useSpaceActions()
+  const current = spaces.find((s) => s.id === id)
+  // Those of the switcher: the pinned and the last visited first, then the others.
+  const ranked = [...new Set([...switcherSpaces(spaces, id), ...spaces])].filter((s) => s.id !== id)
+  const make = actions.find((a) => a.key === 'new')
+  const own = actions.filter((a) => a.key !== 'new')
+  if (spaces.length === 0 && !make) return null
+  return (
+    <Group title={t.spaces.section}>
+      {current && (
+        <div className="flex min-w-0 items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <MeRow
+              mark={<SpaceMark icon={current.icon} />}
+              label={current.name}
+              current
+              to={spaceUrls(current.id).home()}
+              end={<Here />}
+            />
+          </div>
+          <SyncIndicator space={current.id} sync={syncOf(current)} />
+          {own.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t.fmt.labeled(t.spaces.current, current.name)}
+                    className="relative shrink-0 text-muted-foreground"
+                  />
+                }
+              >
+                <MoreHorizontal />
+                <ProblemDot className="absolute top-1.5 right-1.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-48">
+                {own.map(({ key, label, disabled, run }) => (
+                  <DropdownMenuItem key={key} disabled={disabled} onClick={run}>
+                    {label}
+                    {key === 'settings' && <ProblemDot className="ml-auto" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      )}
+      {ranked.slice(0, OTHERS_SHOWN).map((s) => (
+        <MeRow
+          key={s.id}
+          mark={<SpaceMark icon={s.icon} />}
+          label={s.name}
+          to={spaceUrls(s.id).home()}
+          end={
+            s.disabled || s.personal ? (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {s.disabled ? t.spaces.disabledMark : t.spaces.personal}
+              </span>
+            ) : undefined
+          }
+        />
+      ))}
+      {spaces.length > 1 && <MeRow Icon={Layers} label={t.spaces.allSpaces} to={ALL_SPACES_PATH} />}
+      {make && <MeRow Icon={Plus} label={make.label} onClick={make.run} />}
+      {dialogs}
+    </Group>
+  )
+}

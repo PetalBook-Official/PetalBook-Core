@@ -48,6 +48,8 @@ import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
 import { ScopedBanner } from '@/components/organizations/ScopedBanner'
 import { viewAsId } from '@/lib/viewAs'
 import { ToViewAs } from '@/components/viewas/ToViewAs'
+import { onInsets } from '@/lib/shell'
+import { ME_PATH } from '@/lib/navEntries'
 
 // The editor drags in Tiptap, ProseMirror and the Markdown pipeline; the list
 // views do not need any of it, so it loads only when a page is opened. The
@@ -98,6 +100,8 @@ const CheckPage = lazy(() => import('@/pages/CheckPage'))
 const TagsPage = lazy(() => import('@/pages/TagsPage'))
 const AllFoldersPage = lazy(() => import('@/pages/AllFoldersPage'))
 const AllSpacesPage = lazy(() => import('@/components/spaces/AllSpacesPage'))
+// What the last entry of a phone's bar opens: the person, the spaces, the settings, the help.
+const MePage = lazy(() => import('@/pages/MePage'))
 const NotificationsPage = lazy(() => import('@/components/notifications/NotificationsPage'))
 // The drop area: the person's own place for what to take to another device (not in a space).
 const DropPage = lazy(() => import('@/components/drop/DropPage'))
@@ -257,6 +261,7 @@ const pages: RouteObject[] = [
   { index: true, element: <ToLastSpace /> },
   // The full page of the notification center; on a phone it is where the bell goes.
   { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
+  { path: ME_PATH.slice(1), element: later(<MePage />, 'narrow') },
   // The exports made in the background were a page of their own: they are in the settings now (Import & export).
   { path: 'exports', element: <Navigate to={MY_EXPORTS_PATH} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
@@ -344,6 +349,12 @@ export default function App() {
   useEffect(() => onViewAsEnded(() => setViewEnded(true)), [])
   // Ctrl/⌘+P on any page prints it in its light colors, whatever the theme.
   useEffect(() => installPrintLight(), [])
+  // The room a shell takes at the bottom of the page, where the safe areas of the web view do not say it (index.css).
+  useEffect(
+    () =>
+      onInsets((bottom) => document.documentElement.style.setProperty('--shell-bottom', `${bottom}px`)) ?? undefined,
+    [],
+  )
   // A refused origin makes every request fail the same way; one notice that
   // stays until the page is reloaded says why.
   useEffect(() => onForbidden((message) => void toast.error(message, { id: 'forbidden', duration: Infinity })), [])

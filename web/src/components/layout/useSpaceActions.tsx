@@ -1,0 +1,99 @@
+import { useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
+import { rememberSpace, useActiveSpace, useRenameSpace, useSession } from '@/api/hooks'
+import type { SpaceInfo } from '@/api/types'
+import { settingsPath } from '@/components/settings/sections'
+import { useOpenSettings, type SettingsState } from '@/components/settings/useSettings'
+import { can as canDo } from '@/lib/access'
+import { isLocalMulti } from '@/lib/localSpaces'
+import { can } from '@/lib/permissions'
+import { spaceUrls } from '@/lib/urls'
+import { viewAsId } from '@/lib/viewAs'
+import { t } from '@/i18n'
+import { NameDialog } from './NameDialog'
+import { NewLocalSpaceDialog } from './NewLocalSpaceDialog'
+import { NewSpaceDialog } from './NewSpaceDialog'
+import { RemoveSpaceDialog } from './RemoveSpaceDialog'
+
+export interface SpaceAction {
+  key: 'new' | 'rename' | 'remove' | 'settings'
+  label: string
+  disabled?: boolean
+  run: () => void
+}
+
+// What can be done with spaces beside opening one: making one, and renaming, removing (local only) and setting up the one
+// in use. The switcher of the sidebar and the phone's "Me" offer them; `dialogs` is what they open, to be drawn beside.
+export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode } {
+  const navigate = useNavigate()
+  const openSettings = useOpenSettings()
+  const rename = useRenameSpace()
+  const session = useSession().data
+  const { id, spaces } = useActiveSpace()
+  const current = spaces.find((s) => s.id === id)
+  const local = isLocalMulti(session)
+  const [dialog, setDialog] = useState<'new' | 'rename' | 'remove' | null>(null)
+  // A view as a person makes nothing, and its settings are not the person's to show (lib/viewAs).
+  if (viewAsId() !== null) return { actions: [], dialogs: null }
+
+  const actions: SpaceAction[] = [
+    // A viewer, or anyone without the key, makes no space (the server refuses it). The one person of a local engine may.
+    ...(local || canDo(session?.user, 'tenant.spaces.create')
+      ? [{ key: 'new' as const, label: t.spaces.new, run: () => setDialog('new') }]
+      : []),
+    // Renaming is for whoever may manage the space, and is a commit into it: not while it is read only over a quota.
+    {
+      key: 'rename',
+      label: t.spaces.rename,
+      disabled: !can(current, 'manage') || !!current?.readOnly,
+      run: () => setDialog('rename'),
+    },
+    ...(local
+      ? [{ key: 'remove' as const, label: t.spaces.removeFromApp, disabled: !current, run: () => setDialog('remove') }]
+      : []),
+    // Everyone sees the settings (the members, at least); what they may change there depends on the permissions.
+    { key: 'settings', label: t.spaces.settings, disabled: !current, run: () => id && openSettings('general') },
+  ]
+  const dialogs = (
+    <>
+      {local ? (
+        <NewLocalSpaceDialog
+          open={dialog === 'new'}
+          onOpenChange={(o) => !o && setDialog(null)}
+          onCreated={(space) => navigate(spaceUrls(space.id).home())}
+        />
+      ) : (
+        <NewSpaceDialog
+          open={dialog === 'new'}
+          onOpenChange={(o) => !o && setDialog(null)}
+          onCreated={(space, then) => {
+            const home = spaceUrls(space.id).home()
+            if (!then?.openSync) return navigate(home)
+            // Made on this server: the address is given in the new space's sync settings.
+            rememberSpace(space.id)
+            navigate(settingsPath('sync'), { state: { from: home } satisfies SettingsState })
+          }}
+        />
+      )}
+      <RemoveSpaceDialog
+        space={dialog === 'remove' && current ? current : null}
+        onOpenChange={(o) => !o && setDialog(null)}
+        onRemoved={(gone: SpaceInfo) => {
+          // The space in use is gone: `/` goes to the one left, or to the page that asks for a first one.
+          if (gone.id === id) navigate('/', { replace: true })
+        }}
+      />
+      <NameDialog
+        open={dialog === 'rename'}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title={t.spaces.renameTitle}
+        initial={current?.name ?? ''}
+        submitLabel={t.spaces.save}
+        onSubmit={async (name) => {
+          if (current && name !== current.name) await rename.mutateAsync({ id: current.id, name })
+        }}
+      />
+    </>
+  )
+  return { actions, dialogs }
+}
