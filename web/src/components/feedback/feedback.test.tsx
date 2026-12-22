@@ -451,7 +451,7 @@ describe('the dialog', () => {
     await settle(() => form()!.textContent!.includes(tfb.errors.invalid), 'the 400 message')
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')))
     await click(sendButton())
-    await settle(() => form()!.textContent!.includes(tcn.write.unknown), 'the network message')
+    await settle(() => form()!.textContent!.includes(tcn.write.unknownCheck), 'the network message')
   })
 
   it('links to the public ideas when the site has set an https address, and to nothing else', async () => {
