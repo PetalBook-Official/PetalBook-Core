@@ -101,10 +101,17 @@ describe('what the entries do', () => {
       [...document.querySelectorAll('[data-search-dialog] button')].find((b) => b.textContent === t.common.close),
     )
     await settle(() => dialog() === null, 'the search closed')
+    entry('new')!.focus()
     await click(entry('new'))
     await settle(() => dialog()?.textContent?.includes(t.capture.title) ?? false, 'the quick note')
     expect(where()).toBe(at)
     expect(on()).toBe('home')
+    // Closed, the focus is where it was.
+    await act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    await settle(() => dialog() === null, 'the quick note closed')
+    await settle(() => document.activeElement === entry('new'), 'the focus on New')
   })
 
   it('Notifications and Me lead to their pages', async () => {

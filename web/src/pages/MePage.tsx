@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Navigate } from 'react-router'
 import {
+  Book,
   Check,
   Layers,
   LogOut,
@@ -32,6 +33,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { ROW_LIST, ROW_LIST_OUT } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
 import { settingsPreload } from '@/lib/preload'
 import { switcherSpaces } from '@/lib/spaceList'
@@ -51,11 +53,11 @@ function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section aria-labelledby={title ? id : undefined}>
       {title && (
-        <h2 id={id} className="mb-1 px-2 text-xs/4 text-muted-foreground">
+        <h2 id={id} className="mb-1 text-xs/4 font-medium text-muted-foreground">
           {title}
         </h2>
       )}
-      <div className="flex flex-col gap-px">{children}</div>
+      <div className={`${ROW_LIST} ${ROW_LIST_OUT}`}>{children}</div>
     </section>
   )
 }
@@ -88,14 +90,16 @@ function Me() {
       </TopBar>
       <div className={`${NARROW_COLUMN} flex flex-col gap-6`} data-slot="me-page">
         {user && (
-          <MeRow
-            mark={<Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={40} />}
-            label={user.name}
-            note={user.email || user.username}
-            strong
-            onClick={() => openSettings('profile')}
-            {...settingsPreload}
-          />
+          <Group>
+            <MeRow
+              mark={<Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={32} />}
+              label={user.name}
+              note={user.email || user.username}
+              strong
+              onClick={() => openSettings('profile')}
+              {...settingsPreload}
+            />
+          </Group>
         )}
         <Organizations />
         <Spaces />
@@ -120,11 +124,15 @@ function Me() {
             <ModeControl />
           </div>
         </Group>
-        {viewing && user ? (
-          <MeRow Icon={LogOut} label={t.viewAs.exitView} onClick={() => void exitViewAs(user.id)} />
-        ) : user ? (
-          <MeRow Icon={LogOut} label={t.userMenu.signOut} onClick={() => void signOut()} />
-        ) : null}
+        {user && (
+          <Group>
+            {viewing ? (
+              <MeRow Icon={LogOut} label={t.viewAs.exitView} onClick={() => void exitViewAs(user.id)} />
+            ) : (
+              <MeRow Icon={LogOut} label={t.userMenu.signOut} onClick={() => void signOut()} />
+            )}
+          </Group>
+        )}
       </div>
       {feedback && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
     </>
@@ -174,7 +182,8 @@ function Spaces() {
         <div className="flex min-w-0 items-center gap-1">
           <div className="min-w-0 flex-1">
             <MeRow
-              mark={<SpaceMark icon={current.icon} />}
+              Icon={Book}
+              mark={current.icon ? <SpaceMark icon={current.icon} /> : undefined}
               label={current.name}
               current
               to={spaceUrls(current.id).home()}
@@ -212,7 +221,8 @@ function Spaces() {
       {ranked.slice(0, OTHERS_SHOWN).map((s) => (
         <MeRow
           key={s.id}
-          mark={<SpaceMark icon={s.icon} />}
+          Icon={Book}
+          mark={s.icon ? <SpaceMark icon={s.icon} /> : undefined}
           label={s.name}
           to={spaceUrls(s.id).home()}
           end={

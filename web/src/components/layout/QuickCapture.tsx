@@ -11,9 +11,10 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { useNavigate } from 'react-router'
-import { ImagePlus, PenLine, X } from 'lucide-react'
+import { ImagePlus, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { tzOffset } from '@/lib/templates'
@@ -59,12 +60,23 @@ const dialogOpen = () => document.querySelector('[role="dialog"], [role="alertdi
 // page, the editor included.
 export function QuickCaptureProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  // Which opening the form belongs to, until the box has gone: the text is read from storage each time, and closing
+  // still has a form to fade out.
+  const [form, setForm] = useState<number | null>(null)
+  const openings = useRef(0)
+  // What had the focus then, and gets it back. The dialog itself looks too late: the text field takes the focus as it is
+  // drawn, which is what brings up a phone's keyboard.
+  const opener = useRef<HTMLElement | null>(null)
   const { id, spaces } = useActiveSpace()
   const space = spaces.find((s) => s.id === id)
   // A note is a page, made in the inbox: it needs `write`, and an inbox to go to.
   const available = space !== undefined && !!space.inbox && canWrite(space)
 
-  const show = useCallback(() => setOpen(true), [])
+  const show = useCallback(() => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setForm(++openings.current)
+    setOpen(true)
+  }, [])
   const busy = useRef(false)
   const setBusy = useCallback((b: boolean) => {
     busy.current = b
@@ -75,20 +87,25 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
       // (developer tools, private windows), and a page cannot take those back.
       if (!available || e.isComposing || !e.altKey || !e.shiftKey || e.metaKey || e.ctrlKey || e.code !== 'KeyN') return
       e.preventDefault()
-      if (!dialogOpen()) setOpen(true)
+      if (!dialogOpen()) show()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [available])
+  }, [available, show])
 
   const value = useMemo(() => ({ open: show, available }), [show, available])
   return (
     <CaptureContext.Provider value={value}>
       {children}
-      <Dialog open={open && available} onOpenChange={(o) => (o || !busy.current) && setOpen(o)}>
-        {/* Mounted only while open, so the text is read from storage each time. */}
-        {open && space && (
+      <Dialog
+        open={open && available}
+        onOpenChange={(o) => (o || !busy.current) && setOpen(o)}
+        onOpenChangeComplete={(o) => !o && setForm(null)}
+      >
+        {form !== null && space && (
           <CaptureForm
+            key={form}
+            opener={opener}
             space={space.id}
             inbox={space.inbox}
             onClose={() => !busy.current && setOpen(false)}
@@ -113,12 +130,14 @@ interface Outcome {
 }
 
 function CaptureForm({
+  opener,
   space,
   inbox,
   onClose,
   onDone,
   onBusy,
 }: {
+  opener: RefObject<HTMLElement | null>
   space: string
   inbox: string
   onClose: () => void
@@ -287,7 +306,7 @@ function CaptureForm({
 
   if (outcome)
     return (
-      <DialogContent className="sm:max-w-md">
+      <DialogContent finalFocus={opener} className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t.capture.partialTitle}</DialogTitle>
           <DialogDescription>{t.capture.partialHelp}</DialogDescription>
@@ -310,6 +329,7 @@ function CaptureForm({
 
   return (
     <DialogContent
+      finalFocus={opener}
       className={cn('sm:max-w-md', dragging && 'ring-2 ring-primary')}
       onPaste={onPaste}
       onDragOver={(e) => {
@@ -415,23 +435,5 @@ function CaptureForm({
         </DialogFooter>
       </form>
     </DialogContent>
-  )
-}
-
-// A round button in the corner on a phone, where there is no shortcut and the
-// sidebar is a drawer. Listing pages place it; the editor does not.
-export function QuickCaptureFab() {
-  const { open, available } = useQuickCapture()
-  if (!available) return null
-  return (
-    <button
-      type="button"
-      onClick={open}
-      aria-label={t.capture.fab}
-      title={t.capture.fab}
-      className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg outline-none transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 md:hidden"
-    >
-      <PenLine className="size-5" />
-    </button>
   )
 }

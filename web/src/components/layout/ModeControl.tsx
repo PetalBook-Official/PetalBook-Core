@@ -12,7 +12,11 @@ const MODES: { value: Theme; label: string; Icon: typeof Sun }[] = [
 export function ModeControl() {
   const { theme, setTheme } = useTheme()
   return (
-    <div role="radiogroup" aria-label={t.prefs.mode} className="inline-flex rounded-lg border p-0.5">
+    <div
+      role="radiogroup"
+      aria-label={t.prefs.mode}
+      className="inline-flex max-w-full flex-wrap rounded-lg border p-0.5"
+    >
       {MODES.map(({ value, label, Icon }) => (
         <button
           key={value}

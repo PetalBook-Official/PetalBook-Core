@@ -94,7 +94,7 @@ function Bar({
       data-slot="bottom-bar"
       data-state={away ? 'away' : 'shown'}
       inert={away}
-      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 border-t border-border/60 bg-background/85 pr-[env(safe-area-inset-right)] pb-(--safe-bottom) pl-[env(safe-area-inset-left)] backdrop-blur transition-[translate,opacity] duration-[160ms] ease-out data-[state=away]:translate-y-full data-[state=away]:opacity-0 print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-[env(safe-area-inset-right)] pb-(--safe-bottom) pl-[env(safe-area-inset-left)] backdrop-blur transition-[translate,opacity] duration-[160ms] ease-out data-[state=away]:translate-y-full data-[state=away]:opacity-0 print:hidden"
     >
       {NAV_ENTRIES.map(({ id, icon }) => {
         const Icon = NAV_ICONS[icon.web]
@@ -103,8 +103,11 @@ function Bar({
         const inner = (
           <>
             <span
-              className={`relative flex items-center justify-center transition-transform duration-150 group-active/nav:scale-95 ${id === 'new' ? 'h-8 w-12 rounded-full bg-primary/12 text-primary' : 'h-[22px]'}`}
+              className={`relative flex items-center justify-center transition-transform duration-150 group-active/nav:scale-95 h-[22px] ${id === 'new' ? 'w-[48px] text-primary' : ''}`}
             >
+              {id === 'new' && (
+                <span aria-hidden="true" className="absolute inset-x-0 -inset-y-[3px] rounded-full bg-primary/12" />
+              )}
               <Icon
                 aria-hidden="true"
                 className={`size-[22px] transition-[fill-opacity] duration-150 ${on ? '[fill-opacity:0.18]' : '[fill-opacity:0]'}`}
@@ -113,20 +116,20 @@ function Bar({
               />
               {id === 'notifications' && <Count n={unread} />}
             </span>
-            <span
-              className={`max-w-full truncate px-0.5 text-[min(0.6875rem,14px)] leading-[min(0.875rem,18px)] ${id === 'new' ? '-mt-1.5 low:mt-0' : ''}`}
-            >
+            <span className="max-w-full truncate tracking-[-0.01em] text-[min(0.6875rem,14px)] leading-[min(0.875rem,18px)]">
               {label}
             </span>
           </>
         )
-        const look = `group/nav flex min-w-0 flex-col items-center justify-center gap-0.5 outline-none transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset low:flex-row low:gap-1.5 ${on ? 'font-medium text-brand' : 'text-muted-foreground'}`
+        // The bar has its height in px and gives every entry all of it: no minimum of its own (`data-touch-free`).
+        const look = `group/nav flex min-w-0 flex-col items-center justify-center gap-[2px] outline-none transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset low:flex-row low:gap-[6px] ${on ? 'font-medium text-brand' : 'text-muted-foreground'}`
         if (id === 'search' || id === 'new')
           return (
             <button
               key={id}
               type="button"
               data-nav={id}
+              data-touch-free
               aria-haspopup="dialog"
               aria-current={on ? 'page' : undefined}
               onClick={() => press(id)}
@@ -140,6 +143,7 @@ function Bar({
             key={id}
             to={roots[id]}
             data-nav={id}
+            data-touch-free
             aria-current={on ? 'page' : undefined}
             aria-label={id === 'notifications' && unread > 0 ? tn.bell.unread(unread) : undefined}
             onClick={(e: MouseEvent) => {
@@ -158,7 +162,7 @@ function Bar({
   )
 }
 
-// How many are unread, on the icon. It fades out with the number it had.
+// How many are unread, on the icon (in px, as the icon is: the bar does not grow with the text). It fades out with the number it had.
 function Count({ n }: { n: number }) {
   const [last, setLast] = useState(n)
   if (n > 0 && n !== last) setLast(n)
@@ -166,7 +170,7 @@ function Count({ n }: { n: number }) {
     <span
       aria-hidden="true"
       data-slot="nav-count"
-      className={`absolute -top-1 left-[calc(50%+3px)] flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[0.625rem] leading-none font-medium text-white tabular-nums transition-[scale,opacity] duration-150 ${n > 0 ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}
+      className={`absolute -top-[4px] left-[calc(50%+3px)] flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-destructive px-[4px] text-[10px] leading-none font-medium text-white tabular-nums transition-[scale,opacity] duration-150 ${n > 0 ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}
     >
       {n > 0 || last > 0 ? tn.bell.count(n > 0 ? n : last) : ''}
     </span>

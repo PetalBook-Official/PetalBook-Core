@@ -111,7 +111,6 @@ describe('the bar and the file list of a space that is read only', () => {
     expect(byLabel(t.manage.newFolder)).toBeNull()
     expect(byLabel(t.nav.newFolder)).toBeNull()
     expect(document.querySelector(`a[aria-label="${t.nav.import}"]`)).toBeNull()
-    expect(byLabel(t.capture.fab)).toBeNull()
     expect(document.querySelector('[draggable="true"]')).toBeNull()
     // Deleting is the way out: selecting is there.
     expect(document.querySelector('input[type="checkbox"]')).not.toBeNull()

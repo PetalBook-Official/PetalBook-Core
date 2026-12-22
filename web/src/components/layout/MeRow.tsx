@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { LucideIcon } from 'lucide-react'
+import { ROW, ROW_ONE, ROW_SECOND, ROW_TWO } from '@/lib/listRow'
 
 // A row of "Me": an icon (or a picture), its words, and what stands at its end. It leads to an address, or does something.
-const ROW =
-  'relative flex min-h-row w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left outline-none transition-colors duration-150 hover:bg-muted/70 active:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50'
+const FACE = `${ROW} w-full py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50`
 
 export function MeRow({
   Icon,
@@ -32,6 +32,7 @@ export function MeRow({
   onFocus?: () => void
   onPointerEnter?: () => void
 }) {
+  const face = `${FACE} ${note ? ROW_TWO : ROW_ONE}`
   const inner = (
     <>
       {(mark || Icon) && (
@@ -41,17 +42,17 @@ export function MeRow({
       )}
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-[0.9375rem]/5 ${current || strong ? 'font-medium' : ''}`}>{label}</span>
-        {note && <span className="block truncate text-xs/4 text-muted-foreground">{note}</span>}
+        {note && <span className={`block ${ROW_SECOND}`}>{note}</span>}
       </span>
       {end}
     </>
   )
   return to !== undefined ? (
-    <Link to={to} onClick={onClick} aria-current={current ? 'true' : undefined} className={ROW} {...props}>
+    <Link to={to} onClick={onClick} aria-current={current ? 'true' : undefined} className={face} {...props}>
       {inner}
     </Link>
   ) : (
-    <button type="button" onClick={onClick} aria-current={current ? 'true' : undefined} className={ROW} {...props}>
+    <button type="button" onClick={onClick} aria-current={current ? 'true' : undefined} className={face} {...props}>
       {inner}
     </button>
   )
