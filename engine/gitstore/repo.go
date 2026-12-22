@@ -37,6 +37,11 @@ type Options struct {
 	// NetTimeout bounds every command that talks to the remote (default 60 s).
 	// InitialTimeout bounds the first fetch of a whole repository (default 4 min: it must end before an HTTP response that waits for it times out).
 	NetTimeout, InitialTimeout time.Duration
+	// StallTimeout, when set, is for a clone on a person's device, whose line
+	// may be slow: a fetch over http(s) ends when nothing has come for that
+	// long, and is not bounded by the two above. It is counted in whole seconds.
+	// What a fetch that did not end left in the repository is removed.
+	StallTimeout time.Duration
 	// AllowUnsafe lets the transports of a test through (local paths, http);
 	// see Policy.AllowUnsafe. Tests only.
 	AllowUnsafe bool
@@ -67,6 +72,9 @@ type Repo struct {
 
 	// ensureFn is set for a partial clone (see SetEnsure).
 	ensureFn atomic.Pointer[EnsureFunc]
+
+	// flush: the objects written are flushed to the disk (see durable).
+	flush bool
 }
 
 // New returns a Repo.
@@ -116,12 +124,18 @@ const looseWriteTries = 3
 func (r *Repo) run(ctx context.Context, c Cmd) (string, error) {
 	c.Dir = r.opt.Dir
 	c.AllowUnsafe = r.opt.AllowUnsafe
+	if sub, _ := subcommand(c.Args); r.flush && looseObjectWriters[sub] {
+		c.Args = append(append([]string{}, flushArgs...), c.Args...)
+	}
 	if sub, _ := subcommand(c.Args); lockingWrites[sub] {
 		var cancel context.CancelFunc
 		ctx, cancel = notCanceled(ctx)
 		defer cancel()
 	}
 	sub, _ := subcommand(c.Args)
+	if writesPacks[sub] {
+		defer r.writingPack()()
+	}
 	out, errOut, err := r.runOnce(ctx, sub, c)
 	// Maintain runs beside commits (it takes no lock), and its repack -d and
 	// prune-packed remove every objects/xx directory they leave empty. A
@@ -194,7 +208,12 @@ func (r *Repo) gitIn(ctx context.Context, env []string, stdin []byte, args ...st
 // net runs a command that talks to the remote: with the credential, under a
 // deadline, and with its failure classified (see NetError).
 func (r *Repo) net(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
-	var env, secrets []string
+	return r.netWith(ctx, timeout, nil, nil, args...)
+}
+
+// netWith is net with more of an environment and something on standard input.
+func (r *Repo) netWith(ctx context.Context, timeout time.Duration, env []string, stdin []byte, args ...string) (string, error) {
+	var secrets []string
 	if r.opt.Cred != nil {
 		e, s, cleanup, err := r.opt.Cred.prepare()
 		if err != nil {
@@ -209,11 +228,11 @@ func (r *Repo) net(ctx context.Context, timeout time.Duration, args ...string) (
 			return "", &NetError{KindAuth, "the stored credential cannot be used", err}
 		}
 		defer cleanup()
-		env, secrets = e, s
+		env, secrets = append(env, e...), s
 	}
 	ctx, cancel := r.netContext(ctx, timeout)
 	defer cancel()
-	out, err := r.run(ctx, Cmd{Args: args, Env: env, Secrets: secrets})
+	out, err := r.run(ctx, Cmd{Args: args, Env: env, Secrets: secrets, Stdin: stdin})
 	if err != nil {
 		sub, _ := subcommand(args)
 		return "", classify(sub, err)
@@ -342,6 +361,36 @@ func (r *Repo) CommitOf(ctx context.Context, ref string) string {
 		return ""
 	}
 	return out
+}
+
+// FindCommit is CommitOf for a caller that acts on there being none: "" is
+// Git's own answer, and a git that was stopped, or that could not be started or
+// read the repository, is an error.
+func (r *Repo) FindCommit(ctx context.Context, ref string) (string, error) {
+	out, err := r.git(ctx, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	var ge *GitError
+	if errors.As(err, &ge) && ge.ExitCode() == 1 {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return out, nil
+}
+
+// FindRemoteTip is RemoteTip in the way FindCommit is CommitOf.
+func (r *Repo) FindRemoteTip(ctx context.Context, branch string) (string, error) {
+	if err := validBranch(branch); err != nil {
+		return "", err
+	}
+	return r.FindCommit(ctx, remoteRef(branch))
+}
+
+// Answered reports whether err is what git itself had to say, and not that it
+// was stopped or could not be started.
+func Answered(err error) bool {
+	var ge *GitError
+	return errors.As(err, &ge) && ge.ExitCode() > 0
 }
 
 // Head is the commit id of HEAD, "" in a repository with no commit yet.
@@ -1339,8 +1388,7 @@ func (r *Repo) Fetch(ctx context.Context, branch string, initial bool) error {
 	if initial {
 		t = r.opt.InitialTimeout
 	}
-	_, err := r.net(ctx, t, "fetch", "--quiet", "--no-tags", "origin", branch)
-	return err
+	return r.fetch(ctx, t, nil, "--quiet", "--no-tags", "origin", branch)
 }
 
 // Push pushes HEAD to the branch on origin: a plain fast-forward push built

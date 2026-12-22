@@ -101,8 +101,9 @@ type MergePut struct {
 // with the files taken out and put, its parents are HEAD and theirs (in that
 // order). HEAD, the index and the work tree are moved to it, as a reset does:
 // the caller has made sure no file of the work tree has changes that are not
-// committed. Nothing is changed when the commit cannot be made.
-func (r *Repo) CommitMerge(ctx context.Context, theirs string, put map[string]MergePut, remove []string, message string, author, committer Identity) (string, error) {
+// committed. Nothing is changed when the commit cannot be made. moving, when not
+// nil, is told the commit before anything moves to it; its error stops the move.
+func (r *Repo) CommitMerge(ctx context.Context, theirs string, put map[string]MergePut, remove []string, message string, author, committer Identity, moving func(commit string) error) (string, error) {
 	head := r.Head(ctx)
 	if head == "" || !commitRe.MatchString(theirs) {
 		return "", errors.New("a merge needs two commits")
@@ -163,6 +164,11 @@ func (r *Repo) CommitMerge(ctx context.Context, theirs string, put map[string]Me
 	commit, err := r.gitIn(ctx, env, []byte(message+"\n"), args...)
 	if err != nil {
 		return "", err
+	}
+	if moving != nil {
+		if err := moving(commit); err != nil {
+			return "", err
+		}
 	}
 	if err := r.ResetHard(ctx, commit); err != nil {
 		return "", err

@@ -95,6 +95,13 @@ func Rename(from, to string) error {
 // handle that does not share the access asked for.
 const errSharingViolation = syscall.Errno(32)
 
+// InUse reports whether err may be that of a file somebody has open, which is
+// gone when they are done: it cannot be deleted, is being deleted, or is still
+// in the folder that is to go.
+func InUse(err error) bool {
+	return errors.Is(err, errSharingViolation) || errors.Is(err, syscall.ERROR_ACCESS_DENIED) || errors.Is(err, syscall.ERROR_DIR_NOT_EMPTY)
+}
+
 // transient says whether a refused rename may succeed when tried again. A
 // sharing violation may: someone has the file open. A denied access may too
 // (a file being deleted, or open without delete sharing), but not when the

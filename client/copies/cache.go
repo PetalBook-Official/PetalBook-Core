@@ -1,0 +1,524 @@
+package copies
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/osfile"
+)
+
+// The attachments of spaces that keep them outside their repository: fetched
+// from the server when somebody looks at one, and kept, the least recently used
+// going first when there are too many. Nothing that only this device has is
+// ever here alone: an attachment made here is a file of the copy, in a commit,
+// until the server is known to have it.
+
+// cached is a file of the cache: what its content is, and when it was used.
+type cached struct {
+	space, path, blob string
+	size              int64
+	used              time.Time
+	touched           bool // used has changed since it was written down
+}
+
+type cache struct {
+	db      DB
+	account string
+	dir     string
+	limit   int64
+	now     func() time.Time
+	// held are the spaces whose files stay and are not counted in the limit:
+	// the server may have them no more.
+	held func() map[string]bool
+	// remove deletes a file; one that is not there is no error.
+	remove func(path string) error
+
+	mu      sync.Mutex
+	entries map[string]*cached
+	total   int64
+	touched int
+}
+
+// touchBatch is how many new times of use are written down at once: reading a
+// page writes nothing.
+const touchBatch = 200
+
+func assetKey(space, path string) string { return space + "\x00" + path }
+
+func (s *Service) openCache(ctx context.Context, account string) (*cache, error) {
+	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, held: func() map[string]bool { return s.heldSpaces(account) }, entries: map[string]*cached{},
+		remove: func(p string) error { return s.disk.remove(p) }}
+	rows, err := s.opt.DB.Q().Query(ctx, `SELECT space, path, blob, size, used FROM copy_assets WHERE account = ?`, account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e cached
+		var used int64
+		if err := rows.Scan(&e.space, &e.path, &e.blob, &e.size, &used); err != nil {
+			return nil, err
+		}
+		e.used = time.UnixMilli(used)
+		c.entries[assetKey(e.space, e.path)] = &e
+		c.total += e.size
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	c.sweep()
+	return c, nil
+}
+
+// sweep deletes files that no row names: a crash came between the two.
+func (c *cache) sweep() {
+	have := map[string]bool{}
+	for _, e := range c.entries {
+		have[e.blob] = true
+	}
+	filepath.WalkDir(c.dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && !have[d.Name()] {
+			os.Remove(p)
+		}
+		return nil
+	})
+}
+
+func (c *cache) file(blob string) string { return filepath.Join(c.dir, blob[:2], blob) }
+
+// lookup is a file as the cache has it.
+func (c *cache) lookup(space, path string) (cached, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e := c.entries[assetKey(space, path)]; e != nil {
+		return *e, true
+	}
+	return cached{}, false
+}
+
+// open opens a file of the cache; false when it is not there.
+func (c *cache) open(ctx context.Context, space, path string) (*os.File, cached, bool) {
+	c.mu.Lock()
+	e := c.entries[assetKey(space, path)]
+	if e == nil {
+		c.mu.Unlock()
+		return nil, cached{}, false
+	}
+	e.used = c.now()
+	if !e.touched {
+		e.touched = true
+		c.touched++
+	}
+	write := c.touched >= touchBatch
+	out := *e
+	c.mu.Unlock()
+	f, err := osfile.Open(c.file(out.blob))
+	if err != nil {
+		return nil, cached{}, false
+	}
+	if write {
+		c.flush(ctx)
+	}
+	return f, out, true
+}
+
+// flush writes the times of use down.
+func (c *cache) flush(ctx context.Context) {
+	c.mu.Lock()
+	var out []cached
+	for _, e := range c.entries {
+		if e.touched {
+			e.touched = false
+			out = append(out, *e)
+		}
+	}
+	c.touched = 0
+	c.mu.Unlock()
+	if len(out) == 0 {
+		return
+	}
+	// Lost, they only make the order of leaving a little worse.
+	c.db.Tx(ctx, "", func(q userstate.Q) error {
+		for _, e := range out {
+			if _, err := q.Exec(ctx, `UPDATE copy_assets SET used = ? WHERE account = ? AND space = ? AND path = ?`, e.used.UnixMilli(), c.account, e.space, e.path); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// put keeps a file, whose content has size bytes. When going, if not nil, says
+// at the end that its copy is on its way out, it is not kept: a removal notes
+// that before it calls forget, so one of the two sees the other.
+func (c *cache) put(ctx context.Context, space, path string, size int64, r io.Reader, going func() bool) error {
+	if size > c.limit {
+		return errTooLargeToKeep
+	}
+	if err := os.MkdirAll(c.dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(c.dir, "new-*")
+	if err != nil {
+		return err
+	}
+	defer c.remove(tmp.Name())
+	h := sha1.New() // the id Git gives the content, which is the file's tag
+	fmt.Fprintf(h, "blob %d\x00", size)
+	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(r, size+1))
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && n != size {
+		err = io.ErrUnexpectedEOF
+	}
+	if err != nil {
+		return err
+	}
+	e := cached{space: space, path: path, blob: hex.EncodeToString(h.Sum(nil)), size: size, used: c.now()}
+	to := c.file(e.blob)
+	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if going != nil && going() {
+		return ErrNoCopy
+	}
+	if _, serr := os.Stat(to); serr != nil {
+		if err := osfile.Rename(tmp.Name(), to); err != nil {
+			return err
+		}
+	}
+	if _, err := c.db.Q().Exec(ctx, `INSERT INTO copy_assets(account, space, path, blob, size, used) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (account, space, path) DO UPDATE SET blob = excluded.blob, size = excluded.size, used = excluded.used`,
+		c.account, space, path, e.blob, size, e.used.UnixMilli()); err != nil {
+		return err
+	}
+	k := assetKey(space, path)
+	was := c.entries[k]
+	c.entries[k] = &e
+	c.total += size
+	if was != nil {
+		c.total -= was.size
+		if was.blob != e.blob {
+			c.unlinkLocked(was.blob)
+		}
+	}
+	return c.evictLocked(ctx, k)
+}
+
+var errTooLargeToKeep = errors.New("the file is larger than all that is kept")
+
+// evictLocked lets the least recently used files go until the rest fits, but
+// never keep.
+func (c *cache) evictLocked(ctx context.Context, keep string) error {
+	if c.total <= c.limit {
+		return nil
+	}
+	held := c.held()
+	left := c.total
+	keys := make([]string, 0, len(c.entries))
+	for k, e := range c.entries {
+		if held[e.space] {
+			left -= e.size
+		} else if k != keep {
+			keys = append(keys, k)
+		}
+	}
+	if left <= c.limit {
+		return nil
+	}
+	slices.SortFunc(keys, func(a, b string) int { return c.entries[a].used.Compare(c.entries[b].used) })
+	// A tenth more than needed, so that not every new file does this.
+	var out []string
+	for _, k := range keys {
+		if left <= c.limit-c.limit/10 {
+			break
+		}
+		left -= c.entries[k].size
+		out = append(out, k)
+	}
+	return c.dropLocked(ctx, out)
+}
+
+func (c *cache) dropLocked(ctx context.Context, keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	if err := c.db.Tx(ctx, "", func(q userstate.Q) error {
+		for _, k := range keys {
+			sp, p, _ := strings.Cut(k, "\x00")
+			if _, err := q.Exec(ctx, `DELETE FROM copy_assets WHERE account = ? AND space = ? AND path = ?`, c.account, sp, p); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, k := range keys {
+		e := c.entries[k]
+		delete(c.entries, k)
+		c.total -= e.size
+		c.unlinkLocked(e.blob)
+	}
+	return nil
+}
+
+// unlinkLocked deletes a content that no entry has any more.
+func (c *cache) unlinkLocked(blob string) {
+	for _, e := range c.entries {
+		if e.blob == blob {
+			return
+		}
+	}
+	c.remove(c.file(blob))
+}
+
+// paths are the files there are of a space.
+func (c *cache) paths(space string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for _, e := range c.entries {
+		if e.space == space {
+			out = append(out, e.path)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// forget lets everything of a space go. The files go first: as long as one
+// cannot be deleted, the entries say that there is something left.
+func (c *cache) forget(ctx context.Context, space string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var keys []string
+	others := map[string]bool{}
+	for k, e := range c.entries {
+		if e.space == space {
+			keys = append(keys, k)
+		} else {
+			others[e.blob] = true
+		}
+	}
+	for _, k := range keys {
+		if blob := c.entries[k].blob; !others[blob] {
+			if err := c.remove(c.file(blob)); err != nil {
+				return err
+			}
+		}
+	}
+	return c.dropLocked(ctx, keys)
+}
+
+// backend is the attachments of one copy, as its space asks for them.
+type backend struct {
+	s         *Service
+	a         *account
+	id, space string
+
+	mu      sync.Mutex
+	waiting map[string][]chan error
+	running bool
+	none    map[string]absent // what the server did not have
+}
+
+// absent is when a file was not on the server, and at which commit of its.
+type absent struct {
+	at     time.Time
+	shared string
+}
+
+// absentFor is how long the server is taken at its word that it does not have a
+// file: somebody may add it.
+const absentFor = 5 * time.Minute
+
+func (b *backend) Lookup(rel string) (space.AssetInfo, bool) {
+	e, ok := b.a.cache.lookup(b.space, rel)
+	return space.AssetInfo{ID: e.blob, Size: e.size}, ok
+}
+
+// Unknown: a file that was not fetched may well exist.
+func (b *backend) Unknown(rel string) bool {
+	b.mu.Lock()
+	no, ok := b.none[rel]
+	b.mu.Unlock()
+	if !ok {
+		return true
+	}
+	r, _ := b.s.row(b.id)
+	age := b.s.now().Sub(no.at)
+	return age < 0 || age >= absentFor || r.Shared != no.shared
+}
+
+// Direct: what is added here goes into the copy's own folder first.
+func (b *backend) Direct() bool { return false }
+
+func (b *backend) Put(context.Context, []space.AssetFile, gitstore.Identity, gitstore.Identity) error {
+	return errors.New("a copy keeps new attachments with its pages until they are sent")
+}
+
+func (b *backend) Open(ctx context.Context, rel string) (*os.File, space.AssetInfo, error) {
+	for try := 0; ; try++ {
+		if f, e, ok := b.a.cache.open(ctx, b.space, rel); ok {
+			return f, space.AssetInfo{ID: e.blob, Size: e.size}, nil
+		}
+		if try > 0 {
+			return nil, space.AssetInfo{}, &space.NotCachedError{Err: errors.New("the file is gone from the cache already")}
+		}
+		if err := b.fetch(ctx, rel); err != nil {
+			if errors.Is(err, space.ErrNotFound) {
+				return nil, space.AssetInfo{}, err
+			}
+			return nil, space.AssetInfo{}, &space.NotCachedError{Err: err}
+		}
+	}
+}
+
+// fetch has the file brought from the server. Whoever asks while a request is
+// on its way shares the next one, so a page of many pictures makes few.
+func (b *backend) fetch(ctx context.Context, rel string) error {
+	done := make(chan error, 1)
+	b.mu.Lock()
+	if b.waiting == nil {
+		b.waiting = map[string][]chan error{}
+	}
+	b.waiting[rel] = append(b.waiting[rel], done)
+	lead := !b.running
+	b.running = true
+	b.mu.Unlock()
+	if lead && !b.s.spawnFor(b.a, b.lead) {
+		b.mu.Lock()
+		b.running, b.waiting = false, nil
+		b.mu.Unlock()
+		return ErrClosed
+	}
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (b *backend) lead() {
+	for {
+		b.mu.Lock()
+		batch := map[string][]chan error{}
+		for rel, w := range b.waiting {
+			if len(batch) == MaxFiles {
+				break
+			}
+			batch[rel] = w
+			delete(b.waiting, rel)
+		}
+		if len(batch) == 0 {
+			b.running = false
+			b.mu.Unlock()
+			return
+		}
+		b.mu.Unlock()
+		b.get(batch)
+	}
+}
+
+// get fetches one batch and tells who waits for each file as it comes.
+func (b *backend) get(batch map[string][]chan error) {
+	ctx := b.a.work
+	tell := func(rel string, err error) {
+		for _, w := range batch[rel] {
+			w <- err
+		}
+		delete(batch, rel)
+	}
+	var shared string
+	came := 0
+	ask := func() error {
+		paths := slices.Sorted(maps.Keys(batch))
+		r, ok := b.s.row(b.id)
+		cred := b.s.credOf(r)
+		if !ok || cred == nil || cred.Ended {
+			return errors.New("the account has no sign-in")
+		}
+		if b.s.low() {
+			return ErrDiskFull
+		}
+		shared, came = r.Shared, 0
+		return cred.up.Files(ctx, b.space, paths, func(rel string, size int64, r io.Reader) error {
+			came++
+			if b.going() {
+				return ErrNoCopy // turned off meanwhile
+			}
+			b.s.at("attachment coming")
+			err := b.a.cache.put(ctx, b.space, rel, size, r, b.going)
+			if errors.Is(err, ErrNoCopy) {
+				return err
+			}
+			tell(rel, err)
+			return nil
+		})
+	}
+	err := ask()
+	for err == nil && came > 0 && len(batch) > 0 {
+		// An answer holds only so many bytes: what is not in it may have had no
+		// room. In one that brings nothing it is not there.
+		err = ask()
+	}
+	for _, rel := range slices.Collect(maps.Keys(batch)) {
+		if err == nil {
+			// Asked for, and the whole answer came without it.
+			b.mu.Lock()
+			if b.none == nil {
+				b.none = map[string]absent{}
+			}
+			b.none[rel] = absent{b.s.now(), shared}
+			b.mu.Unlock()
+			tell(rel, space.ErrNotFound)
+			continue
+		}
+		tell(rel, err)
+	}
+}
+
+// going says whether the copy is gone, or on its way out.
+func (b *backend) going() bool {
+	r, ok := b.s.row(b.id)
+	return !ok || r.Removing != ""
+}
+
+// keepSent keeps the attachments of a change that the server has taken: the
+// space lets go of them with the answer, and they are wanted here still.
+func (p *pass) keepSent(ctx context.Context, snd *sendRow) {
+	for _, f := range snd.Files {
+		rel, ok := strings.CutPrefix(f.Path, space.AssetsDir+"/")
+		if !ok || f.SHA256 == "" {
+			continue
+		}
+		rc := p.blob(ctx, f.Blob)
+		if err := p.a.cache.put(ctx, p.r.Space, rel, f.Size, rc, nil); err != nil {
+			p.s.log.Warn("an attachment that was sent is not kept on this device", "error", err)
+		}
+		rc.Close()
+	}
+}

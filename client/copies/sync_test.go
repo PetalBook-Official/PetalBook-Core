@@ -1,0 +1,263 @@
+package copies_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"petalbook.app/core/client/copies"
+	"petalbook.app/core/client/copies/copiestest"
+	"petalbook.app/core/engine/space"
+)
+
+// pair is a server's space with two devices of one person that keep it.
+type pair struct {
+	srv    *copiestest.Server
+	sp     *copiestest.Space
+	a, b   *device
+	ia, ib string
+}
+
+func newPair(t *testing.T, fill func(sp *space.Space)) *pair {
+	t.Helper()
+	p := &pair{srv: copiestest.New(t)}
+	p.sp = p.srv.AddSpace("SPACE00001", "Work", "bo", false)
+	if fill != nil {
+		fill(p.sp.Sp())
+	}
+	p.a, p.b = newDevice(t), newDevice(t)
+	p.ia = p.a.keep(p.srv, p.srv.Token("bo"), p.sp.ID)
+	p.ib = p.b.keep(p.srv, p.srv.Token("bo"), p.sp.ID)
+	return p
+}
+
+// settle syncs both until nothing moves, and wants them equal to the server.
+func (p *pair) settle(t *testing.T) {
+	t.Helper()
+	for range 2 {
+		p.a.sync(p.ia)
+		p.b.sync(p.ib)
+	}
+	p.a.sync(p.ia)
+	p.a.same(p.ia, p.sp)
+	p.b.same(p.ib, p.sp)
+	for _, s := range []copies.Status{p.a.status(p.ia), p.b.status(p.ib)} {
+		if s.State != copies.StateOK || s.Unsent != 0 || len(s.Held) != 0 {
+			t.Errorf("%+v", s)
+		}
+	}
+}
+
+const text = "first line\n\nsecond line\n\nthird line\n\nfourth line\n"
+
+func TestSendAndReceive(t *testing.T) {
+	t.Parallel()
+	var one, two string
+	p := newPair(t, func(sp *space.Space) {
+		one = create(t, sp, "One", text)
+		two = create(t, sp, "Two", text)
+	})
+	p.a.edit(p.ia, one, add("from a\n"))
+	three := p.a.create(p.ia, "Three", "new on a\n")
+	p.a.in(p.ia, func(sp *space.Space) {
+		if _, err := sp.PutAsset(space.Author{}, three, "pic.bin", []byte("\x00\x01picture")); err != nil {
+			t.Fatal(err)
+		}
+		if err := sp.Delete(space.Author{}, two); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if s := p.a.status(p.ia); s.State != copies.StateOK && s.State != copies.StateUnsent {
+		t.Errorf("%+v", s)
+	}
+	p.srv.Reset()
+	p.a.sync(p.ia)
+	if n := p.srv.Count(copiestest.Apply); n != 1 {
+		t.Errorf("%d applies for one change", n)
+	}
+	if s := p.a.status(p.ia); s.State != copies.StateOK || s.Unsent != 0 || p.a.svc.Shared(p.ia) != p.sp.Tip() || p.a.svc.Pending(p.ia) {
+		t.Errorf("%+v", s)
+	}
+	p.settle(t)
+	if p.b.body(p.ib, one) != text+"from a\n" || p.b.body(p.ib, three) != "new on a\n" {
+		t.Errorf("on the other device: %q, %q", p.b.body(p.ib, one), p.b.body(p.ib, three))
+	}
+	// The server's own people.
+	edit(t, p.sp.Sp(), one, add("from the web\n"))
+	p.settle(t)
+	if p.a.body(p.ia, one) != text+"from a\nfrom the web\n" {
+		t.Errorf("%q", p.a.body(p.ia, one))
+	}
+	// Nothing to do is nothing asked but where it is.
+	p.srv.Reset()
+	p.a.pass(1e11)
+	p.a.svc.Poll()
+	if p.srv.Count(copiestest.Heads) != 1 || p.srv.Count("") != 1 {
+		t.Errorf("%d requests for nothing", p.srv.Count(""))
+	}
+}
+
+// Two devices that change the same space end with the same files, and every
+// line that was typed is in one of them.
+func TestCrossedChanges(t *testing.T) {
+	t.Parallel()
+	replace := func(from, to string) func(string) string {
+		return func(b string) string { return strings.Replace(b, from, to, 1) }
+	}
+	title := func(t *testing.T, d *device, id, page, to string) {
+		d.in(id, func(sp *space.Space) {
+			p, err := sp.Get(page)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := p.Meta.Clone()
+			m[m.Index("title")].Value = to
+			if _, err := sp.Save(space.Author{}, page, p.Rev, m, p.Body); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	del := func(t *testing.T, d *device, id, page string) {
+		d.in(id, func(sp *space.Space) {
+			if err := sp.Delete(space.Author{}, page); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	for name, c := range map[string]struct {
+		do    func(t *testing.T, p *pair, page, other string)
+		lines []string
+	}{
+		"other lines": {func(t *testing.T, p *pair, page, _ string) {
+			p.a.edit(p.ia, page, replace("first", "FIRST"))
+			p.b.edit(p.ib, page, replace("fourth", "FOURTH"))
+		}, []string{"FIRST line", "FOURTH line"}},
+		"the same line": {func(t *testing.T, p *pair, page, _ string) {
+			p.a.edit(p.ia, page, replace("second line", "second by a"))
+			p.b.edit(p.ib, page, replace("second line", "second by b"))
+		}, []string{"second by a", "second by b"}},
+		"deleted and edited": {func(t *testing.T, p *pair, page, _ string) {
+			del(t, p.a, p.ia, page)
+			p.b.edit(p.ib, page, add("typed by b\n"))
+		}, []string{"typed by b"}},
+		"edited and deleted": {func(t *testing.T, p *pair, page, _ string) {
+			p.a.edit(p.ia, page, add("typed by a\n"))
+			del(t, p.b, p.ib, page)
+		}, []string{"typed by a"}},
+		"renamed and edited": {func(t *testing.T, p *pair, page, _ string) {
+			title(t, p.a, p.ia, page, "Another name")
+			p.b.edit(p.ib, page, add("typed by b\n"))
+		}, []string{"typed by b", "Another name"}},
+		"renamed twice": {func(t *testing.T, p *pair, page, _ string) {
+			title(t, p.a, p.ia, page, "Name by a")
+			title(t, p.b, p.ib, page, "Name by b")
+		}, []string{"Name by"}},
+		"one name for two new pages": {func(t *testing.T, p *pair, _, _ string) {
+			p.a.create(p.ia, "Same", "body by a\n")
+			p.b.create(p.ib, "Same", "body by b\n")
+		}, []string{"body by a", "body by b"}},
+		"names swapped": {func(t *testing.T, p *pair, page, other string) {
+			title(t, p.a, p.ia, page, "Third")
+			title(t, p.a, p.ia, other, "Page")
+			title(t, p.a, p.ia, page, "Other")
+			p.b.edit(p.ib, other, add("typed by b\n"))
+		}, []string{"typed by b", "first line"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var page, other string
+			p := newPair(t, func(sp *space.Space) {
+				page = create(t, sp, "Page", text)
+				other = create(t, sp, "Other", "other text\n")
+			})
+			c.do(t, p, page, other)
+			p.settle(t)
+			for _, l := range c.lines {
+				has(t, p.sp.Root, l)
+			}
+		})
+	}
+}
+
+// What is written while a sync runs waits for the next one, and is not taken
+// for something the server deleted or undid.
+func TestWritingDuringASync(t *testing.T) {
+	t.Parallel()
+	for _, step := range []string{"fetched", "cut", "saved", "staged", "answered", "accepted", "settled"} {
+		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+			var page string
+			p := newPair(t, func(sp *space.Space) { page = create(t, sp, "Page", text) })
+			p.a.edit(p.ia, page, add("before\n"))
+			var made string
+			done := false
+			p.a.onStep(func(s string) {
+				if s == step && !done {
+					done = true
+					p.a.edit(p.ia, page, add("meanwhile\n"))
+					made = p.a.create(p.ia, "Meanwhile", "a page made meanwhile\n")
+					edit(t, p.sp.Sp(), page, func(b string) string { return "web\n" + b })
+				}
+			})
+			p.a.sync(p.ia)
+			if !done {
+				t.Fatal("the step was not reached")
+			}
+			p.a.onStep(nil)
+			p.settle(t)
+			if got := p.a.body(p.ia, page); got != "web\n"+text+"before\nmeanwhile\n" {
+				t.Errorf("%q", got)
+			}
+			if p.b.body(p.ib, made) != "a page made meanwhile\n" {
+				t.Error("the new page is gone")
+			}
+		})
+	}
+}
+
+// A file that another program changed in the folder of a copy goes like
+// anything else, also when the server changed it meanwhile.
+func TestChangedByAnotherProgram(t *testing.T) {
+	t.Parallel()
+	var page string
+	p := newPair(t, func(sp *space.Space) { page = create(t, sp, "Page", text) })
+	file := p.a.svc.Root(p.ia) + "/Page.md"
+	b := files(t, p.a.svc.Root(p.ia))["Page.md"]
+	write(t, file, b+"by another program\n")
+	edit(t, p.sp.Sp(), page, func(b string) string { return strings.Replace(b, "first", "FIRST", 1) })
+	p.settle(t)
+	has(t, p.sp.Root, "by another program")
+	has(t, p.sp.Root, "FIRST line")
+}
+
+// While somebody writes without a pause a sync still ends, and the rest goes
+// with the next one.
+func TestASyncEndsWhileSomebodyWrites(t *testing.T) {
+	t.Parallel()
+	var page string
+	p := newPair(t, func(sp *space.Space) { page = create(t, sp, "Page", text) })
+	p.a.edit(p.ia, page, add("first\n"))
+	n := 0
+	p.a.onStep(func(s string) {
+		if s == "answered" {
+			if n++; n > 5 {
+				t.Error("it goes on and on")
+				p.a.onStep(nil)
+				return
+			}
+			p.a.edit(p.ia, page, add("again\n"))
+		}
+	})
+	p.a.sync(p.ia)
+	p.a.onStep(nil)
+	if n != 1 {
+		t.Errorf("%d changes were sent", n)
+	}
+	if s := p.a.status(p.ia); s.State != copies.StateUnsent || s.Unsent != 1 {
+		t.Errorf("%+v", s)
+	}
+	p.a.pass(time.Minute)
+	p.a.svc.Poll()
+	has(t, p.sp.Root, "again")
+	p.settle(t)
+}

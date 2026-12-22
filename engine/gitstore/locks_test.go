@@ -69,3 +69,24 @@ func TestRemoveStaleLocksTakesTheCommitGraphChainLock(t *testing.T) {
 		t.Errorf("a file under objects/ was removed: %v", err)
 	}
 }
+
+// A lock from a time that is still to come was made under a wrong clock: by
+// its age it would never be old enough.
+func TestRemoveStaleLocksFromTheFuture(t *testing.T) {
+	t.Parallel()
+	gd := t.TempDir()
+	now := time.Now()
+	for name, at := range map[string]time.Duration{"index.lock": 365 * 24 * time.Hour, "HEAD.lock": 5 * time.Second} {
+		p := filepath.Join(gd, name)
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, now.Add(at), now.Add(at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := RemoveStaleLocks(gd, StaleLockAge, now)
+	if err != nil || len(got) != 1 || got[0].Path != "index.lock" {
+		t.Errorf("%+v %v", got, err)
+	}
+}

@@ -511,7 +511,7 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root strin
 	// (or, when it stays, what it started from); what was changed outside
 	// PetalBook meanwhile is kept, and committed by the start on top of the
 	// commit the files go to (splitForRecovery).
-	restore, keep, err := splitForRecovery(ctx, repo, root, to, ours, files, log)
+	restore, keep, err := splitForRecovery(ctx, repo, root, to, ours, files, nil, log)
 	if err != nil {
 		return "could not look at the files of a change an earlier run did not finish: " + gitstore.Scrub(err.Error()), nil
 	}

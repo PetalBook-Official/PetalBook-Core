@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"petalbook.app/core/client/cmdenv"
+	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/datalock"
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/client/localapi"
@@ -54,6 +55,9 @@ type serveConfig struct {
 	syncEvery, syncTick, syncFinal time.Duration
 	// closeHook, a test's, is told the id of every connected space that is closed.
 	closeHook func(id string)
+	// copiesHook, a test's, is given the copies of servers' spaces: nothing
+	// connects an account yet but a test.
+	copiesHook func(*copies.Service)
 	// allowLocalRemote lets a repository be a path or a file:// address
 	// (hidden --allow-local-remote, for tests).
 	allowLocalRemote      bool
@@ -423,6 +427,7 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	// keeps the name its space.yml says (the registry only caches it); one
 	// being made is given its name.
 	var remote *spaces.RemoteService
+	var held *copies.Service // the copies of servers' spaces
 	open := func(named bool) spaces.Opener {
 		return func(ctx context.Context, e spaces.Entry) (*space.Space, error) {
 			if !named && c.openHook != nil {
@@ -436,6 +441,7 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 			if named {
 				o.Name = e.Name
 			}
+			held.OpenOptions(e, &o)
 			sp, err := space.Open(o)
 			if err != nil {
 				return nil, err
@@ -445,6 +451,7 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 				// first sync runs in the background and does not hold the open.
 				remote.Attach(ctx, e, sp)
 			}
+			held.Attach(ctx, e, sp)
 			return sp, nil
 		}
 	}
@@ -459,6 +466,10 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	creds := spaces.NewFileCredentials(lay)
 	remote = spaces.NewRemoteService(spaces.RemoteOptions{Registry: reg, Manager: mgr, Service: svc, Creds: creds,
 		Interval: syncEvery, Tick: c.syncTick, FinalDeadline: c.syncFinal, AllowLocal: c.allowLocalRemote, Closed: c.closeHook, Logger: log})
+	// With no account it asks nothing and keeps nothing running.
+	if held, err = copies.New(ctx, copies.Options{DB: state, Registry: reg, Manager: mgr, Layout: lay, Inbox: c.inboxName(), Final: c.syncFinal, Logger: log}); err != nil {
+		return nil, err
+	}
 	timerCtx, stopTimer := context.WithCancel(context.Background())
 	timerDone := make(chan struct{})
 	go func() {
@@ -498,8 +509,12 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 		return nil, err
 	}
 	ok = true
+	held.Start()
+	if c.copiesHook != nil {
+		c.copiesHook(held)
+	}
 	return &backend{
-		opts: localapi.LocalOptions{Spaces: mgr, Manage: svc, Remote: remote, State: state, Inbox: c.inbox, Created: created,
+		opts: localapi.LocalOptions{Spaces: mgr, MayWrite: func(id string) bool { return held.MayWrite(id) == nil }, Manage: svc, Remote: remote, State: state, Inbox: c.inbox, Created: created,
 			// Publishing to GitHub Pages goes with the token the space syncs with.
 			Pages: &localapi.PagesOptions{Record: pagesRecords{dir: lay.StateDir}, Token: func(id string) (string, error) {
 				_, tok, ok, err := creds.Token(id)
@@ -513,6 +528,7 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 			var first error
 			stopTimer()
 			<-timerDone
+			held.Close(ctx)
 			if err := mgr.CloseAll(ctx); err != nil {
 				log.Error("closing the spaces", "error", err)
 				first = err
