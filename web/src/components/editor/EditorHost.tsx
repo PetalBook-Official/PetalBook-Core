@@ -28,6 +28,7 @@ import { failureText } from '@/lib/failure'
 import { useDefaultWidth, widthOfPage } from '@/lib/pageWidth'
 import { loadMode } from '@/source/useSourceView'
 import { t } from '@/i18n'
+import { inPlace } from '@/lib/place'
 
 // The editor's loader: reads the page, shows its state while it loads or when it cannot be read, and opens one
 // editor session per page, in the full page or in a side peek (`frame`).
@@ -185,7 +186,7 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
         {draft && (
           <section className="w-full rounded-lg border p-4 text-left">
             <h2 className="text-sm font-medium">{t.editor.recoverTitle}</h2>
-            <p className="mt-1 text-xs text-muted-foreground">{t.editor.recoverHelp}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{inPlace(t.editor.recoverHelp, t.local.recoverHelp)}</p>
             {(draft.fields.title || preview) && (
               <div className="mt-3 rounded-md bg-muted p-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words">
                 {draft.fields.title && <div className="mb-1 font-medium">{draft.fields.title}</div>}

@@ -9,6 +9,8 @@ import { MAX_HIGHLIGHTED_CHARS } from '@/components/editor/code/highlightPlugin'
 import { useDarkTheme, useDiagram } from '@/components/editor/code/useDiagram'
 import { tb } from '@/i18n/boards'
 import { MathRender } from '@/components/editor/math/MathRender'
+import { inPlace } from '@/lib/place'
+import { t } from '@/i18n'
 
 // A page's text drawn as a read-only layout, for continuous reading. The Markdown is parsed to the document the
 // editor would hold (the same parser, so the same reading of every construct) and drawn straight from that, with
@@ -62,7 +64,11 @@ function Image({ node, ctx }: { node: Node; ctx: Ctx }) {
     <img
       src={addressToUrl(ctx.space, ctx.folder, src)}
       alt={(node.attrs?.alt as string | null) ?? ''}
-      title={broken ? ts.assets.placeholder : ((node.attrs?.title as string | null) ?? undefined)}
+      title={
+        broken
+          ? inPlace(ts.assets.placeholder, t.local.attachmentAway)
+          : ((node.attrs?.title as string | null) ?? undefined)
+      }
       loading="lazy"
       data-broken={broken ? '' : undefined}
       onError={() => setBroken(true)}

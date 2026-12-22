@@ -164,6 +164,7 @@ import type {
   UploadedAsset,
   User,
 } from './types'
+import { inPlace, notePlace } from '@/lib/place'
 
 export const API_BASE = '/api'
 // Single-user mode has exactly one space, with this id.
@@ -651,8 +652,8 @@ async function send<T>(
           })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError' && !timedOut(e, signal)) throw e
-    if (timedOut(e, signal)) throw new ApiError(0, 'timeout', t.errors.timeout)
-    throw new ApiError(0, 'network', t.errors.network)
+    if (timedOut(e, signal)) throw new ApiError(0, 'timeout', inPlace(t.errors.timeout, t.local.timeout))
+    throw new ApiError(0, 'network', inPlace(t.errors.network, t.local.network))
   }
   if (res.status === 204) return undefined as T
   let text: string
@@ -660,7 +661,7 @@ async function send<T>(
     text = await res.text()
   } catch (e) {
     // The time ran out while the body was on its way.
-    if (timedOut(e, signal)) throw new ApiError(0, 'timeout', t.errors.timeout)
+    if (timedOut(e, signal)) throw new ApiError(0, 'timeout', inPlace(t.errors.timeout, t.local.timeout))
     throw e
   }
   let json: unknown = null
@@ -669,7 +670,11 @@ async function send<T>(
       json = JSON.parse(text)
     } catch {
       // A proxy answering with HTML when the server is down.
-      throw new ApiError(res.status, 'network', res.ok ? t.errors.badResponse : t.errors.network)
+      throw new ApiError(
+        res.status,
+        'network',
+        res.ok ? inPlace(t.errors.badResponse, t.local.badResponse) : inPlace(t.errors.network, t.local.network),
+      )
     }
   }
   if (!res.ok) {
@@ -1140,6 +1145,7 @@ export const api = {
   session: async (signal?: AbortSignal) => {
     const s = await request<SessionInfo>('/session', { signal })
     rememberDefaultLanguage(s.defaultLanguage)
+    notePlace(s)
     accountsServer = s.mode === 'accounts'
     if (s.user) {
       markSignedIn()

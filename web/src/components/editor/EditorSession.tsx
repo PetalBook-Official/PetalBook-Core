@@ -136,6 +136,7 @@ import { pageWidthOf, useDefaultWidth, type PageWidth } from '@/lib/pageWidth'
 import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { t } from '@/i18n'
+import { inPlace } from '@/lib/place'
 
 // The history of a page (and the comparison code with it) loads when it is first
 // opened: someone who only writes never pays for it.
@@ -251,8 +252,12 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string) {
       // Text that never reached the server is in this browser; a draft that did
       // is the server's to write to the file.
       if (c.hasUnsaved())
-        toast.error(isUnauthenticated(err) ? t.editor.leaveSignedOut : t.editor.leaveFailed, { duration: 8000 })
-      else if (!isUnauthenticated(err)) toast.warning(t.editor.leaveDrafted, { duration: 8000 })
+        toast.error(
+          isUnauthenticated(err) ? t.editor.leaveSignedOut : inPlace(t.editor.leaveFailed, t.local.leaveFailed),
+          { duration: 8000 },
+        )
+      else if (!isUnauthenticated(err))
+        toast.warning(inPlace(t.editor.leaveDrafted, t.local.leaveDrafted), { duration: 8000 })
     } else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
   })
 }
@@ -661,7 +666,7 @@ export function EditorSession({
       ? t.modes.leaveBroken
       : controller.state === 'conflict'
         ? t.editor.leaveConflict
-        : t.editor.leaveUnsaved
+        : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
     if (window.confirm(message)) blocker.proceed()
     else blocker.reset()
   }, [blocker, controller])

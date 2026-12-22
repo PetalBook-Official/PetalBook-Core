@@ -1806,4 +1806,35 @@ export const zhCN = {
     another: '继续导入',
   },
   notFound: '页面不存在',
+  // What is said in place of the words above when the app runs on the person's own computer, where there is no
+  // server to speak of (lib/place.ts).
+  local: {
+    draftedHint:
+      '草稿已保存在这台电脑上，页面文件尚未更新。离开此页面、点击「保存版本」或等待片刻后，PetalBook 会写入文件。',
+    leaveFailed: '内容未能保存。输入的内容仍会保留，下次打开此页面时可继续使用。',
+    leaveDrafted: '页面文件尚未更新，但草稿已保存在这台电脑上，稍后会写入文件。',
+    recoverHelp: '页面已不存在，但上次输入的内容仍保留在这台电脑上。可将其恢复为一个新页面。',
+    leaveUnsaved: '最新的修改尚未保存为草稿。这些内容会保留，下次打开此页面时可继续使用。确定离开吗？',
+    olderDescription: (when: string) =>
+      `这份文字（${when}）曾保存为草稿，但该草稿已不存在，页面文件也有了新的版本。这份副本并未丢失。建议采用页面文件的版本；如果这份副本中有需要保留的内容，请选择保留它。`,
+    olderMine: (when: string) => `较早的副本（${when}）`,
+    draftTitle: '此页面还有另一份草稿',
+    draftDescription:
+      '此页面已有一份保存的草稿（可能来自另一个窗口），与这里的文字不一致。两份都仍保留，请选择保留哪一份。',
+    draftTheirs: '保存的草稿',
+    draftKeepMineHint: '用这里的文字替换保存的草稿',
+    draftUseTheirs: '采用保存的草稿',
+    draftUseTheirsHint: '放弃这里的文字，载入保存的草稿',
+    network: 'PetalBook 没有响应',
+    timeout: 'PetalBook 响应超时',
+    badResponse: '收到了无法识别的内容',
+    refreshHint: '重新读取版本列表。刚保存的版本可能不会立即出现。',
+    viewsUnknown: '响应超时，无法确定视图是否已保存。将重新读取视图，请确认其内容符合预期。',
+    settingsUnreadable: '此空间的设置文件无法读取，目前使用从历史恢复的设置。',
+    settingsNotices: '可读取的部分已经读取，其余内容均保留，没有丢失。无需任何操作：下一次修改设置时会重新写入该文件。',
+    internal: '发生错误，请稍后再试。',
+    attachmentAway: '当前无法获取该附件。',
+    nameReadOnly: '空间名称不能在这里更改。',
+    inboxReadOnly: '收件箱文件夹不能在这里更改。',
+  },
 } as const
