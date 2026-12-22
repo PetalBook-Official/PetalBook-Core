@@ -335,6 +335,9 @@ When signing in is not used and your own repository is connected directly
   changes content. The merge rules are the same as in 4.2 (header by field, body
   by line, and the base is the version in the last commit that both sides share).
 - **What cannot be merged is saved as a conflict copy**, so neither side is lost.
+  The copy is **never public by itself**: it holds the other version whole except
+  `publish` and `slug`. The page keeps its public state and its address, and the
+  person may make the copy public later, on purpose.
   **A change beats a deletion**: if one side deleted and the other changed, the
   changed page is kept.
 - **When a push is rejected**, fetch again, merge, and retry; **never force

@@ -746,3 +746,133 @@ func TestCopyIDAvoidsUsedIDs(t *testing.T) {
 		t.Fatalf("the copy got the id %q, taken by another page", got)
 	}
 }
+
+// A conflict copy is never public by itself, whatever made it and however the
+// page was written: it has neither the field that makes a page public nor the
+// page's address. The page keeps both, and the copy the rest of theirs.
+func TestConflictCopyIsNotPublic(t *testing.T) {
+	t.Parallel()
+	const pub = "publish: true\nslug: hello\n"
+	file := func(head, body string) string { return "---\n" + head + "---\n" + body }
+	std := func(more, body string) string {
+		return file("id: A000000001\ntitle: A\ntags: [x, y]\n"+more, body)
+	}
+	crlf := func(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
+	for name, c := range map[string]struct {
+		base, ours, theirs string
+		public             bool // the page itself, after the merge
+	}{
+		"body":        {std(pub, "one\n"), std(pub, "ours\n"), std(pub, "theirs\n"), true},
+		"header only": {std(pub+"status: a\n", "one\n"), std(pub+"status: b\n", "one\n"), std(pub+"status: theirs\n", "one\n"), true},
+		"address only": {std(pub, "one\n"), std("publish: true\nslug: ours\n", "one\n"),
+			std("publish: true\nslug: theirs\n", "one\n"), true},
+		"CRLF": {crlf(std(pub, "one\n")), crlf(std(pub, "ours\n")), crlf(std(pub, "theirs\n")), true},
+		"no id": {file("title: A\ntags: [x, y]\n"+pub, "one\n"), file("title: A\ntags: [x, y]\n"+pub, "ours\n"),
+			file("title: A\ntags: [x, y]\n"+pub, "theirs\n"), true},
+		"no base":           {"", std(pub, "ours\n"), std(pub, "theirs\n"), true},
+		"made public twice": {std(pub, "one\n"), std(pub, "ours\n"), std(pub+"publish: true\n", "theirs\n"), true},
+		"an alias of it": {std("publish: &p true\nslug: hello\nflag: *p\n", "one\n"), std("publish: &p true\nslug: hello\nflag: *p\n", "ours\n"),
+			std("publish: &p true\nslug: hello\nflag: *p\n", "theirs\n"), true},
+		"ours was made private":   {std(pub, "one\n"), std("slug: hello\n", "ours\n"), std(pub, "theirs\n"), false},
+		"theirs was made public":  {std("", "one\n"), std("", "ours\n"), std(pub, "theirs\n"), true},
+		"theirs was made private": {std(pub, "one\n"), std(pub, "ours\n"), std("slug: hello\n", "theirs\n"), false},
+	} {
+		for _, opt := range []Options{{}, {OursFirst: true}} {
+			t.Run(fmt.Sprintf("%s, ours first %v", name, opt.OursFirst), func(t *testing.T) {
+				t.Parallel()
+				at := func(s string) []Page {
+					if s == "" {
+						return nil
+					}
+					return []Page{{Path: "A.md", Data: []byte(s)}}
+				}
+				r := MergeWith(at(c.base), at(c.ours), at(c.theirs), opt)
+				if len(r.Pages) != 2 || len(r.Conflicts) == 0 {
+					t.Fatalf("%v, %+v", paths(r), r.Conflicts)
+				}
+				cp := find(t, r, r.Conflicts[0].CopyID)
+				m := page.Parse(cp.Data).Meta()
+				for _, f := range m {
+					if f.Key == "publish" || f.Key == "slug" {
+						t.Errorf("the copy has %s:\n%s", f.Key, cp.Data)
+					}
+				}
+				if m.Title() != "A"+CopySuffix {
+					t.Errorf("the copy's title is %q", m.Title())
+				}
+				// Everything else of theirs is in it.
+				th := page.Parse([]byte(c.theirs))
+				if got := strings.ReplaceAll(body(cp), "\r\n", "\n"); got != strings.ReplaceAll(th.Body, "\r\n", "\n") {
+					t.Errorf("the copy's text is %q", got)
+				}
+				for _, f := range th.Meta() {
+					switch f.Key {
+					case "id", "title", "publish", "slug":
+						continue
+					}
+					if v, ok := m.Get(f.Key); !ok || !page.ValuesEqual(v, f.Value) {
+						t.Errorf("the copy's %s is %v, not %v", f.Key, v, f.Value)
+					}
+				}
+				// The page itself.
+				for _, p := range r.Pages {
+					if p.ID == cp.ID {
+						continue
+					}
+					pm := page.Parse(p.Data).Meta()
+					if on, _ := pm.Get("publish"); (on == true) != c.public {
+						t.Errorf("the page is public: %v, not %v", on, c.public)
+					}
+					want := page.Parse([]byte(c.ours)).Meta().String("slug")
+					if want == "" {
+						want = "hello"
+					}
+					if got := pm.String("slug"); got != want {
+						t.Errorf("the page's address is %q, not %q", got, want)
+					}
+				}
+				if again := MergeWith(at(c.base), at(c.ours), at(c.theirs), opt); !reflect.DeepEqual(again, r) {
+					t.Error("the same merge gave something else")
+				}
+				if c.base != "" && name != "no id" {
+					if id := CopyID(at(c.theirs)[0]); id != cp.ID {
+						t.Errorf("the copy's id is %s, not the one its content gives (%s)", cp.ID, id)
+					}
+				}
+			})
+		}
+	}
+}
+
+// A copy that somebody made public stays so when the same version comes again,
+// and a copy made of it starts private like any other.
+func TestConflictCopyMadePublicOnPurpose(t *testing.T) {
+	t.Parallel()
+	pub := func(text string) Page { return pg("A000000001", "A.md", "A", text, "publish: true", "slug: a") }
+	opt := Options{OursFirst: true}
+	base, theirs := []Page{pub("one\n")}, []Page{pub("theirs\n")}
+	r := MergeWith(base, []Page{pub("ours\n")}, theirs, opt)
+	id := r.Conflicts[0].CopyID
+	var now []Page
+	for _, p := range r.Pages {
+		if p.ID == id {
+			p.Data = []byte(strings.Replace(string(p.Data), "---\n", "---\npublish: true\n", 1))
+		}
+		now = append(now, p)
+	}
+	r = MergeWith(base, now, theirs, opt)
+	if len(r.Pages) != 2 || !strings.Contains(string(find(t, r, id).Data), "publish: true\n") {
+		t.Fatalf("%v:\n%s", paths(r), find(t, r, id).Data)
+	}
+	was := find(t, r, id)
+	edit := func(to string) []Page {
+		return []Page{{Path: was.Path, Data: []byte(strings.Replace(string(was.Data), "theirs\n", to, 1))}}
+	}
+	r = Merge([]Page{was}, edit("a\n"), edit("b\n"))
+	if on, _ := page.Parse(find(t, r, id).Data).Meta().Get("publish"); on != true {
+		t.Error("the copy that was made public is not any more")
+	}
+	if _, ok := page.Parse(find(t, r, r.Conflicts[0].CopyID).Data).Meta().Get("publish"); ok {
+		t.Error("the copy of the copy is public")
+	}
+}

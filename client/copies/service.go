@@ -69,7 +69,8 @@ type Options struct {
 	// CommitDelay how long after a commit here it asks.
 	Interval, CommitDelay time.Duration
 	Jitter                float64
-	// Final bounds the last sending when the service closes.
+	// Final bounds the last sending when the service closes. A move of the
+	// files that has begun by then is let end.
 	Final time.Duration
 	// CacheLimit bounds the attachments kept of an account, in bytes.
 	CacheLimit int64
@@ -1214,7 +1215,11 @@ func (s *Service) finish(id string, err error) {
 		}
 		return
 	}
-	c.due = now.Add(max(wait, backoff(s.opt.Interval, c.fails)))
+	again := backoff(s.opt.Interval, c.fails)
+	if c.halfway {
+		again = s.opt.Interval // nobody can write until it is put right, which needs no server
+	}
+	c.due = now.Add(max(wait, again))
 	c.fails++
 	s.log.Warn("a copy did not sync", "space", id, "error", c.failed)
 }
@@ -1559,14 +1564,20 @@ func (s *Service) Close(ctx context.Context) {
 		}
 	}
 	s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, s.opt.Final)
+	// Stopped, not given a deadline: a deadline also kills a git that is moving
+	// the files (gitstore lets it end otherwise). They would be left half moved,
+	// and on Windows, where nothing asks a git to end, its locks with them: the
+	// next start could not let anybody write until those are old.
+	sending, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
+	defer context.AfterFunc(ctx, cancel)()
+	defer time.AfterFunc(s.opt.Final, cancel).Stop()
 	var wg sync.WaitGroup
 	for _, id := range last {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := s.SyncNow(ctx, id); err != nil {
+			if err := s.SyncNow(sending, id); err != nil {
 				s.log.Info("a copy was closed with changes that are not sent yet; the next start sends them", "space", id, "error", err)
 			}
 		}()

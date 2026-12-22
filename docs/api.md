@@ -503,7 +503,9 @@ when both changed, the two are merged page by page (the pages are paired by
 their id, the path and each header field and the body line by line are merged).
 What cannot be combined is kept twice, never dropped: the page keeps this
 side's version and the other side's is saved next to it as a *conflict copy*, a
-page of its own. A change beats a deletion. Nothing is ever forced or rewritten
+page of its own. A conflict copy is never public by itself, also when the page
+is: it has neither `publish` nor `slug`, and the page keeps both. A change beats
+a deletion. Nothing is ever forced or rewritten
 on the repository. The engine's `Space.Sync` is in `engine/space/sync.go`; the
 design is in `docs/design/local-spaces.md`.
 
@@ -10956,6 +10958,11 @@ attachments by relative path).
   the space's publishing off, deleting or moving the page out of the space, or
   an administrator's takedown makes it unreachable at once (`404`, the same
   answer as a page that never existed).
+- **A conflict copy is never public by itself**, whichever way it was made (a
+  sync with a repository of one's own, or changes a device made offline), also
+  when the page it is a copy of is public. It is written without `publish` and
+  `slug`; the page keeps its state and its address. Making the copy public is
+  its own action, as for any page, and it then gets an address of its own.
 - **What of a page is shown**: its title, its body, its cover, and when it was
   last changed. No other header field is shown unless the space lists it in
   `publish.fields` (for example `tags`, `author`); never who edited it, its
