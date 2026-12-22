@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -54,7 +55,9 @@ import (
 //	   is left alone: nothing is planned again
 //	m  the commit of transaction To (a number, as text) is to have the message
 //	   Text: a change that is one commit of its own (a cleanup of attachments)
-//	   journals it, so a commit made after a crash has it too
+//	   journals it, so a commit made after a crash has it too. Without To it is
+//	   a record of the transaction Tx itself, in the same append, and holds only
+//	   for all of it: a transaction the replay could not finish loses it
 //	a  transaction Tx is applied (not synced: the replay does not need it)
 //	k  transaction Tx was given up before it was applied: it is not replayed
 //
@@ -340,6 +343,10 @@ type journal struct {
 	blobs map[uint64]string
 	// at is where each frame of the file is, by number: start and end.
 	at map[uint64][2]int64
+	// held are the transactions every trim keeps, by number, with the number of
+	// their last frame: a change that was accepted, and whose files are not in
+	// their places yet (Space.late).
+	held map[uint64]uint64
 	// guard, when set, says whether the folder of the journal can be written
 	// in: it is not, through something that is not a folder (settingspath.go).
 	guard func() error
@@ -726,6 +733,31 @@ func (r jrec) content() ([]byte, error) {
 	return b, nil
 }
 
+// has reports whether the frame numbered seq is in the journal.
+func (j *journal) has(seq uint64) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	_, ok := j.at[seq]
+	return ok
+}
+
+// hold has every trim keep the transaction tx, whose "x" record is followed by
+// n frames, until release.
+func (j *journal) hold(tx uint64, n int) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.held == nil {
+		j.held = map[uint64]uint64{}
+	}
+	j.held[tx] = tx + uint64(n)
+}
+
+func (j *journal) release(tx uint64) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	delete(j.held, tx)
+}
+
 // lastSeq is the number of the last frame appended.
 func (j *journal) lastSeq() uint64 {
 	j.mu.Lock()
@@ -860,6 +892,11 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 				return true
 			}
 		}
+		for tx, last := range j.held {
+			if tx <= seq && seq <= last {
+				return true
+			}
+		}
 		return false
 	}
 	var buf bytes.Buffer
@@ -941,9 +978,9 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 		keep[i].seq, keep[i].first = r.seq, r.first
 	}
 	// A transaction's frames are one append, never open: at or before upTo
-	// they are all gone, and so is what was staged for them.
+	// they are all gone, and so is what was staged for them (but for a held one).
 	for tx, b := range j.blobs {
-		if tx <= upTo {
+		if _, held := j.held[tx]; tx <= upTo && !held {
 			os.Remove(b)
 			delete(j.blobs, tx)
 		}
@@ -1416,13 +1453,21 @@ func finishRespell(root, mid, to string) {
 
 // recoverMessages gives, for the paths of the transactions that have a
 // message journaled ("m") and were not given up, that message: what a commit
-// made after a crash is to say.
-func recoverMessages(recs []jrec) map[string]string {
+// made after a crash is to say. gaveUp are the transactions the replay could
+// not finish: what is left of one whose message says that all of it was made
+// (an "m" without a To) is committed without it.
+func recoverMessages(recs []jrec, gaveUp ...uint64) map[string]string {
 	msg := map[uint64]string{}
 	given := map[uint64]bool{}
 	for _, r := range recs {
 		switch r.Op {
 		case "m":
+			if r.To == "" {
+				if !slices.Contains(gaveUp, r.Tx) {
+					msg[r.Tx] = r.Text
+				}
+				continue
+			}
 			if tx, err := strconv.ParseUint(r.To, 10, 64); err == nil {
 				msg[tx] = r.Text
 			}

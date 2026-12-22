@@ -36,9 +36,30 @@ import "context"
 // One thing a concurrent writer does see: repack -d and prune-packed remove
 // each objects/xx directory they leave empty, and a git writing an object
 // into that directory just then fails ("unable to create temporary file").
-// Repo.run runs such a write again (lostObjectDir).
+// Repo.run runs such a write again (lostObjectDir). mktree fails that way with
+// exit status 0 (Repo.runOnce).
 func (r *Repo) Maintain(ctx context.Context) error {
-	for _, args := range maintainArgs() {
+	return r.maintain(ctx, maintainArgs())
+}
+
+// MaintainWithBitmap is Maintain that also writes an index over all packs
+// with a reachability bitmap, with which a first copy of the space is made
+// without walking its history. Nothing runs it yet: whether the time it takes
+// is worth it for the fetches it speeds up is to be measured first. A run of
+// Maintain after it is sound (git drops the index when a pack of it goes).
+//
+// A partial clone gets plain Maintain: a bitmap needs every object that the
+// commits reach.
+func (r *Repo) MaintainWithBitmap(ctx context.Context) error {
+	cmds := maintainArgs()
+	if !r.IsPartial(ctx) {
+		cmds[0] = bitmapRepackArgs()
+	}
+	return r.maintain(ctx, cmds)
+}
+
+func (r *Repo) maintain(ctx context.Context, cmds [][]string) error {
+	for _, args := range cmds {
 		if _, err := r.git(ctx, args...); err != nil {
 			return err
 		}
