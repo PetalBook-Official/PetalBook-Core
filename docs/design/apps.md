@@ -51,7 +51,7 @@ What the owner decided, stated here as decided:
   Face ID or fingerprint app lock); what is inside the content area stays
   shared.
 - **Phones: a thin native shell around the web app** (owner, 2026-12-21; §9.4).
-  The bottom navigation, notifications, share, quick capture, the app lock, the
+  The bottom navigation (§7.5: in a browser the web has the same bar), notifications, share, quick capture, the app lock, the
   back button and the top bar are native; the web app does everything
   else. A new feature is written once, for the web. A single screen becomes
   native later only if it is not good enough on a phone.
@@ -990,7 +990,9 @@ them on desktop):
 | Name | Kind | Payload | Why |
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
-| `insets` | event | `{top, right, bottom, left}` | Safe areas where `env(safe-area-inset-*)` is not enough |
+| `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.5) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed |
+| `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.5) | The web goes where its own bar would go |
+| `insets` | event | `{top, right, bottom, left}`, in CSS pixels, again on every change | Safe areas where `env(safe-area-inset-*)` is not enough. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
@@ -1027,6 +1029,38 @@ unlocks it; the web neither knows nor can bypass it.
   client version (§10) has passed every shell of the old one.
 - An interface names the oldest shell it works with. A shell never loads one that
   needs more than it has.
+
+### 7.5 The bar at the bottom of a phone
+
+Under 768 px there is one bar at the bottom, in a phone's browser as in the apps:
+**Home, Search, New, Notifications, Me**, in this order. New opens the quick note.
+In an app the shell draws it natively; in a browser the web draws it
+(`web/src/components/layout/BottomBar.tsx`). There is never more than one.
+
+- **One description.** `web/src/lib/navEntries.json` has the entries: id, icon on
+  each platform, and label in each language. The web and the shells read this
+  file; none of them keeps a list of its own.
+- **What the web tells the shell**, with `nav.bar`, at the start and on every
+  change:
+  - `active`: the id of the entry that the page belongs to.
+  - `visible`: whether the bar is on the screen. False on the pages around the app
+    (sign-in, consent, print), in the settings, under a dialog or a sheet, while
+    the keyboard is up, and from 768 px. The shell keeps its bar hidden until the
+    first `nav.bar`.
+  - `unread`: the count on Notifications; 0 shows none, and from 100 it reads
+    "99+".
+  - `canCreate`: whether a quick note can be made here. The shell dims New
+    when it is false and still sends the press: the web then says why.
+- **What the shell tells the web**: `nav.select` for every press, and `insets` with
+  the height of its bar in `bottom`. Pages, notices and floating bars end above it.
+- **What a press does** is the web's part, the same in both: another entry comes back
+  to where the person was in it, with its scroll; the entry that is on goes to its
+  first page, and from there to the top.
+- **Shell without `nav.bar`**: the web draws its own bar.
+- **The sidebar on a phone** has only the space, its places and its folders, and
+  the web has no button for it where the shell draws the bar. Everything in it is
+  also reached without it: the places from Home; the person, the spaces, the settings, the
+  administration, help and the appearance from Me (`/me`).
 
 ## 8. Sign-in for native clients
 
@@ -1196,8 +1230,8 @@ account itself is deleted.
 replaces the wider native part of 2026-12-03 (page lists, search and settings
 were to be native too).
 
-- **Native** in PetalBook-iOS and PetalBook-Android: the bottom navigation (in a wide
-  window a sidebar in its place), notifications, share, quick capture, the app lock,
+- **Native** in PetalBook-iOS and PetalBook-Android: the bottom navigation (§7.5; the
+  web has the same bar in a phone's browser; in a wide window a sidebar in its place), notifications, share, quick capture, the app lock,
   the back button and the top bar. For sign-in the native part only opens the
   system's sheets: the browser sheet, the passkey sheet and Apple's.
 - **The web app does everything else**: Core's bundle in a native webview, the
