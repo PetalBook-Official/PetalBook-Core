@@ -99,7 +99,7 @@ function Bin({ initialKind = '' }: { initialKind?: '' | 'user' | 'space' }) {
           </div>
         )}
         {beingPurged && (
-          <div role="status" className="text-xs text-muted-foreground">
+          <div role="status" className="pb-fade text-xs text-muted-foreground">
             {tg.recycle.purging}
           </div>
         )}

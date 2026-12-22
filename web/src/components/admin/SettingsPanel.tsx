@@ -619,7 +619,7 @@ function RowTitle({
           </span>
         )}
         {changed && (
-          <span className="inline-flex h-(--line) items-center gap-1">
+          <span className="pb-fade inline-flex h-(--line) items-center gap-1">
             <span data-slot="changed-mark" className="inline-flex items-center gap-1 text-xs font-medium">
               <PencilLine className="size-3.5" aria-hidden="true" />
               {ts.changed}
@@ -1155,7 +1155,7 @@ function Grouped<T extends { key: string }>({
               </h4>
               <span className="text-xs text-muted-foreground">{ts.groupCount(rows.length)}</span>
               {changed > 0 && (
-                <span className="text-xs font-medium" data-slot="group-changed-note">
+                <span className="pb-fade text-xs font-medium" data-slot="group-changed-note">
                   {ts.groupChanged(changed)}
                 </span>
               )}

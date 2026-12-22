@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Reveal } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tss } from '@/i18n/siteStorage'
 import { fitScreen } from './manage/shared'
@@ -146,18 +147,20 @@ function Ask({
                 </li>
               ))}
             </ul>
-            {stale && (
-              <div
-                role="alert"
-                className={`grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
-                data-slot="stale"
-              >
-                <p>{tss.rebuild.stale}</p>
-                <Button type="button" variant="outline" className="w-fit" onClick={look}>
-                  {tss.rebuild.lookAgain}
-                </Button>
-              </div>
-            )}
+            <Reveal open={!!stale}>
+              {stale && (
+                <div
+                  role="alert"
+                  className={`grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
+                  data-slot="stale"
+                >
+                  <p>{tss.rebuild.stale}</p>
+                  <Button type="button" variant="outline" className="w-fit" onClick={look}>
+                    {tss.rebuild.lookAgain}
+                  </Button>
+                </div>
+              )}
+            </Reveal>
             <div className="grid gap-1.5">
               <Label htmlFor="rebuild-count">{tss.rebuild.typeCount(plan.count)}</Label>
               <Input
@@ -220,71 +223,75 @@ function RebuildJob({ job }: { job: Job }) {
       {job.total > 0 && (
         <p className="text-xs text-muted-foreground tabular-nums">{tss.rebuild.progress(job.done, job.total)}</p>
       )}
-      {!running && job.result && (
-        <div className="grid min-w-0 gap-2" data-slot="rebuild-result">
-          {made.length === 0 ? (
-            <p className="text-sm text-muted-foreground" data-slot="rebuild-none">
-              {tss.rebuild.madeNone}
-            </p>
-          ) : (
-            <>
-              <p className="text-sm font-medium">{tss.rebuild.madeTitle(made.length)}</p>
-              <p className="text-xs text-muted-foreground">{tss.rebuild.madeHelp}</p>
-              <ul className="grid grid-cols-1 gap-2" data-slot="rebuild-made">
-                {made.map((m) => (
-                  <li
-                    key={m.space}
-                    className={`min-w-0 rounded-md border p-3 text-sm ${CARD_EDGE}`}
-                    data-space={m.space}
-                  >
-                    <div className="min-w-0 font-medium break-words">{m.name}</div>
-                    <dl className="mt-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                      <dt>{tss.rebuild.space}</dt>
-                      <dd className="font-mono break-all">{m.space}</dd>
-                      <dt>{tss.rebuild.tenant}</dt>
-                      <dd className="font-mono break-all">{m.tenant}</dd>
-                      <dt>{tss.rebuild.repository}</dt>
-                      <dd className="font-mono break-all">{m.repository}</dd>
-                      {m.assetsRepository && (
-                        <>
-                          <dt>{tss.rebuild.assetsRepository}</dt>
-                          <dd className="font-mono break-all">{m.assetsRepository}</dd>
-                        </>
+      <Reveal open={!!(!running && job.result)}>
+        {!running && job.result && (
+          <div className="grid min-w-0 gap-2" data-slot="rebuild-result">
+            {made.length === 0 ? (
+              <p className="text-sm text-muted-foreground" data-slot="rebuild-none">
+                {tss.rebuild.madeNone}
+              </p>
+            ) : (
+              <>
+                <p className="text-sm font-medium">{tss.rebuild.madeTitle(made.length)}</p>
+                <p className="text-xs text-muted-foreground">{tss.rebuild.madeHelp}</p>
+                <ul className="grid grid-cols-1 gap-2" data-slot="rebuild-made">
+                  {made.map((m) => (
+                    <li
+                      key={m.space}
+                      className={`min-w-0 rounded-md border p-3 text-sm ${CARD_EDGE}`}
+                      data-space={m.space}
+                    >
+                      <div className="min-w-0 font-medium break-words">{m.name}</div>
+                      <dl className="mt-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                        <dt>{tss.rebuild.space}</dt>
+                        <dd className="font-mono break-all">{m.space}</dd>
+                        <dt>{tss.rebuild.tenant}</dt>
+                        <dd className="font-mono break-all">{m.tenant}</dd>
+                        <dt>{tss.rebuild.repository}</dt>
+                        <dd className="font-mono break-all">{m.repository}</dd>
+                        {m.assetsRepository && (
+                          <>
+                            <dt>{tss.rebuild.assetsRepository}</dt>
+                            <dd className="font-mono break-all">{m.assetsRepository}</dd>
+                          </>
+                        )}
+                      </dl>
+                      {m.wanted && m.wanted !== m.tenant && (
+                        <p className="mt-1 text-xs break-words" data-slot="rebuild-wanted">
+                          {tss.rebuild.wanted(m.wanted)}
+                        </p>
                       )}
-                    </dl>
-                    {m.wanted && m.wanted !== m.tenant && (
-                      <p className="mt-1 text-xs break-words" data-slot="rebuild-wanted">
-                        {tss.rebuild.wanted(m.wanted)}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {job.result.known > 0 && (
-            <p className="text-xs text-muted-foreground" data-slot="rebuild-known">
-              {tss.rebuild.known(job.result.known)}
-            </p>
-          )}
-        </div>
-      )}
-      {!running && job.failed.length > 0 && (
-        <div
-          role="alert"
-          className={`grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
-          data-slot="rebuild-failed"
-        >
-          <p className="font-medium">{tss.rebuild.failedTitle}</p>
-          <ul className="grid gap-1 text-xs">
-            {job.failed.map((f) => (
-              <li key={f.id} className="min-w-0 break-words">
-                <span className="font-mono break-all">{f.id}</span>: {f.error}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {job.result.known > 0 && (
+              <p className="text-xs text-muted-foreground" data-slot="rebuild-known">
+                {tss.rebuild.known(job.result.known)}
+              </p>
+            )}
+          </div>
+        )}
+      </Reveal>
+      <Reveal open={!!(!running && job.failed.length > 0)}>
+        {!running && job.failed.length > 0 && (
+          <div
+            role="alert"
+            className={`grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
+            data-slot="rebuild-failed"
+          >
+            <p className="font-medium">{tss.rebuild.failedTitle}</p>
+            <ul className="grid gap-1 text-xs">
+              {job.failed.map((f) => (
+                <li key={f.id} className="min-w-0 break-words">
+                  <span className="font-mono break-all">{f.id}</span>: {f.error}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Reveal>
       <FormNotice>{!running && job.error}</FormNotice>
     </div>
   )

@@ -14,6 +14,7 @@ import { DeleteRoleDialog } from './DeleteRoleDialog'
 import { RoleHolders } from './RoleHolders'
 import { roleError, useRolesAccess } from './useRolesAccess'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Reveal } from '@/components/ui/motion'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { CARD_EDGE } from '@/lib/density'
 
@@ -439,23 +440,25 @@ function TemplatePicker({
     <fieldset className="grid min-w-0 grid-cols-1 gap-1" data-slot="role-templates">
       <legend className="text-sm font-medium">{tr.editor.startTitle}</legend>
       <p className="mb-1 text-xs text-muted-foreground">{tr.editor.startHelp}</p>
-      {asking && (
-        <div
-          role="alert"
-          data-slot="template-confirm"
-          className={`mb-1 grid min-w-0 gap-2 rounded-lg border border-amber-600/40 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 ${CARD_EDGE}`}
-        >
-          <p>{tr.editor.replaceAsk}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={onKeep}>
-              {tr.editor.keep}
-            </Button>
-            <Button type="button" onClick={onReplace}>
-              {tr.editor.replace}
-            </Button>
+      <Reveal open={!!asking}>
+        {asking && (
+          <div
+            role="alert"
+            data-slot="template-confirm"
+            className={`mb-1 grid min-w-0 gap-2 rounded-lg border border-amber-600/40 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 ${CARD_EDGE}`}
+          >
+            <p>{tr.editor.replaceAsk}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={onKeep}>
+                {tr.editor.keep}
+              </Button>
+              <Button type="button" onClick={onReplace}>
+                {tr.editor.replace}
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </Reveal>
       <ul className="grid min-w-0 grid-cols-1 gap-2 @lg/dialog:grid-cols-2">
         {options.map((o) => (
           <li key={o.id} className="min-w-0">

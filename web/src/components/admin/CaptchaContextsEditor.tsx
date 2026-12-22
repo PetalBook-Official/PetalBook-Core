@@ -88,7 +88,7 @@ export function CaptchaContextsEditor({
                       inputMode="numeric"
                       min={1}
                       max={100}
-                      className="h-10 w-full lg:h-8"
+                      className="pb-fade h-10 w-full lg:h-8"
                       aria-label={`${label}: ${name}: ${ts.captchaFailuresLabel}`}
                       disabled={disabled}
                       aria-invalid={blocked(form, { failures: v.failures }) ? true : undefined}

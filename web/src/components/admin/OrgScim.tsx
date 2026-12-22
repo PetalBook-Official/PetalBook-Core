@@ -116,7 +116,7 @@ export function ScimSection({ tenant }: { tenant: string }) {
       body: <p>{g.token.body}</p>,
       children: (
         <>
-          {fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}
+          <Reveal open={fresh !== null}>{fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}</Reveal>
           <MakeForm tenant={tenant} full={tokens.length >= max} max={max} onMade={setFresh} />
         </>
       ),

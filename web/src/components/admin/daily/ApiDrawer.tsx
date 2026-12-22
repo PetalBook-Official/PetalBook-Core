@@ -376,7 +376,7 @@ function ApiEditor({
             </NativeSelect>
           </div>
           {f.refresh === 'minutes' && (
-            <div className="grid content-start gap-1.5">
+            <div className="pb-fade grid content-start gap-1.5">
               <Label htmlFor="api-minutes">{d.fieldMinutes}</Label>
               <Input
                 id="api-minutes"

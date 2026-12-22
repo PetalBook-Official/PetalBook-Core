@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Arrive } from '@/components/ui/motion'
 import { tdom } from '@/i18n/domains'
 import { featureName } from '@/i18n/featureNames'
 
@@ -96,12 +97,17 @@ function ConfirmBody({ change, onClose }: { change: CapabilityChange; onClose: (
         <DialogTitle>{tc.title(featureName(change.key) ?? change.key)}</DialogTitle>
         <DialogDescription>{tc.help}</DialogDescription>
       </DialogHeader>
-      {!plan && !error && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner />
-          {tc.loading}
-        </p>
-      )}
+      <Arrive
+        waiting={
+          !plan &&
+          !error && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Spinner />
+              {tc.loading}
+            </p>
+          )
+        }
+      />
       {plan && (
         <ul className="grid max-h-64 min-w-0 gap-1 overflow-y-auto text-sm" data-slot="capability-plan">
           {lines.map((l) => (

@@ -233,7 +233,7 @@ function SecurityCards({
               </Button>
             )}
             {resetMsg && (
-              <span role="status" className="text-xs text-muted-foreground">
+              <span role="status" className="pb-fade text-xs text-muted-foreground">
                 {resetMsg}
               </span>
             )}
