@@ -154,6 +154,7 @@ function People({ group }: { group: MyGroup }) {
       </div>
       <Input
         type="search"
+        data-ghost-text=""
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={ta.peopleSearch}

@@ -68,6 +68,7 @@ export default function TagsPage() {
         <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
           <input
             type="search"
+            data-ghost-text=""
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)

@@ -138,6 +138,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
             <Input
               id={ids.search}
               type="search"
+              data-ghost-text=""
               value={search}
               placeholder={tw.search}
               className="min-h-11 lg:min-h-8"

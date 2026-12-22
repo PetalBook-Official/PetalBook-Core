@@ -101,6 +101,7 @@ export function SpaceSwitcher() {
               {many && (
                 <input
                   type="search"
+                  data-ghost-text=""
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   // The menu finds an item by the letters typed; here they are the search's.

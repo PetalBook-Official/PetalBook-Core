@@ -244,6 +244,7 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
         <div className="grid gap-3">
           <Input
             type="search"
+            data-ghost-text=""
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={tgs.effectiveSearchPlaceholder}

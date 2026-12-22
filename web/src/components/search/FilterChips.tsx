@@ -75,6 +75,7 @@ function FilterInput({
   return (
     <input
       type="search"
+      data-ghost-text=""
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}

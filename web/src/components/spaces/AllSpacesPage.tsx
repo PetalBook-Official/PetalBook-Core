@@ -45,6 +45,7 @@ export default function AllSpacesPage() {
         {org && <p className="truncate text-sm text-muted-foreground">{t.spaces.allSpacesOf(org)}</p>}
         <input
           type="search"
+          data-ghost-text=""
           value={search}
           onChange={(e) => {
             setSearch(e.target.value)
