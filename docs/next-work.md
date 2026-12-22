@@ -19,6 +19,7 @@ Tasks in Core and Server that anyone, on any machine, can take. The apps for iPh
 | 5 | Small faults | Core | Any |
 | 6 | The interface in Firefox and WebKit | Core | Linux |
 | 7 | The desktop app on Linux | Desktop | Linux with a screen |
+| 8 | Our interface in an Android app: a trial | Core (the report) | Linux with KVM |
 
 ## 1. The steps of signing in
 
@@ -59,6 +60,7 @@ One branch for each. Find out why by running it many times under load; a longer 
 - Server: `TestOneSlowFileDoesNotFailTheOthers` (`internal/assetrepo`).
 - Core: `reportPages.test.tsx`, "is not there on a server without accounts".
 - The contract suite with accounts: an export job runs out of time.
+- Core, on Windows: `TestRemoteTimerSyncsOpenSpacesAndNotClosedOnes` (`cmd/petalbook-engine`), "the space in use was closed", although a space may be idle for 3 seconds there. Find out first whether a request that is still running counts as use: if it does not, this is a fault of the engine and not of the test.
 
 ## 5. Small faults
 
@@ -76,3 +78,15 @@ It was seen in Chrome only. Use the mock server (`npm run dev:mock:accounts` in 
 ## 7. The desktop app on Linux
 
 **Waits for** the title bar in PetalBook-Desktop (`feat/title-bar`). On a real desktop, GNOME and KDE if possible, X11 and Wayland: minimize, maximize and close; dragging and double-clicking the bar; full screen; two screens and 150 % scale; typing Chinese with fcitx5 or ibus; notifications; opening links and files; starting again after a crash. Report each as right, wrong or not tested, and repair what is wrong.
+
+## 8. Our interface in an Android app: a trial
+
+Not the app: a small test app that shows whether the interface can be carried in the package, as on iOS ([how it was measured there](https://github.com/PetalBook-Official/PetalBook-iOS/blob/main/docs/packaged-web.md)), and what the contract with the shells (`design/apps.md` §7) has to allow for Android before it settles. The app itself begins when navigation and sign-in work on iOS.
+
+- Kotlin and the system's WebView, no framework around it, target API 36. Core's built web app is in the package and served by `WebViewAssetLoader` at an `https` address; `/api` goes to Core's mock server on this machine. Never a real account or real pages.
+- **Check:** opening, editing and saving; cookies and storage after a restart; live updates, also after the background; uploads as `ArrayBuffer`, `Blob` and `FormData`, 20 KB and 50 MB, with size, SHA-256, progress and memory; choosing a file and taking a picture; downloads and `blob:` files; copying and pasting; canceled, cut off and silent requests; the web view's process ended; five starts of the package and of the address.
+- **What is Android's own:** the bar over the keyboard and Chinese typing in the editor; the system's back gesture, also with a dialog open; edge to edge, the camera's cutout; large system text; turning; the widths of a phone, a tablet and a folding phone while it unfolds; an older WebView: name the oldest version that works.
+- The emulator without a window, one at a time. The licenses of the Android tools are accepted by the owner, not by whoever does the task. A real phone comes last, together with the owner.
+- The code stays on the machine, in a Git repository of its own, until PetalBook-Android exists. Nothing goes to Google Play.
+
+**Result:** `docs/design/android-web-view.md` with its Chinese version: at the top whether it works and on which conditions, then a table with works, does not work or not tested for each check, and what Core should change. Faults of Core get their own pull requests.
