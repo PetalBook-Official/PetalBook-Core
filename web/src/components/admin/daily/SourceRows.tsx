@@ -12,6 +12,7 @@ import type { DefaultState, Item } from './defaultState'
 import { LanguagePicker } from './LanguagePicker'
 import { OptionMulti, optionSummary } from './OptionMulti'
 import { d } from './words'
+import { CARD_EDGE } from '@/lib/density'
 
 const keyOf = (l: string) => l || 'rest'
 
@@ -82,7 +83,7 @@ export function SourceRows({
               key={keyOf(l)}
               data-slot="daily-source-row"
               data-lang={l}
-              className="grid min-w-0 grid-cols-1 items-center gap-2 rounded-lg border p-3 @xl:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]"
+              className={`grid min-w-0 grid-cols-1 items-center gap-2 rounded-lg border p-3 @xl:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto] ${CARD_EDGE}`}
             >
               <div className="min-w-0 text-sm font-medium break-words">
                 {label}
@@ -260,7 +261,7 @@ function SourcePanel({
                 key={key}
                 data-api-item={it.kind === 'api' ? it.id : undefined}
                 data-source-kind={it.kind}
-                className="grid min-w-0 gap-2 rounded-lg border p-2"
+                className={`grid min-w-0 gap-2 rounded-lg border p-2 ${CARD_EDGE}`}
               >
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="min-w-0 text-sm break-words">

@@ -22,6 +22,7 @@ import { tmv } from '@/i18n/tenantMoves'
 import { JobView } from './BulkDialog'
 import { moveError, QuotaLine } from './moveParts'
 import { fitScreen, manageError } from './shared'
+import { CARD_EDGE } from '@/lib/density'
 
 // "Merge into…" (docs/api.md, "Moving spaces and organizations"; site administrators only): the target, the dry run the
 // server makes when it is chosen with what will not carry over, one more confirmation, and then the job.
@@ -79,7 +80,7 @@ export function MergeTenantDialog({ tenant, onClose }: { tenant: Tenant; onClose
         ) : sure ? (
           <p
             role="alert"
-            className="rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+            className={`rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
             data-slot="merge-sure"
           >
             {tmv.merge.sure(tenant.name, targetName)}
@@ -175,7 +176,7 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
       </ul>
       <QuotaLine quota={plan.quota} slot="merge-quota" />
       <section
-        className="grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3"
+        className={`grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 ${CARD_EDGE}`}
         data-slot="merge-not-carried"
       >
         <h4 className="font-medium">{t.notCarried}</h4>

@@ -10,6 +10,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { readPeopleCsv } from '@/lib/csv'
 import { tp } from '@/i18n/people'
+import { CARD_EDGE } from '@/lib/density'
 
 export interface RoleOption {
   value: string
@@ -255,9 +256,9 @@ export function CsvBody({
                 .join(' · ')}
             </span>
           </p>
-          <ul className="divide-y rounded-lg border text-sm">
+          <ul className="divide-y divide-border/60 rounded-lg border text-sm">
             {csv.answer.results.map((r) => (
-              <li key={r.row} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+              <li key={r.row} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${CARD_EDGE}`}>
                 <span className="w-7 shrink-0 text-xs text-muted-foreground tabular-nums">{r.row}</span>
                 <span className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
                   {r.name || r.user}

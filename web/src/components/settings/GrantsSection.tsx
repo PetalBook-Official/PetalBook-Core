@@ -63,7 +63,7 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
       ) : list.data.grants.length === 0 ? (
         <p className="text-sm text-muted-foreground">{oa.yours.none}</p>
       ) : (
-        <ul className="w-full min-w-0 divide-y rounded-lg border">
+        <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
           {list.data.grants.map((g) => (
             <GrantItem
               key={g.id}

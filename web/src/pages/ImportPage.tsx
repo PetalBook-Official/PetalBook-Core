@@ -26,6 +26,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { useMaxImport } from '@/lib/useMaxImport'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
+import { CARD_EDGE } from '@/lib/density'
 
 export default function ImportPage() {
   const { space = '' } = useParams()
@@ -240,7 +241,7 @@ export default function ImportPage() {
                   {listed.map((f, i) => (
                     <li
                       key={`${f.name}:${f.size}:${f.lastModified}:${i}`}
-                      className="flex items-center gap-2 px-3 py-1.5"
+                      className={`flex items-center gap-2 px-3 py-1.5 ${CARD_EDGE}`}
                     >
                       <FileText className="size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate">{f.name}</span>
@@ -298,7 +299,7 @@ function SkippedList({ report }: { report: ImportReport }) {
       <h3 className="text-sm font-medium">{t.import.skippedTitle(listed + (report.skippedMore ?? 0))}</h3>
       <ul tabIndex={0} className="max-h-64 divide-y divide-border/60 overflow-y-auto rounded-md border text-sm">
         {report.skipped.map((s, i) => (
-          <li key={`${s.path}:${i}`} className="grid gap-0.5 px-3 py-2">
+          <li key={`${s.path}:${i}`} className={`grid gap-0.5 px-3 py-2 ${CARD_EDGE}`}>
             <span className="break-all">{s.path}</span>
             <span className="text-xs text-muted-foreground">{s.reason}</span>
           </li>
@@ -324,7 +325,7 @@ function ImportDone({
 }) {
   return (
     <div className="grid gap-4">
-      <div role="status" className="flex items-start gap-3 rounded-lg border p-4">
+      <div role="status" className={`flex items-start gap-3 rounded-lg border p-4 ${CARD_EDGE}`}>
         <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-brand" />
         <div className="grid gap-1">
           <h2 className="text-sm font-medium">{t.import.doneTitle}</h2>

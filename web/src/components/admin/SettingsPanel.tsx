@@ -1149,7 +1149,7 @@ function Grouped<T extends { key: string }>({
             </div>
             <div data-columns="" className="overflow-hidden rounded-lg border">
               <ColumnHeader rule={rule} tenant={tenant} />
-              <ul className="divide-y">{rows.map(render)}</ul>
+              <ul className="divide-y divide-border/60">{rows.map(render)}</ul>
             </div>
           </section>
         )

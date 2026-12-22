@@ -27,6 +27,7 @@ import { MixedBadge } from './DomainsSection'
 import { RowActionsMenu } from './RowActionsMenu'
 import { StatusDot } from './StatusDot'
 import type { StatusTone } from './StatusBadge'
+import { CARD_EDGE } from '@/lib/density'
 
 // The site's list of every organization's email domains (Tenants, Email domains), and the transfer of a verified one
 // to another organization. A domain whose label mixes scripts carries a warning here and in the transfer dialog.
@@ -217,7 +218,10 @@ function TransferForm({ d, onClose }: { d: TenantDomain; onClose: () => void }) 
         <DialogDescription>{ts.transferHelp}</DialogDescription>
       </DialogHeader>
       {d.mixedScript && (
-        <div className="grid gap-1 rounded-md border border-danger/40 bg-danger-soft p-3" data-slot="transfer-mixed">
+        <div
+          className={`grid gap-1 rounded-md border border-danger/40 bg-danger-soft p-3 ${CARD_EDGE}`}
+          data-slot="transfer-mixed"
+        >
           <MixedBadge d={d} />
           <p className="text-sm break-words">{tdom.mixedHelp}</p>
         </div>

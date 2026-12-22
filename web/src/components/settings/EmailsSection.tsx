@@ -24,6 +24,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { SettingsSection } from './SettingsParts'
+import { CARD_EDGE } from '@/lib/density'
 
 // What an address is: primary, and verified, not verified or only marked by an administrator. Shared by the person's
 // own list and an administrator's read-only view of it.
@@ -53,9 +54,13 @@ export function EmailBadges({ e }: { e: AccountEmail }) {
 // An administrator's view of a person's addresses: the same list, nothing to change.
 export function EmailList({ emails }: { emails: AccountEmail[] }) {
   return (
-    <ul className="divide-y rounded-lg border" aria-label={tm.emails.title} data-slot="email-list">
+    <ul className="divide-y divide-border/60 rounded-lg border" aria-label={tm.emails.title} data-slot="email-list">
       {emails.map((e) => (
-        <li key={e.email} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2.5" data-email={e.email}>
+        <li
+          key={e.email}
+          className={`flex min-w-0 flex-wrap items-center gap-2 px-3 py-2.5 ${CARD_EDGE}`}
+          data-email={e.email}
+        >
           <span className="min-w-0 text-sm break-all">{e.email}</span>
           <EmailBadges e={e} />
         </li>
@@ -120,7 +125,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
 
   return (
     <SettingsSection title={tm.emails.title} id="emails-heading" description={tm.emails.help}>
-      <ul className="divide-y rounded-lg border" aria-label={tm.emails.title} data-slot="email-list">
+      <ul className="divide-y divide-border/60 rounded-lg border" aria-label={tm.emails.title} data-slot="email-list">
         {emails.map((e) => {
           const pending = e.pending === true
           const canVerify = mailOn && !pending && (!e.verified || e.markedByAdmin === true)
@@ -130,7 +135,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
           return (
             <li
               key={e.email}
-              className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5"
+              className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
               data-email={e.email}
             >
               <div className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-2">

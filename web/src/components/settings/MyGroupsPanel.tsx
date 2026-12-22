@@ -29,6 +29,7 @@ import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
 import { SettingsNote, SettingsSection } from './SettingsParts'
+import { CARD_EDGE } from '@/lib/density'
 
 const ta = tg.admin
 const tm = tg.mine
@@ -168,7 +169,7 @@ function People({ group }: { group: MyGroup }) {
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{q ? ta.noPeopleMatch(q) : ta.noPeople}</p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y divide-border/60 rounded-lg border">
           {items.map((p) => {
             const self = account?.user.id === p.userId
             const actions = []
@@ -197,7 +198,7 @@ function People({ group }: { group: MyGroup }) {
                   ),
               })
             return (
-              <li key={p.userId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+              <li key={p.userId} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${CARD_EDGE}`}>
                 <div className="min-w-0 flex-1 basis-40">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-sm font-medium">{p.name}</span>
@@ -258,9 +259,9 @@ function Spaces({ group }: { group: MyGroup }) {
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{ta.noSpaces}</p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y divide-border/60 rounded-lg border">
           {items.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+            <li key={s.id} className={`flex items-center justify-between gap-3 px-3 py-2 text-sm ${CARD_EDGE}`}>
               <span className="min-w-0 truncate">{s.name}</span>
               <Badge variant="outline">{spaceRoleName(s.role, s.permissions, undefined, s.roleName)}</Badge>
             </li>

@@ -25,6 +25,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { AddPasskey, usePasskeyActions } from './PasskeysSection'
 import { SettingsSection } from './SettingsParts'
+import { CARD_EDGE } from '@/lib/density'
 
 // One row's action: an item of the row's menu (an icon and its words).
 interface Action {
@@ -201,12 +202,12 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
       {/* The layout follows the width of this box, not the window: the settings dialog is narrower than the window. In a box under 560px each method is a card of its own, its actions in a menu. */}
       <div className="@container/methods min-w-0">
         <ul
-          className="divide-y rounded-lg border @min-[560px]/methods:hidden"
+          className="divide-y divide-border/60 rounded-lg border @min-[560px]/methods:hidden"
           aria-label={ts.methods.title}
           data-slot="methods-cards"
         >
           {rows.map((r) => (
-            <li key={r.key} className="flex items-start gap-2 px-3 py-2.5" data-method={r.key}>
+            <li key={r.key} className={`flex items-start gap-2 px-3 py-2.5 ${CARD_EDGE}`} data-method={r.key}>
               <span className="mt-0.5 shrink-0 text-muted-foreground">{r.icon}</span>
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -247,7 +248,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y divide-border/60">
               {rows.map((r) => (
                 <tr key={r.key} data-method={r.key} data-passkey={r.passkey?.id}>
                   <td className="px-3 py-2.5 align-top">

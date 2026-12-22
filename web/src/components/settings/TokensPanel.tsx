@@ -30,7 +30,7 @@ import { readsOnly } from '@/lib/access'
 import GrantsSection from './GrantsSection'
 import { McpGuide } from './McpGuide'
 import { SettingsSection } from './SettingsParts'
-import { SECTION_STACK } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
@@ -110,7 +110,7 @@ function TokensBlock({ off = false }: { off?: boolean }) {
         ) : list.data.tokens.length === 0 ? (
           <p className="text-sm text-muted-foreground">{tk.none}</p>
         ) : (
-          <ul className="w-full min-w-0 divide-y rounded-lg border">
+          <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
             {list.data.tokens.map((token) => (
               <TokenItem
                 key={token.id}
@@ -208,7 +208,7 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
 
   return (
     <form
-      className="grid w-full min-w-0 grid-cols-1 gap-4 rounded-lg border p-3 @xl:p-4"
+      className={`grid w-full min-w-0 grid-cols-1 gap-4 rounded-lg border p-3 @xl:p-4 ${CARD_EDGE}`}
       onSubmit={(e) => void submit(e)}
       noValidate
       aria-label={tk.createTitle}
@@ -316,7 +316,7 @@ function FreshToken({ created, onDone }: { created: CreatedToken; onDone: () => 
 
   return (
     <div
-      className="grid w-full min-w-0 gap-2 rounded-lg border border-brand/40 bg-brand/5 p-3"
+      className={`grid w-full min-w-0 gap-2 rounded-lg border border-brand/40 bg-brand/5 p-3 ${CARD_EDGE}`}
       role="group"
       aria-labelledby="fresh-token-title"
     >

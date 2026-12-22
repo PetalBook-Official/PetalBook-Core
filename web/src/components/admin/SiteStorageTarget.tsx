@@ -35,7 +35,7 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { useAcrossSite } from './TenantScope'
 import { SiteStorageRebuild } from './SiteStorageRebuild'
-import { SECTION_STACK } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 
 const reasonOf = (e: ApiError): string => {
   const reason = (e.body as { reason?: unknown } | undefined)?.reason
@@ -80,7 +80,7 @@ function Part() {
         <SettingsSection title={tst.old} description={tss.oldHelp}>
           <ul className="grid grid-cols-1 gap-2" data-slot="old-targets">
             {old.map((o) => (
-              <li key={o.id} className="min-w-0 rounded-md border p-3" data-target={o.id}>
+              <li key={o.id} className={`min-w-0 rounded-md border p-3 ${CARD_EDGE}`} data-target={o.id}>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="min-w-0 font-medium break-all">{o.owner}</span>
                   <StateBadge target={o} />
@@ -124,7 +124,7 @@ function Current({ target }: { target: Target }) {
     })
   }
   return (
-    <div className="min-w-0 rounded-md border p-3" data-slot="current-target" data-state={target.state}>
+    <div className={`min-w-0 rounded-md border p-3 ${CARD_EDGE}`} data-slot="current-target" data-state={target.state}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground">{tst.owner}</span>
         <span className="min-w-0 font-medium break-all">{target.owner}</span>
@@ -242,7 +242,10 @@ function Choose({ target }: { target: Target | null }) {
     )
   }
   const tosNote = (
-    <p className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-sm" data-slot="site-tos">
+    <p
+      className={`rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-sm ${CARD_EDGE}`}
+      data-slot="site-tos"
+    >
       {tss.tos}
     </p>
   )

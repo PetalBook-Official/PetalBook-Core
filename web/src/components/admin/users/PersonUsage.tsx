@@ -10,6 +10,7 @@ import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { tc } from '@/i18n/console'
 import { CardRowsSkeleton } from '@/components/skeletons'
+import { CARD_EDGE } from '@/lib/density'
 
 // What the person holds on the server, from the same stored measurements as the storage management (never a live walk
 // of their files), and the spaces counted for them.
@@ -32,7 +33,7 @@ export function PersonUsage({ u }: { u: User }) {
         <CardBody className="grid gap-3">
           <dl className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @min-[44rem]:grid-cols-3">
             {numbers.map(([k, v]) => (
-              <div key={k} className="rounded-lg border px-3 py-2.5">
+              <div key={k} className={`rounded-lg border px-3 py-2.5 ${CARD_EDGE}`}>
                 <dt className="text-xs text-muted-foreground">{k}</dt>
                 <dd className="mt-0.5 text-base font-medium tabular-nums">{v}</dd>
               </div>
@@ -52,11 +53,11 @@ export function PersonUsage({ u }: { u: User }) {
             <p className="text-sm text-muted-foreground">{tc.person.usage.noSpaces}</p>
           </CardBody>
         ) : (
-          <ul className="divide-y" data-slot="person-spaces">
+          <ul className="divide-y divide-border/60" data-slot="person-spaces">
             {p.items.map((s) => (
               <li
                 key={s.id}
-                className="grid min-w-0 gap-1 px-4 py-2 @xl:grid-cols-[1fr_auto] @xl:items-center"
+                className={`grid min-w-0 gap-1 px-4 py-2 @xl:grid-cols-[1fr_auto] @xl:items-center ${CARD_EDGE}`}
                 data-space={s.id}
               >
                 <div className="min-w-0">

@@ -185,7 +185,7 @@ export function OwnLimitsRows({ userId, own }: { userId: string; own: OwnQuota }
     ['pages', tu.own.pages, tu.own.pagesHelp],
   ]
   return (
-    <div className="divide-y divide-border/70 px-4" data-slot="own-limits">
+    <div className="divide-y divide-border/60 px-4" data-slot="own-limits">
       {rows.map(([f, label, help]) => (
         <BlockPart key={f} id={PART(f)}>
           <SettingsRow title={label} help={help} controlId={`limit-${f}`} changed={form.changed.includes(f)}>

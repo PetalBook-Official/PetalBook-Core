@@ -28,6 +28,7 @@ import { SpacesPanel } from './SpacesPanel'
 import { ManageAsButton, TenantScope, useAdminPaths } from './TenantScope'
 import { TenantEditor, TenantPlanBlock, TenantUsageBlock } from './TenantsPanel'
 import { UsersList } from './users/UsersList'
+import { CARD_EDGE } from '@/lib/density'
 
 const AuditSection = lazy(() => import('./AuditSection').then((m) => ({ default: m.AuditSection })))
 
@@ -137,7 +138,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="min-w-0 rounded-lg border px-3 py-2.5" data-stat={label}>
+    <div className={`min-w-0 rounded-lg border px-3 py-2.5 ${CARD_EDGE}`} data-stat={label}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd>
     </div>
@@ -233,7 +234,7 @@ function Overview({ o }: { o: TenantOverview }) {
         {o.admins.length === 0 ? (
           <p className="text-sm text-muted-foreground">{to.noAdmins}</p>
         ) : (
-          <ul className="divide-y text-sm" data-slot="tenant-admins">
+          <ul className="divide-y divide-border/60 text-sm" data-slot="tenant-admins">
             {o.admins.map((a) => (
               <li key={a.id} className="flex min-w-0 items-center gap-2 py-1.5">
                 <Link
@@ -257,7 +258,7 @@ function Overview({ o }: { o: TenantOverview }) {
         {o.recentAdminActivity.length === 0 ? (
           <p className="text-sm text-muted-foreground">{to.noActivity}</p>
         ) : (
-          <ul className="divide-y text-sm" data-slot="tenant-activity">
+          <ul className="divide-y divide-border/60 text-sm" data-slot="tenant-activity">
             {o.recentAdminActivity.map((r) => (
               <li key={r.id} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5">
                 <span className="min-w-0 [overflow-wrap:anywhere]">{kindLabel(r.kind)}</span>

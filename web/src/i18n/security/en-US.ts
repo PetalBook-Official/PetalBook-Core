@@ -150,6 +150,7 @@ export const securityEn: SecurityMessages = {
       slugHelp:
         "Starts with the organization's own slug and a hyphen, such as acme-okta; then lower-case letters, digits and hyphens, 32 characters at most. It is in the callback addresses and cannot change.",
       domains: (list: string) => `Domains routed here: ${list}`,
+      domainsLabel: 'Domains routed here',
     },
     empty: 'No providers yet.',
     add: 'Add a provider',
@@ -160,6 +161,7 @@ export const securityEn: SecurityMessages = {
     statusOk: 'Reachable',
     statusBad: 'Not reachable',
     checked: (when: string) => `Checked ${when}`,
+    lastChecked: 'Last checked',
     people: (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`,
     refresh: 'Fetch again',
     refreshing: 'Fetching…',

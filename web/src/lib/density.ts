@@ -1,9 +1,8 @@
 // The density of lists, sections and pills on a touch screen: whole class strings (Tailwind reads them from here).
 // `pointer-coarse:` is for rows, shared with tablets; `phone:` (index.css) is for the frames of a phone. Neither applies to
-// a mouse, so the desktop is drawn as before. Values: the tokens of index.css.
+// a mouse, so the desktop is drawn as before; only CARD_EDGE goes by the width alone. Values: the tokens of index.css. The
+// rows of lists of pages are in lib/listRow.
 
-// A row of a list: 44 px, the smallest pitch at which the tap areas of neighbors do not overlap.
-export const LIST_ROW = 'pointer-coarse:min-h-row pointer-coarse:py-row-y'
 // The inside of a row that has a line around it (a card, a list in a box): 16 px at the sides and 12 above and below, on
 // every narrow screen, whatever the pointer. Without it an icon stands on the line.
 export const CARD_EDGE = 'max-md:px-4 max-md:py-3'
@@ -24,7 +23,7 @@ export const SETTING_ROW_STACKED = 'phone:@max-xl:gap-1.5'
 export const SETTING_ROW_INLINE = 'pointer-coarse:gap-4'
 export const SECTION_BODY = 'phone:gap-2'
 // A row of the site's settings (components/admin/SettingsPanel).
-export const SITE_SETTING_ROW = 'phone:gap-y-1.5 phone:py-2.5'
+export const SITE_SETTING_ROW = 'phone:gap-y-1.5'
 // One that is a switch has it on the line of its name (28 px), and the rule for the layers below across the row under them.
 export const SITE_SWITCH_ROW = 'phone:grid-cols-[minmax(0,1fr)_auto]'
 export const SITE_SWITCH = 'phone:flex phone:h-7 phone:items-center'

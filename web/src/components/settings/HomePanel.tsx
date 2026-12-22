@@ -34,7 +34,7 @@ import { th } from '@/i18n/home'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { SourceFields, type SourceChoices } from './SourceFields'
 import { SourceList } from './SourceList'
-import { SECTION_STACK_Y } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 
 // The "Home" section: where the text of the day at the top of the space's home page comes from, one page per
 // language (the first is "all languages", which every language without a page of its own falls back to). For each:
@@ -185,7 +185,7 @@ function Editor({
             <FormMessage tone="info">{th.settings.srcGone(gone.join(', '))}</FormMessage>
           </div>
         )}
-        <div role="tabpanel" aria-label={tabName(tab)} className="grid gap-4 rounded-lg border p-4">
+        <div role="tabpanel" aria-label={tabName(tab)} className={`grid gap-4 rounded-lg border p-4 ${CARD_EDGE}`}>
           <div role="radiogroup" aria-label={th.settings.sourceLabel} className="grid gap-2">
             {modes.map((m) => (
               <label key={m} className="flex items-center gap-2 text-sm">

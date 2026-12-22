@@ -22,7 +22,7 @@ import { tu } from '@/i18n/usage'
 import { OwnLimits } from './OwnLimits'
 import { ownTenantOf } from '@/lib/access'
 import { Avatar } from '@/components/people/Avatar'
-import { SECTION_STACK, USAGE_NUMBERS, USAGE_ROW, USAGE_WHO } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK, USAGE_NUMBERS, USAGE_ROW, USAGE_WHO } from '@/lib/density'
 
 // Usage, for administrators: what each tenant uses (a site administrator sees them all) and what each person uses, the
 // most disk first. A tenant's row narrows the people to it. Every number is a stored measurement: nothing here measures.
@@ -75,11 +75,11 @@ function TenantUsageList({
 }) {
   return (
     <SettingsSection title={tu.admin.tenants} id="usage-tenants-heading" description={tu.admin.help}>
-      <ul className="divide-y rounded-lg border" data-slot="tenant-usage">
+      <ul className="divide-y divide-border/60 rounded-lg border" data-slot="tenant-usage">
         {tenants.map((tn) => (
           <li
             key={tn.id}
-            className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5"
+            className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 ${CARD_EDGE}`}
             data-tenant={tn.id}
           >
             <div className="min-w-0 flex-1 basis-48">
@@ -166,11 +166,11 @@ function PeopleUsage({
             </div>
           </div>
         )}
-        <label className="flex items-center gap-2 pb-1.5 text-sm">
+        <label className="flex items-center min-h-8 gap-2 text-sm pointer-coarse:-mb-1">
           <Switch checked={overOnly} onCheckedChange={onOverOnly} aria-label={tu.admin.overOnly} />
           {tu.admin.overOnly}
         </label>
-        <label className="flex items-center gap-2 pb-1.5 text-sm">
+        <label className="flex items-center min-h-8 gap-2 text-sm pointer-coarse:-mb-1">
           <Switch checked={nearOnly} onCheckedChange={onNearOnly} aria-label={tu.admin.nearOnly} />
           {tu.admin.nearOnly}
         </label>
@@ -184,7 +184,7 @@ function PeopleUsage({
           {nearOnly ? tu.admin.noneNear : overOnly ? tu.admin.noneOver : tu.admin.empty}
         </p>
       ) : (
-        <ul className="divide-y rounded-lg border" data-slot="people-usage">
+        <ul className="divide-y divide-border/60 rounded-lg border" data-slot="people-usage">
           {items.map((p) => (
             <PersonRow key={p.user.id} person={p} onEdit={() => setEditing(p)} />
           ))}
@@ -220,7 +220,7 @@ function PeopleUsage({
 function PersonRow({ person: p, onEdit }: { person: PersonUsage; onEdit: () => void }) {
   return (
     <li
-      className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5 ${USAGE_ROW}`}
+      className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5 ${USAGE_ROW} ${CARD_EDGE}`}
       data-person={p.user.id}
     >
       <div className={`flex min-w-0 flex-1 basis-48 items-center gap-3 ${USAGE_WHO}`}>

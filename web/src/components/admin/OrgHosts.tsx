@@ -30,6 +30,7 @@ import { thost } from '@/i18n/hosts'
 import { StatusBadge } from './StatusBadge'
 import { RecordField, secondsUntil, useNowUntil } from './DomainsSection'
 import { useScope } from './TenantScope'
+import { CARD_EDGE } from '@/lib/density'
 
 const th = thost
 const td = tdom
@@ -69,7 +70,11 @@ export function HostsSection({ tenant }: { tenant: string }) {
     <SettingsSection title={th.title} description={th.help} id={`hosts-${tenant}`}>
       <div className="grid min-w-0 gap-4" data-slot="tenant-hosts">
         {slugHost !== null && (
-          <div className="flex min-w-0 flex-col gap-1 rounded-lg border p-4" data-slot="host-slug" data-host={slugHost}>
+          <div
+            className={`flex min-w-0 flex-col gap-1 rounded-lg border p-4 ${CARD_EDGE}`}
+            data-slot="host-slug"
+            data-host={slugHost}
+          >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Globe className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 text-sm font-medium break-all">{slugHost}</span>
@@ -231,7 +236,7 @@ function CheckLine({ c }: { c: NonNullable<TenantHost['lastCheck']> }) {
 function DnsHelp({ h, fresh, serverHost }: { h: TenantHost; fresh?: TenantHost; serverHost: string | null }) {
   const txt = fresh?.records?.txt
   return (
-    <div className="grid min-w-0 gap-3 rounded-lg border p-3" data-slot="host-dns">
+    <div className={`grid min-w-0 gap-3 rounded-lg border p-3 ${CARD_EDGE}`} data-slot="host-dns">
       <p className="text-sm font-medium">{th.dns.title}</p>
       <div className="grid min-w-0 gap-2" data-record="cname">
         <p className="text-xs">{serverHost ? th.dns.cname(h.display, serverHost) : th.dns.cnameNone(h.display)}</p>
@@ -318,7 +323,12 @@ function HostCard({
       },
     )
   return (
-    <li className="grid min-w-0 gap-3 rounded-lg border p-4" data-slot="host" data-host={h.host} data-state={h.state}>
+    <li
+      className={`grid min-w-0 gap-3 rounded-lg border p-4 ${CARD_EDGE}`}
+      data-slot="host"
+      data-host={h.host}
+      data-state={h.state}
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 text-sm font-medium break-all">{h.display}</span>
         <StateBadge h={h} />

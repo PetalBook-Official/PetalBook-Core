@@ -13,6 +13,7 @@ import { failureText } from '@/lib/failure'
 import { formatBytes } from '@/lib/bytes'
 import { t } from '@/i18n'
 import { tmx } from '@/i18n/myExports'
+import { CARD_EDGE } from '@/lib/density'
 
 export interface ExportOption {
   format: ExportFormat
@@ -145,7 +146,7 @@ export function ExportChoices({
         {state.kind === 'planning' && <p className="text-muted-foreground">{t.exporting.planning}</p>}
         {state.kind === 'problem' && (
           <p
-            className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive"
+            className={`rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive ${CARD_EDGE}`}
             role="alert"
           >
             {state.text}
@@ -161,7 +162,7 @@ export function ExportChoices({
         )}
         {(state.kind === 'job' || state.kind === 'starting') && (
           <div
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2"
+            className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 ${CARD_EDGE}`}
             data-slot="export-job"
           >
             <p className="basis-full text-muted-foreground">
@@ -181,7 +182,7 @@ export function ExportChoices({
         )}
         {state.kind === 'started' && (
           <div
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2"
+            className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 ${CARD_EDGE}`}
             data-slot="export-started"
           >
             <p className="min-w-0 flex-1 text-muted-foreground">{tmx.job.started}</p>
@@ -196,7 +197,9 @@ export function ExportChoices({
           </div>
         )}
         {state.kind === 'ready' && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2">
+          <div
+            className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 ${CARD_EDGE}`}
+          >
             <p className="min-w-0 flex-1 text-muted-foreground">
               {t.exporting.ready(state.plan.files, formatBytes(state.plan.bytes))}
             </p>
@@ -234,7 +237,7 @@ export function Choice({
         onClick={onChoose}
         data-choice={label}
         aria-pressed={selected || undefined}
-        className="flex min-h-14 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-muted touch-hit-y"
+        className={`flex min-h-14 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-muted touch-hit-y ${CARD_EDGE}`}
       >
         {busy ? (
           <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden="true" />

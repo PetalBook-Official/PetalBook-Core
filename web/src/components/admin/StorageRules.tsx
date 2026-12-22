@@ -76,7 +76,7 @@ function OwnExemptRow() {
   if (!s) return null
   const a = ts.admin.assets
   return (
-    <ul className="divide-y overflow-hidden rounded-lg border">
+    <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border">
       <SiteRow
         key={JSON.stringify(s.site)}
         s={s}

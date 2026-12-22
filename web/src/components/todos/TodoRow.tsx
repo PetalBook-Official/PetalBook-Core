@@ -110,8 +110,8 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
       </div>
       <Button
         variant="ghost"
-        size="icon"
-        className="size-9 shrink-0 touch-hit text-muted-foreground opacity-0 transition-opacity duration-150 group-focus-within/todo:opacity-100 group-hover/todo:opacity-100 motion-reduce:transition-none pointer-coarse:my-1 pointer-coarse:opacity-100"
+        size="icon-lg"
+        className="shrink-0 text-muted-foreground opacity-0 transition-opacity duration-150 group-focus-within/todo:opacity-100 group-hover/todo:opacity-100 motion-reduce:transition-none pointer-coarse:my-1 pointer-coarse:opacity-100"
         aria-label={`${ttd.row.remove}: ${label}`}
         title={ttd.row.remove}
         disabled={actions.busy}

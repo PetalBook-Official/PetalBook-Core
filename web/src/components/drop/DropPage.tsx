@@ -48,6 +48,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { tdr } from '@/i18n/drop'
 import { asLink, dragCarries, expiringNow, pastedName } from './helpers'
 import { DropRow, type RowActions } from './DropRow'
+import { CARD_EDGE } from '@/lib/density'
 
 const EXPIRY: { days: DropExpiryDays; label: () => string }[] = [
   { days: 1, label: () => tdr.expiry.d1 },
@@ -324,7 +325,7 @@ export default function DropPage() {
         </form>
 
         <div
-          className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-xl border bg-card p-3"
+          className={`mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-xl border bg-card p-3 ${CARD_EDGE}`}
           data-slot="drop-usage"
         >
           {usage ? (
@@ -421,7 +422,7 @@ export default function DropPage() {
         )}
         {list.isSuccess && items.length === 0 && sending.length === 0 && (
           <div
-            className="rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground"
+            className={`rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground ${CARD_EDGE}`}
             data-slot="drop-empty"
           >
             {tdr.list.empty}

@@ -41,7 +41,7 @@ import {
   stepColumn,
 } from '@/lib/columnLayout'
 import { orderIds, PAGE_SIZES, useTablePrefs, type Density } from '@/lib/tablePrefs'
-import { LIST_ROW } from '@/lib/density'
+import { CARD_EDGE } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
 
 // A table of rows the server pages by cursor, for lists that grow to hundreds and thousands. What it does, so a list
@@ -845,7 +845,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y divide-border/60">
               {busy &&
                 Array.from({ length: 5 }, (_, i) => (
                   <tr key={i} className={ROW_HEIGHT[prefs.density]} aria-hidden="true">
@@ -974,14 +974,14 @@ export function DataTable<T>(props: DataTableProps<T>) {
               </div>
             )}
             {selection && rows.length > 0 && (
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-muted-foreground phone:mr-auto">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-muted-foreground max-md:pl-[1.0625rem] phone:mr-auto">
                 <Checkbox checked={allOnPage} onChange={toggleAll} />
                 {tc.table.selectAll}
               </label>
             )}
           </div>
           <ul
-            className={`divide-y overflow-hidden rounded-lg border transition-opacity duration-150 ${fetching ? 'opacity-60' : ''}`}
+            className={`divide-y divide-border/60 overflow-hidden rounded-lg border transition-opacity duration-150 ${fetching ? 'opacity-60' : ''}`}
           >
             {busy &&
               Array.from({ length: 5 }, (_, i) => (
@@ -1016,7 +1016,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     )}
                   </>
                 )
-                const face = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60 ${LIST_ROW}`
+                const face = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60 pointer-coarse:min-h-row ${CARD_EDGE} ${selection ? 'pl-0 max-md:pl-0' : ''} ${card.actions ? 'max-md:pr-2' : ''}`
                 return (
                   <li
                     key={rid}
@@ -1026,7 +1026,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     className={`flex items-center transition-colors ${selected?.has(rid) ? 'bg-primary/5' : ''} ${rowClass?.(row) ?? ''}`}
                   >
                     {selection && (
-                      <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+                      <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center max-md:w-12.5">
                         <Checkbox
                           aria-label={tc.table.selectRow(rowLabel(row))}
                           checked={selected?.has(rid) ?? false}
@@ -1035,22 +1035,18 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       </label>
                     )}
                     {href ? (
-                      <Link to={href} className={`${face} ${selection ? 'pl-0' : ''}`}>
+                      <Link to={href} className={face}>
                         {body}
                       </Link>
                     ) : opens ? (
-                      <button
-                        type="button"
-                        onClick={() => card.onOpen?.(row)}
-                        className={`${face} ${selection ? 'pl-0' : ''}`}
-                      >
+                      <button type="button" onClick={() => card.onOpen?.(row)} className={face}>
                         {body}
                       </button>
                     ) : (
-                      <div className={`${face} ${selection ? 'pl-0' : ''}`}>{body}</div>
+                      <div className={face}>{body}</div>
                     )}
                     {card.actions && (
-                      <div className="flex shrink-0 items-center pr-1">
+                      <div className="flex shrink-0 items-center pr-1 max-md:pr-1.5 max-md:empty:pl-0.5 max-md:has-[>[data-slot=switch]]:pr-4">
                         <NarrowContext.Provider value>{card.actions(row)}</NarrowContext.Provider>
                       </div>
                     )}

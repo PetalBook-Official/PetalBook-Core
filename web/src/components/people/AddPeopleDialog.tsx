@@ -101,7 +101,7 @@ function PickBody({
         ) : found.items.length === 0 ? (
           <p className="p-3 text-sm text-muted-foreground">{tp.noResult}</p>
         ) : (
-          <ul className="max-h-56 divide-y overflow-y-auto">
+          <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto">
             {found.items.map((p) => {
               const already = excluded.has(p.id)
               return (

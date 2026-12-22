@@ -63,7 +63,7 @@ function FeatureRow({
   const s = q.data?.settings.find((x) => x.key === settingKey)
   if (!s) return null
   return (
-    <ul className="divide-y overflow-hidden rounded-lg border">
+    <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border">
       <SiteRow key={JSON.stringify(s.site)} s={s} title={title} help={help} label={label} lockWhenOff />
     </ul>
   )
@@ -121,7 +121,7 @@ function AllTokens() {
         <p className="text-sm text-muted-foreground">{tk.admin.empty}</p>
       ) : (
         <>
-          <ul className="w-full min-w-0 divide-y rounded-lg border">
+          <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
             {items.map((token) => (
               <TokenItem
                 key={token.id}
@@ -239,7 +239,7 @@ function AllGrants() {
         <p className="text-sm text-muted-foreground">{oa.admin.empty}</p>
       ) : (
         <>
-          <ul className="w-full min-w-0 divide-y rounded-lg border">
+          <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
             {items.map((g) => (
               <GrantItem
                 key={g.id}

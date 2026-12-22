@@ -31,6 +31,7 @@ import { formatBytes } from '@/lib/bytes'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
 import { SettingsSection } from './SettingsParts'
+import { CARD_EDGE } from '@/lib/density'
 
 const STATE_ICON: Record<RemoteState, typeof Cloud> = {
   ok: Cloud,
@@ -101,7 +102,7 @@ function LargeNotice({ size, how }: { size: number; how: 'toRepository' | 'toEit
     <div
       role="note"
       data-slot="assets-large"
-      className="grid gap-1 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
+      className={`grid gap-1 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm ${CARD_EDGE}`}
     >
       <p>{l.body(formatBytes(size))}</p>
       <p className="text-muted-foreground">{l[how]}</p>
@@ -113,7 +114,7 @@ function LargeNotice({ size, how }: { size: number; how: 'toRepository' | 'toEit
 function BucketOffer({ space }: { space: string }) {
   const b = ts.assets.bucket
   return (
-    <div className="grid gap-2 rounded-lg border p-3" data-slot="bucket-offer">
+    <div className={`grid gap-2 rounded-lg border p-3 ${CARD_EDGE}`} data-slot="bucket-offer">
       <h3 className="text-sm font-medium">{b.move}</h3>
       <p className="text-xs text-muted-foreground">{b.moveHelp}</p>
       <MoveToBucketButton space={space} running={false} failed={false} />
@@ -140,7 +141,7 @@ function InBucket({ space, v }: { space: string; v: AssetsRemote }) {
       </div>
       <p className="text-sm text-muted-foreground">{b.help}</p>
       {v.state !== 'ok' && <p className="text-sm text-muted-foreground">{v.error || b.offline}</p>}
-      <div className="grid gap-2 rounded-lg border p-3">
+      <div className={`grid gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
         <h3 className="text-sm font-medium">
           {movedBack || (v.move?.direction === 'in' && !movedIn) ? b.move : a.moveBack}
         </h3>
@@ -240,7 +241,7 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
       {v.state !== 'ok' && <p className="text-sm text-muted-foreground">{v.error || a.offlineBody}</p>}
       {v.state === 'offline' && <p className="text-xs text-muted-foreground">{a.offlineBody}</p>}
 
-      <div className="grid gap-2 rounded-lg border p-3">
+      <div className={`grid gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
         <h3 className="text-sm font-medium">{movedIn || back ? a.moveBack : a.move}</h3>
         <p className="text-xs text-muted-foreground">
           {movedBack

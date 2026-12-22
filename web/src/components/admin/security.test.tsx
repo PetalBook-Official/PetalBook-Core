@@ -555,12 +555,55 @@ describe('the sign-in providers', () => {
     expect(listed()[0].textContent).toContain(tsec.providers.statusOk)
     expect(listed()[1].textContent).toContain(tsec.providers.statusBad)
     expect(listed()[1].textContent).toContain('no route to host')
-    // A phone has what the buttons do in one menu in their place.
-    expect(listed()[0].querySelector('[data-slot="provider-actions"]')!.className).toContain('phone:hidden')
-    const words = [...listed()[0].querySelectorAll('[data-slot="provider-actions"] button')].map((b) => b.textContent)
-    await click(listed()[0].querySelector('[data-slot="provider-menu"] button'))
-    await settle(() => q('[role="menuitem"]') !== null, 'the menu')
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual(words)
+  })
+
+  it('is two lines on a narrow screen, a third only for a fault, and the edit dialog has the rest', async () => {
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) =>
+      ({
+        matches: query.includes('max-width'),
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList) as typeof window.matchMedia
+    try {
+      const checked = '2026-11-23T08:00:00Z'
+      await openProviders({
+        providers: [
+          { ...company, extra: { status: { ok: true, checked, message: '' } } },
+          {
+            slug: 'campus',
+            name: 'Campus login',
+            input: { kind: 'saml', saml: { metadataUrl: 'https://idp.example/m' } },
+            extra: { status: { ok: false, checked, message: 'no route to host' } },
+          },
+        ],
+      })
+      await settle(() => listed().length === 2, 'the list')
+      const [good, bad] = listed()
+      expect(good.children).toHaveLength(2)
+      expect(good.querySelector('[data-slot="provider-line"]')!.textContent).toBe(
+        [tsec.providers.kinds.oidc, tsec.providers.statusOk, tsec.providers.people(0)].join(' · '),
+      )
+      expect(good.querySelector('[data-slot="badge"]')).toBeNull()
+      expect(good.textContent).not.toContain('company')
+      expect(good.textContent).not.toContain(tsec.providers.checked(''))
+      expect(good.querySelector('[data-slot="provider-actions"]')).toBeNull()
+      expect(bad.children).toHaveLength(3)
+      expect(bad.querySelector('[data-slot="provider-fault"]')!.textContent).toBe('no route to host')
+      await click(good.querySelector('[data-slot="provider-menu"] button'))
+      await settle(() => q('[role="menuitem"]') !== null, 'the menu')
+      const items = [...document.querySelectorAll('[role="menuitem"]')]
+      const p = tsec.providers
+      expect(items.map((i) => i.textContent)).toEqual([p.edit, p.refresh, p.test, p.delete])
+      await click(items[0])
+      await settle(() => q('[data-slot="provider-facts"]') !== null, 'the dialog')
+      const facts = q('[data-slot="provider-facts"]')!
+      expect(facts.textContent).toContain('company')
+      expect(facts.textContent).toContain(p.lastChecked)
+    } finally {
+      window.matchMedia = real
+    }
   })
 
   it('guides a provider of one’s own: names and kind, what to register at the identity provider with the addresses to copy, the values, then adds it', async () => {

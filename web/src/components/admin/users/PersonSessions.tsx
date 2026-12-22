@@ -24,6 +24,7 @@ import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { PanelSkeleton } from '@/components/skeletons'
+import { CARD_EDGE } from '@/lib/density'
 
 // The browser and system a user agent names, in a few words: "Firefox · Linux". Anything it cannot read is shown as it
 // is (cut), because the administrator may know better than the parser.
@@ -115,11 +116,11 @@ export function PersonSessions({ u }: { u: User }) {
           <p className="text-sm text-muted-foreground">{tc.person.sessions.none}</p>
         </CardBody>
       ) : (
-        <ul className="divide-y" data-slot="sessions">
+        <ul className="divide-y divide-border/60" data-slot="sessions">
           {sessions.map((s) => (
             <li
               key={s.id}
-              className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 transition-colors hover:bg-muted/40"
+              className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 transition-colors hover:bg-muted/40 ${CARD_EDGE}`}
               data-session={s.id}
             >
               <div className="min-w-0 flex-1 basis-56">

@@ -13,6 +13,7 @@ import type { DefaultState } from './defaultState'
 import { LangTabs } from './LangTabs'
 import { SourceRows } from './SourceRows'
 import { d } from './words'
+import { CARD_EDGE } from '@/lib/density'
 
 // The editor of the server default: which kind it is, and what each kind needs (the sources of each language in order,
 // or the pages of one space with a source for each language). It holds nothing itself but the tab being looked at: the
@@ -77,7 +78,7 @@ export function DefaultEditor({
       </div>
       {kind === 'list' && <p className="text-xs break-words text-muted-foreground">{d.defaultListHelp}</p>}
       {kind === 'api' && (
-        <div className="grid grid-cols-1 gap-3 rounded-lg border p-4" data-slot="default-apis">
+        <div className={`grid grid-cols-1 gap-3 rounded-lg border p-4 ${CARD_EDGE}`} data-slot="default-apis">
           <p className="text-xs break-words text-muted-foreground">{d.defaultApiHelp}</p>
           <SourceRows
             state={state}
@@ -92,7 +93,7 @@ export function DefaultEditor({
         </div>
       )}
       {kind === 'space' && (
-        <div className="grid grid-cols-1 gap-4 rounded-lg border p-4">
+        <div className={`grid grid-cols-1 gap-4 rounded-lg border p-4 ${CARD_EDGE}`}>
           <FormMessage tone="info">{d.spaceWarning}</FormMessage>
           <div className="grid gap-1.5">
             <Label htmlFor="daily-default-space">
