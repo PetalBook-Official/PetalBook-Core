@@ -11,7 +11,7 @@ export function RescuedTexts() {
   const items = useRescuedTexts()
   if (!items.length) return null
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[60] flex max-h-[80dvh] flex-col gap-2 overflow-y-auto p-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[28rem] sm:p-0">
+    <div className="fixed inset-x-0 bottom-(--bottom-inset) z-[60] flex max-h-[80dvh] flex-col gap-2 overflow-y-auto p-2 sm:inset-x-auto sm:right-4 sm:bottom-[calc(var(--bottom-inset)+1rem)] sm:w-[28rem] sm:p-0">
       {items.map((item) => (
         <Rescued key={`${item.ref}\n${item.at}`} item={item} />
       ))}

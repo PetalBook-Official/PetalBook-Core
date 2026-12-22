@@ -403,7 +403,7 @@ function Column({
         </span>
       </header>
       <div
-        className="max-h-[calc(100dvh-17rem)] min-h-16 space-y-2 overflow-y-auto px-2 pb-2"
+        className="max-h-[calc(100dvh-17rem-var(--bottom-inset))] min-h-16 space-y-2 overflow-y-auto px-2 pb-2"
         onScroll={(e) => {
           const el = e.currentTarget
           if (

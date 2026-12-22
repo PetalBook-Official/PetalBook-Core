@@ -1,0 +1,248 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { addNotification } from '@/api/fixtures/data/area'
+import { SHELL_ATTR } from '@/components/editor/keyboardShell'
+import { forgetPlaces } from '@/lib/navPlaces'
+import { t } from '@/i18n'
+import { tnav } from '@/i18n/nav'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import { click, installDomShims, settle } from '@/testing/harness'
+import { bar, barShown, entry, openApp, setWidth, where, type PhoneApp } from '@/testing/phoneApp'
+import type { FixtureServer } from '@/api/fixtures/server'
+
+// The bar at the bottom of a phone in the whole app: where it is, which entry is on, what each does, and how it gives way.
+
+beforeAll(installDomShims)
+
+let app: PhoneApp | undefined
+let shell: FakeShell | undefined
+beforeEach(() => {
+  localStorage.clear()
+  forgetPlaces()
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+})
+afterEach(async () => {
+  await app?.close()
+  shell?.remove()
+  app = shell = undefined
+  document.documentElement.removeAttribute(SHELL_ATTR)
+})
+
+const home = (fx: FixtureServer) => `/s/${fx.data.spaces[0].info.id}/`
+const text = () => document.body.textContent ?? ''
+const labels = () => [...(bar()?.querySelectorAll('[data-nav]') ?? [])].map((e) => e.textContent?.trim())
+const on = () =>
+  [...(bar()?.querySelectorAll('[aria-current="page"]') ?? [])].map((e) => e.getAttribute('data-nav')).join()
+const dialog = () => document.querySelector('[role="dialog"]')
+
+describe('where the bar is', () => {
+  it('has the five entries in their order, with names for a screen reader', async () => {
+    app = await openApp(home)
+    await barShown()
+    expect(labels()).toEqual(['首页', '搜索', '新建', '通知', '我的'])
+    expect(bar()!.tagName).toBe('NAV')
+    expect(bar()!.getAttribute('aria-label')).toBe(tnav.label)
+    expect(entry('search')!.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(entry('new')!.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(document.documentElement.dataset.bottomBar).toBe('shown')
+    // It is after the page, so the keyboard comes to it last; and the top bar has no bell beside it.
+    const page = document.querySelector('[data-slot="sidebar-inset"]')!
+    expect(page.compareDocumentPosition(bar()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(document.querySelector('[data-slot="bell"]')).toBeNull()
+  })
+
+  it('is there under 768 px only, and comes and goes with the width', async () => {
+    app = await openApp(home, { width: 768 })
+    await settle(() => document.querySelector('[data-slot="home"]') !== null, 'home')
+    expect(bar()).toBeNull()
+    expect(document.documentElement.dataset.bottomBar).toBeUndefined()
+    await act(async () => setWidth(767))
+    expect(bar()).not.toBeNull()
+    await act(async () => setWidth(1280))
+    expect(bar()).toBeNull()
+    expect(document.documentElement.dataset.bottomBar).toBeUndefined()
+  })
+
+  it.each([
+    [(fx: FixtureServer) => `${home(fx)}recent`, 'home'],
+    [(fx: FixtureServer) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}`, 'home'],
+    [() => '/todos', 'home'],
+    [(fx: FixtureServer) => `${home(fx)}search?q=a`, 'search'],
+    [() => '/notifications', 'notifications'],
+    [() => '/me', 'me'],
+    [() => '/admin', 'me'],
+  ])('is on every page of the app, with its entry on (%#)', async (path, id) => {
+    app = await openApp(path)
+    await barShown()
+    expect(on()).toBe(id)
+  })
+
+  it('is not on the pages around the app', async () => {
+    app = await openApp((fx) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}/print`)
+    await settle(() => document.querySelector('[data-slot="print-bar"]') !== null, 'the print view')
+    expect(bar()).toBeNull()
+    await app.close()
+    app = await openApp('/login', { signedOut: true })
+    await settle(() => document.querySelector('input') !== null, 'the sign-in page')
+    expect(bar()).toBeNull()
+  })
+})
+
+describe('what the entries do', () => {
+  it('Search opens the search, and New the quick note, over the page', async () => {
+    app = await openApp(home)
+    await barShown()
+    const at = where()
+    await click(entry('search'))
+    await settle(() => document.querySelector('[data-search-dialog]') !== null, 'the search')
+    expect(where()).toBe(at)
+    await click(
+      [...document.querySelectorAll('[data-search-dialog] button')].find((b) => b.textContent === t.common.close),
+    )
+    await settle(() => dialog() === null, 'the search closed')
+    await click(entry('new'))
+    await settle(() => dialog()?.textContent?.includes(t.capture.title) ?? false, 'the quick note')
+    expect(where()).toBe(at)
+    expect(on()).toBe('home')
+  })
+
+  it('Notifications and Me lead to their pages', async () => {
+    app = await openApp(home)
+    await barShown()
+    await click(entry('notifications'))
+    await settle(() => where() === '/notifications', 'the notifications')
+    expect(on()).toBe('notifications')
+    await click(entry('me'))
+    await settle(() => document.querySelector('[data-slot="me-page"]') !== null, 'me')
+    expect(where()).toBe('/me')
+    expect(on()).toBe('me')
+  })
+
+  it.each([
+    [0, '', '通知'],
+    [3, '3', '通知，3 条未读'],
+    [120, '99+', '通知，99 条以上未读'],
+  ])('counts what is unread: %i', async (n, shown, name) => {
+    app = await openApp((fx) => {
+      for (let i = 0; i < n; i++) addNotification(fx.data, 'invite', `ref${i}`, {})
+      return home(fx)
+    })
+    await barShown()
+    const count = () => bar()!.querySelector('[data-slot="nav-count"]')!
+    await settle(() => count().textContent === shown, 'the count')
+    expect(count().className.includes('opacity-100')).toBe(n > 0)
+    expect(entry('notifications')!.getAttribute('aria-label') ?? entry('notifications')!.textContent).toBe(name)
+  })
+
+  it('New says why where the person may only read', async () => {
+    app = await openApp(home, { data: (d) => void (d.spaces[0].info.permissions = ['read']) })
+    await barShown()
+    await settle(() => document.querySelector('[data-slot="home"]') !== null, 'home')
+    await click(entry('new'))
+    await settle(() => text().includes(tnav.readOnly), 'why')
+    expect(dialog()).toBeNull()
+  })
+
+  it('New asks for a space first where there is none', async () => {
+    app = await openApp('/', { mode: 'single', local: true, data: (d) => void (d.spaces = []) })
+    await settle(() => text().includes(t.spaces.emptyTitle), 'the page of the first space')
+    await click(entry('new'))
+    await settle(() => text().includes(tnav.noSpace), 'why')
+  })
+
+  it('Notifications says what it needs in the app without accounts', async () => {
+    app = await openApp(home, { mode: 'single', local: true })
+    await barShown()
+    const at = where()
+    await click(entry('notifications'))
+    await settle(() => text().includes(tnav.needAccount), 'why')
+    expect(where()).toBe(at)
+  })
+})
+
+describe('with the keyboard up', () => {
+  it('goes away for the editor’s bar, cannot be reached then, and comes back', async () => {
+    app = await openApp(home)
+    await barShown()
+    await act(async () => {
+      document.documentElement.setAttribute(SHELL_ATTR, '')
+      await Promise.resolve()
+    })
+    expect(bar()!.dataset.state).toBe('away')
+    expect(bar()!.hasAttribute('inert')).toBe(true)
+    expect(document.documentElement.dataset.bottomBar).toBe('away')
+    await act(async () => {
+      document.documentElement.removeAttribute(SHELL_ATTR)
+      await Promise.resolve()
+    })
+    expect(bar()!.dataset.state).toBe('shown')
+    expect(bar()!.hasAttribute('inert')).toBe(false)
+  })
+
+  it('goes away for a field while the part in view is much shorter, and for nothing else', async () => {
+    const vv = Object.assign(new EventTarget(), { height: 800, scale: 1, offsetTop: 0 })
+    vi.stubGlobal('visualViewport', vv)
+    app = await openApp(home)
+    await barShown()
+    const field = document.createElement('textarea')
+    document.body.append(field)
+    const set = (height: number) =>
+      act(async () => {
+        vv.height = height
+        vv.dispatchEvent(new Event('resize'))
+        await new Promise((r) => setTimeout(r, 5))
+      })
+    await set(450)
+    expect(bar()!.dataset.state).toBe('shown')
+    field.focus()
+    await set(740)
+    expect(bar()!.dataset.state).toBe('shown')
+    await set(450)
+    expect(bar()!.dataset.state).toBe('away')
+    await set(800)
+    expect(bar()!.dataset.state).toBe('shown')
+    field.remove()
+  })
+})
+
+describe('in a shell that draws the bar', () => {
+  const told = () => shell!.calls.filter((c) => c.name === 'nav.bar').map((c) => c.payload as Record<string, unknown>)
+
+  it('draws none, says what to show, and does what the shell’s presses ask', async () => {
+    shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select'], controls: 'none' })
+    app = await openApp(home)
+    await settle(() => told().at(-1)?.canCreate === true, 'the state')
+    expect(bar()).toBeNull()
+    expect(document.documentElement.dataset.bottomBar).toBeUndefined()
+    expect(told().at(-1)).toEqual({ active: 'home', visible: true, unread: 0, canCreate: true })
+    // Its drawer has no button: what is in it is on Home and on Me.
+    expect(document.querySelector(`[data-sidebar="trigger"]`)).toBeNull()
+    await act(async () => shell!.emit('nav.select', { id: 'me' }))
+    await settle(() => where() === '/me', 'me')
+    expect(told().at(-1)).toMatchObject({ active: 'me', visible: true })
+    await act(async () => shell!.emit('nav.select', { id: 'search' }))
+    await settle(() => document.querySelector('[data-search-dialog]') !== null, 'the search')
+    await settle(() => told().at(-1)?.visible === false, 'the bar under it')
+    await act(async () => shell!.emit('nav.select', { id: 'nonsense' }))
+    expect(where()).toBe('/me')
+    await app.close()
+    app = undefined
+    expect(told().at(-1)?.visible).toBe(false)
+  })
+
+  it('is not to show it beside the sidebar of a wider page', async () => {
+    shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select'], controls: 'none' })
+    app = await openApp(home, { width: 1024 })
+    await settle(() => told().length > 0, 'the state')
+    expect(told().every((s) => s.visible === false)).toBe(true)
+  })
+
+  it('leaves the bar to the web when the shell does not list it', async () => {
+    shell = installFakeShell({ calls: ['theme.set'], events: ['insets'], controls: 'none' })
+    app = await openApp(home)
+    await barShown()
+    await act(async () => shell!.emit('insets', { top: 0, right: 0, bottom: 34, left: 0 }))
+    expect(document.documentElement.style.getPropertyValue('--shell-bottom')).toBe('34px')
+  })
+})

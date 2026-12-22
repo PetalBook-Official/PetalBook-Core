@@ -99,17 +99,12 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 // happens there, with the results and the filters.
 function SearchBox() {
   const { open } = useSearchDialog()
-  const { isMobile, setOpenMobile } = useSidebar()
   return (
     <button
       type="button"
       aria-label={t.nav.search}
       aria-haspopup="dialog"
-      onClick={() => {
-        // On a phone the sidebar is a drawer; it closes first so the dialog does not open on top of it.
-        if (isMobile) setOpenMobile(false)
-        open()
-      }}
+      onClick={open}
       className="flex h-8 w-full touch-hit-y items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm text-muted-foreground pointer-coarse:h-9 outline-none transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <Search className="size-4" />
@@ -121,22 +116,17 @@ function SearchBox() {
   )
 }
 
-// The button above the search box. On a phone it sits in the drawer, which
-// closes first so the box does not open on top of it.
+// The button above the search box.
 function QuickNoteButton() {
   const { open, available } = useQuickCapture()
   const { write } = useSpacePermissions()
-  const { isMobile, setOpenMobile } = useSidebar()
   // A note is a page: it needs `write`.
   if (!write) return null
   return (
     <button
       type="button"
       disabled={!available}
-      onClick={() => {
-        if (isMobile) setOpenMobile(false)
-        open()
-      }}
+      onClick={open}
       className="flex h-8 w-full touch-hit-y items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm outline-none pointer-coarse:h-9 transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
     >
       <PenLine className="size-4 text-muted-foreground" />
@@ -824,6 +814,9 @@ export function AppSidebar() {
   const activeTag = pathAfter(pathname, `${urls.base}/t`)
   const current = spaces.find((s) => s.id === id)
   const spaceName = current?.name
+  // On a phone the sidebar is a drawer with the space and its folders: the note, the search, the person and what is with
+  // them are in the bar at the bottom of the screen (BottomBar) and on its page "Me".
+  const { isMobile } = useSidebar()
 
   return (
     // Below the banner of a view as a person, in its tab (0 otherwise).
@@ -843,8 +836,12 @@ export function AppSidebar() {
           </div>
           <SidebarToggle where="sidebar" />
         </div>
-        <QuickNoteButton />
-        <SearchBox />
+        {!isMobile && (
+          <>
+            <QuickNoteButton />
+            <SearchBox />
+          </>
+        )}
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
@@ -920,30 +917,32 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="flex-row items-center justify-between gap-1 border-t p-2">
-        {viewAsId() !== null && session?.user ? (
-          <ExitViewButton user={session.user.id} />
-        ) : accounts ? (
-          <UserMenu />
-        ) : null}
-        <div className="ml-auto flex items-center">
-          {/* With accounts, Settings is in the account menu; a single-user server has no such menu. */}
-          {!accounts && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t.nav.settings}
-              title={t.nav.settings}
-              onClick={() => openSettings(accounts ? 'profile' : 'preferences')}
-              {...settingsPreload}
-            >
-              <Settings className="size-4" />
-            </Button>
-          )}
-          <HelpMenu />
-          <ThemeToggle />
-        </div>
-      </SidebarFooter>
+      {!isMobile && (
+        <SidebarFooter className="flex-row items-center justify-between gap-1 border-t p-2">
+          {viewAsId() !== null && session?.user ? (
+            <ExitViewButton user={session.user.id} />
+          ) : accounts ? (
+            <UserMenu />
+          ) : null}
+          <div className="ml-auto flex items-center">
+            {/* With accounts, Settings is in the account menu; a single-user server has no such menu. */}
+            {!accounts && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t.nav.settings}
+                title={t.nav.settings}
+                onClick={() => openSettings(accounts ? 'profile' : 'preferences')}
+                {...settingsPreload}
+              >
+                <Settings className="size-4" />
+              </Button>
+            )}
+            <HelpMenu />
+            <ThemeToggle />
+          </div>
+        </SidebarFooter>
+      )}
     </Sidebar>
   )
 }

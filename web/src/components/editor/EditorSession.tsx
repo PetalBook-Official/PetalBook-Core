@@ -1309,8 +1309,10 @@ export function EditorSession({
                 ? 'hidden'
                 : mode === 'rich'
                   ? 'flex flex-1 flex-col'
-                  : 'flex h-[calc(100dvh-var(--topbar-h))] flex-col group-data-[keyboard-shell]/shell:h-full'
+                  : `flex ${peek ? 'h-[calc(100dvh-var(--topbar-h))]' : 'h-[calc(100dvh-var(--topbar-h)-var(--bottom-inset))]'} flex-col group-data-[keyboard-shell]/shell:h-full`
             }
+            // As tall as the screen: the page adds nothing under it (AppShell).
+            data-full-height={!peek && !historyOpen && mode !== 'rich' ? '' : undefined}
             inert={historyOpen}
           >
             {mode !== 'rich' && sv.problem && (

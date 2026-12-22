@@ -7,6 +7,7 @@ import { SearchDialogProvider } from '@/components/search/SearchDialog'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 import { BrowserNotifier } from '@/components/notifications/BrowserNotifier'
 import { AppSidebar } from './AppSidebar'
+import { BottomBar } from './BottomBar'
 import { QuickCaptureProvider } from './QuickCapture'
 import { DropShortcut } from '@/components/drop/DropShortcut'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -67,7 +68,10 @@ export function AppShell() {
             )}
             {!inAdmin && <AppSidebar />}
             {/* The page is a container: what is inside it follows its own width, not the screen's. */}
-            <SidebarInset ref={setMain} className="@container/main min-w-0">
+            <SidebarInset
+              ref={setMain}
+              className="@container/main min-w-0 max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) print:pb-0"
+            >
               <MainWidthProvider el={main}>
                 <ErrorBoundary>
                   {/* An address of an organization that is not the person's: the ordinary page, and nothing else. */}
@@ -75,6 +79,8 @@ export function AppShell() {
                 </ErrorBoundary>
               </MainWidthProvider>
             </SidebarInset>
+            {/* On a phone: the way around the app. (An emergency proof opens the administration, and nothing else.) */}
+            {!emergency && <BottomBar main={main} />}
           </FileOpsProvider>
         </SearchDialogProvider>
       </QuickCaptureProvider>

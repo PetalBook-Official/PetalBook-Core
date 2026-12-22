@@ -25,6 +25,8 @@ import { ExcerptText } from '@/components/files/ExcerptText'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
+import { useCloseWatcher } from '@/hooks/use-close-watcher'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import {
   AllSpacesEmpty,
@@ -75,6 +77,9 @@ const otherDialogOpen = () =>
 export function SearchDialogProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const show = useCallback(() => setOpen(true), [])
+  // Only on a phone: a watcher takes Escape too, which with a keyboard is first the open menu's.
+  const phone = useIsMobile()
+  useCloseWatcher(open && phone, () => setOpen(false))
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return

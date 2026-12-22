@@ -2024,6 +2024,17 @@ html[data-floating-bar] [data-sonner-toaster] {
     --offset-bottom: 6rem !important;
     --mobile-offset-bottom: 6rem !important;
 }
+/* On a phone it stands above what is at the bottom of the screen (--bottom-inset: the bar, the home indicator). */
+@media (width < 48rem) {
+    [data-sonner-toaster] {
+        --offset-bottom: calc(var(--bottom-inset) + 1rem) !important;
+        --mobile-offset-bottom: calc(var(--bottom-inset) + 1rem) !important;
+    }
+    html[data-floating-bar] [data-sonner-toaster] {
+        --offset-bottom: calc(var(--bottom-inset) + 6rem) !important;
+        --mobile-offset-bottom: calc(var(--bottom-inset) + 6rem) !important;
+    }
+}
 
 /* ==== Printing: the print view of a page (pages/PrintPage) and Ctrl/Cmd+P on a page of the app ====
    Everything for paper is in this one block. Always light colors, whatever the theme (the page also takes its `dark`
@@ -2235,4 +2246,32 @@ html[data-floating-bar] [data-sonner-toaster] {
     --split: 0.5;
     --split-at: clamp(min(280px, 50%), calc(var(--split) * 100%), calc(100% - min(280px, 50%)));
     grid-template-columns: minmax(0, var(--split-at)) minmax(0, 1fr);
+}
+
+/* ---- the bottom of the screen ----
+   --bottom-inset is what the page keeps free there, and the one place that says it: the safe area, and on a phone the bar
+   (components/layout/BottomBar) while it is shown. With the keyboard up both are under it. A shell may say the room
+   itself (its event `insets`, App.tsx), its own bar included. */
+:root {
+    --safe-bottom: var(--shell-bottom, env(safe-area-inset-bottom, 0px));
+    --bar-h: 56px;
+    --bottom-inset: var(--safe-bottom);
+}
+html[data-bottom-bar="shown"] {
+    --bottom-inset: calc(var(--bar-h) + var(--safe-bottom));
+}
+html[data-bottom-bar="away"] {
+    --bottom-inset: 0px;
+}
+/* A phone on its side that is narrower than a tablet: a lower bar, the words beside the icons. */
+@custom-variant low (@media (height < 30rem));
+@media (height < 30rem) {
+    :root {
+        --bar-h: 48px;
+    }
+}
+@media print {
+    :root {
+        --bottom-inset: 0px !important;
+    }
 }

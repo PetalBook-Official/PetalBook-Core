@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
+import { has } from '@/lib/shell'
 import { t } from '@/i18n'
 
 // The button that opens and closes the sidebar lives in two places: in the
@@ -14,7 +15,10 @@ const hand = () => {
 
 export function SidebarToggle({ where }: { where: 'sidebar' | 'topbar' }) {
   const { isMobile, state } = useSidebar()
-  const visible = where === 'sidebar' ? !isMobile && state === 'expanded' : isMobile || state === 'collapsed'
+  // A phone's shell that draws the bar has no drawer: what is in it is on Home and on "Me" too.
+  const drawer = isMobile && !has('nav.bar')
+  const visible =
+    where === 'sidebar' ? !isMobile && state === 'expanded' : drawer || (!isMobile && state === 'collapsed')
   // Takes focus when it appears because the other one was just clicked.
   const take = useCallback((el: HTMLButtonElement | null) => {
     if (el && refocus) {

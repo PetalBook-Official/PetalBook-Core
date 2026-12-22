@@ -174,7 +174,7 @@ export default function TableView({
           <div
             ref={scroller}
             aria-busy={query.isPlaceholderData || undefined}
-            className={`relative max-h-[calc(100dvh-14rem)] min-h-64 overflow-auto rounded-lg border transition-opacity ${query.isPlaceholderData ? 'opacity-60' : ''}`}
+            className={`relative max-h-[calc(100dvh-14rem-var(--bottom-inset))] min-h-64 overflow-auto rounded-lg border transition-opacity ${query.isPlaceholderData ? 'opacity-60' : ''}`}
             data-slot="table-scroller"
           >
             <div
