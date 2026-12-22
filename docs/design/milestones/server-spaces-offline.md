@@ -1015,7 +1015,7 @@ run on SQLite and PostgreSQL. One slice at a time edits the server's schema.
 | **E1a** | Core | Engine: the `upload-pack` form and its keys, refs advertised under the committer's lock, streamed output, the bitmap form (off), the check for portable names, the `FileStem` fix | |
 | **E1b** | Core | Engine: the join options of §2.2, `conflict_of`, `Space.Apply` and `FindApplied`, no service writes on read-only copies | |
 | **E2a** | Core | `client/copies` without routes: account folders, install id, several credentials, the sync loop, settle, the attachment cache, export, and a test upstream that serves `upload-pack` and runs `Space.Apply` | D0, E1a, E1b |
-| **C1** | Core | The contract: `api.md`, types, fixtures, the notification kinds of both designs, `conflictCopies`, the `conflict_copy` check | The open pull requests, D0, E1b |
+| **C1** | Core | The contract: `api.md`, types, fixtures, the notification kinds of both designs, `conflictCopies`, the `conflict_copy` check | D0, E1b |
 | **E2b** | Core | The local engine's `/api/copies` routes; read-only and `copy_setting` refusals | C1, E2a |
 | **S1** | Server | Reading, access and removal: the device routes except staging and apply, `offline_copies`, the reason and value on `api_tokens`, `credential_ends`, the organization's list and removal, `features.offline` | C1 |
 | **S2** | Server | Staging, apply and `app_applies` | S1 |
@@ -1029,10 +1029,10 @@ run on SQLite and PostgreSQL. One slice at a time edits the server's schema.
 - **What waits for steps 3 and 4** is the app's own use of this: A3 adds the
   app's sign-in to the credential interface, and the shell brings `copies.*`,
   `net.changed` and the window switch of §4.3.
-- **Open branches that share files with C1, W1, W2, S1 and S2**: deletion of
-  one's own account (`delete-own-account`), the address-first sign-in
-  (`email-first-signin`) and the to-do reminders (`todo-reminders`). They merge
-  first. E1a, E1b and E2a touch none of their files.
+- **The branches that share files with C1, W1, W2, S1 and S2 are merged**:
+  deletion of one's own account and the address-first sign-in (Core #206, Server
+  #331), and the to-do reminders (Core #207). The server's half of the reminders
+  is Server #333; S1 and S2 come after it.
 - **Lists both repositories compare.** C1 adds setting names and notification
   kinds. The registries, the error codes and their texts change in a small Core
   change paired with each server slice and merged just before it.

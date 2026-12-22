@@ -44,11 +44,11 @@ What the owner decided, stated here as decided:
   splits by platform, each platform may design its own shell (iOS materials,
   Face ID or fingerprint app lock); what is inside the content area stays
   shared.
-- **Phones: native around the page, the shared web editor for the page**
-  (§9.4). Navigation, lists, search, settings, app lock, share, widgets and
-  notifications are native; the page editor is the web editor embedded, at
-  first, so mobile editing, which must be good, is made once in the shared
-  web. A native editor is decided per platform later, from use.
+- **Phones: a thin native shell around the web app** (owner, 2026-12-21; §9.4).
+  The bottom navigation, sign-in, notifications, share, quick capture, the app
+  lock, the back button and the top bar are native; the web app does everything
+  else. A new feature is written once, for the web. A single screen becomes
+  native later only if it is not good enough on a phone.
 - **The official server is the default**, a local mode without sign-in exists,
   and the client is open (PetalBook-Core and the platform repositories).
 - **Offline is for the apps, and for the engine run with a personal token**
@@ -200,7 +200,7 @@ The web's seams a shell meets:
 | **E1** | The client-only engine binary, `cmd/petalbook-engine`, in this repository (§5) | Built; see §5 | It serves one local space from engine and client packages only, and the single-user contract run passes against it |
 | **R** | The engine and client packages, the web and the bridge contract move into PetalBook-Core; this repository becomes PetalBook-Server and depends on Core (§12) | Done (2026-12-05) in three steps: R1, Core is a nested module, `core/`, with the engine, the client layer and the web at their final paths (server #187); R2, the server depends on Core v0.1.0 as a module and no longer holds `core/` (server #190); R3, the client-side design documents move to Core, this directory | The server builds and passes `make check` and `make contract` against a pinned Core version; Core builds the engine and passes its own tests and the engine's contract run; nothing in Core imports the server. petalbook.app does not serve Core's `go-import` meta yet, so the `replace` fallback of §12 is in place |
 | **E2** | In Core: the engine serving several local spaces; sync between two devices on one repository (the merge of [storage-and-sync.md §4.7](storage-and-sync.md#47-two-devices-using-the-same-repository-of-their-own-owner-2026-11-23), designed, not built; §9.2) | R done. E2 gets its own short design note (the data directory's layout, the space list routes, the sync states) before code | Several spaces in one process; a space follows a remote later, not at once, with the per-page three-way merge and conflict copies, tested with two clones |
-| **O** | Offline copies of server spaces, for the engine with a personal token (§9.3) | E2 done. The slices after the engine's also wait for the open pull requests | The slices of [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-and-pull-requests) |
+| **O** | Offline copies of server spaces, for the engine with a personal token (§9.3) | E2 done | The slices of [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-and-pull-requests) |
 | **N** | Sign-in for apps, the server and web side (§8) | O's server slices are merged | Slices A1 to A7 of [native-sign-in.md §15](milestones/native-sign-in.md#15-milestones-pull-requests-and-parallel-work) |
 | **S** | The desktop shell (§6), its milestones S1 to S3, in PetalBook-Desktop | O and N are in a Core release | §6.7 |
 | **Phones** | PetalBook-iOS and PetalBook-Android (§9.4) | A phone engine is designed (§9.4) | Each platform's own design |
@@ -938,15 +938,29 @@ account itself is deleted.
 
 ### 9.4 Mobile: what is decided, what is open
 
-**Decided: native around the page, the shared web editor for the page.**
-PetalBook-iOS and PetalBook-Android make native what surrounds a page:
-navigation, page lists, search, settings, app lock, share, widgets,
-notifications. The page editor is the shared web editor from Core's bundle in
-a native webview, at first: a native Markdown editor on two more platforms is
-the costliest part to build and to keep identical, and the web's phone editor
-(the keyboard shell, the bar, the sheets; §3) carries over, the native shell
-removing the system's accessory row (`keyboard.accessory`, §7.2). Whether a
-platform later makes its editor native is decided per platform, from use.
+**Decided (owner, 2026-12-21): a thin native shell around the web app.** It
+replaces the wider native part of 2026-12-03 (page lists, search and settings
+were to be native too).
+
+- **Native** in PetalBook-iOS and PetalBook-Android: the bottom navigation,
+  sign-in, notifications, share, quick capture, the app lock, the back button and
+  the top bar.
+- **The web app does everything else**: Core's bundle in a native webview, the
+  page lists, search, settings and the editor included. The web's phone editor
+  (the keyboard shell, the bar, the sheets; §3) carries over, the native shell
+  removing the system's accessory row (`keyboard.accessory`, §7.2).
+- **A new feature is written once, for the web.** A single screen becomes native
+  later only if it is not good enough on a phone.
+- **The iPad is laid out by the width of the window**, not by the device: a
+  narrow window beside another app gets the phone's layout, a wide one the
+  desktop's.
+- **Official store builds connect only to the official server**
+  ([native-sign-in.md §2](milestones/native-sign-in.md#2-official-builds-connect-to-the-official-server-only)).
+- **Both store reviews must pass**, Apple's and Google's: what the shell does
+  natively has to be enough for an app that is more than a web page, and the
+  requirements of
+  [native-sign-in.md §8](milestones/native-sign-in.md#8-platform-and-store-requirements)
+  hold from the first submission.
 
 **Open: how a phone holds an engine**, a separate design. The peers (§2) link
 a core into the native app as a library (Anytype's Go core by `gomobile bind`)

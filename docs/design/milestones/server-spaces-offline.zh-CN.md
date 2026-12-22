@@ -823,7 +823,7 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 | **E1a** | Core | 引擎：`upload-pack` 的形式及其键、在提交器的锁内通告引用、流式输出、位图形式（不启用）、可移植名字的检查、`FileStem` 的修正 | |
 | **E1b** | Core | 引擎：§2.2 的 join 选项、`conflict_of`、`Space.Apply` 与 `FindApplied`、只读副本上没有服务写入 | |
 | **E2a** | Core | 不含路由的 `client/copies`：账户文件夹、安装 id、多个凭据、同步循环、收尾、附件缓存、导出，以及一个提供 `upload-pack` 并运行 `Space.Apply` 的测试上游 | D0、E1a、E1b |
-| **C1** | Core | 契约：`api.md`、类型、夹具、两份设计的通知类型、`conflictCopies`、`conflict_copy` 检查 | 在开的拉取请求、D0、E1b |
+| **C1** | Core | 契约：`api.md`、类型、夹具、两份设计的通知类型、`conflictCopies`、`conflict_copy` 检查 | D0、E1b |
 | **E2b** | Core | 本地引擎的 `/api/copies` 路由；只读与 `copy_setting` 的拒绝 | C1、E2a |
 | **S1** | Server | 读取、访问与删除：除暂存和 apply 之外的设备路由、`offline_copies`、`api_tokens` 上的原因和值、`credential_ends`、组织的列表与删除、`features.offline` | C1 |
 | **S2** | Server | 暂存、apply 和 `app_applies` | S1 |
@@ -836,9 +836,9 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
   S2，然后 A2。
 - **等待第 3、4 步的**是 App 自己对它的使用：A3 把 App 的登录加入凭据接口；外壳带来
   `copies.*`、`net.changed` 和 §4.3 的窗口切换。
-- **与 C1、W1、W2、S1、S2 共用文件的在开分支**：删除自己的账户
-  （`delete-own-account`）、先填地址的登录（`email-first-signin`）和待办提醒
-  （`todo-reminders`）。它们先合并。E1a、E1b 和 E2a 不碰它们的任何文件。
+- **与 C1、W1、W2、S1、S2 共用文件的分支已经合并**：删除自己的账户和先填地址的登录
+  （Core #206、Server #331），以及待办提醒（Core #207）。提醒的服务器部分是
+  Server #333，S1 和 S2 排在它之后。
 - **两个仓库互相比对的列表。** C1 加入设置名称和通知类型。注册表、错误码及其文案则在一个
   小的 Core 改动中修改，与每个服务器切片配对，在它之前合并。
 

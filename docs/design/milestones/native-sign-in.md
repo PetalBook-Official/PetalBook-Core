@@ -38,7 +38,7 @@ designs agree on).
 13. [Security review points](#13-security-review-points)
 14. [Tests](#14-tests)
 15. [Milestones, pull requests and parallel work](#15-milestones-pull-requests-and-parallel-work)
-16. [The owner's answers, and one open question](#16-the-owners-answers-and-one-open-question)
+16. [The owner's answers](#16-the-owners-answers)
 
 ## 1. Decisions in short
 
@@ -52,7 +52,7 @@ designs agree on).
 | 6 | One device record per installed app, listed in the person's security settings. It shows name, platform, version, last seen, and offers Sign out (and Sign out and remove data). | Grants in the developers' list |
 | 7 | App sessions never reach administration. The server refuses it (`403 app_session_scope`), and the shell also hides it. | Hiding it in the web only |
 | 8 | Org and site rules are layered settings: `apps.access`, `apps.platforms`, `apps.idleDays` and `apps.maxDays`. An organization's single sign-on applies to app sessions and app tokens exactly as it applies to browser sessions. | Rules only for the whole site |
-| 9 | Sign in with Apple is a built-in provider of the official server. It covers App Store Guideline 4.8 and includes the private relay and Apple's account notifications. Deleting one's own account, which the stores require, is already being merged (§8.1.2). | Leaving Apple until a phone exists |
+| 9 | Sign in with Apple is a built-in provider of the official server. It covers App Store Guideline 4.8 and includes the private relay and Apple's account notifications. Deleting one's own account, which the stores require, is built (§8.1.2). | Leaving Apple until a phone exists |
 | 10 | Official store builds name one server origin, fixed at build time. There is no field, setting or hidden switch for another server. Local no-login mode stays. | A server address field |
 
 ## 2. Official builds connect to the official server only
@@ -148,11 +148,9 @@ The one exception is a flow in which the person has just signed in again
 
 ## 3. What the server has today
 
-Checked in the server repository at `3e877118` (2026-12-21). Two more things are
-taken as existing although they are in open pull requests on that day, because
-those merge before this work starts: the address-first sign-in page
-(`signin.emailFirst`; Core #206, Server #329) and deletion of one's own account
-(Core #206, Server #327).
+Checked in the server repository at `3e877118` (2026-12-21). Merged since, and
+counted as existing here: the address-first sign-in page (`signin.emailFirst`)
+and deletion of one's own account (both Core #206, Server #331).
 
 | Has | Where |
 |---|---|
@@ -763,7 +761,7 @@ today; A3 adds that marker.
 | The device grant, idle | `apps.idleDays` of the personal home's layer, and `sessions.idleDays` there when set explicitly; the shorter one |
 | The device grant, longest age | `apps.maxDays` there, and `sessions.maxDays` there when set explicitly; the shorter one |
 | The window's app session | 24 hours, and the grant |
-| An organization's proof, longest age | `apps.maxDays` of the organization, and its `sessions.maxDays` when set explicitly **or when the organization requires its own single sign-on** (the open question of §16); the shorter one |
+| An organization's proof, longest age | `apps.maxDays` of the organization, and its `sessions.maxDays` when set explicitly; **where the organization requires its own single sign-on, 90 days as well** (§16, 4); the shortest one |
 | An organization's proof, idle | `apps.idleDays` of the organization, and its `sessions.idleDays` when set explicitly; the shorter one |
 | Entering an organization at all | Its `apps.access`, `apps.platforms`, `ssoOnly` and `passkeyRoles` |
 
@@ -868,7 +866,7 @@ deleting it inside the app. Apple's support page adds:
 ([Guidelines 5.1.1(v)](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage),
 [Offering account deletion in your app](https://developer.apple.com/support/offering-account-deletion-in-your-app/).)
 
-**We meet this with the deletion of one's own account** (Core #206, Server #327;
+**We meet this with the deletion of one's own account** (Core #206, Server #331;
 "Deleting your own account" in api.md). It is the person's own management, not
 administration, so the app has it: Settings → Account → Delete account, the same
 web page in the window. It takes effect after 7 days, or at once when the person
@@ -1696,10 +1694,10 @@ Each slice is reviewed before merge. State tests run on SQLite and PostgreSQL.
 - **One slice at a time edits the server's schema**, routes, settings registry
   and kinds. The order is S1, S2, A2, A3, A4, A8. Core's contract slices go C1,
   then A1; its web slices W2, then A6.
-- **The open pull requests merge first**: the address-first sign-in and own
-  account deletion (Core #206, Server #327 and #329) and the to-do reminders
-  (Core #205, Server #330). All of them touch the sign-in page, api.md or the
-  schema.
+- **The pull requests this waited for are merged**: the address-first sign-in
+  and own account deletion (Core #206, Server #331) and the to-do reminders
+  (Core #207). The server's half of the reminders is Server #333; it touches the
+  schema, so the slices that do come after it.
 - **Lists both repositories compare** (registries, error codes and their texts)
   change in a small Core change paired with each server slice and merged just
   before it.
@@ -1707,7 +1705,7 @@ Each slice is reviewed before merge. State tests run on SQLite and PostgreSQL.
   `app_devices.push_token` for it, so the reminders' push design needs no device
   table of its own.
 
-## 16. The owner's answers, and one open question
+## 16. The owner's answers
 
 Answered on 2026-12-21:
 
@@ -1721,18 +1719,8 @@ Answered on 2026-12-21:
 3. **Deleting one's own account** takes effect after 7 days, or at once when the
    person chooses that, and signing in cancels it within the 7 days. It is built
    that way (§8.1.2).
-
-**Open.** It does not hold up the start; the answer is needed before A7 ends.
-
-**When an organization requires its own single sign-on and has not changed the
-session length, should the app ask for that sign-on again every 90 days, as the
-browser does?**
-
-- *Yes (recommended, and what A3 builds).* Someone who was disabled at the
-  company's identity provider loses that organization's spaces within 90 days,
-  even if nobody removed them here. Only that organization asks; the app stays
-  signed in.
-- *No.* Someone who uses the app every day is never asked again, unless the
-  organization sets a limit.
-
-The choice is one condition in the gate (§7.3), so changing it later is cheap.
+4. **Where an organization requires its own single sign-on, the app asks for it
+   again every 90 days** by default; the organization may set it shorter. Someone who
+   was disabled at the company's identity provider loses that organization's
+   spaces within that time, even if nobody removed them here. Only that
+   organization asks; the app stays signed in (§7.3).
