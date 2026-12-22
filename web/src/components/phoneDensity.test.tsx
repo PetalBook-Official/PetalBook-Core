@@ -42,7 +42,7 @@ describe('a settings row with a small control', () => {
 })
 
 describe('the to-dos on a touch screen', () => {
-  it('draws each group as one bordered list with hairlines', async () => {
+  it('draws each group as rows with no box and no rule, the box of a row on the first line of its title', async () => {
     m = await mount(
       <SidebarProvider>
         <Routes>
@@ -64,12 +64,15 @@ describe('the to-dos on a touch screen', () => {
     const lists = [...document.querySelectorAll('[data-group] ul')]
     expect(lists.length).toBeGreaterThan(0)
     for (const list of lists) {
-      expect(classes(list)).toContain('pointer-coarse:border')
-      expect(classes(list)).toContain('pointer-coarse:divide-y')
+      expect(list.className).not.toMatch(/border|divide/)
       for (const item of list.children) {
-        expect(classes(item)).toContain('pointer-coarse:rounded-none')
-        // `border-0` would take the hairline too.
-        expect(classes(item)).not.toContain('pointer-coarse:border-0')
+        expect(item.className).not.toMatch(/\bborder/)
+        expect(classes(item)).toContain('items-start')
+        // 36 px (44 to a finger, by the label's own rule) beside a title of 8 + 20 + 8 (12 + 20 + 12).
+        expect(classes(item.querySelector('label'))).toContain('size-9')
+        const title =
+          item.querySelector('a, [data-slot="todo-about"]')?.closest('a') ?? item.querySelector('span.block')
+        expect(classes(title)).toEqual(expect.arrayContaining(['py-2', 'pointer-coarse:py-3']))
       }
     }
   })

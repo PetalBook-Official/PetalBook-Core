@@ -123,7 +123,9 @@ describe('the list', () => {
     expect(gone.textContent).toContain('旧年度计划')
     expect(gone.textContent).toContain(ttd.row.gone)
     expect(gone.querySelector('a')).toBeNull()
-    expect(gone.querySelector('span')!.className).toContain('text-muted-foreground')
+    expect(
+      [...gone.querySelectorAll('span')].find((e) => e.textContent === '旧年度计划' && !e.children.length)!.className,
+    ).toContain('text-muted-foreground')
   })
 
   it('marks a to-do done with its checkbox, and reopens it', async () => {
@@ -134,11 +136,11 @@ describe('the list', () => {
     await settle(() => !ids('today').includes('01FTODO002'), 'the row leaving Today')
   })
 
-  it('lets large text wrap inside the box of the list, which cuts what sticks out', async () => {
+  it('cuts the time and the space with large text instead of growing past the row', async () => {
     await boot()
-    const meta = document.querySelector('[data-slot="todo-time"]')!.parentElement!
-    expect(meta.className).toContain('pointer-coarse:shrink')
-    expect(meta.className).toContain('flex-wrap')
+    const time = document.querySelector('[data-slot="todo-time"]')!
+    expect(time.className).toContain('min-w-0')
+    expect(time.querySelector('time')!.className).toContain('truncate')
   })
   it('has a 44px tap area for the checkbox and the time on touch', async () => {
     await boot()

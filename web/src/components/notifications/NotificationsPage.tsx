@@ -1,15 +1,16 @@
 import { useMemo, useRef } from 'react'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
-import { topBarButton, topBarTextButton } from '@/components/layout/topBarStyles'
-import { Link, useSearchParams } from 'react-router'
-import { ArrowLeft, CheckCheck } from 'lucide-react'
+import { topBarTextButton } from '@/components/layout/topBarStyles'
+import { useSearchParams } from 'react-router'
+import { CheckCheck } from 'lucide-react'
 import { useMarkAllNotificationsRead, useNotificationList } from '@/api/hooks'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { hideFrom } from '@/components/layout/topBarFold'
 import { Button } from '@/components/ui/button'
+import { ROW_LIST, ROW_LIST_OUT } from '@/lib/listRow'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { NOTIFY_KINDS } from '@/api/types'
 import { tn } from '@/i18n/notify'
@@ -64,9 +65,6 @@ export default function NotificationsPage() {
           </Button>
         }
       >
-        <Link to="/" aria-label={tn.back} className={`${topBarButton} md:hidden`}>
-          <ArrowLeft className="size-5" />
-        </Link>
         <h1 className="truncate text-base font-semibold">{tn.title}</h1>
       </TopBar>
       <main className={NARROW_COLUMN}>
@@ -92,7 +90,7 @@ export default function NotificationsPage() {
         {list.isPending && <ListSkeleton toolbar={false} />}
         {list.isError && !list.data && <ErrorState message={tn.loadFailed} onRetry={() => void list.refetch()} />}
         {list.isSuccess && items.length === 0 && (
-          <div className="rounded-xl border px-4 py-10 text-center text-sm">
+          <div className="px-4 py-16 text-center text-sm">
             <p className="font-medium">
               {filter === 'unread' ? tn.emptyUnread : filter === 'all' ? tn.empty : tn.emptyKind}
             </p>
@@ -100,7 +98,7 @@ export default function NotificationsPage() {
           </div>
         )}
         {items.length > 0 && (
-          <div className="overflow-hidden rounded-xl border bg-card" role="list" aria-label={tn.title}>
+          <div className={`${ROW_LIST} ${ROW_LIST_OUT}`} role="list" aria-label={tn.title}>
             {items.map((n) => (
               <div role="listitem" key={n.id}>
                 <NotificationRow item={n} />
