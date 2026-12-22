@@ -83,7 +83,7 @@ async function endedAt(path: string, reason: EndedReason, last: LastMethod | nul
   await settle(() => document.querySelector('[data-testid="app"]') !== null, 'the app')
   await endSession(m, reason)
   await settle(() => locationText().startsWith('/login'), 'the sign-in page')
-  await settle(() => document.querySelector('main') !== null && !text().includes('…'), 'the page')
+  await settle(() => document.querySelector('main h1') !== null && !text().includes('…'), 'the page')
 }
 
 describe('after a session that began with a mailed code', () => {

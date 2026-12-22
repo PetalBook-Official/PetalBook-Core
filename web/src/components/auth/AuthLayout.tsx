@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useSession } from '@/api/hooks'
 import { Logo } from '@/components/brand/Logo'
 import { LanguageToggle } from '@/components/layout/LanguageMenu'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
+import { Steps, Swap } from '@/components/ui/motion'
+import { dropCover, raiseCover } from '@/components/auth/cover'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 
@@ -14,6 +16,10 @@ export function AuthLayout({
   heading,
   intro,
   tagline,
+  mark,
+  waiting,
+  step,
+  depth,
   children,
 }: {
   // The page's name, in the tab title; also the heading unless `heading` says it in more words.
@@ -22,38 +28,72 @@ export function AuthLayout({
   intro?: string
   // A line under the mark, in place of the product's name (the sign-in page says it in its heading).
   tagline?: string
+  // In place of the product's mark and the line under it (on the way to a provider: GoingMark).
+  mark?: ReactNode
+  // The page is not known yet (AuthFallback): the frame and the mark alone, with the room of the words.
+  waiting?: boolean
+  // Which of the page's stages this is, and how deep: the card moves from one to the next (ui/motion, Steps).
+  step?: string
+  depth?: number
   children: ReactNode
 }) {
   // On an organization's own host the pages are that organization's: its name stands beside the app's.
   const org = useSession().data?.host?.name
-  useDocumentTitle(`${title} · ${org ? `${org} · ` : ''}${t.appName}`)
+  useDocumentTitle(waiting ? null : `${title} · ${org ? `${org} · ` : ''}${t.appName}`)
+  // Leaving for the app, a copy of the page stays over it until it is there; the next page of this kind has no need of it.
+  const shell = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = shell.current
+    dropCover()
+    return () => raiseCover(el)
+  }, [])
   return (
     <div
+      ref={shell}
       data-slot="auth-shell"
       className="flex min-h-svh flex-col bg-card sm:bg-[radial-gradient(60rem_28rem_at_50%_-8rem,color-mix(in_oklch,var(--brand)_9%,transparent),transparent)] sm:bg-muted/50 dark:sm:bg-background"
     >
       <main className="flex w-full flex-1 flex-col items-center px-0 pt-6 pb-4 sm:justify-center sm:px-4 sm:pt-10">
-        <div
+        <Steps
+          join="auth"
+          step={step}
+          depth={depth}
           data-slot="auth-card"
           className="flex w-full max-w-[26rem] flex-col gap-5 px-4 pt-2 sm:rounded-2xl sm:border sm:bg-card sm:px-8 sm:py-8 sm:shadow-sm [&_[data-slot=input]]:h-10 [&_[data-slot=input]]:pointer-coarse:h-11 [&_[data-slot=button]]:pointer-coarse:min-h-11"
         >
           <div className="grid justify-items-center gap-3 text-center">
-            <div className="flex flex-col items-center gap-2">
-              <Logo className="size-10 rounded-xl" />
-              <span className="text-sm font-medium text-muted-foreground">{tagline ?? t.appName}</span>
-              {org && (
-                <span className="max-w-full truncate text-xs text-muted-foreground" data-slot="auth-org">
-                  {org}
+            {mark ?? (
+              <div className="flex flex-col items-center gap-2">
+                <span data-carry="mark">
+                  <Logo className="size-10 rounded-xl" />
                 </span>
-              )}
-            </div>
+                <span className="min-h-5 text-sm font-medium text-muted-foreground">
+                  {waiting ? null : (tagline ?? t.appName)}
+                </span>
+                {org && (
+                  <span className="max-w-full truncate text-xs text-muted-foreground" data-slot="auth-org">
+                    {org}
+                  </span>
+                )}
+              </div>
+            )}
             <div className="grid gap-1.5">
-              <h1 className="text-xl font-semibold text-balance">{heading ?? title}</h1>
-              {intro && <p className="text-sm text-balance text-muted-foreground">{intro}</p>}
+              {waiting ? (
+                <span className="h-7" />
+              ) : (
+                <h1 className="text-xl font-semibold text-balance">
+                  <Swap on={heading ?? title}>{heading ?? title}</Swap>
+                </h1>
+              )}
+              {intro && (
+                <p className="text-sm text-balance text-muted-foreground">
+                  <Swap on={intro}>{intro}</Swap>
+                </p>
+              )}
             </div>
           </div>
           {children}
-        </div>
+        </Steps>
       </main>
       <footer className="flex items-center justify-center gap-1 px-4 pt-2 pb-6">
         <LanguageToggle className="size-10" />
