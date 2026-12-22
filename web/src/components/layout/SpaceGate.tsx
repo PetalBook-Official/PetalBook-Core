@@ -9,6 +9,7 @@ import { addressSlug } from '@/lib/orgAddress'
 import { t } from '@/i18n'
 import { SettingsNoticeBanner } from './SettingsNoticeBanner'
 import { StorageNoticeBanner } from './StorageNoticeBanner'
+import { TopBar } from './TopBar'
 import { ReadOnlyBar } from './ReadOnlyBar'
 import { SpaceDisabled } from './SpaceDisabled'
 import { RestoreGate } from './RestoreGate'
@@ -21,7 +22,8 @@ import { Reveal } from '@/components/ui/motion'
 // whether it does not exist or is someone else's. (An administrator can open
 // any space; see useActiveSpace.) A space an administrator switched off is in
 // the list, and says so instead of failing on every request.
-export function SpaceGate() {
+// `bare` is a page with no app around it (the print view): it has no bar to show while it waits.
+export function SpaceGate({ bare = false }: { bare?: boolean }) {
   const { space = '' } = useParams()
   const spaces = useSpaces()
   const { spaces: all, resolving } = useActiveSpace()
@@ -52,7 +54,13 @@ export function SpaceGate() {
   // Every way out ends in the space, its organization's verification step, not found, or an error with a retry: the
   // move to the other place (adopt) is made at once, and a question about where the space is that failed says so.
   if (other.failed) return <ErrorState message={other.failed.message} onRetry={other.retry} />
-  if (spaces.isPending || other.pending || other.tenant || resolving) return <PageFallback />
+  if (spaces.isPending || other.pending || other.tenant || resolving)
+    return (
+      <>
+        {!bare && <TopBar />}
+        <PageFallback />
+      </>
+    )
   if (spaces.isError && !spaces.data)
     return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   if (!current) return <NotFoundPage message={t.editor.spaceMissing} />

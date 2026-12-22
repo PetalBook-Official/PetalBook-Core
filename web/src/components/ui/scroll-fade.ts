@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { motionOk } from '@/lib/motion'
 
 const FADE = 24
 const MASK =
@@ -48,8 +49,10 @@ export function useScrollFade(ref: RefObject<HTMLElement | null>) {
 const OWN_MOVES = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
 const SETTLE_MS = 10_000
 
-function keepInView(strip: HTMLElement, cur: Element) {
-  const show = () => cur.scrollIntoView({ inline: 'center', block: 'nearest' })
+// `glide`: another one was chosen in a strip that is looked at, so it goes there; the first one is simply in view.
+function keepInView(strip: HTMLElement, cur: Element, glide: boolean) {
+  const behavior = glide && motionOk() ? 'smooth' : 'auto'
+  const show = () => cur.scrollIntoView({ inline: 'center', block: 'nearest', behavior })
   show()
   if (typeof ResizeObserver === 'undefined') return { watch: () => {}, stop: () => {} }
   const sized = new ResizeObserver(show)
@@ -97,9 +100,10 @@ export function useScrollCurrentIntoView(ref: RefObject<HTMLElement | null>) {
         frame = requestAnimationFrame(run)
         return
       }
+      const glide = shown.current !== null
       shown.current = cur
       kept.current?.stop()
-      kept.current = cur && ref.current ? keepInView(ref.current, cur) : null
+      kept.current = cur && ref.current ? keepInView(ref.current, cur, glide) : null
     }
     run()
     return () => cancelAnimationFrame(frame)

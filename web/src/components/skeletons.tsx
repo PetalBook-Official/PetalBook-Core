@@ -29,6 +29,7 @@ import {
 } from '@/components/layout/frames'
 import type { PageWidth } from '@/lib/pageWidth'
 import {
+  CARD_EDGE,
   GREETING_LINE,
   SECTION_BODY,
   SECTION_STACK,
@@ -171,6 +172,44 @@ export function PageLinesSkeleton({ rows = 4 }: { rows?: number }) {
     <Busy slot="page-lines" className="">
       <Rows rows={rows} out />
     </Busy>
+  )
+}
+
+// The rows of a list with a border around it (people, tokens, places), as many as are known to come or one. With none to
+// come, the line that says so.
+export function BoxRowsSkeleton({ rows = 1, lines = 2 }: { rows?: number; lines?: 1 | 2 }) {
+  return (
+    <Busy slot="box-rows" className="w-full min-w-0">
+      {rows === 0 ? (
+        <Line line="h-5" bar="h-4" w="w-2/5" />
+      ) : (
+        <div className="divide-y divide-border/60 rounded-lg border">
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} data-skeleton-row="" className={`flex items-center gap-3 px-3 py-2 ${CARD_EDGE}`}>
+              <div className="min-w-0 flex-1">
+                <Line line="h-5" bar="h-4" w="w-2/5" />
+                {lines === 2 && <Line line="h-4" bar="h-3" w="w-1/4" />}
+              </div>
+              <Skeleton className="h-5 w-12 shrink-0" />
+            </div>
+          ))}
+        </div>
+      )}
+    </Busy>
+  )
+}
+
+// Words that are known, before their page is: bars on the lines they will take, however they wrap.
+export function WordsSkeleton({ children, className = '' }: { children: string; className?: string }) {
+  return (
+    <div aria-hidden="true" className={`relative overflow-hidden ${className}`}>
+      <p className="invisible text-sm">{children}</p>
+      <div className="absolute inset-0 grid auto-rows-[1lh] text-sm">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Line key={i} line="h-[1lh]" bar="h-3.5" w="w-full" />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -864,13 +903,23 @@ function SettingsDialogSkeleton() {
 
 export type RouteKind = 'editor' | 'home' | 'list' | 'narrow' | 'import' | 'settings' | 'admin'
 
-// What a route shows while its chunk is read: the top bar and the shape of the kind of page it is.
-export function RouteSkeleton({ kind }: { kind: RouteKind }): ReactNode {
+// What a route shows while its chunk is read: the top bar and the shape of the kind of page it is. `bar` is the real bar
+// with the page's name, where the app is around it; `above` is what the page has over its list, so that the list is where
+// it will be.
+export function RouteSkeleton({
+  kind,
+  bar = <TopBarSkeleton />,
+  above,
+}: {
+  kind: RouteKind
+  bar?: ReactNode
+  above?: ReactNode
+}): ReactNode {
   switch (kind) {
     case 'editor':
       return (
         <>
-          <TopBarSkeleton />
+          {bar}
           {/* Most people who open a page can write in it, and their page has the strip of tools. */}
           <EditorSkeleton toolbar />
         </>
@@ -878,30 +927,38 @@ export function RouteSkeleton({ kind }: { kind: RouteKind }): ReactNode {
     case 'home':
       return (
         <>
-          <TopBarSkeleton />
+          {bar}
           <HomeSkeleton />
         </>
       )
     case 'list':
       return (
         <>
-          <TopBarSkeleton />
-          <ListSkeleton framed />
+          {bar}
+          {above ? (
+            <Busy slot="list-page" className={`${LIST_COLUMN} space-y-5`}>
+              {above}
+              <ListSkeleton />
+            </Busy>
+          ) : (
+            <ListSkeleton framed />
+          )}
         </>
       )
     case 'narrow':
       return (
         <>
-          <TopBarSkeleton />
-          <div className={NARROW_COLUMN}>
+          {bar}
+          <Busy slot="narrow-page" className={NARROW_COLUMN}>
+            {above}
             <ListSkeleton toolbar={false} />
-          </div>
+          </Busy>
         </>
       )
     case 'import':
       return (
         <>
-          <TopBarSkeleton />
+          {bar}
           <div className={IMPORT_COLUMN}>
             <SectionSkeleton />
           </div>

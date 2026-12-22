@@ -76,7 +76,9 @@ export default function AllSpacesPage() {
       <TopBar>
         <h1 className="truncate text-sm font-medium">{t.spaces.allSpaces}</h1>
         {spaces.data && (
-          <span className="shrink-0 text-xs text-muted-foreground">{t.spaces.allSpacesSummary(all.length)}</span>
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground">
+            {t.spaces.allSpacesSummary(all.length)}
+          </span>
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-spaces-page">

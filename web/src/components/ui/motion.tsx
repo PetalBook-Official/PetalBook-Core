@@ -9,9 +9,9 @@ import {
   type ReactNode,
 } from 'react'
 import { cn } from 'cn'
-import { arrive, usePlaceholder, Waiting } from '@/components/ui/arrive'
+import { arrive, follow, spotOf, usePlaceholder, Waiting, type Spot } from '@/components/ui/arrive'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
-import { EASE, flow, motionOk, MS, SHIFT, typing } from '@/lib/motion'
+import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
 
 // The shared pieces of the app's motion (docs/design/motion.md). In every one of them React puts the finished page in
 // place first, and the motion is a layer over it: focus, values and what a screen reader finds are right in the first
@@ -55,14 +55,13 @@ export function useOpening<T extends HTMLElement>(on: string) {
   useLayoutEffect(() => {
     if (shown.current === on) return
     shown.current = on
-    if (root.current) arrive([...root.current.children])
+    // What a person writes changes nothing with a motion (how the text is saved, in the bar over it).
+    if (root.current) arrive([...root.current.children], undefined, !typing())
   }, [on])
   return root
 }
 
 // --- open and close ---------------------------------------------------------------
-
-const REVEAL = 'pb-reveal'
 
 // Something that needs room of its own: a message, a section, a captcha. Opening pushes what is below it, closing lets
 // it come back. While it closes it keeps its last content, for the eye only; closed, it is not in the page at all.
@@ -113,7 +112,7 @@ export class Reveal extends Component<
     if (!motionOk()) return
     this.span = [from, to]
     const m = flow(el, [at(from), at(to)], { ms: to ? MS.base : MS.fast, ease: EASE.move })
-    m.id = REVEAL
+    m.id = ROOM
     m.onfinish = () => {
       if (this.motion !== m) return
       this.motion = null
@@ -267,7 +266,7 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
     const root = this.root.current!
     this.rest()
     // What is still opening or closing inside is done at once, so that the new step is measured as it will be.
-    for (const a of root.getAnimations?.({ subtree: true }) ?? []) if (a.id === REVEAL) a.finish()
+    for (const a of root.getAnimations?.({ subtree: true }) ?? []) if (a.id === ROOM) a.finish()
     const after = look(root, this.depth)
     // The new step is shorter, and the page could not stay scrolled as far as it was.
     const pulled = before.scrolled.filter(
@@ -399,9 +398,6 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
 
 // --- rows -----------------------------------------------------------------------------
 
-// Further than this the end of a list does not travel: what is below it is simply there.
-const ROOM_MAX = 240
-
 // Whether two orders of the same things differ by one of them having been moved.
 function oneMoved<T>(a: T[], b: T[]): boolean {
   const i = a.findIndex((x, n) => x !== b[n])
@@ -411,6 +407,12 @@ function oneMoved<T>(a: T[], b: T[]): boolean {
     const [p, q] = [without(a, x), without(b, x)]
     return p.every((y, n) => y === q[n])
   })
+}
+
+interface Before {
+  at: Map<HTMLElement, DOMRect>
+  box: DOMRect
+  spot: Spot | null
 }
 
 // A list whose rows come, go and change places while it is looked at: a new row fades in, one that is gone fades out
@@ -431,29 +433,35 @@ export class Rows extends Component<
     return keys.join('\n')
   }
 
-  getSnapshotBeforeUpdate(prev: { children?: ReactNode }): Map<HTMLElement, DOMRect> | null {
+  getSnapshotBeforeUpdate(prev: { children?: ReactNode }): Before | null {
     const root = this.root.current
     if (!root || this.props.still || prev.children === this.props.children) return null
     if (Rows.keys(prev.children) === Rows.keys(this.props.children)) return null
     if (typing() || !motionOk()) return null
     // Where they are now, halfway to a place if need be; the box as it will be left.
     const at = new Map(this.rows().map((el) => [el, el.getBoundingClientRect()]))
+    const spot = spotOf(root)
     this.rest()
-    return at.set(root, root.getBoundingClientRect())
+    return { at, box: root.getBoundingClientRect(), spot }
   }
 
-  componentDidUpdate(_: unknown, __: unknown, before: Map<HTMLElement, DOMRect> | null) {
+  componentDidUpdate(_: unknown, __: unknown, was: Before | null) {
     const root = this.root.current
-    if (!root || !before) return
-    const box = before.get(root)!
-    before.delete(root)
+    if (!root || !was) return
+    const { at: before, box } = was
     const now = this.rows()
     const box2 = root.getBoundingClientRect()
+    // What is below the list goes along with its end, also where words ("none yet") or a placeholder had the room.
+    const end = was.spot && follow(was.spot)
+    if (end) this.running.push(end)
     const kept = now.filter((el) => before.has(el))
     const old = [...before.keys()].filter((el) => el.isConnected)
     // With nothing left, what was there fades out; with other rows in its place, they fade in.
     const another = kept.length === 0 && before.size > 0 && now.length > 0
-    if (another || !oneMoved(old, kept)) return arrive(now)
+    if (another || !oneMoved(old, kept)) {
+      arrive(now)
+      return this.settle()
+    }
     const seen = (r: DOMRect) => r.bottom > 0 && r.top < window.innerHeight
     const places = kept.map((el) => [el, before.get(el)!, el.getBoundingClientRect()] as const)
     const gone = [...before].filter(([el, r]) => !el.isConnected && seen(r))
@@ -463,15 +471,12 @@ export class Rows extends Component<
       if ((Math.abs(x) > 0.5 || Math.abs(y) > 0.5) && (seen(from) || seen(to)))
         this.running.push(flow(el, { transform: `translate(${x}px, ${y}px)` }, { ease: EASE.move }))
     }
-    // What is below the list goes along with its end. (The rows of a table have no margin: there it cuts.)
-    const more = box.height - box2.height
-    if (Math.abs(more) > 0.5 && Math.abs(more) <= ROOM_MAX && root.tagName !== 'TBODY') {
-      const m = parseFloat(getComputedStyle(root).marginBottom) || 0
-      this.running.push(
-        flow(root, [{ marginBottom: `${m + more}px` }, { marginBottom: `${m}px` }], { ease: EASE.move }),
-      )
-    }
     if (gone.length > 0 && root.tagName !== 'TBODY') this.copies(root, box, gone)
+    this.settle()
+  }
+
+  // At the end nothing is left over.
+  private settle() {
     const mine = this.running
     void Promise.allSettled(mine.map((a) => a.finished)).then(() => this.running === mine && this.rest())
   }
@@ -499,8 +504,9 @@ export class Rows extends Component<
         position: 'absolute',
         boxSizing: 'border-box',
         margin: '0',
-        left: `${r.left - box.left - root.clientLeft}px`,
-        top: `${r.top - box.top - root.clientTop}px`,
+        // In a list that is scrolled the layer lies at its start, not at what is seen of it.
+        left: `${r.left - box.left - root.clientLeft + root.scrollLeft}px`,
+        top: `${r.top - box.top - root.clientTop + root.scrollTop}px`,
         width: `${r.width}px`,
         height: `${r.height}px`,
         opacity: '0',
@@ -536,18 +542,28 @@ export class Rows extends Component<
 
 // --- change in place ------------------------------------------
 
-// A word, a heading or a view that becomes another where it stands: the new one fades in, without being made anew.
-export function Swap({ on, children, className }: { on: string; children: ReactNode; className?: string }) {
-  const root = useRef<HTMLSpanElement>(null)
-  const shown = useRef(on)
-  useLayoutEffect(() => {
-    if (shown.current === on) return
-    shown.current = on
-    if (root.current && motionOk()) flow(root.current, { opacity: 0 }, { ms: MS.fast })
-  }, [on])
-  return (
-    <span ref={root} className={cn('block', className)}>
-      {children}
-    </span>
-  )
+// A word, a heading or a view that becomes another where it stands: the new one fades in, without being made anew, and
+// what is below it goes along with its height.
+export class Swap extends Component<{ on: string; children: ReactNode; className?: string }> {
+  private root = createRef<HTMLSpanElement>()
+
+  getSnapshotBeforeUpdate(prev: { on: string }): Spot | null {
+    const el = this.root.current
+    return prev.on !== this.props.on && el && motionOk() ? spotOf(el) : null
+  }
+
+  componentDidUpdate(prev: { on: string }, _: unknown, was: Spot | null) {
+    const el = this.root.current
+    if (prev.on === this.props.on || !el || !motionOk()) return
+    flow(el, { opacity: 0 }, { ms: MS.fast })
+    if (was) follow(was)
+  }
+
+  render() {
+    return (
+      <span ref={this.root} className={cn('block', this.props.className)}>
+        {this.props.children}
+      </span>
+    )
+  }
 }

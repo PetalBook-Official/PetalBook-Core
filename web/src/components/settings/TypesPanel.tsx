@@ -38,6 +38,12 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
   const types = useTypes()
   // The type being edited, or `new`.
   const [open, setOpen] = useState<string | 'new' | null>(null)
+  // One just made: its form closes, and its row opens once it is in the list.
+  const [made, setMade] = useState<string | null>(null)
+  if (made !== null && types.data?.types.some((x) => x.name === made)) {
+    setMade(null)
+    setOpen(made)
+  }
 
   if (types.isPending) return <SectionSkeleton />
   if (types.isError) return <ErrorState message={tp.types.loadFailed} onRetry={() => void types.refetch()} />
@@ -51,14 +57,14 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
         <NoticesSection notices={notices} />
       </Reveal>
       <SettingsSection title={tp.types.title} description={canManage ? tp.types.help : tp.types.helpReadOnly}>
-        {list.length === 0 && open !== 'new' && (
+        <Reveal open={list.length === 0 && open !== 'new'}>
           <SettingsNote>
             <span data-slot="types-empty" className="grid gap-2">
               <span>{tp.types.none}</span>
               <span>{canManage ? tp.types.noneExample : tp.types.noneExampleReadOnly}</span>
             </span>
           </SettingsNote>
-        )}
+        </Reveal>
         <Rows className="grid gap-2 empty:hidden">
           {list.map((type) => (
             <li key={type.name} data-type={type.name} className="rounded-lg border">
@@ -97,8 +103,10 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
               </Reveal>
             </li>
           ))}
+        </Rows>
+        <Reveal open={open === 'new'}>
           {open === 'new' && (
-            <li className={`rounded-lg border p-3 ${CARD_EDGE}`} data-type="new">
+            <div className={`rounded-lg border p-3 ${CARD_EDGE}`} data-type="new">
               <TypeEditor
                 type={null}
                 others={list.map((x) => x.name)}
@@ -106,13 +114,16 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
                 canManage={canManage}
                 onClose={() => setOpen(null)}
                 onGone={() => setOpen(null)}
-                onCreated={(name) => setOpen(name)}
+                onCreated={(name) => {
+                  setOpen(null)
+                  setMade(name)
+                }}
               />
-            </li>
+            </div>
           )}
-        </Rows>
+        </Reveal>
         {canManage && open !== 'new' && (
-          <div>
+          <div className="pb-fade">
             <Button variant="outline" size="sm" onClick={() => setOpen('new')}>
               <Plus />
               {tp.types.newType}
@@ -183,41 +194,42 @@ function BindingsSection({
   const title = (name: string) => types.find((x) => x.name === name)?.title || name
   return (
     <SettingsSection title={tp.bindings.title} description={tp.bindings.help}>
-      {bindings.length === 0 ? (
-        <SettingsNote>{canManage ? tp.bindings.none : tp.bindings.noneReadOnly}</SettingsNote>
-      ) : (
-        <Rows className="divide-y divide-border/60 rounded-lg border">
-          {bindings.map((b) => (
-            <li
-              key={b.folder}
-              data-binding={b.folder}
-              className={`flex items-center justify-between gap-3 px-3 py-2 ${CARD_EDGE}`}
-            >
-              <span className="min-w-0 truncate text-sm">
-                <span className="font-mono">{b.folder === '' ? tp.bindings.root : b.folder}</span>
-                <span className="mx-2 text-muted-foreground">→</span>
-                <span>{title(b.type)}</span>
-              </span>
-              {canManage && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={bind.isPending}
-                  aria-label={tp.bindings.unbindOf(b.folder === '' ? tp.bindings.root : b.folder)}
-                  onClick={() =>
-                    bind.mutate(
-                      { folder: b.folder, type: '' },
-                      { onError: (e) => toast.error(errorMessage(e, tp.bindings.failed)) },
-                    )
-                  }
-                >
-                  {tp.bindings.unbind}
-                </Button>
-              )}
-            </li>
-          ))}
-        </Rows>
+      {bindings.length === 0 && (
+        <div className="pb-fade">
+          <SettingsNote>{canManage ? tp.bindings.none : tp.bindings.noneReadOnly}</SettingsNote>
+        </div>
       )}
+      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+        {bindings.map((b) => (
+          <li
+            key={b.folder}
+            data-binding={b.folder}
+            className={`flex items-center justify-between gap-3 px-3 py-2 ${CARD_EDGE}`}
+          >
+            <span className="min-w-0 truncate text-sm">
+              <span className="font-mono">{b.folder === '' ? tp.bindings.root : b.folder}</span>
+              <span className="mx-2 text-muted-foreground">→</span>
+              <span>{title(b.type)}</span>
+            </span>
+            {canManage && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={bind.isPending}
+                aria-label={tp.bindings.unbindOf(b.folder === '' ? tp.bindings.root : b.folder)}
+                onClick={() =>
+                  bind.mutate(
+                    { folder: b.folder, type: '' },
+                    { onError: (e) => toast.error(errorMessage(e, tp.bindings.failed)) },
+                  )
+                }
+              >
+                {tp.bindings.unbind}
+              </Button>
+            )}
+          </li>
+        ))}
+      </Rows>
     </SettingsSection>
   )
 }

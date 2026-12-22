@@ -245,12 +245,14 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
   const anyOn = site || gh
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-6">
-      <p
-        role="status"
-        className={`rounded-lg border p-3 text-sm ${anyOn ? 'text-muted-foreground' : 'border-dashed bg-muted/40'} ${CARD_EDGE}`}
-      >
-        {anyOn ? a.stateOn : a.stateOff}
-      </p>
+      <Swap on={anyOn ? 'on' : 'off'}>
+        <p
+          role="status"
+          className={`rounded-lg border p-3 text-sm ${anyOn ? 'text-muted-foreground' : 'border-dashed bg-muted/40'} ${CARD_EDGE}`}
+        >
+          {anyOn ? a.stateOn : a.stateOff}
+        </p>
+      </Swap>
       <Group id="publishing-group-serving" title={a.groups.serving} help={a.groups.servingHelp} on={site}>
         <SettingsRows>
           <SettingsRow inline title={a.site} help={siteOff ? a.targetOff : a.siteHelp} controlId="publishing-site">

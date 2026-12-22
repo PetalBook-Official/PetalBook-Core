@@ -18,7 +18,7 @@ import {
 import type { GitHubInstallation, GitHubInstallationsOf, GitHubPendingClaim, Provider } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
+import { SectionSkeleton, BoxRowsSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -272,7 +272,7 @@ function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack
     const timers = PENDING_RETRY_MS.map((ms) => setTimeout(() => void refetch(), ms))
     return () => timers.forEach(clearTimeout)
   }, [justBack, waiting, refetch])
-  if (list.isPending) return <SectionSkeleton />
+  if (list.isPending) return <BoxRowsSkeleton />
   if (list.isError)
     return <ErrorState message={t.fmt.labeled(c.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
   const pending = list.data.pending.filter(

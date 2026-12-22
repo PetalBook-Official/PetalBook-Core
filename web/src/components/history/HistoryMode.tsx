@@ -383,15 +383,13 @@ export default function HistoryMode({
           </div>
         </div>
 
-        {/* The choices' room while the versions are read, so what is below does not move down when they are. */}
-        {status === 'loading' && (
-          <div aria-hidden className={`${HISTORY_COLUMN} grid gap-1 pt-3 text-xs`}>
-            <span>&nbsp;</span>
-            <span className="h-8 pointer-coarse:h-9" />
-          </div>
-        )}
-        {status === 'ok' && (
-          <div className={`${HISTORY_COLUMN} flex flex-wrap items-end gap-x-4 gap-y-2 pt-3`}>
+        {/* While the versions are read the choices have their room, on as many lines as they take, and are not there. */}
+        {(status === 'ok' || status === 'loading') && (
+          <div
+            key={status}
+            aria-hidden={status === 'loading' || undefined}
+            className={`${HISTORY_COLUMN} flex flex-wrap items-end gap-x-4 gap-y-2 pt-3 ${status === 'loading' ? 'invisible' : 'pb-fade'}`}
+          >
             <label className="grid gap-1 text-xs text-muted-foreground">
               {t.history.compareWith}
               <NativeSelect

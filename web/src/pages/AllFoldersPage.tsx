@@ -69,7 +69,7 @@ export default function AllFoldersPage() {
       <TopBar>
         <h1 className="truncate text-sm font-medium">{t.allFolders.title}</h1>
         {tree.data && (
-          <span className="shrink-0 text-xs text-muted-foreground">{t.allFolders.summary(all.length)}</span>
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground">{t.allFolders.summary(all.length)}</span>
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-folders-page">

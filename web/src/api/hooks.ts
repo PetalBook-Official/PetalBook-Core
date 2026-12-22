@@ -2386,6 +2386,8 @@ export function useNotificationList(kind: string, unread: boolean, limit = 20, e
     getNextPageParam: (last) => last.next || undefined,
     staleTime: 0,
     enabled,
+    // Another filter keeps what is there until its own answer comes.
+    placeholderData: keepPreviousData,
   })
 }
 

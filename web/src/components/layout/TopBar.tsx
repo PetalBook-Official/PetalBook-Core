@@ -4,7 +4,7 @@ import { topBarFrame, topBarPanelFrame } from './topBarStyles'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { FOLD_MAX, pickFold } from './topBarFold'
-import { arrive } from '@/components/ui/arrive'
+import { arrive, leaveName } from '@/components/ui/arrive'
 
 // The step the bar is on (topBarFold), for the menus that are drawn outside it: what the bar has folded away is in them.
 const FoldContext = createContext(0)
@@ -44,6 +44,11 @@ export function TopBar({
     set.current = actionsKey
     if (end.current) arrive([...end.current.children])
   }, [actionsKey])
+  // Another bar with the same name in it goes on with it: the name does not fade in twice.
+  useLayoutEffect(() => {
+    const el = title.current
+    return () => void (el && leaveName(el))
+  }, [])
   const titleBar = useTitleBar()
   const controlsAtEnd = titleBar.end && !panel
   // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
@@ -116,6 +121,7 @@ export function TopBar({
       <div
         ref={title}
         data-slot="bar-title"
+        data-stands="name"
         className={
           panel ? 'flex shrink-0 items-center gap-2' : 'flex min-w-28 flex-1 items-center gap-2 fold-4:min-w-16'
         }

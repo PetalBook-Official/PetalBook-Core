@@ -30,7 +30,7 @@ import { lang } from '@/i18n'
 import { weekStartsOnMonday } from '@/lib/weekStart'
 import { tcal } from '@/i18n/calendar'
 import { Bar, NavButton, Notes, pageName, PageChip, type StyleOf } from './DateViewKit'
-import { useOpening } from '@/components/ui/motion'
+import { Reveal, useOpening } from '@/components/ui/motion'
 
 // The timeline of a folder or a tag: a row for each page, a bar from its start to its end over a range of weeks. A
 // page without an end is one day long; one without a start is not drawn, and a note counts them. Only the weeks of the
@@ -159,11 +159,11 @@ export default function TimelineView({ scope, type, start: chosen, end, filters,
         retryText={tcal.timeline.retry}
         onRetry={refetch}
       />
-      {noStart > 0 && (
+      <Reveal open={noStart > 0}>
         <p role="note" data-slot="no-start" className="mb-2 text-xs text-muted-foreground">
           {tcal.timeline.noStart(noStart)}
         </p>
-      )}
+      </Reveal>
       {bars.length === 0 && !loading && !error && (
         <p className="py-8 text-center text-sm text-muted-foreground pb-fade">{tcal.timeline.empty}</p>
       )}

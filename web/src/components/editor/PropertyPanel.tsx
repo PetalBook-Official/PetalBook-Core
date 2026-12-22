@@ -70,7 +70,9 @@ export default function PropertyPanel({
         </div>
       ) : (
         <>
-          {notice && <p className="mb-1.5 text-xs text-muted-foreground">{notice}</p>}
+          <Reveal open={!!notice}>
+            <p className="mb-1.5 text-xs text-muted-foreground">{notice}</p>
+          </Reveal>
           {fields.length > 0 && (
             <Rows
               as="div"

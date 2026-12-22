@@ -65,14 +65,17 @@
     --pb-wait: 300ms;
 }
 
-/* While the theme or the palette changes (providers/theme): the colors go over, nothing else moves. */
-.pb-theme,
-.pb-theme *,
-.pb-theme *::before,
-.pb-theme *::after {
-    transition-property: color, background-color, border-color, outline-color, fill, stroke !important;
-    transition-duration: var(--transition-duration-base) !important;
-    transition-delay: 0s !important;
+/* The theme or the palette changes (providers/theme): a picture of the page in its old colors fades out over the page in
+   the new ones, which is not part of it and takes every press. */
+.pb-theme {
+    view-transition-name: none;
+}
+::view-transition {
+    pointer-events: none;
+}
+::view-transition-old(root) {
+    animation-duration: var(--transition-duration-base);
+    animation-timing-function: ease-out;
 }
 
 /* On the way to another site: a short run along a line, from one mark to the other. */

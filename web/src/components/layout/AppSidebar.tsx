@@ -371,7 +371,8 @@ function FolderBranch({
   const extra =
     !loading && cur && cur.folder === path && !shown.some((p) => p.id === cur.id) && pages > shown.length ? cur : null
   // Counted from the tree, so it holds while the pages are read; a failed read leaves them all to the folder's page.
-  const more = loading ? 0 : subfolders.length - kids.shown.length + Math.max(0, pages - shown.length - (extra ? 1 : 0))
+  const listed = loading ? Math.min(room, pages) : shown.length + (extra ? 1 : 0)
+  const more = subfolders.length - kids.shown.length + Math.max(0, pages - listed)
   return (
     <Rows role="group" className="flex min-w-0 flex-col gap-1 pt-1 pointer-coarse:gap-0 pointer-coarse:pt-0">
       {kids.shown.map((c) => (
@@ -389,11 +390,13 @@ function FolderBranch({
           ctx={ctx}
         />
       )}
-      {loading && (
-        <li role="none" aria-hidden="true">
-          <Skeleton className="mx-2 h-6" />
-        </li>
-      )}
+      {/* As many as will come, each as tall as a row: the tree says how many pages the folder has. */}
+      {loading &&
+        Array.from({ length: Math.min(room, pages) }, (_, i) => (
+          <li key={`wait-${i}`} role="none" aria-hidden="true" className="flex h-8 items-center pointer-coarse:h-11">
+            <Skeleton className="mx-2 h-5 flex-1" />
+          </li>
+        ))}
       {more > 0 && <MoreRow path={path} depth={depth + 1} level={level + 1} count={more} ctx={ctx} />}
     </Rows>
   )

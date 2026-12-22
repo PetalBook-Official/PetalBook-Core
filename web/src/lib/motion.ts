@@ -10,6 +10,10 @@ export const EASE = {
 } as const
 // The only distance arriving content travels, in pixels.
 export const SHIFT = 8
+// Further than this what is below something does not travel: it is simply there.
+export const ROOM_MAX = 240
+// The name of every motion of a height, for a surface that has to know its final one (ui/motion, Steps).
+export const ROOM = 'pb-reveal'
 
 // Whether anything may move: not for a person who asked for less motion, nor where the browser cannot, nor in the unit
 // tests (the switch the dialogs' exits have). The page is finished and usable either way.
@@ -21,13 +25,24 @@ export function motionOk(): boolean {
   )
 }
 
+// Whether an input is one that is written in. A box that is ticked, a choice and a slider send `input` too, right after the
+// press: what they change is not typed.
+const PRESSED = /^(?:checkbox|radio|range|color|file|button|submit|reset|image|date|datetime-local|month|week|time)$/
+function written(el: EventTarget | null): boolean {
+  if (el instanceof HTMLInputElement) return !PRESSED.test(el.type)
+  return el instanceof HTMLTextAreaElement || (el instanceof Element && el.closest('[contenteditable]') !== null)
+}
+
 // When a person last typed: what follows the words of a search as they are typed is simply there. Enter and a press end
 // it (what they ask for is not typing).
 let typed = -Infinity
 const TYPING_MS = 1500
 if (typeof window !== 'undefined') {
   const done = () => void (typed = -Infinity)
-  window.addEventListener('input', () => void (typed = performance.now()), { capture: true, passive: true })
+  window.addEventListener('input', (e) => written(e.target) && void (typed = performance.now()), {
+    capture: true,
+    passive: true,
+  })
   window.addEventListener('keydown', (e) => e.key === 'Enter' && done(), { capture: true, passive: true })
   window.addEventListener('pointerdown', done, { capture: true, passive: true })
 }

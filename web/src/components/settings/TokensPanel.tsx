@@ -7,7 +7,7 @@ import { keys, useSession, useSpaces } from '@/api/hooks'
 import type { ApiToken, CreatedToken, TokenAccess } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
-import { PanelSkeleton } from '@/components/skeletons'
+import { BoxRowsSkeleton } from '@/components/skeletons'
 import { TokenItem } from '@/components/tokens/TokenItem'
 import {
   AlertDialog,
@@ -106,7 +106,7 @@ function TokensBlock({ off = false }: { off?: boolean }) {
       </div>
       <SettingsSection title={tk.yours}>
         {list.isPending ? (
-          <PanelSkeleton />
+          <BoxRowsSkeleton />
         ) : list.isError ? (
           <ErrorState message={t.fmt.labeled(tk.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
         ) : (

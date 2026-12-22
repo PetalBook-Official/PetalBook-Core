@@ -11,7 +11,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isPaletteId, type PaletteId } from '@/lib/palettes'
-import { motionOk, MS } from '@/lib/motion'
+import { motionOk } from '@/lib/motion'
 import { setShellTheme } from '@/lib/shell'
 
 export type Theme = 'light' | 'dark' | 'system'
@@ -48,15 +48,29 @@ export function applyPalette(id: PaletteId) {
 // At module load, before React renders anything.
 applyPalette(storedPalette())
 
-// While the colors change, everything may move from the old one to the new (motion.css, `pb-theme`). Not a view
-// transition: that takes no click while it runs.
-let colorsMoved: ReturnType<typeof setTimeout> | undefined
-function moveColors() {
-  if (!motionOk()) return
-  const root = document.documentElement
-  root.classList.add('pb-theme')
-  clearTimeout(colorsMoved)
-  colorsMoved = setTimeout(() => root.classList.remove('pb-theme'), MS.base + 50)
+// The colors go over from the old ones to the new: a picture of the page as it was, which the browser takes, fades out
+// over the page (motion.css, `pb-theme`). It costs the same however much is on the page, where a transition on every
+// element takes longer the longer the page is. Only the old page is a picture: the new one is the page itself, which takes
+// every press and key meanwhile.
+let moving: ViewTransition | null = null
+function moveColors(change: () => void) {
+  if (!motionOk() || typeof document.startViewTransition !== 'function' || document.visibilityState === 'hidden')
+    return change()
+  const { classList } = document.documentElement
+  classList.remove('pb-theme')
+  const move = document.startViewTransition(() => {
+    change()
+    classList.add('pb-theme')
+  })
+  moving = move
+  const done = () => {
+    if (moving !== move) return
+    moving = null
+    classList.remove('pb-theme')
+  }
+  // One that is cut short (another choice, a tab that is hidden) has still made its change.
+  move.ready.catch(() => {})
+  move.finished.then(done, done)
 }
 
 interface ThemeContext {
@@ -90,11 +104,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const dark = theme === 'dark' || (theme === 'system' && systemDark)
   const drawn = useRef(dark)
   useEffect(() => {
+    const apply = () => {
+      document.documentElement.classList.toggle('dark', dark)
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+    }
     // Not when the page is first drawn: there is nothing it comes from.
-    if (drawn.current !== dark) moveColors()
+    if (drawn.current === dark) apply()
+    else moveColors(apply)
     drawn.current = dark
-    document.documentElement.classList.toggle('dark', dark)
-    document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
   }, [dark])
 
   // A shell draws what is around the page (menus, dialogs, the window's controls) in the same light or dark.
@@ -111,8 +128,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setPalette = useCallback((p: PaletteId) => {
     setPaletteState(p)
-    moveColors()
-    applyPalette(p)
+    moveColors(() => applyPalette(p))
     try {
       if (p === 'default') localStorage.removeItem(PALETTE_KEY)
       else localStorage.setItem(PALETTE_KEY, p)

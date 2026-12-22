@@ -228,7 +228,7 @@ export default function CheckPage() {
       <TopBar>
         <h1 className="truncate text-sm font-medium">{ct.title}</h1>
         {checks.data && (
-          <span className="shrink-0 text-xs text-muted-foreground">
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground">
             {ct.summary(
               KINDS.reduce(
                 (n, k) => (k === 'unreferenced_attachment' ? n : n + (checks.data.pages[0].counts[k] ?? 0)),

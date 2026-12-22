@@ -302,6 +302,8 @@ export default function DropPage() {
             rows={3}
             placeholder={tdr.add.placeholder}
             aria-label={tdr.add.label}
+            // Its own least height on a touch screen too: it must not be lower with a word in it than with the hint.
+            data-touch-free
             className="min-h-24 text-base md:text-sm"
           />
           <div className="flex flex-wrap items-center gap-2">
@@ -330,6 +332,7 @@ export default function DropPage() {
           className={`mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-xl border bg-card p-3 ${CARD_EDGE}`}
           data-slot="drop-usage"
         >
+          {/* It has its room while it is read. */}
           {usage ? (
             <div className="pb-fade min-w-40 flex-1">
               <div className="mb-1 flex justify-between gap-2 text-xs text-muted-foreground">
@@ -349,7 +352,11 @@ export default function DropPage() {
               <p className="mt-1 text-xs text-muted-foreground">{tdr.usage.count(usage.items, usage.maxItems)}</p>
             </div>
           ) : (
-            <div className="min-w-40 flex-1" />
+            <div aria-hidden="true" className="invisible min-w-40 flex-1 text-xs" data-slot="drop-usage-room">
+              <div className="mb-1">{tdr.usage.label}</div>
+              <div className="h-2" />
+              <p className="mt-1">{tdr.usage.label}</p>
+            </div>
           )}
           <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs text-muted-foreground sm:max-w-56">
             <span>{tdr.expiry.label}</span>

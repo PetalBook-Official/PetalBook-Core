@@ -6,7 +6,7 @@ import { installDomShims } from '@/testing/harness'
 import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { chunk } from '@/lib/chunk'
 import { exitGhostSwitch } from './exitGhost'
-import { Arrive, Reveal, Rows, useOpening } from './motion'
+import { Arrive, Reveal, Rows, Swap, useOpening } from './motion'
 import { Skeleton } from './skeleton'
 
 // What was waited for, and rows that come and go, with a recorded `animate`: what fades and what stands still, and that
@@ -23,13 +23,21 @@ let less = false
 function fakeAnimate(this: HTMLElement, frames: Keyframe[]) {
   let over: () => void
   const finished = new Promise<void>((resolve) => (over = resolve))
-  const p: Played = { el: this, frames, cut: false, end: () => over() }
+  // A margin has its first value for as long as it runs, as in a browser: what is measured meanwhile sees it.
+  const own = this.style.cssText
+  for (const side of ['marginTop', 'marginBottom'] as const)
+    if (frames[0][side] !== undefined) this.style[side] = String(frames[0][side])
+  const end = () => {
+    this.style.cssText = own
+    over()
+  }
+  const p: Played = { el: this, frames, cut: false, end }
   played.push(p)
   const cancel = () => {
     p.cut = true
-    over()
+    end()
   }
-  return { id: '', onfinish: null, effect: null, finished, cancel, finish: () => over() }
+  return { id: '', onfinish: null, effect: null, finished, cancel, finish: end }
 }
 
 let root: Root
@@ -51,14 +59,29 @@ beforeEach(() => {
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (media: string) => ({ matches: less && media.includes('reduced-motion'), media }) as MediaQueryList,
   )
-  // A row is 40 px tall, at its place in the list; a list is as tall as its rows.
+  // A column: a row (and what says so) is 40 px tall, anything else as tall as what is in it, each under the one before,
+  // with the margins it is given.
+  const px = (el: Element, side: 'marginTop' | 'marginBottom') => parseFloat((el as HTMLElement).style[side]) || 0
+  const own = (el: Element) => [...el.children].filter((c) => !c.hasAttribute('data-motion-ghost'))
+  const tall = (el: Element): number =>
+    el.tagName === 'LI' || el.tagName === 'P'
+      ? 40
+      : Number((el as HTMLElement).dataset.tall ?? 0) ||
+        own(el).reduce((sum, c) => sum + px(c, 'marginTop') + tall(c) + px(c, 'marginBottom'), 0)
+  const topOf = (el: Element): number => {
+    if (!el.parentElement || el === host) return 0
+    const all = own(el.parentElement)
+    return all
+      .slice(0, all.indexOf(el))
+      .reduce(
+        (at, c) => at + px(c, 'marginTop') + tall(c) + px(c, 'marginBottom'),
+        topOf(el.parentElement) + px(el, 'marginTop'),
+      )
+  }
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const row = this.tagName === 'LI'
-    const all = row ? [...this.parentElement!.children] : [...this.children]
-    const own = all.filter((el) => !el.hasAttribute('data-motion-ghost'))
-    const top = row ? own.indexOf(this) * 40 : 0
-    const height = row ? 40 : own.length * 40
-    return { left: 0, top, width: 300, height, right: 300, bottom: top + height, x: 0, y: top } as DOMRect
+    const [top, height] = [topOf(this) - (this.parentElement?.scrollTop ?? 0), tall(this)]
+    const left = -(this.parentElement?.scrollLeft ?? 0)
+    return { left, top, width: 300, height, right: left + 300, bottom: top + height, x: left, y: top } as DOMRect
   })
   host = document.createElement('div')
   document.body.append(host)
@@ -70,7 +93,20 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 const show = (ui: ReactNode) => act(async () => root.render(ui))
-const names = () => played.map((p) => p.el.id || p.el.dataset.slot || p.el.tagName)
+// (Not the room that is handed over: that has tests of its own.)
+const names = () =>
+  played
+    .filter((p) => p.frames[0].marginTop === undefined && p.frames[0].marginBottom === undefined)
+    .map((p) => p.el.id || p.el.dataset.slot || p.el.tagName)
+// A person writes in a field, or changes one that is not written in.
+function change(html: string) {
+  const box = document.createElement('div')
+  box.innerHTML = html
+  document.body.append(box)
+  box.firstElementChild!.dispatchEvent(new Event('input', { bubbles: true }))
+  box.remove()
+}
+const type = () => change('<input>')
 const late = () => host.querySelector<HTMLElement>('[data-placeholder]')!.style.getPropertyValue('--pb-late')
 
 function Answer({ data, wait = <PanelSkeleton /> }: { data?: string; wait?: ReactNode }) {
@@ -178,13 +214,31 @@ describe('what was waited for', () => {
 
   it('stays still while a person types, until they ask with Enter', async () => {
     await show(<Answer />)
-    window.dispatchEvent(new Event('input'))
+    type()
     await show(<Answer data="a" />)
     expect(names()).toEqual([])
     await show(<Answer />)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
     await show(<Answer data="a" />)
     expect(names()).toEqual(['answer'])
+  })
+
+  it('takes only what is written for typing, not a box that is ticked or a choice', async () => {
+    for (const [html, still] of [
+      ['<textarea></textarea>', true],
+      ['<input type="search">', true],
+      ['<div contenteditable="true"></div>', true],
+      ['<input type="checkbox">', false],
+      ['<input type="radio">', false],
+      ['<select><option>a</option></select>', false],
+    ] as const) {
+      window.dispatchEvent(new Event('pointerdown'))
+      await show(<Answer key={html} />)
+      change(html)
+      played = []
+      await show(<Answer key={html} data="a" />)
+      expect(names(), html).toEqual(still ? [] : ['answer'])
+    }
   })
 
   it('is the same page without motion, and a wait that goes on still does', async () => {
@@ -198,6 +252,108 @@ describe('what was waited for', () => {
     expect(host.querySelector('#answer')).not.toBeNull()
     expect(names()).toEqual([])
   })
+})
+
+describe('the room of a placeholder', () => {
+  const rooms = () =>
+    played
+      .filter((p) => !p.cut)
+      .flatMap((p) =>
+        (['marginTop', 'marginBottom'] as const)
+          .filter((side) => p.frames[0][side] !== undefined)
+          .map((side) => [p.el.id || p.el.tagName, side, p.frames.map((f) => f[side])]),
+      )
+  const Wait = () => <Arrive waiting={<div data-tall="200">Loading…</div>} />
+
+  it('goes over to that of the content: what is below it moves there', async () => {
+    const page = (data?: number) => (
+      <div>
+        {data === undefined ? <Wait /> : <section id="answer" data-tall={data} />}
+        <section id="below" data-tall="40" />
+      </div>
+    )
+    for (const [height, from] of [
+      [80, '120px'],
+      [260, '-60px'],
+    ] as const) {
+      await show(<div key={height}>{page()}</div>)
+      played = []
+      await show(<div key={height}>{page(height)}</div>)
+      expect(rooms()).toEqual([['below', 'marginTop', [from, '0px']]])
+      // Nothing of it stays.
+      played.forEach((p) => p.end())
+      expect(host.querySelector<HTMLElement>('#below')!.style.marginTop).toBe('')
+    }
+  })
+
+  it('does so too where what is below is outside of what waits, and lets a long way go', async () => {
+    const page = (data?: number) => (
+      <div>
+        <div>{data === undefined ? <Wait /> : <section id="answer" data-tall={data} />}</div>
+        <section data-tall="40" />
+      </div>
+    )
+    await show(page())
+    await show(page(120))
+    expect(rooms()).toEqual([['answer', 'marginBottom', ['80px', '0px']]])
+    await show(<div key="far">{page()}</div>)
+    played = []
+    await show(<div key="far">{page(900)}</div>)
+    expect(rooms()).toEqual([])
+  })
+
+  it('is handed to a list that was empty, once: the list does not close its own', async () => {
+    const page = (ids: string) => (
+      <div>
+        {ids === '' && <Wait />}
+        <Rows>
+          {[...ids].map((id) => (
+            <li key={id} id={id} />
+          ))}
+        </Rows>
+        <section id="below" data-tall="40" />
+      </div>
+    )
+    await show(page(''))
+    await show(page('ab'))
+    expect(rooms()).toEqual([['below', 'marginTop', ['120px', '0px']]])
+  })
+
+  it('stays still for a person who types, and without motion', async () => {
+    const page = (data?: number) => (
+      <div>
+        {data === undefined ? <Wait /> : <section id="answer" data-tall={data} />}
+        <section id="below" data-tall="40" />
+      </div>
+    )
+    await show(page())
+    type()
+    await show(page(80))
+    window.dispatchEvent(new Event('pointerdown'))
+    less = true
+    await show(page())
+    await show(page(80))
+    expect(played).toEqual([])
+  })
+})
+
+it('a view that becomes another in its place brings what is below it along', async () => {
+  const page = (on: string, height: number) => (
+    <div>
+      <Swap on={on}>
+        <div data-tall={height} />
+      </Swap>
+      <section data-tall="40" />
+    </div>
+  )
+  await show(page('a', 100))
+  await show(page('a', 90))
+  expect(played).toEqual([])
+  await show(page('b', 60))
+  expect(played.map((p) => p.frames)).toEqual([
+    [{ opacity: 0 }, {}],
+    [{ marginTop: '30px' }, { marginTop: '0px' }],
+  ])
 })
 
 describe('a page that is opened', () => {
@@ -236,7 +392,7 @@ describe('code that is read when it is shown', () => {
     await show(<Part key="2" name="b" waiting={<PanelSkeleton />} />)
     expect(host.textContent).toBe('b')
     expect(load).toHaveBeenCalledTimes(1)
-    expect(played).toHaveLength(1)
+    expect(names()).toHaveLength(1)
   })
 })
 
@@ -278,6 +434,15 @@ describe('rows', () => {
     expect(copies()).toEqual([])
   })
 
+  it('leaves the copy where it was in a list that is scrolled', async () => {
+    await show(list('abc'))
+    const ul = host.querySelector('ul')!
+    Object.assign(ul, { scrollLeft: 70, scrollTop: 30 })
+    await show(list('ab'))
+    const copy = host.querySelector<HTMLElement>('[data-motion-ghost] > *')!
+    expect([copy.style.left, copy.style.top]).toEqual(['0px', '80px'])
+  })
+
   it('starts over from the finished list when it is cut short', async () => {
     await show(list('abc'))
     await show(list('ac'))
@@ -306,7 +471,7 @@ describe('rows', () => {
     vi.mocked(Element.prototype.getBoundingClientRect).mockClear()
     await show(list('abc'))
     await show(list('ab', true))
-    window.dispatchEvent(new Event('input'))
+    type()
     await show(list('b'))
     expect(Element.prototype.getBoundingClientRect).not.toHaveBeenCalled()
     window.dispatchEvent(new Event('pointerdown'))

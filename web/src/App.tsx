@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
-import { RouteSkeleton, type RouteKind } from '@/components/skeletons'
+import type { RouteKind } from '@/components/skeletons'
 import { Navigate, Outlet, RouterProvider, useLocation, type RouteObject } from 'react-router'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@/providers/theme'
@@ -28,6 +28,7 @@ import { TitleStrip } from '@/components/layout/AppMenuButton'
 import { BareShell } from '@/components/layout/BareShell'
 import { AppPages } from '@/components/layout/AppPages'
 import { ErrorState, PageFallback } from '@/components/common'
+import { OverCheck, OverDrop, OverNotifications, OverTodos, RouteWaiting } from '@/components/layout/RouteWaiting'
 import { FolderList, RecentList, SearchList, TagList } from '@/pages/Lists'
 import { FirstSpace } from '@/components/layout/FirstSpace'
 import { isLocalMulti } from '@/lib/localSpaces'
@@ -50,6 +51,10 @@ import { watchConnection, watchQueries } from '@/lib/connectionWatch'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
 import { t } from '@/i18n'
+import { tdr } from '@/i18n/drop'
+import { tn } from '@/i18n/notify'
+import { ttd } from '@/i18n/todos'
+import { navLabel } from '@/lib/navEntries'
 import { useAdoptAccountLanguage } from '@/lib/useAccountLanguage'
 import { ViewAsBanner, ViewAsEnded } from '@/components/viewas/Banner'
 import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
@@ -157,10 +162,14 @@ function PrefsGate({ userId, children }: { userId: string; children: ReactNode }
 // The pages without a session (and those a session is held at) are one card in a quiet frame, there from the start.
 const card = (el: ReactNode) => <Suspense fallback={<AuthFallback />}>{el}</Suspense>
 
-// A route's chunk is read: the page's own shape in its place (RouteSkeleton), the plain one for a page with none.
-const later = (Page: ComponentType<{ waiting?: ReactNode }>, kind?: RouteKind) => (
-  <Page waiting={kind ? <RouteSkeleton kind={kind} /> : <PageFallback />} />
-)
+// A route's chunk is read: its bar with its name, and the page's own shape in its place (RouteWaiting); the plain one for
+// a page with no app around it.
+const later = (
+  Page: ComponentType<{ waiting?: ReactNode }>,
+  kind?: RouteKind,
+  title?: () => string,
+  more?: { back?: boolean; above?: ReactNode },
+) => <Page waiting={kind ? <RouteWaiting kind={kind} title={title} {...more} /> : <PageFallback />} />
 
 // A request refused with 403 feature_off means what is on screen is out of date: the features are read again, and what
 // needs the feature goes away.
@@ -258,7 +267,8 @@ function ToLastSpace() {
   const session = useSession()
   const { search, hash } = useLocation()
   useHoldCover(spaces.isPending)
-  if (spaces.isPending) return <PageFallback />
+  // It leads to the home of a space: that is what stands here meanwhile.
+  if (spaces.isPending) return <RouteWaiting kind="home" />
   if (spaces.isError && !spaces.data)
     return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   const list = spaces.data.spaces
@@ -282,16 +292,19 @@ function ToTheServer() {
 const pages: RouteObject[] = [
   { index: true, element: <ToLastSpace /> },
   // The full page of the notification center; on a phone it is where the bell goes.
-  { path: 'notifications', element: later(NotificationsPage, 'narrow') },
-  { path: ME_PATH.slice(1), element: later(MePage, 'narrow') },
+  {
+    path: 'notifications',
+    element: later(NotificationsPage, 'narrow', () => tn.title, { above: <OverNotifications /> }),
+  },
+  { path: ME_PATH.slice(1), element: later(MePage, 'narrow', () => navLabel('me')) },
   // The exports made in the background were a page of their own: they are in the settings now (Import & export).
   { path: 'exports', element: <Navigate to={MY_EXPORTS_PATH} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
-  { path: 'drop', element: later(DropPage, 'narrow') },
+  { path: 'drop', element: later(DropPage, 'narrow', () => tdr.title, { back: true, above: <OverDrop /> }) },
   // The person's to-dos (待办): theirs alone, in no space.
-  { path: 'todos', element: later(TodosPage, 'narrow') },
+  { path: 'todos', element: later(TodosPage, 'narrow', () => ttd.title, { back: true, above: <OverTodos /> }) },
   // Every space of the person, to find one and to pin it.
-  { path: 'spaces', element: later(AllSpacesPage, 'list') },
+  { path: 'spaces', element: later(AllSpacesPage, 'list', () => t.spaces.allSpaces) },
   { path: 'admin/*', element: <AdminGate /> },
   {
     path: 's/:space',
@@ -301,12 +314,12 @@ const pages: RouteObject[] = [
       { path: 'recent', element: <RecentList /> },
       { path: 'f/*', element: <FolderList /> },
       { path: 't/*', element: <TagList /> },
-      { path: 'tags', element: later(TagsPage, 'list') },
+      { path: 'tags', element: later(TagsPage, 'list', () => t.tags.title) },
       // Every folder of the space, searchable: the sidebar lists only the first few.
-      { path: 'folders', element: later(AllFoldersPage, 'list') },
+      { path: 'folders', element: later(AllFoldersPage, 'list', () => t.allFolders.title) },
       { path: 'search', element: <SearchList /> },
-      { path: 'import', element: later(ImportPage, 'import') },
-      { path: 'check', element: later(CheckPage, 'list') },
+      { path: 'import', element: later(ImportPage, 'import', () => t.import.title) },
+      { path: 'check', element: later(CheckPage, 'list', () => t.general.checkTitle, { above: <OverCheck /> }) },
       { path: 'p/:id', element: later(PageEditor, 'editor') },
       { path: '*', element: <NotFoundPage /> },
     ],
@@ -349,7 +362,7 @@ const router = createOrgRouter([
         children: [
           // (A layout without a path of its own: with one, `/s/{space}` alone would be this route, and blank.)
           {
-            element: <SpaceGate />,
+            element: <SpaceGate bare />,
             children: [{ path: 's/:space/p/:id/print', element: later(PrintPage) }],
           },
         ],

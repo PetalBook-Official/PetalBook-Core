@@ -15,7 +15,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { NOTIFY_KINDS } from '@/api/types'
 import { tn } from '@/i18n/notify'
 import { NotificationRow } from './NotificationRow'
-import { Rows, useOpening } from '@/components/ui/motion'
+import { Rows } from '@/components/ui/motion'
 
 // The filters: everything, only what is unread, and one per kind of the registry. The ones with nothing made yet (mentions) are there
 // all the same, so the place is known before the first one comes.
@@ -39,8 +39,6 @@ export default function NotificationsPage() {
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data])
   const unread = list.data?.pages[0]?.unread ?? 0
   const moreProblems = list.data?.pages[0]?.moreProblems ?? 0
-  // Another filter is another view, also when it was read before.
-  const view = useOpening<HTMLDivElement>(filter)
   const pick = (f: Filter) =>
     setParams(
       (p) => {
@@ -90,7 +88,8 @@ export default function NotificationsPage() {
             </button>
           ))}
         </div>
-        <div ref={view}>
+        {/* The rows of the filter before stay until the answer comes; then those that go, go, and the others move up. */}
+        <div aria-busy={list.isPlaceholderData}>
           {list.isPending && <ListSkeleton toolbar={false} />}
           {list.isError && !list.data && <ErrorState message={tn.loadFailed} onRetry={() => void list.refetch()} />}
           {list.isSuccess && items.length === 0 && (
@@ -115,7 +114,11 @@ export default function NotificationsPage() {
           )}
           {list.hasNextPage && (
             <div className="mt-4 flex justify-center">
-              <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+              <Button
+                variant="outline"
+                disabled={list.isFetchingNextPage || list.isPlaceholderData}
+                onClick={() => void list.fetchNextPage()}
+              >
                 {list.isFetchingNextPage ? tn.loading : tn.more}
               </Button>
             </div>

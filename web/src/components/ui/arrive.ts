@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useRef } from 'react'
-import { flow, motionOk, MS, typing } from '@/lib/motion'
+import { EASE, flow, motionOk, MS, ROOM, ROOM_MAX, typing } from '@/lib/motion'
 
 // From the placeholder to what was waited for (docs/design/motion.md, "What was waited for"). A placeholder says that it
 // is one (`usePlaceholder`; every shape of components/skeletons, every bar of ui/skeleton and `<Arrive>` do), and when it
@@ -23,11 +23,85 @@ const since = new WeakMap<Element, number>()
 let left: Element[][] = []
 let stood = new Map<Element, Set<Element>>()
 
+// Where what is below an element was, before something in the page changes: the next thing in the same place, or else the
+// next one below that place, seen from the top of the place.
+export interface Spot {
+  place: HTMLElement
+  height: number
+  next?: { el: HTMLElement; top: number; inside: boolean }
+}
+const TABLE = /^(?:TABLE|THEAD|TBODY|TFOOT|TR)$/
+const boxed = (el: Element): el is HTMLElement =>
+  el instanceof HTMLElement && !el.hasAttribute('data-motion-ghost') && el.getBoundingClientRect().height > 0
+
+export function spotOf(el: Element): Spot | null {
+  const place = el.parentElement
+  // The parts of a table have no margins to move.
+  if (!place || TABLE.test(place.tagName)) return null
+  const { top, bottom, height } = place.getBoundingClientRect()
+  for (let up: Element = el; up !== document.body && up.parentElement; up = up.parentElement)
+    for (let next = up.nextElementSibling; next; next = next.nextElementSibling) {
+      if (!boxed(next)) continue
+      const at = next.getBoundingClientRect().top
+      const inside = up === el
+      // What stands beside the place is not below it.
+      if (inside || at >= bottom - 1) return { place, height, next: { el: next, top: at - top, inside } }
+    }
+  return { place, height }
+}
+
+// What moves the room of each element at the moment.
+const gliding = new WeakMap<Element, Animation>()
+
+// What is below goes from where it was to where it is now, by a margin that starts `more` pixels too large (or too
+// small). `where` says where it is: margins that fall together, or that move nothing, are found out by looking.
+function glide(el: HTMLElement, side: 'marginTop' | 'marginBottom', more: number, where: () => number) {
+  if (Math.abs(more) <= 0.5 || Math.abs(more) > ROOM_MAX) return null
+  const end = parseFloat(getComputedStyle(el)[side]) || 0
+  const [own, now] = [el.style[side], where()]
+  el.style[side] = `${end + more}px`
+  const got = where() - now
+  el.style[side] = own
+  if (Math.abs(got) <= 0.5) return null
+  const m = flow(el, [{ [side]: `${end + more + (more - got)}px` }, { [side]: `${end}px` }], { ease: EASE.move })
+  m.id = ROOM
+  gliding.set(el, m)
+  return m
+}
+
+// Something in the page has changed, and is taller or lower than what was there: what is below it moves there.
+export function follow({ place, height, next }: Spot): Animation | null {
+  if (!place.isConnected) return null
+  const last = [...place.children].filter(boxed).at(-1) as HTMLElement | undefined
+  for (const el of [next?.el, last]) if (el) gliding.get(el)?.cancel()
+  const box = () => place.getBoundingClientRect()
+  if (next && next.el.isConnected && boxed(next.el)) {
+    const at = () => next.el.getBoundingClientRect().top - box().top
+    const more = next.top - at()
+    if (Math.abs(more) > 0.5)
+      // The end of the place moves with it, where it can.
+      return (!next.inside && last && glide(last, 'marginBottom', more, at)) || glide(next.el, 'marginTop', more, at)
+  }
+  return last ? glide(last, 'marginBottom', height - box().height, () => box().height) : null
+}
+
+// Where each placeholder in the page is, with its ways up, before the commit that takes one of them away: measured once.
+let spots = new Map<Element, Spot | null>()
+const MEASURED = 40
+function measure() {
+  if (typing() || !motionOk()) return
+  for (const el of [...document.querySelectorAll('[data-placeholder]')].slice(0, MEASURED))
+    for (let at: Element | null = el; at && !spots.has(at); at = at.parentElement) spots.set(at, spotOf(at))
+}
+
 // What Suspense keeps in the page for later is not there yet.
 const drawn = (el: Element) => (el as HTMLElement).style?.display !== 'none'
 
 function leave(gone: Element) {
-  if (left.length === 0) queueMicrotask(land)
+  if (left.length === 0) {
+    queueMicrotask(land)
+    measure()
+  }
   const way = [gone]
   for (let el = gone.parentElement; el; el = el.parentElement) {
     if (!stood.has(el)) stood.set(el, new Set([...el.children].filter(drawn)))
@@ -38,15 +112,18 @@ function leave(gone: Element) {
 
 // The commit is done, and nothing is painted yet.
 function land() {
-  const [ways, before] = [left, stood]
+  const [ways, before, was] = [left, stood, spots]
   left = []
   stood = new Map()
+  spots = new Map()
   const places = new Map<Element, number>()
+  const gone = new Map<Element, Element>()
   for (const way of ways) {
     // The first that is still in the page is where it was. (The placeholder itself: it was only looked at again.)
     const at = way.findIndex((el) => el.isConnected)
     if (at < 1) continue
     places.set(way[at], Math.min(places.get(way[at]) ?? Infinity, since.get(way[0]) ?? Infinity))
+    if (!gone.has(way[at])) gone.set(way[at], way[at - 1])
   }
   for (const [place, began] of places)
     arrive(
@@ -54,10 +131,29 @@ function land() {
       began,
       !typing(),
     )
+  // One place in another: the inner one first, and the outer one has what is left.
+  const depth = (el: Element) => {
+    let n = 0
+    for (let up = el.parentElement; up; up = up.parentElement) n++
+    return n
+  }
+  for (const [, el] of [...gone].sort(([a], [b]) => depth(b) - depth(a))) {
+    const spot = was.get(el)
+    if (spot) follow(spot)
+  }
+}
+
+// The name of a page in the bar that has just left (layout/TopBar), and how far it had come in: the bar that takes its
+// place with the same name goes on with it.
+let named = { text: '', opacity: 1 }
+export function leaveName(el: HTMLElement) {
+  if (!motionOk()) return
+  named = { text: el.textContent ?? '', opacity: Number(getComputedStyle(el).opacity) }
+  setTimeout(() => (named = { text: '', opacity: 1 }))
 }
 
 // Fades in what has just been put in the page. What stands from one page to the next does not take part
-// (`data-stands`: "all" of it, or the "frame" alone and not what is in it), and another placeholder does not start
+// (`data-stands`: "all" of it, the "frame" alone and not what is in it, or a "name" for as long as it is the same), and another placeholder does not start
 // over: it goes on with the wait that began at `began`.
 export function arrive(els: Element[], began?: number, moving = true) {
   const moves = moving && motionOk()
@@ -71,6 +167,15 @@ export function arrive(els: Element[], began?: number, moving = true) {
     }
     const stands = el.getAttribute('data-stands')
     if (stands === 'all' || el.hasAttribute('data-motion-ghost')) return
+    if (stands === 'name' && named.text !== '' && el.textContent.startsWith(named.text)) {
+      if (moves && named.opacity < 1) flow(el, { opacity: named.opacity }, { ms: MS.base, ease: 'ease-out' })
+      // What is new beside it (a count) comes in by itself.
+      let rest = named.text
+      for (const c of el.children)
+        if (rest.startsWith(c.textContent)) rest = rest.slice(c.textContent.length)
+        else parts.push(c)
+      return
+    }
     if (stands === 'frame' || el.querySelector('[data-placeholder], [data-stands]'))
       for (const c of el.children) look(c)
     else if (moves && getComputedStyle(el).display === 'contents') for (const c of el.children) look(c)

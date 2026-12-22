@@ -15,7 +15,6 @@ import {
 import { applySession, rememberSpace } from '@/api/hooks'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
 import { fitScreen } from '@/components/admin/manage/shared'
 import { Button } from '@/components/ui/button'
 import {
@@ -56,12 +55,17 @@ export function DeleteAccountSection({ username }: { username: string }) {
     <SettingsSection title={tda.title} id="delete-account-heading">
       <div className="flex flex-col gap-3 text-sm" data-slot="delete-account">
         <p>{tda.intro}</p>
-        {p && <p className="text-muted-foreground">{tda.grace(p.graceDays)}</p>}
-        {/* The room of the answer closes where nothing keeps the deletion from being done. */}
-        <Reveal open={plan.isPending || (plan.isError && !p) || blocked}>
-          {plan.isPending ? (
-            <SectionSkeleton />
-          ) : plan.isError && !p ? (
+        {/* The line has its room while the number of days is read. */}
+        <p
+          key={p ? 'grace' : 'wait'}
+          className={`text-muted-foreground ${p ? 'pb-fade' : 'invisible'}`}
+          aria-hidden={!p}
+        >
+          {tda.grace(p?.graceDays ?? 30)}
+        </p>
+        {/* Mostly nothing keeps the deletion from being done: what does opens its room. */}
+        <Reveal open={(plan.isError && !p) || blocked}>
+          {plan.isError && !p ? (
             <ErrorState
               message={t.fmt.labeled(tda.loadFailed, plan.error.message)}
               onRetry={() => void plan.refetch()}

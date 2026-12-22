@@ -17,7 +17,7 @@ import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import { RowMenu } from '@/components/people/RowMenu'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
-import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
+import { BoxRowsSkeleton, PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -176,7 +176,7 @@ function People({ group }: { group: MyGroup }) {
         <FormMessage>{error}</FormMessage>
       </Reveal>
       {people.isPending ? (
-        <PanelSkeleton />
+        <BoxRowsSkeleton rows={Math.min(group.people, 8)} />
       ) : people.isError && !people.data ? (
         <ErrorState message={people.error.message} onRetry={() => void people.refetch()} />
       ) : (
@@ -272,7 +272,7 @@ function Spaces({ group }: { group: MyGroup }) {
       </h4>
       <p className="text-xs text-muted-foreground">{tm.readOnlySpaces}</p>
       {spaces.isPending ? (
-        <PanelSkeleton />
+        <BoxRowsSkeleton rows={Math.min(group.spaces, 8)} lines={1} />
       ) : spaces.isError && !spaces.data ? (
         <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
       ) : items.length === 0 ? (

@@ -56,6 +56,12 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
   const templates = useTemplates()
   // The template being edited, or `new`.
   const [open, setOpen] = useState<string | 'new' | null>(null)
+  // One just made: its form closes, and its row opens once it is in the list.
+  const [made, setMade] = useState<string | null>(null)
+  if (made !== null && templates.data?.templates.some((x) => x.name === made)) {
+    setMade(null)
+    setOpen(made)
+  }
 
   if (templates.isPending) return <SectionSkeleton />
   if (templates.isError) return <ErrorState message={tt.settings.loadFailed} onRetry={() => void templates.refetch()} />
@@ -67,7 +73,9 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
     <div className={`flex flex-col ${SECTION_STACK}`}>
       <SettingsSection title={tt.settings.title} description={canManage ? tt.settings.help : tt.settings.helpReadOnly}>
         {canManage && <p className="text-xs text-muted-foreground">{tt.settings.variablesHelp}</p>}
-        {list.length === 0 && open !== 'new' && <SettingsNote>{tt.settings.none}</SettingsNote>}
+        <Reveal open={list.length === 0 && open !== 'new'}>
+          <SettingsNote>{tt.settings.none}</SettingsNote>
+        </Reveal>
         <Rows className="grid gap-2 empty:hidden">
           {list.map((tpl) => {
             const folders = foldersOf(tpl.name)
@@ -107,21 +115,26 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
               </li>
             )
           })}
+        </Rows>
+        <Reveal open={open === 'new'}>
           {open === 'new' && (
-            <li className={`rounded-lg border p-3 ${CARD_EDGE}`} data-template="new">
+            <div className={`rounded-lg border p-3 ${CARD_EDGE}`} data-template="new">
               <TemplateEditor
                 template={null}
                 body=""
                 others={names}
                 defaults={defaults}
                 onClose={() => setOpen(null)}
-                onCreated={(name) => setOpen(name)}
+                onCreated={(name) => {
+                  setOpen(null)
+                  setMade(name)
+                }}
               />
-            </li>
+            </div>
           )}
-        </Rows>
+        </Reveal>
         {canManage && open !== 'new' && (
-          <div>
+          <div className="pb-fade">
             <Button variant="outline" size="sm" onClick={() => setOpen('new')}>
               <Plus />
               {tt.settings.newTemplate}

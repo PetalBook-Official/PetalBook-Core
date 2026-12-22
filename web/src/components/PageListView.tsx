@@ -881,6 +881,12 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               data-stands="all"
               className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 pb-fade empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0"
             >
+              {scope && viewsPending && (
+                <>
+                  <Skeleton className="h-8 w-24 pointer-coarse:h-9" />
+                  {isFolder && listLike && <Skeleton className="h-8 w-20 pointer-coarse:h-9" />}
+                </>
+              )}
               {scope && !viewsPending && (
                 <ViewBar
                   scope={scope}
@@ -960,8 +966,8 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 />
               ))}
 
-            {viewsPending || (typesPending && !listLike) ? (
-              <Skeleton className="h-40 w-full" />
+            {(viewsPending && !listLike) || (typesPending && !listLike) ? (
+              WAITING
             ) : isTable && source.kind === 'folder' ? (
               typeName === '' ? (
                 <Skeleton className="h-40 w-full" />
@@ -1031,7 +1037,8 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   ...(filters.length ? { filter: filters } : {}),
                 }}
               />
-            ) : query.isPending ? (
+            ) : viewsPending || query.isPending ? (
+              // One shape from the first frame: what the views say comes before the pages, in the same place.
               <PageEntriesSkeleton
                 height={isSearch ? ROW_FOUND : details.some((d) => shownDetails.has(d)) ? ROW_TWO : ROW_ONE}
               />
