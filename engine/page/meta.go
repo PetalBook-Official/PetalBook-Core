@@ -288,5 +288,22 @@ const ConflictOfKey = "conflict_of"
 // (publishing, the focus of a cover image, the original of a conflict copy): a
 // property may not be given this name.
 func IsReservedKey(key string) bool {
-	return key == "publish" || key == "slug" || key == "cover_position" || key == ConflictOfKey
+	return IsPublishKey(key) || key == "cover_position" || key == ConflictOfKey
+}
+
+// IsPublishKey reports whether key is one of the two header fields that make a
+// page public and give its address.
+func IsPublishKey(key string) bool { return key == "publish" || key == "slug" }
+
+// WithoutPublish returns the header without the fields that make a page public
+// (IsPublishKey), each time one is there: the header of a second page made from
+// the text of another, which is not public by itself.
+func (m Meta) WithoutPublish() Meta {
+	out := make(Meta, 0, len(m))
+	for _, f := range m {
+		if !IsPublishKey(f.Key) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
