@@ -1,6 +1,6 @@
 import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { markdownToDoc, type DocJSON } from '@/markdown'
-import { addressToUrl } from '@/lib/fileAddress'
+import { addressToUrl, linkOpening } from '@/lib/fileAddress'
 import { ts } from '@/i18n/storage'
 import { currentHighlighter, loadHighlighter, type HNode, type Root } from '@/components/editor/code/highlighter'
 import { isDiagramLanguage } from '@/components/editor/code/diagrams'
@@ -44,7 +44,7 @@ function text(node: Node, ctx: Ctx, key: number): ReactNode {
         <a
           href={to}
           title={(link.attrs?.title as string | null) ?? undefined}
-          target="_blank"
+          {...linkOpening(to)}
           rel="noopener noreferrer"
         >
           {out}

@@ -9,6 +9,7 @@ import { cn } from 'cn'
 import { normalizeUrl } from '@/lib/url'
 import { t } from '@/i18n'
 import { resolveAddressIn } from './pageFiles'
+import { linkOpening } from '@/lib/fileAddress'
 import { pageLinksOf } from './pageLinks'
 
 const panel =
@@ -171,6 +172,7 @@ export function LinkPopover({ editor }: { editor: Editor }) {
   // A link to a page of the space opens that page in the app.
   const pageLinks = pageLinksOf(editor)
   const isPage = !!pageLinks && href !== '' && pageLinks.isPage(href)
+  const url = resolveAddressIn(editor, href)
   return (
     <BubbleMenu
       editor={editor}
@@ -199,7 +201,7 @@ export function LinkPopover({ editor }: { editor: Editor }) {
             variant="ghost"
             size="icon-sm"
             // The address is kept as written in the page; a file of the space is opened through the files endpoint.
-            render={<a href={resolveAddressIn(editor, href)} target="_blank" rel="noopener noreferrer" />}
+            render={<a href={url} {...linkOpening(url)} rel="noopener noreferrer" />}
             title={t.link.open}
             aria-label={t.link.open}
             className="text-muted-foreground"
