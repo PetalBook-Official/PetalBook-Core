@@ -1530,12 +1530,12 @@ first version on every platform (owner, 2026-12-21).
    after three starts that ended early, each in front long enough for a good interface
    to report. A start nobody saw counts for nothing.
 5. A version older than the one in the package is refused, and so is a list with a
-   `serial` at or below the lowest one compiled into the app. A version that was fetched
-   but not used yet is deleted when a newer list no longer offers it. From version 1 on, text stored on the device stays
-   readable by the version before. Drafts are the exception: when their format
-   changes it gets a new key prefix (`pb.draft2.` after `pb.draft.`). An older
-   interface then neither shows nor touches the newer text, and it is there again
-   in the version that wrote it.
+   `serial` at or below the lowest one compiled into the app. A version that was
+   fetched but not used yet is deleted when a newer list no longer offers it. From
+   version 1 on, text stored on the device stays readable by the version before.
+   Drafts are the exception: when their format changes it gets a new key prefix
+   (`pb.draft2.` after `pb.draft.`). An older interface then neither shows nor
+   touches the newer text, and it is there again in the version that wrote it.
 6. For a serious flaw the server names a lowest interface version. The app then
    updates before it opens the account.
 
@@ -1573,12 +1573,14 @@ holds one interface for each line of app versions that is still supported:
   exact bytes are signed. As two files they could be read from before and after a
   change, and a withdrawal would come late. An app refuses a list with a lower `serial`
   than the last one it accepted, and one for another platform.
-- **The app knows two public keys**, one in use and one in reserve, whose private half is
-  kept apart from the first and never used while all is well. Once an app has accepted a
-  list signed with the reserve key, it refuses the first one for good. So a key that is
-  lost or stolen can be replaced without waiting for an app release; the next release
-  then brings a new reserve. A stolen key still works on an app until that list has
-  reached it.
+- **The app knows two public keys**, one in use and one in reserve, whose private half
+  is kept apart from the first and never used while all is well. Once an app has
+  accepted a list signed with the reserve key, it refuses the first one for good,
+  deletes the interfaces that came with it and starts from the one in its package. The
+  `serial` of the two keys is counted apart: otherwise a thief could sign so high a
+  `serial` or version that nothing could follow it. So a key that is lost or stolen can
+  be replaced without waiting for an app release; the next release then brings a new
+  reserve. A stolen key still works on an app until that list has reached it.
 - `engine` is named only by an interface that needs one, and an app without an engine
   leaves such an interface alone. `sha256` is in hexadecimal. An archive has `index.html`
   at its top.
