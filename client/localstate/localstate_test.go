@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -266,4 +267,31 @@ func TestAnUpgradeThatStopsPartWayLeavesTheFileAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
+}
+
+// SQLite goes through a long text to reach a column stored after it, and the
+// sizes and times of all drafts are read in one query.
+func TestTheTextsOfADraftAreItsLastColumns(t *testing.T) {
+	t.Parallel()
+	s, err := localstate.Open(ctx, filepath.Join(t.TempDir(), "local.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	rows, err := s.Q().Query(ctx, `SELECT name FROM pragma_table_info('drafts') ORDER BY cid DESC LIMIT 2`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var last []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		last = append(last, name)
+	}
+	if err := rows.Err(); err != nil || !slices.Equal(last, []string{"body", "meta"}) {
+		t.Fatalf("the last columns are %v (%v)", last, err)
+	}
 }
