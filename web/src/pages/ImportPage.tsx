@@ -10,7 +10,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileText, Upload } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError } from '@/api/client'
+import { ApiError, currentUserId } from '@/api/client'
 import { invalidateListings, useActiveSpace, useSession, useSpaceApiOf, useSpaces } from '@/api/hooks'
 import { canWrite } from '@/lib/permissions'
 import type { ImportReport } from '@/api/types'
@@ -58,13 +58,16 @@ export default function ImportPage() {
   // and signing out ask first. A page that the app takes away without asking says that the import was interrupted.
   const busyRef = useRef(false)
   const agreed = useRef(false)
-  useEffect(
-    () => () => {
-      if (busyRef.current && !agreed.current) toast.error(t.import.interrupted, { duration: Infinity })
+  useEffect(() => {
+    const owner = currentUserId()
+    return () => {
+      // Another person who signed in in another tab is not told of it.
+      const now = currentUserId()
+      const theirs = now === null || now === owner
+      if (busyRef.current && !agreed.current && theirs) toast.error(t.import.interrupted, { duration: Infinity })
       abort.current?.abort()
-    },
-    [],
-  )
+    }
+  }, [])
   useEffect(
     () =>
       onMayLeave(

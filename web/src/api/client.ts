@@ -296,8 +296,20 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
 // Who is signed in, as far as this tab has seen.
 let knownUser: string | null = null
 export const currentUserId = () => knownUser
+// Who was signed in last, also through a sign-out: what the tab still holds of them is not the next person's.
+let lastUser: string | null = null
+const nextPersonListeners = new Set<() => void>()
+export function onNextPerson(fn: () => void): () => void {
+  nextPersonListeners.add(fn)
+  return () => void nextPersonListeners.delete(fn)
+}
 export function rememberUser(id: string | null) {
   knownUser = id
+  if (id !== null && viewAsId() === null) {
+    const next = lastUser !== null && lastUser !== id
+    lastUser = id
+    if (next) nextPersonListeners.forEach((fn) => fn())
+  }
   writeMarker(id ?? '')
 }
 // Forgets whom this tab has seen, and says nothing to the other tabs: a view as a person that is left was the only

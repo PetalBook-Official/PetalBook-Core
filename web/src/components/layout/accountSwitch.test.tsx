@@ -257,6 +257,42 @@ it('an import the app takes away says that it was interrupted', async () => {
   expect(said.mock.calls.map((c) => c[0])).toEqual([t.import.interrupted])
 })
 
+it('an import interrupted because another person signed in elsewhere is not told to them', async () => {
+  const fx = await boot((d) => {
+    twoOrgs(d)
+    addPerson(d, 'dora', { password: 'a-long-password' })
+  })
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  await startImport()
+  const dora = fx.data.auth.users.at(-1)!
+  fx.data.auth.signedIn = dora.id
+  await otherTab(dora.id)
+  await settle(() => text().includes(t.auth.otherPerson(dora.name)), 'the change of person')
+  expect(text()).not.toContain(t.import.interrupted)
+})
+
+it('a notice about one person goes when the next signs in, and stays for the same one', async () => {
+  const fx = await boot((d) => {
+    twoOrgs(d)
+    addPerson(d, 'dora', { password: 'a-long-password' })
+  })
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  const { tabSpace } = await import('@/api/hooks')
+  const { rememberUser } = await import('@/api/client')
+  const first = fx.data.auth.signedIn!
+  await startImport()
+  fx.data.auth.signedIn = null
+  await otherTab('')
+  await settle(() => at() === '/login' && text().includes(t.import.interrupted), 'the notice')
+  await act(async () => rememberUser(first))
+  await wait(500)
+  expect(text()).toContain(t.import.interrupted)
+  expect(tabSpace()).toBe(spaceId(fx, 'Acme space'))
+  await act(async () => rememberUser(fx.data.auth.users.at(-1)!.id))
+  await settle(() => !text().includes(t.import.interrupted), 'the notice gone')
+  expect(tabSpace()).toBe('')
+})
+
 it('a late refusal for the terms of an organization the tab has left shows nothing', async () => {
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')

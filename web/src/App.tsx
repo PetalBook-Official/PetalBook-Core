@@ -13,6 +13,7 @@ import {
   onAlreadyDone,
   onForbidden,
   onHold,
+  onNextPerson,
   onOtherPerson,
   onTermsNeeded,
   onSignedOut,
@@ -21,7 +22,16 @@ import {
   onViewAsEnded,
   watchPerson,
 } from '@/api/client'
-import { applyOtherPerson, keys, lastSpace, refreshSpaceAccess, useSession, useSpaces } from '@/api/hooks'
+import {
+  applyOtherPerson,
+  forgetSpace,
+  keys,
+  lastSpace,
+  refreshSpaceAccess,
+  tabSpace,
+  useSession,
+  useSpaces,
+} from '@/api/hooks'
 import { AdminGate } from '@/components/admin/AdminGate'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
@@ -406,11 +416,21 @@ export default function App() {
   )
   // Another person signed in in another tab: this one shows their app, and nothing of the one before.
   useEffect(() => watchPerson(), [])
+  // The notices of one person and the space they had open here are not those of the next who signs in without a load.
+  useEffect(
+    () =>
+      onNextPerson(() => {
+        toast.dismiss()
+        forgetSpace(tabSpace())
+      }),
+    [],
+  )
   useEffect(
     () =>
       onOtherPerson((session) => {
         applyOtherPerson(queryClient, session)
-        toast(t.auth.otherPerson(session.user?.name ?? ''), { id: 'other-person', duration: 10_000 })
+        // No id: under one that was just dismissed (onNextPerson) it would go with the earlier notice.
+        toast(t.auth.otherPerson(session.user?.name ?? ''), { duration: 10_000 })
       }),
     [],
   )
