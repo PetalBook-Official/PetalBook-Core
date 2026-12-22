@@ -53,12 +53,18 @@ export const typing = () => performance.now() - typed < TYPING_MS
 export function flow(
   el: Element,
   from: Keyframe | Keyframe[],
-  { ms = MS.base, ease = EASE.enter, delay = 0 }: { ms?: number; ease?: string; delay?: number } = {},
+  // `keep`: it stays as it ends until it is canceled, by who asked for it.
+  {
+    ms = MS.base,
+    ease = EASE.enter,
+    delay = 0,
+    keep = false,
+  }: { ms?: number; ease?: string; delay?: number; keep?: boolean } = {},
 ): Animation {
   return el.animate(Array.isArray(from) ? from : [from, {}], {
     duration: ms,
     easing: ease,
     delay,
-    fill: delay > 0 ? 'backwards' : 'none',
+    fill: keep ? 'forwards' : delay > 0 ? 'backwards' : 'none',
   })
 }

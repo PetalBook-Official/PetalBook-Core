@@ -3,7 +3,7 @@ import { Send } from 'lucide-react'
 import { adminApi, useMail, usePutMail } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { MailPatch, MailSecurity, MailSettings } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { StepsCardSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -340,7 +340,7 @@ function TestMessage() {
           {busy ? tm.admin.testSending : tm.admin.testSend}
         </Button>
       </form>
-      {result && <FormMessage tone={result.tone}>{result.text}</FormMessage>}
+      <FormNotice tone={result?.tone}>{result?.text}</FormNotice>
     </SettingsSection>
   )
 }

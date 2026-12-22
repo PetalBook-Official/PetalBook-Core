@@ -46,7 +46,7 @@ Fades use `ease-out`. Arriving content travels 8 px, no more. Another duration o
 | Arrive | the shapes of `skeletons.tsx`, `<Skeleton>`, `<Arrive waiting>` | the content fades in where its placeholder was (below) |
 | Open | `useOpening(on)` | a page, a tab or a view that takes the place of another fades in, also when it is there at once |
 | Rows | `<Rows>` | a list whose rows come, go and change places (below) |
-| Reveal | `<Reveal open>` | something that needs room of its own (a message, a section, a banner with `edge`): the room opens and closes, and the gap of a flex column with it |
+| Reveal | `<Reveal open>` | something that needs room of its own (a message, a section, a banner with `edge`): the room opens and closes, and the gap of a flex column, or of a grid of one column, with it |
 | Steps | `<Steps step depth>` | one surface with several stages (below) |
 | Theme | `providers/theme.tsx` | the browser fades a picture of the page in its old colors out over the page in the new ones |
 | Placeholder | `[data-placeholder]`, `pb-late` | shows only after 150 ms, so a quick answer never shows it; one wait counts once, however many placeholders it goes through |
@@ -66,6 +66,7 @@ A message about a failed try stays while the next try runs, at 60%, and fades in
 - **What stands.** The top bar, its bell and the button of the sidebar are the same from page to page: `data-stands="frame"` keeps an element and fades what is in it, `data-stands="all"` keeps all of it. `data-stands="name"` is the title in the bar: it stands when the next page has the same words in it, and fades otherwise.
 - **The bar of a page whose code is read.** `RouteWaiting` draws the real top bar with the page's name, and the placeholder below it with what the page has over its list. A bar is never a placeholder.
 - **Code.** `chunk(() => import(…))` with `waiting={…}` instead of `lazy` and `Suspense`: React holds back what follows a fallback for 300 ms, and leaves the old page on screen while the code of the new one is read. `.ahead()` reads it before it is asked for; code that was read is drawn at once.
+- **One surface fades once.** Where a part of the page and what is in it would both fade in, the part does (`arrive`, `settleFades`): two fades over each other are slower than either.
 - **Under a cover** nothing of this plays: the copy that fades off the page is its motion. What comes after the copy has gone fades in as anywhere.
 
 ### The theme
@@ -121,7 +122,7 @@ The app and the administration have one frame (`layout/AppShell`). The sidebar's
 | App to administration | fades in 200 ms | its column comes 8 px from the right |
 | Administration to app | fades in 200 ms; its column goes 8 px to the right | stands where it was left |
 | Site and organization | fades in 200 ms | nothing travels: they are as deep |
-| Section to section, tab to tab, a person or an organization | no copy | the content under title and tabs fades in, 150 ms |
+| Section to section, tab to tab, a person or an organization | no copy | the content fades in, 200 ms; the title and the tabs with it where they are another section's |
 
 - **The cover** (`components/ui/cover.ts`, shared with the sign-in). A copy of the whole page as it is on the screen, scrolled as it is, lies over the finished new one, takes no tap and fades. The bottom bar of a phone is left out, so it answers at once. It stays in full for 250 ms at most while something waits under it (`useHoldCover`: a placeholder, a redirect). A page of more than 2,500 elements is not copied: the new one fades in.
 - **A drawer** that is open on a phone slides out over the crossing, as it does when a section is chosen: a sheet whose page goes while it closes leaves a copy that goes on from there (`useExitOwner`).
@@ -131,6 +132,7 @@ The app and the administration have one frame (`layout/AppShell`). The sidebar's
 - **While an answer is read** the frame is drawn with what is known (sections, scope, title, tabs) and only the content waits. An answer that cannot be read is said in the content's place, with a way to try again.
 - **An address that is not the person's** (no administration, no such organization) is an ordinary page beside the app's own sidebar (`useAdminAbsent`).
 - **Focus** that is lost in a crossing goes to the page (`main`) in the first frame; after a change of scope, to the scope control.
+- **Inside** it has the patterns above, like the app: messages are `FormNotice`, sections that open are `Reveal`, lists are `Rows`. The trail and the header stand (`data-stands="frame"`), and a name in them that becomes another one fades in (`useChanging`).
 - The sidebar is open or folded by one choice for the app and the administration (`lib/sidebarMemory`); folded, the administration keeps a rail of icons. Its width is not animated through a crossing.
 
 ## Tests

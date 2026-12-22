@@ -4,7 +4,7 @@ import { ApiError } from '@/api/client'
 import { useConfirm, useJob } from '@/api/manage'
 import { useRebuildSiteStorage } from '@/api/siteStorage'
 import type { ConfirmResult, Job, SiteStorageTarget } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
@@ -172,7 +172,7 @@ function Ask({
             </div>
           </div>
         ) : null}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         {error && !plan && (
           <Button type="button" variant="outline" className="w-fit" onClick={look}>
             <RefreshCw aria-hidden="true" />
@@ -285,7 +285,7 @@ function RebuildJob({ job }: { job: Job }) {
           </ul>
         </div>
       )}
-      {!running && job.error && <FormMessage>{job.error}</FormMessage>}
+      <FormNotice>{!running && job.error}</FormNotice>
     </div>
   )
 }

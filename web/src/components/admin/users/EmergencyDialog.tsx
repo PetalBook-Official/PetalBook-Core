@@ -6,7 +6,7 @@ import { ApiError } from '@/api/client'
 import { keys } from '@/api/hooks'
 import { manageApi } from '@/api/manage'
 import type { ConfirmResult, EmergencyPlanLine, OrgMember } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
@@ -98,7 +98,7 @@ export function EmergencyDialog({
             })}
           </div>
         )}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
             {tc.members.cancel}

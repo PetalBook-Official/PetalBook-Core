@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
@@ -62,7 +63,7 @@ function placement() {
     inFrame: [header, tabs.closest('nav')!, content()].map((el) => frame().contains(el)),
     // A form page keeps a readable width inside the frame, from the same left edge (no margin of its own).
     contentEdge: content()
-      .className.replace(/\banimate-in\b|\bduration-150\b|\bfade-in-0\b|\bpb-fade\b|\bmax-w-6xl\b/g, '')
+      .className.replace(/\banimate-in\b|\bduration-150\b|\bfade-in-0\b|\bmax-w-6xl\b/g, '')
       .trim(),
   }
 }
@@ -142,16 +143,41 @@ describe('the tabs of one page', () => {
 })
 
 describe('the content of a page', () => {
-  const content = () => document.querySelector<HTMLElement>('[data-slot="admin-page-content"]')!
+  let faded: Element[] = []
+  beforeEach(() => {
+    exitGhostSwitch.off = false
+    faded = []
+    Object.assign(Element.prototype, {
+      animate(this: Element, frames: Keyframe[]) {
+        if (frames[0]?.opacity === 0) faded.push(this)
+        return { finished: Promise.resolve(), cancel() {}, onfinish: null, effect: null }
+      },
+    })
+  })
+  afterEach(() => {
+    exitGhostSwitch.off = true
+    delete (Element.prototype as { animate?: unknown }).animate
+  })
+  const go = async (words: string, end: string) => {
+    faded = []
+    await click([...document.querySelectorAll('a')].find((a) => a.textContent === words))
+    await settle(() => locationText().endsWith(end), words)
+  }
+  const title = () => frame().querySelector('[data-slot="admin-page-header"]')!
+  const fades = (el: Element) => faded.some((f) => f.contains(el))
+
   it('is simply there the first time, and fades in when a tab or a section takes its place', async () => {
     m = await open('/admin/users/all')
-    await settle(() => content() !== null, 'the page')
-    expect(content().className).not.toMatch(/pb-fade|animate-in/)
-    await click([...document.querySelectorAll('a')].find((a) => a.textContent === tc.tabs.users.invites))
-    await settle(() => locationText().endsWith('/invites'), 'the tab')
-    expect(content().classList).toContain('pb-fade')
-    await click([...document.querySelectorAll('a')].find((a) => a.textContent === tc.sections.groups))
-    await settle(() => locationText().endsWith('/groups'), 'the section')
-    expect(content().classList).toContain('pb-fade')
+    await settle(() => document.querySelector('[data-slot="admin-page"]') !== null, 'the page')
+    expect(fades(title())).toBe(false)
+    const box = content()
+    await go(tc.tabs.users.invites, '/invites')
+    expect(faded.some((f) => content().contains(f))).toBe(true)
+    // The title and the tabs are the same: they stand.
+    expect(fades(title())).toBe(false)
+    expect(content()).toBe(box)
+    await go(tc.sections.groups, '/groups')
+    // Another section: its title comes with it.
+    expect(fades(title())).toBe(true)
   })
 })

@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { useUsersPage } from '@/api/admin'
 import { keys, useSession } from '@/api/hooks'
 import type { ConfirmAction, User, UserSort, UsersParams } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DataTable, RowAction, rowMenuTrigger, type Column } from '@/components/ui/data-table'
@@ -258,7 +258,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
   )
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="flex min-w-0 flex-col gap-4">
       {(canInvite || canManage) && (
         <AdminPageActions>
           {canManage && (
@@ -275,7 +275,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
           )}
         </AdminPageActions>
       )}
-      <FormMessage focusRef={messageRef}>{error ? error.message : ''}</FormMessage>
+      <FormNotice focusRef={messageRef}>{error ? error.message : ''}</FormNotice>
       <DataTable
         toolbar={
           <ListToolbar

@@ -7,7 +7,7 @@ import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { WelcomeState, WelcomeStatus, WelcomeTemplate } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { PanelSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -337,7 +337,7 @@ function Builtin({ status }: { status: WelcomeStatus }) {
                 {tw.builtin.body} {status.effective.space !== '' && tw.builtin.replaces}
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <FormMessage>{error}</FormMessage>
+            <FormNotice>{error}</FormNotice>
             <AlertDialogFooter>
               <AlertDialogCancel>{tw.builtin.cancel}</AlertDialogCancel>
               <AlertDialogAction

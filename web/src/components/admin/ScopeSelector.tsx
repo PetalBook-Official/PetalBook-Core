@@ -16,6 +16,7 @@ import { ownTenantOf } from '@/lib/access'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { adminPath, type AdminSection } from '@/lib/urls'
 import { Input } from '@/components/ui/input'
+import { Arrive, Reveal } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { tt } from '@/i18n/tenants'
@@ -207,18 +208,25 @@ function Avatar({ name, site, className }: { name: string; site: boolean; classN
 // is there) that opens a panel to choose from when there is more than one place (or organizations to search for), else
 // just the one place. `side` is the sidebar of a tablet and a desktop (`collapsed`: the folded rail shows the mark alone);
 // `drawer` is the same control at the top of the phone's menu.
-export function ScopeSelector({
-  variant,
-  collapsed = false,
-  active,
-  onNavigate,
-}: {
+// With nothing to choose or show there is none.
+interface ControlProps {
   variant: 'side' | 'drawer'
   collapsed?: boolean
   active: AdminSection | null
   onNavigate?: () => void
-}) {
+}
+export function ScopeSelector(props: ControlProps) {
   const state = useChoices()
+  return <Reveal open={state !== null}>{state && <Control state={state} {...props} />}</Reveal>
+}
+
+function Control({
+  state,
+  variant,
+  collapsed = false,
+  active,
+  onNavigate,
+}: ControlProps & { state: NonNullable<ReturnType<typeof useChoices>> }) {
   const scope = useScope()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -232,7 +240,6 @@ export function ScopeSelector({
     },
     [variant],
   )
-  if (!state) return null
   const { choices, current, search, pending } = state
   const now = choices.find((c) => c.value === current) ?? choices[0]
   const site = now.value === 'site'
@@ -248,7 +255,7 @@ export function ScopeSelector({
       <Avatar name={now.name} site={site} className="size-8" />
       <span className="grid min-w-0 flex-1 text-left leading-tight">
         <span data-slot="scope-current" className="truncate text-sm font-medium">
-          {unnamed ? <Skeleton aria-hidden="true" className="my-0.5 h-3.5 w-24 rounded" /> : now.name}
+          {unnamed ? <Skeleton aria-hidden="true" className="my-0.5 h-3.5 w-24 rounded" /> : <span>{now.name}</span>}
         </span>
         <span className="truncate text-xs text-muted-foreground">{now.here}</span>
       </span>
@@ -442,15 +449,20 @@ function ScopePanel({
         />
       )}
       {list}
-      {pending && !needle && (
-        <p
-          data-slot="scope-loading"
-          aria-hidden="true"
-          className="flex min-h-12 items-center px-2 text-xs text-muted-foreground"
-        >
-          {tt.scope.selector.loadingMore}
-        </p>
-      )}
+      <Arrive
+        waiting={
+          pending &&
+          !needle && (
+            <p
+              data-slot="scope-loading"
+              aria-hidden="true"
+              className="flex min-h-12 items-center px-2 text-xs text-muted-foreground"
+            >
+              {tt.scope.selector.loadingMore}
+            </p>
+          )
+        }
+      />
       <div role="status" data-slot="scope-status" className="sr-only">
         {search ? said : ''}
       </div>

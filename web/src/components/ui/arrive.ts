@@ -158,6 +158,25 @@ export function leaveName(el: HTMLElement) {
   setTimeout(() => (named = { text: '', opacity: 1 }))
 }
 
+// What has begun to fade in for the change that is being made. One surface fades once: where a part of the page and what is
+// in it were both told to, the part does.
+let begun: { el: Element; motion: Animation }[] = []
+function fade(el: Element) {
+  if (begun.some((b) => b.el.contains(el))) return
+  for (const b of begun) if (el.contains(b.el)) b.motion.cancel()
+  if (begun.length === 0) queueMicrotask(() => (begun = []))
+  begun.push({ el, motion: flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' }) })
+}
+
+// The fades of the stylesheet (`pb-fade`) that begin in what comes to light in another way are at their end at once.
+export function settleFades(within: Element[]) {
+  for (const a of document.getAnimations?.() ?? []) {
+    const el = (a.effect as KeyframeEffect | null)?.target
+    if ((a as CSSAnimation).animationName !== 'pb-fade' || !el?.classList.contains('pb-fade')) continue
+    if (Number(a.currentTime ?? 0) < 20 && within.some((w) => w.contains(el))) a.finish()
+  }
+}
+
 // Fades in what has just been put in the page. What stands from one page to the next does not take part
 // (`data-stands`: "all" of it, the "frame" alone and not what is in it, or a "name" for as long as it is the same), and another placeholder does not start
 // over: it goes on with the wait that began at `began`. Under a copy of the page that was left (ui/cover) nothing plays: the
@@ -189,7 +208,8 @@ export function arrive(els: Element[], began?: number, moving = true) {
     else parts.push(el)
   }
   els.forEach(look)
-  if (moves) for (const el of parts.slice(0, MOST)) flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' })
+  if (moves) parts.slice(0, MOST).forEach(fade)
+  if (motionOk() && moving) settleFades(moves ? parts : els)
 }
 
 // For the outermost element of a placeholder: spread on it, it shows late and hands over to what comes. `own`: what comes
@@ -197,20 +217,23 @@ export function arrive(els: Element[], began?: number, moving = true) {
 export function usePlaceholder(own = false): { ref?: (node: HTMLElement | null) => void; 'data-placeholder'?: '' } {
   const inside = useContext(Waiting)
   const held = useRef<HTMLElement | null>(null)
-  const ref = useCallback((node: HTMLElement | null) => {
-    if (node) {
-      held.current = node
-      if (since.has(node)) return
-      const now = performance.now()
-      const goesOn = now - gap.at <= GAP_MS
-      since.set(node, goesOn ? gap.began : now)
-      if (goesOn) node.style.setProperty('--pb-late', lateOf(gap.began))
-      return
-    }
-    const gone = held.current
-    held.current = null
-    if (gone && own) gap = { began: since.get(gone)!, at: performance.now() }
-    else if (gone) leave(gone)
-  }, [own])
+  const ref = useCallback(
+    (node: HTMLElement | null) => {
+      if (node) {
+        held.current = node
+        if (since.has(node)) return
+        const now = performance.now()
+        const goesOn = now - gap.at <= GAP_MS
+        since.set(node, goesOn ? gap.began : now)
+        if (goesOn) node.style.setProperty('--pb-late', lateOf(gap.began))
+        return
+      }
+      const gone = held.current
+      held.current = null
+      if (gone && own) gap = { began: since.get(gone)!, at: performance.now() }
+      else if (gone) leave(gone)
+    },
+    [own],
+  )
   return inside ? {} : { ref, 'data-placeholder': '' }
 }

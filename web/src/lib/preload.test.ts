@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, createElement, type ComponentType } from 'react'
+import { createRoot } from 'react-dom/client'
 
 // The settings chunk is read before the click: when the app is idle, and when a pointer or the keyboard reaches a way in;
 // never on a connection that saves data or is as slow as 2g.
 
 const read = { times: 0 }
+
+// The part is shown: its code is asked for.
+async function ask(Part: ComponentType) {
+  const root = createRoot(document.createElement('div'), { onUncaughtError: () => {} })
+  await act(async () => root.render(createElement(Part)))
+  await act(async () => root.unmount())
+}
 
 const setConnection = (c: object | undefined) =>
   Object.defineProperty(navigator, 'connection', { value: c, configurable: true })
@@ -41,9 +50,9 @@ describe('preloading the settings', () => {
   })
 
   it('hands the dialog over as it is once it is read, so it is drawn without a wait', async () => {
-    expect(preload.settingsReady()).toBeNull()
+    expect(preload.SettingsRoute.ready()).toBeNull()
     preload.preloadSettings()
-    await vi.waitFor(() => expect(preload.settingsReady()).not.toBeNull())
+    await vi.waitFor(() => expect(preload.SettingsRoute.ready()).not.toBeNull())
   })
 
   it('reads when the browser is idle, with a timeout for it', async () => {
@@ -86,7 +95,7 @@ describe('preloading the settings', () => {
     await Promise.resolve()
     expect(read.times).toBe(0)
     // The click still gets it: the route's own read is not held back.
-    await preload.loadSettings()
+    await ask(preload.SettingsRoute)
     expect(read.times).toBe(1)
   })
 
@@ -112,7 +121,7 @@ describe('reading the administration ahead', () => {
     preload.adminPreload.onPointerEnter()
     preload.adminPreload.onPointerDown()
     preload.adminPreload.onFocus()
-    await vi.waitFor(() => expect(preload.adminReady()).not.toBeNull())
+    await vi.waitFor(() => expect(preload.AdminRoute.ready()).not.toBeNull())
     expect(admin.times).toBe(1)
   })
 
@@ -122,7 +131,7 @@ describe('reading the administration ahead', () => {
     preload.preloadAdmin()
     await Promise.resolve()
     expect(admin.times).toBe(0)
-    await preload.loadAdmin()
+    await ask(preload.AdminRoute)
     expect(admin.times).toBe(1)
   })
 
@@ -153,7 +162,7 @@ describe('reading the administration ahead', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(reload).not.toHaveBeenCalled()
     // Asked for, it is the only way to the page.
-    await preload.loadAdmin().catch(() => {})
+    await ask(preload.AdminRoute)
     await new Promise((r) => setTimeout(r, 20))
     expect(reload).toHaveBeenCalledTimes(1)
   })
@@ -163,7 +172,7 @@ describe('reading the administration ahead', () => {
     preload.preloadAdmin()
     await new Promise((r) => setTimeout(r, 0))
     preload.preloadAdmin()
-    await vi.waitFor(() => expect(preload.adminReady()).not.toBeNull())
+    await vi.waitFor(() => expect(preload.AdminRoute.ready()).not.toBeNull())
     expect(admin.times).toBe(1)
   })
 })

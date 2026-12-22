@@ -4,9 +4,8 @@ import { describe, expect, it } from 'vitest'
 // the bars of ui/skeleton do it by themselves; this reads the sources for what stands in for content in another way:
 // words, a spinner, nothing at all. Such a place uses `<Arrive>`, or `pb-fade` or `<Reveal>` on what comes, or it
 // is named below with the reason why it does not.
-// The administration (components/admin) is not looked at here.
 
-const SOURCES = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx', '!/src/components/admin/**'], {
+const SOURCES = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx'], {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -33,8 +32,13 @@ type Rule = keyof typeof RULES
 
 // What stays as it is, and why.
 const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
-  'App.tsx': { suspense: 'the sign-in card has its own steps; the settings dialog opens by itself' },
+  'App.tsx': { suspense: 'the sign-in card has its own steps' },
   'components/ErrorBoundary.tsx': { nothing: 'the page is about to be loaded again' },
+  'components/admin/AuditSection.tsx': { words: 'for a screen reader alone, in the shape of the table' },
+  'components/admin/SpacesPanel.tsx': { words: 'follows what is typed in the search' },
+  'components/admin/TenantLogo.tsx': { words: 'for a screen reader alone, over a `<Skeleton>`' },
+  'components/admin/manage/shared.tsx': { words: 'follows what is typed in the search' },
+  'components/admin/reports/CloseDialog.tsx': { words: 'for a screen reader alone, in a shape made of `<Skeleton>`' },
   'components/files/FileOps.tsx': { suspense: 'dialogs, which open by themselves' },
   'components/files/StyleDialog.tsx': { nothing: 'a dialog, which opens by itself' },
   'components/history/HistoryMode.tsx': { nothing: 'a computation, not something drawn' },
@@ -47,8 +51,7 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
 }
 
 // Still to be done. A place that is done has to leave this list: it only gets shorter.
-const TO_DO: Record<string, Rule[]> = {
-}
+const TO_DO: Record<string, Rule[]> = {}
 
 const found = Object.entries(SOURCES).flatMap(([path, text]) => {
   const file = path.replace('/src/', '')

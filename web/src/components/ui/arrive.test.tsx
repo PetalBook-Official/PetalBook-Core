@@ -374,6 +374,60 @@ describe('a page that is opened', () => {
   })
 })
 
+describe('one surface', () => {
+  function Part({ at }: { at: string }) {
+    return (
+      <div ref={useOpening<HTMLDivElement>(at)}>
+        <p id={`in-${at}`}>{at}</p>
+      </div>
+    )
+  }
+  function Page({ at }: { at: string }) {
+    return (
+      <div ref={useOpening<HTMLDivElement>(at)}>
+        <main id={at} key={at}>
+          <Part at={at} />
+        </main>
+      </div>
+    )
+  }
+  it('fades once, where a part of it and what is in it were both told to', async () => {
+    await show(<Page at="one" />)
+    await show(<Page at="two" />)
+    const running = played.filter((p) => !p.cut)
+    expect(running.map((p) => p.el.id)).toEqual(['two'])
+    // The next change is another one.
+    await show(<Page at="three" />)
+    expect(played.filter((p) => !p.cut).map((p) => p.el.id)).toEqual(['two', 'three'])
+  })
+
+  it('ends the fade a part of it begins with by itself, and not one that was already running', async () => {
+    await show(<Page at="one" />)
+    const ended: string[] = []
+    const css = (id: string, currentTime: number) => {
+      const target = document.createElement('p')
+      target.className = 'pb-fade'
+      return { animationName: 'pb-fade', currentTime, effect: { target }, finish: () => ended.push(id) }
+    }
+    const [fresh, old, outside] = [css('fresh', 0), css('old', 90), css('outside', 0)]
+    const doc = document as unknown as { getAnimations?: () => unknown[] }
+    const was = doc.getAnimations
+    doc.getAnimations = () => [fresh, old, outside]
+    const ref = (el: HTMLElement | null) => el?.append(fresh.effect.target, old.effect.target)
+    function Fading({ at }: { at: string }) {
+      return (
+        <div ref={useOpening<HTMLDivElement>(at)}>
+          <main key={at} ref={ref} />
+        </div>
+      )
+    }
+    await show(<Fading at="one" />)
+    await show(<Fading at="two" />)
+    doc.getAnimations = was
+    expect(ended).toEqual(['fresh'])
+  })
+})
+
 describe('code that is read when it is shown', () => {
   it('shows what waits, then the part, and draws it at once the second time', async () => {
     let done: () => void = () => {}

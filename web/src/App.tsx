@@ -41,7 +41,7 @@ import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
 import { MY_EXPORTS_PATH } from '@/components/settings/sections'
 import { chunk } from '@/lib/chunk'
-import { loadSettings, settingsReady } from '@/lib/preload'
+import { SettingsRoute } from '@/lib/preload'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { activeTenantClient } from '@/lib/tenantClient'
@@ -93,19 +93,6 @@ const HeldPage = lazy(() => import('@/pages/auth/HeldPage'))
 const TermsPage = lazy(() => import('@/pages/auth/TermsPage'))
 const PasswordChangePage = lazy(() => import('@/pages/auth/PasswordChangePage'))
 const ConsentPage = lazy(() => import('@/pages/auth/ConsentPage'))
-// Read ahead of the click (lib/preload); the lazy read is the same one.
-const LazySettings = lazy(loadSettings)
-// The settings dialog: drawn at once when it was read ahead, else once it has arrived (the page stays behind it either way).
-function SettingsRoute() {
-  const [Ready] = useState(settingsReady)
-  return Ready ? (
-    <Ready />
-  ) : (
-    <Suspense fallback={null}>
-      <LazySettings />
-    </Suspense>
-  )
-}
 // The print view of a page: the page alone, with no app around it (it is a route outside AppShell).
 const PrintPage = chunk(() => import('@/pages/PrintPage'))
 const RulesPage = chunk(() => import('@/pages/RulesPage'))

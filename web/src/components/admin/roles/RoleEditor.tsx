@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useTenantSettings } from '@/api/admin'
 import { useCreateRole, useRoleDetail, useUpdateRole } from '@/api/roles'
 import type { CustomRole, RoleLevel, RoleLimits } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { DialogTabs, ResponsiveDialog, dialogPanelId, dialogTabId } from '@/components/people/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
@@ -251,7 +251,7 @@ export function RoleEditor({
                 ) : (
                   <SpacePermissions keys={keys} onToggle={toggle} readOnly={readOnly} />
                 )}
-                <FormMessage>{error}</FormMessage>
+                <FormNotice>{error}</FormNotice>
               </form>
               {role && !readOnly && (
                 <section

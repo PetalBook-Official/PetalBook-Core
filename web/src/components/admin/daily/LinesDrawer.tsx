@@ -3,7 +3,7 @@ import { Eye, Pencil, Save, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { adminApi, useDeleteDailyLines, useSaveDailyLines } from '@/api/admin'
 import type { AdminDaily, DailyLine, LinesFormat } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -204,7 +204,7 @@ export function LinesDrawer({
           )}
         </div>
         <div className="grid min-w-0 gap-2 border-t p-4" data-slot="lines-footer">
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={send} disabled={save.isPending || (rows ? rows.length === 0 : text.trim() === '')}>
               {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}

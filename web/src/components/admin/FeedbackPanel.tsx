@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { feedbackScreenshotUrl, useCloseFeedback, useFeedbackItem, useFeedbackList } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { FeedbackDetail, FeedbackItem, FeedbackState, FeedbackTo } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
@@ -368,7 +368,7 @@ function CloseFields({
         {tfba.close.counter(n, MAX_REPLY)}
       </p>
       <p className="text-xs text-muted-foreground">{tfba.close.help}</p>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
     </form>
   )
 }

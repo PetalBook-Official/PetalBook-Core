@@ -12,7 +12,7 @@ import type {
   UserDeletionPlan,
 } from '@/api/types'
 import { Spinner } from '@/components/common'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -342,7 +342,7 @@ export function BulkDialog({
             </div>
           </div>
         ) : null}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         {error && !plan && (
           <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => look(heir?.id)}>
             <RefreshCw aria-hidden="true" />

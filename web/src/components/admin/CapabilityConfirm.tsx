@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ApiError } from '@/api/client'
 import { useConfirm } from '@/api/manage'
 import type { CapabilityPlanLine, ConfirmResult } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
@@ -133,7 +133,7 @@ function ConfirmBody({ change, onClose }: { change: CapabilityChange; onClose: (
           />
         </div>
       )}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onClose(false)}>
           {tc.cancel}

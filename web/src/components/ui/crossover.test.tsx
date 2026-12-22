@@ -4,6 +4,7 @@ import { act, useEffect, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { installDomShims } from '@/testing/harness'
+import { arrive } from './arrive'
 import { dropCover, useHoldCover } from './cover'
 import { Crossover } from './motion'
 
@@ -134,6 +135,25 @@ describe('a crossing', () => {
     await move('admin:acme')
     expect(covers()).toHaveLength(1)
     expect(runs.filter((r) => r.frames.some((f) => 'transform' in f))).toHaveLength(0)
+  })
+
+  it('is the only motion: nothing under the copy fades in as well, and what comes later does', async () => {
+    await show(<Frame />)
+    await act(async () => {
+      go('admin')
+      hold(true)
+    })
+    const page = host.querySelector('[data-page]')!
+    runs = []
+    arrive([page])
+    expect(runs).toHaveLength(0)
+    await act(async () => hold(false))
+    await pass(300)
+    dropCover()
+    runs = []
+    await pass(100)
+    arrive([page])
+    expect(runs.map((r) => [r.el, r.frames[0]])).toEqual([[page, { opacity: 0 }]])
   })
 
   it('leaves nothing when two changes come at once', async () => {

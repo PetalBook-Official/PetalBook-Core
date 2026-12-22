@@ -31,7 +31,7 @@ import type {
   ProviderTemplate,
   ProviderTestResult,
 } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { ssoErrorMessage } from '@/pages/auth/LoginPage'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { ErrorState } from '@/components/common'
@@ -64,6 +64,7 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { tg } from '@/i18n/groups'
 import { RequiredMark } from '@/components/ui/field-mark'
+import { Reveal, Rows } from '@/components/ui/motion'
 import { RowActionsMenu } from './RowActionsMenu'
 import { CARD_EDGE } from '@/lib/density'
 import { CHECK_LABEL, ROW_SECOND } from '@/lib/listRow'
@@ -238,14 +239,15 @@ function ProvidersBody({
             message={t.fmt.labeled(tp.loadFailed, providers.error.message)}
             onRetry={() => void providers.refetch()}
           />
-        ) : list.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{tp.empty}</p>
         ) : (
-          <ul className="divide-y divide-border/60 rounded-lg border" data-slot="providers">
-            {list.map((p) => (
-              <ProviderRow key={p.id} p={p} onEdit={() => setEditing(p)} onDelete={() => setDeleting(p)} />
-            ))}
-          </ul>
+          <>
+            {list.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tp.empty}</p>}
+            <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden" data-slot="providers">
+              {list.map((p) => (
+                <ProviderRow key={p.id} p={p} onEdit={() => setEditing(p)} onDelete={() => setDeleting(p)} />
+              ))}
+            </Rows>
+          </>
         )}
         <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
           <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-1rem)] max-w-2xl gap-4 overflow-y-auto sm:max-w-2xl">
@@ -475,7 +477,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
             {fault}
           </div>
         )}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
       </li>
     )
   return (
@@ -556,7 +558,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           {tp.delete}
         </Button>
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
     </li>
   )
 }
@@ -601,7 +603,7 @@ function DeleteDialog({ provider, onClose }: { provider: AuthProvider | null; on
             {stranded === null ? tp.deleteHelp : tp.deleteInUse(stranded)}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{tp.cancel}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void remove(stranded !== null)}>
@@ -973,7 +975,7 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
       noValidate
       data-slot="provider-form"
     >
-      <FormMessage focusRef={messageRef}>{error}</FormMessage>
+      <FormNotice focusRef={messageRef}>{error}</FormNotice>
       <fieldset className="grid min-w-0 grid-cols-1 gap-4">
         <legend className="pb-1 text-sm font-semibold">{tp.common}</legend>
         {!edit && slugField}
@@ -1125,7 +1127,7 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
       body: (
         <>
           <p>{g.create.body}</p>
-          <FormMessage focusRef={messageRef}>{error}</FormMessage>
+          <FormNotice focusRef={messageRef}>{error}</FormNotice>
         </>
       ),
     },
@@ -1796,7 +1798,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           </Button>
         )}
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
     </div>
   )
 }
@@ -2013,15 +2015,18 @@ function TemplatePicker({ onPick, onCustom }: { onPick: (t: ProviderTemplate) =>
               {tp.moreTemplates}
             </Button>
           </div>
-          {more &&
-            regions.map((r) => (
-              <section key={r} className="grid min-w-0 gap-2" data-region={r}>
-                <h4 className="text-xs font-medium text-muted-foreground">{tp.regions[r] ?? r}</h4>
-                <ul className="grid min-w-0 grid-cols-1 gap-2 @xl:grid-cols-2">
-                  {rest.filter((x) => x.region === r).map(tile)}
-                </ul>
-              </section>
-            ))}
+          <Reveal open={more}>
+            <div className="grid min-w-0 gap-2">
+              {regions.map((r) => (
+                <section key={r} className="grid min-w-0 gap-2" data-region={r}>
+                  <h4 className="text-xs font-medium text-muted-foreground">{tp.regions[r] ?? r}</h4>
+                  <ul className="grid min-w-0 grid-cols-1 gap-2 @xl:grid-cols-2">
+                    {rest.filter((x) => x.region === r).map(tile)}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </Reveal>
         </div>
       )}
       <ul className="grid min-w-0 grid-cols-1">
@@ -2140,7 +2145,7 @@ function TemplateForm({ tm, onDone }: { tm: ProviderTemplate; onDone: () => void
         <ProviderIcon icon={tm.icon} className="mt-0.5 size-6 shrink-0" />
         <p className="min-w-0 text-xs break-words text-muted-foreground">{tp.templateHelp[tm.id] ?? tm.issuer}</p>
       </div>
-      <FormMessage focusRef={messageRef}>{error}</FormMessage>
+      <FormNotice focusRef={messageRef}>{error}</FormNotice>
       {slugField}
       {nameField}
       <ReadOnly label={tp.oidc.redirectUrl} value={redirect} help={tp.redirectHint} />
@@ -2193,7 +2198,7 @@ function TemplateForm({ tm, onDone }: { tm: ProviderTemplate; onDone: () => void
       body: (
         <>
           <p>{tsg.sso.create.body}</p>
-          <FormMessage focusRef={messageRef}>{error}</FormMessage>
+          <FormNotice focusRef={messageRef}>{error}</FormNotice>
         </>
       ),
     },

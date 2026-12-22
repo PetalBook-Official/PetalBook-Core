@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { cn } from 'cn'
-import { arrive, follow, spotOf, usePlaceholder, Waiting, type Spot } from '@/components/ui/arrive'
+import { arrive, follow, settleFades, spotOf, usePlaceholder, Waiting, type Spot } from '@/components/ui/arrive'
 import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
@@ -62,12 +62,25 @@ export function useOpening<T extends HTMLElement>(on: string) {
   return root
 }
 
+// Words that become others where they stand (a title, the name in a trail): the element this is the ref of fades in when
+// `on` changes.
+export function useChanging<T extends HTMLElement>(on: string) {
+  const el = useRef<T>(null)
+  const shown = useRef(on)
+  useLayoutEffect(() => {
+    if (shown.current === on) return
+    shown.current = on
+    if (el.current) arrive([el.current], undefined, !typing())
+  }, [on])
+  return el
+}
+
 // --- open and close ---------------------------------------------------------------
 
 // Something that needs room of its own: a message, a section, a captcha. Opening pushes what is below it, closing lets
 // it come back. While it closes it keeps its last content, for the eye only; closed, it is not in the page at all.
 // `edge` is for what fills its parent from side to side, with nothing at its sides to spare (a banner).
-// Its parent is best a flex column, whose gap opens and closes with it (a grid cannot give back a gap: there it cuts).
+// The gap of its parent, a flex column or a grid of one column, opens and closes with it.
 export class Reveal extends Component<
   { open: boolean; children: ReactNode; className?: string; edge?: boolean },
   { phase: 'open' | 'closing' | 'closed'; content: ReactNode }
@@ -75,6 +88,8 @@ export class Reveal extends Component<
   state = { phase: 'closed' as 'open' | 'closing' | 'closed', content: null as ReactNode }
   private root = createRef<HTMLDivElement>()
   private motion: Animation | null = null
+  // The gap in a grid.
+  private gap: Animation | null = null
   // The motion that runs goes from this much open to that much (0 to 1).
   private span = [0, 0]
 
@@ -91,6 +106,7 @@ export class Reveal extends Component<
   componentDidUpdate(_: unknown, prev: { phase: string }) {
     const el = this.root.current
     const { phase } = this.state
+    if (phase === 'closed') this.dropGap()
     if (!el || phase === prev.phase) return
     const to = phase === 'open' ? 1 : 0
     let from = 1 - to
@@ -102,7 +118,8 @@ export class Reveal extends Component<
       this.motion = null
     }
     const parent = getComputedStyle(el.parentElement!)
-    const gap = parent.display.endsWith('flex') ? parseFloat(parent.rowGap) || 0 : 0
+    const space = parseFloat(parent.rowGap) || 0
+    const gap = parent.display.endsWith('flex') ? space : 0
     const at = (open: number) => ({
       gridTemplateRows: `${open}fr`,
       opacity: `${open}`,
@@ -120,11 +137,26 @@ export class Reveal extends Component<
       if (this.state.phase === 'closing') this.setState({ phase: 'closed', content: null })
     }
     this.motion = m
+    this.dropGap()
+    // A row of a grid cannot be less than nothing, so the gap is taken from the row before.
+    const before = el.previousElementSibling
+    if (space === 0 || !parent.display.endsWith('grid') || parent.gridTemplateColumns.includes(' ')) return
+    if (!(before instanceof HTMLElement)) return
+    const own = parseFloat(getComputedStyle(before).marginBottom) || 0
+    const less = (open: number) => ({ marginBottom: `${own - space * (1 - open)}px` })
+    this.gap = flow(before, [less(from), less(to)], { ms: to ? MS.base : MS.fast, ease: EASE.move, keep: !to })
+    this.gap.id = ROOM
+  }
+
+  private dropGap() {
+    this.gap?.cancel()
+    this.gap = null
   }
 
   componentWillUnmount() {
     this.motion?.cancel()
     this.motion = null
+    this.dropGap()
   }
 
   render() {
@@ -618,6 +650,7 @@ export class Crossover extends Component<{
       if (crossed.into) flow(main, { transform: `translateX(${SHIFT}px)` })
     }
     liftCover()
+    if (motionOk() && !crossed.big) settleFades([root])
     requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.crossing))
   }
 

@@ -71,7 +71,9 @@ describe('the console before its chunk is there', () => {
 describe('the console whose code was read ahead', () => {
   it('is drawn at once, with no placeholder', async () => {
     const preload = await import('@/lib/preload')
-    vi.spyOn(preload, 'adminReady').mockReturnValue(() => <p data-slot="read-ahead">ready</p>)
+    vi.spyOn(preload.chunks, 'admin').mockResolvedValue({ default: () => <p data-slot="read-ahead">ready</p> })
+    preload.preloadAdmin()
+    await vi.waitFor(() => expect(preload.AdminRoute.ready()).not.toBeNull())
     m = await mount(
       <SidebarProvider>
         <Routes>

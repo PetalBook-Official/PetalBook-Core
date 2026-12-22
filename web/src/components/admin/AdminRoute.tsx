@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Navigate, useLocation, type NavigateProps } from 'react-router'
 import { useHoldCover } from '@/components/ui/cover'
+import { useOpening } from '@/components/ui/motion'
 import { shapeOfPath } from './adminShapes'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
@@ -42,12 +43,9 @@ function Redirect(props: NavigateProps) {
 
 // A person's or an organization's own page, and the list it was opened from, take each other's place with a fade.
 function Arriving({ of, children }: { of: string; children: ReactNode }) {
-  const [first] = useState(of)
-  const [changed, setChanged] = useState(false)
-  if (!changed && of !== first) setChanged(true)
   return (
-    <div key={of} className={changed ? 'pb-fade' : undefined}>
-      {children}
+    <div ref={useOpening<HTMLDivElement>(of)}>
+      <Fragment key={of}>{children}</Fragment>
     </div>
   )
 }

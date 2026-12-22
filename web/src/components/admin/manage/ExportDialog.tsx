@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useCreateExport } from '@/api/manage'
 import { approvalOf } from '@/api/safeguards'
 import type { ExportRequest, Job } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
@@ -109,7 +109,7 @@ export function ExportDialog({
                 </Link>
               </div>
             )}
-            <FormMessage>{error}</FormMessage>
+            <FormNotice>{error}</FormNotice>
           </>
         )}
         <DialogFooter>

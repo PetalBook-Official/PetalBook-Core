@@ -1,6 +1,7 @@
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { Reveal } from '@/components/ui/motion'
 import { tt } from '@/i18n/tenants'
 
 const ts = tt.settings
@@ -60,42 +61,44 @@ export function CaptchaContextsEditor({
               />
               {name}
             </label>
-            {v.on && (
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,6rem)] gap-2">
-                <NativeSelect
-                  className="h-10 w-full lg:h-8"
-                  aria-label={`${label}: ${name}: ${ts.captchaWhenLabel}`}
-                  disabled={disabled}
-                  value={v.when}
-                  onChange={(e) => set(form, { when: e.target.value as FormValue['when'] })}
-                >
-                  {(['always', 'after_failures'] as const).map((w) => (
-                    <option
-                      key={w}
-                      value={w}
-                      disabled={blocked(form, { when: w })}
-                      title={blocked(form, { when: w }) ? ts.looserBlocked : undefined}
-                    >
-                      {ts.captchaWhen[w]}
-                    </option>
-                  ))}
-                </NativeSelect>
-                {v.when === 'after_failures' && (
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={100}
+            <Reveal open={!!v.on}>
+              {v.on && (
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,6rem)] gap-2">
+                  <NativeSelect
                     className="h-10 w-full lg:h-8"
-                    aria-label={`${label}: ${name}: ${ts.captchaFailuresLabel}`}
+                    aria-label={`${label}: ${name}: ${ts.captchaWhenLabel}`}
                     disabled={disabled}
-                    aria-invalid={blocked(form, { failures: v.failures }) ? true : undefined}
-                    value={String(v.failures)}
-                    onChange={(e) => set(form, { failures: Number(e.target.value) || 1 })}
-                  />
-                )}
-              </div>
-            )}
+                    value={v.when}
+                    onChange={(e) => set(form, { when: e.target.value as FormValue['when'] })}
+                  >
+                    {(['always', 'after_failures'] as const).map((w) => (
+                      <option
+                        key={w}
+                        value={w}
+                        disabled={blocked(form, { when: w })}
+                        title={blocked(form, { when: w }) ? ts.looserBlocked : undefined}
+                      >
+                        {ts.captchaWhen[w]}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                  {v.when === 'after_failures' && (
+                    <Input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={100}
+                      className="h-10 w-full lg:h-8"
+                      aria-label={`${label}: ${name}: ${ts.captchaFailuresLabel}`}
+                      disabled={disabled}
+                      aria-invalid={blocked(form, { failures: v.failures }) ? true : undefined}
+                      value={String(v.failures)}
+                      onChange={(e) => set(form, { failures: Number(e.target.value) || 1 })}
+                    />
+                  )}
+                </div>
+              )}
+            </Reveal>
           </li>
         )
       })}

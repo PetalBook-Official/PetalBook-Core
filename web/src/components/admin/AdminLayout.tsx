@@ -1,4 +1,13 @@
-import { useContext, useId, useState, type MouseEvent, type ReactNode } from 'react'
+import {
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { ArrowLeft, ChevronRight, PanelLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
@@ -15,6 +24,8 @@ import { Logo } from '@/components/brand/Logo'
 import { ADMIN_MAIN, ADMIN_MAX } from '@/components/layout/frames'
 import { SideHost } from '@/components/layout/sideHost'
 import { topBarFrame } from '@/components/layout/topBarStyles'
+import { arrive } from '@/components/ui/arrive'
+import { Rows, useChanging } from '@/components/ui/motion'
 import { useSidebar } from '@/components/ui/sidebar'
 import { cn } from 'cn'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -84,9 +95,16 @@ export function AdminLayout({
   // folded and narrower than the controls, over the trail, which then starts at the window's edge.
   const lead = wide && bar.start
   const current = sections.find((s) => s.key === active)
+  // The sections come into the app's sidebar, which stands.
+  const side = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (host && side.current) arrive([side.current])
+  }, [host])
+  const name = useChanging<HTMLParagraphElement>(current?.label ?? tc.title)
 
   const rail = (
     <aside
+      ref={side}
       aria-label={tc.nav}
       data-collapsed={collapsed || undefined}
       className={
@@ -141,7 +159,7 @@ export function AdminLayout({
       <div className="flex min-w-0 flex-1">
         {host === undefined ? rail : host && createPortal(rail, host)}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className={`${topBarFrame} md:hidden`} {...(phone ? titleRow : {})}>
+          <header data-stands="frame" className={`${topBarFrame} md:hidden`} {...(phone ? titleRow : {})}>
             {bar.on ? (
               <AdminWindowButtons menu={isRow && phone}>
                 <Button
@@ -168,7 +186,9 @@ export function AdminLayout({
                 <PanelLeft aria-hidden="true" />
               </button>
             )}
-            <p className="min-w-0 flex-1 truncate text-sm font-medium">{current?.label ?? tc.title}</p>
+            <p ref={name} className="min-w-0 flex-1 truncate text-sm font-medium">
+              {current?.label ?? tc.title}
+            </p>
           </header>
           <Crumbs
             section={current}
@@ -180,7 +200,7 @@ export function AdminLayout({
               !bar.on
                 ? 'pl-8'
                 : lead
-                  ? `transition-[margin-left,padding-left] duration-200 motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
+                  ? `transition-[margin-left,padding-left] duration-base motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
                   : 'gap-4 pl-3'
             }
           >
@@ -297,13 +317,13 @@ function Nav({
               <span
                 aria-hidden="true"
                 data-slot="nav-badge"
-                className="absolute top-1 right-1 size-2 rounded-full bg-danger"
+                className="pb-fade absolute top-1 right-1 size-2 rounded-full bg-danger"
               />
             ) : (
               <span
                 data-slot="nav-badge"
                 title={badge.label}
-                className="ml-auto shrink-0 rounded-full bg-danger-soft px-1.5 text-xs leading-5 font-medium text-danger-text tabular-nums"
+                className="pb-fade ml-auto shrink-0 rounded-full bg-danger-soft px-1.5 text-xs leading-5 font-medium text-danger-text tabular-nums"
               >
                 <span aria-hidden="true">{badge.text}</span>
                 <span className="sr-only">{badge.label}</span>
@@ -338,7 +358,7 @@ function Nav({
         {scopeControl}
       </div>
       <nav aria-label={tc.nav} className="scroll-gutter scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5 pr-2 pl-2">
-        <ul className="grid gap-0.5 pointer-coarse:gap-0">
+        <Rows className="grid gap-0.5 pointer-coarse:gap-0">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
               sections the person may open is not drawn. On the folded rail the labels are for a screen reader and a thin
               line parts the groups. */}
@@ -359,12 +379,12 @@ function Nav({
               >
                 {g.label}
               </p>
-              <ul aria-labelledby={`${labelId}-${g.key}`} className="grid gap-0.5 pointer-coarse:gap-0">
+              <Rows aria-labelledby={`${labelId}-${g.key}`} className="grid gap-0.5 pointer-coarse:gap-0">
                 {g.sections.map(item)}
-              </ul>
+              </Rows>
             </li>
           ))}
-        </ul>
+        </Rows>
       </nav>
       <div data-slot="admin-foot" className="grid shrink-0 gap-0.5 border-t p-2">
         {version}
@@ -422,17 +442,19 @@ function Crumbs({
   return (
     <header
       data-slot="admin-topbar"
+      data-stands="frame"
       className={`sticky top-0 z-20 hidden h-(--topbar-h) shrink-0 items-center border-b bg-background/85 pt-(--app-top) pr-[max(2rem,env(safe-area-inset-right))] backdrop-blur md:flex ${className}`}
       {...row}
     >
       {children}
       <nav aria-label={tc.crumbsLabel} className="min-w-0">
-        <ol className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+        <Rows as="ol" className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
           {trail.map((c, i) => {
             const last = i === trail.length - 1
             return (
-              <li
+              <Crumb
                 key={c.key}
+                name={c.pending ? '' : c.label}
                 data-crumb={c.key}
                 className={`flex min-w-0 items-center gap-1.5 ${c.scope ? 'max-w-36 lg:max-w-56' : ''} ${last ? '' : 'shrink-0'}`}
               >
@@ -451,11 +473,16 @@ function Crumbs({
                   </span>
                 )}
                 {!last && <ChevronRight className="size-3.5 shrink-0 opacity-60" aria-hidden="true" />}
-              </li>
+              </Crumb>
             )
           })}
-        </ol>
+        </Rows>
       </nav>
     </header>
   )
+}
+
+// A part of the trail: another name in its place fades in.
+function Crumb({ name, ...li }: { name: string } & ComponentProps<'li'>) {
+  return <li ref={useChanging<HTMLLIElement>(name)} {...li} />
 }

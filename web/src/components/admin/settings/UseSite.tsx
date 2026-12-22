@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { TenantSetting } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Switch } from '@/components/ui/switch'
 import { ChangedMark } from './Changed'
@@ -79,7 +79,7 @@ export function UseSite({
             {rule?.note ? ` ${rule.note}` : ''}
           </p>
         )}
-        <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
+        <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
       </div>
     </SettingsSection>
   )

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { Reveal } from '@/components/ui/motion'
 import { tp } from '@/i18n/pressure'
 import { formatBytes } from '@/lib/bytes'
 import {
@@ -81,7 +82,7 @@ function Budget() {
           <Recent p={p} />
           <NextList next={p.next} />
         </div>
-        {p.waits && <Waits waits={p.waits} />}
+        <Reveal open={!!p.waits}>{p.waits && <Waits waits={p.waits} />}</Reveal>
         {p.partialSync && p.partialSync.length > 0 && <PartialSync p={p} />}
         {adv && <Advanced doc={adv} />}
       </SettingsDraft>
@@ -99,8 +100,8 @@ function Status({ p }: { p: StoragePressure }) {
   const used = (Object.keys(tp.used) as (keyof typeof tp.used)[]).map((k) => ({ k, bytes: p.used[k] }))
   return (
     <SettingsSection title={tp.title} description={tp.intro}>
-      {p.band === 'critical' && <CriticalNotice p={p} />}
-      {p.slowed && <Notice slot="storage-slowed">{tp.slowed}</Notice>}
+      <Reveal open={p.band === 'critical'}>{p.band === 'critical' && <CriticalNotice p={p} />}</Reveal>
+      <Reveal open={!!p.slowed}>{p.slowed && <Notice slot="storage-slowed">{tp.slowed}</Notice>}</Reveal>
       <div className={`grid gap-3 rounded-lg border p-4 ${CARD_EDGE}`} data-slot="storage-pressure">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span
@@ -348,7 +349,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
           </span>
         </button>
       </h3>
-      <div id={panel} hidden={!open}>
+      <div id={panel} hidden={!open} className="pb-fade">
         {drawn && <AdvancedForm key={JSON.stringify(doc)} doc={doc} />}
       </div>
     </section>

@@ -425,7 +425,7 @@ describe("a person's sessions and connected accounts", () => {
         (b) => b.textContent === tc.person.sessions.end,
       ),
     )
-    await settle(() => document.querySelector('[data-slot="sessions"]') === null, 'ended')
+    await settle(() => document.querySelector('[data-slot="sessions"] li') === null, 'ended')
     const sent = m!.requests.filter((r) => r.method === 'DELETE' && r.url.startsWith(`/api/users/${id}/sessions/`))
     expect(sent).toHaveLength(1)
     expect(text()).toContain(tc.person.sessions.none)

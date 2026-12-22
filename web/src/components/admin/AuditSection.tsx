@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Reveal } from '@/components/ui/motion'
 import { useAcrossSite } from './TenantScope'
 import { useConsoleScopes } from './ScopeSelector'
 import { AuditDrawer, OrgLink } from './AuditDrawer'
@@ -302,7 +303,9 @@ export function AuditSection() {
           />
         )}
       </ListToolbar>
-      {(customOpen || rangeOf(filters, rangeParam) === 'custom') && <Custom filters={filters} set={set} />}
+      <Reveal open={!!(customOpen || rangeOf(filters, rangeParam) === 'custom')}>
+        {(customOpen || rangeOf(filters, rangeParam) === 'custom') && <Custom filters={filters} set={set} />}
+      </Reveal>
       {log.isPending ? (
         <AuditSkeleton />
       ) : log.isError ? (
