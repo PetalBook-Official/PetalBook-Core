@@ -178,13 +178,19 @@ func WriteCoded(w http.ResponseWriter, e *CodedError) { WriteJSON(w, http.Status
 // answers the refusal itself and reports false.
 func ReadJSON(w http.ResponseWriter, r *http.Request, v any, optional bool, max int64) bool {
 	ct := r.Header.Get("Content-Type")
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, max))
+	var raw []byte
+	var err error
+	if b, ok := r.Body.(*heldBody); ok && int64(b.Len()) <= max {
+		raw = b.rest()
+	} else {
+		raw, err = io.ReadAll(http.MaxBytesReader(w, r.Body, max))
+	}
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			WriteError(w, http.StatusRequestEntityTooLarge, "invalid", fmt.Sprintf("The request body is larger than %d bytes.", max))
 		} else {
-			WriteError(w, http.StatusBadRequest, "invalid", "Could not read the request body.")
+			BodyFailed(w, err)
 		}
 		return false
 	}

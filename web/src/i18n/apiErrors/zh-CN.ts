@@ -18,6 +18,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   request_failed: '请求失败。',
   status: '对方返回了无法使用的状态。',
   no_text: '对方的响应中没有可显示的文字。',
+  already_done: '此操作已经完成，请刷新页面查看结果。',
+  timeout: '请求未能及时送达，请检查网络连接后重试。',
   already_invited: '这个地址已有一个未过期的邀请。',
   answer_reveals_secret: '对方的响应包含密钥，已被拒绝。',
   not_cached: (p) =>
