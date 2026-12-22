@@ -27,6 +27,7 @@ import {
   sourceColumn,
 } from '@/components/layout/frames'
 import type { PageWidth } from '@/lib/pageWidth'
+import { ENTRY_SKELETON, GREETING_LINE, LIST_ROW, SECTION_BODY, SECTION_STACK, SETTING_ROW } from '@/lib/density'
 
 // What a page shows while it is read: bars in the places its content will be. One shape per kind of page, each in the
 // container of the real page (components/layout/frames), so nothing moves when the page arrives. A shape that stands
@@ -99,13 +100,13 @@ function SettingRow({ toggle, help = true }: { toggle?: boolean; help?: boolean 
   return (
     <div
       data-skeleton-row=""
-      className="flex items-center justify-between gap-6 py-3 @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5"
+      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${toggle ? 'pointer-coarse:gap-4 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5' : '@max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5'}`}
     >
       <div className="min-w-0 flex-1">
         <Line line="h-5" bar="h-4" w="w-2/5" />
         {help && <Line line="mt-0.5 h-4" bar="h-3" w="w-4/5" />}
       </div>
-      <div className="shrink-0 @max-xl:w-full">
+      <div className={`shrink-0 ${toggle ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}>
         {toggle ? <Skeleton className="h-5 w-9 rounded-full" /> : <Skeleton className="h-9 w-full @xl:w-56" />}
       </div>
     </div>
@@ -128,7 +129,7 @@ function ListRows({ rows }: { rows: number }) {
   return (
     <div className="divide-y rounded-lg border">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex h-12 items-center gap-3 px-3">
+        <div key={i} className={`flex h-12 items-center gap-3 px-3 pointer-coarse:h-auto ${LIST_ROW}`}>
           <Skeleton className="size-6 shrink-0 rounded-full" />
           <Skeleton className="h-4 w-1/3" />
           <Skeleton className="ml-auto h-4 w-1/6" />
@@ -144,7 +145,7 @@ export function PageLinesSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <Busy slot="page-lines" className="divide-y divide-border/60 rounded-lg border">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} data-skeleton-row="" className="flex h-9 items-center gap-3 px-3">
+        <div key={i} data-skeleton-row="" className={`flex h-9 items-center gap-3 px-3 ${LIST_ROW}`}>
           <Skeleton className={`h-4 flex-1 ${i % 2 ? 'max-w-48' : 'max-w-64'}`} />
           <Skeleton className="ml-auto h-3 w-12 shrink-0" />
         </div>
@@ -194,9 +195,9 @@ export function SectionSkeleton({
   list?: boolean
 }) {
   return (
-    <Busy slot="section" className="grid w-full grid-cols-1 gap-8">
+    <Busy slot="section" className={`grid w-full grid-cols-1 ${SECTION_STACK}`}>
       {Array.from({ length: sections }, (_, i) => (
-        <div key={i} data-skeleton="settings-section" className="grid grid-cols-1 gap-3">
+        <div key={i} data-skeleton="settings-section" className={`grid grid-cols-1 gap-3 ${SECTION_BODY}`}>
           <SectionHead help={help} description={description ?? true} />
           {table ? (
             <TableSkeleton rows={rows} />
@@ -221,7 +222,7 @@ export function SectionSkeleton({
 // Several shapes of a page in one column, announced once: the sections a page is made of, one under the other, 32 px apart.
 export function StackSkeleton({ children }: { children: ReactNode }) {
   return (
-    <Busy slot="stack" className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <Busy slot="stack" className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
       {children}
     </Busy>
   )
@@ -397,7 +398,11 @@ export function PageEntriesSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <Busy slot="page-entries" className="divide-y divide-border/60">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} data-skeleton-row="" className="relative grid h-[68px] content-center gap-1 pl-11">
+        <div
+          key={i}
+          data-skeleton-row=""
+          className={`relative grid h-[68px] content-center gap-1 pl-11 ${ENTRY_SKELETON}`}
+        >
           <Skeleton className="absolute top-2.5 left-3 size-6 rounded-md" />
           <Line line="h-5" bar="h-4" w={i % 2 ? 'w-1/3' : 'w-1/2'} />
           <Skeleton className="h-4 w-16 rounded-full" />
@@ -420,7 +425,7 @@ export function ListSkeleton({
   framed?: boolean
 }) {
   return (
-    <Busy slot="list" className={framed ? `${LIST_COLUMN} space-y-4` : 'w-full min-w-0 space-y-4'}>
+    <Busy slot="list" className={`space-y-4 pointer-coarse:space-y-3 ${framed ? LIST_COLUMN : 'w-full min-w-0'}`}>
       {toolbar === 'field' && <Skeleton className="h-9 w-full" />}
       {toolbar === true && (
         <div className="flex items-center gap-2">
@@ -556,13 +561,13 @@ export function AdminPageSkeleton({
   readable?: boolean
 }) {
   return (
-    <Busy slot="admin-page" className={detail ? 'grid min-w-0 gap-3' : 'min-w-0 space-y-5'}>
+    <Busy slot="admin-page" className={detail ? 'grid min-w-0 gap-3' : 'min-w-0 space-y-5 phone:space-y-page-y'}>
       {detail && (
         <div data-skeleton="back" className="flex h-10 w-fit items-center lg:h-8">
           <Skeleton className="h-4 w-28" />
         </div>
       )}
-      <div className="min-w-0 space-y-5">
+      <div className="min-w-0 space-y-5 phone:space-y-page-y">
         {/* The header's fixed shape (AdminPageHeader): the title's row of 40 px with the action at its end, and the line of
             help under it, always there. */}
         <div className="flex min-w-0 items-start gap-3">
@@ -577,7 +582,7 @@ export function AdminPageSkeleton({
                 </div>
               )}
             </div>
-            <div className={`${ADMIN_HEADER_LINE} flex items-center`}>
+            <div className={`${ADMIN_HEADER_LINE} flex items-center ${tabs ? '' : 'phone:h-auto'}`}>
               <Skeleton className="h-4 w-80 max-w-full" />
             </div>
           </div>
@@ -762,7 +767,7 @@ export function HomeSkeleton() {
   return (
     <Busy slot="home" className={HOME_COLUMN}>
       <div className="grid gap-4">
-        <Line line="h-9" bar="h-7" w="w-1/2" />
+        <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
       </div>
       {/* The note box: its title, the field of 80 px and the line under it. */}
       <div className="grid gap-2">
@@ -773,7 +778,7 @@ export function HomeSkeleton() {
         </div>
       </div>
       {[0, 1].map((i) => (
-        <div key={i} className="grid gap-2">
+        <div key={i} className="grid gap-2 pointer-coarse:gap-3">
           <Line line="h-5" bar="h-4" w="w-28" />
           <PageLinesSkeleton rows={i === 0 ? 3 : 2} />
         </div>
@@ -799,7 +804,7 @@ function SettingsDialogSkeleton() {
         className={`h-[6.3125rem] shrink-0 border-b md:h-auto md:border-r md:border-b-0 md:bg-sidebar ${SETTINGS_NAV_WIDTH}`}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex h-14 shrink-0 items-center border-b px-4 md:px-8">
+        <div className="flex h-14 shrink-0 items-center border-b px-4 md:px-8 phone:sr-only">
           <Skeleton className="h-4 w-28" />
         </div>
         <div className="scroll-gutter min-h-0 flex-1 overflow-y-hidden">
