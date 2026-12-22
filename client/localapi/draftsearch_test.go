@@ -1,9 +1,12 @@
 package localapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -275,6 +278,91 @@ func TestACommitDuringASearchGivesThePageOnce(t *testing.T) {
 		s := w.search(t, "q=needle")
 		if got := append(rowIDs(s.items(t)), rowIDs(s.Drafts)...); !done || !slices.Equal(got, []string{p.ID}) {
 			t.Errorf("a commit after read %d: %v %s", step, done, s.raw)
+		}
+	}
+}
+
+// The same of a search of every space, whose reads are in SearchRun.one: a
+// commit before the look at the drafts' pages, and one between it and the
+// listing.
+func TestACommitDuringASearchOfEverySpaceGivesThePageOnce(t *testing.T) {
+	t.Parallel()
+	for _, at := range []string{"before the drafts' pages are looked at", "before the listing"} {
+		w := newDraftWorld(t)
+		p := w.create(t, "A", "Page", "nothing\n")
+		w.draft(t, LocalUserID, p, "Page", "needle\n")
+		version := w.draftVersion(t, p)
+		hits, err := w.l.drafts.Search(context.Background(), LocalUserID, []string{LocalSpaceID}, "needle", false)
+		if err != nil || len(hits[LocalSpaceID]) != 1 {
+			t.Fatalf("%v %v", hits, err)
+		}
+		commits := 0
+		commit := func(when string) {
+			if when != at {
+				return
+			}
+			commits++
+			if _, err := w.l.drafts.Commit(context.Background(), w.sp, LocalSpaceID, LocalUserID, p.ID, version); err != nil {
+				t.Error(err)
+			}
+		}
+		res := Search(context.Background(), SearchRun{Spaces: []SearchSpaceInfo{{ID: LocalSpaceID}}, Q: "needle", Drafts: hits,
+			Open: func(context.Context, string) (*space.Space, func(), error) {
+				commit("before the drafts' pages are looked at")
+				return w.sp, func() {}, nil
+			},
+			step: func(string) { commit("before the listing") }})
+		var got []string
+		for _, g := range res.Groups {
+			for _, r := range append(slices.Clone(g.Items), g.Drafts...) {
+				got = append(got, r.ID)
+			}
+		}
+		if commits != 1 || !slices.Equal(got, []string{p.ID}) {
+			t.Errorf("a commit %s (%d): the page is there %d times, want once", at, commits, len(got))
+		}
+	}
+}
+
+// A search whose request ends (somebody typed on) is not a failure: nothing is
+// answered and nothing logged, at whichever read of the drafts it ends.
+func TestASearchThatIsCanceledIsNotAFailure(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, target string
+		drafted      bool
+		reads        int // of the drafts, when the request goes on to its end
+		h            func(*Local, *Call)
+	}{
+		{"a space, no draft", "/api/spaces/default/pages?q=needle", false, 2, func(l *Local, c *Call) { l.h.ListPages(c) }},
+		{"a space", "/api/spaces/default/pages?q=needle", true, 3, func(l *Local, c *Call) { l.h.ListPages(c) }},
+		{"every space, no draft", "/api/search?q=needle", false, 1, (*Local).search},
+		{"every space", "/api/search?q=needle", true, 2, (*Local).search},
+	} {
+		w := newDraftWorld(t)
+		w.create(t, "A", "Saved", "needle\n")
+		if c.drafted {
+			w.draft(t, LocalUserID, w.create(t, "A", "Page", "nothing\n"), "Page", "needle\n")
+		}
+		var log bytes.Buffer
+		w.l.h.log = slog.New(slog.NewTextHandler(&log, nil))
+		w.l.opt.Logger = w.l.h.log
+		for end := 1; end <= c.reads; end++ {
+			ctx, cancel := context.WithCancel(context.Background())
+			n := 0
+			w.state.onDrafts = func() {
+				if n++; n == end {
+					cancel()
+				}
+			}
+			rec := httptest.NewRecorder()
+			c.h(w.l, &Call{W: rec, R: httptest.NewRequest("GET", c.target, nil).WithContext(ctx), UserID: LocalUserID, OwnDrafts: true,
+				Space: &Opened{Space: w.sp, ID: LocalSpaceID, Name: "Notes", CanManage: true}})
+			cancel()
+			if n != end || rec.Body.Len() != 0 || log.Len() != 0 {
+				t.Errorf("%s, ended at read %d of %d: %d %s, log: %s", c.name, end, n, rec.Code, rec.Body, log.String())
+			}
+			log.Reset()
 		}
 	}
 }

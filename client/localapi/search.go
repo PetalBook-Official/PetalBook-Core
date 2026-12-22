@@ -101,6 +101,9 @@ type SearchRun struct {
 	Parallel int
 	// OnError is told of a space whose search failed. May be nil.
 	OnError func(id string, err error)
+	// step, if set, is called in the search of a space between the look at the
+	// drafts' pages and the listing (tests).
+	step func(id string)
 }
 
 // SearchResult is what Search found. Position is where the next request
@@ -221,6 +224,9 @@ func (run SearchRun) one(ctx context.Context, info SearchSpaceInfo) *SearchGroup
 		more  bool
 	)
 	if err == nil {
+		if run.step != nil {
+			run.step(info.ID)
+		}
 		items, more, err = SearchSpace(sp, run.Q)
 	}
 	if err != nil {

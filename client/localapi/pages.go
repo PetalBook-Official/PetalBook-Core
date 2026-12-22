@@ -192,6 +192,9 @@ func (h *Handlers) ListPages(c *Call) {
 	// Before the listing: see draftRows.
 	draftOnly, err := h.draftMatches(c, q)
 	if err != nil {
+		if c.R.Context().Err() != nil {
+			return // the request ended: not a failure, and nobody to answer
+		}
 		h.fail(c.W, err)
 		return
 	}
@@ -223,6 +226,9 @@ func (h *Handlers) ListPages(c *Call) {
 	draftOnly = withoutListed(draftOnly, items)
 	labels, err := h.draftLabels(c, ids)
 	if err != nil {
+		if c.R.Context().Err() != nil {
+			return // as above
+		}
 		h.fail(c.W, err)
 		return
 	}

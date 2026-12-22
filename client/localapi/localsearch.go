@@ -71,6 +71,9 @@ func (l *Local) search(c *Call) {
 		return // the request ended while it waited
 	}
 	if draftsErr != nil {
+		if c.R.Context().Err() != nil {
+			return // the request ended while the drafts were read
+		}
 		l.h.fail(c.W, draftsErr)
 		return
 	}
