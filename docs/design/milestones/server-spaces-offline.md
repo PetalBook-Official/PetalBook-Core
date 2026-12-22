@@ -2,13 +2,13 @@
 
 English | [简体中文](server-spaces-offline.zh-CN.md)
 
-Status: build design, corrected on 2026-12-21 after it was checked against the
-code and against [native-sign-in.md](native-sign-in.md). The
+Status: build design, revised on 2026-12-21, after it was checked against the
+code and against [native-sign-in.md](native-sign-in.md), for the owner's decision
+that the app's interface is on the device and its window never changes place. The
 engine's part (slices E1a and E1b) is built; nothing else is. This document turns
-[apps.md §9.3](../apps.md#93-then-before-the-shell-server-spaces-offline-on-desktop)
-into a buildable plan. It is step 2 of the owner's app order of 2026-12-20:
-(1) merge the open pull requests and cut a Core release, (2) offline copies
-of server spaces, (3) sign-in for native apps, (4) the desktop shell. It
+[apps.md §9.3](../apps.md#93-then-server-spaces-offline-on-desktop)
+into a buildable plan. The device side is built now; the server side follows the
+apps' sign-in (apps.md §4, §9 here). It
 keeps every decision of apps.md and makes two changes to its §9.3, for reasons
 given in §1: the write is a set of files, not a Git bundle, and both sides
 merge, with the server's version keeping the page. The owner's answers of
@@ -104,8 +104,8 @@ D is kept as a reserved route for phones without Git (§8). It is not built.
 - **Partial clone.** The device clones with `--filter=blob:none` and gets
   the tip's blobs at checkout (one batched fetch). Old versions come on demand
   while online. While offline, history shows only the versions whose contents
-  are on the device. Online, the window shows the server's own web app, which
-  has the full history, so this costs little.
+  are on the device. Online, the window asks the server, which has the full
+  history, so this costs little.
 - **The server's own clone may be partial** (3.1): its tip is always complete,
   but old blobs may be missing. Its `upload-pack` must never fetch lazily from
   the provider on a device's behalf. The `gitstore` runner already sets
@@ -340,15 +340,16 @@ person who was offline is the one told, and the one who resolves it.
 
 ### 2.3 How a conflict is shown and resolved (shared web app)
 
-One user interface, in Core's web app, used by the server's web, the local
-place and E2's own-repository sync:
+One user interface, in Core's web app, used in the browser, in the account's
+window, in the local place and for E2's own-repository sync:
 
 - **The notice.** After a sync with conflicts, the person who synced gets a
   notification of the new kind `sync_conflict` from the server ("2 pages were
   changed on this device and on the server; both versions were kept"), with
   links. The device usually merges before it sends, so the server recognizes
   such conflicts by the new pages with `conflict_of` in the apply as well as by
-  its own merges, and sends one notification per apply. In the local place, the sync state of the space says the same.
+  its own merges, and sends one notification per apply. In the app and in the local
+  place, the sync state of the space says the same.
   Nobody else is notified: others see a new page appear, as for any page.
 - **On a conflict copy** (a page with `conflict_of`), a banner says:
   "Conflict copy of *Title*, made on 21 Dec when changes from an offline copy
@@ -390,24 +391,30 @@ the server. The apply refuses these paths too (§1.3).
 ### 3.1 Which spaces
 
 - **One switch per space, per device**: "Keep on this device".
-- **The personal space is kept automatically.** Each person has exactly one
-  (`spaces.personal_of`). It is turned on once for each account folder, the
-  first time the account is connected with a credential that reaches it, when
-  the disk has room. This is recorded, so once the person has turned it off it
-  is never turned on again by itself, not even after a new sign-in or a new
-  token.
+- **The personal space is kept unless the person turns it off** (owner,
+  2026-12-21). Each person has exactly one (`spaces.personal_of`). In the app the
+  switch "Keep your personal space on this device" stands on the first view after
+  sign-in, **on by default**, with the size (apps.md §6.8). Nothing is copied before
+  the person leaves that view. The view is shown once for each account and device
+  and the choice is recorded, so once the person has turned the space off it is
+  never turned on again by itself, not even after a new sign-in or a new token.
+- **The same switch is in Settings.** Turning it off sends unsent changes first,
+  then offers to remove the copy.
+- **It is not shown** where offline copies are forbidden (§3.4).
 - **Every other space is off** until the person turns it on, with its size
   shown first.
-- With a token this works only when the token is bound to the personal home and
-  names the personal space. Otherwise nothing is kept by default, and the page
-  says why.
+- With a personal token and no app there is no such view. The switch is on the
+  Offline page of the local place, and is on from the first time the account is
+  connected, when the disk has room. This works only when the token is bound to the
+  personal home and names the personal space. Otherwise nothing is kept by default,
+  and the page says why.
 - A copy of the server's personal space never becomes the local engine's own
   "Personal" space.
-- The switch is in the space's menu in the server's web app, shown inside the
-  shell only (bridge call `copies.set`, §7). In the browser it is hidden. The
-  local place has the same switches on its Offline page, which is how they are
-  reached with a token and no shell.
-- Before turning it on, the app shows the size, in three parts:
+- For the other spaces the switch is in the space's menu, inside the app only
+  (bridge call `copies.set`, §7). In the browser it is hidden. The local place has
+  the same switches on its Offline page, which is how they are reached with a token
+  and no app.
+- Before one of them is turned on, the app shows the size, in three parts:
   - **text**: the quota measurement without its attachments (`usage_bytes` less
     `usage_assets`);
   - **attachments** that come with the copy (§3.2): the last measurement
@@ -417,8 +424,9 @@ the server. The apply refuses these paths too (§1.3).
 
   `sizeBytes` in the API is not used: it is the whole directory, and only
   someone with `manage` sees it. A space that was never measured says "size
-  unknown". The device refuses when free disk is under the known size plus
-  1 GiB.
+  unknown". The first view after sign-in shows the text's size only. The device
+  makes no first copy when free disk is under the known size plus 1 GiB, and says
+  so.
 - A viewer can keep a copy too. It is read-only (§3.5).
 
 ### 3.2 Attachments
@@ -467,6 +475,8 @@ apply (§1.3), which stores them where the space keeps attachments.
   the server's settings design renamed it to the `features.*` form. The tenant
   decides within what the site allows. A person's personal space follows the
   site layer.
+- **The space list says whether the organization allows copies.** Where it does
+  not, an app also keeps no seen pages (apps.md §9.5).
 - **When it is off for a space's organization:**
   - heads reports the space as `off`;
   - fetch and files answer `403 feature_off`, and no new copy can be made;
@@ -496,8 +506,9 @@ apply (§1.3), which stores them where the space keeps attachments.
   read-only. Unsent changes are kept, with "Export unsent changes", until the
   person exports them or regains `write`.
 - **Sign-out on the device** removes every copy of that account on it. If any
-  has unsent changes, the app asks first: "Send and sign out", "Export and sign
-  out", "Sign out and discard", "Cancel". Signing the device out from
+  has unsent changes, the app asks first: Send and Sign Out, Save as Files…, Sign
+  Out and Discard, Cancel. It is one question for the copies and for text that
+  exists only in the window (native-sign-in.md §12.6). Signing the device out from
   elsewhere is different: it keeps the copies, read-only (§3.6).
 - **The server cannot delete anything on a device by itself.** Every signal
   here and in §3.6 and §3.7 takes effect at the device's next contact, and the
@@ -641,9 +652,8 @@ In the engine's data directory (local-spaces.md), one account per folder:
   new credential the device first registers every copy it keeps again.
 - A copy has a local id of its own. The registry maps
   `(account, server space)` to it. The engine route `GET /api/copies` lists
-  copies with both ids, so the shell can translate `/s/{server space}/p/{page}`
-  into `/s/{local id}/p/{page}` when the window changes place (page ids are
-  the same on both sides).
+  copies with both ids. The account view (§4.3) translates between both ids (page
+  ids are the same on both sides).
 - The system folders and what each platform requires are in §10. One change to
   apps.md §6.3 follows from it (made there): on Windows the data directory is
   `%LOCALAPPDATA%\PetalBook`, not `%APPDATA%`. Roaming profiles would copy
@@ -663,13 +673,16 @@ these differences:
     online (one heads call per credential);
   - 10 seconds after the last local commit in a copy (debounced);
   - when the network comes back (a hint from the shell, §7);
-  - when the window switches back to the server (§4.3);
+  - 10 seconds after a save in the window, and before a space returns to the server
+    (§4.3);
   - by hand ("Sync now").
 - **A closed copy is synced by heads, not opened.** Heads compares tips in
   memory. Only a copy whose tip moved, or that has unsent commits, is opened
   for the fetch, then closed again by the idle timer.
 - **Offline detection** comes from the engine's own requests: a request that
   cannot connect sets the account `offline`, with no probe traffic of its own.
+  An answer counts only when it carries `PetalBook-API: 1` (apps.md §9.6), so a
+  network's sign-in page is "offline" and never releases or removes a copy.
   While offline nothing is retried on a timer except a heads call every 60
   seconds. The shell's network events cut that wait short.
 - **Backoff** per copy for failures that are not offline (`5xx`, `429`):
@@ -688,24 +701,43 @@ these differences:
 
 ### 4.3 Online and offline in the window
 
-apps.md §13 decided that server spaces show the server's live web app when
-online and the local copy when offline. The handoff, the bridge calls and the
-"You are offline" page do not exist yet; they belong to the desktop shell's
-step (4). Until then the engine serves the local place, and the person opens it
-in the browser. With the shell:
+The window does not change place. Connected, the page asks the server. Not
+connected, it asks the engine's **account view** under `/device/api`, which answers
+for kept spaces with the server's space ids. When the app counts as connected, and
+the button "Use Offline", which moves a slow space to its copy at once, are in
+apps.md §9.6.
 
-- **To the copy:** when a request of the server's web fails for lack of
-  network, or the shell sees the network go, the web calls `copies.handoff`
-  with the open page and any unsaved typing: `{space, page, baseRev, meta,
-  body}`. The engine stores this as a local draft in the copy, based on the
-  page's `rev`. The shell then opens the same page in the local place. Typing
-  survives the switch, and a later sync turns the draft into an ordinary
-  change against that `rev`.
-- **Back to the server:** after the copy's next sync succeeds, the local place
-  shows "Back online, changes sent. Open the live space" and switches when the
-  person clicks, or by itself at the next navigation, so that nobody is
-  switched in the middle of typing.
-- A space without a copy shows a "You are offline" page.
+- **A page with a server draft, or with text typed since its last file version,
+  never moves to the copy**, also after "Use Offline". Its text stays in the
+  window's storage and goes to the server by the draft path, also after it was
+  closed and opened again offline. Otherwise the server would commit the draft, the
+  device would commit a longer one on the same base, and the person would get a
+  conflict with their own text.
+- **A space returns to the server** only after
+  `POST /device/api/copies/{space}/settle` has committed its drafts, synced and
+  found nothing unsent by the check that guards a removal (`unsentIn`). The unsent
+  count is not used, because it leaves out drafts.
+- **A page never changes sides while it is being typed in.**
+- If the server refuses the changes, the space stays on its copy and says why.
+- The last answers for session, settings, preferences and the space list are kept on
+  the device, so the app starts without a connection.
+
+What a person can do without a connection, on the desktop, once this is complete:
+
+| Yes | No |
+|---|---|
+| Start the app | Sign in, sign up, account and security settings |
+| Read, write, create, move, delete pages in kept spaces | Open spaces not kept, except pages opened before, to read (apps.md §9.5) |
+| Search kept spaces | Search others |
+| See older versions on the device | Every older version |
+| Add pictures and files | Attachments not yet downloaded |
+| Use this computer's own pages | Share, invite, publish, import, export |
+| Save unsent text as files | Templates, types and views of a kept space (§2.4) |
+
+Everything in the right column says "Available when you are online".
+
+Without the app, with a personal token, the engine serves the copies in the local
+place, and the person opens it in the browser.
 
 ### 4.4 The index
 
@@ -723,21 +755,20 @@ The server's index is never shipped:
 
 ### 5.1 Who may call these routes
 
-- **Now (step 2): personal API tokens with `access: write`.** A read token is
+- **Personal API tokens with `access: write`.** A read token is
   refused (`403 token_scope`). Tokens already exist, name their spaces (at most
   100), are bound to one organization, are listed and revocable. This makes the
-  whole design buildable and testable before native sign-in, and it lets a
-  person run `petalbook-engine --data` with server copies and no desktop shell,
+  device side buildable and testable before native sign-in, and it lets a
+  person run `petalbook-engine --data` with server copies and no desktop app,
   which the owner allowed on 2026-12-21 (§12).
 - **What else such a token reaches.** The space routes, as any write token
   does, and `GET /api/meta`, `/api/session`, `/api/spaces` and `/api/search`.
   The token page says so: a token kept on a device is worth more than its
   copies.
-- **With step 3: the app's sign-in.** Its access token gets the second audience
-  that apps.md §9.3 names: these routes, and only these, besides the handoff
-  and the device routes. All of them call one credential interface.
-  [native-sign-in.md](native-sign-in.md) adds the app's sign-in to it (slice
-  A3), and nothing here changes. Write tokens stay accepted.
+- **The app's sign-in** ([native-sign-in.md](native-sign-in.md)). S1 accepts it from
+  the start. Its access token gets the second audience that apps.md §9.3 names:
+  these routes, and only these, besides the window's session and the device routes.
+  All of them call one credential interface.
 - **How it is sent.** `Authorization: Bearer` on every route, and HTTP Basic on
   the two Git routes only (§1.2). A browser session is refused on all of them.
 - **Every request** is held to the person's permission in the space
@@ -903,20 +934,20 @@ The same list is in native-sign-in.md §6.4.
 - An app's access token reaches `/api/app/copies`, `/git`, `/blobs` and
   `/spaces`; write tokens are accepted there too.
 - A credential enters a space only as a member of it.
-- This work does not wait for native sign-in.
+- The device side does not wait for native sign-in; the server side follows it.
 
 ## 6. Security
 
 ### 6.1 The credential
 
-- Step 2: a personal token in `accounts/<account>/credentials/`, written by
+- Without the app: a personal token in `accounts/<account>/credentials/`, written by
   `internal/secretfile` (mode 0600, or a DACL on Windows), behind the
   `CredentialStore` interface, scrubbed from logs and errors (as E2's
   credentials are). With the app, the refresh token stays in the shell's
   `safeStorage` (apps.md §8.4). The engine gets only short-lived access tokens
   from the shell over the launch-secret channel and holds them in memory.
 - **Scope:** an app's access token reads the spaces the person may read and
-  writes by apply, nothing else besides the handoff and its own device. It is
+  writes by apply, nothing else besides the window's session and its own device. It is
   refused on every other `/api` route, and an OAuth token of another audience is
   refused here. A personal token reaches more (§5.1).
 
@@ -964,7 +995,7 @@ From the server, or from a device:
   under the same runner, with hidden refs and no lazy fetch. Pack bombs do not
   apply, because no pack is received.
 - **Markdown is rendered by the same web app with the same sanitizer and the
-  same CSP** in both places, so a page that came from a device is no more
+  same CSP** everywhere, so a page that came from a device is no more
   dangerous than one typed on the web.
 
 ## 7. Bridge additions (apps.md §7.2)
@@ -973,12 +1004,12 @@ From the server, or from a device:
 |---|---|---|---|---|
 | `copies.list` | call | none | `[{space, state, unsent}]` | Hidden |
 | `copies.set` | call | `{space, keep: bool}` | none | Hidden |
-| `copies.handoff` | call | `{space, page, baseRev, meta, body}` | `{ok}` | The web's offline page |
 | `copies.changed` | event | `{space, state}` | | |
 | `net.changed` | event | `{online}` | | `navigator.onLine` |
 
 They are added calls and events, so the bridge major stays 1. None exists yet;
-they are built with the desktop shell.
+they are built with the desktop's account window. The window does not change place,
+so no call hands a page over.
 
 ## 8. Phones: what carries over
 
@@ -986,6 +1017,10 @@ they are built with the desktop shell.
   ids), the blob staging, the heads call, the attachments route, the
   credential handling, conflict display, the bridge calls. A phone engine
   uses them unchanged.
+- **Mobile data.** On phones the first copy and attachments wait for Wi-Fi unless
+  the person allows mobile data. Later syncs send only what changed.
+- **Until phones have an engine** they keep no copies and do not show the switch.
+  Pages opened before stay readable (apps.md §9.5).
 - **The one Git-bound part is the read.** Every Git process on the device sits
   behind `gitstore.Store` (and `PartialStore`). The read goes through a
   `copies.Upstream` interface, `{Heads, Fetch(since) → tip + changed files,
@@ -1007,7 +1042,9 @@ they are built with the desktop shell.
 ## 9. Slices and pull requests
 
 Each slice is reviewed before merge and starts with failing tests. State tests
-run on SQLite and PostgreSQL. One slice at a time edits the server's schema.
+run on SQLite and PostgreSQL. One slice at a time edits the server's schema. The
+slices of the sign-in and of the window (A1, A4, A6b, N1, DS4) are in
+[native-sign-in.md §15](native-sign-in.md#15-milestones-pull-requests-and-parallel-work).
 
 | | Repository | What | Waits for |
 |---|---|---|---|
@@ -1015,20 +1052,20 @@ run on SQLite and PostgreSQL. One slice at a time edits the server's schema.
 | **E1a** | Core | Engine: the `upload-pack` form and its keys, refs advertised under the committer's lock, streamed output, the bitmap form (off), the check for portable names, the `FileStem` fix | |
 | **E1b** | Core | Engine: the join options of §2.2, `conflict_of`, `Space.Apply` and `FindApplied`, no service writes on read-only copies | |
 | **E2a** | Core | `client/copies` without routes: account folders, install id, several credentials, the sync loop, settle, the attachment cache, export, and a test upstream that serves `upload-pack` and runs `Space.Apply` | D0, E1a, E1b |
-| **C1** | Core | The contract: `api.md`, types, fixtures, the notification kinds of both designs, `conflictCopies`, the `conflict_copy` check | D0, E1b |
-| **E2b** | Core | The local engine's `/api/copies` routes; read-only and `copy_setting` refusals | C1, E2a |
-| **S1** | Server | Reading, access and removal: the device routes except staging and apply, `offline_copies`, the reason and value on `api_tokens`, `credential_ends`, the organization's list and removal, `features.offline` | C1 |
+| **C1** | Core | The contract: `api.md`, types, fixtures, the notification kinds of both designs, `conflictCopies`, the `conflict_copy` check, the account view and `settle`, whether an organization allows copies | D0, E1b, A1 |
+| **E2b** | Core | The local engine's `/api/copies` routes; read-only and `copy_setting` refusals; what the switch of the first view needs (§3.1). Merges with S1's paired change | C1, E2a |
+| **E2c** | Core | The engine's account view under `/device/api`, and `settle` (§4.3) | C1, E2a |
+| **S1** | Server | Reading, access and removal: the device routes except staging and apply, `offline_copies`, the reason and value on `api_tokens`, `credential_ends`, the organization's list and removal, `features.offline`. Accepts tokens and the app's sign-in | C1, A4 |
 | **S2** | Server | Staging, apply and `app_applies` | S1 |
 | **W1** | Core (web) | The conflict interface of §2.3 and the Offline page of the local place | C1; final check after E2b |
-| **W2** | Core (web) | Copies per token, and the organization's Offline copies page | S1, W1 |
+| **W2** | Core (web) | Copies per token, and the organization's Offline copies page | S1, W1, A6b |
 | **X1** | both | End to end with real engines, and the measurements that set the caps and decide on bitmaps | S2, E2b, W1, W2 |
 
-- **Native sign-in is not waited for.** Tokens are enough for all of the above.
-  Its slices (native-sign-in.md §15) share the server's schema, routes, settings
-  registry and kinds with S1 and S2, so they come after them: S1, S2, then A2.
-- **What waits for steps 3 and 4** is the app's own use of this: A3 adds the
-  app's sign-in to the credential interface, and the shell brings `copies.*`,
-  `net.changed` and the window switch of §4.3.
+- **The device side is built on personal tokens and does not wait for sign-in.** On
+  the server, S1 and S2 follow A4. Order there: A2, A3, B1, A4, S1, S2.
+- **The app's own use of this** comes with DS4: the switch of the first view,
+  "Use Offline", `copies.*` and `net.changed`, and server and copies in one window
+  (§4.3).
 - **The branches that share files with C1, W1, W2, S1 and S2 are merged**:
   deletion of one's own account and the address-first sign-in (Core #206, Server
   #331), and the to-do reminders (Core #207, Server #333).
@@ -1045,7 +1082,12 @@ a removal still waiting after 14 months for a token that never expires; an
 organization's removal confirmed after the account was purged; an apply with
 `features.offline` off; the removal of one of two spaces on a credential that
 has expired, was revoked or is refused, and after connecting again with a new
-one.
+one. Two more for the window (§4.3):
+
+- type, wait until the draft is stored, cut the network, type on the same line, wait
+  3 minutes, reconnect: one page, no conflict copy;
+- type offline, reconnect within a minute, open the page at once: the new text is
+  there.
 
 ## 10. Platform and store requirements
 
@@ -1109,10 +1151,11 @@ Sources:
 
 Given on 2026-12-21. Nothing here is open.
 
-1. **Which spaces a new device keeps:** the personal space automatically, all
-   others chosen per device, with the size shown first (§3.1). The personal
-   space is the one most used offline, and it is small. Organization spaces may
-   be large, and are the organization's data.
+1. **Which spaces a new device keeps:** the personal space, through a switch on the
+   first view after sign-in that is on by default and shows the size, and all others
+   chosen per device, with the size shown first (§3.1). The personal space is the
+   one most used offline, but a large one must not use data and disk unasked.
+   Organization spaces may be large, and are the organization's data.
 2. **Organization administrators** may see which devices hold copies of the
    organization's spaces and have those copies removed (§3.7). Only the
    organization's copies are removed, never the person's other data. Unsent

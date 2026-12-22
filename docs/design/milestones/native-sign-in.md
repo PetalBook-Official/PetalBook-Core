@@ -2,16 +2,16 @@
 
 English | [简体中文](native-sign-in.zh-CN.md)
 
-Status: build design, corrected on 2026-12-21 after it was checked against the
-code and against [server-spaces-offline.md](server-spaces-offline.md). Nothing
-here is built. It is step 3 of the app readiness order the owner set on
-2026-12-20 (1: merge the open pull requests and cut a Core release; 2: offline
-copies of server spaces; 3: native sign-in; 4: the desktop shell). It turns
+Status: build design, revised on 2026-12-21, after it was checked against the
+code and against [server-spaces-offline.md](server-spaces-offline.md), for the
+owner's decision that an app signs in inside its own window. Nothing here is
+built. It turns
 [apps.md §8](../apps.md#8-sign-in-for-native-clients)
-into something that can be built and replaces the parts of §8 it changes;
+into something that can be built, and decides where it is more exact;
 §6 (the desktop shell), §7 (the bridge) and §11 (security points) stay in
-force. Desktop comes first; phones follow the same server contract with
-their own redirect form (§4.3), designed with the phone shells.
+force. Desktop comes first; phones use the same page and the same server
+contract, with their own way back from the browser (§4.3). The order of work is
+in §15.
 
 Read with it: [apps.md](../apps.md) §6–§8 and §11; `docs/api.md`, sections
 "Session", "Signing in", "Re-verification for high-risk actions", "API tokens",
@@ -44,11 +44,11 @@ designs agree on).
 
 | # | Decision | Instead of |
 |---|---|---|
-| 1 | The system browser signs the person in: OAuth 2.1 authorization code with PKCE (S256), RFC 8252. Desktop redirects to a loopback address; phones to a claimed `https` link on the official host. | A sign-in page inside the app's window |
+| 1 | The app shows the sign-in page itself. The system browser opens only for a third-party provider or single sign-on: authorization code with PKCE, loopback on desktop, a claimed `https` link on phones. | The browser for every sign-in |
 | 2 | The existing authorization server (the MCP one) gets a second resource, `app`, and three first-party clients it defines itself. It runs for apps whether MCP is on or off. | A second authorization server |
 | 3 | App clients are only the server's own. Dynamic registration and foreign client metadata documents can never get an `app` grant. | Open registration |
 | 4 | The credential is a device grant: a rotating refresh token in the system's credential store, and 10-minute access tokens in memory. | A long-lived session cookie on disk |
-| 5 | The window does not use bearer tokens. The shell trades an access token for a short app session cookie (a handoff), so every web route keeps its one way of being signed in. | Bearer tokens on every `/api` route |
+| 5 | The page uses no bearer tokens. The shell trades an access token for a short session cookie, which only its own process sees. | Bearer tokens on every `/api` route |
 | 6 | One device record per installed app, listed in the person's security settings. It shows name, platform, version, last seen, and offers Sign out (and Sign out and remove data). | Grants in the developers' list |
 | 7 | App sessions never reach administration. The server refuses it (`403 app_session_scope`), and the shell also hides it. | Hiding it in the web only |
 | 8 | Org and site rules are layered settings: `apps.access`, `apps.platforms`, `apps.idleDays` and `apps.maxDays`. An organization's single sign-on applies to app sessions and app tokens exactly as it applies to browser sessions. | Rules only for the whole site |
@@ -70,17 +70,20 @@ This is settled (owner, 2026-11-23; restated 2026-12-21).
   the owner cited.
 - **Sign-in methods on the official server.** A code mailed to the address,
   password, passkey, Google, Apple and GitHub. An organization may add its own
-  single sign-on. All of them run in the browser (§4.2).
+  single sign-on. Code, password and passkey run in the app; the others in the
+  browser (§4).
 - **Local no-login mode stays in official builds.** Local spaces and a
-  person's own repository need no account and no server (apps.md §9.2).
-  Signing in is an addition, never a gate to the app.
+  person's own repository need no account and no server (apps.md §9.2). The first
+  start shows sign-in and offers use without an account beside it, smaller
+  (apps.md §6.8). Signing in is never a gate to the app.
 
 ### 2.1 One origin, everything derived from it
 
 The server origin is one build-time constant in each shell repository:
 `build/server.json`, `{"origin": "https://app.petalbook.app"}`. It is read at
 build time and compiled into the main process, never read from disk at run
-time. Everything else is derived from it, never configured on its own:
+time. No setting, flag or link changes it. Everything else is derived from it,
+never configured on its own:
 
 | Derived value | Form |
 |---|---|
@@ -90,8 +93,16 @@ time. Everything else is derived from it, never configured on its own:
 | Resource (RFC 8707) | `<origin>/api/app` |
 | Desktop redirect | `http://127.0.0.1:<ephemeral port>/callback` (the origin does not appear in it) |
 | Phone redirect | `<origin>/app/callback/ios`, `<origin>/app/callback/android` (claimed links) |
-| Handoff and window | `<origin>/api/app/session`, `<origin>/app/enter`, the window's allowed origin (apps.md §7.3) |
+| Sign-in and the window's session | `<origin>/api/app/signin`, `<origin>/api/app/session`, the window's allowed origin (apps.md §7.3) |
+| Interface updates | `<origin>/app/ui/` (apps.md §10) |
 | Engine sync | The shell passes the origin to the engine in the `--app-launch` handshake line. The engine syncs with no other origin and has no flag of its own for it. Today the engine accepts only a bare 43-character secret line; the JSON handshake with the origin is part of the desktop step (§12.5). |
+
+**Before the official server is online**, official builds show no sign-in and open
+this computer's pages. **A development build** is a separate package with its own
+name ("PetalBook Dev"), icon mark, id and data folder; its address is also fixed
+when built, and only it may use plain http. The release workflow refuses a
+development build, any address but the official one, and plain http. The address of
+a test server is never committed.
 
 The server derives its side from its own `--public-url` in the same way. Its
 three first-party client IDs are `<public-url>/oauth/clients/{platform}`,
@@ -103,7 +114,8 @@ the claimed-link associations belong to the official origin and are served
 by the official server:
 
 - `/.well-known/apple-app-site-association` lists the iOS app's
-  `TEAMID.bundle` for `/app/callback/ios` and the paths of deep links.
+  `TEAMID.bundle` for `/app/callback/ios` and the paths of deep links, and under
+  `webcredentials` for passkeys and saved passwords in the app.
 - `/.well-known/assetlinks.json` lists the Android package and the SHA-256 of
   its signing certificate.
 
@@ -122,8 +134,9 @@ client is offered.
 4. Their own sign-in providers on their server (their own Apple Services ID,
    Google client and GitHub App). The official ones are tied to the official
    domain and do not work elsewhere.
-5. Their own update feed and crash-report address, and their own app name and
-   icon. The PetalBook name and icon belong to the official builds.
+5. Their own update feed, their own key for interface updates (apps.md §10) and
+   crash-report address, and their own app name and icon. The PetalBook name and
+   icon belong to the official builds.
 
 Whether a server is available to self-builders at all depends on the server's
 licence, which is a separate decision (apps.md §13). This design only makes
@@ -140,11 +153,9 @@ A self-built client pointed at the official server would have to claim an
 official client ID and receive the redirect on the same machine (desktop) or
 through the official app association (phones). On phones the association
 makes this impossible. On desktop a program running on the person's own
-machine is outside the threat model (apps.md §11). What keeps such a program
-from using the browser's session without anyone noticing is the page: every
-authorization for an app shows one, also for a device the server knows (§5.5).
-The one exception is a flow in which the person has just signed in again
-(`prompt=login`).
+machine is outside the threat model (apps.md §11). The app path never uses the
+browser's own session, so such a program cannot borrow it without the person
+signing in.
 
 ## 3. What the server has today
 
@@ -169,21 +180,84 @@ and deletion of one's own account (both Core #206, Server #331).
 
 What it lacks: an `app` resource and grants not tied to one tenant; the
 authorization server while MCP is off; first-party clients; RFC 7009
-revocation; the handoff from a token to a session; devices; a person's own
-view of where they are signed in (today only a site administrator sees a
-person's sessions); refusal of administration to app sessions; a way to make a
-signed-in browser sign in again (`prompt=login`); the asked organization on the
-way from `/oauth/authorize` to the sign-in page (only `return` is sent today);
-and Apple's server-to-server events.
+revocation; a sign-in that an app starts and finishes (§4.2); a session made from
+an access token; devices; a person's own view of where they are signed in (today
+only a site administrator sees a person's sessions); refusal of administration to
+app sessions; a way through a provider that neither uses nor changes the
+browser's own session; an answer that proves it is ours (`GET /api/ping`); and
+Apple's server-to-server events.
 
 ## 4. The flow
 
-### 4.1 Desktop, step by step
+### 4.1 Who draws it
 
-1. The person presses **Sign in** in the app (or the web content calls
-   `account.signIn`). The shell makes a PKCE verifier (32 random bytes), a
-   `state` (32 random bytes) and a loopback listener on `127.0.0.1`, port 0
-   (the system picks it). It then opens the system browser at:
+**Core's web page, in every app.** Captcha, held sessions, terms, sign-up and
+waiting for approval already work there; native views would mean building them
+three times. Native parts are the passkey sheet, Apple's sheet, the system's
+sign-in sheet and the window frame. The page is part of the interface on the
+device (apps.md §6.1), and its words are in apps.md §6.8.
+
+**What is given up.** [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)
+recommends the browser. In the app the person cannot check an address bar, and
+passwords saved in a desktop browser are not offered. The mailed code needs none.
+The app never shows another company's password field.
+
+| Part | In the app |
+|---|---|
+| Address first (`signin.emailFirst`), code, password, sign-up by code | As on the web today |
+| Failure caps, lockout | As on the web. The app's header earns no relief, because anyone can send it |
+| Required passkey or temporary password (a held session, `hold: "passkey"` or `"password"`), changed terms | The existing pages, before `finish` (§4.2). No device is made until the hold lifts |
+| Captcha | The server's own image. **A site that serves apps uses it for its own sign-in page**; another company's captcha is not loaded in an app window |
+| Forgotten password | A mailed code first; then a new password in Settings. Where codes are off, the mailed link opens in the browser |
+| Terms, privacy | Open outside the app |
+| Waiting for approval | The page says so; no device is made |
+| Google, GitHub, Apple, an organization's OIDC or SAML | In the browser (§4.3) |
+| Disabled account | No device is made: "This account is disabled", with the way to one's data on the web. A device whose owner is disabled later gets `invalid_grant` with `petalbook_reason: account_disabled` (§9.3) and works again if the account is enabled |
+| An organization's own host (`docs.acme.com`, `acme.<base>`) | The app never loads it; signing in for that organization runs on the official host (§4.4). Links to such a host open in the system browser |
+| Step-up (re-verification) | Password, passkey and mailed code work inside the window through the existing `/api/session/reverify/*` routes. Where the app has no passkeys, the page hides that choice. "Verify with your organization's sign-in" calls `account.reauthenticate`, which runs §4.3 |
+
+| Passkeys on | How |
+|---|---|
+| macOS | In the app (Electron `platformPasskeys`); needs a signed build and the official domain |
+| Windows | In the app (**to verify**) |
+| iPhone, iPad | System sheet, with the `webcredentials` association |
+| Android | Credential Manager; the server also accepts the app's own origin |
+| Linux, unsigned builds | **The browser.** Someone who must use a passkey is sent no code and could otherwise not sign in |
+
+### 4.2 How the device gets its credential
+
+1. **Start.** The app's process sends `POST /api/app/signin` with client, device
+   name, system and any earlier device id. It gets a secret, `pbs_…`, valid for 30
+   minutes, which never reaches the page.
+2. **Sign in.** The page uses the web's routes. The app adds the secret as a
+   header.
+3. **Unfinished session.** Success makes a session with `client = 'signin'`. It
+   reaches only what a sign-in still needs: session, captcha, passkey setup, new
+   password, terms, ending a device at the limit, sign-out.
+4. **Finish.** `POST /api/app/signin/finish`, with the secret and that session,
+   returns the device and its tokens. The unfinished session ends. A repeat within
+   60 seconds gets the same answer.
+5. **Open.** `POST /api/app/session` gives a 24-hour session cookie. The page never
+   sees a token.
+
+At later launches, and whenever the window's session ends, the shell refreshes and
+repeats step 5. The person sees no sign-in page.
+
+- An ordinary browser session cannot call `finish`, so a script in a browser page
+  cannot turn a session into a lasting credential.
+- A public app cannot prove its identity; the store and the signature do. Code
+  mails say when and from which network address the code was requested, and name
+  the platform. The new-device mail (§6.5) stays.
+- An earlier device id is honored only when the person who signed in owns that
+  device (§5.5).
+
+### 4.3 Through the browser and back
+
+This path is for a third-party provider, an organization's single sign-on, and
+passkeys where the system offers the app none.
+
+1. The app opens the browser, or the system's sign-in sheet, with PKCE. The address
+   names the attempt, the provider and the address the person typed:
 
    ```
    <origin>/oauth/authorize?response_type=code
@@ -191,82 +265,94 @@ and Apple's server-to-server events.
      &redirect_uri=http://127.0.0.1:<port>/callback
      &code_challenge=<S256>&code_challenge_method=S256
      &resource=<origin>/api/app&state=<state>
-     &device=<device id, if the app has one>
-     &device_name=<the computer's name, at most 80 characters>
-     &device_os=windows|macos|linux
-     [&tenant=<slug>] [&prompt=login]
+     &attempt=<attempt id>&provider=<provider>&login_hint=<address>
    ```
 
-2. The browser shows the ordinary sign-in page when it has no session, or the
-   organization's when `tenant` is given. The page asks for the address first.
-   What follows depends on the address: the organization's single sign-on, a
-   mailed code, or the password. Passkey and the providers stay below it. The
-   person may also sign up here, by the code. Every one of these ways returns to
-   `/oauth/authorize` (§4.2).
-3. **Consent, on a device's first sign-in**: "Sign in to PetalBook for Windows
-   on NORA-LAPTOP?", with Allow and Cancel. There are no spaces or access
-   levels to choose, because the app acts as the person, as a browser does.
-   Approving needs a fresh session. This is the existing step-up rule for
-   approving a grant (`reverify_required`); right after signing in the
-   session is fresh, so it costs nothing. A known device of the same person
-   gets a shorter page with one button (§5.5).
-4. The browser goes to `http://127.0.0.1:<port>/callback?code=…&state=…&iss=…`.
-   The shell checks the request (§12.2), answers a static page saying "Signed
-   in. You can close this tab and return to PetalBook.", brings its window to
-   the front, and closes the listener.
-5. The shell trades the code at `/oauth/token` (with `code_verifier`,
-   `redirect_uri` and `resource`). It gets an access token, a refresh token
-   and the device ID (§9.3).
-6. The shell asks `POST /api/app/session` (bearer: the access token) for a
-   handoff ticket. It loads the window by `POST <origin>/app/enter` with the
-   ticket in the body. The server sets an app session cookie and redirects to
-   the path asked for (§9.5).
-7. At later launches, and whenever the window's session ends, the shell
-   refreshes and repeats step 6. The person sees no sign-in page.
+   The attempt's id is not its secret; the secret is never in an address. The
+   server goes straight to the provider. For a passkey it shows its own passkey
+   page instead.
+2. The browser's own PetalBook session is neither used nor changed.
+3. The way back:
 
-### 4.2 Every web sign-in method works unchanged
+   | | Opens | Returns by | Last page |
+   |---|---|---|---|
+   | Desktop | Default browser | `http://127.0.0.1:<port>/callback` | "Continue", with account and device |
+   | iOS | `ASWebAuthenticationSession` | `<origin>/app/callback/ios`, an https callback (iOS 17.4 or later; the minimum is 18) | None |
+   | Android | Auth Tab, else Custom Tabs | `<origin>/app/callback/android`, a verified https link | None |
 
-Steps 2 and 3 are the web's own pages in the person's own browser, so nothing
-about signing in is reimplemented. The address, `return` and `tenant` are kept
-through every step of the page:
+4. The app exchanges the code **with the attempt's secret**
+   (`POST /api/app/signin/code`, §9.5) for the unfinished session of §4.2. Terms
+   and similar steps follow in the app, then `finish`. Every way of signing in
+   therefore ends in the same place.
 
-| Method or state | What happens in the app's flow |
+Why these forms: any program can register a private-use scheme on desktop, and an
+AppImage loses its scheme when moved, so desktop uses the IPv4 loopback literal
+(RFC 8252 §7.3 and §8.3; the server accepts any port, and `[::1]` too). An https
+callback cannot be claimed by another app. Auth Tab (Chrome 137 and later)
+verifies it by Digital Asset Links. A Mac App Store build, if ever, needs the
+`com.apple.security.network.server` entitlement for the loopback listener (**to
+verify**) or `ASWebAuthenticationSession` through a small native module.
+
+**Verifying for an organization** uses the same path, started with the app's token.
+The proof is added to the existing sign-in (§5.5).
+
+**Linking a provider or repositories** opens Settings in the browser at first. Its
+own slice (LK1) comes after offline use. There, linking completes only when the app
+that asked presents the code; otherwise a stranger's link could attach someone's
+Google account to the stranger's account.
+
+**Google** forbids embedded windows for its sign-in; this path complies (§8.2).
+**Apple:** §8.1.1, item 5.
+
+### 4.4 An address whose organization requires single sign-on
+
+1. Continue learns this from the domain alone, so nothing about an account is
+   revealed. The transition starts at once.
+2. **After Cancel, a timeout or a provider error, the web's single sign-on step
+   appears** with the address kept: "Continue with {provider}" and "Use a password
+   instead". The second is the administrators' way in while the identity provider
+   fails.
+3. Where single sign-on is optional, that step comes first and also offers a code.
+4. The answer gains `organization: {name}` (§9.5). Anyone who types an address of
+   that domain can see this name.
+5. **An existing personal account linked by the domain rule** is signed in for that
+   organization only, as in the browser. The personal space and account settings
+   stay closed, and a bar offers sign-in to the whole account. The server limits
+   the device's credential the same way (§5.4), so whoever runs the identity
+   provider gains nothing.
+
+### 4.5 The transition
+
+- PetalBook's mark, the destination's mark, and a short line moving between them.
+  An organization gets a neutral building mark, because only its name is known.
+- **At least 1.2 seconds**, so that the name can be read. The connection check
+  runs meanwhile.
+- **At most 5 seconds.** If the check has not succeeded, the browser stays closed
+  and the page says why.
+- Then the same card changes to "Continue in your browser", for up to 10 minutes.
+  On phones the system sheet covers it.
+- With reduced motion everything stands still. Cancel is always there and holds the
+  focus. The text is read out once.
+
+### 4.6 Cancel and failure
+
+| Case | Result |
 |---|---|
-| The address first (`signin.emailFirst`) | As on the web: the address alone, then its organization's single sign-on, a mailed code, or the password. With the setting off, the username and the password are together. |
-| Mailed code, sign-up by code | As on the web, the sign-up inside the same flow included. No code is offered where single sign-on is required. |
-| Password, captcha, failure caps, lockout | As on the web. The browser's password manager fills them. |
-| Passkey | The browser's own WebAuthn on the official host, where passkeys are made. The app's window never runs a sign-in ceremony. |
-| Google, GitHub, Apple, an organization's OIDC or SAML | As on the web. Google allows this because it is the system browser (§8.2). The identity provider's existing session in that browser is reused. |
-| `sso_redirect` and `sso_first` sign-in modes, `login_hint` | As on the web. `tenant` selects the organization's page as `?tenant=` does. |
-| Held session (`hold: "passkey"` or `"password"`) | `/oauth/authorize` with a held session goes to the hold page first (existing), then to consent. A held session cannot approve (`403 passkey_required`), so no device is created until the hold lifts. |
-| Restricted session of a disabled account | `/oauth/authorize` itself refuses it, before any consent. Its page says "This account is disabled. You can still get your data on the web." with a link to it, and the app stays signed out. An app grant whose owner is disabled later answers `invalid_grant` with `petalbook_reason: account_disabled` (§9.3). It works again if the account is enabled. |
-| Session for one organization only (made by its single sign-on through the domain rule) | It cannot approve a device: `/oauth/authorize` shows "Sign in with your own account to use the app." with a link. Whoever runs an organization's identity provider must not get a lasting sign-in to the person's whole account. |
-| An organization's own host (`docs.acme.com`, `acme.<base>`) | The app never loads an organization's host; its window shows the official origin only. Signing in for that organization is `tenant=acme` on the official host. That is the same page the organization's host shows, with its providers, captcha and branding. Links to an organization's host open in the system browser. |
-| An organization that requires single sign-on | A browser that is already signed in is checked against that organization's gate when `tenant` is given, and the consent page offers its verification, with a way to continue without it. The grant records the proofs of the session that approved it, per tenant (§5.4). Entering the organization from the app is judged by the same gate as a browser session (§7.3). |
-| Step-up (re-verification) | Password, passkey and mailed code work inside the window through the existing `/api/session/reverify/*` routes. Where WebAuthn is not available in the window, the web hides the passkey choice as it does now. "Verify with your organization's sign-in" calls `account.reauthenticate`: the flow runs again with `prompt=login` (§5.5). |
-| Terms to accept, join approval | As on the web, before consent. |
+| Canceled, or the sheet closed | Back to the step before, address kept, no error |
+| Browser closed or forgotten | The app keeps waiting; after 10 minutes "not completed in time" |
+| Provider refuses | The web's sentence for that code |
+| App closed midway | Start again; nothing was made |
+| 20 devices already | The list, with Sign Out beside each |
 
-### 4.3 Redirect forms, and why
+### 4.7 Alternatives considered
 
-| Platform | Redirect | Why |
-|---|---|---|
-| Desktop | `http://127.0.0.1:<port>/callback`, IPv4 literal. The server also accepts `[::1]`; the shell uses IPv4. | RFC 8252 §7.3 and §8.3 (`localhost` is not recommended). Any program can register a private-use scheme on desktop, and an AppImage loses its scheme when moved. The server already accepts any port for a loopback redirect. |
-| iOS | `ASWebAuthenticationSession` with an `https` callback, `<origin>/app/callback/ios`, verified by the apple-app-site-association file. Fallback, for systems without `https` callbacks: a private-use scheme, `app.petalbook.ios:/callback`. | The session shares Safari's cookies, so passkeys and the identity provider's existing session work. An `https` callback cannot be claimed by another app (**to verify**: the oldest iOS version with `https` callbacks, which decides whether the fallback is needed). |
-| Android | Auth Tab (Chrome 137 and later) with an `https` redirect verified by Digital Asset Links, `<origin>/app/callback/android`. Fallback: Custom Tabs plus a verified App Link. | Chrome's documentation says the Auth Tab's `https` redirect requires Digital Asset Links verification. Custom Tabs is the system browser in Google's sense (§8.2). |
-| macOS from the Mac App Store, if ever | As desktop. The sandbox needs the `com.apple.security.network.server` entitlement for the loopback listener (**to verify**), or `ASWebAuthenticationSession` through a small native module. | Only if a Mac App Store build is decided. The notarized `.dmg` outside the store has no sandbox requirement. |
-
-On every platform the browser is the system's own browser or authentication
-session. An embedded webview never shows a sign-in page.
-
-### 4.4 Alternatives considered
-
-- **Sign-in inside the window with cookies** (apps.md §8.1). Google refuses
-  embedded webviews, the person cannot check the address, and the passwords
-  and passkeys in their own browser are not available. Rejected.
+- **Native sign-in views on each platform.** Rejected for the reason in §4.1.
+- **The browser for every sign-in** (the design until 2026-12-21). It gives the
+  address bar and the browser's saved passwords, but the person leaves the app
+  even for a mailed code. Replaced by the owner's decision.
 - **A separate authorization server for apps.** It would duplicate PKCE,
-  rotation, reuse detection, `iss`, the consent store and their tests, for
-  two differences (no tenant binding, a device). Rejected: those differences
-  are columns (§10).
+  rotation, reuse detection, `iss` and their tests, for two differences (no tenant
+  binding, a device). Rejected: those differences are columns (§10).
 - **Device authorization grant (RFC 8628, "enter this code").** It needs no
   redirect, but phishing it is well documented (an attacker starts the flow
   and sends the code). Kept only as a possible later answer for a device with
@@ -281,16 +367,16 @@ session. An embedded webview never shows a sign-in page.
 | Credential | Lives | Lifetime | Used for |
 |---|---|---|---|
 | Refresh token (`pbr_…`, existing format) | The system's credential store, through the shell (§12.3) | Rotated at every use. The grant ends after `apps.idleDays` without a refresh (default and longest 90) and at `apps.maxDays` after sign-in (default none). Lengths the site has set for sessions can shorten both (§7.3). | Getting access tokens. The shell's main process alone holds it. |
-| Access token (ES256 JWT, existing) | Memory of the shell's main process, and of the engine for sync | 10 minutes | The handoff (`POST /api/app/session`), the device routes, the offline-copy sync routes, `/oauth/revoke` |
-| App session (cookie, `client = 'app'`) | The account place's partition in the window | At most **24 hours**, ending with its grant | Everything the web does |
-| Handoff ticket | Memory, 60 seconds, once | | One `POST /app/enter` |
+| Access token (ES256 JWT, existing) | Memory of the shell's main process, and of the engine for sync | 10 minutes | The window's session (`POST /api/app/session`), the device routes, the offline-copy sync routes, `/oauth/revoke` |
+| App session (cookie, `client = 'app'`) | The account's partition; on iOS the native part | At most **24 hours**, ending with its grant | Everything the web does |
+| Sign-in secret (`pbs_…`) | Memory of the shell's process | 30 minutes | One sign-in |
 
 Why a refresh token and not a long-lived app session: a cookie jar on disk is
 the browser engine's, readable by anything that reads the profile, and it is
 sent automatically. A refresh token stays encrypted by the system's
 credential store, is sent only by the shell to one endpoint, and detects
 copying through rotation. The 24-hour cap on the window's session bounds what
-a copied cookie jar is worth. It costs one refresh and one handoff a day,
+a copied cookie jar is worth. It costs one refresh and one new session a day,
 which the shell makes without the person seeing it.
 
 ### 5.2 Rotation and reuse detection
@@ -336,7 +422,8 @@ The shell is the only part that refreshes. It does so one request at a time
 
 An app access token (audience `<origin>/api/app`) is accepted on:
 
-- `POST /api/app/session` (the handoff);
+- `POST /api/app/session` (the window's session), and starting a verification for an
+  organization (`POST /api/app/signin`, §9.5);
 - `GET /api/app/device` and `POST /api/app/device` (§9.6);
 - the offline-copy routes of the offline design, under `/api/app/copies`,
   `/api/app/git`, `/api/app/blobs` and `/api/app/spaces`, each held to the
@@ -388,48 +475,29 @@ passes that organization's gate.
   old proof back.
 - **An emergency account's proof is never copied** to a grant.
 - **How old a proof may be** is §7.3.
+- **One organization only.** A grant made by one organization's single sign-on
+  through the domain rule carries that organization's id. It opens only that
+  organization, as the browser's session does.
 
 ### 5.5 Signing in again on a known device
 
-`device=<id>` in the authorization request names the app's existing device
-record. When the signed-in person owns that device and it is active:
+The app sends its earlier device id when it starts a sign-in. If the person who
+signed in owns that active device, `finish` makes a new grant, moves the device to
+it and ends the old one, with reason `replaced`; for each organization the newest
+proof is kept, except emergency proofs. Verifying for an organization
+(`account.reauthenticate`) adds the proof to the existing grant.
 
-- **there is always a page**, with one button: "Continue as Nora on
-  NORA-LAPTOP". It asks for nothing else. When the session is not fresh, or the
-  asked organization's gate is closed, the page asks for that verification
-  first, as the consent page does;
-- **the one exception** is a flow that asked for `prompt=login` and in which the
-  person has just signed in or verified again. That was the confirmation, so the
-  page is left out;
-- the code, when exchanged, makes a **new** grant;
-- the device's `grant_id` moves to the new grant. For each organization the
-  newest proof of the two grants is kept, except emergency proofs;
-- the old grant ends with reason `replaced`, and its sessions end with it
-  (the window is about to get a new one anyway).
-
-The audit row is `device_reauthorized`, and the person gets an in-app notice,
-without mail: "NORA-LAPTOP signed in again." This is what
-`account.reauthenticate` uses. A sign-in after the grant expired does not: that
-device has ended, and the paragraph on ended devices below applies.
-
-Why not skip the page: the device's ID is not a secret. Any program on the
-computer could open the address in the browser, and with a signed-in browser it
-would get a lasting credential without anyone seeing a page.
+The audit row is `device_reauthorized`, and after a new sign-in the person gets an
+in-app notice, without mail: "NORA-LAPTOP signed in again." A sign-in after the
+grant expired is another case: that device has ended, and the next paragraph
+applies.
 
 A device ID that is not the person's is treated as absent. For an ID that is the
 person's own but whose device has ended (signed out, revoked or expired), a new
-device record is made, with consent, `device_added` and its mail, and the old
-record is marked **superseded** by it. In both cases the install id of the
+device record is made, with `device_added` and its mail, and the old record is
+marked **superseded** by it. In both cases the install id of the
 offline design stays the same, so the copies on the device keep their rows
 (server-spaces-offline.md §5.3).
-
-**`prompt=login`.** A signed-in browser that is sent to the sign-in page is sent
-straight back, which would be an endless loop. So `/oauth/authorize` sends the
-browser to `/login?reauth=1` with the time at which the flow started, signed by
-the server. With `reauth=1` the page shows the sign-in form also to a signed-in
-person. `/oauth/authorize` goes on only when the session's sign-in or
-re-verification is newer than that time; a time with a wrong signature is
-refused. With `tenant`, that organization's gate is checked as well.
 
 ### 5.6 Storage on each platform
 
@@ -441,7 +509,7 @@ refused. With `tenant`, that organization's gate is checked as well.
 | iOS | Keychain, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (not in backups, not synced) | None |
 | Android | Encrypted with a non-exportable Android Keystore key | None |
 
-Access tokens and tickets are never written to disk on any platform.
+Access tokens and the sign-in secret are never written to disk on any platform.
 
 **Reserved: proof of possession.** `app_devices.key_thumbprint` is reserved
 for DPoP (RFC 9449) with a key in the Secure Enclave, Android Keystore or
@@ -461,7 +529,7 @@ One record per installed app that signed in, kept by the server (§10):
 - `name`: from the app, at most 80 characters, renamable by the person;
 - `appVersion`: from `PetalBook-Client`, updated at most once an hour;
 - `created`;
-- `lastSeen`: at refresh and handoff, written at most once an hour;
+- `lastSeen`: at a refresh and at a new session, written at most once an hour;
 - `state`: `active`, `signed_out` (the person signed out on the device),
   `revoked` (ended from elsewhere), or `expired` (the grant idled out);
 - `ended` and `endedBy`;
@@ -551,7 +619,7 @@ the in-process caches. Every trigger uses it.
   `SessionIndex`), as it is on a session. The provider's logout ends only
   sessions today, and the app would sign itself in again a minute later.
 - **A scheduled deletion of the account** is canceled by a real sign-in only.
-  Refresh and handoff are never counted as one.
+  A refresh or a new session is never counted as one.
 - **A password change does not end app grants**, for the same reason it does not
   end tokens and grants today: the person changing their password is usually on
   one of these devices. The notice says "Your devices stay signed in; review
@@ -584,7 +652,7 @@ ended grants do (§10).
 the old record gets no more removals: `409 conflict`, and its row in Devices
 points to the new one. Otherwise a click on the old row would delete the data of
 a device that is in use. A removal that was **already waiting** at that moment is
-delivered in the exchange answer (§9.3), so it works even when the app has lost
+delivered in the answer of `finish` (§9.3), so it works even when the app has lost
 its old token. The app removes the old data and confirms before it uses the new
 sign-in. The removal of single spaces is keyed by install, so it simply goes on
 with the new record.
@@ -600,7 +668,7 @@ owns what lives on the device. The same list is in its §5.7.
    the person's own-repository spaces. Those are the person's files on their
    computer, not the account's.
 2. **One signal.** An app is told only in the answer to a refused refresh, over
-   TLS from the pinned origin (and once in the exchange answer, §6.3): `copies`,
+   TLS from the pinned origin (and once in the answer of `finish`, §6.3): `copies`,
    with `keep`, `release` or `remove`, and `remove`, a list of single spaces.
    They are the same two members a personal token gets on the device routes.
    Nothing else (no push, no deep link, no page) can start a removal. A single
@@ -616,7 +684,7 @@ owns what lives on the device. The same list is in its §5.7.
    `requested`. The list says "Waiting for the device to connect", so nobody is
    told data is gone when it is not.
 5. **Unsynced count.** The app reports it through `POST /api/app/device` only:
-   when the number changes, and at the handoff. Applies do not carry it. It is
+   when the number changes, and at a new session. Applies do not carry it. It is
    always the device's last report, for the whole device. The numbers per space,
    which the offline design shows, come with the heads call.
 6. **Copies are keyed by person, install and space**, not by grant or device,
@@ -630,8 +698,9 @@ owns what lives on the device. The same list is in its §5.7.
 9. **Organization administrators** see and remove copies of their own
    organization's spaces (server-spaces-offline.md §3.7). They still see no list
    of a person's devices.
-10. **The offline work does not wait for this one.** It is built on personal
-    tokens; slice A3 adds the app's sign-in to its credential interface.
+10. **The device side of the offline work does not wait for this one.** It is built
+    on personal tokens. Its server part (S1, S2) follows A4 and accepts the app's
+    sign-in from the start.
 
 ### 6.5 Audit rows and notifications
 
@@ -640,14 +709,14 @@ New audit kinds (in `internal/auditlog/kinds.go`, all with `user`, `device`,
 
 | Kind | Category | When |
 |---|---|---|
-| `device_added` | signins | A new device's grant was made. The row has `method` and `provider` of the sign-in, and the browser's address as every sign-in row does. |
-| `device_reauthorized` | signins | A known device signed in again (§5.5) |
+| `device_added` | signins | A new device's grant was made. The row has `method` and `provider` of the sign-in, and the network address as every sign-in row does. |
+| `device_reauthorized` | signins | A known device signed in again, or verified for an organization (§5.5) |
 | `device_signed_out` | security | Ended from Devices or by an account event (`by: self`, `admin` or `system`), or by the app itself (`by: device`) |
 | `device_wipe_requested` | security | "Remove data" was asked for (§6.3) |
 | `device_wiped` | security | The device confirmed that it removed the data (§6.4). The offline design uses the same kind for a device with a personal token. |
 | `device_expired` | security | The sweep ended an idle grant (written once per device) |
 | `app_token_reuse` | security | §5.2 |
-| `app_access_refused` | signins | `apps.access` or `apps.platforms` refused an authorization or entry into an organization (§7) |
+| `app_access_refused` | signins | `apps.access` or `apps.platforms` refused a sign-in or entry into an organization (§7) |
 
 The existing `grant_created` and `grant_revoked` are not written for app
 grants. Device rows replace them, so one act is never two rows.
@@ -682,8 +751,8 @@ Ninety days is both the default and the longest `apps.idleDays`: the owner's rul
 is 90 days without use, which the site and organizations may only shorten.
 
 **What a site value does.** It governs everything: `apps.access: refuse` at
-the site makes `/oauth/authorize` for the `app` resource show "Apps are turned
-off on this server." and issues no grant. `apps.idleDays` and `apps.maxDays`
+the site makes `POST /api/app/signin` answer `403 app_refused`; the page shows
+"Apps are turned off on this server." and no grant is issued. `apps.idleDays` and `apps.maxDays`
 at the site (the personal home's layer) are the grant's lifetimes.
 
 **What an organization's value does.** It governs entering that organization
@@ -705,10 +774,9 @@ The site's administrators may lock any of them, as for every key. Like every
 sign-in-related key they are read from the settings cache with no query per
 request.
 
-**No setting for consent or step-up.** Every authorization shows a page, except
-right after `prompt=login` (§5.5), and approving always needs a fresh session,
-by the existing rule for approving a grant. There is nothing to turn off, so
-there is no key.
+**No setting for consent.** The person signs in inside the app itself, so there is
+no consent page. The desktop browser path ends with a page that names the account
+and the device (§4.3), always. There is nothing to turn off, so there is no key.
 
 Offline copies have their own key, `features.offline`, in the offline design. It
 is not duplicated here.
@@ -725,8 +793,7 @@ and neither `passkeyRoles` nor an age.
   single sign-on in the grant's proofs. If it is missing, the answer is
   `403 tenant_sso_required` with `start`, and the web offers
   `account.reauthenticate` with `tenant`. The browser goes to the
-  organization's single sign-on, and the device's new grant carries the
-  proof.
+  organization's single sign-on, and the proof is added to the device's grant.
 - The same holds for offline sync, which uses the access token and no window.
 - Turning `ssoOnly` on later takes effect at the next request, with no query.
   Turning it off lets the same grant in again. Nothing is revoked.
@@ -735,8 +802,8 @@ and neither `passkeyRoles` nor an age.
 Google and GitHub, so `signin.social` (`subset`) already decides where it is
 offered:
 
-- The site's own sign-in page, which the app opens when no `tenant` is given,
-  lists Apple beside Google and GitHub (§8.1.1).
+- The sign-in page of the app lists what the site's own page lists: Apple beside
+  Google and GitHub (§8.1.1).
 - An organization's page lists only what its `signin.social` keeps. A
   `signin.ssoOnly` organization lists none, as now.
 - An organization that keeps Google or GitHub but drops Apple from its own
@@ -847,10 +914,9 @@ Server work, in slice A8 (§15):
    rows. On deletion of the PetalBook account, and when the person unlinks
    Apple, the server calls Apple's `/auth/revoke` through a retried job, so a
    deletion never waits for Apple. TN3194 expects this on account deletion.
-5. **No native Apple button in the first iOS release.** Apple's web flow runs
-   in `ASWebAuthenticationSession` like every other provider. If review asks
-   for the native sheet, the iOS app can later send Apple's identity token
-   and code to a token-exchange grant of ours. It is reserved, not designed.
+5. **Apple's native sheet comes with the store version.**
+   `POST /api/app/signin/apple` checks Apple's signed answer for the app's own id
+   and nonce. Test builds use Apple's web page in the system's sheet.
 
 #### 8.1.2 Guideline 5.1.1(v), account deletion inside the app
 
@@ -869,13 +935,13 @@ deleting it inside the app. Apple's support page adds:
 **We meet this with the deletion of one's own account** (Core #206, Server #331;
 "Deleting your own account" in api.md). It is the person's own management, not
 administration, so the app has it: Settings → Account → Delete account, the same
-web page in the window. It takes effect after 7 days, or at once when the person
+page as on the web. It takes effect after 7 days, or at once when the person
 chooses that, and signing in within the 7 days cancels it. Those are the terms
 Apple asks for: a later date beside an option to delete now, with the length
 said.
 
 What it means for devices is in §6.3: asking for the deletion ends every device,
-a refresh or a handoff never cancels it, and once the account is gone the devices
+a refresh or a new session never cancels it, and once the account is gone the devices
 remove their copies. The one part still to be built is the call to Apple's
 revoke (above).
 
@@ -883,11 +949,12 @@ revoke (above).
 
 The guidelines do not name a sign-in API. 5.1.1(vii) asks that
 `SFSafariViewController` be visible when used, and 2.5.6 asks for WebKit for
-browsing. On iOS we use `ASWebAuthenticationSession`: it is the system's
+browsing. The app's own sign-in page runs in the app (§4.1). For providers and
+single sign-on we use `ASWebAuthenticationSession` on iOS: it is the system's
 sign-in session (Safari's cookies, passkeys and password manager), it is
 not an embedded webview, and Google accepts it. On macOS the desktop app uses
-the default browser (RFC 8252). `ASWebAuthenticationSession` is only needed if
-a sandboxed Mac App Store build cannot listen on loopback (§4.3).
+the default browser for them (RFC 8252). There `ASWebAuthenticationSession` is
+only needed if a sandboxed Mac App Store build cannot listen on loopback (§4.3).
 
 #### 8.1.4 Review demo account (2.1(a))
 
@@ -928,13 +995,13 @@ Review needs a working demo account and a live server
   change to the device record or the audit's fields updates it.
 - **Google sign-in in an embedded webview is blocked**
   ([Google Developers Blog, 2021](https://developers.googleblog.com/2021/06/upcoming-security-changes-to-googles-oauth-2.0-authorization-endpoint.html):
-  `disallowed_useragent`). Our Google sign-in is a step on our own web page
-  in the system browser: Auth Tab or Custom Tabs on Android, the default
+  `disallowed_useragent`). Our Google sign-in runs in the system browser (§4.3):
+  Auth Tab or Custom Tabs on Android, the default
   browser on desktop, `ASWebAuthenticationSession` on iOS. It is never in a
   webview, so it is not affected. We do not use Credential Manager's native
   "Sign in with Google", because the account is ours and Google is one of
-  several ways in. It could be added on Android later through the same
-  token-exchange reservation as Apple's native sheet.
+  several ways in. It could be added on Android later by a route like the one for
+  Apple's native sheet (§8.1.1).
 - **App Links.** The Android redirect needs `assetlinks.json` on the official
   host (§2.1) and, for Auth Tab, its verification
   ([Auth Tab guide](https://developer.chrome.com/docs/android/custom-tabs/guide-auth-tab)).
@@ -999,19 +1066,19 @@ clients" section, renamed "OAuth: MCP clients and apps", and a new section,
 
   In this milestone only `desktop` is offered. `ios` and `android` answer `404`
   and are refused until their association flags are set (§2.1). Then `ios` lists
-  `<origin>/app/callback/ios` and `app.petalbook.ios:/callback`.
-  `android` lists `<origin>/app/callback/android`. The documents are served
-  for transparency; the server never fetches its own.
+  only `<origin>/app/callback/ios`, and `android` only
+  `<origin>/app/callback/android`. The documents are served for transparency; the server never fetches its own.
 - `GET /.well-known/apple-app-site-association` and
   `GET /.well-known/assetlinks.json`: from `--apple-app-id` and
   `--android-app`, otherwise `404`.
 - `GET /app/callback/{ios|android}`: when the system did not hand the link to
   the app, a page saying "Open PetalBook to finish signing in." with no
-  script. The code in the address is useless without the app's verifier.
+  script. The code in the address is useless without the app's verifier and
+  secret.
 
 ### 9.2 `GET /oauth/authorize` for apps
 
-The parameters are those of §4.1. In addition to today's checks:
+The parameters are those of §4.3. In addition to today's checks:
 
 - `client_id` is one of the three first-party IDs, and `redirect_uri` is one
   of that client's forms (loopback with any port for desktop). Otherwise the
@@ -1019,65 +1086,42 @@ The parameters are those of §4.1. In addition to today's checks:
 - `resource=<origin>/api/app` with any other client: the error page shows
   `invalid_target` (§2.3).
 - `scope` is ignored for apps. The grant is the person.
-- `device_name`: 1–80 characters after trimming, control characters removed.
-  If missing, the page uses the platform's name ("Windows computer").
-  `device_os` is one of the client's systems.
-- `tenant`: a slug. It selects the organization's sign-in page and which
-  organization's gate is checked for its proof. A browser that is already
-  signed in is checked against that gate too, and the consent page offers its
-  verification (§9.3). An unknown slug is ignored, as `?tenant=` is on the
-  sign-in page.
-- `prompt=login`: the existing browser session is not enough. The browser goes to
-  `/login?reauth=1&since=<signed start time>&return=…`, and the flow goes on only
-  after a newer sign-in or re-verification (§5.5).
-- A restricted session and a session for one organization only are refused here,
-  each with its own page (§4.2).
-- `apps.access: refuse` at the site, or the client's platform not in the
-  site's `apps.platforms`: the error page says "Apps are turned off on this
-  server" (`access_denied`, shown, not redirected), and the row
-  `app_access_refused` is written.
-- The existing caps hold: 20 requests waiting per person, 1000 per server.
-  An authorization without a session sends the browser to
-  `/login?return=…&tenant=…`. Today only `return` is sent; `tenant` is new.
+- `attempt`: the id of a sign-in started by `POST /api/app/signin` with the same
+  client and still open. Otherwise the error page shows `invalid_request`.
+- `provider`: one that the site offers, or the one of the organization the address
+  belongs to; the browser goes straight there. `login_hint` is the address.
+- The browser's PetalBook session is not read, and none is made in it.
+- On desktop the last page asks "Continue to PetalBook for desktop?" with the
+  account and the device; Cancel sends `error=access_denied` to the redirect. It
+  belongs to the waiting request, not to a browser session. Its route is fixed
+  with A1.
+- A disabled account is refused here, with its own page (§4.1). A sign-in for one
+  organization only is let through and limited (§5.4).
+- `apps.access: refuse` and `apps.platforms` are judged when the sign-in starts
+  (§9.5).
+- The existing cap of 1000 requests waiting per server holds.
 
-### 9.3 Consent and the token answer
+### 9.3 The token answers
 
-`GET /api/oauth/consent?req=…` answers, for an app request:
+The page `/oauth/consent` and its route stay as they are, for MCP clients only.
+
+`POST /oauth/token` refreshes an app grant as it refreshes any other. The
+exchange of a code for an app is not made there but at `POST /api/app/signin/code`
+(§9.5). `finish` gives the first tokens:
 
 ```json
-{"kind": "app", "client": {"name": "PetalBook for Windows", "id": "https://app.petalbook.app/oauth/clients/desktop"},
- "device": {"name": "NORA-LAPTOP", "platform": "desktop", "os": "windows", "known": false},
- "tenant": {"slug": "acme", "name": "Acme", "code": "tenant_sso_required", "start": "…"},
- "redirectHost": "127.0.0.1", "user": {"id": "01JD3K7A2M", "name": "Nora"}}
+{"device": {"id": "01JF0D3V1C", "name": "NORA-LAPTOP"},
+ "access_token": "…", "token_type": "Bearer", "expires_in": 600, "refresh_token": "pbr_…"}
 ```
 
-`device.known` is true for a known device (§5.5) and selects the page with one
-button. `tenant` is there when the request named an organization. Its `code` and
-`start` are there while its gate is closed; the page then offers that
-verification, and a way to go on without it.
+`409 device_limit` comes from `finish` when the person has 20 active devices; the
+page lists them with "Sign Out" beside each.
 
-There are no `spaces`, `tenants` or `scopes`. `POST /api/oauth/consent`
-takes `{"req", "approve"}` and may also carry `"deviceName"`, so the person
-can rename the device here. The rules are the existing ones: a session, no
-token, the cross-site rules, `reverify_required` when the session is not
-fresh, `403 passkey_required` for a held session, and a refusal for the sessions
-`/oauth/authorize` does not let through (§4.2). In addition, `409 device_limit`
-applies when the person has 20 active devices; the page lists them with "Sign
-out" beside each.
-
-`POST /oauth/token` is unchanged in form. For an app grant the `200` answer
-adds:
-
-```json
-{"access_token": "…", "token_type": "Bearer", "expires_in": 600, "refresh_token": "pbr_…",
- "petalbook_device": "01JF0D3V1C"}
-```
-
-When the exchange was made with the ID of a device that had ended while a removal
-was waiting, the answer also carries that removal, as a refused refresh would:
-`"copies": "remove"` or `"remove": […]`, and `wipe_receipt`. It is about what the
-app kept before this sign-in. The app deletes it and confirms before it does
-anything else (§6.3).
+When the sign-in was started with the ID of a device that had ended while a
+removal was waiting, the answer of `finish` also carries that removal, as a refused
+refresh would: `"copies": "remove"` or `"remove": […]`, and `wipe_receipt`. It is
+about what the app kept before this sign-in. The app deletes it and confirms before
+it does anything else (§6.3).
 
 A refused refresh of an app grant answers `400 invalid_grant` with extra
 members, whenever the token is one the server knows:
@@ -1107,6 +1151,8 @@ members, whenever the token is one the server knows:
 - `replaced`;
 - `app_refused` (the site turned apps off).
 
+`petalbook_idle_days` comes with `expired`: the limit that applied.
+
 All of these members are absent for an unknown or malformed token, and the app
 then deletes nothing. Telling the holder of a once-valid refresh token why it
 stopped working tells it nothing it could not try.
@@ -1122,47 +1168,37 @@ app grant it ends the grant and its sessions, and marks the device
 `signed_out` by `device`. MCP clients may use it too. It takes no cookies
 and answers every origin, like `/oauth/token`.
 
-### 9.5 The handoff
+### 9.5 Signing in and the window's session
 
-**`POST /api/app/session`** takes an app access token as the bearer and the
-body `{"to": "/s/01JD3K8Q7Z", "tenant": "acme"}` (both optional). It answers
-`200 {"ticket": "pbt_…", "expires": "…"}` with `Cache-Control: no-store`.
-
-- The ticket is 32 random bytes, kept as a SHA-256 hash in memory for 60
-  seconds, used once, and bound to the grant and the `to`.
-- `to` must be a local path (`/` and not `//`, no scheme). Otherwise the
-  answer is `400 invalid`.
-- `426 client_too_old` (with `download`) when `PetalBook-Client` is below the
-  minimum (apps.md §10).
-- `401 token_*` as for every token.
-
-**`POST /app/enter`** takes `application/x-www-form-urlencoded`
-`ticket=pbt_…`.
-
-- **Where the request comes from is judged by `Sec-Fetch-Site` first.** `none`
-  (typed, or opened by the program itself) and `same-origin` are accepted;
-  `same-site` and `cross-site` get `403 forbidden`, whatever `Origin` says. A
-  shell's `loadURL` with post data sends `none`, and may send `Origin: null` with
-  it, which is accepted only with `none`. Without a `Sec-Fetch-Site`, as from a
-  shell-side fetch, a request that carries an `Origin` other than the server's
-  own is refused. A page on another site that posts a form sends `cross-site`.
-  This is what stops a login CSRF that would sign the victim's browser into an
-  attacker's account. The headers Electron really sends are checked with a small
-  program before A3 freezes this route (**to verify**).
-- With a valid ticket it makes a session (`client = 'app'`, `grant_id`,
-  `device_id`, the grant's proofs), sets the session cookie with `Max-Age` 24
-  hours, and answers `303` to `to`. With `Accept: application/json` it answers `204` and
-  the cookie, which the shell uses to renew without reloading (§12.4).
-- **Freshness.** The new session is fresh for step-up only within 10 minutes of
-  the sign-in or re-verification time in its proofs. The handoff itself never
-  makes it fresh.
-- A grant keeps at most two window sessions; making a third ends the oldest.
-- A ticket that is not good (unknown, used, late, its grant ended) gets `303`
-  to `/app/signed-out` (a page that calls `account.changed` and shows "Signing
-  in again…"). With JSON it gets `401 ticket_invalid`.
-- When the window already has a session of another account, it is replaced.
-  The window is the app's own partition, so no browser session of the person
-  is touched.
+- `POST /api/app/signin`: `{client, deviceName, os, device?}`;
+  `200 {secret, attempt, expires}`. `attempt` is the id that names the sign-in in
+  the browser (§4.3); it is not a secret.
+  - `deviceName`: 1–80 characters after trimming, control characters removed. If
+    missing, the platform's name is used ("Windows computer"). `os` is one of the
+    client's systems.
+  - With an app access token it starts a verification for one organization
+    (`tenant`) instead (§5.5).
+  - `403 app_refused` when `apps.access` or `apps.platforms` of the site forbids
+    it, with the audit row `app_access_refused`. `426 client_too_old` (with
+    `download`) when `PetalBook-Client` is below the minimum (apps.md §10).
+- `POST /api/app/signin/code`: the secret, the code and the PKCE verifier; makes the
+  unfinished session.
+- `POST /api/app/signin/finish`: the secret and the unfinished session; `200` with
+  device and tokens. Repeated within 60 seconds: the same answer.
+  `409 signin_unfinished` names what is still needed.
+- `POST /api/app/signin/apple` (A8): §8.1.1, item 5.
+- `POST /api/app/session` (app access token): `204` with the session cookie,
+  `Max-Age` 24 hours. The session has `client = 'app'`, `grant_id`, `device_id` and
+  the grant's proofs. A grant keeps at most two; a third ends the oldest. The
+  session is fresh for step-up only within 10 minutes of the sign-in in its proofs.
+  A request with an `Origin` or `Sec-Fetch-Site` of another site gets `403`.
+  `401 token_*` as for every token, and `426 client_too_old` as above.
+- `GET /api/ping?n=…`: no session; `204` with `PetalBook-API: 1` and
+  `PetalBook-Ping: n`. Every `/api` answer carries the first header.
+- `GET /api/meta` gains `publicUrl`, `api`, `clients` and the lowest interface
+  version.
+- `POST /api/auth/discover` and the routed answer of `email/begin` gain
+  `organization: {name}`.
 
 ### 9.6 The device, seen from the app
 
@@ -1171,7 +1207,7 @@ body `{"to": "/s/01JD3K8Q7Z", "tenant": "acme"}` (both optional). It answers
   without loading the web.
 - `POST /api/app/device` (app token): `{"name"?, "unsynced"?}`. It renames
   the device or reports the unsynced count, and answers `204`. It is the only
-  way the count is reported: when it changes, and at the handoff. It is limited
+  way the count is reported: when it changes, and at a new session. It is limited
   as in §11.
 - `POST /oauth/device/wiped`: form `receipt=pbw_…`. It needs no token (the
   grant is gone), and the receipt is the proof. It confirms what the answer that
@@ -1224,7 +1260,7 @@ They go into `web/src/i18n/errorCodes.json`, with copy in both languages:
 | `app_session_scope` | 403 | An app session asked for administration |
 | `app_refused` | 403 | The organization (with `tenant`) or the site does not allow apps, or this platform |
 | `device_limit` | 409 | 20 active devices; the answer lists them |
-| `ticket_invalid` | 401 | A handoff ticket that is not good (JSON form of `/app/enter`) |
+| `signin_unfinished` | 409 | The sign-in still needs a step, which the answer names |
 | `client_too_old` | 426 | The app is below the minimum version (apps.md §10) |
 
 ## 10. Tables and indexes
@@ -1307,7 +1343,13 @@ the devices sweep use one index. The idle sweep of app grants reads
 `device_id TEXT COLLATE "C" NOT NULL DEFAULT ''`, with `CREATE INDEX
 sessions_grant ON sessions(grant_id) WHERE grant_id <> ''`. Ending a grant
 ends its sessions by that index, in the same transaction. The existing
-`client` column becomes `app` for handed-off sessions.
+`client` column is `app` for the window's sessions and `signin` for unfinished
+ones.
+
+Two things A2 decides: where sign-ins under way are kept (in memory, as waiting
+authorizations are today, or in a table; the secret only as a hash either way), and
+which column of `oauth_grants` holds the organization of a grant for one
+organization only (§5.4).
 
 `oauth_grant_saml` is new: the columns of `saml_sessions`, keyed by the grant and
 the provider, with an index on `(provider_id, name_id)`. It is how a provider's
@@ -1325,15 +1367,15 @@ slice A8. Apple's refresh token needs no column: the identity link
 - the `kind = 'app'` refresh path takes the grant's row lock as the MCP path
   does (`refreshlock_test.go` covers both kinds);
 - the hourly sweep deletes in bounded batches;
-- the exchange locks the person's row, so that two at once cannot pass the limit
+- `finish` locks the person's row, so that two at once cannot pass the limit
   of 20 devices;
 - no `LIKE` and no text comparison depends on the locale.
 
 **Cost per request.** An app access token is checked as an MCP token is
 today: a signature, then the grant cache (30 seconds; at once in-process),
-with no query. A handed-off session is an ordinary session. `last_seen` and
-`app_version` are written at most once an hour, at refresh or handoff, never
-per request.
+with no query. The window's session is an ordinary session. `last_seen` and
+`app_version` are written at most once an hour, at a refresh or a new session,
+never per request.
 
 ## 11. Rate limits
 
@@ -1344,33 +1386,36 @@ dropped). Addresses are counted as in "Conventions".
 |---|---|---|
 | `POST /oauth/token`, app grants | 10 successful refreshes a minute per grant. Failed codes and unknown refresh tokens count in the token failure table (10 a minute per address, as for API tokens). A refresh refused with a reason does not count as a failure. There is no limit on successes per address: an office with a few hundred devices behind one address would be locked out. | `429 temporarily_unavailable` with `Retry-After` |
 | `POST /oauth/revoke`, `POST /oauth/device/wiped` | 30 a minute per address | `429` |
-| `GET /oauth/authorize` (app) | The existing pending caps (20 per person, 1000 per server) | Error page |
+| `GET /oauth/authorize` (app) | The existing pending cap (1000 per server) | Error page |
+| `POST /api/app/signin` | 30 a minute per address | `429 rate_limited` |
+| `POST /api/app/signin/finish` | 10 per secret | `429 rate_limited` |
 | `POST /api/app/session` | 30 a minute per grant | `429 rate_limited` |
-| `POST /app/enter` | 30 a minute per address. A bad ticket counts as a token failure. | `429` |
+| `GET /api/ping` | 120 a minute per address | `429` |
 | `POST /api/app/device` | 6 a minute per device | `429` |
 | `POST /api/auth/apple/{slug}/events` | 600 a minute in all. A bad signature is dropped without work after the first key check. | `429` |
-| New devices | 20 active per person, and 10 new devices a day per person | `409 device_limit`; the daily limit is shown on the consent page |
+| New devices | 20 active per person, and 10 new devices a day per person | `409 device_limit`; the page says which limit it was |
 
 ## 12. The desktop shell's side
 
-This is PetalBook-Desktop's milestone S2 (apps.md §6.7), with the details
-fixed here.
+These are PetalBook-Desktop's slices DS2 and, for the browser path, B1 (apps.md
+§6.7 and §15 here), with the details fixed here.
 
 ### 12.1 Opening the browser
 
 `shell.openExternal(authorizeURL)` is called only with the URL the main
 process built from the constant origin (§2.1). The authorization URL never
-comes from the web content. `account.signIn` takes only `{tenant?}`, and
-`tenant` is checked as a slug (`[a-z0-9-]{1,63}`). One flow at a time: a
-second `account.signIn` cancels the first and closes its listener. While the
-browser is open the app shows "Continue in your browser", with Cancel and
-"Open the browser again".
+comes from the page: `signin.external` takes a provider and an address, and
+`account.reauthenticate` a `tenant`, checked as a slug (`[a-z0-9-]{1,63}`). One
+flow at a time: a second one cancels the first and closes its listener. Before the
+browser opens, the transition is shown and the connection checked (§4.5). While it
+is open the card says "Continue in your browser", with Cancel and "Open Browser
+Again".
 
 ### 12.2 The loopback listener
 
 - It binds `127.0.0.1`, port 0, before the browser is opened, and listens for
-  at most **5 minutes**. Then it closes, and the app shows "Sign-in timed
-  out. Try again."
+  at most **10 minutes**, the life of a provider attempt. Then it closes, and the
+  app shows "Sign-in was not completed in time. Try again."
 - It answers only `GET /callback`. Everything else (a favicon, a probe) gets
   `404` and does not end the flow.
 - It checks:
@@ -1383,12 +1428,12 @@ browser is open the app shows "Continue in your browser", with Cancel and
   started by this app" and does **not** end the flow, so a local process
   cannot cancel the person's sign-in by guessing first. Only the right
   request ends it.
-- The answer is a static page, with no script and nothing loaded from
-  elsewhere, and these headers: `Cache-Control: no-store`,
-  `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src
-  'none'`. Then the listener closes. The code is exchanged at once, so a
-  copy of the URL in the browser's history is useless (single use, 60
-  seconds, PKCE).
+- The answer is a static page, "Signed in. You can close this tab and return to
+  PetalBook.", with no script and nothing loaded from elsewhere, and these
+  headers: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src
+  'none'`. Then the listener closes and the app's window comes to the front. The
+  code is exchanged at once, so a copy of the URL in the browser's history is
+  useless (single use, 60 seconds, PKCE, and the attempt's secret).
 - The verifier and `state` live in memory only, and are dropped at the end of
   the flow.
 
@@ -1397,10 +1442,20 @@ browser is open the app shows "Continue in your browser", with Cancel and
 `account.json` in the app data directory holds:
 
 ```json
-{"version": 1, "deviceId": "01JF0D3V1C", "refresh": "<safeStorage-encrypted, base64>",
- "user": {"id": "…", "name": "…", "avatar": "…"}}
+{"version": 1, "active": "<user id or null>", "accounts": [
+  {"user": {"id": "…", "name": "…", "email": "…", "avatar": "…"},
+   "deviceId": "…", "refresh": "<encrypted>", "tenant": null,
+   "state": "active | ended | revoking", "reason": "…",
+   "lastPath": "/s/…", "unsent": 0, "copyAsked": false}]}
 ```
 
+- One account is active at a time. Ended ones stay listed, so a later "Remove data"
+  still reaches them.
+- `tenant` is set when the sign-in is for one organization only (§5.4).
+- `copyAsked` becomes `true` when the first view after sign-in, which holds that
+  question, is left (apps.md §6.8).
+- Each account has its own browser storage, `persist:account-<user id>`. Sign-in
+  uses a temporary one.
 - The `user` member is for the account menu before the network answers. It
   is not a secret.
 - The file is written atomically (a temporary file, then rename) after every
@@ -1409,27 +1464,17 @@ browser is open the app shows "Continue in your browser", with Cancel and
   never presented, so it is still good and gets a new one (§5.2). Nobody is
   signed out.
 - The Linux fallback is in §5.6.
-- After the device was signed out from elsewhere the file stays, marked as signed
-  out. The dead token is kept to learn of a later "Remove data" (§6.3).
-- One account for now. Version 2 of the file may hold several, keyed by user
-  ID (reserved).
+- After the device was signed out from elsewhere the entry stays, as `ended`. The
+  dead token is kept to learn of a later "Remove data" (§6.3).
 
-### 12.4 Handing the session to the window
+### 12.4 The window's session
 
-The account place has its own partition (`persist:account`), so its cookies
-and storage are separate from the local place's and can be cleared alone.
+Each account has its own partition. At launch and after sign-in the shell refreshes
+if needed, asks for the session cookie with the partition's own `fetch`, and opens
+the interface from the device. On `401` the page calls `account.renew` and repeats
+the request.
 
-- **At launch and after sign-in**: refresh if the access token is missing or
-  older than 8 minutes, then `POST /api/app/session` with `to`, then
-  `win.loadURL(origin + '/app/enter', {postData: [{type: 'rawData', bytes:
-  'ticket=…'}], extraHeaders: 'Content-Type:
-  application/x-www-form-urlencoded'})`. The ticket is never in a URL or in
-  the history.
-- **Renewal without reloading**: when the web gets `401` from a session whose
-  `client` is `app`, it calls `account.renew`. The shell makes a new ticket
-  and calls the partition's own `session.fetch` on `/app/enter` with `Accept:
-  application/json`, which sets the cookie in the window's jar. The web then
-  retries the request. Typing in the editor is not lost.
+- Renewal does not reload the page, so typing in the editor is not lost.
 - **The page never sees a token.** The cookie is HttpOnly. The bridge's
   `account.*` calls return only `{ok}`. The preload exposes nothing about the
   credential. The access token stays in the main process and the engine.
@@ -1463,10 +1508,12 @@ below are part of the desktop step.
 
 ### 12.6 Sign-out in the app
 
-Before anything else, the app asks when copies have unsynced changes: "Send and
-sign out", "Export and sign out", "Sign out and discard", "Cancel"
-(server-spaces-offline.md §3.4). Signing out here removes the copies. That is
-the difference from a sign-out made elsewhere, which keeps them, read-only.
+First the unsent text is settled. The app lets pages finish saving for up to 5 s. If
+anything is left, in the window's storage or in the copies
+(server-spaces-offline.md §3.4), it asks: Send and Sign Out, Save as Files…, Sign
+Out and Discard, Cancel. Only then are the steps below taken. Signing out here
+removes the copies. That is the difference from a sign-out made elsewhere, which
+keeps them, read-only.
 
 1. `POST /oauth/revoke` with the refresh token. If the network is down it is
    retried at the next start; the token is kept encrypted until then, marked
@@ -1474,25 +1521,35 @@ the difference from a sign-out made elsewhere, which keeps them, read-only.
 2. `POST /api/logout` in the partition, which ends the window's session.
 3. `session.clearStorageData()` on the partition.
 4. The engine gets `signed_out` and removes the account's copies.
-5. `account.json` is deleted, except for a pending revocation.
+5. The account's entry in `account.json` is deleted, except for a pending
+   revocation (`revoking`).
+
+### 12.7 Unsent text after an ended sign-in
+
+When a sign-in ends elsewhere, the text that exists only in the account's storage
+stays there and does not expire. "Sign in again" offers View Unsent Text, which
+opens `/app/unsent`: it is on the device and needs no session and no network, and
+"Save as Files…" makes a zip of Markdown. After signing in again the text is sent
+by the ordinary path. Only a removal of data (§6.4) deletes it.
 
 ## 13. Security review points
 
 1. **Redirect interception.** PKCE S256 binds the code to the app that
-   started the flow. Loopback is reachable by other local users, but without
-   the verifier a stolen code is useless. Phones use claimed `https` links,
-   not schemes, wherever the system allows.
+   started the flow, and the exchange also needs the attempt's secret. Loopback is
+   reachable by other local users, but a stolen code alone is useless. Phones use
+   claimed `https` links, never schemes.
 2. **Mix-up and CSRF at the callback.** `state` is checked in constant time,
    and `iss` must equal the pinned origin. A wrong `state` does not end the
    flow (§12.2).
-3. **Login CSRF into the window.** `/app/enter` is POST only, its ticket is
-   bound to the grant, single use and 60 seconds, and it is refused for a
-   cross-site request, judged by `Sec-Fetch-Site` first (§9.5).
-4. **Open redirect.** `to` is a local path only. The authorize errors before
-   consent never redirect (existing, RFC 9700 §4.11.2).
+3. **Session fixing.** An unfinished session works only with the secret that its own
+   app holds. A browser session cannot call `finish`.
+4. **Open redirect.** The browser path returns only to the redirect forms of §4.3.
+   The shell follows no redirect of `/api`.
 5. **Client impersonation.** The app resource is only for the server's three
    IDs and their redirect forms. There is no dynamic registration and no
-   foreign metadata document for it (§2.3).
+   foreign metadata document for it (§2.3). A program that imitates the app cannot
+   be told apart by the server; the code mail and the new-device mail name what
+   asked (§4.2).
 6. **Token theft at rest.** Only the refresh token is stored, and only through
    the system's credential store. There is no plain-text fallback on Linux.
    Rotation with reuse detection ends the grant of a copied token once both
@@ -1503,19 +1560,20 @@ the difference from a sign-out made elsewhere, which keeps them, read-only.
 8. **Page JavaScript.** It cannot reach any token: HttpOnly cookie, bridge
    calls without secrets, sender checks (apps.md §7.3).
 9. **Privilege.** App sessions get no administration from the server itself.
-   App tokens reach only the handoff, device and sync routes, and are refused
+   App tokens reach only the session, device and sync routes, and are refused
    everywhere else. Both enter spaces only as a member (§5.3). A handler that
    checks for an administrator inside an ordinary route is not caught by the
    route table; the review of A3 looks for those.
 10. **Organization gates.** The browser session's own gate, `GateOf`, for app
     sessions and app tokens alike, with per-tenant proofs. Nothing about an app session bypasses `ssoOnly`,
-    `passkeyRoles` or a session length an organization has set. A session for one
-    organization only makes no device, and an emergency proof is never copied.
+    `passkeyRoles` or a session length an organization has set. A sign-in for one
+    organization only makes a grant that opens nothing else (§5.4), and an emergency
+    proof is never copied.
 11. **Revocation reach.** Ending a grant stops its access tokens at once in
     process (within 30 seconds for another process), ends its sessions in the
     same transaction, and the next refresh learns why.
 12. **Integrity of a removal.** It is started only by the server's answer over
-    TLS to that device's refresh or exchange, and never by an unknown token. It
+    TLS to that device's refresh or `finish`, and never by an unknown token. It
     never touches local spaces. Only the holder of the last live token can
     confirm it, and it is a request: a device that stays offline keeps its data.
 13. **Enumeration.** `petalbook_reason` is given only to a holder of a token
@@ -1541,30 +1599,37 @@ Server, in `internal/api`, `internal/oauth` and `internal/store`. Every test
 that touches the store runs on SQLite and PostgreSQL (`make test-postgres`,
 and the contract run on both):
 
-- **The fake-shell end-to-end test** (`app_signin_flow_test.go`):
-  - a test HTTP listener on `127.0.0.1:0` plays the shell's loopback;
-  - a cookie-jar client plays the browser: it signs in with a password,
-    follows `/oauth/authorize`, approves consent, and follows the redirect to
-    the listener;
-  - the shell part checks `state` and `iss`, exchanges the code, calls
-    `/api/app/session`, posts `/app/enter` with a second jar (the window),
-    and reads `GET /api/session` (`client: app`, the device listed).
+- **The fake-shell end-to-end test** (`app_signin_flow_test.go`), with one client
+  that plays the shell and the page:
+  - it starts a sign-in, signs in with a password with the secret as a header,
+    calls `finish`, then `/api/app/session`, and reads `GET /api/session`
+    (`client: app`, the device listed);
+  - for the browser path, a test HTTP listener on `127.0.0.1:0` plays the loopback
+    and a second client the browser: it follows `/oauth/authorize` to the provider
+    and back; the shell part checks `state` and `iss` and exchanges the code with
+    the secret.
 
   Variants:
   - passkey (with the existing WebAuthn test helper);
-  - OIDC and SAML through `internal/auth/testidp`;
-  - a held session, which makes no device until the passkey is registered;
-  - a disabled account's restricted session, which cannot approve;
-  - `tenant=` with an organization's page;
+  - OIDC and SAML through `internal/auth/testidp`; a provider error; Cancel on the
+    last page;
+  - a held session, changed terms, waiting for approval: `finish` answers
+    `signin_unfinished`, and no device is made until the step is done;
+  - a disabled account, which gets no device;
   - the address-first page on and off: single sign-on found by the address, a
-    mailed code, sign-up by the code, the password; `return` and `tenant` survive
-    each;
-  - a known device in a signed-in browser, which always sees the page with one
-    button;
-  - a device whose grant expired: consent, a new record, `device_added`, and the
-    old record superseded;
-  - `prompt=login` on a known device, which replaces the grant without the page,
-    does not loop, and refuses a forged start time.
+    mailed code, sign-up by the code, the password;
+  - a personal account signed in through an organization's domain rule: that
+    organization opens, the personal space and account settings do not;
+  - the browser is signed in to another account: its session is neither used nor
+    changed;
+  - a known device: a new grant, the old one `replaced`; the id of someone else's
+    device: ignored; a device whose grant expired: a new record, `device_added`,
+    the old record superseded;
+  - a verification for an organization adds the proof and keeps the grant.
+- **The unfinished session and `finish`**: every route outside its list is refused; a
+  browser session, no secret, the secret of another attempt or a late one: refused; a
+  repeat within 60 seconds gets the same answer and makes no second device; the
+  secret is in no log.
 - **Rotation and reuse**: for an app grant, a refresh rotates; the last
   replaced token within 60 seconds gets the same answer; the same token 10
   minutes and one restart later, its successor never presented, gets a new pair;
@@ -1581,19 +1646,15 @@ and the contract run on both):
     administration route is covered by itself;
   - an administrator who is not a member of a space, by app session and by app
     token → `404` on every space route.
-- **Client restriction**: a dynamically registered client, and a foreign
-  metadata document, asking for the `app` resource → `invalid_target`, with
+- **Client restriction**, on `/oauth/authorize`: a dynamically registered client,
+  and a foreign metadata document, asking for the `app` resource → `invalid_target`, with
   no redirect. A first-party client with a non-loopback redirect is refused.
-- **Handoff**:
-  - a ticket used twice, a late ticket, a ticket after its grant ended;
-  - `/app/enter` with `Sec-Fetch-Site: cross-site` or a foreign `Origin` →
-    `403`;
-  - `to=//evil` and `to=https://…` → `400`;
-  - `Origin: null` with `Sec-Fetch-Site: none` accepted, with anything else
-    refused;
-  - the cookie's `Max-Age` capped at 24 hours; the handoff does not make a
-    session fresh;
+- **The window's session**:
+  - `Sec-Fetch-Site: cross-site` or a foreign `Origin` → `403`;
+  - the cookie's `Max-Age` capped at 24 hours; a new session is not fresh by itself;
   - 60 daily renewals on several devices: all browser sessions survive.
+- **Ping**: the value comes back, no query is made, and every `/api` answer, errors
+  included, carries `PetalBook-API: 1`.
 - **Devices**:
   - list, rename, sign out;
   - sign out and remove data → `reverify_required` when not fresh;
@@ -1607,8 +1668,8 @@ and the contract run on both):
   - "Remove data" on day 5 for a device signed out on day 1; for one that was
     away for 80 days;
   - signed out, signed in again: a removal on the old record is refused, and the
-    new device is untouched; a removal already waiting comes in the exchange
-    answer;
+    new device is untouched; a removal already waiting comes in the answer of
+    `finish`;
   - an unknown token gets no `copies`;
   - the 20-device limit and the 10-a-day limit;
   - the 90-day sweep;
@@ -1621,7 +1682,7 @@ and the contract run on both):
   - a site administrator may, an organization administrator gets
     `account_not_held`.
 - **Policy**:
-  - `apps.access: refuse` at the site → error page, no grant;
+  - `apps.access: refuse` at the site → `403 app_refused` at the start, no grant;
   - at an organization → `403 app_refused` only inside it;
   - `apps.platforms` without `desktop`;
   - `apps.maxDays` at an organization shorter than the proof's age →
@@ -1641,7 +1702,7 @@ and the contract run on both):
   each type; a bad signature; a wrong `aud`; a repeated event; an unknown
   type recorded without acting.
 - **Benchmarks** (efficiency first): an app token check is a cache hit with
-  no query; the handoff costs one insert. Explain tests for the new indexes,
+  no query; a new window session costs one insert. Explain tests for the new indexes,
   as `db_explain_test.go` does.
 
 Core (web), with the fake bridge:
@@ -1652,48 +1713,73 @@ Core (web), with the fake bridge:
 - the Devices section (list, current, rename, sign out, the removal dialog with
   the unsynced count unknown, zero, three and old, reverify; no removal on a
   superseded row), checked at 375 px and 768 px;
-- the consent page's app form, and the page with one button;
-- `app_refused` and `client_too_old` texts in both languages.
+- the sign-in page in an app: each step, the transition and its two time limits,
+  reduced motion, cancel, a timeout; every place that starts a provider calls
+  `signin.external`; no other company's captcha is loaded;
+- `firstView` as a table test (apps.md §6.8), and `/app/unsent` without a session;
+- `app_refused`, `signin_unfinished` and `client_too_old` texts in both languages.
 
-PetalBook-Desktop (S2), in TypeScript:
+PetalBook-Desktop (DS2, B1), in TypeScript:
 
 - the loopback listener: a wrong `state` keeps listening, a wrong `iss`, the
-  `Host` check, the 5-minute timeout, `404` for other paths, the headers of
+  `Host` check, the 10-minute timeout, `404` for other paths, the headers of
   the answer;
 - single-flight refresh with two callers and the engine asking at once;
 - the write-before-use of `account.json`;
+- the carrier follows no redirect: a provider that redirects elsewhere (apps.md
+  §6.9);
+- sign-out with the server stopped after typing: nothing is lost without an answer;
 - the `basic_text` fallback writes nothing;
 - the engine protocol lines (`token`, `need_token`, `signed_out`, `ended`,
   `removed`).
 
 The end-to-end run against a real server and a real browser is a written
-checklist per system in the S2 report, as S1's kill tests are.
+checklist per system in the reports of DS2 and B1, as the kill tests of the desktop's
+S1 are.
 
 ## 15. Milestones, pull requests and parallel work
 
+The slices of the offline copies (C1, W1, W2, E2b, E2c, S1, S2, X1) are in
+[server-spaces-offline.md §9](server-spaces-offline.md#9-slices-and-pull-requests).
+They are named here where one waits for the other.
+
 | Slice | Where | What | Waits for |
 |---|---|---|---|
-| **D0** | Core | This design and server-spaces-offline.md, corrected together | |
-| **A1** | Core | The contract: api.md, types and mock; what an app does on each refusal; the exchange answer that carries a removal | C1 of the offline work (both edit api.md and the types) |
-| **A2** | Server | App grants: the three clients, authorize, consent, exchange, refresh, revoke, the page with one button, the shared function that ends a device, all of §10 except what A8 needs | A1, and S2 of the offline work |
-| **A3** | Server | App tokens and window sessions: one authenticator, the ticket and `/app/enter`, spaces only as a member, `GateOf` for apps, `sessions.*` when set explicitly, sessions counted apart. Adds the app's sign-in to the credential interface of the offline routes | A2 |
-| **A4** | Server | Ending devices: every trigger of §6.3, the routes, receipts, notices and mail, SAML logout, the sweep | A3 |
-| **A5** | Core (web) | Signing in for an app: `reauth=1`, the consent forms, the device limit, the refusal pages | A1 |
-| **A6** | Core (web) | Devices, browser sessions, the `apps.*` settings, and the web inside an app session (renewal on 401, hidden administration) | A5, and W2 of the offline work |
-| **A7** | both | The whole flow against the real server, recorded shapes, measurements, the demo | A2 to A6 |
-| **A8** | both | Store readiness: Apple on, relay, events and revoke, `undeliverable`, the association flags, the public deletion page, the review account script | A7; needed before the first store submission, not for the desktop beta |
-| **Desktop S2** | Desktop | §12 | A7 in a Core release; S1 done |
+| **D1** | Core | This design, server-spaces-offline.md and apps.md, revised together | |
+| **F1** | Desktop | apps.md §6.7 | The title bar work |
+| **A1** | Core | The contract: §9 in api.md, types and mock; the bridge calls of apps.md §7.2; ping and its header; what an app does on each refusal | D1, moderation, the fix for lost typing |
+| **V1** | Core (web) | The views of apps.md §6.8 (the switch of the first view is only drawn), `firstView`, words and looks as files, the one function that starts a provider, `/app/unsent` | D1, moderation, the title bar work; final check after A1 |
+| **N1** | Core (web) | The connection rules of apps.md §9.6 with "Use Offline", the time limits, the misbehaving server; browsers too | The fix for lost typing; A1 for the ping |
+| | Core | **A Core release** | A1, V1, N1 |
+| **A2** | Server | App grants: the three clients, sign-in start, unfinished session, `finish`, refresh, revoke, grants for one organization only, the shared function that ends a device, all of §10 except what A8 needs. Works with MCP off | A1, moderation in the server |
+| **DS2** | Desktop | §12 without the browser path | F1, the Core release; built against a fake server |
+| **A3** | Server | App tokens and the window's session (`POST /api/app/session`): one authenticator, no administration, spaces only as a member, `GateOf` for apps, `sessions.*` when set explicitly, sessions counted apart | A2 |
+| **B1** | Server, then Core and Desktop | The browser path: sign in and verify (§4.3 to §4.6) | A3, DS2 |
+| **U1** | Core, Desktop; one server route after B1 | Signed updates of the interface (apps.md §10) | DS2 |
+| **DS3** | Desktop | apps.md §6.7 | DS2 |
+| **A4** | Server | Ending devices: every trigger of §6.3, the routes, receipts, notices and mail, SAML logout, the sweep. Whole devices only; the removal of single spaces comes with S1 | The server part of B1 |
+| **A6b** | Core (web) | Devices, browser sessions, the `apps.*` settings | The server part of B1; beside A4 |
+| **SN1** | Core | Show, then renew (apps.md §9.5) | N1, C1 |
+| **DS4** | Desktop, Core | apps.md §6.7 | S2, E2b, E2c, N1, W1, DS3 |
+| **A7** | both | The whole flow against the real server, one old app version included, recorded shapes, measurements, the demo | All above, and X1 |
+| **LK1** | all | Linking providers and repositories in the app (§4.3) | DS4 |
+| **A8** | all | Store readiness: Apple on, its native sheet, relay, events and revoke, `undeliverable`, the association flags, the public deletion page, the review account script | A7; needed before the first store submission, not for the desktop beta |
+
+The former A5 and A6a are part of V1 and B1. iOS can start its scheme handler
+(apps.md §6.9) at once and takes V1's views from the Core release. It joins sign-in
+after A3 and has its own part of U1 before its first store version.
 
 Each slice is reviewed before merge. State tests run on SQLite and PostgreSQL.
 
 ### 15.1 Beside the offline copies and the to-do reminders
 
-- **The offline copies do not wait for this work, and come first.** They are
-  built on personal tokens. Only the app's own use of them waits: A3 and the
-  desktop shell.
-- **One slice at a time edits the server's schema**, routes, settings registry
-  and kinds. The order is S1, S2, A2, A3, A4, A8. Core's contract slices go C1,
-  then A1; its web slices W2, then A6.
+- **Sign-in comes before the server part of the offline copies.** The removal of
+  single spaces comes with S1; until then `remove` is never sent.
+- **One slice at a time edits the server's schema**, routes, settings registry and
+  kinds: A2, A3, B1, A4, S1, S2, LK1, A8.
+- **The other serial lines:** Core's contract A1, C1; Core's web V1, N1, B1, A6b,
+  W1, SN1, W2; the desktop F1, DS2, B1, U1, DS3, DS4.
+- **The demo's data** is recreated after A2, and again after S1 and S2.
 - **The pull requests this waited for are merged**: the address-first sign-in
   and own account deletion (Core #206, Server #331) and the to-do reminders
   (Core #207, Server #333).
@@ -1723,3 +1809,6 @@ Answered on 2026-12-21:
    was disabled at the company's identity provider loses that organization's
    spaces within that time, even if nobody removed them here. Only that
    organization asks; the app stays signed in (§7.3).
+5. **An app signs in inside its own window.** The browser opens only for a
+   third-party provider or an organization's single sign-on, after a short
+   transition that names the destination (§4).
