@@ -1245,7 +1245,8 @@ func (r *Repo) ModifiedTracked(ctx context.Context) ([]string, error) {
 // HEAD) and the files it touched go back to what parent had, and files that
 // parent did not have are removed. Only these paths are touched; nothing else
 // in the work tree is reset. It does at most four git commands, whatever the
-// number of paths.
+// number of paths, unless a file cannot be written: then the others are put back
+// all the same (checkoutPaths), and the error is that file's.
 func (r *Repo) Discard(ctx context.Context, parent string, paths []string) error {
 	if parent == "" {
 		return errors.New("no commit to go back to")
@@ -1300,11 +1301,38 @@ func (r *Repo) Discard(ctx context.Context, parent string, paths []string) error
 		}
 	}
 	if len(restore) > 0 {
-		if _, err := r.gitIn(ctx, nil, nulList(restore), "checkout", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+		tries := maxFailedCheckouts
+		if err := r.checkoutPaths(ctx, restore, &tries); err != nil {
 			return errors.Join(append(errs, err)...)
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// maxFailedCheckouts bounds the commands of checkoutPaths that fail.
+const maxFailedCheckouts = 64
+
+// checkoutPaths puts files back as the index has them. git stops at the first
+// file it cannot write (a filter that fails), so a list that fails is done in
+// halves, until only such files are left. tries is how many more commands may
+// fail: when every one does, it is not for a few files.
+func (r *Repo) checkoutPaths(ctx context.Context, paths []string, tries *int) error {
+	_, err := r.gitIn(ctx, nil, nulList(paths), "checkout", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul")
+	if err == nil {
+		return nil
+	}
+	*tries--
+	if len(paths) == 1 || *tries <= 0 || ctx.Err() != nil {
+		return err
+	}
+	half := len(paths) / 2
+	if first := r.checkoutPaths(ctx, paths[:half], tries); first != nil {
+		if *tries > 0 {
+			r.checkoutPaths(ctx, paths[half:], tries)
+		}
+		return first
+	}
+	return r.checkoutPaths(ctx, paths[half:], tries)
 }
 
 // maxArgPaths is how many paths are put on a git command line; more go

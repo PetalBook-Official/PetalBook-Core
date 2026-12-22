@@ -41,6 +41,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -976,6 +977,12 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 	final := map[string]fstate{} // the files that are not pages, as merged
 	copies := map[string]fstate{}
 	keep := func(p string, at string, t fstate) {
+		if t.mode == modeGitlink {
+			// There is no file to put beside it, and a second submodule that
+			// .gitmodules does not know breaks git's own commands.
+			s.log.Warn("both sides moved a submodule; the space's stays, and the other is in the history", "path", p, "other", t.id)
+			return
+		}
 		cp := conflictFilePath(p, t.id)
 		copies[cp] = t
 		fileConflicts = append(fileConflicts, FileConflict{Path: at, CopyPath: cp})
@@ -1249,9 +1256,13 @@ func take(put map[string]gitstore.MergePut, remove *[]string, p string, t fstate
 	put[p] = gitstore.MergePut{ID: t.id, Mode: validMode(t.mode)}
 }
 
+// modeGitlink is the mode of a submodule: its id is a commit of another
+// repository, not a content of this one.
+const modeGitlink = "160000"
+
 func validMode(m string) string {
 	switch m {
-	case "100755", "120000":
+	case "100755", "120000", modeGitlink:
 		return m
 	}
 	return ""
@@ -1329,11 +1340,35 @@ func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head s
 	}
 	var clash []string
 	for _, p := range hit {
-		if tracked[onDisk[p]] {
-			continue // a tracked file: its changes are looked at elsewhere
-		}
 		f := in[p]
 		abs := filepath.Join(s.root, filepath.FromSlash(p))
+		fi, err := os.Lstat(abs)
+		isDir := err == nil && fi.IsDir()
+		if isDir && f.mode == modeGitlink {
+			continue // the folder stays as it is
+		}
+		if tracked[onDisk[p]] {
+			if !isDir {
+				continue // a tracked file: its changes are looked at elsewhere
+			}
+			// A file takes the place of a folder: git takes away all that is in it.
+			es, err := repo.ListTreeUnder(ctx, head, onDisk[p])
+			if err != nil {
+				return err
+			}
+			has := make(map[string]bool, len(es))
+			for _, e := range es {
+				has[e.Path] = true
+			}
+			other, err := otherFileIn(s.root, onDisk[p], has)
+			if err != nil {
+				return err
+			}
+			if other != "" {
+				clash = append(clash, other)
+			}
+			continue
+		}
 		if fi, err := os.Lstat(abs); err == nil && fi.Mode().IsRegular() && f.mode != "120000" {
 			if data, err := os.ReadFile(abs); err == nil {
 				id := f.id
@@ -1351,6 +1386,26 @@ func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head s
 		return dirtyErr(clash, "files in the space that no commit has would be overwritten (%s); move them away first")
 	}
 	return nil
+}
+
+// otherFileIn is a file in the folder dir of root that is not one of has, nor one
+// the system leaves everywhere; "" when there is none.
+func otherFileIn(root, dir string, has map[string]bool) (other string, err error) {
+	err = filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(file string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(root, file)
+		if err != nil {
+			return err
+		}
+		if rel = filepath.ToSlash(rel); !has[rel] && !nobodysFile(rel) {
+			other = rel
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return other, err
 }
 
 // diskName is rel with its last element spelled as the directory spells it,

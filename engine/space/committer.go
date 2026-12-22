@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/page"
 )
 
 // committer turns a stream of file writes into Git commits. Saving only
@@ -70,6 +71,8 @@ type committer struct {
 	heldRevs  map[string]gitstore.Blob
 	heldMoves map[string]string
 	txs       map[uint64]preparedTx // prepared, not applied or given up yet
+	// away are the files no change may touch now, by page.NameKey (setAway).
+	away map[string]bool
 	// recMsg are the commit messages recovered paths are to be committed with
 	// (a change that is one commit of its own, journaled with its message): by
 	// path, until the commit is made (under mu).
@@ -230,6 +233,9 @@ func (c *committer) Record(by Author, recs ...jrec) error {
 	// was never journaled does not stay open for the life of the process.
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if err := c.awayLocked(recs); err != nil {
+		return err
+	}
 	if err := c.j.append(recs); err != nil {
 		return err
 	}
@@ -270,6 +276,10 @@ func (c *committer) PrepareBuild(by Author, b *txBuild, extra ...jrec) (uint64, 
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if err := c.awayLocked(b.files()); err != nil {
+		b.discard()
+		return 0, err
+	}
 	tx, err := b.commit(by, extra)
 	if err != nil {
 		var u *uncertainAppend
@@ -296,6 +306,41 @@ func (c *committer) PrepareBuild(by Author, b *txBuild, extra ...jrec) (uint64, 
 		c.mu.Lock()
 	}
 	return tx, nil
+}
+
+// setAway names the files that a move left neither as they were nor as they
+// were to be, and that cannot be put right yet: no change may touch them.
+func (c *committer) setAway(paths []string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.away = nil
+	for _, p := range paths {
+		if c.away == nil {
+			c.away = map[string]bool{}
+		}
+		c.away[page.NameKey(p)] = true
+	}
+}
+
+// awayLocked refuses a change to a file setAway named, or to a folder with one.
+func (c *committer) awayLocked(recs []jrec) error {
+	if len(c.away) == 0 {
+		return nil
+	}
+	for _, r := range recs {
+		for _, p := range []string{r.Path, r.From, r.To} {
+			if p == "" {
+				continue
+			}
+			key := page.NameKey(p)
+			for a := range c.away {
+				if a == key || strings.HasPrefix(a, key+"/") {
+					return unavailable(nil, "%s cannot be changed until a sync that was cut short has been put right", p)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // Applied journals that transaction tx is written, without a sync (the

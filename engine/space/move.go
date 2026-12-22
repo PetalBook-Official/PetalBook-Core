@@ -10,8 +10,14 @@ package space
 // So the move is noted in the Git directory before its first file changes, and
 // the note goes when it has ended. A note that is found is acted on (finishMove)
 // when the space is opened, before anything looks at the files, and before the
-// next change or sync. It waits only for a lock of git that is too young to be
-// known for a dead one's; until then the space can be read and not changed.
+// next change or sync. While a lock of git is too young to be known for a dead
+// one's the space can be read and not changed.
+//
+// It may also be that the files can be put neither where they were going nor
+// back, for as long as anything (a filter that fails, as Git LFS does without
+// its server), or that a person has a merge going there. The note then waits for
+// the next sync or open, nothing is synced, and all can be changed but the files
+// that are not right (committer.setAway).
 //
 // A copy of a server's space notes its moves in the engine's state file instead
 // (JoinOptions.BeforeMove, FinishMove): there what is shared with the server
@@ -88,18 +94,19 @@ func dropNotedMove(gitDir string, log *slog.Logger) {
 }
 
 // finishNoted puts a move right and takes its note away. Nothing else may be at
-// work on the files. touched says whether files may have changed.
-func (g *gitRepo) finishNoted(ctx context.Context, gitDir string, m notedMove, now time.Time, log *slog.Logger) (touched bool, err error) {
+// work on the files. touched says whether files may have changed, and left is
+// finishMove's.
+func (g *gitRepo) finishNoted(ctx context.Context, gitDir string, m notedMove, now time.Time, log *slog.Logger) (touched bool, left []string, err error) {
 	repo := g.r()
 	if err := noGitLocks(ctx, repo, now); err != nil {
-		return false, err
+		return false, nil, err
 	}
-	_, touched, err = g.finishMove(ctx, repo, m.From, m.To, log)
+	_, touched, left, err = g.finishMove(ctx, repo, m.From, m.To, now, log)
 	if err != nil && !errors.Is(err, ErrBaseUnknown) { // unknown: the repository is another one now
-		return touched, err
+		return touched, left, err
 	}
 	dropNotedMove(gitDir, log)
-	return touched, nil
+	return touched, nil, nil
 }
 
 // noteMove is Sync's JoinOptions.BeforeMove. Hold mu and the run lock.
@@ -111,7 +118,7 @@ func (s *Space) noteMove(from, to string) error {
 	if err := writeNotedMove(s.cm.git.dirs.git, m); err != nil {
 		return syncErr(SyncOther, err, "could not note that the space's files are about to be moved: %s", err.Error())
 	}
-	s.moving = &m
+	s.moving, s.stuck = &m, false
 	return nil
 }
 
@@ -140,10 +147,13 @@ func (s *Space) finishNoted() error {
 	return err
 }
 
-// mayChangeLocked refuses a change while a move that was cut short cannot be put
-// right. Hold mu.
+// mayChangeLocked refuses a change while a move that was cut short waits for a
+// git that may be at work. Hold mu.
 func (s *Space) mayChangeLocked() error {
-	if err := s.finishNotedLocked(); err != nil {
+	if s.stuck {
+		return nil // not tried with every change: it may take git long to fail
+	}
+	if err := s.finishNotedLocked(); err != nil && !s.stuck {
 		return unavailable(err, "the space is being put right after a sync that was cut short; try again in a minute")
 	}
 	return nil
@@ -156,8 +166,10 @@ func (s *Space) finishNotedLocked() error {
 		return nil
 	}
 	s.cm.runMu.Lock()
-	touched, err := s.cm.git.finishNoted(context.Background(), s.cm.git.dirs.git, *s.moving, s.now(), s.log)
+	touched, left, err := s.cm.git.finishNoted(context.Background(), s.cm.git.dirs.git, *s.moving, s.now(), s.log)
 	s.cm.runMu.Unlock()
+	s.stuck = err != nil && !errors.Is(err, errGitAtWork)
+	s.cm.setAway(left)
 	if touched || err == nil { // git may also have ended the move itself
 		s.filesMoved()
 	}
