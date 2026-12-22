@@ -73,10 +73,15 @@ const CopySuffix = " (conflict copy)"
 
 // Options change what Merge does where neither side is more right than the other.
 type Options struct {
-	// OursKeepsPath: when two pages end up at one path, a page that ours
-	// already had there keeps it and the other is numbered. Without it the one
-	// whose id sorts first keeps it.
-	OursKeepsPath bool
+	// OursFirst: ours is the copy other people share, so what it has stays as
+	// it is. When two pages end up at one path, a page that ours already had
+	// there keeps it and the other is numbered (without it the one whose id
+	// sorts first keeps it); and a version of theirs that ours already keeps
+	// as a conflict copy is not kept a second time.
+	OursFirst bool
+	// Used reports ids that pages outside the three sets have; no conflict
+	// copy gets one of them. May be nil.
+	Used func(id string) bool
 }
 
 // Merge merges ours and theirs, both edits of base. The same input always
@@ -162,12 +167,12 @@ func MergeWith(base, ours, theirs []Page, opt Options) Result {
 	taken := map[string]bool{}
 	order := make([]int, 0, len(out))
 	for i := range out {
-		if opt.OursKeepsPath && stays[i] {
+		if opt.OursFirst && stays[i] {
 			order = append(order, i)
 		}
 	}
 	for i := range out {
-		if !opt.OursKeepsPath || !stays[i] {
+		if !opt.OursFirst || !stays[i] {
 			order = append(order, i)
 		}
 	}
@@ -177,8 +182,33 @@ func MergeWith(base, ours, theirs []Page, opt Options) Result {
 		})
 	}
 	// Conflict copies come after, so they never take a name a page has.
+	pathOf := func(id string) (string, bool) {
+		for _, p := range out {
+			if p.ID == id {
+				return p.Path, true
+			}
+		}
+		return "", false
+	}
 	for _, c := range copies {
-		cp := conflictCopy(c.theirs, out[c.at], used)
+		if opt.OursFirst {
+			id := copyID(c.theirs, func(string) bool { return false })
+			if e := om[id]; e != nil && c.theirs.id != "" && e.doc.Meta().String(page.ConflictOfKey) == c.theirs.id {
+				if at, ok := pathOf(id); ok {
+					for _, i := range c.confs {
+						res.Conflicts[i].CopyID, res.Conflicts[i].CopyPath = id, at
+					}
+					continue
+				}
+			}
+		}
+		cp := conflictCopy(c.theirs, out[c.at], func(id string) bool {
+			if used[id] || (opt.Used != nil && opt.Used(id)) {
+				return true
+			}
+			used[id] = true
+			return false
+		})
 		cp.Path = freePath(cp.Path, taken, nil)
 		out = append(out, cp)
 		for _, i := range c.confs {
@@ -371,7 +401,7 @@ func freePath(p string, taken map[string]bool, renamed func(from, to string)) st
 }
 
 // conflictCopy is theirs, whole, as a new page next to merged.
-func conflictCopy(t *entry, merged Page, used map[string]bool) Page {
+func conflictCopy(t *entry, merged Page, used func(id string) bool) Page {
 	doc := page.Parse(t.data)
 	meta := doc.Meta().Clone()
 	title := meta.Title()
@@ -414,8 +444,8 @@ func conflictCopy(t *entry, merged Page, used map[string]bool) Page {
 const idAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 // copyID derives an id from the page it copies, so the same merge always
-// makes the same copy; used ids are skipped.
-func copyID(t *entry, used map[string]bool) string {
+// makes the same copy; the ids used reports are skipped.
+func copyID(t *entry, used func(id string) bool) string {
 	for n := 0; ; n++ {
 		sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d\x00%s", t.id, n, t.data)))
 		var b [10]byte
@@ -423,8 +453,7 @@ func copyID(t *entry, used map[string]bool) string {
 			b[i] = idAlphabet[sum[i]&31]
 		}
 		id := string(b[:])
-		if !used[id] {
-			used[id] = true
+		if !used(id) {
 			return id
 		}
 	}

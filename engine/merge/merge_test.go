@@ -692,13 +692,13 @@ func TestConflictCopyNamesItsOriginal(t *testing.T) {
 	}
 }
 
-// With OursKeepsPath, two pages that come to one path never move the page ours
+// With OursFirst, two pages that come to one path never move the page ours
 // already had there, whichever id sorts first.
 func TestOursKeepsItsPath(t *testing.T) {
 	t.Parallel()
 	for _, ids := range [][2]string{{"A000000001", "B000000001"}, {"B000000001", "A000000001"}} {
 		o, th := pg(ids[0], "Same.md", "Same", "ours\n"), pg(ids[1], "same.md", "same", "theirs\n")
-		r := MergeWith(nil, []Page{o}, []Page{th}, Options{OursKeepsPath: true})
+		r := MergeWith(nil, []Page{o}, []Page{th}, Options{OursFirst: true})
 		if got := find(t, r, ids[0]).Path; got != "Same.md" {
 			t.Errorf("%v: ours is at %q", ids, got)
 		}
@@ -713,5 +713,36 @@ func TestOursKeepsItsPath(t *testing.T) {
 	r := Merge(nil, []Page{pg("B000000001", "Same.md", "Same", "ours\n")}, []Page{pg("A000000001", "Same.md", "Same", "theirs\n")})
 	if got := find(t, r, "B000000001").Path; got != "Same 2.md" {
 		t.Errorf("ours is at %q", got)
+	}
+}
+
+// Merging the same edit into ours a second time (a device that did not learn
+// that its change arrived) finds the copy that ours has and makes no other.
+func TestOursFirstKeepsOneCopyOfAVersion(t *testing.T) {
+	t.Parallel()
+	b := pg("A000000001", "A.md", "A", "one\n")
+	o := pg("A000000001", "A.md", "A", "ours\n")
+	th := pg("A000000001", "A.md", "A", "theirs\n")
+	opt := Options{OursFirst: true}
+	first := MergeWith([]Page{b}, []Page{o}, []Page{th}, opt)
+	again := MergeWith([]Page{b}, first.Pages, []Page{th}, opt)
+	if len(first.Pages) != 2 || len(again.Pages) != 2 {
+		t.Fatalf("%v then %v", paths(first), paths(again))
+	}
+	if again.Conflicts[0] != first.Conflicts[0] {
+		t.Fatalf("%+v then %+v", first.Conflicts, again.Conflicts)
+	}
+}
+
+// An id a page outside the merge has is not given to a copy.
+func TestCopyIDAvoidsUsedIDs(t *testing.T) {
+	t.Parallel()
+	b := []Page{pg("A000000001", "A.md", "A", "one\n")}
+	o := []Page{pg("A000000001", "A.md", "A", "ours\n")}
+	th := []Page{pg("A000000001", "A.md", "A", "theirs\n")}
+	id := Merge(b, o, th).Conflicts[0].CopyID
+	r := MergeWith(b, o, th, Options{Used: func(s string) bool { return s == id }})
+	if got := r.Conflicts[0].CopyID; got == id || got == "" {
+		t.Fatalf("the copy got the id %q, taken by another page", got)
 	}
 }
