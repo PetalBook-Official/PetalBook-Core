@@ -10997,13 +10997,15 @@ Counting only: nothing is limited or refused because of it.
 
 - **What counts:** the bytes of the bodies really sent for a site, by the UTC day.
   A range counts as its part, a `304` and a `HEAD` as nothing, an aborted download
-  as far as it went. What is pushed to GitHub Pages is not served here and does not
+  as far as it went. A request counts when it ends, on that day: a download still
+  under way is not in the numbers yet. What is pushed to GitHub Pages is not served here and does not
   count.
 - **`sent`** is everything. **`pictures`** is the part that was png, jpg, gif, webp,
   avif or svg, **`downloads`** every other attachment; pages, the sitemap and the
   theme's files are in `sent` only. The theme's files have one address for all
   sites: they count for the site whose page the request names as its `Referer`, and
-  for none without it.
+  for none without it. The fonts of formulas count for none: a browser names the
+  style sheet for them, not the page.
 - **One address** counts for at most 200 MB per site and day in `pictures` and
   `downloads` together, and in full in `sent`. The addresses are in memory only, at
   most 100,000, and forgotten at midnight UTC; when there is no more room, the
@@ -11014,13 +11016,14 @@ Counting only: nothing is limited or refused because of it.
   first, by today or by 30 days (`sort`, default `today`; ties by the other, then by
   the space's id); `limit` is 1 to 200, default 50. A site administrator sees every
   site, an organization's its own. A space in the recycle bin
-  or deleted for good is left out; one that is restored has its days again.
+  or deleted for good is left out; one that is restored has its days again. A space
+  that moved to another organization has its days there, those before the move too.
   `{"day": "2026-12-22", "sites": [{"space": "019a…", "name", "tenant", "slug", "url",
   "down": false, "downBy": null, "today": {"sent", "pictures", "downloads"}, "days30": {"sent",
   "pictures", "downloads"}}], "more": false}`; `slug` and `url` are `""` when the
   space has no public name now, `down` says that an administrator took it down, `downBy` who: `organisation` or
   `site` (what the site took down only the site lifts), `null` when it is not down.
-  What was sent in the last minute may be missing.
+  What ended in the last minute may be missing.
 
 ### GitHub Pages
 

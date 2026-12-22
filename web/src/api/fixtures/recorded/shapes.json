@@ -2032,6 +2032,15 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/admin/publishing/traffic 200": {
+  "day": "string",
+  "more": "boolean",
+  "sites": []
+ },
+ "GET /api/admin/publishing/traffic 400": {
+  "error": "string",
+  "message": "string"
+ },
  "GET /api/admin/recycle 200": {
   "items": [
    {
