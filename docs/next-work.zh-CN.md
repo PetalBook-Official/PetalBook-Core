@@ -6,7 +6,7 @@ Core 和 Server 中的任务，任何人在任何机器上都可以领取。iPho
 
 **如何领取**：先读 [`CONTRIBUTING.md`](../CONTRIBUTING.md) 的“Work from several places”，并查看未合并的 PR。已有草稿 PR 使用该任务的分支名，表示已被领取；否则从最新的 `main` 新建分支，在第一次提交后就创建草稿 PR。每次只领取一个任务。由维护者合并，并从本页移除已完成的任务。
 
-**已有人在做，请不要改动**：加载完成后的过渡（`feat/loading-motion*`）、管理页的过渡（`feat/admin-motion`）、供复制的地址（`fix/public-addresses`）、手机键盘（`fix/phone-editor`），以及 PetalBook-Desktop 的标题栏和服务器窗口。
+**已有人在做，请不要改动**：加载完成后的过渡（`feat/loading-motion*`）、管理页的过渡（`feat/admin-motion`），以及 PetalBook-Desktop 的标题栏和服务器窗口。
 
 **所有任务**：每次修复前先写出会失败的测试；通过所在仓库自己的检查；文案包含中文和英文；没有试过的写“未测”。看得见的改动遵循 [`motion.zh-CN.md`](design/motion.zh-CN.md)，附 375、768 和 1280 px 的截图，浅色和深色各一份；合并前由所有者看过。目前还没有发布过任何版本：数据库结构直接修改，不写迁移。
 
