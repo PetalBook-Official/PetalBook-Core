@@ -35,6 +35,7 @@ import { tr } from '@/i18n/roles'
 import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import type { RoleOption } from '@/components/people/csvImport'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 const tgs = tg.space
 
@@ -106,57 +107,56 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
           </Button>
         </div>
       )}
-      <FormMessage>{error}</FormMessage>
-      {groups.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tgs.none}</p>
-      ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border" data-slot="space-groups">
-          {groups.map((g) => (
-            <li
-              key={g.groupId}
-              className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
-              data-group={g.groupId}
-            >
-              <div className="min-w-0 flex-1 basis-48">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate text-sm font-medium">{g.name}</span>
-                  <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>{tg.sourceNames[g.source]}</Badge>
-                  {g.yours && <span className="text-xs text-muted-foreground">{tgs.yours}</span>}
-                </div>
-                <div className="text-xs text-muted-foreground">{tgs.people(g.people)}</div>
+      <Reveal open={!!error}>
+        <FormMessage>{error}</FormMessage>
+      </Reveal>
+      {groups.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tgs.none}</p>}
+      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden" data-slot="space-groups">
+        {groups.map((g) => (
+          <li
+            key={g.groupId}
+            className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
+            data-group={g.groupId}
+          >
+            <div className="min-w-0 flex-1 basis-48">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate text-sm font-medium">{g.name}</span>
+                <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>{tg.sourceNames[g.source]}</Badge>
+                {g.yours && <span className="text-xs text-muted-foreground">{tgs.yours}</span>}
               </div>
-              <div className="w-40 max-w-full min-w-0">
-                {manage ? (
-                  <SpaceRoleSelect
-                    value={g.role}
-                    roleName={g.roleName}
-                    permissions={g.permissions}
-                    choices={picker.choices}
-                    names={picker.names}
-                    custom={picker.custom}
-                    label={t.fmt.labeled(g.name, tgs.role)}
-                    disabled={setRole.isPending}
-                    onChange={(r) => void change(g, r)}
-                  />
-                ) : (
-                  <span
-                    className="block truncate text-sm"
-                    title={spaceRoleName(g.role, g.permissions, picker.names, g.roleName)}
-                  >
-                    {spaceRoleName(g.role, g.permissions, picker.names, g.roleName)}
-                  </span>
-                )}
-              </div>
-              {manage && (
-                <RowMenu
-                  label={t.fmt.labeled(tp.list.more, g.name)}
-                  actions={[{ label: tgs.remove, icon: <Trash2 />, onSelect: () => setAsking(g), destructive: true }]}
+              <div className="text-xs text-muted-foreground">{tgs.people(g.people)}</div>
+            </div>
+            <div className="w-40 max-w-full min-w-0">
+              {manage ? (
+                <SpaceRoleSelect
+                  value={g.role}
+                  roleName={g.roleName}
+                  permissions={g.permissions}
+                  choices={picker.choices}
+                  names={picker.names}
+                  custom={picker.custom}
+                  label={t.fmt.labeled(g.name, tgs.role)}
+                  disabled={setRole.isPending}
+                  onChange={(r) => void change(g, r)}
                 />
+              ) : (
+                <span
+                  className="block truncate text-sm"
+                  title={spaceRoleName(g.role, g.permissions, picker.names, g.roleName)}
+                >
+                  {spaceRoleName(g.role, g.permissions, picker.names, g.roleName)}
+                </span>
               )}
-            </li>
-          ))}
-        </ul>
-      )}
+            </div>
+            {manage && (
+              <RowMenu
+                label={t.fmt.labeled(tp.list.more, g.name)}
+                actions={[{ label: tgs.remove, icon: <Trash2 />, onSelect: () => setAsking(g), destructive: true }]}
+              />
+            )}
+          </li>
+        ))}
+      </Rows>
       {manage && !space.personal && (
         <AddGroupDialog
           space={space.id}
@@ -240,79 +240,91 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
           {shown ? tgs.effectiveHide : tgs.effectiveShow}
         </Button>
       </div>
-      {shown && (
-        <div className="grid gap-3">
-          <Input
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={tgs.effectiveSearchPlaceholder}
-            aria-label={tgs.effectiveSearch}
-            className="max-w-xs"
-            autoComplete="off"
-          />
-          {list.isPending ? (
-            <PanelSkeleton />
-          ) : list.isError && !list.data ? (
-            <ErrorState
-              message={t.fmt.labeled(tgs.effectiveLoadFailed, list.error.message)}
-              onRetry={() => void list.refetch()}
+      <Reveal open={shown}>
+        {shown && (
+          <div className="flex flex-col gap-3">
+            <Input
+              type="search"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={tgs.effectiveSearchPlaceholder}
+              aria-label={tgs.effectiveSearch}
+              className="max-w-xs"
+              autoComplete="off"
             />
-          ) : items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{q ? tgs.effectiveNoMatch(q) : tgs.effectiveNone}</p>
-          ) : (
-            <ul className="divide-y divide-border/60 rounded-lg border" data-slot="effective-members">
-              {items.map((m) => (
-                <li
-                  key={m.userId}
-                  className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 ${CARD_EDGE}`}
-                  data-user={m.userId}
+            {list.isPending ? (
+              <PanelSkeleton />
+            ) : list.isError && !list.data ? (
+              <ErrorState
+                message={t.fmt.labeled(tgs.effectiveLoadFailed, list.error.message)}
+                onRetry={() => void list.refetch()}
+              />
+            ) : (
+              <>
+                {items.length === 0 && (
+                  <p className={`text-sm text-muted-foreground ${q ? '' : 'pb-fade'}`}>
+                    {q ? tgs.effectiveNoMatch(q) : tgs.effectiveNone}
+                  </p>
+                )}
+                <Rows
+                  className="divide-y divide-border/60 rounded-lg border empty:hidden"
+                  data-slot="effective-members"
                 >
-                  <div className="min-w-0 flex-1 basis-48">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium">{m.name}</span>
-                      {m.you && <span className="text-xs text-muted-foreground">{t.members.you}</span>}
-                    </div>
-                    <div className="truncate text-xs text-muted-foreground">{m.username}</div>
-                  </div>
-                  <div className="min-w-0 text-xs text-muted-foreground">
-                    <div>
-                      {tgs.direct}:{' '}
-                      {m.directRole ? spaceRoleName(m.directRole, [], names, m.directRoleName) : tgs.noDirect}
-                    </div>
-                    {m.groups.length > 0 && (
-                      <div className="break-words">
-                        {tgs.viaLabel}:{' '}
-                        {m.groups.map((g) => `${g.name} (${spaceRoleName(g.role, [], names, g.roleName)})`).join(', ')}
+                  {items.map((m) => (
+                    <li
+                      key={m.userId}
+                      className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 ${CARD_EDGE}`}
+                      data-user={m.userId}
+                    >
+                      <div className="min-w-0 flex-1 basis-48">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-medium">{m.name}</span>
+                          {m.you && <span className="text-xs text-muted-foreground">{t.members.you}</span>}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">{m.username}</div>
                       </div>
-                    )}
-                  </div>
-                  <Badge variant="secondary">{spaceRoleName(m.role, m.permissions, names, m.roleName)}</Badge>
-                  {reportable && !m.you && (
-                    <RowMenu
-                      label={t.fmt.labeled(tp.list.more, m.name)}
-                      actions={[{ label: tmo.report.person, icon: <Flag />, onSelect: () => setReporting(m) }]}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {list.hasNextPage && (
-            <div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={list.isFetchingNextPage}
-                onClick={() => void list.fetchNextPage()}
-              >
-                {list.isFetchingNextPage ? tgs.loadingMore : tgs.loadMore}
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
+                      <div className="min-w-0 text-xs text-muted-foreground">
+                        <div>
+                          {tgs.direct}:{' '}
+                          {m.directRole ? spaceRoleName(m.directRole, [], names, m.directRoleName) : tgs.noDirect}
+                        </div>
+                        {m.groups.length > 0 && (
+                          <div className="break-words">
+                            {tgs.viaLabel}:{' '}
+                            {m.groups
+                              .map((g) => `${g.name} (${spaceRoleName(g.role, [], names, g.roleName)})`)
+                              .join(', ')}
+                          </div>
+                        )}
+                      </div>
+                      <Badge variant="secondary">{spaceRoleName(m.role, m.permissions, names, m.roleName)}</Badge>
+                      {reportable && !m.you && (
+                        <RowMenu
+                          label={t.fmt.labeled(tp.list.more, m.name)}
+                          actions={[{ label: tmo.report.person, icon: <Flag />, onSelect: () => setReporting(m) }]}
+                        />
+                      )}
+                    </li>
+                  ))}
+                </Rows>
+              </>
+            )}
+            {list.hasNextPage && (
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={list.isFetchingNextPage}
+                  onClick={() => void list.fetchNextPage()}
+                >
+                  {list.isFetchingNextPage ? tgs.loadingMore : tgs.loadMore}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Reveal>
       {reporting && (
         <ReportDialog
           target={{ kind: 'person', user: reporting.userId, space }}

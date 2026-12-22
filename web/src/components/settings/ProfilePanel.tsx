@@ -21,7 +21,8 @@ import { DeleteAccountSection } from './DeleteAccountSection'
 import { EmailsSection } from './EmailsSection'
 import { PictureActions } from './PictureSection'
 import { CARD_EDGE, VALUE_COLUMNS } from '@/lib/density'
-import { SECTION_STACK_Y } from '@/lib/density'
+import { SECTION_STACK } from '@/lib/density'
+import { Reveal } from '@/components/ui/motion'
 
 // Profile: name and email (accounts mode only). The password and the linked
 // sign-ins are on the Security panel.
@@ -37,7 +38,7 @@ export function ProfilePanel() {
       />
     )
   return (
-    <div className={SECTION_STACK_Y}>
+    <div className={`flex flex-col ${SECTION_STACK}`}>
       <Sections account={account.data} />
     </div>
   )
@@ -113,7 +114,9 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
         <dt className="text-muted-foreground">{tp.profile.email}</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="break-all">{user.email || tp.profile.noEmail}</span>
-          {account.emailPending && <PendingEmail user={user} pending={account.emailPending} />}
+          <Reveal open={!!account.emailPending} className="basis-full">
+            {account.emailPending && <PendingEmail user={user} pending={account.emailPending} />}
+          </Reveal>
         </dd>
         <dt className="text-muted-foreground">{tp.profile.language}</dt>
         <dd>{language}</dd>
@@ -159,7 +162,7 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
     setBusy(false)
   }
   return (
-    <div className="grid gap-2 text-sm" data-slot="email-verification">
+    <div className="flex flex-col gap-2 text-sm" data-slot="email-verification">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{tm.account.title}</span>
         <span className="break-all text-muted-foreground">{user.email}</span>
@@ -173,8 +176,10 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
           </Button>
         )}
       </div>
-      {!user.emailVerified && <p className="text-xs text-muted-foreground">{tm.account.help}</p>}
-      {message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}
+      <Reveal open={!user.emailVerified}>
+        <p className="text-xs text-muted-foreground">{tm.account.help}</p>
+      </Reveal>
+      <Reveal open={!!message}>{message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}</Reveal>
     </div>
   )
 }

@@ -25,6 +25,7 @@ import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // What an address is: primary, and verified, not verified or only marked by an administrator. Shared by the person's
 // own list and an administrator's read-only view of it.
@@ -54,7 +55,7 @@ export function EmailBadges({ e }: { e: AccountEmail }) {
 // An administrator's view of a person's addresses: the same list, nothing to change.
 export function EmailList({ emails }: { emails: AccountEmail[] }) {
   return (
-    <ul className="divide-y divide-border/60 rounded-lg border" aria-label={tm.emails.title} data-slot="email-list">
+    <Rows className="divide-y divide-border/60 rounded-lg border" aria-label={tm.emails.title} data-slot="email-list">
       {emails.map((e) => (
         <li
           key={e.email}
@@ -65,7 +66,7 @@ export function EmailList({ emails }: { emails: AccountEmail[] }) {
           <EmailBadges e={e} />
         </li>
       ))}
-    </ul>
+    </Rows>
   )
 }
 
@@ -125,7 +126,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
 
   return (
     <SettingsSection title={tm.emails.title} id="emails-heading" description={tm.emails.help}>
-      <ul className="divide-y divide-border/60 rounded-lg border" aria-label={tm.emails.title} data-slot="email-list">
+      <Rows className="divide-y divide-border/60 rounded-lg border" aria-label={tm.emails.title} data-slot="email-list">
         {emails.map((e) => {
           const pending = e.pending === true
           const canVerify = mailOn && !pending && (!e.verified || e.markedByAdmin === true)
@@ -219,18 +220,22 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
             </li>
           )
         })}
-      </ul>
-      {emails.some((e) => e.pending) && <p className="text-xs text-muted-foreground">{tm.emails.pendingHelp}</p>}
-      {emails.some((e) => e.markedByAdmin) && <p className="text-xs text-muted-foreground">{tm.emails.markedHelp}</p>}
+      </Rows>
+      <Reveal open={emails.some((e) => e.pending)}>
+        <p className="text-xs text-muted-foreground">{tm.emails.pendingHelp}</p>
+      </Reveal>
+      <Reveal open={emails.some((e) => e.markedByAdmin)}>
+        <p className="text-xs text-muted-foreground">{tm.emails.markedHelp}</p>
+      </Reveal>
       {mailOn && (
-        <div>
+        <div className="pb-fade">
           <Button type="button" variant="outline" onClick={() => setAdding(true)}>
             <Plus aria-hidden="true" />
             {tm.emails.add}
           </Button>
         </div>
       )}
-      {message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}
+      <Reveal open={!!message}>{message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}</Reveal>
       <AddEmailDialog open={adding} onOpenChange={setAdding} onAdded={() => void refresh()} />
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>
@@ -309,7 +314,7 @@ function AddEmailInner({
         )
       }
     >
-      <form id="add-email-form" className="grid gap-4 py-1" onSubmit={(e) => void submit(e)} noValidate>
+      <form id="add-email-form" className="flex flex-col gap-4 py-1" onSubmit={(e) => void submit(e)} noValidate>
         <Field
           label={tm.emails.address}
           type="email"
@@ -320,8 +325,12 @@ function AddEmailInner({
           maxLength={254}
           disabled={sent !== ''}
         />
-        <FormMessage>{error}</FormMessage>
-        <FormMessage tone="info">{sent}</FormMessage>
+        <Reveal open={!!error}>
+          <FormMessage>{error}</FormMessage>
+        </Reveal>
+        <Reveal open={!!sent}>
+          <FormMessage tone="info">{sent}</FormMessage>
+        </Reveal>
       </form>
     </ResponsiveDialog>
   )

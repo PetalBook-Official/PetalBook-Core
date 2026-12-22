@@ -22,6 +22,7 @@ import { tdr } from '@/i18n/drop'
 import { copyText, selectContents } from './clipboard'
 import { isShown, safeHref } from './helpers'
 import { CARD_EDGE } from '@/lib/density'
+import { Swap } from '@/components/ui/motion'
 
 // A text is shown in full to copy; a long one is folded to a few lines until asked.
 const FOLD_LINES = 6
@@ -94,7 +95,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           {when}
         </time>
         {item.pinned && (
-          <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-brand" data-slot="pinned">
+          <span className="pb-fade ml-auto inline-flex shrink-0 items-center gap-1 text-brand" data-slot="pinned">
             <Pin className="size-3.5" aria-hidden="true" />
             {tdr.item.pinned}
           </span>
@@ -104,12 +105,14 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       <div ref={body} className="min-w-0 text-sm">
         {item.kind === 'text' && (
           <div>
-            <p
-              data-copy-source
-              className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${long && !open ? 'line-clamp-6' : ''}`}
-            >
-              {item.text}
-            </p>
+            <Swap on={open ? 'all' : 'some'}>
+              <p
+                data-copy-source
+                className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${long && !open ? 'line-clamp-6' : ''}`}
+              >
+                {item.text}
+              </p>
+            </Swap>
             {long && (
               <button
                 type="button"
@@ -221,6 +224,8 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
         </p>
         {sure ? (
           <Button
+            key="sure"
+            className="pb-fade"
             variant="destructive"
 
             disabled={actions.busy}

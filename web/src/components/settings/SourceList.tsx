@@ -6,6 +6,7 @@ import { emptyDraft } from '@/lib/dailySettings'
 import { ListButtons, moved, OptionChoices } from './DailyChoices'
 import { SourceFields, type SourceChoices } from './SourceFields'
 import { CARD_EDGE } from '@/lib/density'
+import { Rows } from '@/components/ui/motion'
 
 // The ordered list of sources of one language of a space: interfaces the administrators set up (with the options of a
 // built-in one), their lines, and pages of this space. With more than one they take turns by day; one that gives
@@ -53,7 +54,7 @@ export function SourceList({
         <p className="text-sm text-muted-foreground">{th.settings.noApis}</p>
       )}
       {items.length > 0 && (
-        <ol className="grid gap-2" data-slot="source-list">
+        <Rows as="ol" className="grid gap-2" data-slot="source-list">
           {items.map((it, i) => (
             <li
               key={it.kind === 'api' ? it.id : `${it.kind}-${i}`}
@@ -114,7 +115,7 @@ export function SourceList({
               )}
             </li>
           ))}
-        </ol>
+        </Rows>
       )}
       <NativeSelect
         aria-label={th.settings.addSource}

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { t } from '@/i18n'
+import { Reveal } from '@/components/ui/motion'
 
 // Renaming, merging and deleting a tag. Each asks for a confirmation that says what will change, with the number of
 // pages the person was shown; the server checks that number (`tag_changed`), so a tag that others used meanwhile is
@@ -133,16 +134,16 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
   )
   const message = (
     <>
-      {notice && (
+      <Reveal open={!!notice}>
         <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
           {notice}
         </p>
-      )}
-      {error && (
+      </Reveal>
+      <Reveal open={!!error}>
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
-      )}
+      </Reveal>
     </>
   )
 
@@ -163,7 +164,8 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
       >
         <form
           id="tag-rename-form"
-          className="grid gap-3 py-1"
+          key="rename"
+          className="pb-fade flex flex-col gap-3 py-1"
           onSubmit={(e) => {
             e.preventDefault()
             submitName()
@@ -220,7 +222,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
           </>
         }
       >
-        <div className="grid gap-2 py-1 text-sm">
+        <div key="confirm" className="pb-fade flex flex-col gap-2 py-1 text-sm">
           <p>{t.tags.mergeSummary(tag, into, pages)}</p>
           <p className="text-muted-foreground">
             {takes ? t.tags.takesColor(into) : t.tags.keepsColor(into)}
@@ -247,7 +249,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
         </>
       }
     >
-      <div className="grid gap-2 py-1 text-sm">
+      <div key="delete" className="pb-fade flex flex-col gap-2 py-1 text-sm">
         <p>
           {t.tags.deleteSummary(tag, pages)}
           {extras && ` ${extras}`}
@@ -292,7 +294,7 @@ function PickDialog({
         </Button>
       }
     >
-      <div className="grid gap-2 py-1">
+      <div key="pick" className="pb-fade grid gap-2 py-1">
         {candidates.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t.tags.mergeNone}</p>
         ) : (

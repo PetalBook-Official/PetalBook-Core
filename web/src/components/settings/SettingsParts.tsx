@@ -61,7 +61,8 @@ export function SettingsSection({
         </div>
         {description && <p className="text-xs text-muted-foreground">{description}</p>}
       </div>
-      {children}
+      {/* A column, so that what opens or closes in a section (ui/motion, Reveal) takes its gap with it. */}
+      <div className="flex min-w-0 flex-col gap-3">{children}</div>
     </section>
   )
 }
@@ -75,7 +76,7 @@ export function SettingsNote({ children }: { children: ReactNode }) {
 // without that.
 export function SettingsRows({ children }: { children: ReactNode }) {
   return (
-    <Rows as="div" className="divide-y divide-border/60">
+    <Rows as="div" className="divide-y divide-border/60 empty:hidden">
       {children}
     </Rows>
   )

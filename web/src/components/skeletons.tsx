@@ -139,7 +139,7 @@ function SettingRow({ toggle, help = true }: { toggle?: boolean; help?: boolean 
 // The rows of a section of settings, divided by hairlines (SettingsRows). Every third row is a switch.
 export function SettingsRowsSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-border/60">
+    <div className="relative divide-y divide-border/60 empty:hidden">
       {Array.from({ length: rows }, (_, i) => (
         <SettingRow key={i} toggle={i % 3 === 1} />
       ))}

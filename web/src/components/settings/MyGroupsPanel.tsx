@@ -30,6 +30,7 @@ import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, Rows, useOpening } from '@/components/ui/motion'
 
 const ta = tg.admin
 const tm = tg.mine
@@ -86,10 +87,20 @@ export function MyGroupsPanel() {
               </NativeSelect>
             </div>
           )}
-          <OneGroup key={id} id={id} />
+          <Picked id={id} />
         </>
       )}
     </SettingsSection>
+  )
+}
+
+// Another group takes the place of the one before, also when it was read before.
+function Picked({ id }: { id: string }) {
+  const body = useOpening<HTMLDivElement>(id)
+  return (
+    <div ref={body}>
+      <OneGroup key={id} id={id} />
+    </div>
   )
 }
 
@@ -140,7 +151,7 @@ function People({ group }: { group: MyGroup }) {
     }
   }
   return (
-    <section className="grid gap-3" aria-labelledby="my-group-people-heading">
+    <section className="flex flex-col gap-3" aria-labelledby="my-group-people-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 id="my-group-people-heading" className="text-sm font-semibold">
           {ta.peopleTitle} <span className="font-normal text-muted-foreground tabular-nums">({group.people})</span>
@@ -161,57 +172,65 @@ function People({ group }: { group: MyGroup }) {
         className="min-h-11 max-w-xs"
         autoComplete="off"
       />
-      <FormMessage>{error}</FormMessage>
+      <Reveal open={!!error}>
+        <FormMessage>{error}</FormMessage>
+      </Reveal>
       {people.isPending ? (
         <PanelSkeleton />
       ) : people.isError && !people.data ? (
         <ErrorState message={people.error.message} onRetry={() => void people.refetch()} />
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{q ? ta.noPeopleMatch(q) : ta.noPeople}</p>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
-          {items.map((p) => {
-            const self = account?.user.id === p.userId
-            const actions = []
-            // Appointing is the organization's choice; stepping down is always allowed.
-            if ((group.appoint && !self) || (self && p.admin))
-              actions.push({
-                label: self ? tm.stepDown : p.admin ? ta.removeAdmin : ta.makeAdmin,
-                icon: p.admin ? <ShieldOff /> : <ShieldCheck />,
-                disabled: setAdmin.isPending,
-                onSelect: () =>
-                  void run(
-                    () => setAdmin.mutateAsync({ id: group.id, userId: p.userId, admin: !p.admin }),
-                    self ? tm.steppedDown : p.admin ? ta.adminUnmarked(p.name) : ta.adminMarked(p.name),
-                  ),
-              })
-            if (local)
-              actions.push({
-                label: self ? tm.removeSelf : ta.removePerson,
-                icon: self ? <LogOut /> : <Trash2 />,
-                destructive: true,
-                disabled: remove.isPending,
-                onSelect: () =>
-                  void run(
-                    () => remove.mutateAsync({ id: group.id, userId: p.userId }),
-                    self ? tm.left : ta.personRemoved(p.name),
-                  ),
-              })
-            return (
-              <li key={p.userId} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${CARD_EDGE}`}>
-                <div className="min-w-0 flex-1 basis-40">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-medium">{p.name}</span>
-                    {p.admin && <Badge variant="secondary">{ta.adminBadge}</Badge>}
-                    {p.disabled && <Badge variant="outline">{ta.disabledUser}</Badge>}
+        <>
+          {/* What follows the words of a search is simply there. */}
+          {items.length === 0 && (
+            <p className={`text-sm text-muted-foreground ${q ? '' : 'pb-fade'}`}>
+              {q ? ta.noPeopleMatch(q) : ta.noPeople}
+            </p>
+          )}
+          <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+            {items.map((p) => {
+              const self = account?.user.id === p.userId
+              const actions = []
+              // Appointing is the organization's choice; stepping down is always allowed.
+              if ((group.appoint && !self) || (self && p.admin))
+                actions.push({
+                  label: self ? tm.stepDown : p.admin ? ta.removeAdmin : ta.makeAdmin,
+                  icon: p.admin ? <ShieldOff /> : <ShieldCheck />,
+                  disabled: setAdmin.isPending,
+                  onSelect: () =>
+                    void run(
+                      () => setAdmin.mutateAsync({ id: group.id, userId: p.userId, admin: !p.admin }),
+                      self ? tm.steppedDown : p.admin ? ta.adminUnmarked(p.name) : ta.adminMarked(p.name),
+                    ),
+                })
+              if (local)
+                actions.push({
+                  label: self ? tm.removeSelf : ta.removePerson,
+                  icon: self ? <LogOut /> : <Trash2 />,
+                  destructive: true,
+                  disabled: remove.isPending,
+                  onSelect: () =>
+                    void run(
+                      () => remove.mutateAsync({ id: group.id, userId: p.userId }),
+                      self ? tm.left : ta.personRemoved(p.name),
+                    ),
+                })
+              return (
+                <li key={p.userId} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${CARD_EDGE}`}>
+                  <div className="min-w-0 flex-1 basis-40">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-medium">{p.name}</span>
+                      {p.admin && <Badge variant="secondary">{ta.adminBadge}</Badge>}
+                      {p.disabled && <Badge variant="outline">{ta.disabledUser}</Badge>}
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">{p.username}</div>
                   </div>
-                  <div className="truncate text-xs text-muted-foreground">{p.username}</div>
-                </div>
-                <RowMenu label={t.fmt.labeled(tp.list.more, p.name)} actions={actions} />
-              </li>
-            )
-          })}
-        </ul>
+                  <RowMenu label={t.fmt.labeled(tp.list.more, p.name)} actions={actions} />
+                </li>
+              )
+            })}
+          </Rows>
+        </>
       )}
       {people.hasNextPage && (
         <div>
@@ -247,7 +266,7 @@ function Spaces({ group }: { group: MyGroup }) {
   const spaces = useMyGroupSpaces(group.id)
   const items = spaces.data?.pages.flatMap((p) => p.items) ?? []
   return (
-    <section className="grid gap-2" aria-labelledby="my-group-spaces-heading">
+    <section className="flex flex-col gap-2" aria-labelledby="my-group-spaces-heading">
       <h4 id="my-group-spaces-heading" className="text-sm font-semibold">
         {ta.spacesTitle} <span className="font-normal text-muted-foreground tabular-nums">({group.spaces})</span>
       </h4>
@@ -259,14 +278,14 @@ function Spaces({ group }: { group: MyGroup }) {
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{ta.noSpaces}</p>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
+        <Rows className="divide-y divide-border/60 rounded-lg border">
           {items.map((s) => (
             <li key={s.id} className={`flex items-center justify-between gap-3 px-3 py-2 text-sm ${CARD_EDGE}`}>
               <span className="min-w-0 truncate">{s.name}</span>
               <Badge variant="outline">{spaceRoleName(s.role, s.permissions, undefined, s.roleName)}</Badge>
             </li>
           ))}
-        </ul>
+        </Rows>
       )}
       {spaces.hasNextPage && (
         <div>

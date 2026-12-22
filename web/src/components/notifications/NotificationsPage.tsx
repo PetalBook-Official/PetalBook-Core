@@ -15,6 +15,7 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { NOTIFY_KINDS } from '@/api/types'
 import { tn } from '@/i18n/notify'
 import { NotificationRow } from './NotificationRow'
+import { Rows, useOpening } from '@/components/ui/motion'
 
 // The filters: everything, only what is unread, and one per kind of the registry. The ones with nothing made yet (mentions) are there
 // all the same, so the place is known before the first one comes.
@@ -38,6 +39,8 @@ export default function NotificationsPage() {
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data])
   const unread = list.data?.pages[0]?.unread ?? 0
   const moreProblems = list.data?.pages[0]?.moreProblems ?? 0
+  // Another filter is another view, also when it was read before.
+  const view = useOpening<HTMLDivElement>(filter)
   const pick = (f: Filter) =>
     setParams(
       (p) => {
@@ -87,37 +90,37 @@ export default function NotificationsPage() {
             </button>
           ))}
         </div>
-        {list.isPending && <ListSkeleton toolbar={false} />}
-        {list.isError && !list.data && <ErrorState message={tn.loadFailed} onRetry={() => void list.refetch()} />}
-        {list.isSuccess && items.length === 0 && (
-          <div className="px-4 py-16 text-center text-sm">
-            <p className="font-medium">
-              {filter === 'unread' ? tn.emptyUnread : filter === 'all' ? tn.empty : tn.emptyKind}
-            </p>
-            <p className="mt-1 text-muted-foreground">{tn.emptyHelp}</p>
-          </div>
-        )}
-        {items.length > 0 && (
-          <div className={`${ROW_LIST} ${ROW_LIST_OUT}`} role="list" aria-label={tn.title}>
+        <div ref={view}>
+          {list.isPending && <ListSkeleton toolbar={false} />}
+          {list.isError && !list.data && <ErrorState message={tn.loadFailed} onRetry={() => void list.refetch()} />}
+          {list.isSuccess && items.length === 0 && (
+            <div className="pb-fade px-4 py-16 text-center text-sm">
+              <p className="font-medium">
+                {filter === 'unread' ? tn.emptyUnread : filter === 'all' ? tn.empty : tn.emptyKind}
+              </p>
+              <p className="mt-1 text-muted-foreground">{tn.emptyHelp}</p>
+            </div>
+          )}
+          <Rows as="div" className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`} role="list" aria-label={tn.title}>
             {items.map((n) => (
               <div role="listitem" key={n.id}>
                 <NotificationRow item={n} />
               </div>
             ))}
-          </div>
-        )}
-        {moreProblems > 0 && (
-          <p className="mt-2 px-1 text-sm text-muted-foreground" data-slot="more-problems">
-            {tn.moreProblems(moreProblems)}
-          </p>
-        )}
-        {list.hasNextPage && (
-          <div className="mt-4 flex justify-center">
-            <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-              {list.isFetchingNextPage ? tn.loading : tn.more}
-            </Button>
-          </div>
-        )}
+          </Rows>
+          {moreProblems > 0 && (
+            <p className="pb-fade mt-2 px-1 text-sm text-muted-foreground" data-slot="more-problems">
+              {tn.moreProblems(moreProblems)}
+            </p>
+          )}
+          {list.hasNextPage && (
+            <div className="mt-4 flex justify-center">
+              <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                {list.isFetchingNextPage ? tn.loading : tn.more}
+              </Button>
+            </div>
+          )}
+        </div>
         <p className="mt-6 text-xs text-muted-foreground">{tn.historyHelp}</p>
       </main>
     </div>

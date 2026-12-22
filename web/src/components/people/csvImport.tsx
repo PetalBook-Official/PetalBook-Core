@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { readPeopleCsv } from '@/lib/csv'
 import { tp } from '@/i18n/people'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal } from '@/components/ui/motion'
 
 export interface RoleOption {
   value: string
@@ -156,7 +157,7 @@ function InviteLink({ token }: { token: string }) {
         <Copy aria-hidden="true" />
         {state === 'copied' ? tp.csv.copied : tp.csv.copyLink}
       </Button>
-      {state === 'failed' && <span className="text-xs text-destructive">{tp.csv.copyFailed}</span>}
+      {state === 'failed' && <span className="pb-fade text-xs text-destructive">{tp.csv.copyFailed}</span>}
     </span>
   )
 }
@@ -186,9 +187,9 @@ export function CsvBody({
   const file = useRef<HTMLInputElement>(null)
   const done = csv.answer !== null && !csv.answer.dryRun
   return (
-    <div className="grid gap-3">
+    <div className="flex flex-col gap-3">
       {csv.answer === null ? (
-        <>
+        <div key="ask" className="pb-fade grid gap-3">
           <p className="text-sm text-muted-foreground">{help}</p>
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -230,9 +231,9 @@ export function CsvBody({
               </NativeSelect>
             </div>
           )}
-        </>
+        </div>
       ) : (
-        <>
+        <div key="rows" className="pb-fade grid gap-3">
           {mailPage && csv.answer.mail && !csv.answer.mail.configured && (
             <div role="note" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
               <div className="font-medium">{tp.csv.noMailTitle}</div>
@@ -279,9 +280,11 @@ export function CsvBody({
           {done && csv.answer.results.some((r) => r.token) && (
             <p className="text-xs text-muted-foreground">{tp.csv.linkOnce}</p>
           )}
-        </>
+        </div>
       )}
-      <FormMessage>{csv.error}</FormMessage>
+      <Reveal open={!!csv.error}>
+        <FormMessage>{csv.error}</FormMessage>
+      </Reveal>
     </div>
   )
 }

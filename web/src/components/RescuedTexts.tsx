@@ -3,19 +3,23 @@ import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { dismissRescued, useRescuedTexts, type RescuedText } from '@/lib/rescuedText'
 import { t } from '@/i18n'
+import { Rows } from '@/components/ui/motion'
 
 // Text that could not be kept anywhere when the session ended (lib/rescuedText): shown above everything, also on the
 // sign-in page, until the person has copied it and let it go. The text is in a box that can be selected by hand,
 // for a browser that refuses the clipboard.
 export function RescuedTexts() {
   const items = useRescuedTexts()
-  if (!items.length) return null
+  // Kept while there is none: the last one goes as the others do.
   return (
-    <div className="fixed inset-x-0 bottom-(--bottom-inset) z-[60] flex max-h-[80dvh] flex-col gap-2 overflow-y-auto p-2 sm:inset-x-auto sm:right-4 sm:bottom-[calc(var(--bottom-inset)+1rem)] sm:w-[28rem] sm:p-0">
+    <Rows
+      as="div"
+      className="empty:hidden fixed inset-x-0 bottom-(--bottom-inset) z-[60] flex max-h-[80dvh] flex-col gap-2 overflow-y-auto p-2 sm:inset-x-auto sm:right-4 sm:bottom-[calc(var(--bottom-inset)+1rem)] sm:w-[28rem] sm:p-0"
+    >
       {items.map((item) => (
         <Rescued key={`${item.ref}\n${item.at}`} item={item} />
       ))}
-    </div>
+    </Rows>
   )
 }
 

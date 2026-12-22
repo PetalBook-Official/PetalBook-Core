@@ -224,7 +224,7 @@ export function PendingEmail({ user, pending }: { user: User; pending: string })
       >
         {tp.profile.emailWithdraw}
       </Button>
-      {error && <span className="basis-full text-destructive">{error}</span>}
+      {error && <span className="basis-full text-destructive pb-fade">{error}</span>}
     </span>
   )
 }

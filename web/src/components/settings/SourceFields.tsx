@@ -15,6 +15,7 @@ import {
 } from '@/lib/dailySettings'
 import type { PropFilter } from '@/api/types'
 import { th } from '@/i18n/home'
+import { Swap } from '@/components/ui/motion'
 
 export interface SourceChoices {
   folders: string[]
@@ -71,7 +72,8 @@ export function SourceFields({
             ))}
           </NativeSelect>
         </div>
-        <div className="grid content-start gap-1.5">
+        {/* Another kind is chosen from another set. */}
+        <Swap on={draft.kind} className="grid content-start gap-1.5">
           <Label htmlFor={`${id}-value`}>
             {th.settings.valueLabel[draft.kind]}
             <RequiredMark />
@@ -101,7 +103,7 @@ export function SourceFields({
               autoComplete="off"
             />
           )}
-        </div>
+        </Swap>
       </div>
 
       <fieldset className="grid gap-2" disabled={disabled}>
@@ -110,7 +112,7 @@ export function SourceFields({
         {draft.filter.map((f, i) => (
           <div
             key={i}
-            className="grid grid-cols-[1fr_9rem_auto] items-end gap-2 @max-xl:grid-cols-1"
+            className="pb-fade grid grid-cols-[1fr_9rem_auto] items-end gap-2 @max-xl:grid-cols-1"
             data-slot="source-filter"
           >
             <div className="grid gap-1">
@@ -156,7 +158,7 @@ export function SourceFields({
               <Trash2 />
             </Button>
             {opTakesValues(f.op) && (
-              <div className="grid gap-1 @xl:col-span-3">
+              <div className="grid gap-1 pb-fade @xl:col-span-3">
                 <Label className="text-xs" htmlFor={`${id}-fv${i}`}>
                   {th.settings.filterValues}
                 </Label>

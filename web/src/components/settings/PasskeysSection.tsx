@@ -34,6 +34,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // A person's passkeys (docs/api.md, "Account passkeys"): the list, adding one, renaming and deleting. It is also
 // the page a held session is left with, where adding the first one lifts the hold. The account's security page
@@ -45,56 +46,53 @@ export function PasskeysSection({ account, onAdded }: { account: AccountInfo; on
   return (
     <SettingsSection title={ts.passkeys.title} id="passkeys-heading" description={ts.passkeys.help}>
       {account.user.passkeyRequired && <FormMessage tone="info">{ts.passkeys.required}</FormMessage>}
-      {list.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{ts.passkeys.empty}</p>
-      ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border" aria-label={ts.passkeys.title}>
-          {list.map((p) => (
-            <li
-              key={p.id}
-              className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
-              data-passkey={p.id}
-            >
-              <div className="min-w-0 flex-1 basis-48">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 truncate text-sm font-medium">{p.name}</span>
-                  {p.synced && (
-                    <Badge variant="secondary" title={ts.passkeys.syncedHelp}>
-                      {ts.passkeys.synced}
-                    </Badge>
-                  )}
-                </div>
-                <div className="text-xs break-words text-muted-foreground">
-                  {ts.passkeys.created(absoluteTime(p.created))} ·{' '}
-                  {p.lastUsed ? ts.passkeys.lastUsed(absoluteTime(p.lastUsed)) : ts.passkeys.neverUsed}
-                </div>
+      {list.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{ts.passkeys.empty}</p>}
+      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden" aria-label={ts.passkeys.title}>
+        {list.map((p) => (
+          <li
+            key={p.id}
+            className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
+            data-passkey={p.id}
+          >
+            <div className="min-w-0 flex-1 basis-48">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 truncate text-sm font-medium">{p.name}</span>
+                {p.synced && (
+                  <Badge variant="secondary" title={ts.passkeys.syncedHelp}>
+                    {ts.passkeys.synced}
+                  </Badge>
+                )}
               </div>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-label={t.fmt.labeled(ts.passkeys.rename, p.name)}
-                  onClick={() => actions.rename(p)}
-                >
-                  <Pencil aria-hidden="true" />
-                  {ts.passkeys.rename}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-label={t.fmt.labeled(ts.passkeys.remove, p.name)}
-                  onClick={() => actions.remove(p)}
-                >
-                  <Trash2 aria-hidden="true" />
-                  {ts.passkeys.remove}
-                </Button>
+              <div className="text-xs break-words text-muted-foreground">
+                {ts.passkeys.created(absoluteTime(p.created))} ·{' '}
+                {p.lastUsed ? ts.passkeys.lastUsed(absoluteTime(p.lastUsed)) : ts.passkeys.neverUsed}
               </div>
-            </li>
-          ))}
-        </ul>
-      )}
+            </div>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={t.fmt.labeled(ts.passkeys.rename, p.name)}
+                onClick={() => actions.rename(p)}
+              >
+                <Pencil aria-hidden="true" />
+                {ts.passkeys.rename}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={t.fmt.labeled(ts.passkeys.remove, p.name)}
+                onClick={() => actions.remove(p)}
+              >
+                <Trash2 aria-hidden="true" />
+                {ts.passkeys.remove}
+              </Button>
+            </div>
+          </li>
+        ))}
+      </Rows>
       <AddPasskey account={account} onAdded={onAdded} message={actions.error} />
       {actions.dialogs}
     </SettingsSection>
@@ -272,7 +270,9 @@ export function AddPasskey({
           </Button>
         </form>
       )}
-      <FormMessage>{error || message}</FormMessage>
+      <Reveal open={!!(error || message)}>
+        <FormMessage>{error || message}</FormMessage>
+      </Reveal>
     </>
   )
 }
@@ -329,7 +329,7 @@ function RenameForm({
   return (
     <>
       <DialogBody>
-        <form id="rename-passkey-form" className="grid gap-4" onSubmit={(e) => void submit(e)}>
+        <form id="rename-passkey-form" className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
           <Field
             label={ts.passkeys.nameLabel}
             value={name}
@@ -339,7 +339,9 @@ function RenameForm({
             autoFocus
             required
           />
-          <FormMessage>{error}</FormMessage>
+          <Reveal open={!!error}>
+            <FormMessage>{error}</FormMessage>
+          </Reveal>
         </form>
       </DialogBody>
       <DialogFooter>

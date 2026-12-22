@@ -155,24 +155,26 @@ function Organizations() {
   const { current, places, switchTo } = useTenant()
   if (places.length < 2) return null
   return (
-    <Group title={t.tenantSwitcher.sectionTitle}>
-      {places.map((p) => (
-        <MeRow
-          key={p.id}
-          mark={<Mark place={p} />}
-          label={p.name}
-          current={p.id === current}
-          onClick={() => p.id !== current && switchTo(p.id)}
-          end={
-            <>
-              {p.home && <span className="shrink-0 text-xs text-muted-foreground">{t.tenantSwitcher.homeNote}</span>}
-              {asksSomething(p) && <Locked />}
-              {p.id === current && <Here />}
-            </>
-          }
-        />
-      ))}
-    </Group>
+    <div className="pb-fade">
+      <Group title={t.tenantSwitcher.sectionTitle}>
+        {places.map((p) => (
+          <MeRow
+            key={p.id}
+            mark={<Mark place={p} />}
+            label={p.name}
+            current={p.id === current}
+            onClick={() => p.id !== current && switchTo(p.id)}
+            end={
+              <>
+                {p.home && <span className="shrink-0 text-xs text-muted-foreground">{t.tenantSwitcher.homeNote}</span>}
+                {asksSomething(p) && <Locked />}
+                {p.id === current && <Here />}
+              </>
+            }
+          />
+        ))}
+      </Group>
+    </div>
   )
 }
 
@@ -188,66 +190,68 @@ function Spaces() {
   const own = actions.filter((a) => a.key !== 'new')
   if (spaces.length === 0 && !make) return null
   return (
-    <Group title={t.spaces.section}>
-      {current && (
-        <div className="flex min-w-0 items-center gap-1">
-          <div className="min-w-0 flex-1">
-            <MeRow
-              Icon={Book}
-              mark={current.icon ? <SpaceMark icon={current.icon} /> : undefined}
-              label={current.name}
-              current
-              to={spaceUrls(current.id).home()}
-              end={<Here />}
-            />
+    <div className="pb-fade">
+      <Group title={t.spaces.section}>
+        {current && (
+          <div className="flex min-w-0 items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <MeRow
+                Icon={Book}
+                mark={current.icon ? <SpaceMark icon={current.icon} /> : undefined}
+                label={current.name}
+                current
+                to={spaceUrls(current.id).home()}
+                end={<Here />}
+              />
+            </div>
+            <SyncIndicator space={current.id} sync={syncOf(current)} />
+            {own.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t.fmt.labeled(t.spaces.current, current.name)}
+                      className="relative shrink-0 text-muted-foreground"
+                    />
+                  }
+                >
+                  <MoreHorizontal />
+                  <ProblemDot className="absolute top-1.5 right-1.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-48">
+                  {own.map(({ key, label, disabled, run }) => (
+                    <DropdownMenuItem key={key} disabled={disabled} onClick={run}>
+                      {label}
+                      {key === 'settings' && <ProblemDot className="ml-auto" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
-          <SyncIndicator space={current.id} sync={syncOf(current)} />
-          {own.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t.fmt.labeled(t.spaces.current, current.name)}
-                    className="relative shrink-0 text-muted-foreground"
-                  />
-                }
-              >
-                <MoreHorizontal />
-                <ProblemDot className="absolute top-1.5 right-1.5" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-48">
-                {own.map(({ key, label, disabled, run }) => (
-                  <DropdownMenuItem key={key} disabled={disabled} onClick={run}>
-                    {label}
-                    {key === 'settings' && <ProblemDot className="ml-auto" />}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-      )}
-      {ranked.slice(0, OTHERS_SHOWN).map((s) => (
-        <MeRow
-          key={s.id}
-          Icon={Book}
-          mark={s.icon ? <SpaceMark icon={s.icon} /> : undefined}
-          label={s.name}
-          to={spaceUrls(s.id).home()}
-          end={
-            s.disabled || s.personal ? (
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {s.disabled ? t.spaces.disabledMark : t.spaces.personal}
-              </span>
-            ) : undefined
-          }
-        />
-      ))}
-      {spaces.length > 1 && <MeRow Icon={Layers} label={t.spaces.allSpaces} to={ALL_SPACES_PATH} />}
-      {make && <MeRow Icon={Plus} label={make.label} onClick={make.run} />}
-      {dialogs}
-    </Group>
+        )}
+        {ranked.slice(0, OTHERS_SHOWN).map((s) => (
+          <MeRow
+            key={s.id}
+            Icon={Book}
+            mark={s.icon ? <SpaceMark icon={s.icon} /> : undefined}
+            label={s.name}
+            to={spaceUrls(s.id).home()}
+            end={
+              s.disabled || s.personal ? (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {s.disabled ? t.spaces.disabledMark : t.spaces.personal}
+                </span>
+              ) : undefined
+            }
+          />
+        ))}
+        {spaces.length > 1 && <MeRow Icon={Layers} label={t.spaces.allSpaces} to={ALL_SPACES_PATH} />}
+        {make && <MeRow Icon={Plus} label={make.label} onClick={make.run} />}
+        {dialogs}
+      </Group>
+    </div>
   )
 }

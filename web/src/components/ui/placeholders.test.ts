@@ -45,12 +45,6 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
 
 // Still to be done. A place that is done has to leave this list: it only gets shorter.
 const TO_DO: Record<string, Rule[]> = {
-  // The settings, dialogs and pages of the person's own.
-  'components/checks/AttachmentCleanup.tsx': ['words'],
-  'components/people/AddPeopleDialog.tsx': ['words'],
-  'components/settings/GitHubInstallations.tsx': ['nothing', 'words'],
-  'components/settings/SettingsRoute.tsx': ['suspense'],
-  'components/settings/SyncPanel.tsx': ['nothing'],
   // The page and what is around it.
   'components/editor/BacklinksPanel.tsx': ['words'],
   'components/editor/EditorSession.tsx': ['suspense'],

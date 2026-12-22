@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { Bell } from 'lucide-react'
 import { useMarkAllNotificationsRead, useNotificationList, useSession, useUnreadCount } from '@/api/hooks'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Arrive } from '@/components/ui/motion'
+import { Arrive, Rows } from '@/components/ui/motion'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { tn } from '@/i18n/notify'
 import { topBarButton } from '@/components/layout/topBarStyles'
@@ -79,14 +79,16 @@ function BellPanel({ close }: { close: () => void }) {
           </div>
         )}
         {list.isSuccess && items.length === 0 && (
-          <div className="px-4 py-6 text-sm">
+          <div className="pb-fade px-4 py-6 text-sm">
             <p className="font-medium">{tn.empty}</p>
             <p className="mt-1 text-muted-foreground">{tn.emptyHelp}</p>
           </div>
         )}
-        {items.map((n) => (
-          <NotificationRow key={n.id} item={n} onOpen={close} />
-        ))}
+        <Rows as="div" className="empty:hidden">
+          {items.map((n) => (
+            <NotificationRow key={n.id} item={n} onOpen={close} />
+          ))}
+        </Rows>
       </div>
       <div className="border-t px-4 py-2 text-[0.8125rem]">
         <Link

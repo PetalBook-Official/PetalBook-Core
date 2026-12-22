@@ -49,6 +49,7 @@ import { tdr } from '@/i18n/drop'
 import { asLink, dragCarries, expiringNow, pastedName } from './helpers'
 import { DropRow, type RowActions } from './DropRow'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 const EXPIRY: { days: DropExpiryDays; label: () => string }[] = [
   { days: 1, label: () => tdr.expiry.d1 },
@@ -329,7 +330,7 @@ export default function DropPage() {
           data-slot="drop-usage"
         >
           {usage ? (
-            <div className="min-w-40 flex-1">
+            <div className="pb-fade min-w-40 flex-1">
               <div className="mb-1 flex justify-between gap-2 text-xs text-muted-foreground">
                 <span>{tdr.usage.label}</span>
                 <span>{tdr.usage.of(formatBytes(usage.bytes), formatBytes(usage.maxBytes))}</span>
@@ -366,63 +367,63 @@ export default function DropPage() {
           <p className="basis-full text-xs text-muted-foreground">{tdr.expiry.hint}</p>
         </div>
 
-        {!live && accounts && <p className="mb-3 text-xs text-muted-foreground">{tdr.stream.offline}</p>}
+        <Reveal open={!live && accounts}>
+          <p className="mb-3 text-xs text-muted-foreground">{tdr.stream.offline}</p>
+        </Reveal>
 
         {list.isPending && accounts && <ListSkeleton toolbar={false} />}
         {list.isError && !list.data && <ErrorState message={tdr.list.failed} onRetry={() => void list.refetch()} />}
-        {(items.length > 0 || sending.length > 0) && (
-          <ul className="space-y-2" aria-label={tdr.list.label}>
-            {sending.map((s) => (
-              <li
-                key={`sending-${s.key}`}
-                data-sending={s.key}
-                className="flex items-center gap-2 rounded-xl border border-dashed bg-card py-1 pl-3 pr-1 text-sm text-muted-foreground"
-                aria-busy="true"
-              >
-                <FilePlus2 className="size-3.5 shrink-0" aria-hidden="true" data-slot="kind-icon" />
-                <div className="min-w-0 flex-1 py-2">
-                  <div className="flex justify-between gap-2">
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{tdr.add.sending(s.name)}</span>
-                    <span className="shrink-0 tabular-nums" data-slot="percent">
-                      {allSent(s) ? tdr.add.processing : `${percent(s)}%`}
-                    </span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    aria-label={tdr.add.sending(s.name)}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={percent(s)}
-                    className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
-                  >
-                    <div className="h-full bg-brand transition-[width]" style={{ width: `${percent(s)}%` }} />
-                  </div>
+        <Rows className="space-y-2 empty:hidden" aria-label={tdr.list.label}>
+          {sending.map((s) => (
+            <li
+              key={`sending-${s.key}`}
+              data-sending={s.key}
+              className="flex items-center gap-2 rounded-xl border border-dashed bg-card py-1 pl-3 pr-1 text-sm text-muted-foreground"
+              aria-busy="true"
+            >
+              <FilePlus2 className="size-3.5 shrink-0" aria-hidden="true" data-slot="kind-icon" />
+              <div className="min-w-0 flex-1 py-2">
+                <div className="flex justify-between gap-2">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{tdr.add.sending(s.name)}</span>
+                  <span className="shrink-0 tabular-nums" data-slot="percent">
+                    {allSent(s) ? tdr.add.processing : `${percent(s)}%`}
+                  </span>
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 shrink-0"
-                  aria-label={tdr.add.cancel(s.name)}
-                  title={tdr.add.cancelTitle}
-                  disabled={allSent(s)}
-                  onClick={() => {
-                    s.ctl.abort()
-                    setSending((all) => all.filter((x) => x.key !== s.key))
-                  }}
+                <div
+                  role="progressbar"
+                  aria-label={tdr.add.sending(s.name)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent(s)}
+                  className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
                 >
-                  <X aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
-            {items.map((it) => (
-              <DropRow key={it.id} item={it} actions={actions} />
-            ))}
-          </ul>
-        )}
+                  <div className="h-full bg-brand transition-[width]" style={{ width: `${percent(s)}%` }} />
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8 shrink-0"
+                aria-label={tdr.add.cancel(s.name)}
+                title={tdr.add.cancelTitle}
+                disabled={allSent(s)}
+                onClick={() => {
+                  s.ctl.abort()
+                  setSending((all) => all.filter((x) => x.key !== s.key))
+                }}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </li>
+          ))}
+          {items.map((it) => (
+            <DropRow key={it.id} item={it} actions={actions} />
+          ))}
+        </Rows>
         {list.isSuccess && items.length === 0 && sending.length === 0 && (
           <div
-            className={`rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground ${CARD_EDGE}`}
+            className={`pb-fade rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground ${CARD_EDGE}`}
             data-slot="drop-empty"
           >
             {tdr.list.empty}
@@ -462,7 +463,7 @@ export default function DropPage() {
 
       {dragging && (
         <div
-          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 text-center text-base font-medium backdrop-blur-sm"
+          className="pb-fade pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 text-center text-base font-medium backdrop-blur-sm"
           data-slot="drop-overlay"
           aria-hidden="true"
         >

@@ -451,7 +451,9 @@ export class Rows extends Component<
     const box2 = root.getBoundingClientRect()
     const kept = now.filter((el) => before.has(el))
     const old = [...before.keys()].filter((el) => el.isConnected)
-    if ((kept.length === 0 && before.size > 0) || !oneMoved(old, kept)) return arrive(now)
+    // With nothing left, what was there fades out; with other rows in its place, they fade in.
+    const another = kept.length === 0 && before.size > 0 && now.length > 0
+    if (another || !oneMoved(old, kept)) return arrive(now)
     const seen = (r: DOMRect) => r.bottom > 0 && r.top < window.innerHeight
     const places = kept.map((el) => [el, before.get(el)!, el.getBoundingClientRect()] as const)
     const gone = [...before].filter(([el, r]) => !el.isConnected && seen(r))

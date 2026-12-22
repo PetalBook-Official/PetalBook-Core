@@ -25,9 +25,10 @@ import { FIELD_KINDS, fieldKeyProblem, typeNameProblem } from '@/lib/pageTypes'
 import { absoluteTime } from '@/lib/time'
 import { tp } from '@/i18n/props'
 import { SettingsNote, SettingsSection } from './SettingsParts'
-import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { inPlace } from '@/lib/place'
 import { t } from '@/i18n'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // The page types of the space: what fields the pages of a kind have. Everyone
 // who can read the space sees them; making, changing and deleting them, and
@@ -45,8 +46,10 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
   const notices = canManage ? (types.data.settingsNotices ?? []) : []
 
   return (
-    <div className={SECTION_STACK_Y}>
-      {notices.length > 0 && <NoticesSection notices={notices} />}
+    <div className={`flex flex-col ${SECTION_STACK}`}>
+      <Reveal open={notices.length > 0}>
+        <NoticesSection notices={notices} />
+      </Reveal>
       <SettingsSection title={tp.types.title} description={canManage ? tp.types.help : tp.types.helpReadOnly}>
         {list.length === 0 && open !== 'new' && (
           <SettingsNote>
@@ -56,7 +59,7 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
             </span>
           </SettingsNote>
         )}
-        <ul className="grid gap-2">
+        <Rows className="grid gap-2 empty:hidden">
           {list.map((type) => (
             <li key={type.name} data-type={type.name} className="rounded-lg border">
               <button
@@ -73,23 +76,25 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
                   {type.error ? tp.types.broken : tp.types.fieldCount(type.fields.length)}
                 </span>
               </button>
-              {open === type.name && (
-                <div className={`border-t p-3 ${CARD_EDGE}`}>
-                  {type.error ? (
-                    <BrokenType type={type} canManage={canManage} bindings={bindings} onGone={() => setOpen(null)} />
-                  ) : (
-                    <TypeEditor
-                      key={JSON.stringify(type)}
-                      type={type}
-                      others={list.map((x) => x.name)}
-                      bindings={bindings}
-                      canManage={canManage}
-                      onClose={() => setOpen(null)}
-                      onGone={() => setOpen(null)}
-                    />
-                  )}
-                </div>
-              )}
+              <Reveal open={open === type.name} edge>
+                {open === type.name && (
+                  <div className={`border-t p-3 ${CARD_EDGE}`}>
+                    {type.error ? (
+                      <BrokenType type={type} canManage={canManage} bindings={bindings} onGone={() => setOpen(null)} />
+                    ) : (
+                      <TypeEditor
+                        key={JSON.stringify(type)}
+                        type={type}
+                        others={list.map((x) => x.name)}
+                        bindings={bindings}
+                        canManage={canManage}
+                        onClose={() => setOpen(null)}
+                        onGone={() => setOpen(null)}
+                      />
+                    )}
+                  </div>
+                )}
+              </Reveal>
             </li>
           ))}
           {open === 'new' && (
@@ -105,7 +110,7 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
               />
             </li>
           )}
-        </ul>
+        </Rows>
         {canManage && open !== 'new' && (
           <div>
             <Button variant="outline" size="sm" onClick={() => setOpen('new')}>
@@ -181,7 +186,7 @@ function BindingsSection({
       {bindings.length === 0 ? (
         <SettingsNote>{canManage ? tp.bindings.none : tp.bindings.noneReadOnly}</SettingsNote>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
+        <Rows className="divide-y divide-border/60 rounded-lg border">
           {bindings.map((b) => (
             <li
               key={b.folder}
@@ -211,7 +216,7 @@ function BindingsSection({
               )}
             </li>
           ))}
-        </ul>
+        </Rows>
       )}
     </SettingsSection>
   )
@@ -424,7 +429,7 @@ function TypeEditor({
 
   return (
     <form
-      className="grid gap-4"
+      className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault()
         void submit()
@@ -463,7 +468,7 @@ function TypeEditor({
       <div className="grid gap-2">
         <h4 className="text-xs font-medium text-muted-foreground">{tp.types.fields}</h4>
         {fields.length === 0 && <p className="text-xs text-muted-foreground">{tp.types.noFields}</p>}
-        <ul className="grid gap-2">
+        <Rows className="grid gap-2 empty:hidden">
           {fields.map((f, i) => {
             const label = f.title.trim() || f.key || String(i + 1)
             const problem = fieldProblems[i]
@@ -471,7 +476,7 @@ function TypeEditor({
               <li
                 key={f.id}
                 data-field={f.key}
-                className={`grid gap-2 rounded-lg border bg-muted/20 p-2.5 ${CARD_EDGE}`}
+                className={`flex flex-col gap-2 rounded-lg border bg-muted/20 p-2.5 ${CARD_EDGE}`}
               >
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem_auto] items-start gap-2 @max-xl:grid-cols-2">
                   <Input
@@ -546,7 +551,7 @@ function TypeEditor({
                     </Button>
                   </div>
                 </div>
-                {picks(f.kind) && (
+                <Reveal open={picks(f.kind)}>
                   <div className="grid gap-1">
                     <Textarea
                       aria-label={tp.types.fieldOptions(label)}
@@ -558,26 +563,28 @@ function TypeEditor({
                     />
                     <p className="text-xs text-muted-foreground">{tp.types.optionsHelp}</p>
                   </div>
-                )}
-                {problem && (
-                  <p role="alert" className="text-xs text-destructive">
-                    {
+                </Reveal>
+                <Reveal open={!!problem}>
+                  {problem && (
+                    <p role="alert" className="text-xs text-destructive">
                       {
-                        empty: tp.types.keyEmpty,
-                        long: tp.types.keyLong,
-                        chars: tp.types.keyChars,
-                        builtin: tp.types.keyBuiltin,
-                        twice: tp.types.keyTwice,
-                        noOptions: tp.types.noOptions,
-                        dupOptions: tp.types.dupOptions,
-                      }[problem]
-                    }
-                  </p>
-                )}
+                        {
+                          empty: tp.types.keyEmpty,
+                          long: tp.types.keyLong,
+                          chars: tp.types.keyChars,
+                          builtin: tp.types.keyBuiltin,
+                          twice: tp.types.keyTwice,
+                          noOptions: tp.types.noOptions,
+                          dupOptions: tp.types.dupOptions,
+                        }[problem]
+                      }
+                    </p>
+                  )}
+                </Reveal>
               </li>
             )
           })}
-        </ul>
+        </Rows>
         <div>
           <Button
             type="button"
@@ -597,11 +604,11 @@ function TypeEditor({
         {fields.some((f) => f.existing) && <p className="text-xs text-muted-foreground">{tp.types.keyFixedHelp}</p>}
       </div>
 
-      {error && (
+      <Reveal open={!!error}>
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
-      )}
+      </Reveal>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>{type && <DeleteType type={type} bindings={bindings} onGone={onGone} />}</div>
         <div className="flex gap-2">

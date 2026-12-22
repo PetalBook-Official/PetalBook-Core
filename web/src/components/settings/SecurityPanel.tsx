@@ -23,7 +23,8 @@ import {
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { SignInMethods } from './SignInMethods'
-import { SECTION_STACK_Y } from '@/lib/density'
+import { SECTION_STACK } from '@/lib/density'
+import { Reveal } from '@/components/ui/motion'
 
 // Security (accounts mode only): the account's one list of sign-in methods, with the password form opening from
 // its password row.
@@ -39,7 +40,7 @@ export function SecurityPanel() {
       />
     )
   return (
-    <div className={SECTION_STACK_Y}>
+    <div className={`flex flex-col ${SECTION_STACK}`}>
       <Sections account={account.data} />
     </div>
   )
@@ -71,9 +72,11 @@ function Sections({ account }: { account: AccountInfo }) {
   }, [linkError])
   return (
     <>
-      {linkError && (
-        <FormMessage focusRef={messageRef}>{t.fmt.labeled(ts.identities.linkFailed, linkError)}</FormMessage>
-      )}
+      <Reveal open={!!linkError}>
+        {linkError && (
+          <FormMessage focusRef={messageRef}>{t.fmt.labeled(ts.identities.linkFailed, linkError)}</FormMessage>
+        )}
+      </Reveal>
       <SignInMethods account={account} onPassword={() => setPasswordOpen(true)} />
       <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
         <DialogContent>
@@ -160,7 +163,7 @@ export function PasswordForm({
   }
 
   return (
-    <form id={formId} className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+    <form id={formId} className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
       {/* Lets a password manager tie the new password to this account. */}
       <input type="text" name="username" autoComplete="username" value={account.user.username} readOnly hidden />
       {has && (
@@ -192,7 +195,9 @@ export function PasswordForm({
         autoComplete="new-password"
         required
       />
-      <FormMessage>{error}</FormMessage>
+      <Reveal open={!!error}>
+        <FormMessage>{error}</FormMessage>
+      </Reveal>
       {formId === undefined && (
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={busy}>
