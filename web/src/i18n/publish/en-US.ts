@@ -24,6 +24,8 @@ export const publishEn: PublishMessages = {
     targetOff: 'The administrators do not let this server serve public pages.',
     takenDown: (reason: string) =>
       `An administrator took this space’s public pages down: ${reason}. Nothing is public until they lift it.`,
+    takenDownBySite: (reason: string) =>
+      `Taken down by the site: ${reason}. Nothing is public until the site administrators lift it.`,
     notServing: 'Nothing is public now: the switch for public pages is off.',
     address: 'Public address',
     openAddress: 'Open',
@@ -178,6 +180,8 @@ export const publishEn: PublishMessages = {
     lifted: 'Public pages are back',
     taken: 'Public pages taken down',
     badge: 'Publishing taken down',
+    badgeBySite: 'Taken down by the site',
+    liftBySite: 'Only the site administrators can lift it',
     title: (space: string) => `Take down the public pages of “${space}”`,
     help: 'Its public pages become unreachable at once, and its owners are told, until you lift it.',
     reason: 'Reason',

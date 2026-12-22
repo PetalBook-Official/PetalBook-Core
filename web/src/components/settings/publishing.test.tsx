@@ -118,7 +118,7 @@ describe('the publishing panel of a space', () => {
       s.info.permissions = ['read']
     })
     await settle(() => dialog().textContent!.includes('a complaint'), 'the takedown')
-    expect(dialog().textContent).toContain(a.takenDown('a complaint'))
+    expect(dialog().textContent).toContain(a.takenDownBySite('a complaint'))
     expect(dialog().textContent).toContain(a.noManage)
     expect(field('publishing-slug').disabled).toBe(true)
     expect(button(a.save)).toBeUndefined()
@@ -361,7 +361,7 @@ describe('the administration takes public pages down', () => {
         (r) => r.method === 'POST' && r.url.endsWith('/publishing/takedown') && r.body === '{"reason":"a complaint"}',
       ),
     ).toBe(true)
-    await settle(() => rowOf('团队空间').textContent!.includes(tp.admin.badge), 'the badge')
+    await settle(() => rowOf('团队空间').textContent!.includes(tp.admin.badgeBySite), 'the badge')
     await openMenu()
     await click(item(tp.admin.lift)!)
     await settle(

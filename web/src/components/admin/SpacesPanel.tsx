@@ -126,9 +126,13 @@ function actionError(e: unknown): string {
 // A space is active, switched off by an administrator, or has its public pages taken down.
 const statusDot = (s: AdminSpace) =>
   s.disabled ? (
-    <StatusDot tone="warning">{ta.spaces.disabled}</StatusDot>
+    <StatusDot tone="warning" wrap>
+      {s.disabledBy === 'site' ? ta.spaces.disabledBySite : ta.spaces.disabled}
+    </StatusDot>
   ) : s.publishing?.takenDown ? (
-    <StatusDot tone="warning">{tp.admin.badge}</StatusDot>
+    <StatusDot tone="warning" wrap>
+      {s.publishing.takenDownBy === 'site' ? tp.admin.badgeBySite : tp.admin.badge}
+    </StatusDot>
   ) : (
     <StatusDot tone="success">{ta.spaces.active}</StatusDot>
   )
@@ -545,7 +549,13 @@ function RowActions({
             <Building2 />
             {tmv.space.action}
           </DropdownMenuItem>
-          {s.disabled ? (
+          {/* What the site did, only the site undoes (409 site_decision): an organization is told so, not offered it. */}
+          {s.disabled && s.disabledBy === 'site' && !site ? (
+            <DropdownMenuItem disabled>
+              <Ban />
+              {ta.spaces.enableBySite}
+            </DropdownMenuItem>
+          ) : s.disabled ? (
             <DropdownMenuItem onClick={onEnable}>
               <CircleCheck />
               {sp.enable}
@@ -558,7 +568,12 @@ function RowActions({
           )}
           {/* Public pages (5.11): only a space with a public name has any. */}
           {s.publishing &&
-            (s.publishing.takenDown ? (
+            (s.publishing.takenDown && s.publishing.takenDownBy === 'site' && !site ? (
+              <DropdownMenuItem disabled>
+                <Globe />
+                {tp.admin.liftBySite}
+              </DropdownMenuItem>
+            ) : s.publishing.takenDown ? (
               <DropdownMenuItem onClick={() => onAction('lift')}>
                 <Globe />
                 {tp.admin.lift}

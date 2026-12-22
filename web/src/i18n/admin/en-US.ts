@@ -38,6 +38,8 @@ export const adminEn: AdminMessages = {
     actions: 'Actions',
     personal: 'Personal',
     disabled: 'Disabled',
+    disabledBySite: 'Disabled by the site',
+    enableBySite: 'Only the site administrators can enable it',
     active: 'Active',
     notMeasured: '—',
     measure: 'Measure now',
@@ -312,6 +314,18 @@ export const adminEn: AdminMessages = {
     },
   },
   status: {
+    legal: {
+      and: ' and ',
+      registrationOpen: 'registration is open',
+      publicSpaces: 'a space is public',
+      contact_missing: (why: string) =>
+        `No contact address is set, although ${why || 'people can reach this server'}. People need a way to reach the administrators.`,
+      terms_missing: (why: string) =>
+        `No terms of service are linked, although ${why || 'people can reach this server'}. Sign-up names only the content rules.`,
+      version_missing: () =>
+        'A terms link has no terms version, so people who join by invitation or single sign-on are never asked to agree.',
+      change: 'Change this in Settings → Legal',
+    },
     title: 'Server status',
     loadFailed: 'Could not load the server status',
     version: 'Version',
