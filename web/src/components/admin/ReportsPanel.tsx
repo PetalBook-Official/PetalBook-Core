@@ -16,7 +16,7 @@ import { tmo } from '@/i18n/moderation'
 import { tra } from '@/i18n/reportsAdmin'
 import { CloseDialog } from './reports/CloseDialog'
 import { ReportDetailView } from './reports/ReportDetail'
-import { ReportBadges, useNow } from './reports/shared'
+import { ReportBadges, useNow, whereOf, type ReportsOnly } from './reports/shared'
 
 // What people reported (docs/api.md, "Reports and content rules"), in the console that handles it: the scope of the
 // console says whose reports these are. A list, the open ones by due time or the closed ones the latest first; a report
@@ -30,13 +30,20 @@ const OVERDUE_MAX = 100
 export function ReportsPanel() {
   const prefs = useTablePrefs('reports')
   const [state, setState] = useState<ReportState>('open')
+  const [only, setOnly] = useState<ReportsOnly | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [closing, setClosing] = useState<string[] | null>(null)
   const now = useNow()
-  const q = useReports(state)
+  const q = useReports(state, only ? { space: only.space, person: only.person } : {})
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
   const overdue = q.data?.pages[0]?.overdue ?? 0
+
+  const show = (next: ReportsOnly | null) => {
+    setOnly(next)
+    setPicked(new Set())
+    setOpened(null)
+  }
 
   const when = (iso: string) => (
     <time dateTime={iso} title={absoluteTime(iso)}>
@@ -54,13 +61,21 @@ export function ReportsPanel() {
           <Badge variant="secondary" data-kind={r.kind}>
             {tmo.kinds[r.kind]}
           </Badge>
+          {/* Both lines are the button, 44 px high on touch: the cell clips a tap area that reaches out of it. */}
           <button
             type="button"
             onClick={() => setOpened(r.id)}
             aria-label={tra.row.open(r.title)}
-            className="-my-2.5 min-w-0 truncate py-2.5 text-left outline-none hover:underline focus-visible:underline"
+            className="group/title block min-w-0 text-left outline-none pointer-coarse:min-h-11 pointer-coarse:py-1"
           >
-            {r.title}
+            <span className="block truncate group-hover/title:underline group-focus-visible/title:underline">
+              {r.title}
+            </span>
+            {whereOf(r) && (
+              <span className="block truncate text-xs text-muted-foreground" title={whereOf(r)}>
+                {whereOf(r)}
+              </span>
+            )}
           </button>
         </div>
       ),
@@ -106,6 +121,25 @@ export function ReportsPanel() {
               }}
               options={STATES.map((s) => ({ value: s, label: tra.filter[s] }))}
             />
+            {only && (
+              <span
+                className="inline-flex h-8 min-w-0 items-center gap-1 rounded-lg border bg-secondary pr-1 pl-2.5 text-sm pointer-coarse:h-9"
+                data-slot="reports-only"
+              >
+                <span className="min-w-0 truncate">
+                  {only.space ? tra.only.space(only.name) : tra.only.person(only.name)}
+                </span>
+                <button
+                  type="button"
+                  aria-label={tra.only.clear}
+                  title={tra.only.clear}
+                  onClick={() => show(null)}
+                  className="inline-flex size-6 touch-hit shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-7"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            )}
           </ListToolbar>
         }
         card={{
@@ -119,6 +153,7 @@ export function ReportsPanel() {
                 <ReportBadges report={r} now={now} />
               </div>
               <div className="mt-1 line-clamp-2 text-sm break-words">{r.title}</div>
+              {whereOf(r) && <div className="text-xs break-all text-muted-foreground">{whereOf(r)}</div>}
               <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <span className="min-w-0 break-words">{tmo.categories[r.category]}</span>
                 <span aria-hidden="true">·</span>
@@ -161,16 +196,14 @@ export function ReportsPanel() {
       />
       <Dialog open={opened !== null} onOpenChange={(o) => !o && setOpened(null)}>
         <DialogContent scroll className="sm:max-w-2xl" data-slot="report-detail">
-          {opened !== null && <ReportDetailView id={opened} />}
+          {opened !== null && <ReportDetailView id={opened} onOnly={show} />}
         </DialogContent>
       </Dialog>
       {closing && (
         <CloseDialog
           ids={closing}
-          onClose={() => {
-            setClosing(null)
-            setPicked(new Set())
-          }}
+          onClose={() => setClosing(null)}
+          onClosed={(ids) => setPicked((had) => new Set([...had].filter((id) => !ids.includes(id))))}
         />
       )}
     </div>

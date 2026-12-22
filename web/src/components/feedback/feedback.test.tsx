@@ -112,6 +112,15 @@ describe('where it is offered', () => {
     expect(menuItems()).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, tmo.rules.title, t.userMenu.signOut])
   })
 
+  it('has the content rules of the organization the person acts in beside it', async () => {
+    await boot(undefined, { org: true })
+    await openMenu()
+    const link = [...document.querySelectorAll('a[role="menuitem"]')].find(
+      (a) => a.textContent?.trim() === tmo.rules.title,
+    )
+    expect(link?.getAttribute('href')).toBe('/rules?tenant=acme')
+  })
+
   it('is not there while the organization has the feature off', async () => {
     await boot((d) => setSite(d, 'features.feedback', false))
     await settle(() => m!.requests.some((r) => r.url === '/api/settings'), 'the features')

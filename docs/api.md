@@ -9063,7 +9063,9 @@ person `403 view_as_read_only`. The wire says `organisation` as feedback does.
 - **One report for a target.** Reports of one target to the same administrators
   join the one that is open. Each person has one entry in it; sending again
   replaces its category and text. The texts of the first 50 are kept, the rest are
-  counted. `child_safety` in any entry makes it the report's category.
+  counted. `child_safety` in any entry makes it the report's category. The kind is
+  part of the target: a public page and the page of a space it comes from are two
+  reports, with copies, readers and actions of their own.
 
 ### The copy
 
@@ -9071,7 +9073,8 @@ It is written with the report, so the page may change or go. Handling a report
 never opens the space.
 
 - Reports of one version share a copy. A changed page adds another, up to 3: the
-  first stays, and past that the newest replaces the one before it.
+  first stays, and past that the newest replaces the one before it. A report that
+  is held loses no copy: further versions past the third are not kept.
 - **Images:** the first 10 PNG, JPEG, GIF or WebP images the page shows, 20 MiB
   together. Every other file is listed with `kept: false`; an image on another
   site only as its address in the text.
@@ -9093,7 +9096,9 @@ an organization's scope not the site's.
 **Nobody handles their own case.** The person a report is about, and the owners
 of the space (by membership or through a group), never see it: it is not in their
 list or their numbers and is `404 not_found` by its id, also for closing. This is
-asked at each read, against the owners of that moment. Where nobody else in the
+asked at each read, against the owners of that moment and those the report keeps:
+the owners when it was sent, and when its space was deleted or moved to another
+organization. An owner who steps down, or deletes the space, still never sees it. Where nobody else in the
 organization holds the key, the report goes to the site: at once, or at the next
 daily cleanup. The only administrator of the site is the one exception.
 
@@ -9111,7 +9116,8 @@ daily cleanup. The only administrator of the site is the one exception.
    "created": "…", "last": "…", "due": "…", "held": false, "outcome": null}
   ```
 
-  `space.name` is `""` for `public_page` and `publisher` (the space's own name is
+  `space` is `null` for a person who was met in no space. `space.name` is `""` for
+  `public_page` and `publisher` (the space's own name is
   not public) and `url` is `""` for the others. `person` is the one reported, or
   the one the handler chose when closing. `organization` is the one the thing is
   in, `null` for the personal home. `due` is when it was made plus
@@ -9126,9 +9132,11 @@ daily cleanup. The only administrator of the site is the one exception.
   - `copies`: `[{"n", "format": "html" | "markdown" | "facts", "created",
     "editor", "bytes", "files": [{"name", "type", "bytes", "kept"}]}]`.
   - `owners` and `members`: the space's people as they are now, to choose the
-    person of an action from; 50 members at most, and none when the site handles a
-    report from inside an organization, of which it is to see no more than the
-    reporter sent.
+    person of an action from; 50 members at most. When the site handles a report
+    from inside an organization, `members` is empty, as it is to see no more than
+    the reporter sent; `owners` are given. Both are empty once the space is gone.
+    Any other account may be named when closing: a client finds its id with `GET
+    /api/admin/users`, or in an organization's console among its members.
   - `earlier`: `{"about": "person" | "space", "action": n, "none": n}`, the earlier
     closed reports the same administrators handled about the person or, without
     one, the space, by whether anything was done; overturned ones are left out.
@@ -9164,7 +9172,8 @@ daily cleanup. The only administrator of the site is the one exception.
   safe to repeat; when one is refused the report stays open, `error` is the code
   its own route answers and `action` says which. Besides those codes: `not_found`,
   `conflict` (closed already, also by someone else at the same moment), `invalid`
-  (an action that does not fit, or one about a person with nobody chosen),
+  (an action that does not fit, one about a person with nobody chosen, or
+  another `person` than the one a report of a person is about, whatever the actions),
   `forbidden` (without the action's own permission).
 
 | Action | Fits | Needs also |
@@ -9223,12 +9232,13 @@ changes nothing. The site can take over what an organization did.
   about an account that is gone is refused with `user_not_found`.
 - Deleting an organization deletes the reports it handled. A merge moves them, and
   a report that goes to the site does the same: where both have an open report of
-  one target, the entries and copies join the older one.
+  one target, the entries and copies join the older one. All copies are kept then,
+  also past three, the owners of both are, and a hold on either holds the one left.
 - A person's account data (see "Download my account data") does not have the
   reports they sent, as it does not have their feedback.
 - **Cost.** Sending is one insert or update by a unique index and one file read.
   The list is one range of an index on (`to_kind, tenant_id, state, due_at, id`),
-  and `overdue` one of at most 100 rows of it. The day's count reads the person's
+  or of one that starts with the space or the person asked for, and `overdue` one of at most 100 rows of it. The day's count reads the person's
   entries by (`user_id, last_at`). No other request does anything new.
 
 ### Settings, keys and audit
@@ -9241,7 +9251,10 @@ changes nothing. The site can take over what an organization did.
   not in the organization's: `report_received` (written without an actor or an
   address), `report_viewed`, `report_closed`, `report_held`, `report_overturned`,
   `profile_cleared`. Actions that write a row of their own still do; disabling a
-  space has none, so `report_closed` is where it is recorded.
+  space has none, so `report_closed` is where it is recorded. A report closed
+  without action writes `report_closed` with its id, handlers, kind and category
+  only: no person, space or note, since the log is read by those who may be the
+  person concerned.
 
 ## Welcome pages
 

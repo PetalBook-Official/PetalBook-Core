@@ -3,6 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { ReportTarget } from '@/api/types'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { tmo } from '@/i18n/moderation'
+import { moderationEn } from '@/i18n/moderation/en-US'
+import { moderationZhCN } from '@/i18n/moderation/zh-CN'
 import { ReportDialog } from './ReportDialog'
 
 // The dialog a report is sent with (docs/api.md, "POST /api/reports").
@@ -53,6 +55,11 @@ describe('the report dialog', () => {
     expect(sends()).toHaveLength(0)
     // Says who sees the name, before anything is sent.
     expect(dialog().querySelector('[data-slot="report-seen"]')!.textContent).toContain(tmo.report.seen)
+    for (const [words, dict] of [
+      ['The person you report does not.', moderationEn],
+      ['被举报的人看不到', moderationZhCN],
+    ] as const)
+      expect(dict.report.seen).toContain(words)
   })
 
   it('sends, and says who got it and in how many hours', async () => {

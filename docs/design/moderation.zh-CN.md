@@ -429,11 +429,11 @@ CREATE TABLE reports (
   created       BIGINT NOT NULL
 );
 CREATE UNIQUE INDEX reports_open ON reports(to_kind, tenant_id, target_key) WHERE state = 'open';
-CREATE INDEX reports_target ON reports(target_key, id DESC);
+CREATE INDEX reports_target ON reports(target_key, id);
 CREATE INDEX reports_list ON reports(to_kind, tenant_id, state, due_at, id);
-CREATE INDEX reports_space ON reports(space_id, id) WHERE space_id <> '';
-CREATE INDEX reports_person ON reports(person, id) WHERE person <> '';
-CREATE INDEX reports_expires ON reports(expires) WHERE expires > 0;
+CREATE INDEX reports_space ON reports(space_id, to_kind, tenant_id, state, due_at, id) WHERE space_id <> '';
+CREATE INDEX reports_person ON reports(person, to_kind, tenant_id, state, due_at, id) WHERE person <> '';
+CREATE INDEX reports_expires ON reports(expires) WHERE expires > 0 AND held = 0;
 
 -- 一名举报人提交的内容。未登录者和过滤产生的记录，user_id 为 ''。
 CREATE TABLE report_entries (
@@ -463,6 +463,14 @@ CREATE TABLE report_copies (
   created   BIGINT NOT NULL,
   PRIMARY KEY (report_id, n)
 );
+
+-- 举报记下的空间所有者，他们始终看不到该举报：提交时的，以及空间被删除或移动时的。
+CREATE TABLE report_owners (
+  report_id TEXT COLLATE "C" NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+  user_id   TEXT COLLATE "C" NOT NULL,
+  PRIMARY KEY (report_id, user_id)
+);
+CREATE INDEX report_owners_user ON report_owners(user_id);
 
 CREATE TABLE person_blocks (
   user_id TEXT COLLATE "C" NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -643,4 +651,10 @@ CREATE INDEX space_invites_by ON space_invites(invited_by);
 - **`markdown` 和 `facts` 副本以 JSON 返回**，只有 `html` 是文档。
 - **`GET /api/admin/status` 增加 `legal`**，用于第 8 节的提示。它只针对站点自身的值，组织的管理后台不显示。
 - **空间列表增加 `disabledBy` 和 `takenDownBy`**，使管理后台可以说明组织为什么不能解除。
+- **类型是对象的一部分**。公开页面与其来源页面的读者、副本和措施都不同，处理者也可能不同。
+- **举报记下空间的所有者**（`report_owners`）：提交时的，以及空间被删除或移动时的。如果只看当时的所有者，管理员可以先退出所有者身份或删除空间，再查看是谁举报了自己。
+- **保留中的举报不会丢失副本**。两个举报合并时，任一方的保留继续有效，所有副本都保留，因此可能超过三份。
+- **未采取措施的 `report_closed` 不指明任何人**：没有用户、空间或说明。当事人可能会阅读审计日志，而第 5.5 节规定此时不告知当事人。
+- **对用户的举报始终针对该用户**。关闭时指定其他 `person` 会被拒绝。
+- **对于其他举报，处理者可以通过用户名指定任何账号**，不限于列出的所有者和成员：作者可能两者都不是，空间也可能已不存在。
 - 本人提交的举报不包含在其账号数据导出中，与反馈相同。

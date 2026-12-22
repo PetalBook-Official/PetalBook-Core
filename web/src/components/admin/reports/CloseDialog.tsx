@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { adminApi, useReportsClose } from '@/api/admin'
+import { adminApi, findByUsername, useReportsClose } from '@/api/admin'
 import { keys } from '@/api/hooks'
 import {
   PERSON_ACTIONS,
@@ -24,34 +24,45 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { useInScope } from '@/lib/scopedClient'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tra } from '@/i18n/reportsAdmin'
 
 // Closing one report or several with the same actions and note (docs/api.md, "POST /api/admin/reports/close"). What may
 // be done is what the server says of each report (its `actions`): only what fits all of them is offered. A refusal is
-// per report, and the report stays open.
-export function CloseDialog({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+// per report, and the report stays open. `onClosed` is given the reports that are not open any more.
+export function CloseDialog({
+  ids,
+  onClose,
+  onClosed = () => undefined,
+}: {
+  ids: string[]
+  onClose: () => void
+  onClosed?: (ids: string[]) => void
+}) {
   // Read once for the dialog: a report that closes meanwhile does not change what is on screen.
   const [wanted] = useState(ids)
+  const [first, setFirst] = useState<ReportDetail[] | null>(null)
+  // Not watched once they are read: closing makes every list of the console stale, and these would be read again.
   const queries = useQueries({
-    queries: wanted.map((id) => ({
+    queries: (first ? [] : wanted).map((id) => ({
       queryKey: [...keys.reports, 'item', id],
       queryFn: ({ signal }: { signal: AbortSignal }) => adminApi.report(id, signal),
       staleTime: 10_000,
     })),
   })
-  const [first, setFirst] = useState<ReportDetail[] | null>(null)
-  const loaded = queries.every((q) => q.data) ? queries.map((q) => q.data!) : null
-  if (!first && loaded) setFirst(loaded)
+  const loaded = !first && queries.every((q) => q.data) ? queries.map((q) => q.data!) : null
+  if (loaded) setFirst(loaded)
   const failed = queries.some((q) => q.isError && !q.data)
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent sheet className="sm:max-w-lg" data-slot="report-close">
         {first ? (
-          <Form reports={first} onClose={onClose} />
+          <Form reports={first} onClose={onClose} onClosed={onClosed} />
         ) : (
           <>
             <DialogTitle>{tra.close.title(wanted.length)}</DialogTitle>
@@ -88,15 +99,39 @@ function candidates(reports: ReportDetail[]): { person: ReportPerson; owner: boo
   return [...out.values()]
 }
 
+// The person an action would be about where some of the reports are of a person: a report of a person stays about them,
+// so with others beside it nobody else can be chosen, and with two such people nobody can.
+function reportedPeople(reports: ReportDetail[]): ReportPerson[] {
+  if (reports.every((r) => r.kind === 'person')) return []
+  return [
+    ...new Map(reports.flatMap((r) => (r.kind === 'person' && r.person ? [[r.person.id, r.person]] : []))).values(),
+  ]
+}
+
+// The choice in the list that stands for an account named by its username.
+const OTHER = 'other'
+
 function reason(r: ReportCloseResult): string {
   const own = tra.close.errors as Record<string, string>
   const code = r.error ?? ''
   return own[code] ?? apiErrorText(code, {}) ?? tra.close.errors.unknown
 }
 
-function Form({ reports, onClose }: { reports: ReportDetail[]; onClose: () => void }) {
+function Form({
+  reports,
+  onClose,
+  onClosed,
+}: {
+  reports: ReportDetail[]
+  onClose: () => void
+  onClosed: (ids: string[]) => void
+}) {
   const t = tra.close
-  const actions = commonActions(reports)
+  const inScope = useInScope()
+  const reported = reportedPeople(reports)
+  const fits = commonActions(reports)
+  const mixed = reported.length > 1 && fits.some((a) => PERSON_ACTIONS.includes(a))
+  const actions = mixed ? fits.filter((a) => !PERSON_ACTIONS.includes(a)) : fits
   // For public pages the takedown is chosen: an action on an account does not take its pages down.
   const [chosen, setChosen] = useState<Set<ReportAction>>(
     () =>
@@ -106,37 +141,56 @@ function Form({ reports, onClose }: { reports: ReportDetail[]; onClose: () => vo
           : [],
       ),
   )
-  const [person, setPerson] = useState('')
+  const people = reported.length ? [{ person: reported[0]!, owner: false }] : candidates(reports)
+  // With nobody to choose from (the space is gone, or an organization's people are not told), a username is asked.
+  const [person, setPerson] = useState(reported[0]?.id ?? (people.length ? '' : OTHER))
+  const [username, setUsername] = useState('')
+  const [finding, setFinding] = useState(false)
   const [note, setNote] = useState('')
   const [problems, setProblems] = useState<{ note?: string; person?: string }>({})
   const [error, setError] = useState('')
   const [results, setResults] = useState<ReportCloseResult[] | null>(null)
   const close = useReportsClose()
-  const ids = { note: useId(), noteError: useId(), person: useId(), personError: useId() }
+  const ids = { note: useId(), noteError: useId(), person: useId(), personError: useId(), username: useId() }
   const picked = REPORT_ACTIONS.filter((a) => chosen.has(a))
   const needsPerson = picked.some((a) => PERSON_ACTIONS.includes(a)) && reports.some((r) => r.kind !== 'person')
-  const people = candidates(reports)
   const n = [...note].length
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (close.isPending) return
+    if (close.isPending || finding) return
     const found: typeof problems = {}
     if (picked.length > 0 && !note.trim()) found.note = t.noteRequired
     if (n > REPORT_NOTE_MAX) found.note = t.tooLong(REPORT_NOTE_MAX)
     if (needsPerson && !person) found.person = t.personRequired
+    if (needsPerson && person === OTHER && !username.trim()) found.person = t.usernameRequired
     setProblems(found)
     setError('')
     if (Object.keys(found).length) return
+    let who = person
+    if (needsPerson && person === OTHER) {
+      // The organization whose administrators handle these: a member of it. The site names any account.
+      const org = reports[0]!.to === 'organisation' ? (reports[0]!.organization?.id ?? null) : null
+      setFinding(true)
+      try {
+        who = (await inScope(() => findByUsername(username, org)))?.id ?? ''
+      } catch {
+        return setProblems({ person: t.lookupFailed })
+      } finally {
+        setFinding(false)
+      }
+      if (!who) return setProblems({ person: org ? t.memberUnknown : t.usernameUnknown })
+    }
     close.mutate(
       {
         ids: reports.map((r) => r.id),
         actions: picked,
-        ...(needsPerson ? { person } : {}),
+        ...(needsPerson ? { person: who } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       },
       {
         onSuccess: ({ results: got }) => {
+          onClosed(got.filter((r) => !r.error || r.error === 'conflict' || r.error === 'not_found').map((r) => r.id))
           if (got.every((r) => !r.error && !r.username)) {
             toast.success(t.done(got.length))
             onClose()
@@ -167,7 +221,7 @@ function Form({ reports, onClose }: { reports: ReportDetail[]; onClose: () => vo
             ))}
           {open.length > 0 && (
             <>
-              <p>{t.stillOpen}</p>
+              <p>{t.refused}</p>
               <ul className="grid gap-1.5">
                 {open.map((r) => (
                   <li key={r.id} className="rounded-lg border border-destructive/40 p-2" data-failed={r.id}>
@@ -191,7 +245,7 @@ function Form({ reports, onClose }: { reports: ReportDetail[]; onClose: () => vo
   }
 
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-4" noValidate>
+    <form onSubmit={(e) => void submit(e)} className="grid min-w-0 gap-4" noValidate>
       <DialogHeader className="pr-8">
         <DialogTitle>{t.title(reports.length)}</DialogTitle>
         <DialogDescription>{actions.length ? t.help : t.none}</DialogDescription>
@@ -218,28 +272,52 @@ function Form({ reports, onClose }: { reports: ReportDetail[]; onClose: () => vo
           ))}
         </fieldset>
       )}
-      {needsPerson && (
+      {mixed && <p className="text-sm text-muted-foreground">{t.mixedPeople}</p>}
+      {needsPerson && people.length > 0 && (
         <div className="grid gap-1.5">
           <Label htmlFor={ids.person}>{t.person}</Label>
           <NativeSelect
             id={ids.person}
             value={person}
             onChange={(e) => setPerson(e.target.value)}
-            aria-invalid={problems.person ? true : undefined}
+            aria-invalid={problems.person && person !== OTHER ? true : undefined}
             aria-describedby={problems.person ? ids.personError : undefined}
           >
-            <option value="">{t.choosePerson}</option>
+            {reported.length === 0 && <option value="">{t.choosePerson}</option>}
             {people.map(({ person: p, owner }) => (
               <option key={p.id} value={p.id}>
                 {owner ? t.ownerMark(`${p.name} (${p.username})`) : `${p.name} (${p.username})`}
               </option>
             ))}
+            {reported.length === 0 && <option value={OTHER}>{t.otherPerson}</option>}
           </NativeSelect>
-          {problems.person && (
+          {problems.person && person !== OTHER && (
             <p id={ids.personError} className="text-xs text-destructive">
               {problems.person}
             </p>
           )}
+        </div>
+      )}
+      {needsPerson && person === OTHER && (
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.username}>{t.username}</Label>
+          <Input
+            id={ids.username}
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-invalid={problems.person ? true : undefined}
+            aria-describedby={ids.personError}
+          />
+          <p
+            id={ids.personError}
+            className={`text-xs ${problems.person ? 'text-destructive' : 'text-muted-foreground'}`}
+          >
+            {problems.person ?? t.usernameHelp}
+          </p>
         </div>
       )}
       <div className="grid min-w-0 gap-1.5">
@@ -268,8 +346,8 @@ function Form({ reports, onClose }: { reports: ReportDetail[]; onClose: () => vo
         <Button type="button" variant="ghost" onClick={onClose}>
           {t.cancel}
         </Button>
-        <Button type="submit" disabled={close.isPending}>
-          {close.isPending && <Spinner />}
+        <Button type="submit" disabled={close.isPending || finding}>
+          {(close.isPending || finding) && <Spinner />}
           {t.confirm(reports.length)}
         </Button>
       </DialogFooter>

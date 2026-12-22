@@ -41,6 +41,7 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
   'components/calendar/CalendarView.tsx': { max: 1, why: 'a row (a page of the day) in a list' },
   'components/settings/LocalRemote.tsx': { max: 1, why: 'label rows of radios' },
   'components/admin/reports/CloseDialog.tsx': { max: 1, why: 'label rows of checkboxes' },
+  'components/admin/ReportsPanel.tsx': { max: 1, why: 'the two lines of a table cell, which clips a larger tap area' },
   'components/feedback/FeedbackDialog.tsx': { max: 3, why: 'label rows of checkboxes' },
   'components/files/SetFieldDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/AppSidebar.tsx': {

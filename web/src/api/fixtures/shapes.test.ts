@@ -73,10 +73,6 @@ function pruned(shape: Shape, v: unknown): [Shape, unknown] {
 const AHEAD: RegExp[] = [
   /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en|zh): missing$/,
   /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en-US|zh-CN): a new key$/,
-  // Reports and content rules (docs/api.md): the server's half is built after this contract; these go when it is recorded.
-  /^\w+ \/api\/admin\/spaces[\w/{}-]* 200: \$(\.items\[\d+\])?\.(disabledBy|publishing\.takenDownBy): a new key$/,
-  /^GET \/api\/admin\/status 200: \$\.legal: a new key$/,
-  /^GET \/api\/(settings|auth\/providers) 200: \$\.contact: a new key$/,
 ]
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 

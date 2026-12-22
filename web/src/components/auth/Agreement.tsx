@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { rulesHref } from '@/lib/rulesHref'
+import { useAuthTenant } from '@/pages/auth/authTenant'
 import { tm } from '@/i18n/mail'
 import { tmo } from '@/i18n/moderation'
 
@@ -17,6 +19,7 @@ export function Agreement({
   onChange: (v: boolean) => void
   error?: string
 }) {
+  const tenant = useAuthTenant()
   const link = (href: string, label: ReactNode) => (
     <a href={href} target="_blank" rel="noreferrer" className="text-brand underline underline-offset-4">
       {label}
@@ -33,7 +36,7 @@ export function Agreement({
           aria-invalid={error ? true : undefined}
         />
         <span>
-          {tm.register.accept} {termsUrl ? link(termsUrl, tm.register.terms) : link('/rules', tmo.rules.name)}
+          {tm.register.accept} {termsUrl ? link(termsUrl, tm.register.terms) : link(rulesHref(tenant), tmo.rules.name)}
           {privacyUrl && ` ${tm.register.and} `}
           {privacyUrl && link(privacyUrl, tm.register.privacy)}
         </span>

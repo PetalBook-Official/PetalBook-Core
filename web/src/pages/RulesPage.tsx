@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { useSession } from '@/api/hooks'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { PageFallback } from '@/components/common'
+import { useAuthTenant } from '@/pages/auth/authTenant'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { tmo } from '@/i18n/moderation'
 
@@ -9,6 +10,7 @@ import { tmo } from '@/i18n/moderation'
 // The contact address under them is the frame's (AuthLayout). Not offered in single-user mode.
 export default function RulesPage() {
   const session = useSession()
+  const tenant = useAuthTenant()
   if (session.isPending) return <PageFallback />
   if (session.data && session.data.mode !== 'accounts') return <NotFoundPage />
   const r = tmo.rules
@@ -25,7 +27,7 @@ export default function RulesPage() {
         <p className="text-muted-foreground">{r.outro}</p>
       </div>
       <Link
-        to={signedIn ? '/' : '/login'}
+        to={signedIn ? '/' : tenant ? `/login?tenant=${encodeURIComponent(tenant)}` : '/login'}
         className="inline-flex min-h-11 items-center self-center text-sm text-brand underline underline-offset-4"
       >
         {signedIn ? r.back : r.signIn}

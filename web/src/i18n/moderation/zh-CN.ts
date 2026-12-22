@@ -68,7 +68,7 @@ export const moderationZhCN = {
     counter: (n: number, max: number) => `${n} / ${max}`,
     toSite: '改为发送给站点管理员，而非组织管理员',
     childSafety: '此举报将发送给站点管理员。',
-    seen: '处理举报的人员可以看到你的姓名。',
+    seen: '处理举报的人员可以看到你的姓名，被举报的人看不到。',
     copy: '举报内容的副本会随举报一并发送。',
     send: '发送举报',
     cancel: '取消',

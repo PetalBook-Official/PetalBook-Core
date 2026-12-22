@@ -5,7 +5,8 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import ReportPage, { publicPath } from '@/pages/ReportPage'
 import RulesPage from '@/pages/RulesPage'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { setSite } from '@/testing/adminScene'
+import { addTenant, ownRule, setSite } from '@/testing/adminScene'
+import { Agreement } from '@/components/auth/Agreement'
 import { tmo } from '@/i18n/moderation'
 
 // /rules and /report (docs/api.md, "Reports and content rules"): both open signed in or out, and only where the server
@@ -50,6 +51,45 @@ describe('the content rules', () => {
       expect(page('auth-contact')!.querySelector('a')!.getAttribute('href')).toBe(`mailto:${CONTACT}`)
       expect(text()).toContain(signIn ? tmo.rules.back : tmo.rules.signIn)
     })
+
+  it('of an organization, reached from its registration, have its own contact address', async () => {
+    m = await mount(
+      <Routes>
+        <Route
+          path="/register"
+          element={<Agreement termsUrl="" privacyUrl="" checked={false} onChange={() => undefined} />}
+        />
+        <Route path="/rules" element={<RulesPage />} />
+      </Routes>,
+      {
+        entries: ['/register?tenant=acme'],
+        fixtures: {
+          mode: 'accounts',
+          data: (d) => {
+            scene(d)
+            ownRule(d, addTenant(d, 'acme', 'Acme').id, 'legal.contact', { value: 'acme@example.test' })
+          },
+        },
+      },
+    )
+    const href = page('agreement')!.querySelector('a')!.getAttribute('href')!
+    expect(href).toBe('/rules?tenant=acme')
+    await m.unmount()
+    m = await mount(routes, {
+      entries: [href],
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          scene(d)
+          ownRule(d, addTenant(d, 'acme', 'Acme').id, 'legal.contact', { value: 'acme@example.test' })
+        },
+      },
+    })
+    await settle(() => page('auth-contact') !== null, 'the contact line')
+    expect(page('auth-contact')!.querySelector('a')!.getAttribute('href')).toBe('mailto:acme@example.test')
+    // Back to the sign-in page of the same organization.
+    expect([...document.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain('/login?tenant=acme')
+  })
 })
 
 describe('the report page', () => {

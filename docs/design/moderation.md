@@ -693,11 +693,11 @@ CREATE TABLE reports (
   created       BIGINT NOT NULL
 );
 CREATE UNIQUE INDEX reports_open ON reports(to_kind, tenant_id, target_key) WHERE state = 'open';
-CREATE INDEX reports_target ON reports(target_key, id DESC);
+CREATE INDEX reports_target ON reports(target_key, id);
 CREATE INDEX reports_list ON reports(to_kind, tenant_id, state, due_at, id);
-CREATE INDEX reports_space ON reports(space_id, id) WHERE space_id <> '';
-CREATE INDEX reports_person ON reports(person, id) WHERE person <> '';
-CREATE INDEX reports_expires ON reports(expires) WHERE expires > 0;
+CREATE INDEX reports_space ON reports(space_id, to_kind, tenant_id, state, due_at, id) WHERE space_id <> '';
+CREATE INDEX reports_person ON reports(person, to_kind, tenant_id, state, due_at, id) WHERE person <> '';
+CREATE INDEX reports_expires ON reports(expires) WHERE expires > 0 AND held = 0;
 
 -- What one reporter said. user_id is '' for a signed-out one and for the filter.
 CREATE TABLE report_entries (
@@ -727,6 +727,14 @@ CREATE TABLE report_copies (
   created   BIGINT NOT NULL,
   PRIMARY KEY (report_id, n)
 );
+
+-- The owners a report keeps, who never see it: those when it was sent, and when its space was deleted or moved.
+CREATE TABLE report_owners (
+  report_id TEXT COLLATE "C" NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+  user_id   TEXT COLLATE "C" NOT NULL,
+  PRIMARY KEY (report_id, user_id)
+);
+CREATE INDEX report_owners_user ON report_owners(user_id);
 
 CREATE TABLE person_blocks (
   user_id TEXT COLLATE "C" NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1043,4 +1051,17 @@ What the design left open or had otherwise:
   the site's own values; an organization's console shows none.
 - **`disabledBy` and `takenDownBy`** in the list of spaces, so the console can say
   why an organization cannot undo something.
+- **The kind is part of the target.** A public page and the page it comes from have
+  other readers, other copies and other actions, and may have other handlers.
+- **A report keeps the space's owners** (`report_owners`): those when it was sent,
+  and when the space is deleted or moved. Asking only for the owners of the moment
+  let an administrator step down, or delete the space, and read who reported them.
+- **A held report loses no copy**, and joining two keeps a hold on either and every
+  copy, so one may have more than three.
+- **`report_closed` without action names nobody**: no person, space or note. The
+  person concerned may read the log, and section 5.5 tells them nothing.
+- **A report of a person stays about that person.** Another `person` when closing is
+  refused.
+- **On any other report the handler can name any account by its username**, not only
+  the owners and members listed: a writer may be neither, and the space may be gone.
 - Reports a person sent are not in their account data export, as feedback is not.

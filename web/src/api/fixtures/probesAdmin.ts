@@ -12,15 +12,7 @@ const NOT_YET_SAFEGUARDS =
   "not recorded until the server's own contract run has it (5.14, part 4); the shape is docs/api.md's"
 
 // What the contract suite does not record, and why.
-const NOT_YET_REPORTS =
-  "not recorded until the server has reports; the shape is docs/api.md's (Reports and content rules)"
 export const ADMIN_UNRECORDED: Record<string, string> = {
-  'POST /api/reports 201': NOT_YET_REPORTS,
-  'GET /api/admin/reports 200': NOT_YET_REPORTS,
-  'GET /api/admin/reports/{} 200': NOT_YET_REPORTS,
-  'PATCH /api/admin/reports/{} 200': NOT_YET_REPORTS,
-  'GET /api/admin/reports/{}/copies/{} 200': NOT_YET_REPORTS,
-  'POST /api/admin/reports/close 200': NOT_YET_REPORTS,
   'GET /api/admin/github/providers 200':
     "not recorded until the server's own contract run has it (5.10); the shape is docs/api.md's",
   'POST /api/admin/github/providers 201': "not recorded until the server's own contract run has it (5.10)",

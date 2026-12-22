@@ -11,6 +11,20 @@ export function useNow(): number {
 
 export const isOverdue = (r: ReportItem, now: number) => r.state === 'open' && Date.parse(r.due) <= now
 
+// The reports about one space or one person, by the name they have on screen.
+export type ReportsOnly = { name: string } & (
+  { space: string; person?: undefined } | { person: string; space?: undefined }
+)
+
+// The address of the public site a page is in: `/p/{space}/`.
+export const siteAddress = (url: string): string => /^\/p\/[^/]+\//.exec(url)?.[0] ?? ''
+
+// What tells two reports with one title apart: the public address, the space, or the username. '' when the title says it.
+export function whereOf(r: ReportItem): string {
+  const where = r.url || r.space?.name || r.person?.username || ''
+  return where === r.title ? '' : where
+}
+
 // Where a report stands: open or overdue, or what was done; and whether it is held.
 export function ReportBadges({ report: r, now }: { report: ReportItem; now: number }) {
   const o = r.outcome

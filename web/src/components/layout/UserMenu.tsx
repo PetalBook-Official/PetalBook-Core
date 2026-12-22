@@ -24,8 +24,10 @@ import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { useContact } from '@/lib/features'
+import { rulesHref } from '@/lib/rulesHref'
 import { contactHref } from '@/components/moderation/ContactLink'
 import { settingsPreload } from '@/lib/preload'
+import { useTenant } from './TenantProvider'
 
 // Accounts mode only: the person's name, and settings, users (administrators)
 // and sign out behind it. The language and theme live in Settings, Preferences.
@@ -41,6 +43,8 @@ export function UserMenu() {
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const contact = contactHref(useContact())
+  const { places, current } = useTenant()
+  const slug = places.find((p) => p.id === current)?.slug
   if (!user) return null
 
   const signOut = async () => {
@@ -94,7 +98,7 @@ export function UserMenu() {
             </DropdownMenuItem>
           )}
           {/* In a new tab: both lead out of the app. */}
-          <DropdownMenuItem render={<a href="/rules" target="_blank" rel="noreferrer" />}>
+          <DropdownMenuItem render={<a href={rulesHref(slug)} target="_blank" rel="noreferrer" />}>
             <BookOpen />
             {tmo.rules.title}
           </DropdownMenuItem>

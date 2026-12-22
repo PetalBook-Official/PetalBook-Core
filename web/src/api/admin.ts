@@ -1587,6 +1587,29 @@ export function useReportsClose() {
     onSettled: () => qc.invalidateQueries({ queryKey: ['admin'] }),
   })
 }
+// The account with this username, letter case aside: of an organization's active members, or of the whole site. The
+// server's search finds parts of names, so its pages are read until the whole one is there; null when there is none.
+export async function findByUsername(username: string, organization: string | null): Promise<{ id: string } | null> {
+  const want = username.trim().toLowerCase()
+  let cursor: string | undefined
+  for (let page = 0; page < 20; page++) {
+    let next: string | null
+    if (organization === null) {
+      const r = await adminApi.users({ q: want, limit: 200, cursor })
+      const u = r.users.find((x) => x.username.toLowerCase() === want)
+      if (u) return { id: u.id }
+      next = r.next
+    } else {
+      const r = await adminApi.orgMembers(organization, { q: want, state: 'active', limit: 200, cursor })
+      const m = r.members.find((x) => x.username.toLowerCase() === want)
+      if (m) return { id: m.userId }
+      next = r.next
+    }
+    if (!next) return null
+    cursor = next
+  }
+  return null
+}
 // The addresses of a copy of a public page (for a sandboxed frame) and of an image kept with a copy.
 export const reportCopyUrl = (id: string, n: number, scope: string | null): string =>
   scopedUrl(`${API_BASE}/admin/reports/${enc(id)}/copies/${n}`, scope)

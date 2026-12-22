@@ -195,7 +195,7 @@ export const authRoutes: Route[] = [
         identifierFirst: a.emailFirst || (routed && (a.loginMode === 'dual' || a.loginMode === 'sso_first')),
         ssoEntry: routed && a.loginMode !== 'local_only',
         emailCode: a.emailCode,
-        contact: contactOf(c),
+        contact: contactOf(c, c.data.admin.tenants.find((t) => t.slug === (c.query.get('tenant') ?? a.host?.slug))?.id),
       }
     },
   ],
@@ -615,7 +615,7 @@ export const authRoutes: Route[] = [
             ]
           : []),
       ],
-      contact: contactOf(c),
+      contact: contactOf(c, actingTenant(c)),
     }),
   ],
 ]

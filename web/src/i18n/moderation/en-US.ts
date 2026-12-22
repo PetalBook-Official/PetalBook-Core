@@ -71,7 +71,7 @@ export const moderationEn: ModerationMessages = {
     counter: (n: number, max: number) => `${n} of ${max}`,
     toSite: 'Send to the site administrators instead of the organization',
     childSafety: 'This report goes to the site administrators.',
-    seen: 'Those who handle the report see your name.',
+    seen: 'Those who handle the report see your name. The person you report does not.',
     copy: 'A copy of what you report is sent with it.',
     send: 'Send report',
     cancel: 'Cancel',

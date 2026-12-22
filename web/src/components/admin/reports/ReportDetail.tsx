@@ -21,16 +21,18 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatBytes } from '@/lib/bytes'
+import { isIconName } from '@/lib/icons/useIcons'
 import { absoluteTime } from '@/lib/time'
 import { tmo } from '@/i18n/moderation'
 import { tra } from '@/i18n/reportsAdmin'
 import { useScope } from '../TenantScope'
 import { CloseDialog } from './CloseDialog'
-import { ReportBadges, useNow } from './shared'
+import { PageIcon } from '@/components/icons/PageIcon'
+import { ReportBadges, siteAddress, useNow, type ReportsOnly } from './shared'
 
 // One report: what was reported, who said what, the copies that were kept, what was decided, and the buttons to close,
 // hold or withdraw. Reading a copy is audited by the server; handling a report opens no space.
-export function ReportDetailView({ id }: { id: string }) {
+export function ReportDetailView({ id, onOnly }: { id: string; onOnly: (only: ReportsOnly) => void }) {
   const q = useReport(id)
   if (q.isPending)
     return (
@@ -46,7 +48,7 @@ export function ReportDetailView({ id }: { id: string }) {
         <ErrorState message={tra.detail.loadFailed} onRetry={() => void q.refetch()} />
       </>
     )
-  return <Body r={q.data} />
+  return <Body r={q.data} onOnly={onOnly} />
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -60,7 +62,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 const time = (iso: string) => <time dateTime={iso}>{absoluteTime(iso)}</time>
 
-function Body({ r }: { r: ReportDetail }) {
+function Body({ r, onOnly }: { r: ReportDetail; onOnly: (only: ReportsOnly) => void }) {
   const d = tra.detail
   const now = useNow()
   const change = useReportChange()
@@ -119,6 +121,30 @@ function Body({ r }: { r: ReportDetail }) {
           <p className="text-sm text-muted-foreground" data-slot="report-earlier">
             {(r.earlier.about === 'person' ? d.earlierPerson : d.earlierSpace)(r.earlier.action, r.earlier.none)}
           </p>
+        )}
+        {(r.person || r.space?.id) && (
+          <div className="flex min-w-0 flex-wrap gap-2">
+            {r.person && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onOnly({ person: r.person!.id, name: r.person!.name || r.person!.username })}
+              >
+                {d.allOfPerson}
+              </Button>
+            )}
+            {r.space?.id && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onOnly({ space: r.space!.id, name: r.space!.name || siteAddress(r.url) || r.title })}
+              >
+                {d.allOfSpace}
+              </Button>
+            )}
+          </div>
         )}
         <section className="grid min-w-0 gap-2">
           <h3 className="text-sm font-semibold">{d.entries}</h3>
@@ -315,6 +341,14 @@ function CopyData({ id, n, format }: { id: string; n: number; format: 'markdown'
   return (
     <dl className="grid min-w-0 gap-2 rounded-lg border p-3" data-slot="report-facts">
       <Field label={d.name}>{f.name}</Field>
+      {f.icon && (
+        <Field label={d.icon}>
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <PageIcon icon={f.icon} />
+            {isIconName(f.icon) && <span className="min-w-0 break-all">{f.icon}</span>}
+          </span>
+        </Field>
+      )}
       {f.username && <Field label={d.username}>{f.username}</Field>}
       {f.url && <Field label={d.url}>{f.url}</Field>}
       {f.owners && f.owners.length > 0 && (

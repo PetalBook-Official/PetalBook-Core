@@ -1,3 +1,5 @@
+import { stop } from '../stop.ts'
+
 export const publishZhCN = {
   // The marker in lists and the page menu's actions.
   mark: '公开：知道地址的人都能阅读',
@@ -25,8 +27,9 @@ export const publishZhCN = {
     save: '保存',
     noManage: '只有管理这个空间的人能改公开设置；你能看到哪些页面是公开的。',
     targetOff: '管理员没有开放由这台服务器提供公开页面。',
-    takenDown: (reason: string) => `管理员已下线这个空间的公开页面：${reason}。在管理员恢复之前，不会公开任何内容。`,
-    takenDownBySite: (reason: string) => `已被站点下线：${reason}。在站点管理员恢复之前，不会公开任何内容。`,
+    takenDown: (reason: string) =>
+      `管理员已下线这个空间的公开页面：${stop(reason, '。')}在管理员恢复之前，不会公开任何内容。`,
+    takenDownBySite: (reason: string) => `已被站点下线：${stop(reason, '。')}在站点管理员恢复之前，不会公开任何内容。`,
     notServing: '当前未公开：公开页面的开关未打开。',
     address: '公开地址',
     openAddress: '打开',
@@ -192,7 +195,7 @@ export const publishZhCN = {
   notify: {
     takenDown: {
       title: (space: string) => `「${space}」的公开页面被管理员下线了`,
-      body: (reason: string) => `原因：${reason}。在管理员恢复之前，它的页面不会公开。`,
+      body: (reason: string) => `原因：${stop(reason, '。')}在管理员恢复之前，它的页面不会公开。`,
     },
     leftOnGithub: {
       title: (repo: string, branch: string) => `页面还留在 GitHub 上：${repo}（${branch}）`,

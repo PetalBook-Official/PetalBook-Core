@@ -5,10 +5,12 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { seedOrgReports, seedSiteReports } from '@/api/fixtures/data/reports'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { asPhone, chooseChip, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { addPerson } from '@/api/fixtures/data/scenes'
 import { addTenant } from '@/testing/adminScene'
 import { tc } from '@/i18n/console'
 import { tmo } from '@/i18n/moderation'
 import { tra } from '@/i18n/reportsAdmin'
+import { reportsAdminEn } from '@/i18n/reportsAdmin/en-US'
 import { AdminGate } from './AdminGate'
 
 // The console's Reports page (docs/api.md, "Reports and content rules"): the list, one report with its copies, closing
@@ -185,6 +187,134 @@ describe('the Reports page of the site’s console', () => {
     expect(stored('01RPSITE01').outcome!.actions).toEqual([])
   })
 
+  it('keeps the selection when the dialog is left, and what is still open after closing', async () => {
+    await open('site')
+    const box = (id: string) =>
+      q<HTMLInputElement>(`[data-slot="report-row"][data-report="${id}"] input[type="checkbox"]`)
+    for (const id of ['01RPSITE01', '01RPSITE03']) await click(box(id))
+    const start = async () => {
+      await click(
+        [...q('[data-slot="bulk-bar"]')!.querySelectorAll('button')].find((b) => b.textContent === tra.bulk.close),
+      )
+      await settle(() => closer()?.querySelector('form') != null, 'the close dialog')
+    }
+    await start()
+    await click([...closer()!.querySelectorAll('button')].find((b) => b.textContent === tra.close.cancel))
+    await settle(() => closer() === null, 'the dialog gone')
+    expect(box('01RPSITE01')!.checked && box('01RPSITE03')!.checked).toBe(true)
+    m!.fx.reply('POST', '/api/admin/reports/close', {
+      results: [{ id: '01RPSITE01' }, { id: '01RPSITE03', error: 'forbidden', action: 'warn' }],
+    })
+    await start()
+    await submit()
+    await settle(() => q('[data-failed="01RPSITE03"]') !== null, 'the refusal')
+    await click([...closer()!.querySelectorAll('button')].find((b) => b.textContent === tra.close.dismiss))
+    await settle(() => closer() === null, 'the dialog gone')
+    expect(box('01RPSITE03')!.checked).toBe(true)
+    expect(q('[data-slot="bulk-bar"]')!.textContent).toContain(tra.bulk.selected(1))
+  })
+
+  it('does not read the reports again that it has just closed', async () => {
+    await open('site')
+    for (const id of ['01RPSITE01', '01RPSITE03'])
+      await click(q(`[data-slot="report-row"][data-report="${id}"] input[type="checkbox"]`))
+    await click(
+      [...q('[data-slot="bulk-bar"]')!.querySelectorAll('button')].find((b) => b.textContent === tra.bulk.close),
+    )
+    await settle(() => closer()?.querySelector('form') != null, 'the close dialog')
+    await submit()
+    await settle(() => closer() === null, 'the dialog gone')
+    const reads = m!.requests.filter((r) => r.method === 'GET' && /\/reports\/01RPSITE0\d$/.test(r.url))
+    expect(reads).toHaveLength(2)
+  })
+
+  it('names a person by username where the report gives nobody to choose', async () => {
+    await open('site', (d) => {
+      const r = d.admin.reports.items.find((x) => x.id === '01RPSITE02')!
+      r.owners = []
+      addPerson(d, 'tang2')
+      addPerson(d, 'tang')
+    })
+    await openItem('01RPSITE02')
+    await startClose()
+    await click(action('disable_account'))
+    await type(closer()!.querySelector('textarea')!, 'Note.')
+    const field = () => closer()!.querySelector<HTMLInputElement>('input[type="text"]')!
+    await submit()
+    expect(closer()!.textContent).toContain(tra.close.usernameRequired)
+    await type(field(), 'tan')
+    await submit()
+    await settle(() => closer()!.textContent!.includes(tra.close.usernameUnknown), 'no such account')
+    expect(posts()).toHaveLength(0)
+    await type(field(), ' Tang ')
+    await submit()
+    await settle(() => posts().length === 1, 'the close')
+    expect(JSON.parse(posts()[0]!.body!).person).toBe(m!.fx.data.auth.users.find((u) => u.username === 'tang')!.id)
+  })
+
+  it('offers somebody else than the owners too', async () => {
+    await open('site', (d) => void addPerson(d, 'tang'))
+    await openItem('01RPSITE02')
+    await startClose()
+    await click(action('disable_account'))
+    await type(closer()!.querySelector('textarea')!, 'Note.')
+    await type(closer()!.querySelector('select')!, 'other')
+    await type(closer()!.querySelector<HTMLInputElement>('input[type="text"]')!, 'tang')
+    await submit()
+    await settle(() => posts().length === 1, 'the close')
+    expect(JSON.parse(posts()[0]!.body!).person).toBe(m!.fx.data.auth.users.find((u) => u.username === 'tang')!.id)
+  })
+
+  it('does not take an action about one person on the reports of another', async () => {
+    const mixed = async (two: boolean) => {
+      await open('site', (d) => {
+        const items = d.admin.reports.items
+        const person = items.find((r) => r.id === '01RPSITE03')!
+        if (two)
+          items.push({ ...person, id: '01RPSITE09', person: { id: 'user-other', username: 'other', name: 'Other' } })
+      })
+      for (const id of ['01RPSITE01', '01RPSITE03', ...(two ? ['01RPSITE09'] : [])])
+        await click(q(`[data-slot="report-row"][data-report="${id}"] input[type="checkbox"]`))
+      await click(
+        [...q('[data-slot="bulk-bar"]')!.querySelectorAll('button')].find((b) => b.textContent === tra.bulk.close),
+      )
+      await settle(() => closer()?.querySelector('form') != null, 'the close dialog')
+    }
+    await mixed(true)
+    expect(offered()).toEqual(['warn'])
+    expect(closer()!.textContent).toContain(tra.close.mixedPeople)
+    await m!.unmount()
+    // One person: nobody else can be chosen.
+    await mixed(false)
+    await click(action('disable_account'))
+    const options = [...closer()!.querySelectorAll('select option')].map((o) => (o as HTMLOptionElement).value)
+    expect(options).toEqual([stored('01RPSITE03').person!.id])
+  })
+
+  for (const phone of [false, true])
+    it(`says ${phone ? 'on a card' : 'in the table'} where a thing is, and shows all reports of one space`, async () => {
+      if (phone) restore = asPhone()
+      await open('site', (d) => {
+        const items = d.admin.reports.items
+        const spam = items.find((r) => r.id === '01RPSITE01')!
+        items.push({ ...spam, id: '01RPSITE08', title: 'Win a car', url: '/p/daily-deals/win-a-car' })
+      })
+      const row = (id: string) => q(`[data-slot="report-row"][data-report="${id}"]`)!
+      expect(row('01RPSITE01').textContent).toContain('/p/daily-deals/win-a-phone-today')
+      expect(row('01RPSITE02').textContent).toContain('夏令营志愿者')
+      expect(row('01RPSITE03').textContent).toContain('victor88')
+      await click(row('01RPSITE01').querySelector(phone ? 'button' : 'button:not([role="checkbox"])'))
+      await settle(() => detail() !== null, 'the detail')
+      await click(inDetail(tra.detail.allOfSpace))
+      await settle(() => rowIds().length === 2, 'the space’s')
+      expect(rowIds().sort()).toEqual(['01RPSITE01', '01RPSITE08'])
+      expect(m!.requests.some((r) => r.url.includes('space=01SPDEALS1'))).toBe(true)
+      const only = q('[data-slot="reports-only"]')!
+      expect(only.textContent).toContain('/p/daily-deals/')
+      await click(only.querySelector('button'))
+      await settle(() => rowIds().length === 4, 'all again')
+    })
+
   it('lists what was refused, report by report, and leaves those open', async () => {
     await open('site')
     m!.fx.reply('POST', '/api/admin/reports/close', {
@@ -199,6 +329,26 @@ describe('the Reports page of the site’s console', () => {
     expect(q('[data-failed]')!.textContent).toContain(
       tra.close.failedAction(tra.actions.warn, tra.close.errors.forbidden),
     )
+  })
+
+  it('does not call a report open that somebody else has closed', async () => {
+    expect(reportsAdminEn.close.refused).not.toMatch(/open/)
+    await open('site')
+    m!.fx.reply('POST', '/api/admin/reports/close', { results: [{ id: '01RPSITE03', error: 'conflict' }] })
+    await openItem('01RPSITE03')
+    await startClose()
+    await submit()
+    await settle(() => q('[data-failed="01RPSITE03"]') !== null, 'the refusal')
+    expect(q('[data-slot="report-results"]')!.textContent).toContain('无法关闭以下举报')
+  })
+
+  it('has a title to tap that nothing clips', async () => {
+    await open('site')
+    const title = q('[data-slot="report-row"][data-report="01RPSITE01"] button:not([role="checkbox"])')!
+    // The cell clips what reaches out of it, so the button itself is as high as a finger needs.
+    expect(title.classList.contains('pointer-coarse:min-h-11')).toBe(true)
+    expect(title.classList.contains('truncate')).toBe(false)
+    expect(title.querySelector('.truncate')?.textContent).toBe(stored('01RPSITE01').title)
   })
 
   it('holds and releases', async () => {
@@ -246,5 +396,13 @@ describe('the Reports page of an organization', () => {
     expect(offered()).toContain('suspend_member')
     expect(offered()).not.toContain('disable_account')
     expect(detail()!.textContent).toContain(tmo.kinds.page)
+  })
+
+  it('shows the icon a space had', async () => {
+    await open('org')
+    await openItem(`${tenant}RP2`)
+    await settle(() => q('[data-slot="report-facts"]') !== null, 'the facts')
+    expect(q('[data-slot="report-facts"]')!.textContent).toContain(tra.detail.icon)
+    expect(q('[data-slot="report-facts"]')!.textContent).toContain('gift')
   })
 })

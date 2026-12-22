@@ -1,4 +1,5 @@
 import type { PublishMessages } from '../publishTypes.ts'
+import { stop } from '../stop.ts'
 
 export const publishEn: PublishMessages = {
   mark: 'Public: anyone with the address can read it',
@@ -23,9 +24,9 @@ export const publishEn: PublishMessages = {
     noManage: 'Only those who manage the space change how it is published. You can see which pages are public.',
     targetOff: 'The administrators do not let this server serve public pages.',
     takenDown: (reason: string) =>
-      `An administrator took this space’s public pages down: ${reason}. Nothing is public until they lift it.`,
+      `An administrator took this space’s public pages down: ${stop(reason, '.')} Nothing is public until they lift it.`,
     takenDownBySite: (reason: string) =>
-      `Taken down by the site: ${reason}. Nothing is public until the site administrators lift it.`,
+      `Taken down by the site: ${stop(reason, '.')} Nothing is public until the site administrators lift it.`,
     notServing: 'Nothing is public now: the switch for public pages is off.',
     address: 'Public address',
     openAddress: 'Open',
@@ -194,7 +195,7 @@ export const publishEn: PublishMessages = {
   notify: {
     takenDown: {
       title: (space: string) => `The public pages of “${space}” were taken down`,
-      body: (reason: string) => `Reason: ${reason}. Nothing is public until an administrator lifts it.`,
+      body: (reason: string) => `Reason: ${stop(reason, '.')} Nothing is public until an administrator lifts it.`,
     },
     leftOnGithub: {
       title: (repo: string, branch: string) => `Pages are still on GitHub: ${repo} (${branch})`,

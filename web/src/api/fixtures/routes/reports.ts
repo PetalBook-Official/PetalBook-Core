@@ -335,7 +335,7 @@ function detailOf(c: Ctx, r: ReportRec): ReportDetail {
       files: x.files,
     })),
     owners: r.owners,
-    members: r.members,
+    members: r.to === 'site' && r.organization ? [] : r.members,
     earlier: about && { about, action: acted, none: earlier.length - acted },
     actions: fits(r),
   }
@@ -386,7 +386,12 @@ function close(c: Ctx) {
     if (r.state === 'closed') return { id: r.id, error: 'conflict' }
     const bad = actions.find((a) => !fits(r).includes(a))
     if (bad) return { id: r.id, error: 'invalid', action: bad }
-    const who = r.person ?? [...r.owners, ...r.members].find((p) => p.id === b.person) ?? null
+    // A report of a person is about them; on another kind the handler names any account (of the organization, to
+    // suspend a member).
+    if (r.kind === 'person' && b.person !== undefined && b.person !== r.person?.id)
+      return { id: r.id, error: 'invalid' }
+    const named = c.data.auth.users.find((u) => u.id === b.person)
+    const who = r.person ?? [...r.owners, ...r.members].find((p) => p.id === b.person) ?? (named ? person(named) : null)
     const needs = actions.find((a) => PERSON_ACTIONS.includes(a))
     if (needs && !who) return { id: r.id, error: 'invalid', action: needs }
     const done = actions.map((a) => act(c, r, a, who?.id ?? '', note)).find((x) => x.username)
