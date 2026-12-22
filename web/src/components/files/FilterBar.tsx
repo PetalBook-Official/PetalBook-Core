@@ -6,6 +6,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { filterableFields, filterCount, noFilters, type TableFilters } from '@/lib/folderTable'
 import { t } from '@/i18n'
+import { Rows } from '@/components/ui/motion'
 
 const sorts = [
   ['-updated', () => t.list.sorts['-updated']],
@@ -103,7 +104,7 @@ export function FilterBar({
     values.length === 0 ? (
       <p className="text-xs text-muted-foreground">{t.ftable.noOptions}</p>
     ) : (
-      <ul className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+      <ul className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto pb-fade">
         {values.map((v) => (
           <li key={v}>
             <button
@@ -137,7 +138,7 @@ export function FilterBar({
       </div>,
     )
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-2" data-slot="filter-bar">
+    <Rows as="div" className="mb-2 flex flex-wrap items-center gap-2 pb-fade" data-slot="filter-bar">
       <Popover>
         <PopoverTrigger
           data-slot="filter-button"
@@ -147,7 +148,7 @@ export function FilterBar({
           <ListFilter className="size-4" strokeWidth={1.75} aria-hidden />
           {label}
           {count > 0 && (
-            <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground tabular-nums">
+            <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground tabular-nums pb-fade">
               {count}
             </span>
           )}
@@ -240,6 +241,6 @@ export function FilterBar({
           </button>
         </span>
       ))}
-    </div>
+    </Rows>
   )
 }

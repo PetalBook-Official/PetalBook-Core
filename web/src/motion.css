@@ -65,6 +65,16 @@
     --pb-wait: 300ms;
 }
 
+/* While the theme or the palette changes (providers/theme): the colors go over, nothing else moves. */
+.pb-theme,
+.pb-theme *,
+.pb-theme *::before,
+.pb-theme *::after {
+    transition-property: color, background-color, border-color, outline-color, fill, stroke !important;
+    transition-duration: var(--transition-duration-base) !important;
+    transition-delay: 0s !important;
+}
+
 /* On the way to another site: a short run along a line, from one mark to the other. */
 @keyframes pb-going {
     from {

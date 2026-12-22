@@ -1,6 +1,5 @@
 import {
   Component,
-  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -18,6 +17,7 @@ import { MainWidthScope, useColumnWidth, useMainBelow, useMainWidth } from '@/ho
 import { useModalScope } from '@/hooks/use-modal-scope'
 import { t } from '@/i18n'
 import { Button } from '@/components/ui/button'
+import { useOpening } from '@/components/ui/motion'
 import { PeekControls } from './PeekControls'
 import { lazyEditorHost, retryEditorChunk } from './editorChunk'
 import { isChunkLoadError, recoverFromStaleChunk, reloadKeepingWork } from '@/lib/staleChunk'
@@ -69,7 +69,8 @@ const OWN_KEYS = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="l
 function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
   const ctx = usePeekContext()!
   const space = useSpaceId()
-  const frameRef = useRef<HTMLDivElement>(null)
+  // Another page in the panel fades in, also one that is there at once.
+  const frameRef = useOpening<HTMLDivElement>(id)
   const backdropRef = useRef<HTMLDivElement>(null)
   // Over the listing it is a modal dialog: nothing else on the page can be reached until it closes.
   useModalScope(frameRef, [backdropRef], !docked)
@@ -106,7 +107,7 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
     const active = document.activeElement
     if (!active || active === document.body || !active.isConnected || !el.contains(active))
       el.focus({ preventScroll: true })
-  }, [id])
+  }, [id, frameRef])
 
   // On close the focus goes back to what opened the peek, or to the row of the page that was in it, or to the list.
   const last = useRef(id)
@@ -194,7 +195,7 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
         style={{ width: docked ? width : overlayWidth(room) }}
         className={`flex flex-col border-l bg-background outline-none ${
           docked
-            ? 'sticky top-(--topbar-h) h-[calc(100dvh-var(--topbar-h))] shrink-0 self-start'
+            ? 'sticky top-(--topbar-h) h-[calc(100dvh-var(--topbar-h))] shrink-0 self-start pb-fade'
             : 'fixed inset-y-0 right-0 z-40 pt-(--app-top) shadow-lg duration-fast animate-in slide-in-from-right-8 fade-in-0'
         }`}
       >
@@ -242,8 +243,8 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
             // Read each time: Retry puts one in its place that asks for the chunk again.
             const EditorHost = lazyEditorHost()
             return (
-              <Suspense
-                fallback={
+              <EditorHost
+                waiting={
                   <>
                     <TopBar variant="panel">
                       <PeekControls frame={frame} id={id} />
@@ -251,9 +252,10 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
                     <EditorSkeleton />
                   </>
                 }
-              >
-                <EditorHost space={space} id={id} frame={frame} />
-              </Suspense>
+                space={space}
+                id={id}
+                frame={frame}
+              />
             )
           }}
         </PeekBoundary>

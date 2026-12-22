@@ -222,7 +222,7 @@ export function SectionSkeleton({
           {table ? (
             <TableSkeleton rows={rows} />
           ) : list ? (
-            <div className="divide-y divide-border/60 rounded-lg border">
+            <div className="relative divide-y divide-border/60 rounded-lg border">
               {Array.from({ length: rows }, (_, k) => (
                 <div key={k} data-skeleton-row="" className="grid h-11 content-center gap-0.5 px-3">
                   <Line line="h-5" bar="h-4" w="w-1/4" />
@@ -268,7 +268,7 @@ export function SettingsTableSkeleton({ groups = [6, 3] }: { groups?: number[] }
                   <Line key={i} line="h-4" bar="h-3" w="w-16" />
                 ))}
               </div>
-              <div className="divide-y divide-border/60">
+              <div className="relative divide-y divide-border/60">
                 {Array.from({ length: rows }, (_, i) => (
                   <div
                     key={i}

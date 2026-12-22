@@ -11,6 +11,7 @@ import { t } from '@/i18n'
 import { tb } from '@/i18n/boards'
 import { peekClick, useEntryPeek, usePeekOrder } from '@/components/peek/PeekProvider'
 import { StaticBody } from './StaticBody'
+import { Rows } from '@/components/ui/motion'
 
 // Continuous reading: the pages of a folder or a tag, in the order of the view, one after the other as one long
 // text. They come with their texts, twenty at a time as the person scrolls. Only the pages near the window are drawn
@@ -89,11 +90,11 @@ export default function ReadingView({ params }: { params: Params }) {
 
   return (
     <div data-slot="reading-view" aria-label={tb.reading.label}>
-      <div className="divide-y divide-border/60">
+      <Rows as="div" className="divide-y divide-border/60">
         {items.map((p, i) => (
           <ReadingItem key={p.id} page={p} index={i} />
         ))}
-      </div>
+      </Rows>
       <div ref={end} className="flex flex-col items-center gap-2 py-6 text-xs text-muted-foreground">
         {hasNextPage ? (
           <>

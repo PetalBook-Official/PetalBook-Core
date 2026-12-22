@@ -27,6 +27,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Arrive, Reveal, useOpening } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ErrorState, Spinner } from '@/components/common'
@@ -223,6 +224,11 @@ export default function HistoryMode({
   const editor = colored && only && only.key === rangeKey ? only.editor : null
   const shownDoc = colored?.tinted.doc ?? result?.doc
 
+  // Whether there is anything to say about the colors that are not there (EditorsNote).
+  const noted = ['tooMany', 'failed', 'loading'].includes(attribution.status) || (several && members.isPending)
+  // Another version or another way of comparing, when both are at hand, fades in.
+  const compared = useOpening<HTMLDivElement>(`${mode} ${view} ${rangeKey}`)
+
   // --- jumping between changes ---
   const [stops, setStops] = useState<HTMLElement[][]>([])
   const [at, setAt] = useState(-1)
@@ -377,6 +383,13 @@ export default function HistoryMode({
           </div>
         </div>
 
+        {/* The choices' room while the versions are read, so what is below does not move down when they are. */}
+        {status === 'loading' && (
+          <div aria-hidden className={`${HISTORY_COLUMN} grid gap-1 pt-3 text-xs`}>
+            <span>&nbsp;</span>
+            <span className="h-8 pointer-coarse:h-9" />
+          </div>
+        )}
         {status === 'ok' && (
           <div className={`${HISTORY_COLUMN} flex flex-wrap items-end gap-x-4 gap-y-2 pt-3`}>
             <label className="grid gap-1 text-xs text-muted-foreground">
@@ -393,7 +406,7 @@ export default function HistoryMode({
             </label>
             {mode === 'pick' && (
               <>
-                <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+                <label className="grid min-w-0 gap-1 text-xs text-muted-foreground pb-fade">
                   {t.history.from}
                   <NativeSelect
                     value={pick.from}
@@ -403,7 +416,7 @@ export default function HistoryMode({
                     {pickOptions(false)}
                   </NativeSelect>
                 </label>
-                <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+                <label className="grid min-w-0 gap-1 text-xs text-muted-foreground pb-fade">
                   {t.history.to}
                   <NativeSelect
                     value={pick.to}
@@ -450,93 +463,108 @@ export default function HistoryMode({
 
         <div className={`${HISTORY_COLUMN} pt-5`}>
           <p className="mb-4 text-xs text-muted-foreground">{t.history.banner}</p>
-          {status === 'loading' && (
-            <p role="status" className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
-              <Spinner />
-              {t.history.loading}
-            </p>
-          )}
-          {status === 'error' && (
-            <ErrorState
-              message={t.fmt.labeled(t.history.loadFailed, errorText(history.error))}
-              onRetry={() => {
-                askedFor.current = null
-                void history.refetch()
-              }}
-            />
-          )}
-          {status === 'empty' && (
-            <div className="py-12 text-center">
-              <p className="text-sm">{t.history.empty}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{t.history.emptyHint}</p>
-            </div>
-          )}
-          {status === 'ok' && (
-            <>
-              <Summary
-                mode={mode}
-                item={selItem}
-                kind={selItem ? describeVersion(selItem, items[selIndex + 1]).kind : ''}
-                base={baseItem}
-                targetIsCurrent={targetIsCurrent}
-                counts={counts}
-              />
-              {view === 'rendered' && <Legend />}
-              {view === 'rendered' && colored && (
-                <EditorLegend
-                  editors={colored.editors}
-                  only={editor}
-                  onOnly={(i) => setOnly(i === null || i === editor ? null : { key: rangeKey, editor: i })}
-                  span={span}
-                />
-              )}
-              {view === 'rendered' && several && !colored && (
-                <EditorsNote status={attribution.status} members={members.isPending} />
-              )}
-              {loadError && (
-                <ErrorState
-                  message={t.fmt.labeled(t.history.versionFailed, loadError.message)}
-                  onRetry={() => {
-                    base.retry()
-                    target.retry()
-                  }}
-                />
-              )}
-              {!loadError && !result && (
-                <p role="status" className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+          <Arrive
+            waiting={
+              status === 'loading' && (
+                <p role="status" className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
                   <Spinner />
-                  {waitingForOlder ? t.history.olderMissing : t.history.loadingVersion}
+                  {t.history.loading}
                 </p>
-              )}
-              {!loadError && result && (
-                <div className="mt-4">
-                  <HeaderChanges changes={result.header} />
-                  {view === 'rendered' ? (
-                    <>
-                      {result.identical && (
-                        <p className="mb-4 rounded-md border bg-muted/40 px-3 py-2 text-sm">
-                          {selItem?.change === 'move' && mode === 'previous'
-                            ? t.history.onlyMoved
-                            : t.history.identical}
-                        </p>
-                      )}
-                      <DiffView
-                        doc={shownDoc ?? result.doc}
-                        label={t.history.open}
-                        onRendered={onRendered}
-                        onSpan={onSpan}
-                        editor={editor}
-                        space={space}
-                        folder={folder}
-                      />
-                    </>
-                  ) : (
-                    lines && <RawDiff diff={lines} />
+              )
+            }
+          >
+            {status === 'error' && (
+              <ErrorState
+                message={t.fmt.labeled(t.history.loadFailed, errorText(history.error))}
+                onRetry={() => {
+                  askedFor.current = null
+                  void history.refetch()
+                }}
+              />
+            )}
+            {status === 'empty' && (
+              <div className="py-12 text-center">
+                <p className="text-sm">{t.history.empty}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{t.history.emptyHint}</p>
+              </div>
+            )}
+            {status === 'ok' && (
+              <>
+                <Summary
+                  mode={mode}
+                  item={selItem}
+                  kind={selItem ? describeVersion(selItem, items[selIndex + 1]).kind : ''}
+                  base={baseItem}
+                  targetIsCurrent={targetIsCurrent}
+                  counts={counts}
+                />
+                <Reveal open={view === 'rendered'}>
+                  <Legend />
+                </Reveal>
+                <Reveal open={view === 'rendered' && !!colored}>
+                  {colored && (
+                    <EditorLegend
+                      editors={colored.editors}
+                      only={editor}
+                      onOnly={(i) => setOnly(i === null || i === editor ? null : { key: rangeKey, editor: i })}
+                      span={span}
+                    />
                   )}
-                </div>
-              )}
-            </>
-          )}
+                </Reveal>
+                <Reveal open={view === 'rendered' && several && !colored && noted}>
+                  <EditorsNote status={attribution.status} members={members.isPending} />
+                </Reveal>
+                {loadError && (
+                  <ErrorState
+                    message={t.fmt.labeled(t.history.versionFailed, loadError.message)}
+                    onRetry={() => {
+                      base.retry()
+                      target.retry()
+                    }}
+                  />
+                )}
+                <Arrive
+                  waiting={
+                    !loadError &&
+                    !result && (
+                      <p role="status" className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+                        <Spinner />
+                        {waitingForOlder ? t.history.olderMissing : t.history.loadingVersion}
+                      </p>
+                    )
+                  }
+                >
+                  {!loadError && result && (
+                    <div ref={compared} className="mt-4">
+                      <HeaderChanges changes={result.header} />
+                      {view === 'rendered' ? (
+                        <>
+                          {result.identical && (
+                            <p className="mb-4 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                              {selItem?.change === 'move' && mode === 'previous'
+                                ? t.history.onlyMoved
+                                : t.history.identical}
+                            </p>
+                          )}
+                          <DiffView
+                            doc={shownDoc ?? result.doc}
+                            label={t.history.open}
+                            onRendered={onRendered}
+                            onSpan={onSpan}
+                            editor={editor}
+                            space={space}
+                            folder={folder}
+                          />
+                        </>
+                      ) : (
+                        lines && <RawDiff diff={lines} />
+                      )}
+                    </div>
+                  )}
+                </Arrive>
+              </>
+            )}
+          </Arrive>
         </div>
       </div>
 
@@ -545,11 +573,13 @@ export default function HistoryMode({
           aria-label={t.history.list}
           className="sticky top-(--topbar-h) h-[calc(100svh-var(--topbar-h))] w-72 shrink-0 self-start overflow-y-auto border-l @min-[46rem]:w-80"
         >
-          {status === 'ok' ? (
-            versionList(true)
-          ) : (
-            <div className="p-3 text-xs text-muted-foreground">{status === 'loading' ? t.history.loading : ''}</div>
-          )}
+          <Arrive
+            waiting={
+              status === 'loading' && <div className="p-3 text-xs text-muted-foreground">{t.history.loading}</div>
+            }
+          >
+            {status === 'ok' && versionList(true)}
+          </Arrive>
         </aside>
       )}
 
@@ -687,7 +717,7 @@ function EditorsNote({ status, members }: { status: string; members: boolean }) 
     )
   if (status === 'loading' || (status === 'ready' && members))
     return (
-      <p role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+      <p role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground pb-late">
         <Spinner />
         {h.editorsLoading}
       </p>

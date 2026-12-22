@@ -7,6 +7,7 @@ import { FieldControl, isWrong, WrongNote } from '@/components/props/PropControl
 import { Skeleton } from '@/components/ui/skeleton'
 import { isPropertyKey, showValue } from '@/lib/pageTypes'
 import { tp } from '@/i18n/props'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // The properties of a page of a type, below its subtitle and tags: one control
 // per field of the type, in the type's order. It edits the header keys that are
@@ -71,7 +72,10 @@ export default function PropertyPanel({
         <>
           {notice && <p className="mb-1.5 text-xs text-muted-foreground">{notice}</p>}
           {fields.length > 0 && (
-            <div className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 @max-xl:grid-cols-1 @max-xl:gap-y-1">
+            <Rows
+              as="div"
+              className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 @max-xl:grid-cols-1 @max-xl:gap-y-1"
+            >
               {fields.map((f, i) => {
                 const id = `${idBase}-${i}`
                 const label = f.title || f.key
@@ -113,15 +117,15 @@ export default function PropertyPanel({
                   </div>
                 )
               })}
-            </div>
+            </Rows>
           )}
-          {extra.length > 0 && (
+          <Reveal open={extra.length > 0}>
             <details className="group mt-2 border-t pt-1.5" data-slot="not-in-type">
               <summary className="flex cursor-pointer touch-hit-y list-none items-center gap-1 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
                 <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
                 {tp.panel.notInType(extra.length)}
               </summary>
-              <ul className="mt-1.5 grid gap-1">
+              <Rows className="mt-1.5 grid gap-1 pb-fade">
                 {extra.map((k) => (
                   <li key={k} data-key={k} className="flex items-center gap-2 text-xs">
                     <span className="w-28 shrink-0 truncate font-mono text-muted-foreground" title={k}>
@@ -143,9 +147,9 @@ export default function PropertyPanel({
                     )}
                   </li>
                 ))}
-              </ul>
+              </Rows>
             </details>
-          )}
+          </Reveal>
         </>
       )}
       {renaming && type && (

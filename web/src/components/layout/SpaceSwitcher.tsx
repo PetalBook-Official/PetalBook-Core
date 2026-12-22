@@ -27,6 +27,7 @@ import { OrgSection } from './TenantSwitcher'
 import { useTenant } from './TenantProvider'
 import { useSpaceActions } from './useSpaceActions'
 import { settingsPreload } from '@/lib/preload'
+import { Rows } from '@/components/ui/motion'
 
 // Accounts mode, and the engine of several local spaces: the space in use, the others to switch to, and making,
 // renaming or (local only) removing one. The space is in the address, so switching is navigating.
@@ -115,36 +116,41 @@ export function SpaceSwitcher() {
               )}
               <div className="max-h-[min(26rem,60dvh)] overflow-y-auto">
                 <DropdownMenuRadioGroup value={id ?? ''} onValueChange={(v) => navigate(spaceUrls(String(v)).home())}>
-                  {shown.map((s) => (
-                    <div key={s.id} className="flex items-center" data-slot="space-row">
-                      <DropdownMenuRadioItem value={s.id} className={cn(row, 'min-w-0 flex-1')}>
-                        <SpaceMark icon={s.icon} className="size-4" />
-                        <span className="truncate">{s.name}</span>
-                        {s.personal && <span className="text-xs text-muted-foreground">{t.spaces.personal}</span>}
-                        {(s.storage?.cache === 'archived' || s.storage?.cache === 'restoring') && (
-                          <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
-                            {ts.restoring.archivedHint}
-                          </span>
-                        )}
-                        {s.disabled && (
-                          <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
-                            {t.spaces.disabledMark}
-                          </span>
-                        )}
-                      </DropdownMenuRadioItem>
-                      {/* A separate item, so the arrow keys reach it; it keeps the menu open. */}
-                      <DropdownMenuItem
-                        closeOnClick={false}
-                        aria-label={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
-                        title={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
-                        data-slot="space-pin"
-                        className={cn(row, 'size-8 shrink-0 justify-center p-0 max-md:size-11 pointer-coarse:size-11')}
-                        onClick={() => togglePin(s)}
-                      >
-                        {s.pinned ? <Pin className="fill-current" /> : <Pin className="text-muted-foreground" />}
-                      </DropdownMenuItem>
-                    </div>
-                  ))}
+                  <Rows as="div">
+                    {shown.map((s) => (
+                      <div key={s.id} className="flex items-center" data-slot="space-row">
+                        <DropdownMenuRadioItem value={s.id} className={cn(row, 'min-w-0 flex-1')}>
+                          <SpaceMark icon={s.icon} className="size-4" />
+                          <span className="truncate">{s.name}</span>
+                          {s.personal && <span className="text-xs text-muted-foreground">{t.spaces.personal}</span>}
+                          {(s.storage?.cache === 'archived' || s.storage?.cache === 'restoring') && (
+                            <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
+                              {ts.restoring.archivedHint}
+                            </span>
+                          )}
+                          {s.disabled && (
+                            <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
+                              {t.spaces.disabledMark}
+                            </span>
+                          )}
+                        </DropdownMenuRadioItem>
+                        {/* A separate item, so the arrow keys reach it; it keeps the menu open. */}
+                        <DropdownMenuItem
+                          closeOnClick={false}
+                          aria-label={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
+                          title={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
+                          data-slot="space-pin"
+                          className={cn(
+                            row,
+                            'size-8 shrink-0 justify-center p-0 max-md:size-11 pointer-coarse:size-11',
+                          )}
+                          onClick={() => togglePin(s)}
+                        >
+                          {s.pinned ? <Pin className="fill-current" /> : <Pin className="text-muted-foreground" />}
+                        </DropdownMenuItem>
+                      </div>
+                    ))}
+                  </Rows>
                 </DropdownMenuRadioGroup>
                 {searching && shown.length === 0 && (
                   <p className="px-2 py-3 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</p>

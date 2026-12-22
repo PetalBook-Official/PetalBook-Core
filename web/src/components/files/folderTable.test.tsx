@@ -160,7 +160,7 @@ describe('the folder as a table', () => {
     await open()
     const star = document.querySelector<HTMLElement>('tr[data-row^="p:"] [data-slot="row-star"]')!
     expect(star.className).toMatch(/opacity-0/)
-    expect(star.className).toMatch(/duration-150/)
+    expect(star.className).toMatch(/duration-fast/)
     expect(star.className).toMatch(/transition-opacity/)
     expect(star.className).toMatch(/group-hover\/row:opacity-100/)
     expect(star.className).toMatch(/pointer-coarse:opacity-40/)

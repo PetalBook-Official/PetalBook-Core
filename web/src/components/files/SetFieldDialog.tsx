@@ -22,6 +22,7 @@ import { t } from '@/i18n'
 import { tbk } from '@/i18n/bulk'
 import { RefusedPages } from './RefusedPages'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Reveal } from '@/components/ui/motion'
 
 const OTHER = '\u0000other'
 
@@ -85,7 +86,7 @@ export default function SetFieldDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <form
-          className="grid gap-3"
+          className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault()
             void submit()
@@ -157,7 +158,7 @@ export default function SetFieldDialog({
             />
             {tbk.removeField}
           </label>
-          {refused && <RefusedPages pages={refused} nameOf={nameOf} />}
+          <Reveal open={!!refused}>{refused && <RefusedPages pages={refused} nameOf={nameOf} />}</Reveal>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {tbk.cancel}

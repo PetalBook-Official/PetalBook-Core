@@ -30,6 +30,7 @@ import { lang } from '@/i18n'
 import { weekStartsOnMonday } from '@/lib/weekStart'
 import { tcal } from '@/i18n/calendar'
 import { Bar, NavButton, Notes, pageName, PageChip, type StyleOf } from './DateViewKit'
+import { useOpening } from '@/components/ui/motion'
 
 // The timeline of a folder or a tag: a row for each page, a bar from its start to its end over a range of weeks. A
 // page without an end is one day long; one without a start is not drawn, and a note counts them. Only the weeks of the
@@ -99,6 +100,7 @@ export default function TimelineView({ scope, type, start: chosen, end, filters,
   )
   const noStart = start === 'created' ? 0 : (groups.data?.empty ?? 0)
 
+  const shown = useOpening<HTMLDivElement>(`${origin} ${zoom}`)
   const move = (dir: 1 | -1) => setOrigin(addDays(origin, 7 * z.step * dir))
   const pickZoom = (to: Zoom) => {
     setZoom(to)
@@ -163,14 +165,17 @@ export default function TimelineView({ scope, type, start: chosen, end, filters,
         </p>
       )}
       {bars.length === 0 && !loading && !error && (
-        <p className="py-8 text-center text-sm text-muted-foreground">{tcal.timeline.empty}</p>
+        <p className="py-8 text-center text-sm text-muted-foreground pb-fade">{tcal.timeline.empty}</p>
       )}
-      {compact ? (
-        bars.length > 0 && <WeekList bars={bars} origin={origin} monday={monday} style={style} />
-      ) : (
-        // The weeks stay on screen while their pages are read: moving or zooming does not blink the chart away.
-        <Chart bars={bars} origin={origin} days={days} dayW={z.dayW} zoom={zoom} today={today} style={style} />
-      )}
+      {/* Other weeks, or another zoom, fade in. */}
+      <div ref={shown}>
+        {compact ? (
+          bars.length > 0 && <WeekList bars={bars} origin={origin} monday={monday} style={style} />
+        ) : (
+          // The weeks stay on screen while their pages are read: moving or zooming does not blink the chart away.
+          <Chart bars={bars} origin={origin} days={days} dayW={z.dayW} zoom={zoom} today={today} style={style} />
+        )}
+      </div>
     </div>
   )
 }
@@ -223,7 +228,7 @@ function WeekList({ bars, origin, monday, style }: { bars: BarOf[]; origin: Day;
             <h3 className="mb-1 text-xs font-medium text-muted-foreground">{label}</h3>
             <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
               {g.bars.map((b) => (
-                <li key={b.page.id} className="min-w-0">
+                <li key={b.page.id} className="min-w-0 pb-fade">
                   <PageChip
                     page={b.page}
                     style={style}
@@ -332,7 +337,7 @@ function Chart({
             const cutL = b.span.start < origin
             const cutR = daysBetween(origin, b.span.end) > days - 1
             return (
-              <li key={b.page.id} data-row={b.page.id} className="flex border-b last:border-b-0">
+              <li key={b.page.id} data-row={b.page.id} className="flex border-b last:border-b-0 pb-fade">
                 <div className="sticky left-0 z-10 shrink-0 bg-card px-2 py-1" style={{ width: LABEL_W }}>
                   <PageChip page={b.page} style={style} className="text-sm">
                     <span className="block truncate text-xs text-muted-foreground">{range(b)}</span>

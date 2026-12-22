@@ -15,6 +15,7 @@ import { RestoreGate } from './RestoreGate'
 import { AdminViewBanner, AdminViewGate } from './AdminView'
 import { useTenant } from './TenantProvider'
 import { useOtherTenantOfSpace } from './useSpaceTenant'
+import { Reveal } from '@/components/ui/motion'
 
 // Only a space the person can open: anything else is the same "not found",
 // whether it does not exist or is someone else's. (An administrator can open
@@ -64,7 +65,9 @@ export function SpaceGate() {
   // A new key per space: nothing of the old one stays mounted.
   return (
     <>
-      {inOpenView(current) && <AdminViewBanner key={`view:${space}`} space={current} />}
+      <Reveal key={`view:${space}`} edge open={inOpenView(current)}>
+        {inOpenView(current) && <AdminViewBanner space={current} />}
+      </Reveal>
       <ReadOnlyBar key={`readonly:${space}`} />
       <StorageNoticeBanner key={`storage:${space}`} />
       <SettingsNoticeBanner key={`notice:${space}`} />
