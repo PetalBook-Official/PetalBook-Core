@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
+import { QUIET } from '@/components/auth/ProviderButtons'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { ts } from '@/i18n/signin'
@@ -53,7 +54,7 @@ export function EmailCodeStep({
   // rule), and whether it still needs an answer: another code waits for it.
   captcha?: ReactNode
   captchaMissing?: boolean
-  // The other ways in (providers, passkey), behind "Other ways to sign in".
+  // The other ways in (providers, passkey), behind "More ways to sign in".
   others?: ReactNode
 }) {
   const [showOthers, setShowOthers] = useState(false)
@@ -122,7 +123,7 @@ export function EmailCodeStep({
         <span className="sr-only" aria-live="polite">
           {counted && resendIn === 0 ? ts.emailCode.resendReady : ''}
         </span>
-        <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <div className="flex justify-center">
           {onResend &&
             (resendIn > 0 ? (
               <span className="inline-flex min-h-11 items-center text-sm text-muted-foreground">
@@ -133,19 +134,25 @@ export function EmailCodeStep({
                 {ts.emailCode.resend}
               </button>
             ))}
+        </div>
+        <div data-slot="code-choices" className="flex flex-wrap items-center justify-center gap-x-5">
           {onPassword && (
-            <button type="button" className={LINK} onClick={onPassword}>
-              {ts.login.usePassword}
+            <button type="button" className={QUIET} onClick={onPassword}>
+              {ts.emailCode.usePassword}
             </button>
           )}
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-x-6">
-          <button type="button" className={LINK} onClick={onOther}>
+          <button type="button" className={QUIET} onClick={onOther}>
             {ts.emailCode.other}
           </button>
-          {others && !showOthers && (
-            <button type="button" className={LINK} onClick={() => setShowOthers(true)}>
-              {ts.emailCode.otherWays}
+          {others && (
+            <button
+              type="button"
+              className={QUIET}
+              aria-label={ts.login.moreWays}
+              aria-expanded={showOthers}
+              onClick={() => setShowOthers(!showOthers)}
+            >
+              {ts.emailCode.moreWays}
             </button>
           )}
         </div>

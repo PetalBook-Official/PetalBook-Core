@@ -1,15 +1,16 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useState, type MouseEvent, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { providerStartUrl } from '@/api/client'
 import type { PublicProvider } from '@/api/types'
 import { cn } from 'cn'
 import { buttonVariants } from '@/components/ui/button'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
 import { ts } from '@/i18n/signin'
 import { ProviderIcon, presetOf } from './ProviderIcon'
 
 // 44px high: a touch target on a phone or tablet, and the least the brands' guidelines ask for.
-export const WIDE = 'w-full min-w-0 justify-center gap-2.5 px-3 h-11 touch-hit'
+export const WIDE = 'w-full min-w-0 justify-center gap-2.5 px-3 h-11 pointer-coarse:h-11 touch-hit'
 
 // Google, Microsoft and Apple ask for their button in set colors, light and dark: Google's white (dark gray in the
 // dark) with its gray border, Microsoft's white (dark gray) with the gray text, Apple's white with an outline (its style
@@ -48,6 +49,18 @@ export const TILE =
 
 // Where the mark sits in a row of the list: at the start, so the words of every row line up in the middle.
 export const TILE_MARK = 'absolute left-3.5 top-1/2 size-5 -translate-y-1/2'
+
+// The one main button of the step an organization's single sign-on has: the app's own colors, whatever the provider.
+// The name of the organization may be long: it wraps, so that the button always ends in what it does.
+export const SSO_BUTTON = cn(
+  buttonVariants({ variant: 'default' }),
+  WIDE,
+  'h-auto min-h-11 py-2 whitespace-normal pointer-coarse:h-auto',
+)
+
+// A choice of a step that is not its main one: plain words, 44px high for a finger.
+export const QUIET =
+  'inline-flex min-h-11 items-center justify-center text-sm text-muted-foreground pb-press hover:text-foreground active:opacity-60'
 
 // In place of the mark while the row's request or navigation is on its way.
 export function TileSpinner() {
@@ -101,6 +114,62 @@ export function ProviderLinks({
         </a>
       ))}
     </>
+  )
+}
+
+// How many ways in a step lists before the rest wait behind a button.
+const SHOWN = 3
+
+// Which providers a short list shows. Google and Apple are always among them: Apple asks that its button is prominent
+// and needs no scrolling, Google that its own is as prominent as any other provider's. The order stays. `before` is how
+// many rows the step lists before them.
+export function splitWays(providers: PublicProvider[], passkey: boolean, before = 0) {
+  if (before + providers.length + (passkey ? 1 : 0) <= SHOWN)
+    return { shown: providers, rest: [], passkeyShown: passkey }
+  const always = (p: PublicProvider) => ['google', 'apple'].includes(brandOf(p.icon))
+  let free = SHOWN - before - providers.filter(always).length
+  const shown = providers.filter((p) => always(p) || free-- > 0)
+  return { shown, rest: providers.filter((p) => !shown.includes(p)), passkeyShown: false }
+}
+
+// The other ways in under a step's own: a short list, and a button that opens the rest.
+export function WaysIn({
+  lead,
+  passkey,
+  providers,
+  ...links
+}: {
+  // A row before the providers, always there: one of those that show.
+  lead?: ReactNode
+  passkey: ReactNode
+} & Parameters<typeof ProviderLinks>[0]) {
+  const [open, setOpen] = useState(false)
+  const { shown, rest, passkeyShown } = splitWays(providers, !!passkey, lead ? 1 : 0)
+  const folded = rest.length > 0 || (!!passkey && !passkeyShown)
+  return (
+    <div>
+      <TileGrid>
+        {lead}
+        <ProviderLinks providers={shown} {...links} />
+        {passkeyShown && passkey}
+      </TileGrid>
+      {folded && (
+        <>
+          {/* Before what it opens: the next Tab goes there, and nothing moves under the pointer. */}
+          <button type="button" className={`${QUIET} mt-1 w-full`} aria-expanded={open} onClick={() => setOpen(!open)}>
+            {ts.login.moreWays}
+          </button>
+          <Reveal open={open}>
+            <div className="pt-1">
+              <TileGrid>
+                <ProviderLinks providers={rest} {...links} />
+                {passkey}
+              </TileGrid>
+            </div>
+          </Reveal>
+        </>
+      )}
+    </div>
   )
 }
 
