@@ -3,6 +3,7 @@
 // one that has no page. The pages are those of the schedule folder (data/schedule.ts).
 
 import type { Todo } from '../../types.ts'
+import { browserZone, endOfDay, zonedInstant, partsOf } from '../../../lib/zonedTime.ts'
 
 // A to-do as the server keeps it: the owner, and the organization of its space when it has one (for the list's filter).
 export interface TodoRec extends Todo {
@@ -27,17 +28,18 @@ export function seedTodos(
   user: string,
   space: { id: string; name: string; tenant?: string },
   now: number,
+  zone: string = browserZone(),
 ): void {
   const at = (ms: number) => new Date(Math.floor(ms / 60_000) * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z')
-  const local = new Date(now)
+  // 9:00 of the day `days` from today, in the zone.
   const morning = (days: number) => {
-    const d = new Date(local.getFullYear(), local.getMonth(), local.getDate() + days, 9, 0, 0)
-    return d.getTime()
+    const p = partsOf(now, zone)
+    const d = new Date(Date.UTC(p.y, p.m - 1, p.d + days))
+    return zonedInstant(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), 9, 0, zone)
   }
   // Later today, whatever the hour: two hours on, but not past midnight.
-  const endOfToday = new Date(local.getFullYear(), local.getMonth(), local.getDate() + 1).getTime()
-  const today = Math.min(now + 2 * HOUR, endOfToday - 60_000)
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  const today = Math.min(now + 2 * HOUR, endOfDay(now, zone) - 60_000)
+  const tz = zone
   let n = 0
   const make = (rec: Partial<TodoRec> & Pick<TodoRec, 'title'>) => {
     n++
