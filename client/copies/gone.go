@@ -2,6 +2,7 @@ package copies
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -113,7 +114,7 @@ func (s *Service) heard(ctx context.Context, r row, h Head) (row, error) {
 		}
 		r.Gone, c.goneAt = next, &ran
 	}, nil)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNoCopy) { // turned off meanwhile
 		return r, err
 	}
 	if now, ok := s.row(r.ID); ok {
