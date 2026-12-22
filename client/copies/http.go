@@ -140,7 +140,7 @@ func (h *httpUpstream) refused(resp *http.Response) error {
 	case !well || resp.StatusCode/100 == 3:
 		return &Unavailable{Offline: true, RetryAfter: after, Err: fmt.Errorf("what answered (%d) is not the server", resp.StatusCode)}
 	}
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden && e.Copies != nil {
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden && (e.Copies != nil || len(e.Remove) > 0) {
 		ended := &Ended{Remove: e.Remove, Code: e.Error, Msg: e.Message}
 		if e.Copies != nil {
 			ended.Copies = *e.Copies

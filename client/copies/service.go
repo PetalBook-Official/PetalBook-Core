@@ -1178,20 +1178,21 @@ func (s *Service) syncNow(ctx context.Context, a *account, r row) error {
 	case r.State == stateMaking:
 		return s.make(ctx, r.ID)
 	}
-	cred := s.credOf(r)
-	if cred == nil {
-		return noSignIn()
-	}
-	jobs, err := s.heads(ctx, a, cred, r.ID, true)
-	if err != nil {
-		return err
-	}
-	for _, j := range jobs {
-		if err := s.act(ctx, j.id, j.v, true); err != nil {
+	for {
+		cred := s.credOf(r)
+		if cred == nil {
+			return noSignIn()
+		}
+		jobs, err := s.heads(ctx, a, cred, r.ID, true)
+		for _, j := range jobs {
+			err = cmp.Or(err, s.act(ctx, j.id, j.v, true))
+		}
+		now, ok := s.row(r.ID)
+		if other := s.credOf(now); err == nil || !ok || !cred.Ended || other == nil || other == cred || other.Ended {
 			return err
 		}
+		r = now // the sign-in ended, and another reaches the copy
 	}
-	return nil
 }
 
 // Close stops the loop, sends what is not sent yet, for a short time, and

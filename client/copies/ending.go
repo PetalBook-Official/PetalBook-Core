@@ -115,7 +115,14 @@ func (s *Service) carryOut(ctx context.Context, id string, v verdict, byHand boo
 	}
 	switch v.Remove {
 	case removeCopy, releaseCopy:
-		return s.remove(ctx, id, v.Reason, v.Confirm)
+		r, _ := s.row(id)
+		if err := s.remove(ctx, id, v.Reason, v.Confirm); err != nil {
+			return err
+		}
+		if a, cred := s.accountOf(r), s.credOf(r); v.Confirm && a != nil && cred != nil {
+			s.confirmRemovals(ctx, a, cred)
+		}
+		return nil
 	case sendThenRelease:
 		// Nothing can be fetched any more, only sent.
 		if err := s.sync(ctx, id, false, true, byHand); err != nil {
