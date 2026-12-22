@@ -701,6 +701,9 @@ function LoginForm({
       {optional && !passkeyOnly && passkey(true)}
     </>
   )
+  // An address that signed in with its password last on this device comes to the password first: a code is a click away.
+  const codeOffered =
+    identifierFirst && providers.emailCode && username.includes('@') && !found?.enforced && !passkeyOnly
   const hasRows = (step === 'password' && !!found) || (optional && (!!sso || (canPasskey && !passkeyOnly)))
   // The same in short, where they are listed at once.
   const ways = (lead?: ReactNode) => (
@@ -1028,24 +1031,22 @@ function LoginForm({
               >
                 {busy ? t.login.submitting : t.login.submit}
               </Button>
+              {(providers.forgot || codeOffered) && (
+                <div data-slot="password-choices" className="flex flex-wrap items-center justify-center gap-x-5">
+                  {providers.forgot && (
+                    <Link to="/forgot" className={QUIET}>
+                      {tm.links.forgot}
+                    </Link>
+                  )}
+                  {codeOffered && (
+                    <button type="button" className={QUIET} onClick={() => void codeInstead()} disabled={finding}>
+                      {finding ? ts.emailCode.sending : ts.emailCode.useCode}
+                    </button>
+                  )}
+                </div>
+              )}
             </form>
           )}
-          {step === 'password' && providers.forgot && (
-            <Link to="/forgot" className={LINK}>
-              {tm.links.forgot}
-            </Link>
-          )}
-          {step === 'password' &&
-            identifierFirst &&
-            providers.emailCode &&
-            username.includes('@') &&
-            !found?.enforced &&
-            !passkeyOnly && (
-              // An address that signed in with its password last on this device comes here first: a code is a click away.
-              <button type="button" className={LINK} onClick={() => void codeInstead()} disabled={finding}>
-                {finding ? ts.emailCode.sending : ts.emailCode.useCode}
-              </button>
-            )}
           {(step === 'identify' || step === 'password') && hasRows && otherWays}
           {(step === 'identify' || step === 'password') && (providers.register || providers.orgCreation) && (
             <div className="grid justify-items-center text-center text-sm">

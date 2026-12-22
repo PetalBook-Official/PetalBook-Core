@@ -422,10 +422,17 @@ describe('the way this device signed in last', () => {
     await m!.unmount()
     // Signed out on purpose: the account is forgotten, the way in is not.
     localStorage.removeItem('petalbook.lastAccount')
-    await open()
+    await open({}, (d) => void (d.auth.forgot = true))
     await continueWith(ADMIN_EMAIL.toUpperCase())
     await settle(() => passwordInput() !== null, 'the password step')
     expect(sentTo('/api/auth/email/begin')).toHaveLength(0)
+    // With the way to a forgotten password in one quiet row, as the code step's own choices.
+    const row = document.querySelector('[data-slot="password-choices"]')!
+    expect([...row.children].map((c) => c.textContent)).toEqual([tm.links.forgot, ts.emailCode.useCode])
+    for (const c of row.children) {
+      expect(c.className).toMatch(/\bmin-h-11\b/)
+      expect(c.className).not.toMatch(/\bunderline\b/)
+    }
     await click(buttonWith(ts.emailCode.useCode))
     await settle(() => codeStep() !== null, 'the code step')
     // Another address is not this one: a code, as for anyone.
