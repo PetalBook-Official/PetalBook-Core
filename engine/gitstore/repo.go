@@ -67,6 +67,9 @@ type Repo struct {
 
 	// ensureFn is set for a partial clone (see SetEnsure).
 	ensureFn atomic.Pointer[EnsureFunc]
+
+	// flush: the objects written are flushed to the disk (see durable).
+	flush bool
 }
 
 // New returns a Repo.
@@ -116,6 +119,9 @@ const looseWriteTries = 3
 func (r *Repo) run(ctx context.Context, c Cmd) (string, error) {
 	c.Dir = r.opt.Dir
 	c.AllowUnsafe = r.opt.AllowUnsafe
+	if sub, _ := subcommand(c.Args); r.flush && looseObjectWriters[sub] {
+		c.Args = append(append([]string{}, flushArgs...), c.Args...)
+	}
 	if sub, _ := subcommand(c.Args); lockingWrites[sub] {
 		var cancel context.CancelFunc
 		ctx, cancel = notCanceled(ctx)

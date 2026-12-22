@@ -97,6 +97,8 @@ type SyncError struct {
 	Code string
 	Msg  string
 	Err  error
+	// Paths are, for SyncDirty, all the files in the way.
+	Paths []string
 }
 
 func (e *SyncError) Error() string { return e.Msg }
@@ -104,6 +106,11 @@ func (e *SyncError) Unwrap() error { return e.Err }
 
 func syncErr(code string, err error, format string, a ...any) error {
 	return &SyncError{Code: code, Msg: gitstore.Scrub(fmt.Sprintf(format, a...)), Err: err}
+}
+
+// dirtyErr is the refusal of a join for files in its way.
+func dirtyErr(paths []string, format string) error {
+	return &SyncError{Code: SyncDirty, Msg: gitstore.Scrub(fmt.Sprintf(format, strings.Join(firstN(paths, 3), ", "))), Paths: paths}
 }
 
 // syncNetError turns a failed network command into a SyncError.
@@ -133,6 +140,9 @@ type SyncOptions struct {
 	Cred        gitstore.Credential
 	// NetTimeout bounds each command that talks to the repository (default 60 s).
 	NetTimeout time.Duration
+	// Partial fetches commits and folders without the files' contents, which
+	// are then fetched for the files that a join needs (a partial clone).
+	Partial bool
 	// Runner and AllowUnsafe are for tests (a recorder, local paths as remotes).
 	Runner      gitstore.Runner
 	AllowUnsafe bool
@@ -175,11 +185,15 @@ type SyncResult struct {
 	ConflictPages int
 	// Attempts is how many rounds it took (the repository moved under a push).
 	Attempts int
+	// Tip is the fetched commit a Join took in, and Head the space's commit
+	// after it.
+	Tip, Head string
 }
 
 type syncer struct {
 	repo        gitstore.Store
 	url, branch string
+	partial     bool
 	mu          sync.Mutex // one sync at a time
 	// hook, a test's (nil otherwise), is told the stage a round is at
 	// ("fetched", "before push").
@@ -227,7 +241,7 @@ func (s *Space) EnableSync(ctx context.Context, o SyncOptions) error {
 			return err
 		}
 	}
-	y := &syncer{repo: repo, url: o.URL, branch: o.Branch}
+	y := &syncer{repo: repo, url: o.URL, branch: o.Branch, partial: o.Partial}
 	if prev := s.syn.Load(); prev != nil {
 		y.hook = prev.hook
 	}
@@ -344,8 +358,14 @@ type JoinOptions struct {
 	// takes back here what it dropped.
 	Base string
 	// NoServiceWrites: nothing is committed that the join itself does not
-	// need. Links to pages that moved are not repaired.
+	// need. Links to pages that moved are not repaired. It is so for every join
+	// of a space opened with Options.NoServiceWrites.
 	NoServiceWrites bool
+	// BeforeMove, when set, is told the commit the space is about to move to,
+	// before its first file changes: with it and the commit from before,
+	// FinishMove finishes a move that a crash cut short. An error stops the
+	// join with nothing changed. The space is locked meanwhile.
+	BeforeMove func(to string) error
 }
 
 // FetchRemote fetches the branch the space syncs with and returns its commit,
@@ -367,6 +387,7 @@ func (s *Space) FetchRemote(ctx context.Context) (string, error) {
 // ErrBaseUnknown when the space does not have the base.
 func (s *Space) Join(ctx context.Context, o JoinOptions) (SyncResult, error) {
 	res := SyncResult{State: SyncEqual, Attempts: 1}
+	o.NoServiceWrites = o.NoServiceWrites || s.noServiceWrites
 	y, ctx, done, err := s.syncStart(ctx)
 	if err != nil {
 		return res, err
@@ -391,7 +412,15 @@ func (s *Space) Join(ctx context.Context, o JoinOptions) (SyncResult, error) {
 		}
 	}
 	res.ConflictPages = conflictPages(res)
+	res.Tip, res.Head = y.repo.RemoteTip(ctx, y.branch), y.repo.Head(ctx)
 	return res, nil
+}
+
+func (o JoinOptions) moving(to string) error {
+	if o.BeforeMove == nil {
+		return nil
+	}
+	return o.BeforeMove(to)
 }
 
 // isCommitID reports whether s is a whole commit id, and no other name of one.
@@ -487,7 +516,15 @@ func (s *Space) syncFlush() error {
 func (s *Space) syncFetch(ctx context.Context, y *syncer) error {
 	s.cm.runMu.Lock()
 	defer s.cm.runMu.Unlock()
-	if err := y.repo.Fetch(ctx, y.branch, false); err != nil {
+	fetch := y.repo.Fetch
+	if y.partial {
+		ps, ok := gitstore.Partial(y.repo)
+		if !ok {
+			return errors.New("the repository backend has no partial clones")
+		}
+		fetch = ps.FetchFiltered
+	}
+	if err := fetch(ctx, y.branch, false); err != nil {
 		if gitstore.IsNoBranch(err) {
 			if y.repo.RemoteTip(ctx, y.branch) != "" {
 				return syncErr(SyncNoBranch, err, "the repository has no branch %s any more", y.branch)
@@ -601,6 +638,9 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *S
 		if err := s.refuseCaseClash(ctx, y, tip); err != nil {
 			return nil, false, false, err
 		}
+		if err := o.moving(tip); err != nil {
+			return nil, false, false, err
+		}
 		if err := repo.ResetHard(ctx, tip); err != nil {
 			return nil, false, false, syncErr(SyncOther, err, "could not take the repository's files: %s", err.Error())
 		}
@@ -625,7 +665,7 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *S
 	case behind == 0:
 		return nil, false, false, nil // ahead or equal: nothing comes in
 	case ahead == 0:
-		ids, all, err := s.moveToTip(ctx, y, head, tip, res)
+		ids, all, err := s.moveToTip(ctx, y, o, head, tip, res)
 		if err != nil {
 			return nil, false, false, err
 		}
@@ -650,7 +690,7 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *S
 // moveToTip moves the space from head to the fetched tip, whose files become
 // the space's: nothing the space has beyond it is kept, so the caller has made
 // sure there is nothing.
-func (s *Space) moveToTip(ctx context.Context, y *syncer, head, tip string, res *SyncResult) (ids []string, all bool, err error) {
+func (s *Space) moveToTip(ctx context.Context, y *syncer, o JoinOptions, head, tip string, res *SyncResult) (ids []string, all bool, err error) {
 	repo := y.repo
 	raw, derr := repo.DiffRaw(ctx, head, tip)
 	var changes []gitstore.Change
@@ -676,7 +716,10 @@ func (s *Space) moveToTip(ctx context.Context, y *syncer, head, tip string, res 
 		return nil, false, merr
 	} else if len(mod) > 0 {
 		sort.Strings(mod)
-		return nil, false, syncErr(SyncDirty, nil, "the space has changes that were not made through it (%s); commit or restore them first", strings.Join(firstN(mod, 3), ", "))
+		return nil, false, dirtyErr(mod, "the space has changes that were not made through it (%s); commit or restore them first")
+	}
+	if err := o.moving(tip); err != nil {
+		return nil, false, err
 	}
 	if err := repo.ResetHard(ctx, tip); err != nil {
 		return nil, false, syncErr(SyncDirty, err, "the space's files could not be moved to the repository's: %s", err.Error())
@@ -712,7 +755,7 @@ func (s *Space) joinOnBase(ctx context.Context, y *syncer, o JoinOptions, head, 
 		return nil, false, false, err
 	}
 	if len(here) == 0 {
-		ids, all, err = s.moveToTip(ctx, y, head, tip, res)
+		ids, all, err = s.moveToTip(ctx, y, o, head, tip, res)
 		return ids, all, false, err
 	}
 	ids, all, merged, err = s.mergeLocked(ctx, y, o, base, head, tip, res)
@@ -759,7 +802,7 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 	}
 	if len(mod) > 0 {
 		sort.Strings(mod)
-		return nil, false, false, syncErr(SyncDirty, nil, "the space has changes that were not made through it (%s); commit or restore them first", strings.Join(firstN(mod, 3), ", "))
+		return nil, false, false, dirtyErr(mod, "the space has changes that were not made through it (%s); commit or restore them first")
 	}
 	oc, err := repo.DiffRaw(ctx, base, head)
 	if err != nil {
@@ -1021,7 +1064,7 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 			return nil, false, false, err
 		}
 		if same {
-			ids, all, err := s.moveToTip(ctx, y, head, tip, res)
+			ids, all, err := s.moveToTip(ctx, y, o, head, tip, res)
 			if err == nil {
 				// What ours decided is told, though theirs left nothing.
 				res.Conflicts = append(res.Conflicts, mres.Conflicts...)
@@ -1039,7 +1082,7 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 	if n := len(mres.Conflicts) + len(fileConflicts); n > 0 {
 		msg += fmt.Sprintf(" (%d conflict(s) kept as copies)", n)
 	}
-	commit, err := repo.CommitMerge(ctx, tip, put, remove, msg, author, committer)
+	commit, err := repo.CommitMerge(ctx, tip, put, remove, msg, author, committer, o.BeforeMove)
 	if err != nil {
 		return nil, false, false, syncErr(SyncOther, err, "could not make the merge: %s", err.Error())
 	}
@@ -1192,7 +1235,7 @@ func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head s
 		clash = append(clash, p)
 	}
 	if len(clash) > 0 {
-		return syncErr(SyncDirty, nil, "files in the space that no commit has would be overwritten (%s); move them away first", strings.Join(firstN(clash, 3), ", "))
+		return dirtyErr(clash, "files in the space that no commit has would be overwritten (%s); move them away first")
 	}
 	return nil
 }

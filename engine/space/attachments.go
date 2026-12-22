@@ -56,6 +56,15 @@ type AssetBackend interface {
 	Put(ctx context.Context, files []AssetFile, author, committer gitstore.Identity) error
 }
 
+// AssetUnknowner is what an AssetBackend also is when it does not have the
+// whole table: a device that keeps a copy of a space knows only the files it
+// has fetched.
+type AssetUnknowner interface {
+	// Unknown reports whether the backend cannot say that rel does not exist.
+	// Such a file is not listed as missing.
+	Unknown(rel string) bool
+}
+
 // SetAssets gives the space its attachment repository (nil takes it away).
 // The files already in assets/ stay where they are and are read from there
 // until a move takes them out.
@@ -82,6 +91,9 @@ func (s *Space) assetExists(rel string) bool {
 	if b := s.Assets(); b != nil {
 		if below, ok := strings.CutPrefix(rel, AssetsDir+"/"); ok {
 			if _, ok := b.Lookup(below); ok {
+				return true
+			}
+			if u, ok := b.(AssetUnknowner); ok && u.Unknown(below) {
 				return true
 			}
 		}
@@ -215,9 +227,11 @@ func (s *Space) OpenFileTag(ctx context.Context, rel string) (*os.File, fs.FileI
 	b, below, _, direct, ok := s.repoAsset(rel)
 	if !ok {
 		f, st, err := s.OpenFile(rel)
-		return f, st, "", err
-	}
-	if !direct {
+		if u, may := b.(AssetUnknowner); !errors.Is(err, ErrNotFound) || !may || !u.Unknown(below) {
+			return f, st, "", err
+		}
+		// The backend does not know whether there is one: it finds out.
+	} else if !direct {
 		// While the attachments are being copied, the space's own files
 		// are the ones to read: no network.
 		if f, st, err := s.OpenFile(rel); err == nil {

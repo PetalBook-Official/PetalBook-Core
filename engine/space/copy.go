@@ -1,0 +1,405 @@
+package space
+
+// What a copy of a server's space needs of the engine beside Join and Apply
+// (docs/design/milestones/server-spaces-offline.md, 1.4; client/copies is the
+// loop that uses it): which files differ from a commit, a commit of a part of
+// them, a move of the files that a crash cut short, and what in the folder no
+// commit has.
+
+import (
+	"context"
+	"errors"
+	"io"
+	"sort"
+
+	"petalbook.app/core/engine/gitstore"
+)
+
+// TreeChange is a file that differs between two commits. An ID is the file's
+// blob id, "" when there is no file; a Mode is git's ("100644").
+type TreeChange struct {
+	Path           string
+	OldID, OldMode string
+	NewID, NewMode string
+}
+
+// Deleted reports whether the file is gone.
+func (c TreeChange) Deleted() bool { return c.NewID == "" }
+
+// IsPage reports whether the file is a page.
+func (c TreeChange) IsPage() bool { return isPagePath(c.Path) }
+
+func treeChanges(raw []gitstore.RawChange) []TreeChange {
+	out := make([]TreeChange, 0, len(raw))
+	for _, c := range raw {
+		t := TreeChange{Path: c.New}
+		if !zeroID(c.OldID) {
+			t.OldID, t.OldMode = c.OldID, c.OldMode
+		}
+		if !zeroID(c.NewID) {
+			t.NewID, t.NewMode = c.NewID, c.NewMode
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// ChangesSince commits what is pending and says which files of the space
+// differ from commit, and the space's commit they were compared at. Nothing is
+// read but folders. How the two commits are related does not matter.
+// ErrBaseUnknown when the space does not have commit.
+func (s *Space) ChangesSince(ctx context.Context, commit string) (head string, changes []TreeChange, err error) {
+	if err := s.syncFlush(); err != nil {
+		return "", nil, err
+	}
+	repo := s.cm.git.r()
+	if !isCommitID(commit) || repo.CommitOf(ctx, commit) == "" {
+		return "", nil, ErrBaseUnknown
+	}
+	if head = repo.Head(ctx); head == "" {
+		return "", nil, errors.New("the space has no commit")
+	}
+	if head == commit {
+		return head, nil, nil
+	}
+	raw, err := repo.DiffRaw(ctx, commit, head)
+	if err != nil {
+		return "", nil, err
+	}
+	return head, treeChanges(raw), nil
+}
+
+// CutCommit makes a commit whose tree is base's with changes made to it, and
+// returns its id. The space does not move and no branch has the commit; it is
+// on the disk when CutCommit returns.
+func (s *Space) CutCommit(ctx context.Context, base string, changes []TreeChange) (string, error) {
+	if s.evicted || s.cm == nil {
+		return "", errors.New("the space is evicted")
+	}
+	put := map[string]gitstore.MergePut{}
+	var remove []string
+	for _, c := range changes {
+		if c.Deleted() {
+			remove = append(remove, c.Path)
+		} else {
+			put[c.Path] = gitstore.MergePut{ID: c.NewID, Mode: c.NewMode}
+		}
+	}
+	author, committer := s.cm.git.identities(Author{})
+	return s.cm.git.r().CommitOn(ctx, base, put, remove, "Changes on their way to the server", author, committer)
+}
+
+// AppliedIn is FindApplied in the history of tip, a commit the space has,
+// after since: it looks at nothing the space has beside. "" when no commit
+// there says it applied change, and when since is not in that history (an
+// apply made on it would not be either).
+func (s *Space) AppliedIn(ctx context.Context, change, since, tip string) (string, error) {
+	if s.evicted || s.cm == nil {
+		return "", errors.New("the space is evicted")
+	}
+	if !changeRe.MatchString(change) {
+		return "", refuseApply(ErrApplyChange, "")
+	}
+	if !isCommitID(since) || !isCommitID(tip) {
+		return "", ErrBaseUnknown
+	}
+	repo := s.cm.git.r()
+	if in, err := repo.IsAncestor(ctx, since, tip); err != nil || !in {
+		return "", err
+	}
+	return findApplied(ctx, repo, change, since, tip)
+}
+
+// HasInHistory reports whether commit is tip or before it. A commit the space
+// does not have is not.
+func (s *Space) HasInHistory(ctx context.Context, commit, tip string) (bool, error) {
+	if s.evicted || s.cm == nil {
+		return false, errors.New("the space is evicted")
+	}
+	if !isCommitID(commit) || !isCommitID(tip) {
+		return false, nil
+	}
+	return s.cm.git.r().IsAncestor(ctx, commit, tip)
+}
+
+// CommonBase is the best common ancestor of the space's commit and tip, "" when
+// there is none.
+func (s *Space) CommonBase(ctx context.Context, tip string) (string, error) {
+	repo := s.cm.git.r()
+	head := repo.Head(ctx)
+	if head == "" || !isCommitID(tip) {
+		return "", nil
+	}
+	return repo.MergeBase(ctx, head, tip)
+}
+
+// KeepHead puts the space's commit under a local ref of its own, so that it can
+// be found when the space has moved away from it.
+func (s *Space) KeepHead(ctx context.Context) error {
+	if s.evicted || s.cm == nil {
+		return errors.New("the space is evicted")
+	}
+	repo := s.cm.git.r()
+	head := repo.Head(ctx)
+	if head == "" {
+		return nil
+	}
+	_, err := repo.KeepUnpushed(ctx, head, s.now())
+	return err
+}
+
+// BlobSizes are the sizes of the contents named by ids.
+func (s *Space) BlobSizes(ctx context.Context, ids []string) (map[string]int64, error) {
+	return s.cm.git.r().BlobSizes(ctx, ids)
+}
+
+// ReadBlobs are the contents named by ids, held in memory.
+func (s *Space) ReadBlobs(ctx context.Context, ids []string) (map[string][]byte, error) {
+	return s.cm.git.r().ReadBlobsByID(ctx, ids)
+}
+
+// CopyBlob writes the contents named by id to w.
+func (s *Space) CopyBlob(ctx context.Context, id string, w io.Writer) error {
+	return s.cm.git.r().CatBlob(ctx, id, w)
+}
+
+// Loose are the files of the folder that differ from the space's commit, or
+// that no commit has: what a removal of the folder would lose beside the
+// commits. What the space itself has not committed yet is committed first.
+func (s *Space) Loose(ctx context.Context) ([]string, error) {
+	if err := s.syncFlush(); err != nil {
+		return nil, err
+	}
+	s.cm.runMu.Lock()
+	defer s.cm.runMu.Unlock()
+	return looseFiles(ctx, s.cm.git.r())
+}
+
+func looseFiles(ctx context.Context, repo gitstore.Store) ([]string, error) {
+	mod, err := repo.ModifiedTracked(ctx)
+	if err != nil {
+		return nil, err
+	}
+	un, err := repo.UntrackedAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := append(mod, un...)
+	sort.Strings(out)
+	return out, nil
+}
+
+// Remains looks at a space that is not open, whose folder is root and state
+// folder stateDir, for what a removal would lose: whether its tree differs from
+// commit's, or it holds files that no commit has or changes not committed yet.
+// "" when there is nothing. What cannot be found out is something.
+func Remains(ctx context.Context, root, stateDir, commit string) string {
+	if why := StateClean(stateDir); why != "" {
+		return why
+	}
+	repo := gitstore.Open(gitstore.Options{Dir: root})
+	head := repo.Head(ctx)
+	if head == "" || !isCommitID(commit) || repo.CommitOf(ctx, commit) == "" {
+		return "the commits of the copy cannot be read"
+	}
+	raw, err := repo.DiffRaw(ctx, commit, head)
+	if err != nil {
+		return "the commits of the copy cannot be compared"
+	}
+	if len(raw) > 0 {
+		return "the copy has changes that were not sent"
+	}
+	loose, err := looseFiles(ctx, repo)
+	if err != nil {
+		return "the files of the copy cannot be looked at"
+	}
+	if len(loose) > 0 {
+		return "the copy has files that no commit has"
+	}
+	return ""
+}
+
+// CommitOutside commits these files as they are in the folder: files that a
+// join found in its way (SyncError.Paths), changed or put there by something
+// else than the space. They are the person's as much as what they typed.
+func (s *Space) CommitOutside(ctx context.Context, paths []string) error {
+	if err := s.syncFlush(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return ErrClosed
+	}
+	s.cm.runMu.Lock()
+	defer s.cm.runMu.Unlock()
+	return s.commitOutsideLocked(ctx, paths)
+}
+
+func (s *Space) commitOutsideLocked(ctx context.Context, paths []string) error {
+	if len(paths) == 0 {
+		return nil
+	}
+	author, committer := s.cm.git.identities(Author{})
+	made, err := s.cm.git.r().CommitPaths(ctx, paths, commitMessage, author, committer)
+	if err != nil {
+		return syncErr(SyncOther, err, "could not commit files changed outside PetalBook: %s", err.Error())
+	}
+	if made {
+		s.log.Info("committed files changed outside PetalBook", "files", len(paths))
+	}
+	return nil
+}
+
+// FinishMove puts right a move of the space's files that a join began and a
+// crash, or a full disk, cut short. from is the commit the space was at, to the
+// one JoinOptions.BeforeMove was told ("" when it was told none: then no file
+// was touched). It reports whether the space is at to now, or at a commit made
+// on top of it; if not, the space is as it was before the join, which is to be
+// made again.
+//
+// A move stopped part way leaves the branch at from, some files as to has them
+// and the rest as from has them. A file that is neither was changed by
+// something else since: it is kept, and committed on top of from.
+func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err error) {
+	y, ctx, end, err := s.syncStart(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer end()
+	repo := y.repo
+	if left, err := repo.StaleGitLocks(ctx, s.now()); err != nil {
+		return false, err
+	} else if len(left) > 0 {
+		return false, syncErr(SyncBusy, nil, "another git may still be at work in the repository (%s)", left[0])
+	}
+	if err := s.syncFlush(); err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return false, ErrClosed
+	}
+	if err := s.syncFlush(); err != nil {
+		return false, err
+	}
+	s.cm.runMu.Lock()
+	defer s.cm.runMu.Unlock()
+
+	head := repo.Head(ctx)
+	if !isCommitID(from) || repo.CommitOf(ctx, from) == "" || head == "" {
+		return false, ErrBaseUnknown
+	}
+	known := isCommitID(to) && repo.CommitOf(ctx, to) != ""
+	if known && head != from {
+		at, err := repo.IsAncestor(ctx, to, head)
+		if err != nil {
+			return false, err
+		}
+		if at {
+			// to is behind the space. The space went there, unless to was
+			// behind from already and the space went on from from.
+			ahead, err := repo.IsAncestor(ctx, from, to)
+			if err != nil {
+				return false, err
+			}
+			on, err := repo.IsAncestor(ctx, from, head)
+			if err != nil {
+				return false, err
+			}
+			if ahead || !on {
+				return true, nil
+			}
+		}
+	}
+
+	files, err := repo.ModifiedTracked(ctx)
+	if err != nil {
+		return false, err
+	}
+	ids := &knownIDs{Store: repo, at: map[string]map[string]string{from: {}, head: {}}}
+	ours := changeContent{commits: []string{from}}
+	seen := map[string]bool{}
+	for _, p := range files {
+		seen[p] = true
+	}
+	if known && to != from {
+		ids.at[to] = map[string]string{}
+		ours.commits = append(ours.commits, to)
+		raw, err := repo.DiffRaw(ctx, from, to)
+		if err != nil {
+			return false, err
+		}
+		for _, c := range treeChanges(raw) {
+			for commit := range ids.at {
+				ids.at[commit][c.Path] = c.OldID
+			}
+			ids.at[to][c.Path] = c.NewID
+			if !seen[c.Path] {
+				seen[c.Path] = true
+				files = append(files, c.Path)
+			}
+		}
+	}
+	if head != from {
+		raw, err := repo.DiffRaw(ctx, from, head)
+		if err != nil {
+			return false, err
+		}
+		for _, c := range treeChanges(raw) {
+			if _, ok := ids.at[from][c.Path]; !ok {
+				ids.at[from][c.Path] = c.OldID
+				if known {
+					ids.at[to][c.Path] = c.OldID
+				}
+			}
+			ids.at[head][c.Path] = c.NewID
+		}
+	}
+	sort.Strings(files)
+	restore, keep, err := splitForRecovery(ctx, ids, s.root, head, ours, files, s.log)
+	if err != nil {
+		return false, err
+	}
+	if len(restore) == 0 && len(keep) == 0 {
+		return false, nil
+	}
+	defer func() {
+		if _, serr := s.idx.Sync(s.src, false); serr != nil {
+			s.log.Error("could not update the index after finishing a move", "error", serr)
+		}
+		s.syncTypes()
+		s.fillEditors()
+		s.forgetAssetsDir()
+	}()
+	if known && head == from && len(keep) == 0 {
+		if err := repo.ResetHard(ctx, to); err != nil {
+			return false, syncErr(SyncOther, err, "could not finish moving the space's files: %s", err.Error())
+		}
+		s.log.Info("finished a move of the space's files that was cut short", "files", len(restore))
+		return true, nil
+	}
+	if err := repo.Discard(ctx, head, restore); err != nil {
+		return false, syncErr(SyncOther, err, "could not put the space's files back: %s", err.Error())
+	}
+	s.log.Info("took back a move of the space's files that was cut short", "files", len(restore), "kept as changed outside", len(keep))
+	return false, s.commitOutsideLocked(ctx, keep)
+}
+
+// knownIDs is a Store that knows the blob ids of some paths at some commits, so
+// that a recovery of many files asks git for the others only.
+type knownIDs struct {
+	gitstore.Store
+	at map[string]map[string]string // commit -> path -> id, "" for no file
+}
+
+func (k *knownIDs) BlobIDAt(ctx context.Context, commit, p string) (string, error) {
+	if id, ok := k.at[commit][p]; ok {
+		if id == "" {
+			return "", gitstore.ErrNoSuchFile
+		}
+		return id, nil
+	}
+	return k.Store.BlobIDAt(ctx, commit, p)
+}

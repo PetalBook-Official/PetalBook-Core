@@ -81,7 +81,7 @@ func TestMergeBaseCommitMergeAndTheReadsItNeeds(t *testing.T) {
 	if cs[0].New == "e.md" {
 		put["d/b.md"], put["e.md"] = MergePut{ID: cs[1].NewID}, MergePut{ID: cs[0].NewID}
 	}
-	c, err := r.CommitMerge(ctx, theirs, put, []string{"a.md"}, "merge", person, svc)
+	c, err := r.CommitMerge(ctx, theirs, put, []string{"a.md"}, "merge", person, svc, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestMergeBaseCommitMergeAndTheReadsItNeeds(t *testing.T) {
 		t.Error("a.md is still there")
 	}
 	// A file may take the name of a folder that goes.
-	c2, err := r.CommitMerge(ctx, theirs, map[string]MergePut{"d": {Data: []byte("now a file\n")}}, []string{"d/b.md"}, "again", person, svc)
+	c2, err := r.CommitMerge(ctx, theirs, map[string]MergePut{"d": {Data: []byte("now a file\n")}}, []string{"d/b.md"}, "again", person, svc, nil)
 	if err != nil || r.Head(ctx) != c2 {
 		t.Fatalf("%v", err)
 	}

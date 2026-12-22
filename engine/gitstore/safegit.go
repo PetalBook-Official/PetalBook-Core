@@ -321,7 +321,9 @@ func uploadPackForm(args []string) (advertise, ok bool) {
 var errDestructive = errors.New("refusing a git command that could rewrite or delete history")
 
 // allowedConfigKeys are the only "-c key=value" settings passed by callers.
-var allowedConfigKeys = map[string]bool{"commit.gpgsign": true, "core.splitindex": true, "safe.directory": true, "core.quotepath": true, "core.autocrlf": true}
+// added: core.fsync, for the commit a device is about to send (Repo.CommitOn):
+// it has to be there after a power cut.
+var allowedConfigKeys = map[string]bool{"commit.gpgsign": true, "core.splitindex": true, "safe.directory": true, "core.quotepath": true, "core.autocrlf": true, "core.fsync": true}
 
 // lockingWrites are the commands that write the index, a ref or the
 // configuration under a lock file. A canceled context stops git (see
@@ -419,6 +421,7 @@ func subcommand(args []string) (string, []string) {
 //	             the space (its first commit), and which commits removed attachments on
 //	             purpose (their message carries a marker line).
 //	status       --untracked-files=normal: files in the work tree that no commit has.
+//	status       --untracked-files=all: the same, every file by its name.
 //	status       --porcelain, -z, --untracked-files=no: modified tracked files when a space opens.
 //
 //	hash-object  -w --no-filters --stdin-paths: the contents of an attachment, read from
@@ -488,7 +491,7 @@ var allowedOptions = map[string][]string{
 	"reset":        {"--quiet", "--hard"},
 	"rev-list":     {"--count", "--left-right", "--not", "--objects", "--missing=print", "--all", "--parents", "--"},
 	"rev-parse":    {"--is-inside-work-tree", "--abbrev-ref", "--absolute-git-dir", "--show-prefix", "--revs-only", "--verify", "--quiet", "--short"},
-	"status":       {"--porcelain", "-z", "--untracked-files=no", "--untracked-files=normal"},
+	"status":       {"--porcelain", "-z", "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all"},
 	// An export of a space (3.5): the files of a commit as a tar, and a bundle
 	// of the whole history. Both only read the repository (the bundle writes
 	// one file, named by the caller, outside it).
