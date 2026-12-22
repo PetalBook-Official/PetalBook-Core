@@ -560,10 +560,10 @@ CREATE INDEX space_invites_by ON space_invites(invited_by);
 | 告知 | An administrator took action on "{title}": {action}. Reason: {category}. {note} To object, write to {contact}. | 管理员对「{title}」采取了措施：{action}。原因：{category}。{note} 如有异议，请联系 {contact}。 |
 | 已撤销 | The decision on "{title}" was withdrawn. {note} | 关于「{title}」的处理决定已撤销。{note} |
 | 站点的决定 | This site's administrators did this. Only they can undo it. | 此操作由本站点的管理员执行，只有站点管理员可以解除。 |
-| 管理后台 | Reports; Open; Closed; Overdue; Hold; Mark as overturned | 举报；待处理；已关闭；已超时；保留；标记为已撤销 |
+| 管理后台 | Reports; Open; Closed; Overdue; Hold; Mark as overturned | 举报；待处理；已处理；已超时；长期保留；标记为已撤销 |
 | 最后编辑者 | Last edited by {name} (from the page's history, not verified) | 最后编辑者：{name}（来自页面历史，未经核实） |
 | 副本 | Copy made {time}. The page may have changed since. | 副本保存于 {time}，此后页面可能已更改。 |
-| 关闭 | Close report… / No action | 关闭举报… / 不采取措施 |
+| 关闭 | Close report… / No action | 处理举报… / 不采取措施 |
 | 说明 | Note to the person. They will read it. The reporter is not named. | 给对方的说明。对方会看到此内容，但不会看到举报人。 |
 
 没有设置联系方式时，省略包含 `{contact}` 的分句；在告知中改为「如有异议，请通过「反馈」提出。」（"To object, use Feedback."）。

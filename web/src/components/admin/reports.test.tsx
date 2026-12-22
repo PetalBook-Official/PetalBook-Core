@@ -339,7 +339,7 @@ describe('the Reports page of the site’s console', () => {
     await startClose()
     await submit()
     await settle(() => q('[data-failed="01RPSITE03"]') !== null, 'the refusal')
-    expect(q('[data-slot="report-results"]')!.textContent).toContain('无法关闭以下举报')
+    expect(q('[data-slot="report-results"]')!.textContent).toContain('无法处理以下举报')
   })
 
   it('has a title to tap that nothing clips', async () => {

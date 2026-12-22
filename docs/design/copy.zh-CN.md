@@ -38,10 +38,10 @@
 | 向管理员反映内容或用户的问题 | report | 举报 |
 | 不得发布或共享的内容 | content rules | 内容规则 |
 | 用户联系管理员的方式（`legal.contact`） | contact address | 联系方式 |
-| 管理员关闭举报时所做的处理 | action（"take action"） | 措施（「采取措施」） |
-| 未做处理而关闭举报 | no action | 不采取措施 |
+| 管理员处理举报时采取的行动 | action（"take action"） | 措施（「采取措施」） |
+| 处理举报而未采取行动 | no action | 不采取措施 |
 | 超过处理时限的举报 | overdue | 已超时 |
-| 停止删除举报 | hold | 保留 |
+| 停止自动删除举报 | hold | 长期保留 |
 | 已撤回的处理决定 | overturned | 已撤销 |
 | 使公开页面不可访问 | take down | 下线 |
 | 被举报内容的留存 | copy | 副本 |
