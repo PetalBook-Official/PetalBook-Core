@@ -76,9 +76,8 @@ describe('the tour on a first sign-in', () => {
     expect(progress()).toBe(to.tour.step(2, 7))
     await click(buttonNamed(to.tour.back))
     await settle(() => title() === to.tour.steps.welcome.title, 'back to the first')
-    // Kept for its motion on a phone, out of reach.
-    expect(buttonNamed(to.tour.back)!.closest('[inert]')).not.toBeNull()
-    expect(buttonNamed(to.tour.next)!.closest('[inert]')).toBeNull()
+    expect(buttonNamed(to.tour.back)).toBeUndefined()
+    expect(document.querySelector(`[aria-label="${to.tour.back}"]`)).toBeNull()
     for (const step of ['page', 'editor', 'favorites', 'search', 'admin', 'done'] as const) {
       await click(buttonNamed(to.tour.next))
       await settle(() => title() === to.tour.steps[step].title, step)
