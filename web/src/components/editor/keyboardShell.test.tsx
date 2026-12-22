@@ -34,7 +34,7 @@ afterEach(() => {
 
 const rect = (left: number, width: number) => () => new DOMRect(left, 0, width, 800)
 
-function Page({ withHost }: { withHost: boolean }) {
+function Page({ withHost, contents }: { withHost: boolean; contents?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -53,19 +53,27 @@ function Page({ withHost }: { withHost: boolean }) {
           if (el) el.getBoundingClientRect = rect(640, 380)
         }}
       >
-        <div ref={shell} data-testid="shell">
-          <div ref={scroller} />
+        {/* A wrapper with `display: contents` has no box: it measures 0 by 0 at the corner of the window. */}
+        <div
+          style={{ display: contents ? 'contents' : 'block' }}
+          ref={(el) => {
+            if (el) el.getBoundingClientRect = contents ? rect(0, 0) : rect(640, 380)
+          }}
+        >
+          <div ref={shell} data-testid="shell">
+            <div ref={scroller} />
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
-async function render(withHost: boolean) {
+async function render(withHost: boolean, contents = false) {
   const el = document.createElement('div')
   document.body.appendChild(el)
   const root = createRoot(el)
-  await act(async () => root.render(<Page withHost={withHost} />))
+  await act(async () => root.render(<Page withHost={withHost} contents={contents} />))
   unmount = () => act(() => root.unmount())
   return document.querySelector<HTMLElement>('[data-testid="shell"]')!
 }
@@ -74,6 +82,12 @@ describe('the keyboard shell', () => {
   it('takes the place of the page in the flow', async () => {
     const shell = await render(false)
     expect(shell.hasAttribute(SHELL_ATTR)).toBe(true)
+    expect(shell.style.getPropertyValue('--kb-left')).toBe('640px')
+    expect(shell.style.getPropertyValue('--kb-width')).toBe('380px')
+  })
+
+  it('in a wrapper that has no box of its own, takes the place of the nearest element that has one', async () => {
+    const shell = await render(false, true)
     expect(shell.style.getPropertyValue('--kb-left')).toBe('640px')
     expect(shell.style.getPropertyValue('--kb-width')).toBe('380px')
   })

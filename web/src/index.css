@@ -493,14 +493,30 @@
    Comfortable Chinese reading: a 17px base with 1.85 line height, and the
    column held to the page width (39rem for standard), not by this block. */
 .pb-prose {
+    --prose-line: 1.85;
     font-size: 1.0625rem;
-    line-height: 1.85;
+    line-height: var(--prose-line);
     letter-spacing: 0.01em;
     outline: none;
     min-height: 45vh;
     padding-bottom: 30vh;
     overflow-wrap: anywhere;
     caret-color: var(--brand);
+}
+/* On a phone the lines are closer. iOS draws the cursor from the bottom of the line before to the bottom of its own, so
+   the space between lines is added to its height; and a phone's short lines need less of it. Turned sideways a phone is
+   as wide as a tablet, but not as high. */
+@media (pointer: coarse) and (width < 48rem), (pointer: coarse) and (height < 28rem) {
+    .pb-prose {
+        --prose-line: 1.6;
+        --prose-line-table: 1.6;
+        --prose-item: 0.3em;
+    }
+    /* A space before a paragraph, which the closer lines do not set apart; a heading stays with its text. */
+    .pb-prose > :not(h1, h2, h3, h4, h5, h6) + p,
+    .pb-prose blockquote > * + p {
+        margin-top: 0.6em;
+    }
 }
 .pb-prose > * + * {
     margin-top: 0.9em;
@@ -555,7 +571,7 @@
     margin-top: 0.3em;
 }
 .pb-prose li {
-    margin: 0.15em 0;
+    margin: var(--prose-item, 0.15em) 0;
 }
 .pb-prose ul[data-type="taskList"] {
     list-style: none;
@@ -676,7 +692,7 @@
        below, so a wide table never reached its wrapper's scroll. */
     table-layout: auto;
     font-size: 0.95em;
-    line-height: 1.7;
+    line-height: var(--prose-line-table, 1.7);
 }
 .pb-prose th,
 .pb-prose td {

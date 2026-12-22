@@ -559,6 +559,7 @@ describe('the page menu on a phone with the keyboard up', () => {
     }
     Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
     Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true })
     restore.push(() => void Reflect.deleteProperty(window, 'visualViewport'))
   })
   const shell = () => q(`[${SHELL_ATTR}]`)

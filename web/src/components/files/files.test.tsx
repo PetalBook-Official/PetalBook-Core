@@ -311,8 +311,12 @@ describe('breadcrumbs', () => {
     for (const li of items) expect(li.className).toMatch(/min-w-\[calc\(\d+ch/)
     // Names truncate with an ellipsis inside that width.
     for (const li of items) expect(li.querySelector('a > span')!.className).toContain('truncate')
-    // The link itself cuts nothing, or its tap box would be cut.
-    for (const li of items) expect(li.querySelector('a')!.className).toContain('touch-hit-y')
+    // On touch the tap area is a box around the link, not the link itself: one made 44 px high would have its text at
+    // the top. (The link cuts nothing, or it would cut that box.)
+    for (const li of items) {
+      expect(li.querySelector('a')!.className).toContain('touch-hit-y')
+      expect(li.querySelector('a')!.className).not.toContain('truncate')
+    }
     const least = (li: Element) => Number(/min-w-\[calc\((\d+)ch/.exec(li.className)![1])
     expect(least(items[1])).toBeGreaterThan(least(items[0]))
   })
