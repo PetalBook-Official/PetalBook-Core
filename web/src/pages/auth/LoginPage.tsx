@@ -7,6 +7,7 @@ import { applySignIn, useAuthProviders, useSession } from '@/api/hooks'
 import type { AuthProviders, DiscoveredSSO, EmailCodeSignup, EndedReason, JoinStatus, SignInAnswer } from '@/api/types'
 import { AccountCard } from '@/components/auth/AccountCard'
 import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
+import { Agreement } from '@/components/auth/Agreement'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage } from '@/components/auth/Field'
@@ -31,8 +32,6 @@ import { lang, t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { tm } from '@/i18n/mail'
 import { useAuthTenant } from './authTenant'
-import { Checkbox } from '@/components/ui/checkbox'
-import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // The sentence for a `?sso_error=` code. Own keys only: a code like `constructor` is not a message.
 export const ssoErrorMessage = (code: string | null): string =>
@@ -891,8 +890,8 @@ function LoginForm({
   )
 }
 
-// The sign-up a right code opened for an address no account has: an optional name and username, and the terms when
-// the site has them (docs/api.md, "POST /api/auth/email/signup").
+// The sign-up a right code opened for an address no account has: an optional name and username, and the agreement
+// to the terms, or to the content rules when the site has no terms (docs/api.md, "POST /api/auth/email/signup").
 function SignupStep({
   signup,
   onDone,
@@ -910,11 +909,10 @@ function SignupStep({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [usernameError, setUsernameError] = useState('')
-  const needsTerms = !!(signup.termsUrl || signup.privacyUrl)
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
-    if (needsTerms && !accept) {
+    if (!accept) {
       setError(tm.register.termsRequired)
       return
     }
@@ -926,7 +924,7 @@ function SignupStep({
         ticket: signup.ticket,
         ...(username.trim() ? { username: username.trim() } : {}),
         ...(name.trim() ? { name: name.trim() } : {}),
-        ...(needsTerms ? { acceptTerms: accept } : {}),
+        acceptTerms: accept,
         lang,
       })
       if (r.request) onRequested(r.request)
@@ -967,25 +965,12 @@ function SignupStep({
         spellCheck={false}
         className="h-10"
       />
-      {needsTerms && (
-        <label className={`${CHECK_LABEL} min-h-11 gap-x-3 text-sm`}>
-          <Checkbox className={CHECK_LINE} checked={accept} onChange={(e) => setAccept(e.target.checked)} />
-          <span>
-            {tm.register.accept}{' '}
-            {signup.termsUrl && (
-              <a href={signup.termsUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                {tm.register.terms}
-              </a>
-            )}
-            {signup.termsUrl && signup.privacyUrl && ` ${tm.register.and} `}
-            {signup.privacyUrl && (
-              <a href={signup.privacyUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                {tm.register.privacy}
-              </a>
-            )}
-          </span>
-        </label>
-      )}
+      <Agreement
+        termsUrl={signup.termsUrl ?? ''}
+        privacyUrl={signup.privacyUrl ?? ''}
+        checked={accept}
+        onChange={setAccept}
+      />
       <Button type="submit" className="h-10" disabled={busy}>
         {busy ? s.submitting : s.submit}
       </Button>

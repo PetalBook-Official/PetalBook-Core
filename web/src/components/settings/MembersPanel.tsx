@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogOut, Plus, Trash2 } from 'lucide-react'
+import { Flag, LogOut, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import {
@@ -39,6 +39,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { spaceRoleName } from '@/lib/roleNames'
 import { tr } from '@/i18n/roles'
 import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
+import { ReportDialog } from '@/components/moderation/ReportDialog'
+import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
+import { tmo } from '@/i18n/moderation'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
@@ -167,6 +170,8 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
   // An owner giving up their own ownership is asked first: they cannot take it back.
   const [demoting, setDemoting] = useState<{ member: Member; role: RoleRef } | null>(null)
   const [adding, setAdding] = useState(false)
+  const reportable = useReportAvailable() && reportableSpace(space)
+  const [reporting, setReporting] = useState<Member | null>(null)
 
   const change = async (m: Member, role: RoleRef, confirmed = false) => {
     if (role === m.role) return
@@ -249,13 +254,17 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
             </div>
             <RowMenu
               label={t.fmt.labeled(tp.list.more, m.name)}
-              actions={
-                m.you && !space.personal
+              actions={[
+                ...(m.you && !space.personal
                   ? [{ label: t.members.leave, icon: <LogOut />, onSelect: () => setAsking(m) }]
-                  : manage && !m.you
-                    ? [{ label: t.members.remove, icon: <Trash2 />, onSelect: () => setAsking(m), destructive: true }]
-                    : []
-              }
+                  : []),
+                ...(reportable && !m.you
+                  ? [{ label: tmo.report.person, icon: <Flag />, onSelect: () => setReporting(m) }]
+                  : []),
+                ...(manage && !m.you
+                  ? [{ label: t.members.remove, icon: <Trash2 />, onSelect: () => setAsking(m), destructive: true }]
+                  : []),
+              ]}
             />
           </li>
         ))}
@@ -304,6 +313,13 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {reporting && (
+        <ReportDialog
+          target={{ kind: 'person', user: reporting.userId, space: space.id }}
+          subject={reporting.name}
+          onClose={() => setReporting(null)}
+        />
+      )}
       {manage && !space.personal && (
         <AddMemberDialog
           space={space.id}

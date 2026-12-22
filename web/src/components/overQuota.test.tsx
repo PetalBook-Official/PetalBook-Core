@@ -11,6 +11,7 @@ import PageEditor from '@/pages/PageEditor'
 import { FolderList } from '@/pages/Lists'
 import { t } from '@/i18n'
 import { tu } from '@/i18n/usage'
+import { tmo } from '@/i18n/moderation'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { sharedSpace, type SpaceData } from '@/api/fixtures/data/model'
 import type { SpaceReadOnly } from '@/api/types'
@@ -182,7 +183,7 @@ describe('the page editor of a space that is read only', () => {
     await openPage()
     expect(body().getAttribute('contenteditable')).toBe('false')
     expect(byLabel(t.editor.saveVersion)).toBeNull()
-    expect(await menuLabels()).toEqual([t.history.open, t.exporting.menu, t.editor.delete])
+    expect(await menuLabels()).toEqual([t.history.open, t.exporting.menu, tmo.report.page, t.editor.delete])
     expect(writes()).toEqual([])
   })
 

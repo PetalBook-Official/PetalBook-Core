@@ -691,6 +691,7 @@ export const en: Messages = {
     draftKeepMineHint: 'Replace the draft on the server with the text here',
     draftUseTheirs: 'Use the draft on the server',
     draftUseTheirsHint: 'Discard the text here and load the draft on the server',
+    unsure: 'It is not known which is newer, so please compare them before choosing.',
     title_: 'Title',
     subtitle_: 'Subtitle',
     source_: 'Source',

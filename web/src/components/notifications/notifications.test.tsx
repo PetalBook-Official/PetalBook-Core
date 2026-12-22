@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { TopBar } from '@/components/layout/TopBar'
+import { tmo } from '@/i18n/moderation'
 import { tn } from '@/i18n/notify'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
 import { addNotification, addProblems } from '@/api/fixtures/data/area'
@@ -93,7 +94,7 @@ describe('the bell', () => {
     await settle(() => rows().length === 1, 'the item')
     const row = rows()[0]
     expect(row.dataset.unread).toBe('true')
-    expect(row.textContent).toContain('名 sharer把你加入了「团队」')
+    expect(row.textContent).toContain('名 sharer 把你加入了「团队」')
     expect(row.textContent).toContain('你在该空间的角色是编辑者')
     expect(row.querySelector('[data-slot="notification-dot"]')!.className).toContain('bg-destructive')
     expect(panel()!.textContent).toContain(tn.markAll)
@@ -248,5 +249,13 @@ describe('the full page', () => {
     await settle(() => rows().every((r) => r.dataset.unread === 'false'), 'all read')
     await click(filter('unread'))
     await settle(() => text().includes(tn.emptyUnread), 'nothing unread')
+  })
+})
+
+describe('the notice of being added to a space', () => {
+  it('is a row like the others: reporting is in the menu of the space', async () => {
+    await open((server) => (invited(server), ['/notifications']))
+    await settle(() => rows().length === 1, 'the item')
+    expect(text()).not.toContain(tmo.report.space)
   })
 })

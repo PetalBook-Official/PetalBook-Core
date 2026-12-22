@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Flag, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useAddGroup, useEffectiveMembers, useRemoveGroup, useSetGroupRole } from '@/api/hooks'
-import type { GroupMember, RoleRef, SpaceInfo } from '@/api/types'
+import type { EffectiveMember, GroupMember, RoleRef, SpaceInfo } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
@@ -22,8 +22,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import { RowMenu } from '@/components/people/RowMenu'
+import { ReportDialog } from '@/components/moderation/ReportDialog'
+import { useReportableSpace } from '@/components/moderation/useReportAvailable'
 import { useDebounced } from '@/lib/useDebounced'
 import { t } from '@/i18n'
+import { tmo } from '@/i18n/moderation'
 import { tp } from '@/i18n/people'
 import { tg } from '@/i18n/groups'
 import { SettingsSection } from './SettingsParts'
@@ -219,11 +222,14 @@ function AddGroupDialog({
   )
 }
 
-// Everyone who can reach the space and how, a page at a time: loaded when asked for.
+// Everyone who can reach the space and how, a page at a time: loaded when asked for. A person who comes through a group
+// is in no other list, so each can be reported here.
 export function EffectiveMembers({ space, manage }: { space: string; manage: boolean }) {
   const { names } = useSpaceRoleChoices(space, manage)
   const [shown, setShown] = useState(false)
   const [text, setText] = useState('')
+  const reportable = useReportableSpace(space) !== undefined
+  const [reporting, setReporting] = useState<EffectiveMember | null>(null)
   const q = useDebounced(text.trim(), 300)
   const list = useEffectiveMembers(space, q, shown)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
@@ -282,6 +288,12 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
                     )}
                   </div>
                   <Badge variant="secondary">{spaceRoleName(m.role, m.permissions, names, m.roleName)}</Badge>
+                  {reportable && !m.you && (
+                    <RowMenu
+                      label={t.fmt.labeled(tp.list.more, m.name)}
+                      actions={[{ label: tmo.report.person, icon: <Flag />, onSelect: () => setReporting(m) }]}
+                    />
+                  )}
                 </li>
               ))}
             </ul>
@@ -300,6 +312,13 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
             </div>
           )}
         </div>
+      )}
+      {reporting && (
+        <ReportDialog
+          target={{ kind: 'person', user: reporting.userId, space }}
+          subject={reporting.name}
+          onClose={() => setReporting(null)}
+        />
       )}
     </SettingsSection>
   )

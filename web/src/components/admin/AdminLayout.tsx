@@ -250,7 +250,7 @@ function Nav({
   const groups = NAV_GROUPS.map((g) => ({ ...g, sections: sections.filter((s) => s.group === g.key) })).filter(
     (g) => g.sections.length > 0,
   )
-  const item = ({ key, label, Icon }: NavSection) => {
+  const item = ({ key, label, Icon, badge }: NavSection) => {
     const on = key === active
     return (
       <li key={key}>
@@ -259,11 +259,28 @@ function Nav({
           onClick={onNavigate}
           aria-current={on ? 'page' : undefined}
           title={collapsed ? label : undefined}
-          aria-label={collapsed ? label : undefined}
-          className={`${RAIL_ITEM} ${collapsed ? RAIL_ICON_ONLY : 'gap-2.5 px-3'} ${on ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-foreground'}`}
+          aria-label={collapsed ? (badge ? t.fmt.labeled(label, badge.label) : label) : undefined}
+          className={`relative ${RAIL_ITEM} ${collapsed ? RAIL_ICON_ONLY : 'gap-2.5 px-3'} ${on ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-foreground'}`}
         >
           <Icon aria-hidden="true" className={`size-4 shrink-0 ${on ? 'text-brand' : ''}`} strokeWidth={1.75} />
           {!collapsed && <span className="truncate">{label}</span>}
+          {badge &&
+            (collapsed ? (
+              <span
+                aria-hidden="true"
+                data-slot="nav-badge"
+                className="absolute top-1 right-1 size-2 rounded-full bg-danger"
+              />
+            ) : (
+              <span
+                data-slot="nav-badge"
+                title={badge.label}
+                className="ml-auto shrink-0 rounded-full bg-danger-soft px-1.5 text-xs leading-5 font-medium text-danger-text tabular-nums"
+              >
+                <span aria-hidden="true">{badge.text}</span>
+                <span className="sr-only">{badge.label}</span>
+              </span>
+            ))}
         </Link>
       </li>
     )

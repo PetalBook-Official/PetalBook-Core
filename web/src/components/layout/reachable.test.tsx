@@ -6,6 +6,7 @@ import { addFolders } from '@/api/fixtures/data/scenes'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
+import { tmo } from '@/i18n/moderation'
 import { to } from '@/i18n/onboard'
 import { byLabel, click, installDomShims, settle } from '@/testing/harness'
 import { barShown, entry, openApp, setWidth, where, type PhoneApp } from '@/testing/phoneApp'
@@ -81,6 +82,7 @@ describe('on a phone', () => {
       to.help.repo,
       to.help.admin,
       tfb.menu,
+      tmo.rules.title,
       t.theme.dark,
       t.userMenu.signOut,
     ])

@@ -15,6 +15,7 @@ export function MeRow({
   strong,
   current,
   to,
+  href,
   onClick,
   ...props
 }: {
@@ -28,6 +29,8 @@ export function MeRow({
   // The one of its group that is in use.
   current?: boolean
   to?: string
+  // An address outside the app, opened in a new tab.
+  href?: string
   onClick?: () => void
   onFocus?: () => void
   onPointerEnter?: () => void
@@ -47,6 +50,12 @@ export function MeRow({
       {end}
     </>
   )
+  if (href !== undefined)
+    return (
+      <a href={href} target="_blank" rel="noreferrer" className={face}>
+        {inner}
+      </a>
+    )
   return to !== undefined ? (
     <Link to={to} onClick={onClick} aria-current={current ? 'true' : undefined} className={face} {...props}>
       {inner}

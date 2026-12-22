@@ -2,9 +2,11 @@ import { useId, useState, type ReactNode } from 'react'
 import { Navigate } from 'react-router'
 import {
   Book,
+  BookOpen,
   Check,
   Layers,
   LogOut,
+  Mail,
   MessageSquareText,
   MoreHorizontal,
   Plus,
@@ -24,6 +26,7 @@ import { asksSomething, Locked, Mark } from '@/components/layout/TenantSwitcher'
 import { TopBar } from '@/components/layout/TopBar'
 import { useSignOut } from '@/components/layout/useSignOut'
 import { useSpaceActions } from '@/components/layout/useSpaceActions'
+import { contactHref } from '@/components/moderation/ContactLink'
 import { useHelpItems } from '@/components/onboarding/useHelpItems'
 import { Avatar } from '@/components/people/Avatar'
 import { ProblemDot } from '@/components/settings/ProblemDot'
@@ -33,15 +36,18 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useContact } from '@/lib/features'
 import { ROW_LIST, ROW_LIST_OUT } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
 import { settingsPreload } from '@/lib/preload'
+import { rulesHref } from '@/lib/rulesHref'
 import { switcherSpaces } from '@/lib/spaceList'
 import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
+import { tmo } from '@/i18n/moderation'
 import { tnav } from '@/i18n/nav'
 import { to } from '@/i18n/onboard'
 
@@ -81,6 +87,9 @@ function Me() {
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const signOut = useSignOut()
+  const contact = contactHref(useContact())
+  const { places, current } = useTenant()
+  const slug = places.find((p) => p.id === current)?.slug
   const title = navLabel('me')
   useDocumentTitle(`${title} · ${t.appName}`)
   return (
@@ -113,10 +122,12 @@ function Me() {
           {write && <MeRow Icon={Upload} label={t.nav.import} to={urls.import()} />}
           {user && consolePath && <MeRow Icon={ShieldCheck} label={t.userMenu.admin} to={consolePath} />}
         </Group>
-        <Group title={help.length > 0 ? to.help.label : undefined}>
+        <Group title={help.length > 0 || user ? to.help.label : undefined}>
           {help.map(({ key, label, Icon, run }) => (
             <MeRow key={key} Icon={Icon} label={label} onClick={run} />
           ))}
+          {user && <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />}
+          {user && contact && <MeRow Icon={Mail} label={tmo.contact.label} href={contact} />}
           {feedback && <MeRow Icon={MessageSquareText} label={tfb.menu} onClick={() => setFeedbackOpen(true)} />}
         </Group>
         <Group title={tnav.appearance}>

@@ -20,15 +20,19 @@ const DAY = 24 * 3_600_000
 const KINDS: FeedbackKind[] = ['problem', 'idea', 'question']
 const chars = (s: string) => [...s].length
 
-const me = (c: Ctx) => {
+export const me = (c: Ctx) => {
   const u = current(c.data.auth)
   if (!u) throw new Refusal(401, 'unauthenticated', 'sign in first')
   return u
 }
-const person = (u: { id: string; username: string; name: string }) => ({ id: u.id, username: u.username, name: u.name })
+export const person = (u: { id: string; username: string; name: string }) => ({
+  id: u.id,
+  username: u.username,
+  name: u.name,
+})
 
 // The scope the console acts in: the header, or `?scope=` for what an address fetches (a screenshot in an <img>).
-function scopeOf(c: Ctx): string | null {
+export function scopeOf(c: Ctx): string | null {
   const v = c.headers?.get('petalbook-scope') ?? c.query.get('scope') ?? ''
   return /^tenant:(.+)$/.exec(v)?.[1] ?? null
 }

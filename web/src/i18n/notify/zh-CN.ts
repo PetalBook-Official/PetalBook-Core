@@ -51,6 +51,9 @@ export const notifyZhCN = {
     feedback_reply: '你的反馈有了回复',
     export_ready: '导出已就绪',
     export_failed: '导出失败',
+    report_received: '新的举报',
+    report_closed: '你的举报已处理',
+    moderation_notice: '管理员的处理决定',
     join_approved: '已加入',
   },
   unreadMark: '未读',
@@ -78,7 +81,9 @@ export const notifyZhCN = {
       join: '，',
     },
     invite: {
-      title: (by: string, space: string) => `${by}把你加入了「${space}」`,
+      // (A name that ends in Latin letters or digits has a space after it.)
+      title: (by: string, space: string) =>
+        `${by}${/[\p{Script=Latin}\d]$/u.test(by) ? ' ' : ''}把你加入了「${space}」`,
       titleNoName: (space: string) => `你被加入了「${space}」`,
       body: (role: string) => `你在该空间的角色是${role}。点击即可打开。`,
       roles: { owner: '所有者', editor: '编辑者', viewer: '查看者' },

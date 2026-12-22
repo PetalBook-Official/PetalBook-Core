@@ -382,6 +382,7 @@ export const tenantsEn: TenantsMessages = {
       tenants: 'New organizations',
       domains: 'Email domains',
       legal: 'Legal',
+      moderation: 'Reports',
       admin: 'Administrators’ views of people',
       daily: 'Daily text',
       language: 'Language',
@@ -454,6 +455,9 @@ export const tenantsEn: TenantsMessages = {
       'registration.approval': 'New members wait for an administrator',
       'groups.adminsAppoint': "A group's administrators may appoint administrators",
       'legal.version': 'Terms version',
+      'legal.contact': 'Contact address',
+      'moderation.respondHours': 'Hours in which reports are to be closed',
+      'moderation.keepDays': 'Days a closed report is kept',
       'admin.viewAs.notify': 'Tell people when an administrator views the app as them',
       'admin.viewAs.approval': 'A second administrator approves views of people and exports of their data',
       'daily.own': 'Spaces may use a daily text source of their own',
@@ -616,6 +620,12 @@ export const tenantsEn: TenantsMessages = {
         "On: a group's administrators may appoint other people of the group as administrators and remove that appointment. Off (the default): only the organization's administrators do. An administrator can always step down.",
       'registration.approval':
         'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
+      'legal.contact':
+        'An email address or an https page where people reach the administrators. It is shown under the sign-in form, with the content rules, and in every notice about a report. Empty shows none.',
+      'moderation.respondHours':
+        'Shown to everyone who sends a report. An open report older than this is marked overdue. Reports about the safety of minors are due at once.',
+      'moderation.keepDays':
+        'A closed report and the copy of what was reported are deleted after this many days, unless the report is held. Applies to reports closed after the change.',
       'legal.version':
         "Up to 40 characters, such as 2026-12. When it changes, everyone it applies to must agree again before going on: the site's to everyone, an organization's to its members. Empty asks nothing.",
       'admin.viewAs.notify':

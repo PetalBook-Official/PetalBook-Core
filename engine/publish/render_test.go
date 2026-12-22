@@ -105,7 +105,7 @@ func TestExtensions(t *testing.T) {
 func TestPageTheme(t *testing.T) {
 	s := Site{Title: "Team <handbook>", Lang: "zh-CN", Home: "/p/h/", Static: "/p/_static/"}
 	b := string(Page(s, View{Title: "A & B", Updated: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Fields: []Field{{"tags", []string{"x", "y"}}}, Body: Body("hi $x$", opts())}))
-	for _, want := range []string{`<html lang="zh-CN">`, `name="robots" content="noindex"`, "A &amp; B", "Team &lt;handbook&gt;", "2026-12-01", "tags: x, y", "Made with PetalBook", `src="/p/_static/katex.js"`, "prefers-color-scheme:dark", "width=device-width"} {
+	for _, want := range []string{`<html lang="zh-CN">`, `name="robots" content="noindex"`, "A &amp; B", "Team &lt;handbook&gt;", "2026-12-01", "tags: x, y", "使用 PetalBook 制作", `src="/p/_static/katex.js"`, "prefers-color-scheme:dark", "width=device-width"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -116,6 +116,31 @@ func TestPageTheme(t *testing.T) {
 	idx := string(Index(Site{Title: "T", ShowFolders: true, Index: true}, []Entry{{"B", "/b", "F"}, {"A", "/a", ""}}))
 	if strings.Contains(idx, "noindex") || !strings.Contains(idx, `href="/a"`) || !strings.Contains(idx, `>F<`) {
 		t.Errorf("index: %s", idx)
+	}
+}
+
+// The footer is in the page's language, and links to the report page only where the server gives its address.
+func TestFooterLinksToTheReportPage(t *testing.T) {
+	const at = "https://notes.example.com/report?page=%2Fp%2Fh%2Fa"
+	for lang, want := range map[string][2]string{
+		"":      {"<footer>Made with PetalBook", ">Report this page</a>"},
+		"en-US": {"<footer>Made with PetalBook", ">Report this page</a>"},
+		"zh-CN": {"<footer>使用 PetalBook 制作", ">举报此页面</a>"},
+	} {
+		s := Site{Title: "T", Lang: lang, Report: at}
+		for name, b := range map[string]string{
+			"page": string(Page(s, View{Title: "t", Report: at, Body: Body("x", opts())})),
+			"list": string(Index(s, nil)),
+		} {
+			for _, w := range append(want[:], `href="`+at+`"`) {
+				if !strings.Contains(b, w) {
+					t.Errorf("%s in %q: no %q", name, lang, w)
+				}
+			}
+		}
+		if b := string(Page(Site{Lang: lang}, View{Body: Body("x", opts())})); !strings.Contains(b, want[0]+"</footer>") {
+			t.Errorf("%q: a page with no report address has more than the plain footer", lang)
+		}
 	}
 }
 
@@ -147,5 +172,13 @@ func TestStatic(t *testing.T) {
 		if _, _, ok := Static(n); !ok {
 			t.Errorf("%s not served", n)
 		}
+	}
+}
+
+// On a touch screen the report link is a target of 44 px, as every control of the app is.
+func TestFooterLinkIsEasyToTap(t *testing.T) {
+	html := string(Page(Site{Title: "T", Lang: "en-US"}, View{Title: "t", Report: "/report", Body: Body("x", opts())}))
+	if !strings.Contains(html, "@media (pointer:coarse){footer a{position:relative}footer a:after{") {
+		t.Error("the footer's link has no larger tap area on a coarse pointer")
 	}
 }

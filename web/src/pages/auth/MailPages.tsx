@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, providerStartUrl } from '@/api/client'
 import { applySignIn, useSession } from '@/api/hooks'
+import { Agreement } from '@/components/auth/Agreement'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { useAuthTenant } from './authTenant'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
@@ -16,8 +17,6 @@ import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { ts } from '@/i18n/signin'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Checkbox } from '@/components/ui/checkbox'
-import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // The pages of registration, email verification and password reset (docs/api.md, "Registration", "Email
 // verification", "Password reset"). Their links carry the token in the address fragment, read once and taken out of
@@ -125,7 +124,6 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
   const domains = info.domains ?? []
   const termsUrl = info.termsUrl ?? ''
   const privacyUrl = info.privacyUrl ?? ''
-  const needsTerms = termsUrl !== '' || privacyUrl !== ''
   const min = info.password?.minLength ?? 8
   useEffect(() => {
     if (error) messageRef.current?.focus()
@@ -139,7 +137,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
     const problems: Record<string, string> = {}
     if (pass.length < min) problems.password = tm.register.tooShort(min)
     else if (pass !== again) problems.password = tm.register.mismatch
-    if (needsTerms && !accept) problems.terms = tm.register.termsRequired
+    if (!accept) problems.terms = tm.register.termsRequired
     if (org) {
       if (!orgName.trim()) problems.orgName = tm.register.orgNameRequired
       if (!SLUG.test(orgSlug)) problems.orgSlug = tm.register.orgSlugInvalid
@@ -156,7 +154,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
         name: name.trim() || username.trim(),
         email: email.trim(),
         password: pass,
-        ...(needsTerms ? { acceptTerms: accept } : {}),
+        acceptTerms: accept,
         ...(answer ? { captcha: answer } : {}),
         lang: lang,
       })
@@ -325,43 +323,13 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
           autoComplete="new-password"
           required
         />
-        {needsTerms && (
-          <div className="grid gap-1">
-            <label className={`${CHECK_LABEL} gap-x-2 text-sm`}>
-              <Checkbox
-                className={CHECK_LINE}
-                checked={accept}
-                onChange={(e) => setAccept(e.target.checked)}
-                aria-invalid={fields.terms ? true : undefined}
-              />
-              <span>
-                {tm.register.accept}{' '}
-                {termsUrl && (
-                  <a
-                    href={termsUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-brand underline underline-offset-4"
-                  >
-                    {tm.register.terms}
-                  </a>
-                )}
-                {termsUrl && privacyUrl && ` ${tm.register.and} `}
-                {privacyUrl && (
-                  <a
-                    href={privacyUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-brand underline underline-offset-4"
-                  >
-                    {tm.register.privacy}
-                  </a>
-                )}
-              </span>
-            </label>
-            {fields.terms && <p className="text-xs text-destructive">{fields.terms}</p>}
-          </div>
-        )}
+        <Agreement
+          termsUrl={termsUrl}
+          privacyUrl={privacyUrl}
+          checked={accept}
+          onChange={setAccept}
+          error={fields.terms}
+        />
         <CaptchaField captcha={captcha} disabled={busy} />
         <Button type="submit" disabled={busy || captcha.missing}>
           {busy ? tm.register.submitting : org ? tm.register.orgSubmit : tm.register.submit}

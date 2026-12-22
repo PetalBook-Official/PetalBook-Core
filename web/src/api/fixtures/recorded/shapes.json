@@ -987,6 +987,9 @@
     "category": "string",
     "detail": {
      "action?": "string",
+     "actions?": [
+      "string"
+     ],
      "affected?": [],
      "before?": "string",
      "bulk?": "string",
@@ -1033,6 +1036,9 @@
      "files?": "number",
      "folder?": "string",
      "format?": "string",
+     "held?": "boolean",
+     "id?": "string",
+     "note?": "string",
      "outcome?": "string",
      "from?": {
       "$or": [
@@ -2067,6 +2073,182 @@
   "message": "string",
   "permission": "string"
  },
+ "GET /api/admin/reports 200": {
+  "items": [
+   {
+    "category": "string",
+    "count": "number",
+    "created": "string",
+    "due": "string",
+    "held": "boolean",
+    "id": "string",
+    "kind": "string",
+    "last": "string",
+    "organization": {
+     "$or": [
+      "null",
+      {
+       "id": "string",
+       "name": "string"
+      }
+     ]
+    },
+    "outcome": {
+     "$or": [
+      "null",
+      {
+       "actions": [
+        "string"
+       ],
+       "at": "string",
+       "by": {
+        "id": "string",
+        "name": "string",
+        "username": "string"
+       },
+       "note": "string",
+       "overturned": {
+        "$or": [
+         "null",
+         {
+          "at": "string",
+          "note": "string"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "person": {
+     "$or": [
+      "null",
+      {
+       "id": "string",
+       "name": "string",
+       "username": "string"
+      }
+     ]
+    },
+    "space": {
+     "$or": [
+      "null",
+      {
+       "id": "string",
+       "name": "string"
+      }
+     ]
+    },
+    "state": "string",
+    "title": "string",
+    "to": "string",
+    "url": "string"
+   }
+  ],
+  "next": "null",
+  "overdue": "number"
+ },
+ "GET /api/admin/reports 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "GET /api/admin/reports/{} 200": {
+  "actions": [
+   "string"
+  ],
+  "category": "string",
+  "copies": [
+   {
+    "bytes": "number",
+    "created": "string",
+    "editor": "string",
+    "files": [],
+    "format": "string",
+    "n": "number"
+   }
+  ],
+  "count": "number",
+  "created": "string",
+  "due": "string",
+  "earlier": {
+   "about": "string",
+   "action": "number",
+   "none": "number"
+  },
+  "entries": [
+   {
+    "category": "string",
+    "created": "string",
+    "text": "string",
+    "user": {
+     "id": "string",
+     "name": "string",
+     "username": "string"
+    }
+   }
+  ],
+  "held": "boolean",
+  "id": "string",
+  "kind": "string",
+  "last": "string",
+  "members": [
+   {
+    "id": "string",
+    "name": "string",
+    "username": "string"
+   }
+  ],
+  "organization": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "outcome": "null",
+  "owners": [
+   {
+    "id": "string",
+    "name": "string",
+    "username": "string"
+   }
+  ],
+  "person": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string",
+     "username": "string"
+    }
+   ]
+  },
+  "space": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "state": "string",
+  "title": "string",
+  "to": "string",
+  "url": "string"
+ },
+ "GET /api/admin/reports/{} 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string"
+ },
+ "GET /api/admin/reports/{}/copies/{} 200": {
+  "name?": "string",
+  "text?": "string",
+  "username?": "string"
+ },
  "GET /api/admin/scopes 200": {
   "scopes": [
    {
@@ -2190,6 +2372,7 @@
     "counted": "boolean",
     "created": "string",
     "disabled": "boolean",
+    "disabledBy": "null|string",
     "id": "string",
     "inbox": "string",
     "location": "string",
@@ -2235,7 +2418,8 @@
       {
        "site": "boolean",
        "slug": "string",
-       "takenDown": "boolean"
+       "takenDown": "boolean",
+       "takenDownBy": "null|string"
       }
      ]
     }
@@ -2264,6 +2448,7 @@
   "counted": "boolean",
   "created": "string",
   "disabled": "boolean",
+  "disabledBy": "null|string",
   "id": "string",
   "inbox": "string",
   "location": "string",
@@ -2309,7 +2494,8 @@
     {
      "site": "boolean",
      "slug": "string",
-     "takenDown": "boolean"
+     "takenDown": "boolean",
+     "takenDownBy": "null|string"
     }
    ]
   }
@@ -2360,6 +2546,13 @@
   "database": "string",
   "diskFreeBytes": "number",
   "goVersion": "string",
+  "legal": {
+   "notices": [
+    "string"
+   ],
+   "publicSpaces": "boolean",
+   "registrationOpen": "boolean"
+  },
   "openSpaces": "number",
   "spaces": "number",
   "startedAt": "string",
@@ -2504,6 +2697,7 @@
     "counted": "boolean",
     "created": "string",
     "disabled": "boolean",
+    "disabledBy": "null|string",
     "id": "string",
     "inbox": "string",
     "location": "string",
@@ -2541,7 +2735,8 @@
       {
        "site": "boolean",
        "slug": "string",
-       "takenDown": "boolean"
+       "takenDown": "boolean",
+       "takenDownBy": "null|string"
       }
      ]
     }
@@ -3363,6 +3558,7 @@
   }
  },
  "GET /api/auth/providers 200": {
+  "contact": "string",
   "emailCode": "boolean",
   "forgot": "boolean",
   "identifierFirst": "boolean",
@@ -3616,22 +3812,32 @@
     "id": "string",
     "kind": "string",
     "payload": {
+     "action?": "boolean",
+     "actions?": [
+      "string"
+     ],
      "admin?": "boolean",
      "by?": "string",
      "bytes?": "number",
+     "category?": "string",
+     "contact?": "string",
      "count?": "number",
      "error?": "string",
      "expires?": "string",
      "export?": "string",
      "format?": "string",
+     "kind?": "string",
      "limit?": "number",
      "name?": "string",
+     "note?": "string",
+     "overturned?": "boolean",
      "quota?": "string",
      "reason?": "string",
      "role?": "string",
      "scope?": "string",
      "space?": "string",
      "tenant?": "string",
+     "title?": "string",
      "used?": "number"
     },
     "read": "boolean",
@@ -3849,6 +4055,7 @@
   "message": "string"
  },
  "GET /api/settings 200": {
+  "contact": "string",
   "features": {
    "accounts.multipleEmails": "boolean",
    "features.adminView": "boolean",
@@ -5364,6 +5571,7 @@
     "null",
     {
      "at": "string",
+     "by": "string",
      "reason": "string"
     }
    ]
@@ -5928,6 +6136,113 @@
  "PATCH /api/admin/plans/{} 400": {
   "error": "string",
   "message": "string"
+ },
+ "PATCH /api/admin/reports/{} 200": {
+  "actions": [
+   "string"
+  ],
+  "category": "string",
+  "copies": [
+   {
+    "bytes": "number",
+    "created": "string",
+    "editor": "string",
+    "files": [],
+    "format": "string",
+    "n": "number"
+   }
+  ],
+  "count": "number",
+  "created": "string",
+  "due": "string",
+  "earlier": {
+   "about": "string",
+   "action": "number",
+   "none": "number"
+  },
+  "entries": [
+   {
+    "category": "string",
+    "created": "string",
+    "text": "string",
+    "user": {
+     "id": "string",
+     "name": "string",
+     "username": "string"
+    }
+   }
+  ],
+  "held": "boolean",
+  "id": "string",
+  "kind": "string",
+  "last": "string",
+  "members": [
+   {
+    "id": "string",
+    "name": "string",
+    "username": "string"
+   }
+  ],
+  "organization": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "outcome": {
+   "$or": [
+    "null",
+    {
+     "actions": [
+      "string"
+     ],
+     "at": "string",
+     "by": {
+      "id": "string",
+      "name": "string",
+      "username": "string"
+     },
+     "note": "string",
+     "overturned": {
+      "at": "string",
+      "note": "string"
+     }
+    }
+   ]
+  },
+  "owners": [
+   {
+    "id": "string",
+    "name": "string",
+    "username": "string"
+   }
+  ],
+  "person": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string",
+     "username": "string"
+    }
+   ]
+  },
+  "space": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "state": "string",
+  "title": "string",
+  "to": "string",
+  "url": "string"
  },
  "PATCH /api/admin/tenants/{} 200": {
   "created": "string",
@@ -6914,6 +7229,18 @@
    }
   ]
  },
+ "POST /api/admin/reports/close 200": {
+  "results": [
+   {
+    "error?": "string",
+    "id": "string"
+   }
+  ]
+ },
+ "POST /api/admin/reports/close 400": {
+  "error": "string",
+  "message": "string"
+ },
  "POST /api/admin/spaces/default/disable 404": {
   "error": "string",
   "message": "string"
@@ -7677,6 +8004,18 @@
   "message": "string"
  },
  "POST /api/register/request 404": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/reports 201": {
+  "respondHours": "number",
+  "to": "string"
+ },
+ "POST /api/reports 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "POST /api/reports 404": {
   "error": "string",
   "message": "string"
  },
@@ -9360,6 +9699,7 @@
   "counted": "boolean",
   "created": "string",
   "disabled": "boolean",
+  "disabledBy": "null|string",
   "id": "string",
   "inbox": "string",
   "location": "string",
@@ -9397,7 +9737,8 @@
     {
      "site": "boolean",
      "slug": "string",
-     "takenDown": "boolean"
+     "takenDown": "boolean",
+     "takenDownBy": "null|string"
     }
    ]
   }

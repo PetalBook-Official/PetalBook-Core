@@ -11,6 +11,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { tsg } from '@/i18n/setup'
 import { tfb } from '@/i18n/feedback'
+import { tmo } from '@/i18n/moderation'
 import { tp } from '@/i18n/people'
 import { ts } from '@/i18n/signin'
 import {
@@ -412,7 +413,7 @@ describe('where settings are opened from', () => {
     const items = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map((e) =>
       e.textContent?.trim(),
     )
-    expect(items).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, t.userMenu.signOut])
+    expect(items).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, tmo.rules.title, t.userMenu.signOut])
     await click(byLabelText(t.userMenu.admin))
     await settle(() => locationText() === '/admin', 'administration')
   })

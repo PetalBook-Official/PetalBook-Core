@@ -172,9 +172,26 @@ var defaultRunner Runner = execRunner{}
 // variable that could point git elsewhere, is dropped.
 var passEnv = map[string]bool{
 	"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "TMPDIR": true, "TMP": true, "TEMP": true, "TZ": true,
-	"SYSTEMROOT": true, "SSL_CERT_FILE": true, "SSL_CERT_DIR": true, "GIT_SSL_CAINFO": true, "GIT_SSL_CAPATH": true,
+	"SYSTEMROOT": true, "PROGRAMDATA": true, // Win32 OpenSSH does not start without PROGRAMDATA
+	"SSL_CERT_FILE": true, "SSL_CERT_DIR": true, "GIT_SSL_CAINFO": true, "GIT_SSL_CAPATH": true,
 	"HTTP_PROXY": true, "HTTPS_PROXY": true, "NO_PROXY": true, "ALL_PROXY": true,
 	"http_proxy": true, "https_proxy": true, "no_proxy": true, "all_proxy": true,
+}
+
+// passedEnv is the part of environ that passEnv lets through. Windows ignores
+// the case of a name (it says Path, not PATH), so there the list does too.
+func passedEnv(goos string, environ []string) []string {
+	var env []string
+	for _, kv := range environ {
+		k, _, _ := strings.Cut(kv, "=")
+		if goos == "windows" {
+			k = strings.ToUpper(k)
+		}
+		if passEnv[k] {
+			env = append(env, kv)
+		}
+	}
+	return env
 }
 
 // protocols is GIT_ALLOW_PROTOCOL: nothing but https and ssh can be fetched
@@ -182,12 +199,7 @@ var passEnv = map[string]bool{
 const protocols = "https:ssh"
 
 func baseEnv(unsafe bool) []string {
-	var env []string
-	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); passEnv[k] {
-			env = append(env, kv)
-		}
-	}
+	env := passedEnv(runtime.GOOS, os.Environ())
 	allow := protocols
 	if unsafe {
 		allow = "file:http:https:ssh"

@@ -10,19 +10,22 @@ import { can } from '@/lib/permissions'
 import { spaceUrls } from '@/lib/urls'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
+import { tmo } from '@/i18n/moderation'
+import { ReportDialog } from '@/components/moderation/ReportDialog'
+import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { NameDialog } from './NameDialog'
 import { NewLocalSpaceDialog } from './NewLocalSpaceDialog'
 import { NewSpaceDialog } from './NewSpaceDialog'
 import { RemoveSpaceDialog } from './RemoveSpaceDialog'
 
 export interface SpaceAction {
-  key: 'new' | 'rename' | 'remove' | 'settings'
+  key: 'new' | 'rename' | 'remove' | 'settings' | 'report'
   label: string
   disabled?: boolean
   run: () => void
 }
 
-// What can be done with spaces beside opening one: making one, and renaming, removing (local only) and setting up the one
+// What can be done with spaces beside opening one: making one, and renaming, removing (local only), setting up and reporting the one
 // in use. The switcher of the sidebar and the phone's "Me" offer them; `dialogs` is what they open, to be drawn beside.
 export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode } {
   const navigate = useNavigate()
@@ -32,7 +35,8 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
   const { id, spaces } = useActiveSpace()
   const current = spaces.find((s) => s.id === id)
   const local = isLocalMulti(session)
-  const [dialog, setDialog] = useState<'new' | 'rename' | 'remove' | null>(null)
+  const [dialog, setDialog] = useState<'new' | 'rename' | 'remove' | 'report' | null>(null)
+  const reportable = useReportAvailable() && reportableSpace(current)
   // A view as a person makes nothing, and its settings are not the person's to show (lib/viewAs).
   if (viewAsId() !== null) return { actions: [], dialogs: null }
 
@@ -53,6 +57,7 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
       : []),
     // Everyone sees the settings (the members, at least); what they may change there depends on the permissions.
     { key: 'settings', label: t.spaces.settings, disabled: !current, run: () => id && openSettings('general') },
+    ...(reportable ? [{ key: 'report' as const, label: tmo.report.space, run: () => setDialog('report') }] : []),
   ]
   const dialogs = (
     <>
@@ -73,6 +78,13 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
             rememberSpace(space.id)
             navigate(settingsPath('sync'), { state: { from: home } satisfies SettingsState })
           }}
+        />
+      )}
+      {dialog === 'report' && current && (
+        <ReportDialog
+          target={{ kind: 'space', space: current.id }}
+          subject={current.name}
+          onClose={() => setDialog(null)}
         />
       )}
       <RemoveSpaceDialog

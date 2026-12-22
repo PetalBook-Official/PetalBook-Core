@@ -73,7 +73,7 @@ function Body({ v }: { v: Publishing }) {
     <div className="grid gap-6">
       {v.takenDown && (
         <p role="alert" className={`rounded-lg border border-destructive/40 p-3 text-sm text-destructive ${CARD_EDGE}`}>
-          {a.takenDown(v.takenDown.reason)}
+          {(v.takenDown.by === 'site' ? a.takenDownBySite : a.takenDown)(v.takenDown.reason)}
         </p>
       )}
       {v.notPublished > 0 && (
