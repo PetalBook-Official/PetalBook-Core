@@ -3,6 +3,8 @@ package localapi
 import (
 	"crypto/rand"
 	"net/http"
+
+	"petalbook.app/core/client/drafts"
 )
 
 // searchRoute is GET /api/search in the engine.
@@ -41,6 +43,7 @@ func (l *Local) search(c *Call) {
 		return
 	}
 	var resp SearchResp
+	var draftsErr error
 	werr := l.searches.gate.Do(c.R.Context(), LocalUserID, func() {
 		list := l.spaces.List()
 		cands := make([]SearchCandidate, len(list))
@@ -49,13 +52,27 @@ func (l *Local) search(c *Call) {
 				VisitedAt: e.VisitedAt, PinnedAt: e.PinnedAt}
 		}
 		infos := OrderSearchSpaces(cands)
-		res := Search(c.R.Context(), SearchRun{Spaces: infos, Q: q, From: from, Open: l.spaces.Acquire,
+		var hits map[string][]drafts.Hit
+		if c.OwnDrafts && l.drafts != nil {
+			var ids []string
+			for _, info := range infos[min(from, len(infos)):] {
+				ids = append(ids, info.ID)
+			}
+			if hits, draftsErr = l.drafts.Search(c.R.Context(), c.UserID, ids, q, false); draftsErr != nil {
+				return
+			}
+		}
+		res := Search(c.R.Context(), SearchRun{Spaces: infos, Q: q, From: from, Drafts: hits, Open: l.spaces.Acquire,
 			OnError: func(id string, err error) { l.opt.Logger.Warn("searching a space", "space", id, "err", err) }})
 		resp = SearchResp{Groups: res.Groups, Searched: res.Searched, Total: res.Total,
 			Next: EncodeSearchCursor(l.searches.key, LocalUserID, q, res.Position, res.Total)}
 	})
 	if werr != nil {
 		return // the request ended while it waited
+	}
+	if draftsErr != nil {
+		l.h.fail(c.W, draftsErr)
+		return
 	}
 	WriteJSON(c.W, http.StatusOK, resp)
 }

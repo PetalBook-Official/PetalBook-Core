@@ -14,7 +14,8 @@ import (
 
 // The limits of one search of a person's drafts: the newest drafts are read,
 // until there are this many or their headers and bodies come to this many
-// bytes. They bound the work of a request (some 0.4 s of one processor).
+// bytes. They bound the work of a request (about half a second of one
+// processor).
 const (
 	MaxSearchDrafts = 200
 	MaxSearchBytes  = 2 << 20

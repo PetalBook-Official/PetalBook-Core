@@ -166,6 +166,32 @@ engine that has restarted asks in the cases of the last two rows. Text undone
 back to the file's just before a crash can come back: its draft was deleted,
 and nothing on the server remembers it. Nothing is lost by that.
 
+**Searching drafts.** A person's search also finds what only their own draft
+says (`docs/api.md`, "Drafts: in search"). The drafts are matched when the
+search is made, in a throwaway FTS5 table in memory with the folding, tokenizer
+and expression of the page index, so that a text matches the same before and
+after it is saved, and the same over SQLite and PostgreSQL state.
+
+- **No index of drafts is kept.** It would add 5.5 ms (a 10 KB draft) to 35 ms
+  (100 KB) to every store, and commit, discard and replace would each have to
+  keep it up to date. Matching when asked costs a few milliseconds, only to
+  somebody who has drafts and searches. Neither schema changes.
+- **The hits are a list of their own**, only of pages whose files do not match.
+  The saved results, their order and cursors are what they are without a draft,
+  nothing moves because a draft was committed, and a word deleted in the draft
+  still finds the file that has it. Which text is newer need not be asked, since
+  no file hit is ever hidden.
+- **The reads** are the drafts, then which of their pages the files do not
+  match, then the listing. A commit writes the file and its index row before it
+  deletes the draft, so a commit between two of them can give a page twice,
+  which the last step drops, and never not at all.
+- **Draft texts are chosen by size first** and read one at a time by their key.
+  A query ordered by time would load every body to sort them, and one long read
+  would hold the local engine's single connection to its state.
+- **Memory only**: the table is `:memory:` with `temp_store=MEMORY`, so a draft's
+  text reaches no temporary file. The text searched for, a draft and an excerpt
+  are never logged.
+
 ### 4.5 When local space is not enough: partial cache
 
 What takes up space is mainly attachments and Git history, not text: the text of

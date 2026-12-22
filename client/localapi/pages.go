@@ -189,6 +189,12 @@ func (h *Handlers) ListPages(c *Call) {
 			return
 		}
 	}
+	// Before the listing: see draftRows.
+	draftOnly, err := h.draftMatches(c, q)
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
 	res, err := c.Space.Space.List(q)
 	if err != nil {
 		h.fail(c.W, err)
@@ -214,6 +220,7 @@ func (h *Handlers) ListPages(c *Call) {
 			ids = append(ids, it.ID)
 		}
 	}
+	draftOnly = withoutListed(draftOnly, items)
 	labels, err := h.draftLabels(c, ids)
 	if err != nil {
 		h.fail(c.W, err)
@@ -226,6 +233,9 @@ func (h *Handlers) ListPages(c *Call) {
 	if look := h.publicLookup(c); look != nil {
 		for i := range items {
 			items[i].Public = look(items[i].ID)
+		}
+		for i := range draftOnly {
+			draftOnly[i].Public = look(draftOnly[i].ID)
 		}
 		if pinned != nil {
 			for i := range *pinned {
@@ -249,7 +259,10 @@ func (h *Handlers) ListPages(c *Call) {
 		// Pinned and PinsRev are on the first page of a listing with pins=first.
 		Pinned  *[]SummaryResp `json:"pinned,omitempty"`
 		PinsRev *string        `json:"pinsRev,omitempty"`
-	}{Items: items, Next: res.Next}
+		// Drafts are on the first page of a search: pages only the caller's
+		// draft of them matches.
+		Drafts []SummaryResp `json:"drafts,omitempty"`
+	}{Items: items, Next: res.Next, Drafts: draftOnly}
 	if pinsFirst {
 		// The next page is checked against the pins of the section (see PinsCursor).
 		out.Next = PinsCursor(res.Next, pinsRev)
