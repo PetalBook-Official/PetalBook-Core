@@ -10,6 +10,7 @@ import { addNotification, addProblems } from '@/api/fixtures/data/area'
 import { invitedBy, shareSpace } from '@/api/fixtures/data/scenes'
 import type { FixtureServer } from '@/api/fixtures/server'
 import NotificationsPage from './NotificationsPage'
+import { expectCompactHit } from '@/testing/touch'
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
