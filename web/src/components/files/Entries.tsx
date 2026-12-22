@@ -4,7 +4,7 @@
 
 import { useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Check, FileText, Folder as FolderIcon } from 'lucide-react'
+import { FileText, Folder as FolderIcon } from 'lucide-react'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { useFolderStyle, usePageStyle } from '@/lib/icons/useStyles'
 import { fileUrl } from '@/api/client'
@@ -25,6 +25,7 @@ import {
   useOpenBeside,
   type EntryPeek,
 } from '@/components/peek/PeekProvider'
+import { RowCheck } from './BulkSelection'
 import { useFileOps } from './FileOps'
 import { useDropTarget } from './useDropTarget'
 import { ExcerptText } from './ExcerptText'
@@ -109,35 +110,6 @@ export function useDragSourceAs(write: boolean, dragItems: () => FileItem[]) {
   }
 }
 
-function Checkbox({
-  checked,
-  label,
-  onPick,
-  className,
-}: {
-  checked: boolean
-  label: string
-  onPick: (m: Picked) => void
-  className: string
-}) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        onPick({ shift: e.shiftKey })
-      }}
-      className={`flex size-5 items-center justify-center rounded border outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${checked ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background'} ${className}`}
-    >
-      {checked && <Check className="size-3.5" strokeWidth={3} />}
-    </button>
-  )
-}
-
 // A row's first column: the kind icon, swapped for the checkbox while the row
 // is hovered or focused, or whenever something is selected.
 function Leading({ icon, state, label }: { icon: ReactNode; state: EntryState; label: string }) {
@@ -156,11 +128,11 @@ function Leading({ icon, state, label }: { icon: ReactNode; state: EntryState; l
       >
         {icon}
       </span>
-      <Checkbox
+      <RowCheck
         checked={state.selected}
         label={t.manage.selectItem(label)}
         onPick={state.pick}
-        className={`absolute inset-0 m-auto opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 focus-visible:opacity-100 ${show ? 'opacity-100' : ''}`}
+        className={`absolute top-1/2 left-1/2 -translate-1/2 opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 focus-visible:opacity-100 ${show ? 'opacity-100' : ''}`}
       />
     </div>
   )
@@ -306,11 +278,11 @@ function CardCheck({ state, label }: { state: EntryState; label: string }) {
   const show = state.selected || state.selecting
   if (!erase) return null
   return (
-    <Checkbox
+    <RowCheck
       checked={state.selected}
       label={t.manage.selectItem(label)}
       onPick={state.pick}
-      className={`absolute top-2 left-2 z-10 opacity-0 shadow-sm group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 focus-visible:opacity-100 ${show ? 'opacity-100' : ''}`}
+      className={`absolute top-0 left-0 z-10 opacity-0 transition-opacity duration-150 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 ${show ? 'opacity-100' : ''} motion-reduce:transition-none pointer-coarse:-top-1 [&>input:not(:checked)]:bg-card`}
     />
   )
 }

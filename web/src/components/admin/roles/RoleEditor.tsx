@@ -13,6 +13,8 @@ import { tr } from '@/i18n/roles'
 import { DeleteRoleDialog } from './DeleteRoleDialog'
 import { RoleHolders } from './RoleHolders'
 import { roleError, useRolesAccess } from './useRolesAccess'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 export type EditorTarget = { mode: 'create'; level: RoleLevel } | { mode: 'edit'; role: CustomRole }
 
@@ -337,11 +339,10 @@ function KeyChecklist({
               return (
                 <li key={k.name} className="min-w-0 rounded-lg border">
                   <label
-                    className={`flex min-h-11 min-w-0 items-start gap-3 px-3 py-2 text-sm ${disabled ? 'opacity-60' : 'cursor-pointer hover:bg-muted/50'}`}
+                    className={`${CHECK_LABEL} min-h-11 min-w-0 gap-x-3 px-3 py-2 text-sm ${disabled ? 'opacity-60' : 'cursor-pointer hover:bg-muted/50'}`}
                   >
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]"
+                    <Checkbox
+                      className={CHECK_LINE}
                       checked={on}
                       disabled={disabled}
                       data-key={k.name}
@@ -388,11 +389,10 @@ function SpacePermissions({
           return (
             <li key={key} className="min-w-0">
               <label
-                className={`flex min-h-11 min-w-0 items-start gap-3 px-3 py-2 text-sm ${always || readOnly ? 'opacity-60' : 'cursor-pointer hover:bg-muted/50'}`}
+                className={`${CHECK_LABEL} min-h-11 min-w-0 gap-x-3 px-3 py-2 text-sm ${always || readOnly ? 'opacity-60' : 'cursor-pointer hover:bg-muted/50'}`}
               >
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]"
+                <Checkbox
+                  className={CHECK_LINE}
                   checked={always || keys.has(key)}
                   disabled={always || readOnly}
                   data-key={key}

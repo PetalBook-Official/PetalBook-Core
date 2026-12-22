@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { t } from '@/i18n'
 import { oa } from '@/i18n/oauth'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // Where the browser goes when the person has decided: the client's own address
 // (a code, or an error), which the server built.
@@ -213,13 +215,8 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
             <ul className="grid min-w-0 gap-1.5">
               {offered.map((s) => (
                 <li key={s.id} className="min-w-0">
-                  <label className="flex min-w-0 items-start gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-4 shrink-0 accent-[var(--color-primary)]"
-                      checked={chosen.has(s.id)}
-                      onChange={() => toggle(s.id)}
-                    />
+                  <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
+                    <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
                     <span className="min-w-0 break-words">{s.name}</span>
                   </label>
                 </li>

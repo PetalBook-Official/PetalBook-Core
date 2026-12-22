@@ -66,6 +66,7 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     why: 'the row that shows the address in place of its field: as tall as the fields of the same card',
   },
   'lib/density.ts': { max: 2, why: 'the row of a list and the line of a captcha place: the whole row is the target' },
+  'lib/listRow.ts': { max: 1, why: 'the row of a list (the whole row is the target)' },
   'lib/touch.ts': { max: 1, why: 'the helper itself: a segment 44 px wide' },
 }
 

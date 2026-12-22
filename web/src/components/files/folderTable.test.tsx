@@ -468,7 +468,7 @@ describe('on a phone', () => {
         link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))
       })
       await settle(() => row('Charlie').querySelector('[data-slot="row-check"]') !== null, 'the selection')
-      expect(row('Charlie').querySelector('[data-slot="row-check"]')!.getAttribute('aria-checked')).toBe('true')
+      expect(row('Charlie').querySelector<HTMLInputElement>('[data-slot="row-check"] input')!.checked).toBe(true)
       expect(opened).toHaveLength(2)
     } finally {
       window.open = realOpen

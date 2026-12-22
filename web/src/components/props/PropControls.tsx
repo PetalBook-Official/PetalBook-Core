@@ -6,6 +6,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { fits, hasValue, isDay, showValue } from '@/lib/pageTypes'
 import type { TypeField } from '@/api/types'
 import { tp } from '@/i18n/props'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // One control for the value of a field, by its kind (docs/api.md, "Page types").
 // `onChange` is given the new value, or undefined when the value was emptied
@@ -288,15 +289,13 @@ export function CheckboxControl({ field, value, onChange, readOnly, id, label }:
   const wrong = isWrong(field, value)
   return (
     <div className="flex items-center gap-2">
-      <input
+      <Checkbox
         id={id}
-        type="checkbox"
         aria-label={label}
         aria-invalid={wrong || undefined}
         disabled={readOnly}
         checked={value === true}
         onChange={(e) => onChange(e.target.checked)}
-        className="size-4 accent-[var(--color-brand,currentColor)] aria-invalid:outline aria-invalid:outline-2 aria-invalid:outline-destructive"
       />
       {wrong && (
         <span data-wrong="true" className="text-xs text-destructive">

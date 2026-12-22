@@ -82,6 +82,7 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { SECTION_STACK_Y } from '@/lib/density'
+import { CHECK_LABEL, RADIO_LINE } from '@/lib/listRow'
 
 // What a space owner sees under Sync: the remote repository, connected,
 // followed and disconnected as before. Moved from the old space settings page.
@@ -1030,12 +1031,12 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
             {(['app', 'user'] as const).map((v) => (
               <label
                 key={v}
-                className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${via === v ? 'border-brand bg-brand/5' : ''}`}
+                className={`${CHECK_LABEL} cursor-pointer gap-x-2 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${via === v ? 'border-brand bg-brand/5' : ''}`}
               >
                 <input
                   type="radio"
                   name={`via-${space}`}
-                  className="mt-1 accent-[var(--brand)]"
+                  className={RADIO_LINE}
                   checked={via === v}
                   onChange={() => setVia(v)}
                 />

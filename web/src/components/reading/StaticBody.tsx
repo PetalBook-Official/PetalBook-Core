@@ -9,6 +9,7 @@ import { MAX_HIGHLIGHTED_CHARS } from '@/components/editor/code/highlightPlugin'
 import { useDarkTheme, useDiagram } from '@/components/editor/code/useDiagram'
 import { tb } from '@/i18n/boards'
 import { MathRender } from '@/components/editor/math/MathRender'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // A page's text drawn as a read-only layout, for continuous reading. The Markdown is parsed to the document the
 // editor would hold (the same parser, so the same reading of every construct) and drawn straight from that, with
@@ -178,7 +179,7 @@ function render(node: Node, ctx: Ctx, key: number): ReactNode {
       return (
         <li key={key} data-type="taskItem" data-checked={checked}>
           <label>
-            <input type="checkbox" checked={checked} disabled readOnly />
+            <Checkbox checked={checked} disabled readOnly />
           </label>
           <div>{kids(node, ctx)}</div>
         </li>

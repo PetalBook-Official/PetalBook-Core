@@ -389,7 +389,7 @@ describe("the console's scope selector", () => {
 
     const inviteButton = () => [...document.querySelectorAll('a')].find((a) => a.textContent === tc.users.invite)
     const rowMenus = () => document.querySelectorAll(`button[aria-label*="${tc.members.more}"]`)
-    const checks = () => document.querySelectorAll('tbody input[type="checkbox"], tbody [role="checkbox"]')
+    const checks = () => document.querySelectorAll('tbody input[type="checkbox"]')
 
     it("offers a person who administers only B all of B's controls, from the keys B gives them", async () => {
       await open(

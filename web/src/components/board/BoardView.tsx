@@ -563,7 +563,7 @@ function Card({
           checked={bulk.selected.has(row.id)}
           label={t.manage.selectRow(name)}
           onPick={(mods) => bulk.pick(row.id, mods)}
-          className="float-left -mt-2 -ml-2.5"
+          className="float-left -my-2 -ml-2.5 pointer-coarse:-my-3"
         />
       )}
       {sorting && (

@@ -31,6 +31,7 @@ import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { ownTenantOf } from '@/lib/access'
 import { SECTION_STACK } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
 
 const to = tm.orgCaptcha
 const OWN_CAPTCHA = 'features.ownCaptcha'
@@ -242,9 +243,8 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
               </Changed>
               {hasSecret && (
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <input
+                  <Checkbox
                     disabled={saving}
-                    type="checkbox"
                     checked={clear}
                     onChange={(e) => set(e.target.checked ? { clear: true, secret: '' } : { clear: false })}
                   />

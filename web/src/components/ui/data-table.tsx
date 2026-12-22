@@ -42,6 +42,7 @@ import {
 } from '@/lib/columnLayout'
 import { orderIds, PAGE_SIZES, useTablePrefs, type Density } from '@/lib/tablePrefs'
 import { LIST_ROW } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // A table of rows the server pages by cursor, for lists that grow to hundreds and thousands. What it does, so a list
 // does not have to:
@@ -756,13 +757,11 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         if (e.target === e.currentTarget && rows.length > 0) toggleAll()
                       }}
                     >
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={tc.table.selectAll}
                         checked={allOnPage}
                         disabled={rows.length === 0}
                         onChange={toggleAll}
-                        className="size-4 accent-[var(--color-primary)]"
                       />
                     </div>
                   </th>
@@ -889,13 +888,11 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       {selection && (
                         <td className="px-0">
                           <label className="flex size-10 cursor-pointer touch-hit items-center justify-center">
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               aria-label={tc.table.selectRow(rowLabel(row))}
                               checked={selected?.has(rid) ?? false}
                               onClick={(e) => (shiftHeld.current = e.shiftKey)}
                               onChange={() => toggleRow(rid)}
-                              className="size-4 accent-[var(--color-primary)]"
                             />
                           </label>
                         </td>
@@ -978,12 +975,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
             )}
             {selection && rows.length > 0 && (
               <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-muted-foreground phone:mr-auto">
-                <input
-                  type="checkbox"
-                  checked={allOnPage}
-                  onChange={toggleAll}
-                  className="size-4 accent-[var(--color-primary)]"
-                />
+                <Checkbox checked={allOnPage} onChange={toggleAll} />
                 {tc.table.selectAll}
               </label>
             )}
@@ -1035,12 +1027,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
                   >
                     {selection && (
                       <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           aria-label={tc.table.selectRow(rowLabel(row))}
                           checked={selected?.has(rid) ?? false}
                           onChange={() => toggleRow(rid)}
-                          className="size-4 accent-[var(--color-primary)]"
                         />
                       </label>
                     )}
@@ -1188,9 +1178,7 @@ function TableSettings<T>({
             {all.map((c, i) => (
               <li key={c.id} className="flex items-center gap-1">
                 <label className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[var(--color-primary)]"
+                  <Checkbox
                     checked={c.required || !hidden.includes(c.id)}
                     disabled={c.required}
                     onChange={(e) => onToggle(c.id, e.target.checked)}

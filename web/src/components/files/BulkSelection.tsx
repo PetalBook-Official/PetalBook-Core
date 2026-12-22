@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { Check, Minus } from 'lucide-react'
 import type { PageSummary } from '@/api/types'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // The selection of a listing, handed to the views that draw their own rows (the table and the board), so a page in
 // them is selected the way a page in the list is, and the same bar acts on it (move, delete, set a field, tags).
@@ -31,43 +31,48 @@ export function usePublishRows(bulk: BulkSelect | null | undefined, part: string
   useEffect(() => () => last.current.publish?.(last.current.part, []), [])
 }
 
-// A check box that is 44 pixels to a finger and small to a mouse. `mixed`: some of what it stands for is selected.
+// The checkbox that selects a row, a card or a line of a table: the box of the app (ui/checkbox) in a label of 36 px, 44 to
+// a finger. `mixed`: some of what it stands for is selected. With shift the click picks a range: whether it was held is
+// read where the finger or the key goes down and on the click itself, since the click a label passes on to its box does
+// not carry it in every browser.
 export function RowCheck({
   checked,
   mixed = false,
   label,
   onPick,
   className = '',
+  tabIndex,
 }: {
   checked: boolean
   mixed?: boolean
   label: string
   onPick: (mods: { shift: boolean }) => void
   className?: string
+  tabIndex?: number
 }) {
+  const shift = useRef(false)
   return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={mixed && !checked ? 'mixed' : checked}
-      aria-label={label}
+    <label
       data-slot="row-check"
+      onPointerDown={(e) => (shift.current = e.shiftKey)}
+      onKeyDown={(e) => (shift.current = e.shiftKey)}
       onClick={(e) => {
-        e.preventDefault()
+        // Not a click on the row or the card it stands on.
         e.stopPropagation()
-        onPick({ shift: e.shiftKey })
+        shift.current ||= e.shiftKey
       }}
-      className={`flex size-7 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit ${className}`}
+      className={`flex size-9 shrink-0 cursor-pointer items-center justify-center touch-hit select-none ${className}`}
     >
-      <span
-        className={`flex size-5 items-center justify-center rounded border ${checked || mixed ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background'}`}
-      >
-        {checked ? (
-          <Check className="size-3.5" strokeWidth={3} />
-        ) : mixed ? (
-          <Minus className="size-3.5" strokeWidth={3} />
-        ) : null}
-      </span>
-    </button>
+      <Checkbox
+        checked={checked}
+        indeterminate={mixed && !checked}
+        aria-label={label}
+        tabIndex={tabIndex}
+        onChange={() => {
+          onPick({ shift: shift.current })
+          shift.current = false
+        }}
+      />
+    </label>
   )
 }

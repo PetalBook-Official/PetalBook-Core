@@ -47,6 +47,7 @@ import type { SpaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { useDropTargetAs } from './useDropTarget'
 import { ENTRY_ATTR, MoreButton, useHasEntryMenu } from './FileContextMenu'
+import { RowCheck } from './BulkSelection'
 import { useFileOps, type FileOps } from './FileOps'
 import { useEntryPeek } from '@/components/peek/PeekProvider'
 import { entryClick, folderItem, pageItem, useDragSourceAs, type EntryState } from './Entries'
@@ -315,36 +316,12 @@ function NarrowRowView({
       {favorite && <FavoriteMark />}
       <RowMenu label={m.title} />
       {selecting && (
-        <button
-          type="button"
-          role="checkbox"
-          data-slot="row-check"
-          aria-checked={selected}
-          aria-label={t.manage.selectItem(m.title)}
-          onClick={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            live.current(row).pick({ shift: e.shiftKey })
-          }}
-          className="absolute inset-y-0 left-0 flex w-12 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-        >
-          <span
-            className={`flex size-5 items-center justify-center rounded border ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background'}`}
-          >
-            {selected && (
-              <svg
-                viewBox="0 0 16 16"
-                className="size-3.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                aria-hidden="true"
-              >
-                <path d="M3 8.5l3.2 3L13 4.5" />
-              </svg>
-            )}
-          </span>
-        </button>
+        <RowCheck
+          checked={selected}
+          label={t.manage.selectItem(m.title)}
+          onPick={(mods) => live.current(row).pick(mods)}
+          className="absolute top-1/2 left-1.5 -translate-y-1/2"
+        />
       )}
     </li>
   )

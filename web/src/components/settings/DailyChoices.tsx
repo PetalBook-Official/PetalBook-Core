@@ -2,6 +2,7 @@ import { optionLabel } from '@/lib/optionLabel'
 import type { DailyOption } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // The two small controls the places that choose external daily-text interfaces share (the administrators' default and
 // a space's own choice): the options of a built-in interface, as checkboxes with an "All" state, and the buttons that
@@ -84,8 +85,7 @@ export function OptionChoices({
             <legend className="mb-1 text-xs font-medium text-muted-foreground">{words.optionName(opt.key)}</legend>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
               <label className="flex items-center gap-1.5 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   id={`opt-${owner}-${opt.key}-all`}
                   data-value=""
                   checked={picked.length === 0}
@@ -95,8 +95,7 @@ export function OptionChoices({
               </label>
               {opt.values.map((v) => (
                 <label key={v.value} className="flex items-center gap-1.5 text-sm">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     id={`opt-${owner}-${opt.key}-${v.value}`}
                     data-value={v.value}
                     checked={picked.includes(v.value)}

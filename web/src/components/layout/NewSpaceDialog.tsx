@@ -25,6 +25,8 @@ import { tg } from '@/i18n/github'
 import { tp } from '@/i18n/pressure'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
 import { ts } from '@/i18n/storage'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE, RADIO_LINE } from '@/lib/listRow'
 
 // A name for a repository from the name of a space: letters, digits and the few
 // marks GitHub keeps; everything else becomes a hyphen. Only a suggestion.
@@ -346,11 +348,11 @@ function NewSpaceForm({
           <fieldset className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border p-3">
             <legend className="px-1 text-xs text-muted-foreground">{tg.newSpace.legend}</legend>
             {canServer && (
-              <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
                 <input
                   type="radio"
                   name="new-space-where"
-                  className="mt-1 accent-[var(--brand)]"
+                  className={RADIO_LINE}
                   checked={where === ''}
                   onChange={() => setWhere('')}
                 />
@@ -361,11 +363,11 @@ function NewSpaceForm({
               </label>
             )}
             {shownProviders.map((p) => (
-              <label key={p.id} className="flex cursor-pointer items-start gap-2 text-sm">
+              <label key={p.id} className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
                 <input
                   type="radio"
                   name="new-space-where"
-                  className="mt-1 accent-[var(--brand)]"
+                  className={RADIO_LINE}
                   checked={where === p.id}
                   onChange={() => setWhere(p.id)}
                 />
@@ -379,11 +381,11 @@ function NewSpaceForm({
               </label>
             ))}
             {places.includes(OTHER) && (
-              <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
                 <input
                   type="radio"
                   name="new-space-where"
-                  className="mt-1 accent-[var(--brand)]"
+                  className={RADIO_LINE}
                   checked={where === OTHER}
                   onChange={() => setWhere(OTHER)}
                 />
@@ -399,11 +401,11 @@ function NewSpaceForm({
               </p>
             )}
             {places.includes(SITE) && (
-              <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
                 <input
                   type="radio"
                   name="new-space-where"
-                  className="mt-1 accent-[var(--brand)]"
+                  className={RADIO_LINE}
                   checked={where === SITE}
                   onChange={() => setWhere(SITE)}
                 />
@@ -414,11 +416,11 @@ function NewSpaceForm({
               </label>
             )}
             {places.includes(TENANT) && (
-              <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
                 <input
                   type="radio"
                   name="new-space-where"
-                  className="mt-1 accent-[var(--brand)]"
+                  className={RADIO_LINE}
                   checked={where === TENANT}
                   onChange={() => setWhere(TENANT)}
                 />
@@ -437,12 +439,12 @@ function NewSpaceForm({
                     {rule.places.map((x) => (
                       <label
                         key={x}
-                        className={`flex min-h-11 items-start gap-2 text-sm sm:min-h-10 ${rule.locked || rule.places.length < 2 ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                        className={`${CHECK_LABEL} min-h-11 gap-x-2 text-sm sm:min-h-10 ${rule.locked || rule.places.length < 2 ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
                       >
                         <input
                           type="radio"
                           name="new-space-assets"
-                          className="mt-1 size-4 accent-[var(--brand)]"
+                          className={RADIO_LINE}
                           checked={place === x}
                           disabled={rule.locked || rule.places.length < 2}
                           onChange={() => setPlaceChoice(x)}
@@ -471,11 +473,10 @@ function NewSpaceForm({
                 )}
                 {!bucketChoice && rule?.canRepo && (
                   <label
-                    className={`flex min-h-10 items-start gap-2 text-sm ${rule.locked ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                    className={`${CHECK_LABEL} min-h-10 gap-x-2 text-sm ${rule.locked ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
                   >
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-4 accent-[var(--brand)]"
+                    <Checkbox
+                      className={CHECK_LINE}
                       checked={withAssets}
                       disabled={rule.locked}
                       onChange={(e) => setAssetsChoice(e.target.checked)}
@@ -583,13 +584,8 @@ function NewSpaceForm({
                   spellCheck={false}
                   className="w-full min-w-0"
                 />
-                <label className="flex cursor-pointer items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-1 accent-[var(--brand)]"
-                    checked={priv}
-                    onChange={(e) => setPriv(e.target.checked)}
-                  />
+                <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+                  <Checkbox className={CHECK_LINE} checked={priv} onChange={(e) => setPriv(e.target.checked)} />
                   <span className="min-w-0">
                     <span className="block font-medium">{tg.newSpace.private}</span>
                     <span className="block text-xs text-muted-foreground">{tg.newSpace.privateHelp}</span>

@@ -16,6 +16,8 @@ import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { ts } from '@/i18n/signin'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // The pages of registration, email verification and password reset (docs/api.md, "Registration", "Email
 // verification", "Password reset"). Their links carry the token in the address fragment, read once and taken out of
@@ -325,10 +327,9 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
         />
         {needsTerms && (
           <div className="grid gap-1">
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1"
+            <label className={`${CHECK_LABEL} gap-x-2 text-sm`}>
+              <Checkbox
+                className={CHECK_LINE}
                 checked={accept}
                 onChange={(e) => setAccept(e.target.checked)}
                 aria-invalid={fields.terms ? true : undefined}

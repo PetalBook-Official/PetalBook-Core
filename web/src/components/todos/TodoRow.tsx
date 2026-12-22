@@ -8,6 +8,7 @@ import { ttd } from '@/i18n/todos'
 import { whenText } from '@/lib/todoTime'
 import { spaceUrls } from '@/lib/urls'
 import { LIST_BOX_ITEM } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
 
 export interface RowActions {
   toggle: (todo: Todo) => void
@@ -42,13 +43,11 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
       className={`flex items-start gap-1 rounded-xl border bg-card py-1 pr-1 pl-1 text-card-foreground pointer-coarse:py-0 ${LIST_BOX_ITEM}`}
     >
       <label className="flex size-9 shrink-0 cursor-pointer items-center justify-center touch-hit">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={done}
           disabled={actions.busy || todo.access === 'lost'}
           aria-label={done ? ttd.row.markOpen(label) : ttd.row.markDone(label)}
           onChange={() => actions.toggle(todo)}
-          className="size-4 accent-[var(--brand)] pointer-coarse:size-5"
         />
       </label>
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">

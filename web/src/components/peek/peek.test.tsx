@@ -641,7 +641,7 @@ describe('the listing’s selection beside a peek', () => {
     await openListing({ width: 1440, cards: true })
     const [first, second] = order()
     await rowClick(linkOf(first), { metaKey: true })
-    expect(rowOf(first).querySelector('[role="checkbox"]')!.getAttribute('aria-checked')).toBe('true')
+    expect(rowOf(first).querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true)
     await openBeside(second)
     const asked = () => document.querySelector('[role="alertdialog"]') !== null
     const scroller = panel()!.querySelector<HTMLElement>('[data-keyboard-scroller]')!
@@ -653,7 +653,7 @@ describe('the listing’s selection beside a peek', () => {
         expect(asked()).toBe(false)
       }
     // The selection is still there, and the listing’s own keys still act on it.
-    expect(rowOf(first).querySelector('[role="checkbox"]')!.getAttribute('aria-checked')).toBe('true')
+    expect(rowOf(first).querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true)
     await press(linkOf(first), 'Delete')
     await settle(asked, 'the question about the selection')
   })
@@ -958,9 +958,9 @@ describe('the click', () => {
     const [first, , last] = order()
     await rowClick(linkOf(first), { metaKey: true })
     expect(panel()).toBeNull()
-    expect(rowOf(first).querySelector('[role="checkbox"]')!.getAttribute('aria-checked')).toBe('true')
+    expect(rowOf(first).querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true)
     await rowClick(linkOf(last), { shiftKey: true })
-    expect(rows().every((r) => r.querySelector('[role="checkbox"]')!.getAttribute('aria-checked') === 'true')).toBe(
+    expect(rows().every((r) => r.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked)).toBe(
       true,
     )
     expect(locationText()).toBe('/s/default/f/Peek')

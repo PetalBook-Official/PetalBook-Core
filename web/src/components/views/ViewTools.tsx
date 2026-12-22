@@ -12,6 +12,7 @@ import { groupFieldsOf, MAX_CARD_FIELDS, type ViewState } from '@/lib/savedViews
 import { t } from '@/i18n'
 import { tb } from '@/i18n/boards'
 import { tcal } from '@/i18n/calendar'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // What a view can be adjusted by, above the listing: its filters, and a menu of the settings of its layout (the field a
 // board is grouped by, the fields on its cards, the columns a table shows). Loaded on demand: a listing with none of
@@ -143,14 +144,12 @@ export default function ViewTools({ isTag, type, state, group, onChange, disable
                         key={f.key}
                         className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-muted"
                       >
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={on}
                           disabled={!on && chosen.length >= MAX_CARD_FIELDS}
                           onChange={() =>
                             onChange({ cardFields: on ? chosen.filter((k) => k !== f.key) : [...chosen, f.key] })
                           }
-                          className="size-4"
                         />
                         {f.title || f.key}
                       </label>
@@ -172,15 +171,13 @@ export default function ViewTools({ isTag, type, state, group, onChange, disable
                         key={c.id}
                         className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-muted"
                       >
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={!hidden}
                           onChange={() =>
                             onChange({
                               hidden: hidden ? state.hidden.filter((k) => k !== key) : [...state.hidden, key],
                             })
                           }
-                          className="size-4"
                         />
                         {c.label}
                       </label>

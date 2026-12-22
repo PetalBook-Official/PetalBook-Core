@@ -71,6 +71,7 @@ import {
   SITE_SWITCH_ROW,
   SITE_SWITCH_WIDE,
 } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
 
 const ts = tt.settings
 
@@ -171,14 +172,7 @@ function TermsExtras({
       {changing && (
         <div className="grid gap-1" data-slot="terms-notify">
           <label className="flex min-h-6 items-center gap-2 text-sm pointer-coarse:min-h-11" htmlFor={id}>
-            <input
-              id={id}
-              type="checkbox"
-              className="size-4 shrink-0 accent-[var(--color-primary)]"
-              checked={notify}
-              disabled={disabled}
-              onChange={(e) => onNotify(e.target.checked)}
-            />
+            <Checkbox id={id} checked={notify} disabled={disabled} onChange={(e) => onNotify(e.target.checked)} />
             {ts.termsNotify}
           </label>
           <p className="text-xs text-muted-foreground">{ts.termsNotifyHelp}</p>
@@ -306,9 +300,7 @@ function ValueControl({
           <div className="flex flex-wrap gap-x-4 gap-y-1" role="group" aria-label={label}>
             {entries.map((e) => (
               <label key={e} className="flex min-h-10 items-center gap-2 text-sm lg:min-h-0">
-                <input
-                  type="checkbox"
-                  className="size-4"
+                <Checkbox
                   // An entry the minimum holds cannot be dropped.
                   disabled={disabled || (held.includes(e) && looser?.(held.filter((x) => x !== e)) === true)}
                   checked={held.includes(e)}
@@ -478,9 +470,7 @@ export function RuleEditor({
         <div className="grid gap-1" role="group" aria-label={`${label}: ${ts.optionsLabel}`}>
           {(choices ?? []).map((c) => (
             <label key={c} className="flex min-h-10 items-center gap-2 text-xs text-muted-foreground lg:min-h-0">
-              <input
-                type="checkbox"
-                className="size-4"
+              <Checkbox
                 disabled={disabled}
                 checked={(lower.options ?? []).includes(c)}
                 onChange={(e) => {

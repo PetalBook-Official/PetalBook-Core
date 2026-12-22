@@ -136,6 +136,7 @@ import { pageWidthOf, useDefaultWidth, type PageWidth } from '@/lib/pageWidth'
 import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { t } from '@/i18n'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // The history of a page (and the comparison code with it) loads when it is first
 // opened: someone who only writes never pays for it.
@@ -1366,13 +1367,7 @@ export function EditorSession({
                     <label
                       className={`${editorBar} flex items-center gap-2 border-b px-3 text-xs text-muted-foreground`}
                     >
-                      <input
-                        type="checkbox"
-                        data-slot="source-header-toggle"
-                        checked={withHeader}
-                        onChange={toggleHeader}
-                        className="size-4 accent-[var(--color-primary)]"
-                      />
+                      <Checkbox data-slot="source-header-toggle" checked={withHeader} onChange={toggleHeader} />
                       {t.modes.withHeader}
                     </label>
                   )}

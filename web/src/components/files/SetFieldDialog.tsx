@@ -21,6 +21,7 @@ import { errorMessage } from '@/api/hooks'
 import { t } from '@/i18n'
 import { tbk } from '@/i18n/bulk'
 import { RefusedPages } from './RefusedPages'
+import { Checkbox } from '@/components/ui/checkbox'
 
 const OTHER = '\u0000other'
 
@@ -147,14 +148,12 @@ export default function SetFieldDialog({
             </div>
           </div>
           <label className="flex min-h-6 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={clear}
               onChange={(e) => {
                 setClear(e.target.checked)
                 setRefused(null)
               }}
-              className="size-4 pointer-coarse:size-5"
             />
             {tbk.removeField}
           </label>
