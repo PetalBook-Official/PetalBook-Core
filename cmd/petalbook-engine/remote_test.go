@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -473,13 +474,17 @@ func TestRemoteKeyMakeRotateAndFileMode(t *testing.T) {
 func TestRemoteTimerSyncsOpenSpacesAndNotClosedOnes(t *testing.T) {
 	bare1, bare2 := bareRepo(t), bareRepo(t)
 	closed := make(chan string, 16)
+	const idle = time.Minute
+	var clock atomic.Int64
+	clock.Store(time.Now().UnixNano())
 	e := remoteEngine(t, dataDir(t), nil, func(c *serveConfig) {
 		c.closeHook = func(id string) { closed <- id }
 		c.syncEvery, c.syncTick = 150*time.Millisecond, 20*time.Millisecond
-		// Idle well above the gap between the reads below: on a slow runner
-		// (Windows) a read that waits for a sync took more than half a second,
-		// and the space in use was closed between two of them.
-		c.spaceIdle, c.spaceTick = 3*time.Second, 50*time.Millisecond
+		// The idle time passes only when the test says so. By the real clock
+		// the first space went unused for as long as a slow runner (Windows)
+		// took to connect the second, and was closed, as it should be.
+		c.spaceIdle, c.spaceTick = idle, 20*time.Millisecond
+		c.now = func() time.Time { return time.Unix(0, clock.Load()) }
 	})
 	open, shut := e.newSpace("Open"), e.newSpace("Shut")
 	e.call("PUT", "/api/spaces/"+open.ID+"/remote", putBody(bare1), 200)
@@ -487,34 +492,20 @@ func TestRemoteTimerSyncsOpenSpacesAndNotClosedOnes(t *testing.T) {
 	// A page that is written and not committed shows when the space closes:
 	// closing syncs one last time.
 	e.writePage(shut.ID, "Shut page")
-	// The first space is in use all along.
-	stop, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(100 * time.Millisecond):
-				e.do("GET", "/api/spaces/"+open.ID+"/pages", "")
-			}
-		}
-	}()
-	defer func() { close(stop); <-done }()
-	for {
+	// The first space is read every half of the idle time, the second not at all.
+	waitFor(t, "the idle space to close", func() bool {
+		e.call("GET", "/api/spaces/"+open.ID+"/pages", "", 200)
+		clock.Add(int64(idle / 2))
 		select {
 		case id := <-closed:
 			if id == open.ID {
 				t.Fatal("the space in use was closed")
 			}
-			if id != shut.ID {
-				continue
-			}
-		case <-time.After(20 * time.Second):
-			t.Fatal("the idle space was not closed")
+			return id == shut.ID
+		default:
+			return false
 		}
-		break
-	}
+	})
 
 	// Someone else's changes arrive in both repositories.
 	for _, b := range []string{bare1, bare2} {

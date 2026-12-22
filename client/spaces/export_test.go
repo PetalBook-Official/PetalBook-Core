@@ -26,3 +26,7 @@ func NoteForTest(r *RemoteService, ctx context.Context, id string, err error) (f
 func NoteSpaceForTest(r *RemoteService, ctx context.Context, id string, sp *space.Space, err error) {
 	r.note(ctx, id, sp, space.SyncResult{}, err)
 }
+
+// SyncDueForTest is one tick of the timer: it syncs the open spaces that are
+// due, and returns when they have.
+func SyncDueForTest(r *RemoteService, ctx context.Context) { r.sweep(ctx) }

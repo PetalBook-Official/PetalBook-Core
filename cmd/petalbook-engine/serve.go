@@ -46,6 +46,9 @@ type serveConfig struct {
 	lockWait  time.Duration
 	spaceIdle time.Duration
 	spaceTick time.Duration
+	// now, a test's, is the clock that says when a space was last used
+	// (time.Now when nil); the timers keep the real one.
+	now func() time.Time
 	// openHook, a test's, is told the id of every space the manager opens.
 	openHook func(id string)
 	// syncEvery is how often open spaces that sync with a repository of their
@@ -455,7 +458,7 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 			return sp, nil
 		}
 	}
-	mgr = spaces.New(spaces.Options{Registry: reg, Open: open(false), MaxOpen: c.maxOpen, Idle: c.spaceIdle, Tick: c.spaceTick, Logger: log,
+	mgr = spaces.New(spaces.Options{Registry: reg, Open: open(false), MaxOpen: c.maxOpen, Idle: c.spaceIdle, Tick: c.spaceTick, Now: c.now, Logger: log,
 		// A space is synced one last time, briefly, before it is closed.
 		Close: func(sp *space.Space) error { return remote.CloseSpace(sp) }})
 	svc := spaces.NewService(spaces.ServiceOptions{Layout: lay, Registry: reg, Manager: mgr, Make: open(true), Inbox: c.inboxName(), Logger: log})
