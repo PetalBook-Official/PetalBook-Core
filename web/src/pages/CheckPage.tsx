@@ -10,6 +10,7 @@ import { ApiError } from '@/api/client'
 import { errorMessage, useActiveSpace, useChecks, useFixCheck, useSpacePermissions, useUrls } from '@/api/hooks'
 import { fileUrl } from '@/api/client'
 import { formatBytes } from '@/lib/bytes'
+import { linkOpening } from '@/lib/fileAddress'
 import { daysSince } from '@/lib/time'
 import type { Problem, ProblemKind } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
@@ -356,7 +357,7 @@ function Row({
           // A file, not a page or a folder of pages: it opens as the file, to be looked at before it goes.
           <a
             href={fileUrl(space, p.path)}
-            target="_blank"
+            {...linkOpening(fileUrl(space, p.path))}
             rel="noreferrer"
             className={`min-w-0 text-sm font-medium ${linkClass}`}
           >
