@@ -1374,6 +1374,21 @@ func (r *Repo) ResetHard(ctx context.Context, commit string) error {
 	return r.withIndex(ctx, func() error { _, err := r.git(ctx, "reset", "--quiet", "--hard", commit); return err })
 }
 
+// ResetIndex gives the index what a commit has at these paths. No file of the
+// work tree changes, and nothing else that is staged.
+func (r *Repo) ResetIndex(ctx context.Context, commit string, paths []string) error {
+	if !commitRe.MatchString(commit) {
+		return fmt.Errorf("not a commit id: %q", commit)
+	}
+	if len(paths) == 0 {
+		return nil // git would take none for all
+	}
+	return r.withIndex(ctx, func() error {
+		_, err := r.gitIn(ctx, nil, nulList(paths), "reset", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul", commit)
+		return err
+	})
+}
+
 // Connecting -----------------------------------------------------------------
 
 // RemoteURL returns the URL of origin, or "" when there is none.

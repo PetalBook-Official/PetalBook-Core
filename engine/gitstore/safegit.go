@@ -389,6 +389,7 @@ func subcommand(args []string) (string, []string) {
 //	             of those paths (never the whole tree).
 //	cat-file     --batch: read many blobs of the history in one process.
 //	checkout     --pathspec-from-file=- ...: restore the files of a discarded change in one command.
+//	reset        --pathspec-from-file=- ...: the index of these files only (Repo.ResetIndex).
 //	diff         --cached/--name-status/-z/--no-renames/-M: what a commit changed, and what
 //	             moved between two commits (the index update after a pull).
 //	fetch        --no-tags: fetch only the branch, not every tag of the remote.
@@ -493,7 +494,7 @@ var allowedOptions = map[string][]string{
 	"check-attr":   {"-z", "--stdin"},
 	"version":      {},
 	"for-each-ref": {"--format=*"},
-	"reset":        {"--quiet", "--hard"},
+	"reset":        {"--quiet", "--hard", "--pathspec-from-file=-", "--pathspec-file-nul"},
 	"rev-list":     {"--count", "--left-right", "--not", "--objects", "--missing=print", "--all", "--parents", "--"},
 	"rev-parse":    {"--is-inside-work-tree", "--abbrev-ref", "--absolute-git-dir", "--show-prefix", "--revs-only", "--verify", "--quiet", "--short"},
 	"status":       {"--porcelain", "-z", "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all", "--ignored"},
