@@ -101,6 +101,7 @@ function TenantUsageList({
               type="button"
               variant={selected === tn.id ? 'secondary' : 'ghost'}
               size="sm"
+              className="pointer-coarse:-my-2"
               aria-pressed={selected === tn.id}
               aria-label={`${tu.admin.people}: ${tn.name}`}
               onClick={() => onSelect(tn.id)}
