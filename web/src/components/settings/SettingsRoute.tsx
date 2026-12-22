@@ -16,7 +16,6 @@ import { useOverlayDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { GeneralPanel } from './GeneralPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
-import { DataPanel } from './DataPanel'
 import { ImportPanel } from './ImportPanel'
 import { PreferencesPanel } from './PreferencesPanel'
 import { OrganizationsPanel } from './OrganizationsPanel'
@@ -24,7 +23,15 @@ import { ProfilePanel } from './ProfilePanel'
 import { SecurityPanel } from './SecurityPanel'
 import { ProblemDot } from './ProblemDot'
 import { SectionIcon } from './SettingsParts'
-import { groupsOf, resolveSection, settingsPath, visibleSections, type Visibility } from './sections'
+import {
+  groupsOf,
+  hasSpaceParts,
+  MY_EXPORTS_HASH,
+  resolveSection,
+  settingsPath,
+  visibleSections,
+  type Visibility,
+} from './sections'
 import type { SettingsState } from './useSettings'
 import { SyncPanel } from './SyncPanel'
 import { useUnavailable } from './useAvailability'
@@ -91,6 +98,7 @@ export default function SettingsRoute() {
     canManage: can(current, 'manage'),
     canMembers: can(current, 'members'),
     disabled: current?.disabled === true,
+    spacesPending: !spacesReady,
   }
   const shown = visibleSections(visibility)
   const section = resolveSection(requested, visibility)
@@ -120,7 +128,8 @@ export default function SettingsRoute() {
     }
     show()
     return () => window.clearTimeout(timer)
-  }, [hash, drawn, section])
+    // The key: a link to the part the address already names shows it again.
+  }, [hash, drawn, section, location.key])
 
   const from = (location.state as SettingsState | null)?.from
   const close = useCallback(() => {
@@ -138,8 +147,11 @@ export default function SettingsRoute() {
   const query = new URLSearchParams(location.search)
   // The export link of a space in the account data (`/settings/general?space=…#space-export-title`, an address the server
   // writes into the zip) names the section the space's export moved to.
-  const landing =
-    requested === 'general' && location.hash === '#space-export-title' && shown.some((s) => s.id === 'import')
+  // My data, the section that had the person's exports, is part of Import & export now.
+  const toExports = requested === 'data' && session?.mode === 'accounts' && !!session.user
+  const landing = toExports
+    ? 'import'
+    : requested === 'general' && location.hash === '#space-export-title' && hasSpaceParts(visibility)
       ? 'import'
       : requested === undefined && query.has('connection_error') && shown.some((s) => s.id === 'connections')
         ? 'connections'
@@ -149,7 +161,11 @@ export default function SettingsRoute() {
   if (session && spacesReady && requested !== landing)
     return (
       <Navigate
-        to={{ pathname: settingsPath(landing), search: location.search, hash: location.hash }}
+        to={{
+          pathname: settingsPath(landing),
+          search: location.search,
+          hash: toExports ? MY_EXPORTS_HASH : location.hash,
+        }}
         state={location.state}
         replace
       />
@@ -189,9 +205,6 @@ export default function SettingsRoute() {
             <UsagePanel />
           </Suspense>
         )
-        break
-      case 'data':
-        body = <DataPanel />
         break
       case 'preferences':
         body = <PreferencesPanel />

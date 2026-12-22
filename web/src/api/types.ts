@@ -4580,6 +4580,8 @@ export interface MyExportLimits {
   usedKept: number
   // When the person may ask for their account data again because of the day's limit (RFC 3339), "" when they may now.
   accountNextAllowed: string
+  // How many days a finished export is kept (`exports.days`). Absent from a server that does not say.
+  days?: number
 }
 export interface MyExportList {
   items: MyExport[]

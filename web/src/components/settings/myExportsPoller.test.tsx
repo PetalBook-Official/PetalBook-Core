@@ -3,9 +3,9 @@ import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { MY_EXPORTS_KEY } from '@/api/myExports'
 import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { DataPanel } from './DataPanel'
+import { ImportPanel } from './ImportPanel'
 
-// The account-data block and the list of exports read one list: one observer, so one poll while something is made.
+// The list of exports and the export dialog beside it read one list: one poll while something is made.
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -18,11 +18,11 @@ afterEach(async () => {
 it('reads the exports with one active observer', async () => {
   m = await mount(
     <Routes>
-      <Route path="*" element={<DataPanel />} />
+      <Route path="*" element={<ImportPanel space="default" canWrite />} />
     </Routes>,
     { entries: ['/'], signIn: true, fixtures: { mode: 'accounts' } },
   )
   await settle(() => document.querySelector('[data-slot="exports-empty"]') !== null, 'the list')
   const q = m.qc.getQueryCache().find({ queryKey: MY_EXPORTS_KEY })!
-  expect(q.observers.filter((o) => o.options.enabled !== false)).toHaveLength(1)
+  expect(q.observers.filter((o) => o.options.refetchInterval)).toHaveLength(1)
 })

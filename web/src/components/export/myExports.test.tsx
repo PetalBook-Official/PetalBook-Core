@@ -15,7 +15,7 @@ import { tmx } from '@/i18n/myExports'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { expectTapArea } from '@/testing/touch'
 
-// My exports, in the settings' My data: the exports made in the background, with their state, size and expiry,
+// My exports, in the settings' Import & export: the exports made in the background, with their state, size and expiry,
 // to download or delete.
 
 beforeAll(() => {
@@ -170,13 +170,6 @@ describe('what the page shows', () => {
     expect(document.querySelector('#my-exports-heading')?.textContent).toContain(tmx.title)
     expect(document.querySelector('[data-slot="my-exports"]')).toBeNull()
     expect(rowEls()).toEqual([])
-  })
-
-  it('puts the list before the request for a copy of the account data, and shows the heading with exports', async () => {
-    await boot([made('ready')])
-    const heading = document.querySelector('#my-exports-heading')!
-    const copy = document.querySelector('[data-slot="account-data"]')!
-    expect(heading.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('stacks by the room the row has, not by the screen: a container query on the list', async () => {

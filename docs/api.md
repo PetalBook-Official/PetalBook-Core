@@ -5965,7 +5965,7 @@ that (forbidden, too large, busy, not found, a plan that cannot be made) writes 
 #### Large exports as jobs
 
 An export over the limits (the plan's `mode` is `job`), or one the person would rather not wait for, is made in the
-background and kept for a few days, to be downloaded from **My exports** (Settings, My data). Only the server has jobs: the single-user
+background and kept for a few days, to be downloaded from **My exports** (Settings, Import & export). Only the server has jobs: the single-user
 engine answers `404` to every route of this section, because it has no limits and always streams (its own folder is the
 person's already). A job writes the same files as a stream (`engine/export`); it is the server's lowest priority.
 
@@ -5994,12 +5994,13 @@ they are not in and an API token are refused: `403 view_as_read_only`, `403 expo
 The caller's own exports of spaces, newest first (at most 50). Nobody else's is ever listed or found: another person's
 id is `404`, whoever asks, tenant and site administrators included (their exports of whole spaces are the
 administration's, `/api/admin/exports`). A session is needed; an API token is `403 token_scope`. The list answers
-`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0, "accountNextAllowed": ""}}` (what a person may have in the organisation of the session
+`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0, "accountNextAllowed": "", "days": 7}}` (what a person may have in the organisation of the session
 (`exports.activePerPerson`, `exports.keptPerPerson`, `exports.bytesPerPerson`; the export of a space is held by the values of the
 organisation the space is in, so they are the ones shown when that is the session's organisation, and a rule for another
 organisation shows when the session is in it), and what they use now: `usedKept` counts the ready exports not past their days, not those the administration made for them;
 `accountNextAllowed` is when they may ask for their account data again because of the day's limit, RFC 3339, `""` when they
-may now), the single one `<export>`:
+may now; `days` is how many days a finished export is kept (`exports.days` for the organisation of the session): the web app says
+the number where the server gives it, and where it is absent says only that the file is deleted when it expires), the single one `<export>`:
 
 ```json
 {"id": "01JE…", "state": "ready", "kind": "space", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",
@@ -6136,9 +6137,9 @@ an organization's host. It creates no token and no grant. The public routes that
 routes) answer a restricted session as they answer anyone.
 
 **The web.** When `GET /api/session` or a sign-in says `restricted`, the app shows one page in place of the app, at every
-address: that the site's administrator disabled the account, **Download my account data** (the same block as Settings,
-My data, with its states: asking, preparing, ready with its link, and the day's limit, without the list of the person's
-exports and the words about verifying again), and **Sign out**.
+address: that the site's administrator disabled the account, **Download my account data** (what Settings,
+Profile has for the account data, as one block with its states: asking, preparing, ready with its link, and the day's limit,
+without the words about verifying again), and **Sign out**.
 
 #### How jobs are run
 
@@ -6182,7 +6183,7 @@ exports and the words about verifying again), and **Sign out**.
   is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
   many and `admin` is `true`; for a person's account data `format` is `account` and `space` and `name` are empty), with
-  rows of the same names in the audit log (`data`). The web links a person's to **My exports** (Settings, My data) and the administration's to
+  rows of the same names in the audit log (`data`). The web links a person's to **My exports** (Settings, Import & export), one about account data to that part of Settings, Profile, and the administration's to
   the console's Exports.
 - **The administration** exports several spaces in one job with `POST /api/admin/exports` (see "Exports" under
   Administration): a zip with a folder for each space, always the full archive. It needs a fresh session (`403
@@ -6193,18 +6194,28 @@ exports and the words about verifying again), and **Sign out**.
 #### The web
 
 The page menu's **Export…** dialog offers Markdown, HTML and Print or save as PDF. A folder's context menu has **Export
-folder…** (a zip of Markdown, or an HTML site), and the space's settings, Import & export, has **Export space** below the import (it is offered to whoever may read the
-space; the import part, to whoever may write it). They call the
-plan first and show its errors in the dialog: not allowed, or busy (try again in a moment). A plan that says `job` offers
-**Prepare in the background** instead of a download (`POST …/exports`). The person's exports have no menu entry of their
-own: Settings, **My data** (accounts mode only; `/settings/data`) holds **Download my account data**, which says what is
-included, whose button asks to verify again as the other actions that ask do, and which shows the state of the last one, and
-under it **My exports**: every file made, with its state, size and expiry, **Download** and **Delete**. The old address
-`/exports` opens that section. The button is held while one is
-waiting, running or ready, and while the day's limit holds, and then says for how long (`limits.accountNextAllowed`); a
-failed one can be asked for again at once. Settings opens on the space named by `?space={id}` (the space is remembered as the
-last one used, as opening one of its pages does), and on the section named by the hash. The export link in the account data
-(`/settings/general?space={id}#space-export-title`) still works: the app forwards it to Import & export, where that part is.
+folder…** (a zip of Markdown, or an HTML site). Settings, **Import & export** is the one page for the rest: the import (for
+whoever may write the space); **Export space** (for whoever may read it and export from it), one button, **Export space…**,
+which opens a dialog with the two formats; and, for a signed-in person of the accounts server, **My exports**: every file
+made in the background from any space, with its state, size and expiry, **Download** and **Delete**. A person with no space,
+or in one they can neither write nor export, has the page with My exports only, listed with the account's sections.
+
+A dialog asks nothing of the server until a format is picked; it then calls the plan and shows its errors in place (not
+allowed, or busy: try again in a moment), or how much the file holds and **Download**. A plan that says `job` offers
+**Generate in the background** instead (`POST …/exports`), after saying where the file will be and for how long it is kept;
+that button is the only confirmation.
+
+**Download my account data** is on Settings, **Profile**, directly above **Delete account**: it says what is included, its
+button asks to verify again as the other actions that ask do, and it shows the last one with its state, **Download** and
+**Delete** (or cancel). An export of `kind: "account"` is shown there only, not in My exports; the server counts it with the
+others, so the line of limits in My exports says so while it takes room. The button is held while one is waiting, running or
+ready, and while the day's limit holds, and then says for how long (`limits.accountNextAllowed`); a failed one can be asked
+for again at once.
+
+The old addresses `/settings/data` and `/exports` open Import & export at My exports. Settings opens on the space named by
+`?space={id}` (the space is remembered as the last one used, as opening one of its pages does), and on the part named by the
+hash. The export link in the account data (`/settings/general?space={id}#space-export-title`) still works: the app forwards
+it to Import & export, to the space's export, without opening its dialog.
 
 The administration has an **Exports** page in the Content group (`/admin/exports`, for those who hold `tenant.data.export`):
 the exports of the console's scope, to download or delete. A queued or running one shows its state (Waiting, Being made) to everyone; a site administrator also sees the bar and a line of `detail` (when it started, "no progress for N minutes" after 5, the attempt when above 1, and how many are ahead or that the disk or the load holds it), read from the list's own rows, with no job followed. A person's page (`/admin/user/{id}`) has **Export this person's

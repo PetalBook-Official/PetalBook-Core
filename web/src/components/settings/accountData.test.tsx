@@ -13,7 +13,7 @@ import { click, installDomShims, mount, settle, type, type FxMounted } from '@/t
 import { expectTapArea } from '@/testing/touch'
 import SettingsRoute from './SettingsRoute'
 
-// Download my account data (Settings, My data): what it says is included, the button that asks for it (after the
+// Download my account data (Settings, Profile): what it says is included, the button that asks for it (after the
 // person verified again), where the last request stands.
 
 beforeAll(installDomShims)
@@ -57,7 +57,7 @@ async function open(
       </Routes>
     </>,
     {
-      entries: ['/settings/data'],
+      entries: ['/settings/profile'],
       signIn: mode === 'accounts',
       fixtures: {
         mode,
@@ -80,7 +80,8 @@ async function request() {
   await settle(() => ask() !== null, 'the dialog')
   await click(ask())
 }
-const status = () => document.querySelector<HTMLElement>('[data-slot="account-data-status"]')
+// The last request, as a row with its state and what can be done with it.
+const status = () => section()?.querySelector<HTMLElement>('[data-export]') ?? null
 const posts = () => m!.requests.filter((r) => r.method === 'POST' && r.url === '/api/account/export')
 const dialog = () => document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')
 
@@ -134,23 +135,24 @@ describe('where the last request stands', () => {
     expect(opener().disabled).toBe(true)
   })
 
-  it('a ready one is in the list, which is the one place to download: no second link, no second line', async () => {
+  it('a ready one is downloaded here, and deleted here before another is asked for', async () => {
     await open([made('ready')])
-    await settle(() => document.querySelector('[data-export="A-ready"]') !== null, 'the list')
-    expect(document.querySelector('[data-export="A-ready"] a[download]')!.getAttribute('href')).toBe(
-      '/api/exports/A-ready/download',
-    )
-    expect(document.querySelector('[data-account-data-download]')).toBeNull()
-    expect(status()).toBeNull()
+    await settle(() => status() !== null, 'the row')
+    expect(status()!.querySelector('a[download]')!.getAttribute('href')).toBe('/api/exports/A-ready/download')
     expect(opener().disabled).toBe(true)
-    // The button is held: the line says why, and where the copy is.
-    expect(document.querySelector('[data-slot="account-data-ready-note"]')!.textContent).toBe(a.readyInList)
+    expect(document.querySelector('[data-slot="account-data-ready-note"]')!.textContent).toBe(a.readyNote)
+    await click(status()!.querySelector<HTMLElement>('[data-export-remove]'))
+    const alert = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+    await settle(() => alert() !== null, 'the question')
+    await click([...alert()!.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === tmx.delete))
+    await settle(() => status() === null, 'the row to go')
+    // It was made today: the day's limit holds, and says for how long.
+    await settle(() => document.querySelector('[data-slot="account-data-wait"]') !== null, 'the time left')
   })
 
   it('a failed one says why, and can be asked for again; so can an expired one', async () => {
     await open([made('failed', { error: 'the room is <b>full</b>' })])
     await settle(() => status() !== null, 'the state')
-    expect(status()!.textContent).toContain(a.failed)
     expect(status()!.textContent).toContain(tmx.reason('the room is <b>full</b>'))
     expect(status()!.querySelector('b')).toBeNull()
     expect(opener().disabled).toBe(false)
@@ -158,7 +160,7 @@ describe('where the last request stands', () => {
     m = undefined
     await open([made('expired')])
     await settle(() => status() !== null, 'the state')
-    expect(status()!.textContent).toContain(a.expired)
+    expect(status()!.textContent).toContain(tmx.state.expired)
     expect(opener().disabled).toBe(false)
   })
 
