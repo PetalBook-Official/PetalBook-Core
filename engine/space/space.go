@@ -527,7 +527,7 @@ func Open(opt Options) (*Space, error) {
 		s.fillEditors()
 		return s, nil
 	}
-	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs))
+	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs, giveUp...))
 	s.cm.setOnCommit(func(paths []string) {
 		heal.committed(paths)
 		if f := s.committed.Load(); f != nil && len(paths) > 0 {

@@ -261,15 +261,16 @@ func (c *committer) Prepare(by Author, files []txFile) (uint64, error) {
 }
 
 // PrepareBuild is Prepare for a transaction put together file by file
-// (journal.newTx).
-func (c *committer) PrepareBuild(by Author, b *txBuild) (uint64, error) {
+// (journal.newTx). extra are records journaled with it, as part of it: an "m"
+// without a To is the message of its commit.
+func (c *committer) PrepareBuild(by Author, b *txBuild, extra ...jrec) (uint64, error) {
 	if c == nil || c.j == nil {
 		b.discard()
 		return 0, nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	tx, err := b.commit(by, nil)
+	tx, err := b.commit(by, extra)
 	if err != nil {
 		var u *uncertainAppend
 		if errors.As(err, &u) && tx != 0 {

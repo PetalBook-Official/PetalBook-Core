@@ -443,6 +443,12 @@ func conflictCopy(t *entry, merged Page, used func(id string) bool) Page {
 
 const idAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
+// CopyID is the id the conflict copy of this version of a page gets when
+// nothing else has it.
+func CopyID(p Page) string {
+	return copyID(&entry{id: page.Parse(p.Data).Meta().ID(), data: p.Data}, func(string) bool { return false })
+}
+
 // copyID derives an id from the page it copies, so the same merge always
 // makes the same copy; the ids used reports are skipped.
 func copyID(t *entry, used func(id string) bool) string {
