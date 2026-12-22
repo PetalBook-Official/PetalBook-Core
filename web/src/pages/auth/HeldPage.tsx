@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { applySession, useAccount } from '@/api/hooks'
+import { AuthBars } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
-import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { FormNotice } from '@/components/auth/Field'
+import { ErrorState } from '@/components/common'
 import { PasskeysSection } from '@/components/settings/PasskeysSection'
 import { Button } from '@/components/ui/button'
+import { useNotice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 
@@ -19,11 +21,11 @@ export default function HeldPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { text: error, attempt, stale, say: setError, hold } = useNotice()
 
   const signOut = async () => {
     setBusy(true)
-    setError('')
+    hold()
     let idp: string | null
     try {
       idp = await api.logout()
@@ -38,9 +40,9 @@ export default function HeldPage() {
   }
 
   return (
-    <AuthLayout title={ts.held.title} intro={ts.held.help}>
+    <AuthLayout title={ts.held.title} intro={ts.held.help} step={account.isPending ? 'loading' : 'ready'}>
       {account.isPending ? (
-        <PageFallback />
+        <AuthBars />
       ) : account.isError ? (
         <ErrorState
           message={t.fmt.labeled(ts.passkeys.loadFailed, account.error.message)}
@@ -49,9 +51,17 @@ export default function HeldPage() {
       ) : (
         <PasskeysSection account={account.data} />
       )}
-      <FormMessage>{error}</FormMessage>
-      <Button type="button" variant="outline" className="self-start" disabled={busy} onClick={() => void signOut()}>
-        {busy ? ts.held.signingOut : ts.held.signOut}
+      <FormNotice attempt={attempt} stale={stale}>
+        {error}
+      </FormNotice>
+      <Button
+        type="button"
+        variant="outline"
+        className="self-start"
+        busy={busy && ts.held.signingOut}
+        onClick={() => void signOut()}
+      >
+        {ts.held.signOut}
       </Button>
     </AuthLayout>
   )

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/api/client'
-import { PageFallback } from '@/components/common'
+import { AuthFallback } from '@/components/auth/AuthFallback'
 import { hostNav } from '@/lib/orgHost'
 import { t } from '@/i18n'
 
@@ -24,5 +24,5 @@ export function HostReturn({ back }: { back: { host: string; next: string } }) {
         setFailed(true)
       })
   }, [back])
-  return failed ? <Navigate to="/" replace /> : <PageFallback />
+  return failed ? <Navigate to="/" replace /> : <AuthFallback />
 }

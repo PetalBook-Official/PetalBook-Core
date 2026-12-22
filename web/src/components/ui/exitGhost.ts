@@ -18,6 +18,57 @@ export const exitGhostSwitch = {
   },
 }
 
+// A copy of an element for the eye alone, while it leaves: inert, out of the accessibility tree, with no ids, names or
+// roles, so nothing in the page (a shortcut, a label, a password manager, a screen reader) takes it for the real one.
+// Nothing typed stays in it, except in a field marked `data-ghost-text` (the address and the used code on the
+// sign-in page). A password field becomes an empty box of the same size, and so does a frame, which
+// would load again.
+export function makeGhost(from: HTMLElement): HTMLElement {
+  const ghost = from.cloneNode(true) as HTMLElement
+  const all = [ghost, ...ghost.querySelectorAll<HTMLElement>('*')]
+  for (const el of all) {
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      if (el instanceof HTMLInputElement && el.type === 'password') el.type = 'text'
+      if (!el.hasAttribute('data-ghost-text')) {
+        el.value = ''
+        el.removeAttribute('value')
+        if (el instanceof HTMLTextAreaElement) el.textContent = ''
+      }
+      el.removeAttribute('autocomplete')
+      el.removeAttribute('autofocus')
+    }
+    for (const name of ['id', 'name', 'for', 'role', 'aria-modal', 'aria-live']) el.removeAttribute(name)
+  }
+  for (const frame of ghost.querySelectorAll('iframe')) {
+    const box = document.createElement('div')
+    box.className = frame.className
+    box.style.cssText = frame.style.cssText
+    for (const side of ['width', 'height'] as const) {
+      const size = frame.getAttribute(side)
+      if (size && !box.style[side]) box.style[side] = /^\d+$/.test(size) ? `${size}px` : size
+    }
+    frame.replaceWith(box)
+  }
+  ghost.setAttribute('inert', '')
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.style.pointerEvents = 'none'
+  return ghost
+}
+
+// How far the spinner of a waiting button had come in (it comes late), for a copy, which starts nothing over.
+const SPINNER = '[data-slot="button-spinner"]'
+export function spinnerShown(from: Element): string {
+  const el = from.querySelector(SPINNER)
+  return el ? getComputedStyle(el).opacity : ''
+}
+export function showSpinner(ghost: Element, opacity: string) {
+  const el = ghost.querySelector<HTMLElement>(SPINNER)
+  if (el) el.style.opacity = opacity
+  // The words it lies over fade as it comes.
+  const words = ghost.querySelector<HTMLElement>('[data-slot="button-words"]')
+  if (words && opacity) words.style.opacity = `${1 - Number(opacity)}`
+}
+
 export function useExitGhost() {
   const held = useRef<HTMLElement | null>(null)
   return useCallback((node: HTMLElement | null) => {
@@ -31,28 +82,10 @@ export function useExitGhost() {
     // The node is taken out of the page after this runs, with what is in it still in it: look then.
     queueMicrotask(() => {
       if (exitGhostSwitch.off || gone.isConnected || !gone.hasAttribute('data-open')) return
-      const ghost = gone.cloneNode(true) as HTMLElement
+      const ghost = makeGhost(gone)
       ghost.removeAttribute('data-open')
       ghost.removeAttribute('data-starting-style')
-      ghost.removeAttribute('id')
-      for (const el of ghost.querySelectorAll('[id]')) el.removeAttribute('id')
-      // Nothing typed stays: the copy is for the eye. Passwords go altogether; no role, so no shortcut sees a dialog.
-      for (const el of ghost.querySelectorAll<HTMLInputElement>('input[type="password"]')) el.remove()
-      for (const el of ghost.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')) {
-        el.value = ''
-        el.removeAttribute('value')
-        el.textContent = ''
-      }
-      ghost.removeAttribute('role')
-      ghost.removeAttribute('aria-modal')
-      for (const el of ghost.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal]')) {
-        el.removeAttribute('role')
-        el.removeAttribute('aria-modal')
-      }
-      ghost.setAttribute('inert', '')
-      ghost.setAttribute('aria-hidden', 'true')
       ghost.dataset.exitGhost = ''
-      ghost.style.pointerEvents = 'none'
       document.body.appendChild(ghost)
       // One frame in the open look, so that a transition has something to start from; then the closed one.
       void ghost.offsetWidth

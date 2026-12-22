@@ -3,6 +3,7 @@ import { api, ApiError } from '@/api/client'
 import type { CaptchaAnswer, CaptchaChallenge, CaptchaContext, CaptchaProvider } from '@/api/types'
 import { Field } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
+import { Reveal, Swap } from '@/components/ui/motion'
 import { ts } from '@/i18n/signin'
 
 // The captcha of a form (docs/api.md, "Captcha"): whether one is needed is asked of the server, and the answer
@@ -100,7 +101,17 @@ export function useCaptcha(
   }
 }
 
-export function CaptchaField({ captcha, disabled }: { captcha: CaptchaState; disabled?: boolean }) {
+// The captcha of a form, which opens when the server asks for one and closes when it no longer does.
+export function CaptchaField(props: { captcha: CaptchaState; disabled?: boolean }) {
+  const { loadError, required } = props.captcha
+  return (
+    <Reveal open={required || loadError !== ''}>
+      <CaptchaBody {...props} />
+    </Reveal>
+  )
+}
+
+function CaptchaBody({ captcha, disabled }: { captcha: CaptchaState; disabled?: boolean }) {
   const c = captcha.challenge
   if (captcha.loadError && !c?.required) {
     return (
@@ -108,7 +119,7 @@ export function CaptchaField({ captcha, disabled }: { captcha: CaptchaState; dis
         {captcha.loadError}{' '}
         <button
           type="button"
-          className="inline-flex min-h-10 items-center underline underline-offset-4"
+          className="inline-flex min-h-10 items-center underline underline-offset-4 pb-press active:opacity-60"
           onClick={() => void captcha.refresh()}
         >
           {ts.captcha.refresh}
@@ -122,7 +133,9 @@ export function CaptchaField({ captcha, disabled }: { captcha: CaptchaState; dis
       <div className="grid gap-2" data-slot="captcha">
         <div className="flex min-w-0 items-center gap-2">
           {c.image && (
-            <img src={c.image} alt={ts.captcha.imageAlt} className="h-12 max-w-[70%] rounded-md border bg-white" />
+            <Swap on={c.image} className="max-w-[70%]">
+              <img src={c.image} alt={ts.captcha.imageAlt} className="h-12 max-w-full rounded-md border bg-white" />
+            </Swap>
           )}
           <Button
             type="button"

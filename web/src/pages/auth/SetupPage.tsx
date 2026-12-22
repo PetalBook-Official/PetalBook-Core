@@ -4,12 +4,15 @@ import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { applySignIn, useAuthProviders, useSession } from '@/api/hooks'
 import type { PublicProvider } from '@/api/types'
+import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { ProviderActions } from '@/components/auth/ProviderButtons'
-import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { Field, FormNotice } from '@/components/auth/Field'
+import { ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
+import { useNotice } from '@/lib/useNotice'
 import { forgetFragmentToken, fragmentToken } from '@/lib/auth'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
@@ -18,7 +21,7 @@ import { ts } from '@/i18n/signin'
 // (`/setup#<token>`, as the server prints it), or is pasted.
 export default function SetupPage() {
   const session = useSession()
-  if (session.isPending) return <PageFallback />
+  if (session.isPending) return <AuthFallback />
   if (session.isError)
     return (
       <ErrorState
@@ -47,26 +50,26 @@ function SetupForm() {
   const [pass, setPass] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
   const [fieldError, setFieldError] = useState<{ username?: string; password?: string; token?: string }>({})
   const messageRef = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
     if (error) messageRef.current?.focus()
-  }, [error])
+  }, [error, attempt])
   // The token is only needed until the administrator exists.
   useEffect(() => () => forgetFragmentToken('setup'), [])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
-    setError('')
+    hold()
     const problems: typeof fieldError = {}
     if (!token) problems.token = t.setup.tokenRequired
     if (pass.length < 8) problems.password = t.auth.tooShort
     else if (pass !== again) problems.password = t.auth.mismatch
     setFieldError(problems)
-    if (Object.keys(problems).length) return
+    if (Object.keys(problems).length) return settle()
     setBusy(true)
     const sent = captcha.value()
     try {
@@ -90,6 +93,7 @@ function SetupForm() {
       else if (err instanceof ApiError && err.code === 'exists') setError(t.setup.exists)
       else if (err instanceof ApiError && err.code === 'invalid') setFieldError({ username: err.message })
       else setError(err instanceof ApiError ? err.message : t.auth.failed)
+      settle()
     }
   }
 
@@ -106,13 +110,15 @@ function SetupForm() {
 
   return (
     <AuthLayout title={t.setup.title} intro={t.setup.intro}>
-      <FormMessage focusRef={messageRef}>{error}</FormMessage>
-      {error === t.setup.exists && (
-        <Link to="/login" className="text-sm text-brand underline underline-offset-4">
+      <FormNotice focusRef={messageRef} attempt={attempt} stale={stale}>
+        {error}
+      </FormNotice>
+      <Reveal open={error === t.setup.exists}>
+        <Link to="/login" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
           {t.setup.toLogin}
         </Link>
-      )}
-      <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+      </Reveal>
+      <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         {!fromLink && (
           <Field
             label={t.setup.tokenLabel}
@@ -158,9 +164,9 @@ function SetupForm() {
           autoComplete="new-password"
           required
         />
-        {fromLink && fieldError.token && <FormMessage>{fieldError.token}</FormMessage>}
+        <FormNotice>{fromLink ? fieldError.token : ''}</FormNotice>
         <CaptchaField captcha={captcha} disabled={busy} />
-        <Button type="submit" disabled={busy || captcha.missing}>
+        <Button type="submit" busy={busy} disabled={captcha.missing}>
           {busy ? t.setup.submitting : t.setup.submit}
         </Button>
       </form>
