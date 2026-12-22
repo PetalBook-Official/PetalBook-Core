@@ -238,6 +238,69 @@ func TestAPersonsChangeBesideAnIndexThatGitLeft(t *testing.T) {
 	}
 }
 
+// The others made a folder of a file, and a person edited a file in it before
+// the move was put right. The edit takes the move back, but the old file cannot
+// be put where the folder is without taking the edit away.
+func TestAnEditInAFolderThatReplacedAFile(t *testing.T) {
+	t.Parallel()
+	for _, edited := range []string{"x/in.txt", "x/deep/in.txt"} {
+		for _, index := range []bool{false, true} { // whether git had written the index
+			for _, later := range []bool{false, true} {
+				name := edited
+				if index {
+					name += ", after the index"
+				}
+				if later {
+					name += ", before the next sync"
+				}
+				t.Run(name, func(t *testing.T) {
+					t.Parallel()
+					f := newSyncFx(t)
+					a := f.first()
+					writeRaw(t, a, "x", "a file\n")
+					commitRaw(t, a, "file")
+					mustSync(t, a)
+					dev := f.clone("dev")
+					if err := os.Remove(filepath.Join(a.Root(), "x")); err != nil {
+						t.Fatal(err)
+					}
+					writeRaw(t, a, edited, "in\n")
+					writeRaw(t, a, "x/other.txt", "other\n")
+					writeRaw(t, a, "z.txt", "z\n")
+					commitRaw(t, a, "folder")
+					mustSync(t, a)
+					root, from, _ := cutAtTheIndex(t, f, dev)
+					if !index {
+						git(t, root, "read-tree", from)
+					}
+					if err := os.Remove(filepath.Join(root, "z.txt")); err != nil {
+						t.Fatal(err)
+					}
+					put(t, root, edited, "in\nMINE\n")
+					dev = openAfterACut(t, f, root, later)
+					inStep(t, f, dev)
+					// As when both add a file: the edit is there, the others' too.
+					all := ""
+					for _, p := range strings.Split(git(t, f.remote, "ls-tree", "-r", "--name-only", "main"), "\n") {
+						if p == "x" {
+							t.Error("the old file is back")
+						}
+						if strings.HasPrefix(p, "x/") {
+							all += p + ": " + git(t, f.remote, "show", "main:"+p) + "\n"
+						}
+					}
+					if !strings.Contains(all, "in\nMINE\n") || !strings.Contains(all, "x/other.txt: other\n") {
+						t.Errorf("the folder has\n%s", all)
+					}
+					if got := git(t, f.remote, "show", "main:z.txt"); got != "z" {
+						t.Errorf("z.txt is %q", got)
+					}
+				})
+			}
+		}
+	}
+}
+
 func put(t *testing.T, root, rel, text string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(root, rel), []byte(text), 0o644); err != nil {

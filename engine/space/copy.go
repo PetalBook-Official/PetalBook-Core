@@ -535,7 +535,8 @@ func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to 
 		return false, false, h.restore, syncErr(SyncBusy, nil, "the repository is in the middle of a %s", what)
 	}
 	if asWas {
-		// Only these paths: what else is staged is a person's.
+		// Only these paths: what else is staged is a person's. What one staged at
+		// these and has not in the file is not looked for: as in Discard, it goes.
 		if err := repo.ResetIndex(ctx, h.head, h.index); err != nil {
 			if err := o.locks(); err != nil {
 				return false, false, nil, err
