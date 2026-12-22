@@ -90,7 +90,7 @@ export function Tour({
                 variant="ghost"
                 size="icon"
                 aria-label={to.tour.back}
-                className="absolute -left-2 animate-in duration-200 fade-in-0 motion-reduce:animate-none sm:hidden [&_svg]:size-5!"
+                className="absolute -left-2 animate-in duration-base fade-in-0 motion-reduce:animate-none sm:hidden [&_svg]:size-5!"
                 onClick={() => setI(i - 1)}
               >
                 <ArrowLeft aria-hidden="true" />
