@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -159,9 +160,21 @@ func createRefsInput(refs [][2]string) ([]byte, error) {
 func createRefsArgs() []string { return []string{"update-ref", "--stdin"} }
 
 // refuseStdin judges the input of the commands whose effect it decides:
-// `update-ref --stdin` may only be told to create refs.
+// `update-ref --stdin` may only be told to create refs, and upload-pack only
+// to answer one fetch (never to list refs), whose arguments name objects by
+// their ids alone (fetchArgument).
 func refuseStdin(args []string, stdin []byte) error {
 	sub, rest := subcommand(args)
+	if sub == "upload-pack" {
+		advertise, _ := uploadPackForm(args)
+		if advertise && len(stdin) == 0 {
+			return nil
+		}
+		if command, _, err := parseFetchRequest(stdin); advertise || err != nil || command != "fetch" {
+			return fmt.Errorf("%w: upload-pack with an input that is not one fetch", errDestructive)
+		}
+		return nil
+	}
 	if sub != "update-ref" || len(rest) != 1 || rest[0] != "--stdin" {
 		return nil
 	}
@@ -262,6 +275,48 @@ func maintainArgs() [][]string {
 	}
 }
 
+// bitmapRepackArgs is the repack of Repo.MaintainWithBitmap: the one of
+// maintainArgs, which also writes an index over all packs with a reachability
+// bitmap. Both are caches: what is packed and what is kept is the same.
+// added: serving fetches of a large space without walking its whole history.
+func bitmapRepackArgs() []string {
+	return []string{"repack", "-d", "-q", "--geometric=2", "--write-midx", "--write-bitmap-index"}
+}
+
+// uploadPackArgs builds the two command lines that serve a fetch (uploadpack.go):
+// the advertisement of what the server can do, and the answer to one request on
+// standard input. They only read the repository, the one of the directory git
+// runs in. The settings are part of the form: no other command may be given
+// them, and this one no others (uploadpack.packObjectsHook names a program).
+// Every ref is hidden, because the application answers which commit the
+// branch is at. Standard input must be a single fetch (refuseStdin), and the
+// runner sets the protocol version.
+// added: serving fetches of a space to its members' devices.
+func uploadPackArgs(advertise bool) []string {
+	args := []string{
+		"-c", "uploadpack.allowFilter=true",
+		"-c", "uploadpack.allowAnySHA1InWant=true",
+		"-c", "uploadpack.hideRefs=refs",
+		"upload-pack", "--stateless-rpc",
+	}
+	if advertise {
+		args = append(args, "--advertise-refs")
+	}
+	return append(args, ".")
+}
+
+// uploadPackForm says whether args are exactly one of uploadPackArgs, and
+// which.
+func uploadPackForm(args []string) (advertise, ok bool) {
+	switch {
+	case slices.Equal(args, uploadPackArgs(false)):
+		return false, true
+	case slices.Equal(args, uploadPackArgs(true)):
+		return true, true
+	}
+	return false, false
+}
+
 var errDestructive = errors.New("refusing a git command that could rewrite or delete history")
 
 // allowedConfigKeys are the only "-c key=value" settings passed by callers.
@@ -286,8 +341,13 @@ func Subcommand(args []string) (string, []string) { return subcommand(args) }
 // subcommand returns the git subcommand and its arguments. Only the global
 // options PetalBook itself uses may precede it: -C <dir>, -c <allowed key>=<value>
 // and --no-pager. For anything else (--git-dir, --attr-source, --foo x, ...) it
-// returns "", which refuseDestructive refuses.
+// returns "", which refuseDestructive refuses. The settings of the upload-pack
+// forms are known only in those forms.
 func subcommand(args []string) (string, []string) {
+	if _, ok := uploadPackForm(args); ok {
+		i := slices.Index(args, "upload-pack")
+		return args[i], args[i+1:]
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -387,6 +447,14 @@ func subcommand(args []string) (string, []string) {
 //	             could remove an object a commit in flight has written but not yet
 //	             referenced, stay refused.
 //
+//	repack --write-midx --write-bitmap-index: the same repack, with an index over
+//	             all packs and a reachability bitmap (Repo.MaintainWithBitmap).
+//	upload-pack --stateless-rpc [--advertise-refs] . : serving fetches of a
+//	             space to its members' devices (uploadpack.go). It only reads.
+//	             The whole command line, its -c settings included, is one of two
+//	             (uploadPackArgs), and its input one fetch. receive-pack, which
+//	             would let a client write, stays refused.
+//
 // Dropped from RackBook's list because nothing here needs them: --fixed-strings,
 // merge-base's use for pull requests.
 var allowedOptions = map[string][]string{
@@ -432,6 +500,8 @@ var allowedOptions = map[string][]string{
 	// Restoring a whole-site backup; their arguments are checked exactly below.
 	"symbolic-ref": {},
 	"fsck":         {},
+	// Serving a fetch (uploadpack.go); the whole command line is checked below.
+	"upload-pack": {},
 }
 
 // partialConfigKeys are the keys of a clone's own configuration that make it
@@ -565,8 +635,14 @@ func refuseDestructive(args []string) error {
 		// packs merged into larger ones (every object of a merged pack is kept).
 		// No -a/-A (those rewrite every pack and, with
 		// -d, may drop unreachable objects), no -k, no cruft.
-		if len(rest) != 3 || rest[0] != "-d" || rest[1] != "-q" || rest[2] != "--geometric=2" {
+		// Or the same with the bitmap (bitmapRepackArgs).
+		if !slices.Equal(rest, maintainArgs()[0][1:]) && !slices.Equal(rest, bitmapRepackArgs()[1:]) {
 			return fmt.Errorf("%w: repack %s", errDestructive, strings.Join(rest, " "))
+		}
+	case "upload-pack":
+		// Exactly the command lines of uploadPackArgs, settings included.
+		if _, ok := uploadPackForm(args); !ok {
+			return fmt.Errorf("%w: git %s", errDestructive, strings.Join(args, " "))
 		}
 	case "prune-packed":
 		if len(rest) != 1 || rest[0] != "-q" {

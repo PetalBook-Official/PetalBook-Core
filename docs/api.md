@@ -8204,7 +8204,8 @@ The template with its body. `404 not_found`.
 
 `{"baseRev": "…" | "", "meta": {…}, "body": "…"}`. `baseRev` `""` creates;
 otherwise it must match (`409 conflict` with `current`). Needs `manage`.
-Names follow page-name rules; at most 200 templates, 256 KiB each
+Names follow page-name rules, so a name Windows keeps for a device (`CON`,
+`aux.notes`) is refused, and a file with such a name is not listed; at most 200 templates, 256 KiB each
 (`400 invalid` with `error: "template_limit"` / `"template_too_large"`).
 
 ### `DELETE /api/spaces/{space}/templates/{name}?baseRev=…`

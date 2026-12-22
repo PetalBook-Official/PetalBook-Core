@@ -242,6 +242,18 @@ func TestFileStem(t *testing.T) {
 		{"tab\tand\nnewline", "tabandnewline"},
 		{"CON", "CON_"},
 		{"nul", "nul_"},
+		// Windows reads a device name up to the first dot, spaces before it left out.
+		{"CON.backup", "CON_.backup"},
+		{"aux.notes", "aux_.notes"},
+		{"com1 .a.b", "com1_ .a.b"},
+		{"LPT9.", "LPT9_"},
+		{"COM¹", "COM¹_"},
+		{"conin$", "conin$_"},
+		{"CONOUT$.txt", "CONOUT$_.txt"},
+		{"console", "console"},
+		{"COM0", "COM0"},
+		{"COM10.x", "COM10.x"},
+		{"my.con", "my.con"},
 		{"", ""},
 		{strings.Repeat("a", 100), strings.Repeat("a", 80)},
 		{long, strings.Repeat("长", 66)}, // 200 bytes cap

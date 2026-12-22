@@ -112,6 +112,10 @@ type Space struct {
 
 	// gate is Options.WriteGate.
 	gate func() error
+	// serving counts the fetches being answered (serve.go).
+	serving servings
+	// held is what fetches are shown while Connect moves the branch, else nil.
+	held atomic.Pointer[heldTip]
 	// evicted is set for a space opened by OpenIndexOnly: it has an index and
 	// no files, so only what the index answers is available.
 	evicted bool
@@ -616,7 +620,8 @@ func (s *Space) Close() error {
 		}
 	}
 	s.mu.Unlock()
-	s.editors.wait() // the read of the last editors ends (s.cancel stopped its git) before the index closes
+	s.serving.close() // git of a fetch being answered ends (s.cancel stopped it)
+	s.editors.wait()  // the read of the last editors ends (s.cancel stopped its git) before the index closes
 	var err error
 	if s.cm != nil {
 		if remoteCount >= 0 {
