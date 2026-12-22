@@ -89,6 +89,18 @@ describe('the property panel', () => {
     expect(document.querySelector('[data-slot="property-panel"]')!.textContent).toContain('任务')
   })
 
+  it('in one column keeps a name with its own field: nearer to it than to the field before', async () => {
+    await open({ type: 'task' })
+    const row = document.querySelector('[data-field="due"]')!
+    // (Tailwind's steps are 4 px.)
+    const step = (el: Element, re: RegExp) => Number(re.exec(el.className)?.[1])
+    const inside = step(row, /@max-xl:gap-(\d+)/)
+    const between = step(row.parentElement!, /@max-xl:gap-y-(\d+)/)
+    expect(row.className).toContain('@max-xl:flex-col')
+    expect(between).toBeGreaterThanOrEqual(3 * inside)
+    expect(row.firstElementChild!.className).toContain('@max-xl:items-center')
+  })
+
   it('reports each change as the header, with the other keys as they were', async () => {
     await open({ created: '2026-01-01', owner: 'Ann' })
     await type(control('名称') as HTMLInputElement, '写报告')
