@@ -9,10 +9,6 @@ export type WidthClass = 'phone' | 'tablet' | 'desktop'
 export const PHONE_MAX = 767
 export const TABLET_MAX = 1023
 
-export function widthClass(width: number): WidthClass {
-  return width <= PHONE_MAX ? 'phone' : width <= TABLET_MAX ? 'tablet' : 'desktop'
-}
-
 const KEY = { tablet: 'pb.sidebar.tablet', desktop: 'pb.sidebar.desktop' } as const
 
 /** What a width class does without a choice of the person's. */

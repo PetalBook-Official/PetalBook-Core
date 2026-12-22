@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultOpen, rememberSidebar, sidebarOpenAt, widthClass } from './sidebarMemory'
+import { defaultOpen, rememberSidebar, sidebarOpenAt } from './sidebarMemory'
 
 function memory(initial: Record<string, string> = {}) {
   const data = { ...initial }
@@ -9,14 +9,6 @@ function memory(initial: Record<string, string> = {}) {
     setItem: (k: string, v: string) => void (data[k] = v),
   }
 }
-
-describe('widthClass', () => {
-  it('cuts at 768 and 1024', () => {
-    expect([320, 375, 767].map(widthClass)).toEqual(['phone', 'phone', 'phone'])
-    expect([768, 820, 1023].map(widthClass)).toEqual(['tablet', 'tablet', 'tablet'])
-    expect([1024, 1280, 1440].map(widthClass)).toEqual(['desktop', 'desktop', 'desktop'])
-  })
-})
 
 describe('the sidebar beside the page', () => {
   it('starts collapsed on a tablet and open on a desktop', () => {
