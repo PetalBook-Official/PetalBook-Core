@@ -1,4 +1,5 @@
 import type { PublishMessages } from '../publishTypes.ts'
+import { stop } from '../stop.ts'
 
 export const publishEn: PublishMessages = {
   mark: 'Public: anyone with the address can read it',
@@ -23,7 +24,9 @@ export const publishEn: PublishMessages = {
     noManage: 'Only those who manage the space change how it is published. You can see which pages are public.',
     targetOff: 'The administrators do not let this server serve public pages.',
     takenDown: (reason: string) =>
-      `An administrator took this space’s public pages down: ${reason}. Nothing is public until they lift it.`,
+      `An administrator took this space’s public pages down: ${stop(reason, '.')} Nothing is public until they lift it.`,
+    takenDownBySite: (reason: string) =>
+      `Taken down by the site: ${stop(reason, '.')} Nothing is public until the site administrators lift it.`,
     notServing: 'Nothing is public now: the switch for public pages is off.',
     address: 'Public address',
     openAddress: 'Open',
@@ -178,6 +181,8 @@ export const publishEn: PublishMessages = {
     lifted: 'Public pages are back',
     taken: 'Public pages taken down',
     badge: 'Publishing taken down',
+    badgeBySite: 'Taken down by the site',
+    liftBySite: 'Only the site administrators can lift it',
     title: (space: string) => `Take down the public pages of “${space}”`,
     help: 'Its public pages become unreachable at once, and its owners are told, until you lift it.',
     reason: 'Reason',
@@ -190,7 +195,7 @@ export const publishEn: PublishMessages = {
   notify: {
     takenDown: {
       title: (space: string) => `The public pages of “${space}” were taken down`,
-      body: (reason: string) => `Reason: ${reason}. Nothing is public until an administrator lifts it.`,
+      body: (reason: string) => `Reason: ${stop(reason, '.')} Nothing is public until an administrator lifts it.`,
     },
     leftOnGithub: {
       title: (repo: string, branch: string) => `Pages are still on GitHub: ${repo} (${branch})`,

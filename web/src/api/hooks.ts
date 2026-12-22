@@ -124,6 +124,7 @@ export const keys = {
   scim: (tenant: string) => ['admin', 'scim', tenant] as const,
   joinRequests: (tenant: string) => ['admin', 'join-requests', tenant] as const,
   feedback: ['admin', 'feedback'] as const,
+  reports: ['admin', 'reports'] as const,
   drop: ['drop'] as const,
   tenantProviders: (tenant: string) => ['admin', 'providers', 'tenant', tenant] as const,
   siteDomains: ['admin', 'domains', '-site'] as const,
@@ -430,6 +431,21 @@ export function useAuthProviders(enabled = true, tenant?: string) {
     gcTime: 0,
     enabled,
   })
+}
+
+// `legal.contact` of the page's organization, for the pages before the app: read from the same answer as the sign-in
+// page's, and not again while it is fresh. '' while unknown or unset.
+export function useAuthContact(tenant?: string, enabled = true): string {
+  return (
+    useQuery({
+      queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
+      queryFn: ({ signal }) => api.providers(signal, tenant),
+      staleTime: 60_000,
+      gcTime: 0,
+      retry: false,
+      enabled,
+    }).data?.contact ?? ''
+  )
 }
 
 // What changes when someone signs in or out: nothing cached may carry over to

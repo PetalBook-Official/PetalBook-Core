@@ -17,6 +17,9 @@ export const consoleEn: ConsoleMessages = {
   collapse: 'Collapse the sections',
   expand: 'Expand the sections',
   tabsLabel: 'Pages of this section',
+  // At the sidebar's Reports item: open reports past their time. `max` stands for that many or more.
+  overdueReports: (n: number, max: number) =>
+    n >= max ? `${max - 1} or more overdue reports` : n === 1 ? '1 overdue report' : `${n} overdue reports`,
   sections: {
     home: 'Overview',
     users: 'Users',
@@ -31,6 +34,7 @@ export const consoleEn: ConsoleMessages = {
     settings: 'Settings',
     tenants: 'Organizations',
     audit: 'Audit log',
+    reports: 'Reports',
     feedback: 'Feedback',
     status: 'Server status',
   },
@@ -225,6 +229,7 @@ export const consoleEn: ConsoleMessages = {
       'How each setting applies at the site, organization and space levels, and whether lower levels may change it.',
     'tenants/tenants': 'The organizations, and whether more than one is allowed.',
     'audit/audit': 'What administrators have done, newest first.',
+    'reports/reports': 'What people reported to the site administrators, the earliest due first.',
     'feedback/feedback': 'What people sent to the administrators of this server, newest first.',
     'status/status': 'How the server is running right now.',
     'tenants/plans': 'Capacity and feature rules for organizations, and the organizations that use each plan.',
@@ -249,6 +254,7 @@ export const consoleEn: ConsoleMessages = {
     'spaces/all': (name) => `Every space in ${name ?? 'this organization'}, its state and who it belongs to.`,
     'storage/usage': (name) => `How much each person in ${name ?? 'this organization'} uses.`,
     'settings/settings': () => 'How each setting applies in this organization and its spaces, and who may change it.',
+    'reports/reports': (name) => `What people reported inside ${name ?? 'this organization'}, the earliest due first.`,
     'feedback/feedback': (name) =>
       `What people in ${name ?? 'this organization'} sent to its administrators, newest first.`,
   },

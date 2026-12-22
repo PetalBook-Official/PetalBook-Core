@@ -252,6 +252,10 @@ func TestCSPAllowsTheConfiguredCaptchaOnly(t *testing.T) {
 			if !strings.HasPrefix(directive(csp, "script-src"), "'self' ") {
 				t.Errorf("%s: script-src %q", provider, directive(csp, "script-src"))
 			}
+			// The administration shows the copy of a reported page in a frame of the app's own.
+			if !strings.HasPrefix(directive(csp, "frame-src"), "'self' ") {
+				t.Errorf("%s: frame-src %q", provider, directive(csp, "frame-src"))
+			}
 		} else if strings.Contains(csp, "script-src") || strings.Contains(csp, "frame-src") || directive(csp, "connect-src") != "'self'" {
 			t.Errorf("provider %q: policy %q", provider, csp)
 		}

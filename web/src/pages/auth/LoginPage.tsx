@@ -15,6 +15,7 @@ import type {
 } from '@/api/types'
 import { AccountCard } from '@/components/auth/AccountCard'
 import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
+import { Agreement } from '@/components/auth/Agreement'
 import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
@@ -964,8 +965,8 @@ function LoginForm({
   )
 }
 
-// The sign-up a right code opened for an address no account has: an optional name and username, and the terms when
-// the site has them (docs/api.md, "POST /api/auth/email/signup").
+// The sign-up a right code opened for an address no account has: an optional name and username, and the agreement
+// to the terms, or to the content rules when the site has no terms (docs/api.md, "POST /api/auth/email/signup").
 function SignupStep({
   signup,
   onDone,
@@ -984,11 +985,10 @@ function SignupStep({
   const notice = useNotice()
   const setError = notice.say
   const [usernameError, setUsernameError] = useState('')
-  const needsTerms = !!(signup.termsUrl || signup.privacyUrl)
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
-    if (needsTerms && !accept) {
+    if (!accept) {
       setError(tm.register.termsRequired)
       return
     }
@@ -1000,7 +1000,7 @@ function SignupStep({
         ticket: signup.ticket,
         ...(username.trim() ? { username: username.trim() } : {}),
         ...(name.trim() ? { name: name.trim() } : {}),
-        ...(needsTerms ? { acceptTerms: accept } : {}),
+        acceptTerms: accept,
         lang,
       })
       if (r.request) onRequested(r.request)
@@ -1044,30 +1044,12 @@ function SignupStep({
         spellCheck={false}
         className="h-10"
       />
-      {needsTerms && (
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-5 shrink-0"
-            checked={accept}
-            onChange={(e) => setAccept(e.target.checked)}
-          />
-          <span>
-            {tm.register.accept}{' '}
-            {signup.termsUrl && (
-              <a href={signup.termsUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                {tm.register.terms}
-              </a>
-            )}
-            {signup.termsUrl && signup.privacyUrl && ` ${tm.register.and} `}
-            {signup.privacyUrl && (
-              <a href={signup.privacyUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                {tm.register.privacy}
-              </a>
-            )}
-          </span>
-        </label>
-      )}
+      <Agreement
+        termsUrl={signup.termsUrl ?? ''}
+        privacyUrl={signup.privacyUrl ?? ''}
+        checked={accept}
+        onChange={setAccept}
+      />
       <Button type="submit" data-carry="submit" className="h-10" busy={busy}>
         {busy ? s.submitting : s.submit}
       </Button>

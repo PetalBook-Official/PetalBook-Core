@@ -7922,6 +7922,217 @@ function suite(target: Target) {
     })
   })
 
+  describe.skipIf(!accounts)('reports and content rules', () => {
+    // A person made through an invite, in the organization the administrator is in.
+    const person = async (name: string) => {
+      const invite = await as(admin, () => adminApi.createInvite({ role: 'member', days: 1 }))
+      const b = browser()
+      const username = `${name}${run}`.slice(0, 30)
+      const r = await call(b, 'POST', '/api/invites/accept', {
+        token: invite.token,
+        username,
+        name,
+        password: 'a-long-password',
+      })
+      expect(r.status, JSON.stringify(r.json)).toBe(201)
+      created.users.push(r.json.user.id)
+      return { browser: b, id: r.json.user.id as string, username }
+    }
+    const list = async (query = '') => (await call(admin, 'GET', `/api/admin/reports${query}`)).json
+
+    it('takes a report of a person, shows it to the site, and closes it with a notice', async () => {
+      const reporter = await person('repsender')
+      const other = await person('repabout')
+      const target = { kind: 'person', user: other.id }
+      const send = (body: unknown) => call(reporter.browser, 'POST', '/api/reports', body)
+      for (const bad of [
+        { target, category: 'nonsense' },
+        { target, category: 'other' },
+        { target: { kind: 'person', user: reporter.id }, category: 'spam' },
+      ])
+        expect([(await send(bad)).status, bad.category]).toEqual([400, bad.category])
+      expect((await send({ target: { kind: 'person', user: '01ZZZZZZZZ' }, category: 'spam' })).status).toBe(404)
+      const sent = await send({ target, category: 'harassment', text: `words ${run}` })
+      expect([sent.status, sent.json]).toEqual([201, { to: 'site', respondHours: 72 }])
+      // Only who handles reports reads them.
+      expect((await call(reporter.browser, 'GET', '/api/admin/reports')).status).toBe(403)
+
+      const open = await list(`?person=${other.id}`)
+      expect(open.items).toHaveLength(1)
+      const id = open.items[0].id as string
+      expect(open.items[0]).toMatchObject({ kind: 'person', state: 'open', count: 1, person: { id: other.id } })
+      const url = `/api/admin/reports/${id}`
+      const detail = (await call(admin, 'GET', url)).json
+      expect(detail.entries).toMatchObject([{ user: { id: reporter.id }, text: `words ${run}` }])
+      expect(detail.actions).toEqual(['warn', 'clear_profile', 'disable_account'])
+      expect((await call(admin, 'GET', `${url}/copies/1`)).json).toMatchObject({ username: other.username })
+      expect((await call(admin, 'PATCH', url, { held: true })).json.held).toBe(true)
+      expect((await call(admin, 'PATCH', url, { held: false })).json.held).toBe(false)
+
+      const close = (body: unknown) => call(admin, 'POST', '/api/admin/reports/close', body)
+      expect((await close({ ids: [id], actions: ['warn'], note: '' })).status).toBe(400)
+      const wrong = await close({ ids: [id], actions: ['warn'], person: reporter.id, note: 'x' })
+      expect(wrong.json.results).toEqual([{ id, error: 'invalid' }])
+      expect((await close({ ids: [id], actions: ['warn'], note: 'Mind your words.' })).json.results).toEqual([{ id }])
+      expect((await close({ ids: [id], actions: [], note: '' })).json.results).toEqual([{ id, error: 'conflict' }])
+      const closed = await list(`?state=closed&person=${other.id}`)
+      expect(closed.items[0].outcome).toMatchObject({ actions: ['warn'], note: 'Mind your words.', overturned: null })
+      const kinds = async (b: Browser) =>
+        ((await call(b, 'GET', '/api/notifications')).json.items as { kind: string }[]).map((n) => n.kind)
+      expect(await kinds(reporter.browser)).toContain('report_closed')
+      expect(await kinds(other.browser)).toContain('moderation_notice')
+      const undone = await call(admin, 'PATCH', url, { overturned: true, note: 'Withdrawn.' })
+      expect(undone.json.outcome.overturned).toMatchObject({ note: 'Withdrawn.' })
+      const after = await list(`?state=closed&person=${other.id}`)
+      expect(after.items[0].outcome.overturned.note).toBe('Withdrawn.')
+    })
+
+    it('keeps the copy of a public page, and says who took it down', async () => {
+      const reporter = await person('reppub')
+      const other = await person('repowner')
+      const space = (await call(other.browser, 'GET', '/api/spaces')).json.spaces[0].id as string
+      const slug = `r${run}`
+      const publishing = await call(other.browser, 'PUT', `/api/spaces/${space}/publishing`, {
+        site: true,
+        githubPages: null,
+        slug,
+        title: 'Reported',
+        home: null,
+        fields: [],
+        showFolders: false,
+        index: false,
+        theme: 'default',
+      })
+      expect(publishing.status, JSON.stringify(publishing.json)).toBe(200)
+      const page = await call(other.browser, 'POST', `/api/spaces/${space}/pages`, {
+        folder: '',
+        meta: { title: 'Win a phone' },
+        body: 'Send money.',
+      })
+      expect(page.status, JSON.stringify(page.json)).toBe(201)
+      const on = await call(other.browser, 'PUT', `/api/spaces/${space}/pages/${page.json.id}/publish`, {
+        publish: true,
+      })
+      const path = new URL(on.json.url, 'http://x').pathname
+      for (let i = 0; i < 100 && !(await call(browser(), 'GET', path)).res.ok; i++)
+        await new Promise((x) => setTimeout(x, 100))
+      const sent = await call(reporter.browser, 'POST', '/api/reports', {
+        target: { kind: 'public_page', url: path },
+        category: 'spam',
+      })
+      expect([sent.status, sent.json]).toEqual([201, { to: 'site', respondHours: 72 }])
+      const report = (await list(`?space=${space}`)).items[0]
+      expect(report).toMatchObject({ kind: 'public_page', url: path, space: { id: space, name: '' } })
+      const copy = await call(admin, 'GET', `/api/admin/reports/${report.id}/copies/1`)
+      expect(copy.headers.get('content-type')).toContain('text/html')
+      expect(copy.headers.get('content-security-policy')).toContain('sandbox')
+      expect(await call(admin, 'GET', `/api/admin/reports/${report.id}`)).toMatchObject({
+        json: { owners: [{ id: other.id }] },
+      })
+      const closed = await call(admin, 'POST', '/api/admin/reports/close', {
+        ids: [report.id],
+        actions: ['unpublish_space'],
+        note: 'Against the content rules.',
+      })
+      expect(closed.json.results).toEqual([{ id: report.id }])
+      expect((await call(browser(), 'GET', path)).status).toBe(404)
+      const state = await call(other.browser, 'GET', `/api/spaces/${space}/publishing`)
+      expect(state.json.takenDown).toMatchObject({ reason: 'Against the content rules.', by: 'site' })
+      expect((await call(admin, 'DELETE', `/api/admin/spaces/${space}/publishing/takedown`)).status).toBe(204)
+    })
+
+    it('hands a page of an organization to its administrators, and child safety to the site', async () => {
+      const was = await siteValue(admin, 'features.tenancy')
+      await putSite(admin, 'features.tenancy', true)
+      const made = await call(admin, 'POST', '/api/admin/tenants', {
+        slug: `rep${run}`
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '')
+          .slice(0, 24),
+        name: 'Reports',
+        admin: { username: `repadmin${run}`.slice(0, 30) },
+      })
+      expect(made.status, JSON.stringify(made.json)).toBe(201)
+      const org = made.json.id as string
+      try {
+        const join = async (token: string, name: string) => {
+          const b = browser()
+          const username = `${name}${run}`.slice(0, 30)
+          const r = await call(b, 'POST', '/api/invites/accept', { token, username, name, password: 'a-long-password' })
+          expect(r.status, JSON.stringify(r.json)).toBe(201)
+          created.users.push(r.json.user.id)
+          return { browser: b, id: r.json.user.id as string, username }
+        }
+        const boss = await join(made.json.invite.token, 'repadmin')
+        const invited = async (name: string) =>
+          join((await call(boss.browser, 'POST', '/api/invites', { role: 'member', days: 1 })).json.token, name)
+        const writer = await invited('repwriter')
+        const reader = await invited('repreader')
+        const space = (await call(writer.browser, 'POST', '/api/spaces', { name: 'Team', tenant: org })).json
+          .id as string
+        const member = await call(writer.browser, 'POST', `/api/spaces/${space}/members`, {
+          username: reader.username,
+          role: 'viewer',
+        })
+        expect(member.status, JSON.stringify(member.json)).toBeLessThan(300)
+        const page = await call(writer.browser, 'POST', `/api/spaces/${space}/pages`, {
+          folder: '',
+          meta: { title: 'Minutes' },
+          body: 'Unkind words.',
+        })
+        const target = { kind: 'page', space, page: page.json.id }
+        const send = (category: string) => call(reader.browser, 'POST', '/api/reports', { target, category })
+        // Once the page is committed, there is a copy to keep.
+        let sent = await send('harassment')
+        for (let i = 0; i < 100 && sent.status === 404; i++) {
+          await new Promise((x) => setTimeout(x, 100))
+          sent = await send('harassment')
+        }
+        expect([sent.status, sent.json]).toEqual([201, { to: 'organisation', respondHours: 72 }])
+        const scoped = { ...JSON_HEADERS, 'PetalBook-Scope': `tenant:${org}` }
+        const own = (await call(boss.browser, 'GET', `/api/admin/reports?space=${space}`, undefined, scoped)).json
+        expect(own.items).toMatchObject([{ kind: 'page', to: 'organisation', organization: { id: org }, person: null }])
+        // The owner of the space is told nothing of it, and the site sees only its own.
+        expect((await call(writer.browser, 'GET', `/api/admin/reports/${own.items[0].id}`)).status).toBe(403)
+        expect((await list(`?space=${space}`)).items).toEqual([])
+        const at = `/api/admin/reports/${own.items[0].id}`
+        const copy = await call(boss.browser, 'GET', `${at}/copies/1?scope=tenant:${org}`)
+        expect(copy.json).toEqual({ text: expect.stringContaining('Unkind words.') })
+        expect((await call(boss.browser, 'PATCH', at, { held: true }, scoped)).json.held).toBe(true)
+        expect((await call(boss.browser, 'GET', at, undefined, scoped)).json.members).toMatchObject([{ id: reader.id }])
+
+        expect((await send('child_safety')).json.to).toBe('site')
+        const urgent = (await list(`?space=${space}`)).items[0]
+        expect(urgent).toMatchObject({ to: 'site', organization: { id: org }, category: 'child_safety' })
+        // Of the organization's people the site is given the owners only.
+        const seen = (await call(admin, 'GET', `/api/admin/reports/${urgent.id}`)).json
+        expect([seen.owners.map((o: { id: string }) => o.id), seen.members]).toEqual([[writer.id], []])
+        const closed = await call(admin, 'POST', '/api/admin/reports/close', {
+          ids: [urgent.id],
+          actions: [],
+          note: '',
+        })
+        expect(closed.json.results).toEqual([{ id: urgent.id }])
+      } finally {
+        await putSite(admin, 'features.tenancy', was)
+      }
+    })
+
+    it('says the contact address before and after signing in', async () => {
+      const contact = async (b: Browser, path: string) => (await call(b, 'GET', path)).json.contact
+      expect(await contact(browser(), '/api/auth/providers')).toBe('')
+      expect((await putSite(admin, 'legal.contact', 'not an address')).status).toBe(400)
+      expect((await putSite(admin, 'legal.contact', 'help@example.test')).status).toBe(200)
+      try {
+        expect(await contact(browser(), '/api/auth/providers')).toBe('help@example.test')
+        expect(await contact(admin, '/api/settings')).toBe('help@example.test')
+        expect((await call(admin, 'GET', '/api/admin/status')).json.legal.notices).not.toContain('contact_missing')
+      } finally {
+        await putSite(admin, 'legal.contact', '')
+      }
+    })
+  })
+
   describe('the automatic cleanup of attachments', () => {
     const url = () => `/api/spaces/${spaceId}/attachments/auto-cleanup`
 

@@ -253,9 +253,9 @@ describe('the source of the web app has no British spelling', () => {
       why: 'the name of an audit kind, which the server sends',
     },
     {
-      file: /^src\/(api|components\/(admin|feedback|notifications))\//,
+      file: /^src\/(api|components\/(admin|feedback|moderation|notifications))\//,
       text: /(['"`])organisation\1|to=organisation/g,
-      why: "the `to` of a feedback (`organisation` or `site`) is the server's value until the server piece renames it",
+      why: "the `to` of a feedback or a report (`organisation` or `site`) is the server's value until the server piece renames it",
     },
     {
       file: /^src\/(api|components\/(admin|settings))\//,

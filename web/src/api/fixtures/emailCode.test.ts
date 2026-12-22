@@ -45,10 +45,10 @@ describe('the fixture server, signing in with a mailed code', () => {
     const { signup } = r.body as { signup: { ticket: string; email: string; org: string } }
     // The sign-up is for the address as it was asked for.
     expect(signup).toMatchObject({ email: 'New.Person@example.org', org: '' })
-    const made = fx.call('POST', '/api/auth/email/signup', { ticket: signup.ticket })
+    const made = fx.call('POST', '/api/auth/email/signup', { ticket: signup.ticket, acceptTerms: true })
     expect(made.status).toBe(201)
     expect(made.body).toMatchObject({ user: { username: 'new.person', emailVerified: true } })
-    expect(fx.call('POST', '/api/auth/email/signup', { ticket: signup.ticket }).body).toMatchObject({
+    expect(fx.call('POST', '/api/auth/email/signup', { ticket: signup.ticket, acceptTerms: true }).body).toMatchObject({
       error: 'signup_expired',
     })
   })

@@ -312,7 +312,7 @@ describe('the site settings', () => {
     const groups = [...document.querySelectorAll('[data-slot="setting-group"]')].map((g) =>
       g.getAttribute('data-group'),
     )
-    expect(groups.slice(0, 3)).toEqual(['legal', 'daily', 'mail'])
+    expect(groups.slice(0, 3)).toEqual(['legal', 'moderation', 'daily'])
     // Each row is in the section of its key's prefix.
     const row = document.querySelector('[data-slot="setting-row"][data-key="daily.languages"]')!
     expect(row.closest('[data-slot="setting-group"]')!.getAttribute('data-group')).toBe('daily')

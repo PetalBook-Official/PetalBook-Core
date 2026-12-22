@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, providerStartUrl } from '@/api/client'
 import { applySignIn, useSession } from '@/api/hooks'
+import { Agreement } from '@/components/auth/Agreement'
 import { AuthBars, AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { goingFrame, useGoing } from '@/components/auth/going'
@@ -128,7 +129,6 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
   const domains = info.domains ?? []
   const termsUrl = info.termsUrl ?? ''
   const privacyUrl = info.privacyUrl ?? ''
-  const needsTerms = termsUrl !== '' || privacyUrl !== ''
   const min = info.password?.minLength ?? 8
   useEffect(() => {
     if (error) messageRef.current?.focus()
@@ -142,7 +142,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
     const problems: Record<string, string> = {}
     if (pass.length < min) problems.password = tm.register.tooShort(min)
     else if (pass !== again) problems.password = tm.register.mismatch
-    if (needsTerms && !accept) problems.terms = tm.register.termsRequired
+    if (!accept) problems.terms = tm.register.termsRequired
     if (org) {
       if (!orgName.trim()) problems.orgName = tm.register.orgNameRequired
       if (!SLUG.test(orgSlug)) problems.orgSlug = tm.register.orgSlugInvalid
@@ -159,7 +159,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
         name: name.trim() || username.trim(),
         email: email.trim(),
         password: pass,
-        ...(needsTerms ? { acceptTerms: accept } : {}),
+        acceptTerms: accept,
         ...(answer ? { captcha: answer } : {}),
         lang: lang,
       })
@@ -344,44 +344,13 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
           autoComplete="new-password"
           required
         />
-        {needsTerms && (
-          <div className="grid gap-1">
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={accept}
-                onChange={(e) => setAccept(e.target.checked)}
-                aria-invalid={fields.terms ? true : undefined}
-              />
-              <span>
-                {tm.register.accept}{' '}
-                {termsUrl && (
-                  <a
-                    href={termsUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-brand underline underline-offset-4"
-                  >
-                    {tm.register.terms}
-                  </a>
-                )}
-                {termsUrl && privacyUrl && ` ${tm.register.and} `}
-                {privacyUrl && (
-                  <a
-                    href={privacyUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-brand underline underline-offset-4"
-                  >
-                    {tm.register.privacy}
-                  </a>
-                )}
-              </span>
-            </label>
-            {fields.terms && <p className="text-xs text-destructive">{fields.terms}</p>}
-          </div>
-        )}
+        <Agreement
+          termsUrl={termsUrl}
+          privacyUrl={privacyUrl}
+          checked={accept}
+          onChange={setAccept}
+          error={fields.terms}
+        />
         <CaptchaField captcha={captcha} disabled={busy} />
         <Button type="submit" busy={busy} disabled={captcha.missing}>
           {busy ? tm.register.submitting : org ? tm.register.orgSubmit : tm.register.submit}
