@@ -7,6 +7,8 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
+  useLayoutEffect,
+  type RefObject,
 } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { Link, NavLink, useLocation } from 'react-router'
@@ -806,16 +808,18 @@ export function ExitViewButton({ user, leave }: { user: string; leave?: (back: s
 // The sidebar's surface. It is the administration's too: there the app's own contents are gone, the administration puts
 // its sections in it (`children` is their place), and folded it keeps a rail of icons instead of leaving.
 export function AppSidebar({ app = true, children }: { app?: boolean; children?: ReactNode }) {
+  // How far down the app's contents were when the administration took their place: they come back there. Of one space.
+  const left = useRef({ space: '', y: 0 })
   return (
     // Below the banner of a view as a person, in its tab (0 otherwise).
     <Sidebar collapsible={app ? 'offcanvas' : 'icon'} className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
-      {app && <AppSidebarContent />}
+      {app && <AppSidebarContent left={left} />}
       {children}
     </Sidebar>
   )
 }
 
-function AppSidebarContent() {
+function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: number }> }) {
   const { pathname } = useLocation()
   const urls = useUrls()
   const session = useSession().data
@@ -830,6 +834,14 @@ function AppSidebarContent() {
   const activeTag = pathAfter(pathname, `${urls.base}/t`)
   const current = spaces.find((s) => s.id === id)
   const spaceName = current?.name
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = list.current
+    if (el && id && left.current.space === id) el.scrollTop = left.current.y
+    return () => {
+      if (el && id) left.current = { space: id, y: el.scrollTop }
+    }
+  }, [id, left])
   // On a phone the sidebar is a drawer with the space and its folders: the note, the search, the person and what is with
   // them are in the bar at the bottom of the screen (BottomBar) and on its page "Me".
   const { isMobile } = useSidebar()
@@ -882,7 +894,7 @@ function AppSidebarContent() {
           </>
         )}
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent ref={list}>
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
