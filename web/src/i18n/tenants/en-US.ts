@@ -398,6 +398,7 @@ export const tenantsEn: TenantsMessages = {
       publishing: 'Publishing',
       drop: 'Drop area',
       feedback: 'Feedback',
+      todos: 'To-dos',
       welcome: 'Welcome pages',
       connections: 'Connections',
       limits: 'Credential limits',
@@ -573,6 +574,7 @@ export const tenantsEn: TenantsMessages = {
       'exports.bytesPerPerson': 'Storage that one person’s exports may use',
       'users.reuseUsernames': 'A username may be used again once its account is purged (or never)',
       'features.feedback': 'In-app feedback to the administrators',
+      'todos.email': 'Email reminders for to-dos',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
       'welcome.space': 'Space whose pages every new person gets a copy of',
       'features.ownGithub': 'The organization’s own GitHub App',
@@ -697,6 +699,8 @@ export const tenantsEn: TenantsMessages = {
       'drop.maxBytes':
         'How much one person’s drop area may hold in all, texts and links included. It is the person’s own and counts apart from their spaces. Site administrators only.',
       'drop.maxFileBytes': 'The largest single file a person may put in their drop area. Site administrators only.',
+      'todos.email':
+        'Whether reminders about pages of an organization may be sent by email. A reminder always appears in the notification center; this only decides whether email may leave.',
       'recycle.days':
         'How many days deleted spaces and people stay in the recycle bin before they are purged. Site administrators only.',
       'accounts.multipleEmails':
