@@ -141,7 +141,7 @@ describe('on the way to another sign-in page', () => {
     expect(host.textContent).toBe('here')
   })
 
-  it('cancelled, or come back to with the Back button, the page is as before', async () => {
+  it('canceled, or come back to with the Back button, the page is as before', async () => {
     window.stop = vi.fn()
     await show(<Page />)
     await press()
