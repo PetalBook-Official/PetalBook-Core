@@ -68,7 +68,9 @@ type pass struct {
 
 	// send and fetch say which halves may be done.
 	send, fetch bool
-	tip         string // what was fetched in this pass, "" before
+	// last: nothing can be fetched from now on, only sent.
+	last bool
+	tip  string // what was fetched in this pass, "" before
 	// sent is a change that the server has and that cannot be settled yet,
 	// because nothing can be fetched.
 	sent *sendRow
@@ -109,7 +111,7 @@ func (s *Service) sync(ctx context.Context, id string, fetch, send, byHand bool)
 		return err
 	}
 	defer release()
-	p := &pass{s: s, id: id, r: r, c: c, a: a, up: cred.up, sp: sp, byHand: byHand, send: send, fetch: fetch, files: maxPartFiles, text: maxPartText}
+	p := &pass{s: s, id: id, r: r, c: c, a: a, up: cred.up, sp: sp, byHand: byHand, send: send, fetch: fetch, last: !fetch, files: s.partFiles, text: maxPartText}
 	if err := p.run(ctx); err != nil {
 		// Whatever it stopped at, there may be something to send.
 		s.mu.Lock()
@@ -454,19 +456,21 @@ func (p *pass) part(ctx context.Context) (more bool, err error) {
 var errQuota = errors.New("the server has no room for these changes")
 
 // sinceSent are those of the changes that the server does not have though what
-// it has cannot be fetched.
+// it has cannot be fetched. A file that went once and changed since would be a
+// conflict there, as the server's version of it is not known here: it waits,
+// unless nothing will ever be fetched again.
 func (p *pass) sinceSent(ctx context.Context, changes []space.TreeChange) ([]space.TreeChange, error) {
 	_, later, err := p.sp.ChangesSince(ctx, p.sent.Cut)
 	if err != nil {
 		return nil, err
 	}
-	differs := map[string]bool{}
+	differs := map[string]string{}
 	for _, c := range later {
-		differs[c.Path] = true
+		differs[c.Path] = c.OldID
 	}
 	var out []space.TreeChange
 	for _, c := range changes {
-		if differs[c.Path] {
+		if had, ok := differs[c.Path]; ok && (p.last || had == c.OldID) {
 			out = append(out, c)
 		}
 	}

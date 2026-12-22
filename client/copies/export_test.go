@@ -2,7 +2,9 @@ package copies
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
+	"path/filepath"
 	"time"
 )
 
@@ -34,3 +36,28 @@ func (s *Service) Pending(id string) bool {
 
 // Root is the folder of a copy.
 func (s *Service) Root(id string) string { return s.root(id) }
+
+// Cut is the commit of the change that is on its way.
+func (s *Service) Cut(id string) string {
+	snd, err := getSend(context.Background(), s.opt.DB.Q(), id)
+	if err != nil || snd == nil {
+		return ""
+	}
+	return snd.Cut
+}
+
+// SetShared changes what a copy is said to share, as a file from another day
+// would, also after the service closed.
+func (s *Service) SetShared(id, commit string) {
+	st, err := sql.Open("sqlite", filepath.Join(s.opt.Layout.Dir, "local.db"))
+	if err == nil {
+		_, err = st.Exec(`UPDATE copies SET shared = ? WHERE id = ?`, commit, id)
+		st.Close()
+	}
+	if err != nil {
+		panic(err)
+	}
+}
+
+// SetPartFiles changes how many files go in one change.
+func (s *Service) SetPartFiles(n int) { s.partFiles = n }

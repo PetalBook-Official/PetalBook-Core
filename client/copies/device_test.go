@@ -139,8 +139,6 @@ func (d *device) onStep(f func(string)) {
 	d.step = f
 }
 
-type killed struct{ step string }
-
 // killAt runs f and stops the process, as far as the disk can tell, when the
 // step is reached the nth time (from 1): what goes on is a device on a copy of
 // the disk as it was then. It returns nil when f ended before.
@@ -148,33 +146,30 @@ func (d *device) killAt(step string, nth int, f func()) (next *device) {
 	d.t.Helper()
 	n := 0
 	to := filepath.Join(d.t.TempDir(), "data")
+	dead, done := make(chan struct{}), make(chan struct{})
 	d.onStep(func(name string) {
 		if name == step {
 			if n++; n == nth {
 				d.onStep(nil)
 				copyTree(d.t, d.dir, to)
-				panic(killed{step})
+				close(dead)
+				select {} // it goes on no more, with whatever lock it holds
 			}
 		}
 	})
-	defer func() {
-		d.onStep(nil)
-		switch r := recover().(type) {
-		case nil:
-		case killed:
-			// The rest of it is left as it is: it may hold any lock.
-			d.gone = true
-			d.state.Close()
-			next = openDevice(d.t, to)
-			d.mu.Lock()
-			next.clock, next.free = d.clock, d.free
-			d.mu.Unlock()
-		default:
-			panic(r)
-		}
-	}()
-	f()
-	return nil
+	defer d.onStep(nil)
+	go func() { defer close(done); f() }()
+	select {
+	case <-done:
+		return nil
+	case <-dead:
+	}
+	d.gone = true
+	next = openDevice(d.t, to)
+	d.mu.Lock()
+	next.clock, next.free = d.clock, d.free
+	d.mu.Unlock()
+	return next
 }
 
 // needsKill skips a test that leaves a space open where open files cannot be
@@ -379,4 +374,25 @@ func has(t *testing.T, root, line string) {
 		}
 	}
 	t.Errorf("%q is in no file of %s", line, root)
+}
+
+func write(t *testing.T, file, content string) {
+	t.Helper()
+	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func remove(t *testing.T, file string) {
+	t.Helper()
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func removeAll(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -152,6 +152,8 @@ type Service struct {
 	step func(name string)
 	// manual, a test's: no loop is started, the test calls poll.
 	manual bool
+	// partFiles is maxPartFiles, but in a test.
+	partFiles int
 }
 
 var (
@@ -202,7 +204,7 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 	if opt.Logger == nil {
 		opt.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	s := &Service{opt: opt, now: opt.Now, log: opt.Logger, accounts: map[string]*account{}, copies: map[string]*copyState{}, wake: make(chan struct{}, 1)}
+	s := &Service{opt: opt, now: opt.Now, log: opt.Logger, accounts: map[string]*account{}, copies: map[string]*copyState{}, wake: make(chan struct{}, 1), partFiles: maxPartFiles}
 	s.stop, s.end = context.WithCancel(context.Background())
 	accounts, creds, err := loadAccounts(ctx, opt.DB.Q())
 	if err != nil {
@@ -921,6 +923,9 @@ func (s *Service) finish(id string, err error) {
 	now := s.now()
 	if err == nil {
 		c.fails, c.failed, c.due, c.notBefore = 0, "", time.Time{}, time.Time{}
+		if a := s.accounts[c.Account]; a != nil {
+			a.offline = false
+		}
 		return
 	}
 	if s.stop.Err() != nil {
@@ -934,6 +939,9 @@ func (s *Service) finish(id string, err error) {
 	}
 	c.notBefore = now.Add(wait)
 	if isOffline(err) {
+		if a := s.accounts[c.Account]; a != nil {
+			a.offline = true
+		}
 		// Tried again with the next heads that gets through.
 		c.due = c.notBefore
 		if c.State == stateMaking || c.Removing != "" {

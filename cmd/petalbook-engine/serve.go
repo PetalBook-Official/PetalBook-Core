@@ -18,10 +18,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"petalbook.app/core/client/cmdenv"
+	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/datalock"
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/client/localapi"
-	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/localstate"
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/webui"
