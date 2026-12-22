@@ -1,3 +1,4 @@
+import { adminPreload } from '@/lib/preload'
 import { Link } from 'react-router'
 import { Ban } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
@@ -25,7 +26,11 @@ export function SpaceDisabled({ space }: { space: SpaceInfo }) {
         <p className="text-sm text-muted-foreground">{admin ? t.spaces.disabledAdminHelp : t.spaces.disabledHelp}</p>
         <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
           {admin && (
-            <Link to={adminPath('spaces')} className="text-sm text-brand underline underline-offset-4">
+            <Link
+              to={adminPath('spaces')}
+              {...adminPreload}
+              className="text-sm text-brand underline underline-offset-4"
+            >
               {t.spaces.disabledAdminLink}
             </Link>
           )}

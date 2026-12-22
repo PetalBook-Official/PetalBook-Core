@@ -1254,6 +1254,7 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
           <div className="grid gap-1">
             <Input
               type="search"
+              data-ghost-text=""
               value={find}
               onChange={(e) => setFind(e.target.value)}
               aria-label={tgp.findGroup}

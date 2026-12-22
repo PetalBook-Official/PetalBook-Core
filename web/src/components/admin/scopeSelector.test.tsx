@@ -274,9 +274,9 @@ describe("the console's scope selector", () => {
   })
 
   it('shows the mark alone on the folded rail, named by its tooltip and label, and still opens the menu', async () => {
-    localStorage.setItem('pb.admin.collapsed', '1')
     await open(() => '/admin/users/all', dual)
     await settle(() => trigger() !== null, 'the selector')
+    await click(document.querySelector(`aside button[aria-label="${tc.collapse}"]`))
     expect(document.querySelector('aside')!.getAttribute('data-collapsed')).toBe('true')
     expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current(tt.scope.selector.site))
     expect(trigger()!.title).toBe(tt.scope.selector.site)
@@ -286,9 +286,12 @@ describe("the console's scope selector", () => {
     await click(items().find((i) => label(i) === 'Acme'))
     await settle(() => locationText() === `/admin/t/${ids.acme}/users`, 'in Acme')
     await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'Acme chosen')
+    // The control the person used is drawn anew for the scope, and has the focus again.
+    await settle(() => document.activeElement === trigger(), 'the focus on the selector')
     // One place only: the mark, named, no menu.
     await open(() => '/admin/users/all', asTenantAdmin)
     await settle(() => card() !== null, 'the card')
+    await click(document.querySelector(`aside button[aria-label="${tc.collapse}"]`))
     expect(card()!.querySelector('[role="group"]')!.getAttribute('aria-label')).toContain('Default')
     expect(card()!.querySelector('[role="group"]')!.getAttribute('title')).toBe('Default')
     expect(trigger()).toBeNull()

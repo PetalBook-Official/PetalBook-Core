@@ -52,7 +52,7 @@ function useBar(mobile: boolean, main: HTMLElement | null) {
   const signedIn = !!session?.user && session.mode === 'accounts'
   const unread = useUnreadCount(mobile && signedIn && !viewing).data ?? 0
   const active = activeEntry(pathname)
-  const go = useNavPlaces({ on: mobile, person: `${session?.user?.id ?? ''}|${tenant}`, space: space ?? '', main })
+  const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '', main })
   const roots = { home: space ? urls.home() : '/', notifications: NOTIFICATIONS_PATH, me: ME_PATH }
 
   // An entry that cannot act now says why; none of them goes away.

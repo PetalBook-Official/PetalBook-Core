@@ -1,4 +1,6 @@
-import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react'
+import { mayPreload } from '@/lib/preload'
+import { readAhead } from '@/lib/staleChunk'
 import {
   Activity,
   BadgeCheck,
@@ -43,14 +45,27 @@ import { UsersList } from './users/UsersList'
 
 // The administration's chunks: the daily text's page is the biggest and the least visited; the security pages carry
 // the providers and the audit log; the storage ones the rules and the connections.
-const lazyNamed = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
-  lazy(() => load().then((m) => ({ default: m[name] })))
+// A page's chunk can be read ahead (`preload`), and a page whose chunk was read is drawn at once, with no placeholder.
+function lazyNamed<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  let ready: ComponentType | null = null
+  const read = () => load().then((m) => ({ default: (ready = m[name]) }))
+  const Lazy = lazy(read) as unknown as ComponentType
+  function Page() {
+    // Chosen once: the other of the two would be another component, and draw the page anew.
+    const [Chosen] = useState<ComponentType>(() => ready ?? Lazy)
+    return <Chosen />
+  }
+  Page.preload = () => {
+    if (!ready && mayPreload()) void readAhead(read)
+  }
+  return Page
+}
 const DailySettings = lazyNamed(() => import('./daily/DailySettings'), 'DailySettings')
 const DailySources = lazyNamed(() => import('./daily/DailySources'), 'DailySources')
 const ManagePanel = lazyNamed(() => import('./manage/ManagePanel'), 'ManagePanel')
-const DeletedPeople = lazy(() => import('./manage/RecyclePanel').then((m) => ({ default: m.DeletedPeople })))
+const DeletedPeople = lazyNamed(() => import('./manage/RecyclePanel'), 'DeletedPeople')
 const ExportsPanel = lazyNamed(() => import('./manage/ExportsPanel'), 'ExportsPanel')
-const DeletedSpaces = lazy(() => import('./manage/RecyclePanel').then((m) => ({ default: m.DeletedSpaces })))
+const DeletedSpaces = lazyNamed(() => import('./manage/RecyclePanel'), 'DeletedSpaces')
 const AccessPanel = lazyNamed(() => import('./AccessPanel'), 'AccessPanel')
 const StorageRules = lazyNamed(() => import('./StorageRules'), 'StorageRules')
 const StorageBudget = lazyNamed(() => import('./StorageBudget'), 'StorageBudget')
@@ -93,6 +108,8 @@ export interface NavTab {
   // A list page: it uses the room the shell gives it (the other pages keep a readable width).
   wide?: boolean
   render: () => ReactNode
+  // Reads the page's code ahead, where it is a chunk of its own.
+  preload?: () => void
 }
 // The labels the sidebar puts over its sections. Home has none: it stands first, outside every group.
 export type NavGroup = 'people' | 'content' | 'settings' | 'oversight'
@@ -133,6 +150,7 @@ export interface NavSection {
   tabs: NavTab[]
 }
 
+// A placeholder comes only once the code has really been waited for.
 const later = (node: ReactNode) => <Suspense fallback={<SectionSkeleton />}>{node}</Suspense>
 
 // The sidebar's items, each with the pages along its top. What only the server's own administrators may open is marked
@@ -160,6 +178,7 @@ export const NAV: readonly NavSection[] = [
         siteOnly: true,
         wide: true,
         render: () => later(<DeletedPeople />),
+        preload: DeletedPeople.preload,
       },
       // Who asked to join the site and waits for its administrators: offered while registration.approval is on.
       {
@@ -168,6 +187,7 @@ export const NAV: readonly NavSection[] = [
         siteOnly: true,
         wide: true,
         render: () => later(<SiteRequests />),
+        preload: SiteRequests.preload,
       },
       // Views of a person and exports of their data that wait for a second administrator (5.14): for those who may decide.
       {
@@ -176,6 +196,7 @@ export const NAV: readonly NavSection[] = [
         needsAny: ['tenant.users.viewAs', 'tenant.data.export'],
         wide: true,
         render: () => later(<ApprovalsPanel />),
+        preload: ApprovalsPanel.preload,
       },
     ],
   },
@@ -192,7 +213,9 @@ export const NAV: readonly NavSection[] = [
     group: 'people',
     Icon: BadgeCheck,
     orgOnly: true,
-    tabs: [{ key: 'roles', label: tc.sections.roles, render: () => later(<RolesPanel />) }],
+    tabs: [
+      { key: 'roles', label: tc.sections.roles, render: () => later(<RolesPanel />), preload: RolesPanel.preload },
+    ],
   },
   {
     key: 'tenants',
@@ -202,8 +225,20 @@ export const NAV: readonly NavSection[] = [
     siteOnly: true,
     tabs: [
       { key: 'tenants', label: tc.tabs.tenants.tenants, wide: true, render: () => <TenantsPanel /> },
-      { key: 'plans', label: tc.tabs.tenants.plans, wide: true, render: () => later(<PlansPanel />) },
-      { key: 'domains', label: tdom.site.title, wide: true, render: () => later(<SiteDomains />) },
+      {
+        key: 'plans',
+        label: tc.tabs.tenants.plans,
+        wide: true,
+        render: () => later(<PlansPanel />),
+        preload: PlansPanel.preload,
+      },
+      {
+        key: 'domains',
+        label: tdom.site.title,
+        wide: true,
+        render: () => later(<SiteDomains />),
+        preload: SiteDomains.preload,
+      },
     ],
   },
   {
@@ -213,7 +248,13 @@ export const NAV: readonly NavSection[] = [
     Icon: LayoutGrid,
     tabs: [
       { key: 'all', label: tc.tabs.spaces.all, wide: true, render: () => <SpacesPanel /> },
-      { key: 'deleted', label: tc.tabs.spaces.deleted, wide: true, render: () => later(<DeletedSpaces />) },
+      {
+        key: 'deleted',
+        label: tc.tabs.spaces.deleted,
+        wide: true,
+        render: () => later(<DeletedSpaces />),
+        preload: DeletedSpaces.preload,
+      },
     ],
   },
   {
@@ -222,7 +263,13 @@ export const NAV: readonly NavSection[] = [
     group: 'content',
     Icon: Database,
     tabs: [
-      { key: 'manage', label: tc.tabs.storage.manage, wide: true, render: () => later(<ManagePanel />) },
+      {
+        key: 'manage',
+        label: tc.tabs.storage.manage,
+        wide: true,
+        render: () => later(<ManagePanel />),
+        preload: ManagePanel.preload,
+      },
       { key: 'usage', label: tc.tabs.storage.usage, render: () => <UsagePanel /> },
       // A tenant's own usage and waits, in an organization's console; the site's page is the budget.
       {
@@ -232,26 +279,63 @@ export const NAV: readonly NavSection[] = [
         render: () => later(<TenantStorageUsage />),
       },
       // The spaces that are not where the organization's new ones go, and their move.
-      { key: 'moves', label: tc.tabs.storage.moves, orgOnly: true, render: () => later(<TenantStorageMoves />) },
-      { key: 'rules', label: tc.tabs.storage.rules, siteOnly: true, render: () => later(<StorageRules />) },
-      { key: 'budget', label: tc.tabs.storage.budget, siteOnly: true, render: () => later(<StorageBudget />) },
+      {
+        key: 'moves',
+        label: tc.tabs.storage.moves,
+        orgOnly: true,
+        render: () => later(<TenantStorageMoves />),
+      },
+      {
+        key: 'rules',
+        label: tc.tabs.storage.rules,
+        siteOnly: true,
+        render: () => later(<StorageRules />),
+        preload: StorageRules.preload,
+      },
+      {
+        key: 'budget',
+        label: tc.tabs.storage.budget,
+        siteOnly: true,
+        render: () => later(<StorageBudget />),
+        preload: StorageBudget.preload,
+      },
       // The GitHub organization that is the storage the site provides to every tenant (mode `site`).
       {
         key: 'site',
         label: tc.tabs.storage.siteTarget,
         siteOnly: true,
         render: () => later(<SiteStorageTarget />),
+        preload: SiteStorageTarget.preload,
       },
       // The S3-compatible bucket where spaces may keep their attachments.
-      { key: 'bucket', label: tc.tabs.storage.bucket, siteOnly: true, render: () => later(<SiteBucket />) },
+      {
+        key: 'bucket',
+        label: tc.tabs.storage.bucket,
+        siteOnly: true,
+        render: () => later(<SiteBucket />),
+        preload: SiteBucket.preload,
+      },
       {
         key: 'connections',
         label: tc.tabs.storage.connections,
         siteOnly: true,
         render: () => later(<ConnectionsSection />),
+        preload: ConnectionsSection.preload,
       },
-      { key: 'github', label: tc.tabs.storage.github, orgOnly: true, render: () => later(<OrgGitHub />) },
-      { key: 'target', label: tc.tabs.storage.target, orgOnly: true, render: () => later(<OrgStorageTarget />) },
+      {
+        key: 'github',
+        label: tc.tabs.storage.github,
+        orgOnly: true,
+        render: () => later(<OrgGitHub />),
+        preload: OrgGitHub.preload,
+      },
+      {
+        key: 'target',
+        label: tc.tabs.storage.target,
+        orgOnly: true,
+        render: () => later(<OrgStorageTarget />),
+        preload: OrgStorageTarget.preload,
+      },
     ],
   },
   {
@@ -267,6 +351,7 @@ export const NAV: readonly NavSection[] = [
         needs: 'tenant.data.export',
         wide: true,
         render: () => later(<ExportsPanel />),
+        preload: ExportsPanel.preload,
       },
     ],
   },
@@ -285,7 +370,13 @@ export const NAV: readonly NavSection[] = [
       })),
       // The organization's sign-in: its own SSO (3.6 d3) and email domains (d2); a site administrator has them on each
       // tenant's page.
-      { key: 'signin', label: tdom.signinTab, orgOnly: true, render: () => later(<OrgDomains />) },
+      {
+        key: 'signin',
+        label: tdom.signinTab,
+        orgOnly: true,
+        render: () => later(<OrgDomains />),
+        preload: OrgDomains.preload,
+      },
       // Its own addresses (5.14): the one the site gives it and its own domains. Writing them is writing its settings.
       {
         key: 'hosts',
@@ -293,6 +384,7 @@ export const NAV: readonly NavSection[] = [
         orgOnly: true,
         needs: 'tenant.settings.write',
         render: () => later(<OrgHosts />),
+        preload: OrgHosts.preload,
       },
       // Its identity provider's SCIM client (5.10): the switch, the address and the tokens. Writing them is writing its settings.
       {
@@ -301,15 +393,29 @@ export const NAV: readonly NavSection[] = [
         orgOnly: true,
         needs: 'tenant.settings.write',
         render: () => later(<OrgScim />),
+        preload: OrgScim.preload,
       },
       // Its own mail server (3.6) and whether it may borrow the site's.
-      { key: 'mail', label: tm.org.tab, orgOnly: true, render: () => later(<OrgMail />) },
+      { key: 'mail', label: tm.org.tab, orgOnly: true, render: () => later(<OrgMail />), preload: OrgMail.preload },
       // Its own captcha provider (3.6).
-      { key: 'captcha', label: tm.orgCaptcha.tab, orgOnly: true, render: () => later(<OrgCaptcha />) },
+      {
+        key: 'captcha',
+        label: tm.orgCaptcha.tab,
+        orgOnly: true,
+        render: () => later(<OrgCaptcha />),
+        preload: OrgCaptcha.preload,
+      },
       // Its own daily text interfaces (3.6) and whether it may borrow the site's.
-      { key: 'daily', label: tm.orgDaily.tab, orgOnly: true, wide: true, render: () => later(<OrgDaily />) },
+      {
+        key: 'daily',
+        label: tm.orgDaily.tab,
+        orgOnly: true,
+        wide: true,
+        render: () => later(<OrgDaily />),
+        preload: OrgDaily.preload,
+      },
       // The space whose pages a new person is given a copy of (docs/api.md, "Welcome pages"): the site's, and each organization's.
-      { key: 'welcome', label: tw.tab, render: () => later(<WelcomePanel />) },
+      { key: 'welcome', label: tw.tab, render: () => later(<WelcomePanel />), preload: WelcomePanel.preload },
     ],
   },
   {
@@ -319,9 +425,24 @@ export const NAV: readonly NavSection[] = [
     Icon: Shield,
     siteOnly: true,
     tabs: [
-      { key: 'signin', label: tc.tabs.security.signin, render: () => later(<SecurityPanel />) },
-      { key: 'providers', label: tc.tabs.security.providers, render: () => later(<ProvidersSection />) },
-      { key: 'access', label: tc.tabs.security.access, render: () => later(<AccessPanel />) },
+      {
+        key: 'signin',
+        label: tc.tabs.security.signin,
+        render: () => later(<SecurityPanel />),
+        preload: SecurityPanel.preload,
+      },
+      {
+        key: 'providers',
+        label: tc.tabs.security.providers,
+        render: () => later(<ProvidersSection />),
+        preload: ProvidersSection.preload,
+      },
+      {
+        key: 'access',
+        label: tc.tabs.security.access,
+        render: () => later(<AccessPanel />),
+        preload: AccessPanel.preload,
+      },
     ],
   },
   {
@@ -330,7 +451,7 @@ export const NAV: readonly NavSection[] = [
     group: 'settings',
     Icon: Mail,
     siteOnly: true,
-    tabs: [{ key: 'mail', label: tc.sections.mail, render: () => later(<MailPanel />) }],
+    tabs: [{ key: 'mail', label: tc.sections.mail, render: () => later(<MailPanel />), preload: MailPanel.preload }],
   },
   {
     key: 'daily',
@@ -341,8 +462,19 @@ export const NAV: readonly NavSection[] = [
     // What spaces may do, the languages and the default; and the list of everything the text comes from. The old address
     // of the one page (/admin/daily/daily) lands on the first.
     tabs: [
-      { key: 'settings', label: tc.tabs.daily.settings, render: () => later(<DailySettings />) },
-      { key: 'sources', label: tc.tabs.daily.sources, wide: true, render: () => later(<DailySources />) },
+      {
+        key: 'settings',
+        label: tc.tabs.daily.settings,
+        render: () => later(<DailySettings />),
+        preload: DailySettings.preload,
+      },
+      {
+        key: 'sources',
+        label: tc.tabs.daily.sources,
+        wide: true,
+        render: () => later(<DailySources />),
+        preload: DailySources.preload,
+      },
     ],
   },
   {
@@ -350,7 +482,15 @@ export const NAV: readonly NavSection[] = [
     label: tc.sections.audit,
     group: 'oversight',
     Icon: FileText,
-    tabs: [{ key: 'audit', label: tc.sections.audit, wide: true, render: () => later(<AuditSection />) }],
+    tabs: [
+      {
+        key: 'audit',
+        label: tc.sections.audit,
+        wide: true,
+        render: () => later(<AuditSection />),
+        preload: AuditSection.preload,
+      },
+    ],
   },
   {
     key: 'reports',
@@ -367,6 +507,7 @@ export const NAV: readonly NavSection[] = [
         needs: 'site.reports.manage',
         wide: true,
         render: () => later(<ReportsPanel />),
+        preload: ReportsPanel.preload,
       },
       {
         key: 'reports',
@@ -375,6 +516,7 @@ export const NAV: readonly NavSection[] = [
         needs: 'tenant.reports.manage',
         wide: true,
         render: () => later(<ReportsPanel />),
+        preload: ReportsPanel.preload,
       },
     ],
   },
@@ -392,6 +534,7 @@ export const NAV: readonly NavSection[] = [
         needs: 'site.feedback.read',
         wide: true,
         render: () => later(<SiteFeedback />),
+        preload: SiteFeedback.preload,
       },
       {
         key: 'feedback',
@@ -400,6 +543,7 @@ export const NAV: readonly NavSection[] = [
         needs: 'tenant.feedback.read',
         wide: true,
         render: () => later(<OrgFeedback />),
+        preload: OrgFeedback.preload,
       },
     ],
   },

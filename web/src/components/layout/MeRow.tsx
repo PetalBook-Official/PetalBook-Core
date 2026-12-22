@@ -34,6 +34,7 @@ export function MeRow({
   onClick?: () => void
   onFocus?: () => void
   onPointerEnter?: () => void
+  onPointerDown?: () => void
 }) {
   const face = `${FACE} ${note ? ROW_TWO : ROW_ONE}`
   const inner = (

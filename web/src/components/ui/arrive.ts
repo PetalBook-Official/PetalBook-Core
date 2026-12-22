@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useRef } from 'react'
+import { covered } from '@/components/ui/cover'
 import { EASE, flow, motionOk, MS, ROOM, ROOM_MAX, typing } from '@/lib/motion'
 
 // From the placeholder to what was waited for (docs/design/motion.md, "What was waited for"). A placeholder says that it
@@ -17,6 +18,12 @@ export const Waiting = createContext(false)
 
 // When the wait began that each placeholder in the page stands for.
 const since = new WeakMap<Element, number>()
+
+// A wait whose placeholder has gone with nothing in its place yet (a redirect, a page that asks something before it draws),
+// and when it went: a placeholder that comes this soon after goes on with it.
+let gap = { began: 0, at: -Infinity }
+const GAP_MS = 200
+const lateOf = (began: number) => `${Math.round(began + LATE_MS - performance.now())}ms`
 
 // The placeholders that left in this commit, each with its way up to the page, and what stood in every element on
 // those ways before.
@@ -89,7 +96,7 @@ export function follow({ place, height, next }: Spot): Animation | null {
 let spots = new Map<Element, Spot | null>()
 const MEASURED = 40
 function measure() {
-  if (typing() || !motionOk()) return
+  if (typing() || !motionOk() || covered()) return
   for (const el of [...document.querySelectorAll('[data-placeholder]')].slice(0, MEASURED))
     for (let at: Element | null = el; at && !spots.has(at); at = at.parentElement) spots.set(at, spotOf(at))
 }
@@ -125,12 +132,11 @@ function land() {
     places.set(way[at], Math.min(places.get(way[at]) ?? Infinity, since.get(way[0]) ?? Infinity))
     if (!gone.has(way[at])) gone.set(way[at], way[at - 1])
   }
-  for (const [place, began] of places)
-    arrive(
-      [...place.children].filter((el) => drawn(el) && !before.get(place)!.has(el)),
-      began,
-      !typing(),
-    )
+  for (const [place, began] of places) {
+    const come = [...place.children].filter((el) => drawn(el) && !before.get(place)!.has(el))
+    if (come.length === 0) gap = { began, at: performance.now() }
+    arrive(come, began, !typing())
+  }
   // One place in another: the inner one first, and the outer one has what is left.
   const depth = (el: Element) => {
     let n = 0
@@ -154,15 +160,16 @@ export function leaveName(el: HTMLElement) {
 
 // Fades in what has just been put in the page. What stands from one page to the next does not take part
 // (`data-stands`: "all" of it, the "frame" alone and not what is in it, or a "name" for as long as it is the same), and another placeholder does not start
-// over: it goes on with the wait that began at `began`.
+// over: it goes on with the wait that began at `began`. Under a copy of the page that was left (ui/cover) nothing plays: the
+// copy that fades off it is the motion, and a second one would show the ground between the two.
 export function arrive(els: Element[], began?: number, moving = true) {
-  const moves = moving && motionOk()
+  const moves = moving && motionOk() && !covered()
   const parts: Element[] = []
   const look = (el: Element) => {
     if (since.has(el)) {
       if (began === undefined || began >= since.get(el)!) return
       since.set(el, began)
-      ;(el as HTMLElement).style.setProperty('--pb-late', `${Math.round(began + LATE_MS - performance.now())}ms`)
+      ;(el as HTMLElement).style.setProperty('--pb-late', lateOf(began))
       return
     }
     const stands = el.getAttribute('data-stands')
@@ -185,19 +192,25 @@ export function arrive(els: Element[], began?: number, moving = true) {
   if (moves) for (const el of parts.slice(0, MOST)) flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' })
 }
 
-// For the outermost element of a placeholder: spread on it, it shows late and hands over to what comes.
-export function usePlaceholder(): { ref?: (node: HTMLElement | null) => void; 'data-placeholder'?: '' } {
+// For the outermost element of a placeholder: spread on it, it shows late and hands over to what comes. `own`: what comes
+// has a motion of its own (the steps of the sign-in card), and only the wait goes on.
+export function usePlaceholder(own = false): { ref?: (node: HTMLElement | null) => void; 'data-placeholder'?: '' } {
   const inside = useContext(Waiting)
   const held = useRef<HTMLElement | null>(null)
   const ref = useCallback((node: HTMLElement | null) => {
     if (node) {
       held.current = node
-      if (!since.has(node)) since.set(node, performance.now())
+      if (since.has(node)) return
+      const now = performance.now()
+      const goesOn = now - gap.at <= GAP_MS
+      since.set(node, goesOn ? gap.began : now)
+      if (goesOn) node.style.setProperty('--pb-late', lateOf(gap.began))
       return
     }
     const gone = held.current
     held.current = null
-    if (gone) leave(gone)
-  }, [])
+    if (gone && own) gap = { began: since.get(gone)!, at: performance.now() }
+    else if (gone) leave(gone)
+  }, [own])
   return inside ? {} : { ref, 'data-placeholder': '' }
 }

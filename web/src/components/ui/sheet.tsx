@@ -5,7 +5,7 @@ import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { XIcon } from 'lucide-react'
 import { t } from '@/i18n'
-import { useExitGhost } from '@/components/ui/exitGhost'
+import { useExitGhost, useExitOwner, type ExitOwner } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
@@ -24,8 +24,8 @@ function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
   return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
 }
 
-function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
-  const ghost = useExitGhost()
+function SheetOverlay({ className, owner, ...props }: SheetPrimitive.Backdrop.Props & { owner?: ExitOwner }) {
+  const ghost = useExitGhost(owner)
   return (
     <SheetPrimitive.Backdrop
       data-slot="sheet-overlay"
@@ -51,10 +51,11 @@ function SheetContent({
   side?: 'top' | 'right' | 'bottom' | 'left'
   showCloseButton?: boolean
 }) {
-  const ghost = useExitGhost()
+  const owner = useExitOwner()
+  const ghost = useExitGhost(owner, true)
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay owner={owner} />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         ref={ghost}

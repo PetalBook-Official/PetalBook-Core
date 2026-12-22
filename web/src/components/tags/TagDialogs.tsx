@@ -301,6 +301,7 @@ function PickDialog({
           <>
             <Input
               type="search"
+              data-ghost-text=""
               autoFocus
               autoComplete="off"
               value={search}

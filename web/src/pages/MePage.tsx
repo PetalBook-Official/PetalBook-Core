@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode, useEffect } from 'react'
 import { Navigate } from 'react-router'
 import {
   Book,
@@ -39,7 +39,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useContact } from '@/lib/features'
 import { ROW_LIST, ROW_LIST_OUT } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
-import { settingsPreload } from '@/lib/preload'
+import { adminPreload, preloadAdminWhenIdle, settingsPreload } from '@/lib/preload'
 import { rulesHref } from '@/lib/rulesHref'
 import { switcherSpaces } from '@/lib/spaceList'
 import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
@@ -83,6 +83,9 @@ function Me() {
   const urls = useUrls()
   const openSettings = useOpenSettings()
   const consolePath = useConsolePath()
+  // The row is a finger's press away, with no hover before it: the code is read while the page rests.
+  const offered = !!user && !!consolePath
+  useEffect(() => (offered ? preloadAdminWhenIdle() : undefined), [offered])
   const help = useHelpItems()
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
@@ -120,7 +123,9 @@ function Me() {
             {...settingsPreload}
           />
           {write && <MeRow Icon={Upload} label={t.nav.import} to={urls.import()} />}
-          {user && consolePath && <MeRow Icon={ShieldCheck} label={t.userMenu.admin} to={consolePath} />}
+          {user && consolePath && (
+            <MeRow Icon={ShieldCheck} label={t.userMenu.admin} to={consolePath} {...adminPreload} />
+          )}
         </Group>
         <Group title={help.length > 0 || user ? to.help.label : undefined}>
           {help.map(({ key, label, Icon, run }) => (

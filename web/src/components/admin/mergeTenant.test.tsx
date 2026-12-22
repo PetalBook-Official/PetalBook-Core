@@ -122,7 +122,7 @@ describe('Merge into…', () => {
       },
       entries: ['/admin/tenants'],
     })
-    await settle(() => document.querySelector('main') !== null, 'the page')
+    await settle(() => document.querySelector('[data-slot="admin-main"]') !== null, 'the page')
     expect(button(tmv.merge.action)).toBeNull()
   })
 

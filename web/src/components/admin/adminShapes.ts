@@ -3,7 +3,7 @@ import { isAdminSection, type AdminSection } from '@/lib/urls'
 // What a console page looks like before it is there: whether it has a strip of tabs, what fills it, and whether its
 // content uses the room. The frame itself is one width for every page; `wide` says whether the content fills it or keeps the
 // readable width (a form, a detail). The loading shape of a page that is
-// not there yet (AdminFrameSkeleton) takes the whole shape from `shapeOfPath`, which reads the address alone. Kept out
+// not there yet (AdminPagePlaceholder) takes the whole shape from `shapeOfPath`, which reads the address alone. Kept out
 // of adminNav, whose pages are a chunk of their own, so the gate in front of the console can read it. A test holds the
 // table below to the navigation.
 export interface AdminShape {

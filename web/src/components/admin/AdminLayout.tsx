@@ -1,18 +1,23 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useContext, useId, useState, type MouseEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
-import { ArrowLeft, ChevronRight, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowLeft, ChevronRight, PanelLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
 import { can } from '@/lib/access'
+import { adminReturn, returnTo, type AdminReturn } from '@/lib/navPlaces'
+import { useTenant } from '@/components/layout/TenantProvider'
 import { has } from '@/lib/shell'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { AdminWindowButtons } from '@/components/layout/WindowButtons'
 import { Logo } from '@/components/brand/Logo'
-import { COLLAPSED_KEY, startCollapsed } from './adminRail'
-import { ADMIN_MAIN, ADMIN_MAX, ADMIN_RAIL_FOLDED, ADMIN_RAIL_OPEN } from '@/components/layout/frames'
-import { topBarButton, topBarFrame } from '@/components/layout/topBarStyles'
-import { Button } from '@/components/ui/button'
+import { ADMIN_MAIN, ADMIN_MAX } from '@/components/layout/frames'
+import { SideHost } from '@/components/layout/sideHost'
+import { topBarFrame } from '@/components/layout/topBarStyles'
+import { useSidebar } from '@/components/ui/sidebar'
+import { cn } from 'cn'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { spaceUrls, type AdminSection } from '@/lib/urls'
@@ -33,8 +38,8 @@ const RAIL_ICON_ONLY = 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11'
 const FOOT_ITEM =
   'flex h-8 items-center rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11'
 
-// The administration's frame: a sidebar of sections (a drawer on a phone, a rail that folds on a tablet) and the page
-// beside it. It replaces the app's own sidebar while the administration is open.
+// The administration's frame: the sections in the app's sidebar (a drawer on a phone, a rail that folds), and the page
+// beside it under a header as tall as the app's. Without the app's shell around it, it draws the sidebar itself.
 export function AdminLayout({
   sections,
   active,
@@ -49,49 +54,81 @@ export function AdminLayout({
   tab?: string
   // The name of the person or the tenant whose page is open (what the page is, until it is known).
   detail?: string
-  // The bar that says the console is in a tenant's scope (ScopeBanner): above everything, and the top bar sits under it.
-  // `--banner-h` is the room above the sidebar and the page: that bar, or the one fixed above the app, or nothing.
+  // The bar that says the console is in a tenant's scope (ScopeBanner): under the header, in the page's column, so the
+  // sidebar and the header never move for it.
   banner?: ReactNode
   children: ReactNode
 }) {
-  const [collapsed, setCollapsed] = useState(startCollapsed)
+  // Open or folded is the app's own choice, one for each width class (lib/sidebarMemory).
+  const { state, toggleSidebar } = useSidebar()
+  const collapsed = state === 'collapsed'
+  const host = useContext(SideHost)
   const [open, setOpen] = useState(false)
   const { id, spaces } = useActiveSpace()
   const space = spaces.find((s) => s.id === id)
   // Only the administrators of the whole server may read the build (it is in the server's status).
   const scope = useScope()
-  const site = can(useSession().data?.user, 'site.status.read') && scope === null
-  const toggle = () =>
-    setCollapsed((c) => {
-      try {
-        localStorage.setItem(COLLAPSED_KEY, c ? '0' : '1')
-      } catch {
-        // The choice holds until the page is closed.
-      }
-      return !c
-    })
-  const back = id ? spaceUrls(id).home() : '/'
+  const user = useSession().data?.user
+  const site = can(user, 'site.status.read') && scope === null
+  const tenant = useTenant().current
+  const back = wayBack(adminReturn(user?.id ?? '', tenant), id ?? undefined, space?.name)
   // In a window without a title bar the window's top row is a phone's top bar, or the sidebar's head and the trail beside
-  // it, unless a banner is (apps.md §7.5). With the shell's menu button beside it, the button of the sections looks like
+  // it, unless a banner above the app is (apps.md §7.5). With the shell's menu button beside it, the button of the sections looks like
   // the app's own sidebar button, not like a second menu.
   const phone = useIsMobile()
   const bar = useTitleBar()
-  const titleRow = useTitleRow(!banner && !bar.banner)
+  const titleRow = useTitleRow(!bar.banner)
   const isRow = titleRow['data-titlebar-row'] === ''
   const wide = isRow && !phone
   // With controls at the left the window's buttons follow them at one place, over the sidebar's head or, while it is
   // folded and narrower than the controls, over the trail, which then starts at the window's edge.
   const lead = wide && bar.start
-  const SectionsIcon = has('menu.popup') ? PanelLeft : Menu
   const current = sections.find((s) => s.key === active)
+
+  const rail = (
+    <aside
+      aria-label={tc.nav}
+      data-collapsed={collapsed || undefined}
+      className={
+        host === undefined
+          ? `sticky top-(--viewas-h) hidden h-[calc(100dvh-var(--viewas-h))] shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex ${collapsed ? 'w-16' : 'w-64'}`
+          : 'flex min-h-0 w-full flex-1 flex-col'
+      }
+    >
+      {lead && <div className="h-14 shrink-0" />}
+      <Nav
+        sections={sections}
+        active={active}
+        back={back}
+        collapsed={collapsed}
+        head={wide && !lead ? titleRow : undefined}
+        scopeControl={<ScopeSelector variant="side" collapsed={collapsed} active={active} />}
+        version={<VersionBadge site={site} collapsed={collapsed} />}
+        fold={
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={collapsed ? tc.expand : tc.collapse}
+            aria-expanded={!collapsed}
+            title={collapsed ? tc.expand : tc.collapse}
+            className={`${FOOT_ITEM} shrink-0 justify-center ${collapsed ? 'mx-auto size-8' : 'size-8'}`}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="size-4 shrink-0" aria-hidden="true" />
+            )}
+          </button>
+        }
+      />
+    </aside>
+  )
 
   return (
     <div
-      className="flex min-h-dvh max-md:min-h-[calc(100dvh-var(--bottom-inset)-1rem)] w-full min-w-0 flex-col bg-background [--banner-h:var(--viewas-h)] [--bar-pad:var(--viewas-h)] data-[banner]:[--banner-h:calc(3rem+max(env(safe-area-inset-top,0px),var(--viewas-h)))] data-[banner]:[--bar-pad:0px]"
+      className="flex min-h-dvh max-md:min-h-[calc(100dvh-var(--bottom-inset)-1rem)] w-full min-w-0 flex-col bg-background"
       data-slot="admin-layout"
-      data-banner={banner ? '' : undefined}
     >
-      {banner}
       {lead && (
         <div
           data-slot="admin-lead"
@@ -101,49 +138,10 @@ export function AdminLayout({
           <AdminWindowButtons menu />
         </div>
       )}
-      {/* Everything below starts under the bar that is fixed above the app (emergency access, a session for one
-          organization, view as): the scope banner makes the room itself, and without one this row does. On a phone
-          the top bar below has its own padding for it. */}
-      <div className="flex min-w-0 flex-1 md:pt-(--bar-pad)">
-        <aside
-          aria-label={tc.nav}
-          data-collapsed={collapsed || undefined}
-          className={`sticky top-(--banner-h) hidden h-[calc(100dvh-var(--banner-h))] shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground transition-[width] duration-200 md:flex ${collapsed ? ADMIN_RAIL_FOLDED : ADMIN_RAIL_OPEN}`}
-        >
-          {lead && <div className="h-14 shrink-0" />}
-          <Nav
-            sections={sections}
-            active={active}
-            back={back}
-            spaceName={space?.name}
-            collapsed={collapsed}
-            head={wide && !lead ? titleRow : undefined}
-            scopeControl={<ScopeSelector variant="side" collapsed={collapsed} active={active} />}
-            version={<VersionBadge site={site} collapsed={collapsed} />}
-            fold={
-              <button
-                type="button"
-                onClick={toggle}
-                aria-label={collapsed ? tc.expand : tc.collapse}
-                aria-expanded={!collapsed}
-                title={collapsed ? tc.expand : tc.collapse}
-                className={`${FOOT_ITEM} shrink-0 justify-center ${collapsed ? 'mx-auto size-8' : 'size-8'}`}
-              >
-                {collapsed ? (
-                  <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
-                ) : (
-                  <PanelLeftClose className="size-4 shrink-0" aria-hidden="true" />
-                )}
-              </button>
-            }
-          />
-        </aside>
+      <div className="flex min-w-0 flex-1">
+        {host === undefined ? rail : host && createPortal(rail, host)}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header
-            className={`${topBarFrame} md:hidden`}
-            style={banner ? { top: 'var(--banner-h)', paddingTop: 0, height: '3.5rem' } : undefined}
-            {...(phone ? titleRow : {})}
-          >
+          <header className={`${topBarFrame} md:hidden`} {...(phone ? titleRow : {})}>
             {bar.on ? (
               <AdminWindowButtons menu={isRow && phone}>
                 <Button
@@ -155,18 +153,19 @@ export function AdminLayout({
                   aria-haspopup="dialog"
                   className="size-7 shrink-0 pointer-coarse:size-7"
                 >
-                  <SectionsIcon aria-hidden="true" />
+                  <PanelLeft aria-hidden="true" />
                 </Button>
               </AdminWindowButtons>
             ) : (
+              // The app's own sidebar button (SidebarTrigger), in its place and at its size.
               <button
                 type="button"
                 onClick={() => setOpen(true)}
                 aria-label={tc.menu}
                 aria-haspopup="dialog"
-                className={topBarButton}
+                className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'size-9 shrink-0')}
               >
-                <Menu className="size-5" aria-hidden="true" />
+                <PanelLeft aria-hidden="true" />
               </button>
             )}
             <p className="min-w-0 flex-1 truncate text-sm font-medium">{current?.label ?? tc.title}</p>
@@ -179,15 +178,18 @@ export function AdminLayout({
             // Clear of the buttons before it, in the row they share while the sidebar is folded.
             className={
               !bar.on
-                ? 'h-12 pl-8'
+                ? 'pl-8'
                 : lead
-                  ? `h-14 transition-[margin-left,padding-left] duration-200 motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
-                  : `gap-4 pl-3 ${wide ? 'h-14' : 'h-12'}`
+                  ? `transition-[margin-left,padding-left] duration-200 motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
+                  : 'gap-4 pl-3'
             }
           >
             {bar.on && !phone && !lead && <AdminWindowButtons menu={wide && collapsed} />}
           </Crumbs>
-          <main className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>{children}</main>
+          {banner}
+          <div data-slot="admin-main" className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>
+            {children}
+          </div>
         </div>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetContent
@@ -200,7 +202,6 @@ export function AdminLayout({
               sections={sections}
               active={active}
               back={back}
-              spaceName={space?.name}
               collapsed={false}
               version={<VersionBadge site={site} collapsed={false} />}
               closeRoom
@@ -214,11 +215,35 @@ export function AdminLayout({
   )
 }
 
+interface Back {
+  to: string
+  text: string
+  press?: (e: MouseEvent) => void
+}
+
+// Where the way out of the administration leads: to the page it was entered from, as far down as the person was there;
+// with nothing to return to (a link into the administration, a reload of another one), to the space's home.
+function wayBack(kept: AdminReturn | null, space: string | undefined, name: string | undefined): Back {
+  const urls = space ? spaceUrls(space) : null
+  const home = urls ? urls.home() : '/'
+  const to = kept?.to ?? home
+  const inSpace = !kept || (!!urls && (kept.to === urls.base || kept.to.startsWith(`${urls.base}/`)))
+  return {
+    to,
+    text: name && inSpace ? tc.back(name) : tc.backFallback,
+    press: kept
+      ? (e: MouseEvent) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+          returnTo(kept, home)
+        }
+      : undefined,
+  }
+}
+
 function Nav({
   sections,
   active,
   back,
-  spaceName,
   collapsed,
   version,
   fold,
@@ -229,8 +254,7 @@ function Nav({
 }: {
   sections: NavSection[]
   active: AdminSection | null
-  back: string
-  spaceName?: string
+  back: Back
   collapsed: boolean
   // The build (a site administrator's only), above the foot's row.
   version?: ReactNode
@@ -245,18 +269,22 @@ function Nav({
   onNavigate?: () => void
 }) {
   const { path } = useAdminPaths()
-  const backText = spaceName ? tc.back(spaceName) : tc.backFallback
   const labelId = useId()
   const groups = NAV_GROUPS.map((g) => ({ ...g, sections: sections.filter((s) => s.group === g.key) })).filter(
     (g) => g.sections.length > 0,
   )
-  const item = ({ key, label, Icon, badge }: NavSection) => {
+  const item = ({ key, label, Icon, badge, tabs }: NavSection) => {
     const on = key === active
+    // The section opens at its first page.
+    const preload = tabs[0]?.preload
     return (
       <li key={key}>
         <Link
           to={path(key)}
           onClick={onNavigate}
+          onPointerEnter={preload}
+          onPointerDown={preload}
+          onFocus={preload}
           aria-current={on ? 'page' : undefined}
           title={collapsed ? label : undefined}
           aria-label={collapsed ? (badge ? t.fmt.labeled(label, badge.label) : label) : undefined}
@@ -343,14 +371,17 @@ function Nav({
         {/* Back and fold share one row of small items; on the folded rail they stack, as icons. */}
         <div className={collapsed ? 'grid gap-0.5' : 'flex items-center gap-1'}>
           <Link
-            to={back}
-            onClick={onNavigate}
-            title={collapsed ? backText : undefined}
-            aria-label={backText}
+            to={back.to}
+            onClick={(e) => {
+              back.press?.(e)
+              onNavigate?.()
+            }}
+            title={collapsed ? back.text : undefined}
+            aria-label={back.text}
             className={`${FOOT_ITEM} ${collapsed ? 'mx-auto size-8 justify-center' : 'min-w-0 flex-1 gap-2 px-3'}`}
           >
             <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
-            {!collapsed && <span className="truncate">{backText}</span>}
+            {!collapsed && <span className="truncate">{back.text}</span>}
           </Link>
           {fold}
         </div>
@@ -391,7 +422,7 @@ function Crumbs({
   return (
     <header
       data-slot="admin-topbar"
-      className={`sticky top-(--banner-h) z-20 hidden shrink-0 items-center border-b bg-background/85 pr-[max(2rem,env(safe-area-inset-right))] backdrop-blur md:flex ${className}`}
+      className={`sticky top-0 z-20 hidden h-(--topbar-h) shrink-0 items-center border-b bg-background/85 pt-(--app-top) pr-[max(2rem,env(safe-area-inset-right))] backdrop-blur md:flex ${className}`}
       {...row}
     >
       {children}

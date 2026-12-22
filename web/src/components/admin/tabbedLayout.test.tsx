@@ -6,6 +6,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
 import { AdminGate } from './AdminGate'
+import { tc } from '@/i18n/console'
 
 // The pages of one console page keep the title, the tab bar and the content in the same place: one frame
 // (`admin-page`) holds the header, the tabs and the content, and the frame is the same for every tab of a section.
@@ -48,7 +49,7 @@ const content = () => frame().querySelector<HTMLElement>('[data-slot="admin-page
 // What does not move between two tabs: the frame's own classes, the main column's, and the order and place of the three
 // parts of the frame.
 function placement() {
-  const main = document.querySelector<HTMLElement>('main')!
+  const main = document.querySelector<HTMLElement>('[data-slot="admin-main"]')!
   const header = frame().querySelector<HTMLElement>('[data-slot="admin-page-header"]')!
   const tabs = frame().querySelector<HTMLElement>('nav[aria-label] ul')!
   return {
@@ -61,7 +62,7 @@ function placement() {
     inFrame: [header, tabs.closest('nav')!, content()].map((el) => frame().contains(el)),
     // A form page keeps a readable width inside the frame, from the same left edge (no margin of its own).
     contentEdge: content()
-      .className.replace(/\banimate-in\b|\bduration-150\b|\bfade-in-0\b|\bmax-w-6xl\b/g, '')
+      .className.replace(/\banimate-in\b|\bduration-150\b|\bfade-in-0\b|\bpb-fade\b|\bmax-w-6xl\b/g, '')
       .trim(),
   }
 }
@@ -137,5 +138,20 @@ describe('the tabs of one page', () => {
       'the tenant',
     )
     expect(placement().inFrame).toEqual([true, true, true])
+  })
+})
+
+describe('the content of a page', () => {
+  const content = () => document.querySelector<HTMLElement>('[data-slot="admin-page-content"]')!
+  it('is simply there the first time, and fades in when a tab or a section takes its place', async () => {
+    m = await open('/admin/users/all')
+    await settle(() => content() !== null, 'the page')
+    expect(content().className).not.toMatch(/pb-fade|animate-in/)
+    await click([...document.querySelectorAll('a')].find((a) => a.textContent === tc.tabs.users.invites))
+    await settle(() => locationText().endsWith('/invites'), 'the tab')
+    expect(content().classList).toContain('pb-fade')
+    await click([...document.querySelectorAll('a')].find((a) => a.textContent === tc.sections.groups))
+    await settle(() => locationText().endsWith('/groups'), 'the section')
+    expect(content().classList).toContain('pb-fade')
   })
 })

@@ -15,6 +15,11 @@ const TALL = /(?<![\w:@[\]=*-])(?!pointer-coarse:)(?:[\w@[\]=*-]+:)*(?:h|size|mi
 // The places that keep one, each with the reason: the file ends with `file`, and the class text has `has`.
 const ALLOWED: { file: string; has: string; reason: string }[] = [
   {
+    file: '/src/components/admin/AdminLayout.tsx',
+    has: 'size-9',
+    reason: 'the phone header’s sidebar button stands where the app’s own is, at its size',
+  },
+  {
     file: '/src/components/editor/KeyboardBar.tsx',
     has: 'size-11',
     reason: 'the bar above a phone keyboard exists on a touch screen only; its keys are 44 px on purpose',

@@ -6,6 +6,9 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
+  useLayoutEffect,
+  type RefObject,
 } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { Link, NavLink, useLocation } from 'react-router'
@@ -812,7 +815,21 @@ export function ExitViewButton({ user, leave }: { user: string; leave?: (back: s
   )
 }
 
-export function AppSidebar() {
+// The sidebar's surface. It is the administration's too: there the app's own contents are gone, the administration puts
+// its sections in it (`children` is their place), and folded it keeps a rail of icons instead of leaving.
+export function AppSidebar({ app = true, children }: { app?: boolean; children?: ReactNode }) {
+  // How far down the app's contents were when the administration took their place: they come back there. Of one space.
+  const left = useRef({ space: '', y: 0 })
+  return (
+    // Below the banner of a view as a person, in its tab (0 otherwise).
+    <Sidebar collapsible={app ? 'offcanvas' : 'icon'} className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
+      {app && <AppSidebarContent left={left} />}
+      {children}
+    </Sidebar>
+  )
+}
+
+function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: number }> }) {
   const { pathname } = useLocation()
   const urls = useUrls()
   const session = useSession().data
@@ -827,11 +844,18 @@ export function AppSidebar() {
   const activeTag = pathAfter(pathname, `${urls.base}/t`)
   const current = spaces.find((s) => s.id === id)
   const spaceName = current?.name
+  // Another space's folders and tags fade in, also when they are at hand.
+  const content = useOpening<HTMLDivElement>(id ?? '')
+  useLayoutEffect(() => {
+    const el = content.current
+    if (el && id && left.current.space === id) el.scrollTop = left.current.y
+    return () => {
+      if (el && id) left.current = { space: id, y: el.scrollTop }
+    }
+  }, [id, left, content])
   // On a phone the sidebar is a drawer with the space and its folders: the note, the search, the person and what is with
   // them are in the bar at the bottom of the screen (BottomBar) and on its page "Me".
   const { isMobile } = useSidebar()
-  // Another space's folders and tags fade in, also when they are at hand.
-  const content = useOpening<HTMLDivElement>(id ?? '')
 
   // In a window without a title bar the head's first line is the window's top row, as tall as the top bar. With
   // controls at the left, that line is them and the window's buttons, one group from the left (WindowButtons), and the
@@ -856,8 +880,7 @@ export function AppSidebar() {
   )
 
   return (
-    // Below the banner of a view as a person, in its tab (0 otherwise).
-    <Sidebar className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
+    <>
       <SidebarHeader className={`gap-3 p-3 pb-1 ${tall ? 'pt-0' : ''}`}>
         <div
           data-slot="sidebar-head"
@@ -982,6 +1005,6 @@ export function AppSidebar() {
           </div>
         </SidebarFooter>
       )}
-    </Sidebar>
+    </>
   )
 }

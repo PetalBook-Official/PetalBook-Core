@@ -39,6 +39,7 @@ export default function AllFoldersPage() {
       <>
         <input
           type="search"
+          data-ghost-text=""
           value={search}
           onChange={(e) => {
             setSearch(e.target.value)

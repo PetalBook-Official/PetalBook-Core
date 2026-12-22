@@ -872,6 +872,7 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
             <Input
               id="transfer-search"
               type="search"
+              data-ghost-text=""
               value={term}
               onChange={(e) => setTerm(e.target.value)}
               placeholder={sp.transferSearchHint}

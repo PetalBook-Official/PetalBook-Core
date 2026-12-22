@@ -114,3 +114,9 @@
         transform: translateX(75%);
     }
 }
+
+/* Across the frame's two sides (the app and the administration) the sidebar is put at its width, not moved there: the
+   copy of the page that was left covers the change (components/ui/motion, Crossover). */
+[data-crossing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+    transition: none !important;
+}
