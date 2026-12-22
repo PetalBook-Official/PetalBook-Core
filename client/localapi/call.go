@@ -21,10 +21,13 @@ type Call struct {
 	Tenant string
 	// Space is the {space} of a space route, opened for the caller.
 	Space *Opened
-	// ViewAs: the call is an administrator's view as a person (the server's
-	// alone). It reads what the person may read, but never the person's own
-	// drafts.
-	ViewAs bool
+	// OwnDrafts: the caller is the person themselves, so the call may read
+	// their drafts. A call reads drafts only when it says so: without it no
+	// answer has a draft's text, title or name or says that there is one, and
+	// the routes of a draft itself are refused. The host sets it for a
+	// person's own request, never for a token or a grant, nor for an
+	// administrator's view as a person.
+	OwnDrafts bool
 	// Host is the host's own value for the request (the server's call); the
 	// handlers never read it, only the host's methods do.
 	Host any

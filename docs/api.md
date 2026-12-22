@@ -5511,6 +5511,9 @@ The page, or `404 not_found`. With the caller's draft, if any:
  "draft": {"version": "k3f9…", "baseRev": "3b18e5…", "meta": {…}, "body": "…", "updated": "2026-11-21T08:31:10Z", "stale": false}}
 ```
 
+`draft` and `committed` are for the person themselves: an API token and an
+administrator's view as a person get neither.
+
 When the caller has no draft because the server applied it (see "Drafts"), and
 the file is still as that left it, the page carries `committed` instead:
 `{"version": "k3f9…", "rev": "3b18e5…", "textRev": "57ad…"}`, the version of the
@@ -5684,8 +5687,8 @@ that has text, cut as a file's is. So a title typed into a new page shows in
 the person's own listings as soon as its draft is stored, not only once the
 server writes it to the file minutes later. Nothing else changes:
 
-- Only the caller's own drafts, in that space. Another person, and an
-  administrator's view as a person, see the file.
+- Only the caller's own drafts, in that space. Another person, an
+  administrator's view as a person, and an API token see the file.
 - The rest of a summary (`excerpt`, `tags`, `props`, `updated`, …) is the
   file's. With `body=1` a row shows the draft's title over the file's body:
   `body` is read from the file.
@@ -11325,7 +11328,9 @@ server keeps only its SHA-256, never the secret; the first 12 characters
   `"token": {"id", "name", "access", "spaces": ["…"]}` (`null` for a session);
 - `/mcp` (see "MCP").
 
-The drafts are not among them: `PUT` and `DELETE …/pages/{id}/draft` and
+A token never reaches drafts. No answer to a token has a draft's text, title or
+name, or says that there is one: pages, listings, searches, favorites, links and
+backlinks show the files. `PUT` and `DELETE …/pages/{id}/draft` and
 `POST …/pages/{id}/commit` answer `403 token_scope` to a token. A draft is a
 person's, kept for the browser; what a token writes goes straight to a commit
 (with its own `via`, like `/mcp`), so the server never commits a token's draft
