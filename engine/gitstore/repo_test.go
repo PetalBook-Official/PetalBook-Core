@@ -347,6 +347,35 @@ func TestPathsAreNotPatterns(t *testing.T) {
 	}
 }
 
+// The index goes back at the named paths only, and no file changes.
+func TestResetIndexOfTheNamedFiles(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	r := newClone(t, bareRemote(t), nil)
+	write(t, r.Dir(), "[ab].md", "1\n")
+	write(t, r.Dir(), "a.md", "1\n")
+	commit(t, r, "[ab].md", "a.md")
+	for _, f := range []string{"[ab].md", "a.md", "new.md", "mine.md"} {
+		write(t, r.Dir(), f, "2\n")
+	}
+	sh(t, r.Dir(), "add", "-A")
+	if err := r.ResetIndex(ctx, r.Head(ctx), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ResetIndex(ctx, r.Head(ctx), []string{"[ab].md", "new.md", "nowhere.md"}); err != nil {
+		t.Fatal(err)
+	}
+	if out := sh(t, r.Dir(), "diff", "--cached", "--name-status"); out != "M\ta.md\nA\tmine.md" {
+		t.Errorf("staged:\n%s", out)
+	}
+	for _, f := range []string{"[ab].md", "a.md", "new.md", "mine.md"} {
+		if b, err := os.ReadFile(filepath.Join(r.Dir(), f)); err != nil || string(b) != "2\n" {
+			t.Errorf("%s: %q %v", f, b, err)
+		}
+	}
+}
+
 // A file renamed to another spelling of its own name, then undone: on a file
 // system that ignores case the two names are one file, and the undo must end
 // with it there, not deleted.

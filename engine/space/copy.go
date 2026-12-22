@@ -523,7 +523,8 @@ func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to 
 	if err != nil {
 		return false, false, h.restore, err
 	}
-	if h.done || len(h.restore) == 0 && len(h.keep) == 0 {
+	asWas := len(h.restore) == 0 && len(h.keep) == 0
+	if h.done || asWas && len(h.index) == 0 {
 		return h.done, false, nil, nil
 	}
 	// Putting files back would end a merge that a person has going, and what
@@ -532,6 +533,17 @@ func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to 
 		return false, false, h.restore, err
 	} else if what != "" {
 		return false, false, h.restore, syncErr(SyncBusy, nil, "the repository is in the middle of a %s", what)
+	}
+	if asWas {
+		// Only these paths: what else is staged is a person's.
+		if err := repo.ResetIndex(ctx, h.head, h.index); err != nil {
+			if err := o.locks(); err != nil {
+				return false, false, nil, err
+			}
+			return false, false, nil, syncErr(SyncOther, err, "could not put the index of the space's files back: %s", err.Error())
+		}
+		log.Info("took back the index of a move of the space's files that was cut short", "files", len(h.index))
+		return false, false, nil, nil
 	}
 	if h.onward && !o.back {
 		rerr := repo.ResetHard(ctx, to)
@@ -584,6 +596,11 @@ type halfway struct {
 	done          bool // the space is at to, or past it
 	onward        bool // the move can be made to its end: nobody's file is in its way
 	restore, keep []string
+	// index are, when there is no file to restore or keep, those of the move that
+	// git finds changed all the same: it had written the new index and not moved
+	// the branch, and the new file did not come to the disk. Left so, the index
+	// would stage a change that nobody made, and no sync would go over it.
+	index []string
 }
 
 // lookHalfway finds out how far the move from from to to came, but for the files
@@ -706,6 +723,13 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 		return h, err
 	}
 	h.restore, h.keep = restore, keep
+	if len(restore) == 0 && len(keep) == 0 {
+		for _, p := range files {
+			if _, ok := ours.written[p]; ok && modified[p] {
+				h.index = append(h.index, p)
+			}
+		}
+	}
 	h.onward = known && head == from && len(h.keep) == 0 && len(pending) == 0 && !byGit.blocked
 	for _, p := range written {
 		if !h.onward {

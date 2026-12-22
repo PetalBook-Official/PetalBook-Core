@@ -7,6 +7,9 @@ package space
 // must not be taken for anybody's: the settings that were away would be made
 // anew and sent, and a sync would refuse the space for good.
 //
+// It moves the branch last, after the index: cut between the two, the index stages
+// all of the move, also where a new file did not come to the disk.
+//
 // So the move is noted in the Git directory before its first file changes, and
 // the note goes when it has ended. A note that is found is acted on (finishMove)
 // when the space is opened, before anything looks at the files, and before the
