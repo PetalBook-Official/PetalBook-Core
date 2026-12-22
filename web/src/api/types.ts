@@ -290,6 +290,8 @@ export interface ListParams {
 export interface SearchGroup {
   space: { id: string; name: string; icon: SpaceIcon | null }
   items: PageSummary[]
+  // Pages that only the person's own draft matches, at most 5 (see PageList). `items` may then be empty.
+  drafts?: PageSummary[]
   // The space has more matches: its own search lists them.
   more: boolean
 }
@@ -307,6 +309,9 @@ export interface PageList {
   // With `pins: 'first'` the rows leave the pinned pages out (on every page).
   items: PageSummary[]
   next: string
+  // With `q`, on the first page: the pages that only the person's own draft matches, not their file. They are not in
+  // `items`, and are named and quoted by the draft.
+  drafts?: PageSummary[]
   // With `pins: 'first'`, on the first page: the pinned pages in order, and the rev a reorder is based on.
   pinned?: PageSummary[]
   pinsRev?: string

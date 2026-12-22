@@ -166,11 +166,8 @@ func (x *Index) list(q Query) (Result, error) {
 	match, searching := "", false
 	if strings.TrimSpace(q.Text) != "" {
 		var ok bool
-		if match, ok = MatchQuery(q.Text); !ok {
+		if match, ok = matchExpr(q.Text, q.TitleOnly); !ok {
 			return Result{Items: []Summary{}}, nil
-		}
-		if q.TitleOnly {
-			match = "title : (" + match + ")"
 		}
 		searching = true
 		relevance = sortName == ""
@@ -201,8 +198,52 @@ func (x *Index) list(q Query) (Result, error) {
 		cur = &c
 	}
 
-	if err := checkFilters(q.Filters); err != nil {
+	conds, err := queryConditions(q)
+	if err != nil {
 		return Result{}, err
+	}
+	if q.notIDs != "" {
+		conds = append(conds, notInOrder(q.notIDs))
+	}
+	if sortName == SortManual {
+		return x.listManual(q, limit, cur, conds, match, searching)
+	}
+	if relevance {
+		return x.listDirect(q, limit, sortName, nil, cur, match, conds)
+	}
+	o := &ordering{name: sortName, keys: order, key: propKey, desc: propDesc}
+	if byProp {
+		o.opts = q.PropOptions
+	}
+	// The order of time of writing inside one folder is an index of its own.
+	inFolder := q.Folder != nil && !q.Recursive && strings.TrimPrefix(sortName, "-") == "updated"
+	if inFolder {
+		o.folder = q.Folder
+	}
+	if !byProp && !searching && (len(conds) == 0 || (len(conds) == 1 && inFolder)) {
+		// Nothing to look up: the walk of the index is the listing.
+		return x.listDirect(q, limit, sortName, order, cur, "", conds)
+	}
+	if searching {
+		// The words of a search are a set of pages like any other condition,
+		// but finding them is not a lookup by page: they are read once.
+		conds = append([]cond{{where: `p.rowid IN (SELECT rowid FROM fts WHERE fts MATCH ?)`, args: []any{match},
+			sets: []pageSet{{sql: `SELECT rowid AS id FROM fts WHERE fts MATCH ?`, args: []any{match}}}}}, conds...)
+	}
+	// The queries of the listing all read one snapshot (read.go).
+	r, err := x.begin()
+	if err != nil {
+		return Result{}, err
+	}
+	defer r.end()
+	return r.listPlanned(q, limit, o, cur, conds, searching)
+}
+
+// queryConditions are the conditions of q on the pages of a listing: its
+// folder, tags, property filters and dates.
+func queryConditions(q Query) ([]cond, error) {
+	if err := checkFilters(q.Filters); err != nil {
+		return nil, err
 	}
 	conds := conditions(q.Folder, q.Recursive, q.Tags, q.Filters)
 	if q.UpdatedFrom != 0 || q.UpdatedTo != 0 {
@@ -244,41 +285,67 @@ func (x *Index) list(q Query) (Result, error) {
 		}
 		conds = append(conds, c)
 	}
-	if q.notIDs != "" {
-		conds = append(conds, notInOrder(q.notIDs))
+	return conds, nil
+}
+
+// matchExpr is the FTS5 expression of a search for text, ok false when there
+// is nothing searchable in it.
+func matchExpr(text string, titleOnly bool) (match string, ok bool) {
+	if match, ok = MatchQuery(text); ok && titleOnly {
+		match = "title : (" + match + ")"
 	}
-	if sortName == SortManual {
-		return x.listManual(q, limit, cur, conds, match, searching)
-	}
-	if relevance {
-		return x.listDirect(q, limit, sortName, nil, cur, match, conds)
-	}
-	o := &ordering{name: sortName, keys: order, key: propKey, desc: propDesc}
-	if byProp {
-		o.opts = q.PropOptions
-	}
-	// The order of time of writing inside one folder is an index of its own.
-	inFolder := q.Folder != nil && !q.Recursive && strings.TrimPrefix(sortName, "-") == "updated"
-	if inFolder {
-		o.folder = q.Folder
-	}
-	if !byProp && !searching && (len(conds) == 0 || (len(conds) == 1 && inFolder)) {
-		// Nothing to look up: the walk of the index is the listing.
-		return x.listDirect(q, limit, sortName, order, cur, "", conds)
-	}
-	if searching {
-		// The words of a search are a set of pages like any other condition,
-		// but finding them is not a lookup by page: they are read once.
-		conds = append([]cond{{where: `p.rowid IN (SELECT rowid FROM fts WHERE fts MATCH ?)`, args: []any{match},
-			sets: []pageSet{{sql: `SELECT rowid AS id FROM fts WHERE fts MATCH ?`, args: []any{match}}}}}, conds...)
-	}
-	// The queries of the listing all read one snapshot (read.go).
-	r, err := x.begin()
+	return match, ok
+}
+
+// Unmatched returns those of the pages named that the index has, that meet the
+// conditions of q and whose files do not match q.Text, in the order of ids and
+// without excerpts. It is for a search that found them elsewhere (a draft):
+// q's order, limit and cursor are not used. Text with nothing searchable
+// matches nothing, so no page is returned. Cost: one query, a lookup per id.
+func (x *Index) Unmatched(q Query, ids []string) ([]Summary, error) {
+	conds, err := queryConditions(q)
 	if err != nil {
-		return Result{}, err
+		return nil, err
 	}
-	defer r.end()
-	return r.listPlanned(q, limit, o, cur, conds, searching)
+	match, ok := matchExpr(q.Text, q.TitleOnly)
+	if !ok || len(ids) == 0 {
+		return nil, nil
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	var where []string
+	args := []any{string(list)}
+	if w, a := whereOf(conds); w != "" {
+		where, args = append(where, w), append(args, a...)
+	}
+	where = append(where, `NOT EXISTS (SELECT 1 FROM fts WHERE fts MATCH ? AND fts.rowid = p.rowid)`)
+	args = append(args, match)
+	// CROSS JOIN: the pages are looked up by the ids, never walked.
+	query := `SELECT ` + selectCols(q.Props) + ` FROM json_each(?) j CROSS JOIN pages p ON p.id = j.value WHERE ` +
+		strings.Join(where, ` AND `) + ` ORDER BY j.key`
+	var out []Summary
+	err = x.one(func(db querier) error {
+		rows, err := db.Query(query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		out = out[:0]
+		for rows.Next() {
+			s, _, _, _, _, _, err := scanSummary(rows, q.Props)
+			if err != nil {
+				return err
+			}
+			out = append(out, s)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // listDirect reads a page of a listing as one query: the index of the order
@@ -300,8 +367,7 @@ func (x *Index) listDirect(q Query, limit int, sortName string, order []sortKey,
 	var orderBy string
 	offset := 0
 	if relevance {
-		// Title matches count more than body matches.
-		orderBy = `bm25(fts, 10.0, 5.0, 3.0, 1.0), p.rowid`
+		orderBy = ftsRank + `, p.rowid`
 		if cur != nil {
 			offset = cur.Off
 		}

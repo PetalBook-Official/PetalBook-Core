@@ -805,6 +805,8 @@ The server's index is never shipped:
 - **After a fetch:** only the changed files are indexed, as E2 does.
 - **After an app update that changes the index version:** a rebuild from the
   work tree, with no network.
+- **Drafts:** a copy's search covers the drafts stored in that copy; those on
+  the server are found when online.
 
 ## 5. The server side
 

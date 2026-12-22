@@ -62,18 +62,19 @@ CREATE TABLE spaces (
 );
 CREATE UNIQUE INDEX spaces_path ON spaces(path) WHERE path <> '';
 
+-- The texts are last: SQLite goes through them to reach a column after them.
 CREATE TABLE drafts (
   space_id TEXT NOT NULL,
   page_id  TEXT NOT NULL,
   user_id  TEXT NOT NULL,
   base_rev TEXT NOT NULL,
-  meta     TEXT NOT NULL,
-  body     TEXT NOT NULL,
   version  TEXT NOT NULL DEFAULT '',
   created  INTEGER NOT NULL,
   updated  INTEGER NOT NULL,
   held     INTEGER NOT NULL DEFAULT 0,
   due      INTEGER NOT NULL,
+  meta     TEXT NOT NULL,
+  body     TEXT NOT NULL,
   PRIMARY KEY (space_id, page_id, user_id)
 );
 CREATE INDEX drafts_due ON drafts(held, due);
