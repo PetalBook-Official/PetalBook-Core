@@ -274,7 +274,6 @@ func (d *device) tokens() (out []string) {
 // the process ended.
 func TestNoTokenIsLeftBehind(t *testing.T) {
 	t.Parallel()
-	needsKill(t)
 	t.Run("killed while signing out", func(t *testing.T) {
 		t.Parallel()
 		o := newSolo(t)
@@ -306,7 +305,7 @@ func TestNoTokenIsLeftBehind(t *testing.T) {
 // be half of one, and it is put right as soon as it can be, without the server.
 func TestNobodyWritesOverAHalfMovedPage(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+	if runtime.GOOS != "windows" && os.Getuid() == 0 {
 		t.Skip("a folder that cannot be written is needed")
 	}
 	var page, inner string
@@ -320,9 +319,14 @@ func TestNobodyWritesOverAHalfMovedPage(t *testing.T) {
 	edit(t, p.sp.Sp(), page, add("there\n"))
 	edit(t, p.sp.Sp(), inner, add("there\n"))
 	folder := p.a.svc.Root(p.ia) + "/Folder"
-	t.Cleanup(func() { os.Chmod(folder, 0o755) })
+	letGo := func() { os.Chmod(folder, 0o755) }
+	t.Cleanup(func() { letGo() })
 	p.a.onStep(func(s string) {
-		if s == "move noted" {
+		switch {
+		case s != "move noted":
+		case runtime.GOOS == "windows": // a folder has no such mode; an open file does it
+			letGo = p.a.hold(folder + "/Inner.md")
+		default:
 			os.Chmod(folder, 0o555)
 		}
 	})
@@ -336,7 +340,7 @@ func TestNobodyWritesOverAHalfMovedPage(t *testing.T) {
 	if p.a.tryEdit(p.ia, page, "over it\n") {
 		t.Error("it was written")
 	}
-	os.Chmod(folder, 0o755)
+	letGo()
 	p.srv.Next(copiestest.Heads, copiestest.Fault{Drop: "before"})
 	p.a.pass(time.Hour)
 	p.a.svc.Poll()

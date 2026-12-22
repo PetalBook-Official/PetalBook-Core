@@ -44,6 +44,8 @@ type cache struct {
 	// held are the spaces whose files stay and are not counted in the limit:
 	// the server may have them no more.
 	held func() map[string]bool
+	// remove deletes a file; one that is not there is no error.
+	remove func(path string) error
 
 	mu      sync.Mutex
 	entries map[string]*cached
@@ -58,7 +60,8 @@ const touchBatch = 200
 func assetKey(space, path string) string { return space + "\x00" + path }
 
 func (s *Service) openCache(ctx context.Context, account string) (*cache, error) {
-	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, held: func() map[string]bool { return s.heldSpaces(account) }, entries: map[string]*cached{}}
+	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, held: func() map[string]bool { return s.heldSpaces(account) }, entries: map[string]*cached{},
+		remove: func(p string) error { return s.disk.remove(p) }}
 	rows, err := s.opt.DB.Q().Query(ctx, `SELECT space, path, blob, size, used FROM copy_assets WHERE account = ?`, account)
 	if err != nil {
 		return nil, err
@@ -283,7 +286,7 @@ func (c *cache) unlinkLocked(blob string) {
 			return
 		}
 	}
-	os.Remove(c.file(blob))
+	c.remove(c.file(blob))
 }
 
 // paths are the files there are of a space.
@@ -300,17 +303,28 @@ func (c *cache) paths(space string) []string {
 	return out
 }
 
-// forget lets everything of a space go.
-func (c *cache) forget(ctx context.Context, space string) {
+// forget lets everything of a space go. The files go first: as long as one
+// cannot be deleted, the entries say that there is something left.
+func (c *cache) forget(ctx context.Context, space string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var keys []string
+	others := map[string]bool{}
 	for k, e := range c.entries {
 		if e.space == space {
 			keys = append(keys, k)
+		} else {
+			others[e.blob] = true
 		}
 	}
-	c.dropLocked(ctx, keys) // else the sweep of the next start
+	for _, k := range keys {
+		if blob := c.entries[k].blob; !others[blob] {
+			if err := c.remove(c.file(blob)); err != nil {
+				return err
+			}
+		}
+	}
+	return c.dropLocked(ctx, keys)
 }
 
 // backend is the attachments of one copy, as its space asks for them.
@@ -448,10 +462,14 @@ func (b *backend) get(batch map[string][]chan error) {
 		shared, came = r.Shared, 0
 		return cred.up.Files(ctx, b.space, paths, func(rel string, size int64, r io.Reader) error {
 			came++
-			if _, ok := b.s.row(b.id); !ok {
+			if b.going() {
 				return ErrNoCopy // turned off meanwhile
 			}
-			tell(rel, b.a.cache.put(ctx, b.space, rel, size, r))
+			err := b.a.cache.put(ctx, b.space, rel, size, r)
+			if b.going() { // it may have come after the rest of the copy went
+				return errors.Join(ErrNoCopy, b.a.cache.forget(ctx, b.space))
+			}
+			tell(rel, err)
 			return nil
 		})
 	}
@@ -475,6 +493,12 @@ func (b *backend) get(batch map[string][]chan error) {
 		}
 		tell(rel, err)
 	}
+}
+
+// going says whether the copy is gone, or on its way out.
+func (b *backend) going() bool {
+	r, ok := b.s.row(b.id)
+	return !ok || r.Removing != ""
 }
 
 // keepSent keeps the attachments of a change that the server has taken: the

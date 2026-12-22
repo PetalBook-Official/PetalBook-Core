@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -87,6 +88,7 @@ type Options struct {
 	// can set.
 	Running func() time.Duration
 	Logger  *slog.Logger
+	disk    disk // a test's
 }
 
 // credential is one way to reach an account.
@@ -178,6 +180,12 @@ type Service struct {
 	copies   map[string]*copyState
 	looping  bool
 	closed   bool
+	// left are the signed-out accounts of which files are still there: they were
+	// in use. They are tried again at leftDue, after leftFails failures.
+	left      map[string]bool
+	leftDue   time.Time
+	leftFails int
+	clearing  bool
 
 	wake chan struct{}
 	stop context.Context
@@ -192,6 +200,17 @@ type Service struct {
 	partFiles int
 	// roomLeft, a test's, is taken from the free space a join is told of.
 	roomLeft int64
+	// system is runtime.GOOS, but in a test.
+	system string
+	// disk moves and deletes what is taken off the device.
+	disk disk
+}
+
+// disk is how folders go. A test stands in for a system that moves and deletes
+// nothing that is open.
+type disk struct {
+	rename func(from, to string) error
+	remove func(path string) error // with all that is in it; nothing there is no error
 }
 
 var (
@@ -249,7 +268,11 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 	if opt.Logger == nil {
 		opt.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	s := &Service{opt: opt, now: opt.Now, log: opt.Logger, accounts: map[string]*account{}, copies: map[string]*copyState{}, wake: make(chan struct{}, 1), partFiles: maxPartFiles}
+	if opt.disk.rename == nil {
+		opt.disk = disk{rename: osfile.Rename, remove: spaces.RemoveAll}
+	}
+	s := &Service{opt: opt, now: opt.Now, log: opt.Logger, accounts: map[string]*account{}, copies: map[string]*copyState{}, left: map[string]bool{}, wake: make(chan struct{}, 1), partFiles: maxPartFiles,
+		system: runtime.GOOS, disk: opt.disk}
 	s.stop, s.end = context.WithCancel(context.Background())
 	accounts, creds, err := loadAccounts(ctx, opt.DB.Q())
 	if err != nil {
@@ -287,6 +310,12 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 			c.sending = snd != nil
 		}
 		s.copies[r.ID] = c
+		if r.Removing != "" {
+			// Nobody is given what the last run left of it.
+			if err := opt.Manager.Retire(ctx, r.ID); err != nil {
+				return nil, err
+			}
+		}
 	}
 	s.sweep()
 	return s, nil
@@ -300,8 +329,9 @@ func (s *Service) sweep() {
 	for _, e := range es {
 		a := s.accounts[e.Name()]
 		if a == nil {
-			if err := spaces.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
-				s.log.Warn("what is left of an account that was signed out cannot be deleted", "error", err)
+			if err := s.disk.remove(filepath.Join(dir, e.Name())); err != nil {
+				s.log.Warn("what is left of an account that was signed out cannot be deleted yet", "error", err)
+				s.left[e.Name()] = true
 			}
 			continue
 		}
@@ -649,6 +679,17 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 		s.wmu.Unlock()
 		return Account{}, errors.New("the account is just being signed out")
 	}
+	s.mu.Lock()
+	left := s.left[id]
+	delete(s.left, id)
+	s.mu.Unlock()
+	if left {
+		// Signed out a moment ago, and something of that is still in use: the
+		// rest goes, and what stays has no row and goes with the next start.
+		if err := s.disk.remove(s.accountDir(id)); err != nil {
+			s.log.Warn("something of an earlier sign-in is still in use", "error", err)
+		}
+	}
 	// The file first: a row without its token could never be used.
 	p := s.tokenPath(id, cr.ID)
 	if err := errors.Join(secretfile.MkdirAll(s.accountDir(id)), secretfile.MkdirAll(filepath.Dir(p)), secretfile.Write(p, []byte(token+"\n"))); err != nil {
@@ -907,11 +948,11 @@ func (s *Service) committed(id string) {
 // The loop -------------------------------------------------------------------
 
 // Start begins to keep the copies in step, in the background, when there is an
-// account; Connect calls it too.
+// account, or something left of one; Connect calls it too.
 func (s *Service) Start() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.looping || s.closed || len(s.accounts) == 0 || s.manual {
+	if s.looping || s.closed || len(s.accounts) == 0 && len(s.left) == 0 || s.manual {
 		return
 	}
 	s.looping = true
@@ -1013,6 +1054,17 @@ func (s *Service) poll() time.Time {
 			repairing = append(repairing, id)
 		}
 	}
+	clear := false
+	if len(s.left) > 0 && !s.clearing {
+		if s.leftDue.Sub(now) > farthest {
+			s.leftDue = now.Add(farthest)
+		}
+		if clear = !s.leftDue.After(now); clear {
+			s.clearing = true
+		} else if s.leftDue.Before(next) {
+			next = s.leftDue
+		}
+	}
 	for _, a := range s.accounts {
 		if a.leaving {
 			continue
@@ -1035,6 +1087,9 @@ func (s *Service) poll() time.Time {
 		}
 	}
 	s.mu.Unlock()
+	if clear {
+		s.background(s.clearLeft)
+	}
 	for _, id := range removing {
 		s.background(func() { s.finish(id, s.resumeRemoval(s.stop, id)) })
 	}
@@ -1165,6 +1220,8 @@ func reasonOf(err error) string {
 		return ReasonTooOld
 	case errors.Is(err, ErrDiskFull):
 		return ReasonSpace
+	case errors.As(err, new(*NamesError)):
+		return ReasonNames
 	}
 	return ""
 }

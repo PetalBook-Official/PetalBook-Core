@@ -276,7 +276,6 @@ func TestTheServerIsFull(t *testing.T) {
 // of it, goes on from what it has in common with the server.
 func TestTheFolderIsOlder(t *testing.T) {
 	t.Parallel()
-	needsKill(t)
 	var page string
 	p := newPair(t, func(sp *space.Space) { page = create(t, sp, "Page", text) })
 	p.a.close()

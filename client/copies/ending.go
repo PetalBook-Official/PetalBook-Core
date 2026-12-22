@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,9 +26,16 @@ import (
 //	2. nobody is given the space any more, and who has it is waited for
 //	3. a copy that only lost its access is looked at once more, now that
 //	   nothing writes in it: with anything unsent it stays, read-only
-//	4. the folder is moved aside and deleted, then the index and journal, then
-//	   the rows, in one transaction with the note that the server is to be told
+//	4. the folder is moved aside and deleted, then the index and journal and
+//	   the attachments kept beside it, then the rows, in one transaction with
+//	   the note that the server is to be told
 //	5. the server is told, as often as it takes; nothing waits for that
+//
+// A file that another program has open cannot be deleted on Windows, nor can the
+// folder it is in be moved. Then the copy stays noted as going, is said to be,
+// and nobody is given its space, until a later try, or the next start, gets all
+// of it. One that goes only if nothing is lost with it is not deleted in parts:
+// half of it would look like changes that a person made.
 
 const (
 	// reasonByHand: the person turned the copy off, and was told what is unsent.
@@ -44,6 +52,10 @@ func forced(reason string) bool { return reason == ReasonRemoved || reason == re
 // ErrUnsent: the copy has changes that are not on the server, or the server does
 // not have the space (ReasonGone).
 var ErrUnsent = errors.New("the copy has something that is not on the server")
+
+// ErrFilesLeft: an account is signed out, but files of it are in use. They are
+// deleted as soon as they can be.
+var ErrFilesLeft = errors.New("you are signed out, but another program has some of the files open; they are deleted as soon as they can be")
 
 // retireWait is how long a removal waits for the requests that use the space.
 const retireWait = 30 * time.Second
@@ -435,8 +447,15 @@ func (s *Service) resumeRemoval(ctx context.Context, id string) error {
 		return err
 	}
 	defer c.unlock()
-	if err := s.removeNoted(ctx, id); !errors.Is(err, ErrUnsent) {
+	r, _ := s.row(id)
+	if err := s.removeNoted(ctx, id); err != nil {
+		if errors.Is(err, ErrUnsent) {
+			return nil
+		}
 		return err
+	}
+	if _, still := s.row(id); !still && (r.Removing == reasonByHand || r.Removing == reasonUnkept) {
+		s.unregister(ctx, r)
 	}
 	return nil
 }
@@ -462,12 +481,20 @@ func (s *Service) removeNoted(ctx context.Context, id string) error {
 	if err := mgr.Retire(wait, id); err != nil {
 		return err
 	}
-	defer mgr.Restore(id)
+	defer func() {
+		// Not while it is going: opened now, what is left of it would be a space.
+		if now, ok := s.row(id); !ok || now.Removing == "" {
+			mgr.Restore(id)
+		}
+	}()
 	s.at("retired")
 	_, whole := s.opt.Registry.Get(id)
-	if _, err := os.Lstat(s.root(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	_, err := os.Lstat(s.root(id))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
-	} else if whole && err == nil && !forced(r.Removing) {
+	}
+	there := err == nil
+	if there && whole && !forced(r.Removing) {
 		if why := s.lostWith(ctx, r); why != "" && r.Removing == reasonUnkept {
 			s.log.Info("a copy that was turned off is kept, for what is unsent in it", "space", id, "why", why)
 			return cmp.Or(s.update(ctx, id, func(r *row) { r.Removing, r.Confirm = "", false }, nil), ErrUnsent)
@@ -480,11 +507,18 @@ func (s *Service) removeNoted(ctx context.Context, id string) error {
 		}
 	}
 	aside := filepath.Join(s.accountDir(r.Account), "removed-"+id)
-	if err := os.Rename(s.root(id), aside); err != nil && !errors.Is(err, os.ErrNotExist) {
-		s.log.Info("a copy is deleted where it is", "space", id, "error", err)
+	if there {
+		if err := s.disk.remove(aside); err != nil { // of a try before
+			return err
+		}
+		if err := s.disk.rename(s.root(id), aside); err != nil && whole && !forced(r.Removing) {
+			return err
+		} else if err != nil {
+			s.log.Info("a copy is deleted where it is", "space", id, "error", err)
+		}
 	}
 	s.at("aside")
-	if err := spaces.RemoveAll(aside); err != nil {
+	if err := s.disk.remove(aside); err != nil {
 		return err
 	}
 	if err := s.removeFolder(id); err != nil {
@@ -492,7 +526,9 @@ func (s *Service) removeNoted(ctx context.Context, id string) error {
 	}
 	s.at("deleted")
 	if a := s.accountOf(r); a != nil {
-		a.cache.forget(ctx, r.Space)
+		if err := a.cache.forget(ctx, r.Space); err != nil {
+			return err
+		}
 	}
 	return s.forget(ctx, r)
 }
@@ -663,17 +699,23 @@ func (s *Service) Unkeep(ctx context.Context, id string, discard bool) error {
 func (s *Service) unkeep(ctx context.Context, r row, reason string) error {
 	id := r.ID
 	if err := s.remove(ctx, id, reason, false); err != nil {
+		s.poke() // when it is noted already, it is tried again
 		return err
 	}
 	if _, still := s.row(id); still {
 		return ErrUnsent
 	}
+	s.unregister(ctx, r)
+	return nil
+}
+
+// unregister tells the server that a copy the person let go is kept no more.
+func (s *Service) unregister(ctx context.Context, r row) {
 	if a, cred := s.accountOf(r), s.credOf(r); a != nil && cred != nil && !cred.Ended {
 		if err := cred.up.Unregister(ctx, r.Space, a.install); err != nil {
-			s.log.Info("the server was not told that a copy is kept no more", "space", id, "error", err)
+			s.log.Info("the server was not told that a copy is kept no more", "space", r.ID, "error", err)
 		}
 	}
-	return nil
 }
 
 // Leaving is what becomes of unsent changes at a sign-out.
@@ -692,7 +734,8 @@ const (
 // folder for ExportFirst. Until it is done or has failed nobody writes in the
 // copies: what is written in the middle of it would be in no export. When
 // something was written all the same, by another program say, it is ErrUnsent;
-// the account and that copy stay.
+// the account and that copy stay. ErrFilesLeft is no failure: the account is
+// signed out, and the last of its files go later.
 func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, exportTo string) error {
 	s.mu.Lock()
 	a := s.accounts[accountID]
@@ -774,7 +817,43 @@ func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, ex
 	delete(s.accounts, accountID)
 	s.mu.Unlock()
 	s.at("signed out")
-	return spaces.RemoveAll(s.accountDir(accountID))
+	if err := s.disk.remove(s.accountDir(accountID)); err != nil {
+		s.mu.Lock()
+		s.left[accountID] = true
+		s.mu.Unlock()
+		return fmt.Errorf("%w (%w)", ErrFilesLeft, err)
+	}
+	return nil
+}
+
+// clearLeft deletes what is left of accounts that were signed out, as far as it
+// can be.
+func (s *Service) clearLeft() {
+	s.wmu.Lock() // nobody signs in to one of them meanwhile
+	defer s.wmu.Unlock()
+	s.mu.Lock()
+	ids := slices.Collect(maps.Keys(s.left))
+	s.mu.Unlock()
+	var failed error
+	for _, id := range ids {
+		if err := s.disk.remove(s.accountDir(id)); err != nil {
+			failed = err
+			continue
+		}
+		s.mu.Lock()
+		delete(s.left, id)
+		s.mu.Unlock()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clearing = false
+	if failed == nil {
+		s.leftFails = 0
+		return
+	}
+	s.leftDue = s.now().Add(backoff(s.opt.Interval, s.leftFails))
+	s.leftFails++
+	s.log.Warn("what is left of an account that was signed out cannot be deleted yet", "error", failed)
 }
 
 // Telling the server -----------------------------------------------------------

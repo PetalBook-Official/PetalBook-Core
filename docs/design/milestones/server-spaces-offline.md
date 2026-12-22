@@ -551,6 +551,13 @@ apply (§1.3), which stores them where the space keeps attachments.
   Out and Discard, Cancel. It is one question for the copies and for text that
   exists only in the window (native-sign-in.md §12.6). Signing the device out from
   elsewhere is different: it keeps the copies, read-only (§3.6).
+- **A file in use delays a removal; it is never passed over.** Windows deletes no
+  file that another program has open. A copy that cannot be deleted whole stays
+  listed as being removed, its space is not opened, and the server is not told;
+  it is tried again while the engine runs and at each start. A copy that goes only
+  because nothing in it is unsent is not deleted in part. When only files of the
+  account itself are left (§4.1), the sign-out is done, says that some files are
+  still there, and they are deleted in the same way.
 - **The server cannot delete anything on a device by itself.** Every signal
   here and in §3.6 and §3.7 takes effect at the device's next contact, and the
   settings pages say so. A device that never connects again keeps its files.
@@ -1032,7 +1039,9 @@ From the server, or from a device:
   clashes (`sync_case`). One addition: names Windows cannot store (`CON`,
   `aux.md`, `a:b`, a trailing dot or space). A copy whose tip holds such
   names is refused when it is made, with the list ("Rename these on the
-  web"). The names the engine makes need a fix: `page.FileStem` checks the whole
+  web"). When they come later, a device that cannot store them (Windows; macOS
+  for names that differ only in case) takes nothing in until they are renamed,
+  says so, and still sends what is written on it. The names the engine makes need a fix: `page.FileStem` checks the whole
   stem against the reserved names, so "CON.backup" and "aux.notes" get through,
   and Windows refuses both. E1a corrects it.
 - **On the server**, the apply never runs Git on the device's data: files are

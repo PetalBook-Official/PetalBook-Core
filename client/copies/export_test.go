@@ -3,11 +3,17 @@ package copies
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
+
+	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/internal/osfile"
 )
 
 // NewUpstream is the server over HTTP.
@@ -28,6 +34,44 @@ func NewUpstreamWithin(origin string, cred Credential, idle time.Duration) Upstr
 		}}, time.Now)
 	h.sendIdle, h.filesIdle = idle, idle
 	return h
+}
+
+// SetSystem has the service take its system for another (runtime.GOOS).
+func (s *Service) SetSystem(goos string) { s.system = goos }
+
+// SetInUse has a service meet files that other programs have open, as a
+// system does that deletes no such file and moves no folder with one in it.
+func (o *Options) SetInUse(open func() []string) {
+	errInUse := errors.New("the file is being used by another process")
+	under := func(dir string) (in []string) {
+		for _, f := range open() {
+			if _, err := os.Lstat(f); err == nil && (f == dir || strings.HasPrefix(f, dir+string(filepath.Separator))) {
+				in = append(in, f)
+			}
+		}
+		return in
+	}
+	real := disk{rename: osfile.Rename, remove: spaces.RemoveAll}
+	o.disk.rename = func(from, to string) error {
+		if len(under(from)) > 0 {
+			return errInUse
+		}
+		return real.rename(from, to)
+	}
+	o.disk.remove = func(dir string) error {
+		held := under(dir)
+		if len(held) == 0 {
+			return real.remove(dir)
+		}
+		// All the rest goes.
+		filepath.WalkDir(dir, func(p string, e os.DirEntry, err error) error {
+			if err == nil && !e.IsDir() && !slices.Contains(held, p) {
+				os.Remove(p)
+			}
+			return nil
+		})
+		return errInUse
+	}
 }
 
 // SetRoomLeft takes n bytes from what a join is told is free.

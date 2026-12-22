@@ -1,6 +1,7 @@
 package copies
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"slices"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
 )
 
@@ -70,8 +72,9 @@ type pass struct {
 	send, fetch bool
 	// last: nothing can be fetched from now on, only sent.
 	last bool
-	// noRoom: what the server has does not fit on the disk.
-	noRoom  bool
+	// blocked is why what the server has is not taken in, though it could be
+	// fetched: ErrDiskFull or a *NamesError.
+	blocked error
 	head    string // the space's commit that the last part was made of
 	current bool   // the server was at the shared commit a moment ago
 	cut     string // the last cut made in this pass: whole for sure
@@ -128,7 +131,7 @@ func (s *Service) sync(ctx context.Context, id string, v verdict, byHand bool) e
 		// Whatever it stopped at, there may be something to send; but not when
 		// it had looked at everything and there was no room for it.
 		s.mu.Lock()
-		if !(errors.Is(err, errQuota) && c.quotaAt != "") && !errors.Is(err, ErrDiskFull) {
+		if !(errors.Is(err, errQuota) && c.quotaAt != "") && !notTaken(err) {
 			c.dirty = true
 		}
 		s.mu.Unlock()
@@ -156,7 +159,10 @@ func (p *pass) run(ctx context.Context) error {
 	p.s.at("repaired")
 	if p.fetch && p.s.low() {
 		// No room for what the server has; what is here may still go.
-		p.fetch, p.noRoom = false, !p.current
+		p.fetch = false
+		if !p.current {
+			p.blocked = ErrDiskFull
+		}
 	}
 	if err := p.checkShared(ctx); err != nil {
 		return err
@@ -180,8 +186,8 @@ func (p *pass) run(ctx context.Context) error {
 		if p.tip != "" && p.tip != p.r.Shared {
 			if err := p.join(ctx, p.r.Shared, nil); err == nil {
 				p.s.at("joined")
-			} else if errors.Is(err, ErrDiskFull) {
-				p.outOfRoom()
+			} else if notTaken(err) {
+				p.sendOnly(err)
 			} else {
 				return err
 			}
@@ -190,7 +196,10 @@ func (p *pass) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if !more && (p.noRoom || p.sent != nil && !p.last) {
+		if !more && p.blocked != nil {
+			return p.blocked
+		}
+		if !more && p.sent != nil && !p.last {
 			return ErrDiskFull
 		}
 		if !more {
@@ -199,8 +208,39 @@ func (p *pass) run(ctx context.Context) error {
 	}
 }
 
-// outOfRoom goes on without taking anything in: what is here may still go.
-func (p *pass) outOfRoom() { p.fetch, p.noRoom, p.tip = false, true, "" }
+// notTaken says whether err is about what the server has, which this device
+// cannot hold as it is now.
+func notTaken(err error) bool {
+	return errors.Is(err, ErrDiskFull) || errors.As(err, new(*NamesError))
+}
+
+// sendOnly goes on without taking anything in: what is here may still go.
+func (p *pass) sendOnly(why error) { p.fetch, p.blocked, p.tip = false, why, "" }
+
+// names refuses a commit with files that this system cannot store under their
+// names. Git stops at some of them half way, and others are a name of something
+// else: "a:b" is a part of the file a. Of two that are one name to the disk one
+// would write over the other. clash says that the space has met such two, on a
+// disk that is not as this system's usually are.
+func (p *pass) names(ctx context.Context, tip string, clash bool) error {
+	var find func([]string) []string
+	switch {
+	case p.s.system == "windows":
+		find = badNames
+	case p.s.system == "darwin" || clash:
+		find = sameNames
+	default:
+		return nil
+	}
+	files, err := gitstore.Open(gitstore.Options{Dir: p.sp.Root()}).TrackedFiles(ctx, tip)
+	if err != nil {
+		return err
+	}
+	if bad := find(files); len(bad) > 0 {
+		return &NamesError{Paths: bad}
+	}
+	return nil
+}
 
 // refreshLimits asks for the server's limit on a file when one is held for it:
 // the limit may have been raised.
@@ -381,6 +421,9 @@ func (p *pass) join(ctx context.Context, base string, settle *sendRow) error {
 			return err
 		}
 	}
+	if err := p.names(ctx, tip, false); err != nil {
+		return err
+	}
 	o := space.JoinOptions{RemoteIsOurs: true, Base: base, NoServiceWrites: true, ToTip: true, Room: p.s.room, BeforeMove: func(from, to string) error {
 		err := p.update(ctx, func(r *row) { r.Move = &move{Base: base, Tip: tip, From: from, To: to, Settle: settle != nil} }, nil)
 		p.s.at("move noted")
@@ -399,6 +442,9 @@ func (p *pass) join(ctx context.Context, base string, settle *sendRow) error {
 		}
 		if errors.Is(err, space.ErrNoRoom) {
 			return ErrDiskFull
+		}
+		if errors.As(err, &se) && se.Code == space.SyncCase {
+			return cmp.Or(p.names(ctx, tip, true), err)
 		}
 		if err != nil {
 			if now, ok := p.s.row(p.id); ok && now.Move != nil {
@@ -730,8 +776,8 @@ func (p *pass) settleOn(ctx context.Context, snd *sendRow) error {
 		// them.
 		p.keepSent(ctx, snd)
 	}
-	if err := p.join(ctx, base, snd); errors.Is(err, ErrDiskFull) {
-		p.outOfRoom()
+	if err := p.join(ctx, base, snd); notTaken(err) {
+		p.sendOnly(err)
 		p.sent = snd
 		return nil
 	} else if err != nil {

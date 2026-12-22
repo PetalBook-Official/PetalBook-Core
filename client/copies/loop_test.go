@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -234,7 +233,7 @@ func random(t *testing.T, seed uint64) {
 		case k < 15:
 			(*d).restart()
 			log = append(log, who+" restarts")
-		case k < 17 && runtime.GOOS != "windows":
+		case k < 17:
 			step, nth := syncSteps[r.IntN(len(syncSteps))], 1+r.IntN(2)
 			if next := (*d).killAt(step, nth, func() { (*d).svc.SyncNow(t.Context(), id) }); next != nil {
 				*d = next

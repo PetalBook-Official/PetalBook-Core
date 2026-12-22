@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -166,6 +167,32 @@ func TestFirstCopyWithoutRoom(t *testing.T) {
 	d.same(id, sp)
 }
 
+// commitNames commits files of these names to the server's space. The trees are
+// made one by one: a git on Windows puts no such name in its index.
+func commitNames(t *testing.T, sp *copiestest.Space, names []string) {
+	t.Helper()
+	tip := sp.Tip()
+	blob := git(t, sp.Root, "rev-parse", tip+":.petalbook/space.yml")
+	mktree := func(entries []string) string {
+		cmd := exec.Command("git", "mktree")
+		cmd.Dir, cmd.Stdin = sp.Root, strings.NewReader(strings.Join(entries, "\n")+"\n")
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("mktree: %v", err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	top := strings.Split(git(t, sp.Root, "ls-tree", tip), "\n")
+	for _, n := range names {
+		if dir, file, ok := strings.Cut(n, "/"); ok {
+			top = append(top, "040000 tree "+mktree([]string{"100644 blob " + blob + "\t" + file})+"\t"+dir)
+		} else {
+			top = append(top, "100644 blob "+blob+"\t"+n)
+		}
+	}
+	git(t, sp.Root, "update-ref", "refs/heads/main", git(t, sp.Root, "commit-tree", "-p", tip, "-m", "x", mktree(top)))
+}
+
 // A space with names that some systems cannot store is not copied, nothing of
 // it stays on the disk, and once they are gone it is.
 func TestFirstCopyOfNamesThatCannotBeStored(t *testing.T) {
@@ -177,13 +204,7 @@ func TestFirstCopyOfNamesThatCannotBeStored(t *testing.T) {
 			sp := srv.AddSpace("SPACE00001", "Work", "bo", false)
 			good := sp.Tip()
 			// Straight into the repository: this system's disk may refuse them too.
-			blob := git(t, sp.Root, "rev-parse", "HEAD:.petalbook/space.yml")
-			for _, n := range names {
-				git(t, sp.Root, "-c", "core.protectNTFS=false", "-c", "core.protectHFS=false", "-c", "core.ignoreCase=false", "-c", "core.precomposeUnicode=false",
-					"update-index", "--add", "--cacheinfo", "100644,"+blob+","+n)
-			}
-			tree := git(t, sp.Root, "write-tree")
-			git(t, sp.Root, "update-ref", "refs/heads/main", git(t, sp.Root, "commit-tree", "-p", good, "-m", "x", tree))
+			commitNames(t, sp, names)
 
 			d := newDevice(t)
 			acc := d.connect(srv, srv.Token("bo"))
@@ -275,7 +296,6 @@ func TestFirstCopyRefused(t *testing.T) {
 // Killed at any point, the first copy is made by the next start, once.
 func TestFirstCopyKilled(t *testing.T) {
 	t.Parallel()
-	needsKill(t)
 	for _, step := range []string{"make:row", "make:registered", "make:init", "make:fetched", "make:contents", "make:filled", "make:done"} {
 		t.Run(step, func(t *testing.T) {
 			t.Parallel()

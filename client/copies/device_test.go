@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -40,6 +41,8 @@ type device struct {
 	live bool
 	// step, when set, is told of every step.
 	step func(string)
+	// inUse are the files that hold keeps open.
+	inUse map[string]bool
 }
 
 func newDevice(t *testing.T) *device {
@@ -85,7 +88,7 @@ func (d *device) open() {
 		svc.Attach(ctx, e, sp)
 		return sp, nil
 	}})
-	svc, err = copies.New(ctx, copies.Options{DB: d.state, Registry: d.reg, Manager: d.mgr, Layout: lay, Inbox: "Inbox", Device: "laptop", Jitter: -1, Unsafe: true,
+	opt := copies.Options{DB: d.state, Registry: d.reg, Manager: d.mgr, Layout: lay, Inbox: "Inbox", Device: "laptop", Jitter: -1, Unsafe: true,
 		FreeDisk:    func(string) (int64, error) { d.mu.Lock(); defer d.mu.Unlock(); return d.free, nil },
 		CommitDelay: 100 * time.Millisecond,
 		Now: func() time.Time {
@@ -96,8 +99,11 @@ func (d *device) open() {
 			}
 			return d.clock
 		},
-		Running: func() time.Duration { d.mu.Lock(); defer d.mu.Unlock(); return d.ran }})
-	if err != nil {
+		Running: func() time.Duration { d.mu.Lock(); defer d.mu.Unlock(); return d.ran }}
+	if runtime.GOOS != "windows" {
+		opt.SetInUse(func() []string { d.mu.Lock(); defer d.mu.Unlock(); return slices.Collect(maps.Keys(d.inUse)) })
+	}
+	if svc, err = copies.New(ctx, opt); err != nil {
 		d.t.Fatal(err)
 	}
 	d.svc = svc
@@ -170,14 +176,14 @@ func (d *device) killAt(step string, nth int, f func()) (next *device) {
 	d.t.Helper()
 	n := 0
 	to := filepath.Join(d.t.TempDir(), "data")
-	dead, done := make(chan struct{}), make(chan struct{})
+	dead, done, end := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	d.onStep(func(name string) {
 		if name == step {
 			if n++; n == nth {
 				d.onStep(nil)
 				copyTree(d.t, d.dir, to)
 				close(dead)
-				select {} // it goes on no more, with whatever lock it holds
+				<-end // it goes on no more, with whatever lock it holds
 			}
 		}
 	})
@@ -190,18 +196,44 @@ func (d *device) killAt(step string, nth int, f func()) (next *device) {
 	}
 	d.gone = true
 	next = openDevice(d.t, to)
+	// When all is over it goes on after all, on a disk nobody looks at any more,
+	// so that it can be closed: the test's folder is deleted next, and Windows
+	// deletes no open file.
+	d.t.Cleanup(func() {
+		close(end)
+		<-done
+		d.gone = false
+		d.close()
+	})
 	d.mu.Lock()
 	next.clock, next.free = d.clock, d.free
 	d.mu.Unlock()
 	return next
 }
 
-// needsKill skips a test that leaves a space open where open files cannot be
-// deleted.
-func needsKill(t *testing.T) {
+// hold has another program open a file until letGo, as Windows lets most open
+// one: nobody deletes it meanwhile, or moves a folder it is in. Elsewhere the
+// device is told to go by that.
+func (d *device) hold(file string) (letGo func()) {
+	d.t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("a device that was stopped half way keeps its files open")
+		f, err := os.Open(file)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		d.t.Cleanup(func() { f.Close() })
+		return func() { f.Close() }
 	}
+	if _, err := os.Lstat(file); err != nil {
+		d.t.Fatal(err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.inUse == nil {
+		d.inUse = map[string]bool{}
+	}
+	d.inUse[file] = true
+	return func() { d.mu.Lock(); defer d.mu.Unlock(); delete(d.inUse, file) }
 }
 
 func copyTree(t *testing.T, from, to string) {
@@ -233,7 +265,9 @@ func copyTree(t *testing.T, from, to string) {
 			return nil
 		}
 		b, err := os.ReadFile(p)
-		if err != nil {
+		if err != nil && runtime.GOOS == "windows" && strings.HasSuffix(p, "-shm") {
+			return nil // locked, and not of the disk: SQLite makes it again
+		} else if err != nil {
 			return err
 		}
 		if err := os.WriteFile(q, b, fi.Mode().Perm()|0o200); err != nil {
@@ -348,7 +382,9 @@ func files(t *testing.T, root string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	if err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) && p != root {
+			return nil // a file being written took its name meanwhile
+		} else if err != nil {
 			return err
 		}
 		if e.IsDir() {
@@ -358,6 +394,9 @@ func files(t *testing.T, root string) map[string]string {
 			return nil
 		}
 		b, err := os.ReadFile(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		rel, _ := filepath.Rel(root, p)
 		out[filepath.ToSlash(rel)] = string(b)
 		return err

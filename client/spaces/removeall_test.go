@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 // A link in a space's folder that points outside it must not have its target
@@ -46,5 +47,30 @@ func TestRemoveAllLeavesTheTargetsOfLinksAlone(t *testing.T) {
 	}
 	if fi.Mode().Perm() != 0o644 {
 		t.Fatalf("the link's target changed mode: %v", fi.Mode().Perm())
+	}
+}
+
+// A file that somebody has open for a moment more, as Windows lets most open
+// one, only makes the deletion take that much longer.
+func TestRemoveAllWaitsForAFileInUse(t *testing.T) {
+	t.Parallel()
+	tree := filepath.Join(t.TempDir(), "space")
+	file := filepath.Join(tree, "folder", "f")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(300*time.Millisecond, func() { f.Close() })
+	if err := RemoveAll(tree); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(tree); !os.IsNotExist(err) {
+		t.Fatalf("the folder is still there: %v", err)
 	}
 }

@@ -134,7 +134,6 @@ var syncSteps = []string{"repaired", "fetched", "move noted", "moved", "joined",
 // device ends with everything, once.
 func TestSyncKilled(t *testing.T) {
 	t.Parallel()
-	needsKill(t)
 	for _, step := range syncSteps {
 		for nth := 1; nth <= 2; nth++ {
 			t.Run(step+"/"+string(rune('0'+nth)), func(t *testing.T) {
@@ -164,7 +163,6 @@ func TestSyncKilled(t *testing.T) {
 // new, some old, Git's lock still there.
 func TestKilledInTheMiddleOfAMove(t *testing.T) {
 	t.Parallel()
-	needsKill(t)
 	for nth := 1; nth <= 2; nth++ {
 		t.Run(string(rune('0'+nth)), func(t *testing.T) {
 			t.Parallel()
@@ -190,7 +188,6 @@ func TestKilledInTheMiddleOfAMove(t *testing.T) {
 // What was cut and saved cannot be read any more: a disk that lost it.
 func TestTheCutIsLost(t *testing.T) {
 	t.Parallel()
-	needsKill(t)
 	for _, step := range []string{"saved", "answered", "accepted"} {
 		t.Run(step, func(t *testing.T) {
 			t.Parallel()

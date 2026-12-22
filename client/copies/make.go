@@ -370,7 +370,12 @@ func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
 // badNames are the paths that not every system can store, and those that some
 // take for one.
 func badNames(files []string) []string {
-	bad := page.UnportablePaths(files)
+	return append(page.UnportablePaths(files), sameNames(files)...)
+}
+
+// sameNames are the paths that a system which ignores case, or how a letter is
+// composed, takes for one that came before.
+func sameNames(files []string) (bad []string) {
 	seen := map[string]string{}
 	for _, p := range files {
 		for q := p; q != "."; q = path.Dir(q) {
@@ -389,7 +394,7 @@ func badNames(files []string) []string {
 
 // removeFolder deletes what a copy that is not whole left behind.
 func (s *Service) removeFolder(id string) error {
-	return errors.Join(spaces.RemoveAll(s.root(id)), os.RemoveAll(s.opt.Layout.StateDir(id)))
+	return errors.Join(s.disk.remove(s.root(id)), s.disk.remove(s.opt.Layout.StateDir(id)))
 }
 
 // whyNot asks the server, in words this package can read, why Git failed: Git

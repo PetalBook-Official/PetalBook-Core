@@ -360,7 +360,6 @@ func TestRemovalOfOneSpace(t *testing.T) {
 // server.
 func TestRemovalKilled(t *testing.T) {
 	t.Parallel()
-	needsKill(t)
 	for _, step := range []string{"removing noted", "retired", "aside", "deleted", "forgotten", "confirmed"} {
 		t.Run(step, func(t *testing.T) {
 			t.Parallel()
