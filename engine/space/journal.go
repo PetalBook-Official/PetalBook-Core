@@ -729,6 +729,14 @@ func (r jrec) content() ([]byte, error) {
 	return b, nil
 }
 
+// has reports whether the frame numbered seq is in the journal.
+func (j *journal) has(seq uint64) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	_, ok := j.at[seq]
+	return ok
+}
+
 // lastSeq is the number of the last frame appended.
 func (j *journal) lastSeq() uint64 {
 	j.mu.Lock()

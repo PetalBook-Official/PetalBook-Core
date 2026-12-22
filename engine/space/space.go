@@ -404,6 +404,7 @@ func Open(opt Options) (*Space, error) {
 	var recovered map[string]Author
 	var recoveredRevs map[string]gitstore.Blob
 	var giveUp []uint64
+	var late []lateApply
 	rolledBack := "" // what stops the clone from being put back, if anything
 	if opt.Remote != nil {
 		// A space that follows a remote answers a change only after its
@@ -421,6 +422,7 @@ func Open(opt Options) (*Space, error) {
 			recovered[p] = Author{}
 		}
 	} else {
+		late, recs = lateApplies(context.Background(), g.r(), root, recs, log)
 		recovered, recoveredRevs, giveUp = recoverJournal(heal, root, recs)
 	}
 	if len(giveUp) > 0 {
@@ -543,6 +545,12 @@ func Open(opt Options) (*Space, error) {
 	// threshold, the packing starts now, in the background.
 	s.cm.sinceMaintain.Store(s.cm.openCount(stateDir))
 	s.cm.maintain()
+	for _, l := range late {
+		if err := s.finishApply(l); err != nil {
+			log.Error("a change that was accepted could not be finished; its text is in the history",
+				"change", l.change, "commit", l.commit, "error", err)
+		}
+	}
 	// Pages renamed or moved outside PetalBook since it last ran: the links
 	// that carry their ids follow them.
 	if n, err := s.RepairLinks(); err != nil {

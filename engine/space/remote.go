@@ -1272,6 +1272,28 @@ func (t *txn) touch(paths ...string) {
 	}
 }
 
+// mutateLocal is the part of mutateIn for a space that follows no remote, under
+// the space lock.
+func mutateLocal[T any](s *Space, by Author, op func(*txn) (T, error)) (T, error) {
+	s.cm.SwitchTo(by)
+	defer s.cm.begin()()
+	tx := &txn{s: s, by: by}
+	defer func() {
+		// A panic ends the change as a failure: its writes not made are
+		// given up. Not a test's crash, which stands for the process
+		// gone, where nothing more is written.
+		if r := recover(); r != nil {
+			if _, crash := r.(stopHere); !crash {
+				tx.endWrites()
+			}
+			panic(r)
+		}
+	}()
+	res, err := op(tx)
+	tx.endWrites()
+	return res, err
+}
+
 // mutate runs op, a change made by by, under the space lock the way the
 // space's mode requires.
 func mutate[T any](s *Space, by Author, op func(*txn) (T, error)) (T, error) {
@@ -1307,23 +1329,7 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 	}()
 	r := s.rem.Load()
 	if r == nil {
-		s.cm.SwitchTo(by)
-		defer s.cm.begin()()
-		tx := &txn{s: s, by: by}
-		defer func() {
-			// A panic ends the change as a failure: its writes not made are
-			// given up. Not a test's crash, which stands for the process
-			// gone, where nothing more is written.
-			if r := recover(); r != nil {
-				if _, crash := r.(stopHere); !crash {
-					tx.endWrites()
-				}
-				panic(r)
-			}
-		}()
-		res, err := op(tx)
-		tx.endWrites()
-		return res, err
+		return mutateLocal(s, by, op)
 	}
 	ctx := s.ctx
 	// refused is why the change may not go on after it waited: the space was

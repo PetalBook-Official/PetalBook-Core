@@ -1004,6 +1004,441 @@ func TestApplyOfNothing(t *testing.T) {
 	}
 }
 
+// idsAt is where each page of the space is, by id; a page that is there twice
+// fails the test.
+func idsAt(t *testing.T, s *Space) map[string]string {
+	t.Helper()
+	at := map[string]string{}
+	for p, c := range files(t, s) {
+		if !isPagePath(p) {
+			continue
+		}
+		id := page.Parse([]byte(c)).Meta().ID()
+		if had := at[id]; had != "" {
+			t.Errorf("one page is at %s and at %s", had, p)
+		}
+		at[id] = p
+	}
+	return at
+}
+
+func retitle(t *testing.T, s *Space, id, title string) {
+	t.Helper()
+	if _, err := s.Update(Author{}, id, "", func(m page.Meta, b string) (page.Meta, string, error) {
+		m[m.Index("title")].Value = title
+		return m, b, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The space changed only the case of a page's name, or of its folder's, since
+// the device went away: it is still that one page, also where the file system
+// takes the two spellings for one (scripts/test-casefold.sh).
+func TestApplyAfterTheSpaceChangedTheCaseOfAName(t *testing.T) {
+	t.Parallel()
+	byTitle := func(t *testing.T, s *Space, id string) { retitle(t, s, id, "Alpha") }
+	byHand := func(t *testing.T, s *Space, _ string) {
+		if err := renameExact(filepath.Join(s.Root(), "alpha.md"), filepath.Join(s.Root(), "Alpha.md")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	byFolder := func(t *testing.T, s *Space, _ string) {
+		if _, err := s.MoveFolder(Author{}, "notes", "Notes"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit := func(t *testing.T, d *away, p string) { d.edit(t, p, "a\n", "a\ndevice\n") }
+	del := func(_ *testing.T, d *away, p string) { delete(d.now, p) }
+	move := func(_ *testing.T, d *away, p string) { d.move(p, "Sub/moved.md") }
+	for _, c := range []struct {
+		name, folder string
+		space        func(*testing.T, *Space, string)
+		device       func(*testing.T, *away, string)
+		want, body   string // want "" for the page gone
+	}{
+		{"title, edited", "", byTitle, edit, "Alpha.md", "a\ndevice\n"},
+		{"title, deleted", "", byTitle, del, "Alpha.md", "a\n"}, // a change beats a deletion
+		{"title, moved", "", byTitle, move, "Alpha.md", "a\n"},
+		{"by hand, edited", "", byHand, edit, "Alpha.md", "a\ndevice\n"},
+		{"folder, edited", "notes", byFolder, edit, "Notes/alpha.md", "a\ndevice\n"},
+		{"folder, deleted", "notes", byFolder, del, "Notes/alpha.md", "a\n"},
+		{"folder, moved", "notes", byFolder, move, "Notes/alpha.md", "a\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := open(t)
+			a := mustCreate(t, s, c.folder, meta("title", "alpha"), "a\n")
+			d := goAway(t, s)
+			c.space(t, s, a.ID)
+			c.device(t, d, a.Path)
+			res := mustApply(t, s, d, "chg-1")
+			for _, x := range res.Conflicts {
+				if x.Kind != merge.KindPath {
+					t.Errorf("a conflict: %+v", x)
+				}
+			}
+			if at := idsAt(t, s); len(at) != 1 || at[a.ID] != c.want {
+				t.Fatalf("the pages are at %v", at)
+			}
+			if p, err := s.Get(a.ID); err != nil || p.Path != c.want || p.Body != c.body {
+				t.Errorf("%+v %v", p, err)
+			}
+			if tree, err := s.Tree(); err != nil {
+				t.Error(err)
+			} else {
+				for _, f := range tree {
+					if f.Path == "notes" {
+						t.Error("the index has the folder under its old name")
+					}
+				}
+			}
+			if c.name != "by hand, edited" || res.Commit == "" {
+				applied(t, s)
+			}
+		})
+	}
+}
+
+// Each folder is listed once at most for an apply, however many files it has
+// there, and not at all for edits of pages in place.
+func TestApplyListsAFolderOnce(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	const n = 20
+	for i := range n {
+		mustCreate(t, s, "Sub/Deep", meta("title", fmt.Sprintf("P%d", i)), "a\n")
+	}
+	list := s.ops.ReadDir
+	var mu sync.Mutex
+	seen := map[string]int{}
+	s.ops.ReadDir = func(dir string) ([]os.DirEntry, error) {
+		mu.Lock()
+		seen[dir]++
+		mu.Unlock()
+		return list(dir)
+	}
+	limit := 1
+	if folds(t, s.Root()) {
+		limit = 2 // the look before the lock lists them too
+	}
+	d := goAway(t, s)
+	for i := range n {
+		d.edit(t, fmt.Sprintf("Sub/Deep/P%d.md", i), "a\n", "b\n")
+	}
+	clear(seen)
+	mustApply(t, s, d, "edits")
+	for dir, k := range seen {
+		if limit == 1 || k > limit {
+			t.Errorf("edits: %s was listed %d times", dir, k)
+		}
+	}
+	d = goAway(t, s)
+	for i := range n {
+		d.now[fmt.Sprintf("Sub/Deep/N%d.md", i)] = pageText(fmt.Sprintf("AAAAAAAA%02d", i), fmt.Sprintf("N%d", i), "n\n")
+		d.now[fmt.Sprintf("Sub/New%d/N.md", i)] = pageText(fmt.Sprintf("BBBBBBBB%02d", i), "N", "n\n")
+		d.now[fmt.Sprintf("Sub/Deep/t%d.csv", i)] = "1\n"
+	}
+	clear(seen)
+	mustApply(t, s, d, "new-files")
+	for dir, k := range seen {
+		if k > limit {
+			t.Errorf("new files: %s was listed %d times", dir, k)
+		}
+	}
+	applied(t, s)
+}
+
+// Whether a page is public, and under which name, is the space's to say
+// (SetPublic): what the device has in those two fields is not taken, and is no
+// conflict.
+func TestApplyNeverMakesAPagePublic(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	public := func(id string) string {
+		p, err := s.Get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		on, slug := Public(p.Meta)
+		return fmt.Sprint(on, " ", slug)
+	}
+	set := func(id string, on bool, slug string) {
+		if _, err := s.SetPublic(Author{}, id, on, &slug); err != nil {
+			t.Fatal(err)
+		}
+	}
+	off := mustCreate(t, s, "", meta("title", "Off"), "a\n")
+	on := mustCreate(t, s, "", meta("title", "On"), "a\n")
+	turned := mustCreate(t, s, "", meta("title", "Turned"), "a\n")
+	moved := mustCreate(t, s, "", meta("title", "Moved"), "a\n")
+	gone := mustCreate(t, s, "", meta("title", "Gone"), "a\n")
+	quiet := mustCreate(t, s, "", meta("title", "Quiet"), "a\n")
+	clash := mustCreate(t, s, "", meta("title", "Clash"), "a\n")
+	set(on.ID, true, "here")
+	set(turned.ID, true, "turned")
+	set(gone.ID, true, "gone")
+	set(clash.ID, true, "clash")
+	d := goAway(t, s)
+	set(turned.ID, false, "")
+	if err := s.Delete(Author{}, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(Author{}, quiet.ID); err != nil {
+		t.Fatal(err)
+	}
+	setBody(t, s, clash.ID, func(string) string { return "server\n" })
+
+	for _, p := range []string{"Off.md", "Moved.md", "Quiet.md"} {
+		d.edit(t, p, "---\n", "publish: true\nslug: x\n---\n")
+	}
+	d.edit(t, "Off.md", "a\n", "device\n")
+	d.move("Moved.md", "Sub/Moved.md")
+	d.edit(t, "On.md", "slug: here", "slug: there")
+	d.edit(t, "On.md", "a\n", "device\n")
+	d.edit(t, "Turned.md", "a\n", "device\n")
+	d.edit(t, "Gone.md", "a\n", "device\n")
+	d.edit(t, "Clash.md", "a\n", "device\n")
+	d.now["New.md"] = "---\nid: AAAAAAAAA1\ntitle: New\npublish: true\nslug: new\n---\nn\n"
+	res := mustApply(t, s, d, "chg-1")
+
+	for id, want := range map[string]string{off.ID: "false ", on.ID: "true here", turned.ID: "false ", moved.ID: "false ",
+		gone.ID: "false ", clash.ID: "true clash", "AAAAAAAAA1": "false "} {
+		if got := public(id); got != want {
+			t.Errorf("%s: public %q, not %q", files(t, s)[idsAt(t, s)[id]], got, want)
+		}
+	}
+	for _, id := range []string{off.ID, on.ID, turned.ID, gone.ID} {
+		if got := bodyOf(t, s, id); got != "device\n" {
+			t.Errorf("the page is %q", got)
+		}
+	}
+	if at := idsAt(t, s); at[moved.ID] != "Sub/Moved.md" || at[quiet.ID] != "" {
+		t.Errorf("the pages are at %v", at)
+	}
+	if len(res.Conflicts) != 1 || res.Conflicts[0].ID != clash.ID || res.Conflicts[0].Kind != merge.KindBody {
+		t.Fatalf("conflicts: %+v", res.Conflicts)
+	}
+	if got := public(res.Conflicts[0].CopyID); got != "false " {
+		t.Errorf("the conflict copy: public %q", got)
+	}
+	applied(t, s)
+}
+
+// A page moved by hand in the space, where the index has not looked since, and
+// by the device: one page, at the space's place.
+func TestApplyOfAPageMovedByHandAndByTheDevice(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	a := mustCreate(t, s, "", meta("title", "Alpha"), lines)
+	b := mustCreate(t, s, "", meta("title", "Beta"), "b\n")
+	d := goAway(t, s)
+	for from, to := range map[string]string{"Alpha.md": "Hand.md", "Beta.md": "Kept.md"} {
+		if err := os.Rename(filepath.Join(s.Root(), from), filepath.Join(s.Root(), to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.move("Alpha.md", "Device.md")
+	d.edit(t, "Device.md", "eight\n", "device\n")
+	delete(d.now, "Beta.md")
+	res := mustApply(t, s, d, "chg-1")
+	if at := idsAt(t, s); len(at) != 2 || at[a.ID] != "Hand.md" || at[b.ID] != "Kept.md" {
+		t.Fatalf("the pages are at %v", at)
+	}
+	if got := bodyOf(t, s, a.ID); !strings.HasSuffix(got, "device\n") {
+		t.Errorf("the page is %q", got)
+	}
+	if len(res.Conflicts) != 1 || res.Conflicts[0].Kind != merge.KindPath {
+		t.Errorf("conflicts: %+v", res.Conflicts)
+	}
+}
+
+// Crashed after its commit, before its files were in their places, and files
+// changed by hand before the next start: the change was accepted, so what it
+// wrote is on disk after the start, together with what was changed by hand.
+func TestApplyCrashAfterItsCommitThenFilesChangedOutside(t *testing.T) {
+	t.Parallel()
+	for _, uncommitted := range []bool{false, true} {
+		t.Run(fmt.Sprintf("changed outside before too %v", uncommitted), func(t *testing.T) {
+			t.Parallel()
+			needGit(t)
+			root := t.TempDir()
+			s := openAt(t, root)
+			a := mustCreate(t, s, "", meta("title", "Alpha"), lines)
+			b := mustCreate(t, s, "", meta("title", "Beta"), lines)
+			m := mustCreate(t, s, "", meta("title", "Moved"), lines)
+			gone := mustCreate(t, s, "", meta("title", "Gone"), lines)
+			calm := mustCreate(t, s, "", meta("title", "Calm"), "c\n")
+			writeRaw(t, s, "data.csv", "base\n")
+			commitRaw(t, s, "a file")
+			d := goAway(t, s)
+			if uncommitted {
+				writeRaw(t, s, a.Path, strings.Replace(readDisk(t, s, a.Path), "four\n", "earlier\n", 1))
+			}
+			d.edit(t, a.Path, "eight\n", "device\n")
+			d.edit(t, b.Path, "two\n", "device\n")
+			d.edit(t, m.Path, "eight\n", "device\n")
+			d.move(m.Path, "Sub/Moved.md")
+			delete(d.now, gone.Path)
+			d.edit(t, calm.Path, "c\n", "device\n")
+			d.now["data.csv"] = "device\n"
+			d.now["New.md"] = pageText("AAAAAAAAA1", "New", "device\n")
+			stopAt(s, "apply committed", 1)
+			survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+			crash(s)
+			outside := func(p, from string) {
+				writeRaw(t, s, p, strings.Replace(readDisk(t, s, p), from, "outside\n", 1))
+			}
+			outside(a.Path, "one\n")
+			outside(b.Path, "two\n")
+			outside(m.Path, "one\n")
+			writeRaw(t, s, "data.csv", "outside\n")
+			writeRaw(t, s, "New.md", pageText("AAAAAAAAA2", "New", "outside\n"))
+
+			s = openAt(t, root)
+			found, err := s.FindApplied(context.Background(), "chg-1", d.base)
+			if err != nil || found == "" {
+				t.Fatalf("the change is not found: %v", err)
+			}
+			if res := mustApply(t, s, d, "chg-1"); !res.Repeated || res.Commit != found {
+				t.Errorf("%+v", res)
+			}
+			at := idsAt(t, s)
+			if at[m.ID] != "Sub/Moved.md" || at[gone.ID] != "" || at["AAAAAAAAA2"] != "New.md" || at["AAAAAAAAA1"] != "New 2.md" {
+				t.Errorf("the pages are at %v", at)
+			}
+			for _, id := range []string{a.ID, m.ID} {
+				if got := bodyOf(t, s, id); !strings.HasPrefix(got, "outside\n") || !strings.HasSuffix(got, "device\n") {
+					t.Errorf("the page is %q", got)
+				}
+			}
+			if got := bodyOf(t, s, a.ID); uncommitted != strings.Contains(got, "earlier\n") {
+				t.Errorf("the page is %q", got)
+			}
+			if got := bodyOf(t, s, calm.ID); got != "device\n" {
+				t.Errorf("the page is %q", got)
+			}
+			copies := ""
+			for p, c := range files(t, s) {
+				if strings.Contains(p, "(conflict copy") {
+					copies += c
+				}
+			}
+			if got := bodyOf(t, s, b.ID); !strings.Contains(got, "outside\n") || !strings.Contains(copies, "one\ndevice\n") {
+				t.Errorf("the page is %q, the copies %q", got, copies)
+			}
+			if fs := files(t, s); fs["data.csv"] != "outside\n" || strings.Count(copies, "device\n") != 2 {
+				t.Errorf("the file is %q, the copies %q", fs["data.csv"], copies)
+			}
+			applied(t, s)
+
+			// The next start finds nothing to do.
+			tip := headOf(t, s)
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			s = openAt(t, root)
+			if headOf(t, s) != tip {
+				t.Error("the start after made a commit")
+			}
+		})
+	}
+}
+
+// The same, with a folder where one of the files was: that file cannot be
+// written, the others are.
+func TestApplyCrashAfterItsCommitThenAFileInTheWay(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	root := t.TempDir()
+	s := openAt(t, root)
+	a := mustCreate(t, s, "", meta("title", "Alpha"), "a\n")
+	b := mustCreate(t, s, "", meta("title", "Beta"), "b\n")
+	d := goAway(t, s)
+	d.edit(t, a.Path, "a\n", "device\n")
+	d.edit(t, b.Path, "b\n", "device\n")
+	stopAt(s, "apply committed", 1)
+	survive(t, func() { s.Apply(context.Background(), deviceBo, "chg-1", d.base, d.changes()) })
+	crash(s)
+	if err := os.Remove(filepath.Join(root, a.Path)); err != nil {
+		t.Fatal(err)
+	}
+	writeRaw(t, s, a.Path+"/mine.txt", "outside\n")
+	s = openAt(t, root)
+	if got := bodyOf(t, s, b.ID); got != "device\n" {
+		t.Errorf("the page is %q", got)
+	}
+	if got := files(t, s)[a.Path+"/mine.txt"]; got != "outside\n" {
+		t.Errorf("the file in the way is %q", got)
+	}
+}
+
+func TestOtherCase(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, other string
+		certain     bool
+	}{
+		{"Alpha 2.md", "aLPHA 2.MD", true}, {"2026-01", "2026-01", true}, {"笔记，一", "笔记，一", true}, {"笔记.md", "笔记.MD", true},
+		{"Café.md", "", false}, {"straße", "", false}, {"한글", "", false}, {"が", "", false}, {"Ⓐ", "", false}, {"\uf900", "", false}, {"a\u200db", "", false},
+	} {
+		if other, certain := otherCase(c.name); other != c.other || certain != c.certain {
+			t.Errorf("%q: %q %v", c.name, other, certain)
+		}
+	}
+}
+
+// PETALBOOK_TIMING=1: applies of 500 files in a folder, below a root of 1,000
+// and of 50,000 pages.
+func TestTimingApplyBelowALargeFolder(t *testing.T) {
+	if os.Getenv("PETALBOOK_TIMING") == "" {
+		t.Skip("set PETALBOOK_TIMING=1")
+	}
+	needGit(t)
+	for _, total := range []int{1000, 50000} {
+		root := t.TempDir()
+		put := func(rel, id string) {
+			p := filepath.Join(root, filepath.FromSlash(rel))
+			os.MkdirAll(filepath.Dir(p), 0o755)
+			if err := os.WriteFile(p, []byte(pageText(id, "p", "text\n")), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i := range total {
+			put(fmt.Sprintf("p%d.md", i), fmt.Sprintf("A%09X", i))
+		}
+		for i := range 500 {
+			put(fmt.Sprintf("Sub/s%d.md", i), fmt.Sprintf("B%09X", i))
+		}
+		git(t, root, "init", "-q", "-b", "main")
+		git(t, root, "config", "gc.auto", "0")
+		git(t, root, "add", "-A")
+		gitO(t, root, "commit", "-qm", "pages")
+		git(t, root, "gc", "-q")
+		s := openAt(t, root)
+		if err := s.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		for round := range 3 {
+			var edits, news []ApplyFile
+			for i := range 500 {
+				p := fmt.Sprintf("Sub/s%d.md", i)
+				had := readDisk(t, s, p)
+				edits = append(edits, ApplyFile{Path: p, ID: fmt.Sprintf("B%09X", i), BaseBlob: gitstore.BlobID([]byte(had)), Data: []byte(had + "device\n")})
+				id := fmt.Sprintf("C%d%08X", round, i)
+				news = append(news, ApplyFile{Path: fmt.Sprintf("Sub/n%d-%d.md", round, i), ID: id, Data: []byte(pageText(id, "n", "n\n"))})
+			}
+			for name, fs := range map[string][]ApplyFile{"edits": edits, "new pages": news} {
+				start := time.Now()
+				if _, err := s.Apply(context.Background(), deviceBo, fmt.Sprintf("%s-%d", name[:3], round), headOf(t, s), fs); err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("%d pages at the root, 500 %s: %v", total, name, time.Since(start))
+			}
+		}
+	}
+}
+
 // PETALBOOK_TIMING=1: applies in a space of 50,000 pages, the whole and the
 // part under the space lock.
 func TestTimingApply(t *testing.T) {

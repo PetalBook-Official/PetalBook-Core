@@ -24,6 +24,12 @@ package space
 //     be made; a remote that moved meanwhile has it planned again on the new
 //     tip.
 //
+// Whether a page is public, and its slug, is the space's to say: only SetPublic
+// changes it, after checks an apply does not make. The two fields of the header
+// are not taken from the device, and leaving them out is no refusal and no
+// conflict: a page keeps what the space has, and a page the space does not have
+// (new, a conflict copy, one it deleted that comes back) is not public.
+//
 // The commit names the change (OfflineTrailer), so a device that did not get
 // the answer can ask again: FindApplied finds the commit, and Apply itself
 // looks between the base and the tip before it merges anything.
@@ -145,9 +151,14 @@ type applyFile struct {
 	ApplyFile
 	page bool
 	blob string // the blob id of the new content, "" for a deletion
+	// read, when set, gives the content in place of Data and File.
+	read func() ([]byte, error)
 }
 
 func (f *applyFile) content() ([]byte, error) {
+	if f.read != nil {
+		return f.read()
+	}
 	if f.File != "" {
 		return osfile.ReadFile(f.File)
 	}
@@ -158,7 +169,9 @@ func (f *applyFile) content() ([]byte, error) {
 // commit base got: see the top of this file.
 //
 // Cost: what the files of the change cost, and one listing of each folder that
-// gets a new file; not the size of the space.
+// gets a new file and of those above it (and of each folder of the change where
+// the file system may know a name under another spelling: dirNames.spelled); not
+// the size of the space.
 func (s *Space) Apply(ctx context.Context, by Author, change, base string, files []ApplyFile) (*ApplyResult, error) {
 	if s.evicted || s.cm == nil {
 		return nil, errors.New("the space is evicted")
@@ -175,13 +188,6 @@ func (s *Space) Apply(ctx context.Context, by Author, change, base string, files
 	if err != nil {
 		return nil, err
 	}
-	// Pages moved by hand since the index last looked are found first: the
-	// walk that takes is not made under the lock.
-	for _, f := range fs {
-		if f.page && !f.Delete && f.BaseBlob != "" {
-			s.refresh(f.ID)
-		}
-	}
 	// The base's text of a file is needed only when the space has another now.
 	// It is read here, outside the lock; a file that changes in the meantime
 	// makes one more round.
@@ -189,6 +195,7 @@ func (s *Space) Apply(ctx context.Context, by Author, change, base string, files
 	if err := s.loadBases(ctx, repo, fs, bases); err != nil {
 		return nil, err
 	}
+	s.refreshApplied(fs, bases)
 	for {
 		var made *txn
 		res, err := mutateIn(ctx, s, by, func(tx *txn) (*ApplyResult, error) {
@@ -209,6 +216,44 @@ func (s *Space) Apply(ctx context.Context, by Author, change, base string, files
 			res.Commit, res.Tip = made.commit, made.commit
 		}
 		return res, nil
+	}
+}
+
+// refreshApplied has the index find the pages of a change that were moved by
+// hand since it last looked: the walk that takes is not made under the lock.
+// They are the pages the device edited, those it has elsewhere now, and those
+// whose file is not what it was at the base (also when the device deleted it,
+// which a move is one half of). A new page has nothing to be found.
+func (s *Space) refreshApplied(files []*applyFile, bases map[string][]byte) {
+	var ids []string
+	for _, f := range files {
+		if !f.page {
+			continue
+		}
+		if !f.Delete {
+			if _, known := s.idx.PathByID(f.ID); known || f.BaseBlob != "" {
+				ids = append(ids, f.ID)
+			}
+		}
+		if data, ok := bases[f.BaseBlob]; ok {
+			ids = append(ids, page.Parse(data).Meta().ID())
+		}
+	}
+	names := newDirNames(s.root, s.ops)
+	looked := false
+	for _, id := range uniq(ids) {
+		if id == "" {
+			continue
+		}
+		s.refresh(id)
+		// A name changed by hand only in its case still opens under the old
+		// one where the file system ignores case.
+		if p, ok := s.idx.PathByID(id); ok && !looked {
+			if is, err := names.spelled(p); err == nil && !is {
+				looked = true
+				s.resyncNow()
+			}
+		}
 	}
 }
 
@@ -454,8 +499,8 @@ func (s *Space) applyLocked(tx *txn, change, base string, files []*applyFile, ba
 			return &ApplyResult{Tip: head, Commit: done, Repeated: true}, nil
 		}
 	}
-	pl := &applyPlan{s: s, files: files, bases: bases, atBase: head == base,
-		now: map[string]*fileNow{}, taken: map[string]map[string]bool{}}
+	pl := s.newApplyPlan(files, bases)
+	pl.atBase = head == base
 	if err := pl.make(); err != nil {
 		return nil, err
 	}
@@ -484,7 +529,7 @@ func (s *Space) pushWaits(ctx context.Context, tx *txn, repo gitstore.Store, hea
 	return tx.remote && (len(r.pending) > 0 || r.busy) && repo.RemoteTip(ctx, r.branch) != head
 }
 
-// applyMessage is the message of the commit of an apply.
+// applyMessage is the message of the commit of an apply; change "" names none.
 func applyMessage(pl *applyPlan, change string) string {
 	var cs []gitstore.Change
 	moves := map[string]string{}
@@ -502,8 +547,11 @@ func applyMessage(pl *applyPlan, change string) string {
 		moves[m.to] = m.from
 	}
 	list := commitMessage(asMoved(cs, moves))
-	return "Offline changes: " + strings.ToLower(list[:1]) + list[1:] +
-		"\n\nChanged-via: " + ViaOffline + "\n" + OfflineTrailer + ": " + change
+	msg := "Offline changes: " + strings.ToLower(list[:1]) + list[1:] + "\n\nChanged-via: " + ViaOffline
+	if change != "" {
+		msg += "\n" + OfflineTrailer + ": " + change
+	}
+	return msg
 }
 
 // fileNow is what the space has at a path: blob "" for nothing.
@@ -533,9 +581,11 @@ type applyPlan struct {
 	bases  map[string][]byte
 	atBase bool // the space is at the base: a clash of names is the device's
 
-	now     map[string]*fileNow
-	taken   map[string]map[string]bool // names used in a folder, by NameKey
-	leaving map[string]bool            // paths whose file goes
+	names     *dirNames
+	now       map[string]*fileNow
+	taken     map[string]map[string]bool // names used in a folder, by NameKey
+	leaving   map[string]bool            // paths whose file goes
+	leavingIn map[string][]string        // the same as it was before anything got a place, by folder
 
 	writes, removes []applyWrite
 	moved           []movedPage
@@ -544,15 +594,14 @@ type applyPlan struct {
 	fileConflicts   []FileConflict
 }
 
+func (s *Space) newApplyPlan(files []*applyFile, bases map[string][]byte) *applyPlan {
+	return &applyPlan{s: s, files: files, bases: bases, names: newDirNames(s.root, s.ops),
+		now: map[string]*fileNow{}, taken: map[string]map[string]bool{}, leavingIn: map[string][]string{}}
+}
+
 func (pl *applyPlan) make() error {
-	// Two paths of the request that some file systems take for one (a name
-	// that changed only its case) are told apart by the listing.
-	keys := map[string]int{}
 	for _, f := range pl.files {
-		keys[page.NameKey(f.Path)]++
-	}
-	for _, f := range pl.files {
-		if _, err := pl.look(f.Path, f.BaseBlob == "" || keys[page.NameKey(f.Path)] > 1); err != nil {
+		if _, err := pl.look(f.Path); err != nil {
 			return err
 		}
 	}
@@ -576,6 +625,10 @@ func (pl *applyPlan) make() error {
 			pl.leaving[w.rel] = true
 		}
 	}
+	for p := range pl.leaving {
+		dir := folderOf(p)
+		pl.leavingIn[dir] = append(pl.leavingIn[dir], path.Base(p))
+	}
 	if err := pl.placePages(pages, involved); err != nil {
 		return err
 	}
@@ -594,9 +647,11 @@ func (pl *applyPlan) make() error {
 }
 
 // look is what the space has at p, read once. A link, a folder, or a file where
-// p needs a folder is refused. exact says that only a file listed under this
-// very spelling counts.
-func (pl *applyPlan) look(p string, exact bool) (*fileNow, error) {
+// p needs a folder is refused. A file whose name, or whose folder's, is spelled
+// otherwise is not at p, also when the file system opens it there: the space
+// changed the case of the name, which is a move like any other, or the two
+// spellings are two paths of the change.
+func (pl *applyPlan) look(p string) (*fileNow, error) {
 	if n := pl.now[p]; n != nil {
 		return n, nil
 	}
@@ -622,7 +677,9 @@ func (pl *applyPlan) look(p string, exact bool) (*fileNow, error) {
 			return nil, refuseApply(ErrApplyBlocked, p)
 		}
 	}
-	if exact && !listedPath(abs) {
+	if is, err := pl.names.spelled(p); err != nil {
+		return nil, err
+	} else if !is {
 		pl.now[p] = n
 		return n, nil
 	}
@@ -651,6 +708,7 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 	var bp, op, tp []merge.Page
 	var need []string
 	var ids []string
+	was := map[string]page.Meta{} // the header of each page at the base, by id
 	any := false
 	for _, f := range pl.files {
 		if !f.page {
@@ -673,15 +731,9 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 				continue
 			}
 			bp = append(bp, merge.Page{Path: f.Path, Data: data})
-			ids = append(ids, page.Parse(data).Meta().ID())
-		}
-		if !f.Delete {
-			tp = append(tp, merge.Page{Path: f.Path, Data: f.Data})
-			ids = append(ids, f.ID)
-			if n.blob != f.BaseBlob {
-				// A copy of this very version that an earlier apply kept.
-				ids = append(ids, merge.CopyID(merge.Page{Data: f.Data}))
-			}
+			m := page.Parse(data).Meta()
+			was[m.ID()] = m
+			ids = append(ids, m.ID())
 		}
 	}
 	if len(need) > 0 {
@@ -689,6 +741,24 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 	}
 	if !any {
 		return nil, involved, nil
+	}
+	for _, f := range pl.files {
+		if !f.page || f.Delete {
+			continue
+		}
+		// With the base's fields the device changed nothing about them, so the
+		// merge keeps the space's.
+		data, err := withPublishOf(f.Data, was[f.ID])
+		if err != nil {
+			return nil, nil, refuseApply(ErrApplyPage, f.Path)
+		}
+		p := merge.Page{Path: f.Path, Data: data}
+		tp = append(tp, p)
+		ids = append(ids, f.ID)
+		if pl.now[f.Path].blob != f.BaseBlob {
+			// A copy of this very version that an earlier apply kept.
+			ids = append(ids, merge.CopyID(p))
+		}
 	}
 	// A page is the same page wherever the space has moved it.
 	for _, id := range uniq(ids) {
@@ -699,7 +769,7 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 		if !ok || involved[p] || !isPagePath(p) {
 			continue
 		}
-		n, err := pl.look(p, false)
+		n, err := pl.look(p)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -707,12 +777,54 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 			involved[p] = true
 		}
 	}
+	ours := map[string]bool{}
 	for p := range involved {
 		op = append(op, merge.Page{Path: p, Data: pl.now[p].data})
+		ours[page.Parse(pl.now[p].data).Meta().ID()] = true
 	}
 	res := merge.MergeWith(bp, op, tp, merge.Options{OursFirst: true, Used: s.idx.HasID})
 	pl.conflicts = res.Conflicts
+	for i := range res.Pages {
+		if p := &res.Pages[i]; p.ID != "" && !ours[p.ID] {
+			if p.Data, err = withPublishOf(p.Data, nil); err != nil {
+				return nil, nil, refuseApply(ErrApplyPage, p.Path)
+			}
+		}
+	}
 	return res.Pages, involved, nil
+}
+
+// withPublishOf is the page data with the fields that make it public
+// (isPublishKey) as they are in the header of: those it lacks are taken out.
+func withPublishOf(data []byte, of page.Meta) ([]byte, error) {
+	doc := page.Parse(data)
+	var meta page.Meta
+	for _, f := range doc.Meta() {
+		if isPublishKey(f.Key) {
+			v, ok := of.Get(f.Key)
+			if !ok {
+				continue
+			}
+			f.Value = v
+		}
+		meta = append(meta, f)
+	}
+	for _, f := range of {
+		if isPublishKey(f.Key) && meta.Index(f.Key) < 0 {
+			meta = append(meta, f)
+		}
+	}
+	if page.MetaEqual(doc.Meta(), meta) {
+		return data, nil
+	}
+	if err := doc.SetMeta(meta); err != nil {
+		return nil, err
+	}
+	out := doc.Bytes()
+	if strings.Contains(string(data), "\r\n") {
+		out = []byte(strings.ReplaceAll(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n", "\r\n"))
+	}
+	return out, nil
 }
 
 // placePages gives each page of the merge a path that is free, and notes what
@@ -720,7 +832,7 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 func (pl *applyPlan) placePages(pages []merge.Page, involved map[string]bool) error {
 	asked := map[string]bool{}
 	for _, f := range pl.files {
-		asked[f.Path] = !f.Delete
+		asked[f.Path] = !f.Delete && f.BaseBlob == ""
 	}
 	was := map[string]string{} // the path the space has a page at
 	for p := range involved {
@@ -777,9 +889,9 @@ func (pl *applyPlan) renamed(id, from, to string) {
 }
 
 // place finds the path a new file wanted at p gets: folders as the space spells
-// them, and a name nothing there has, in any case. asked says the request named
-// this path: a clash is then the device's own when the space has not changed
-// since, and is refused.
+// them, and a name nothing there has, in any case. asked says the request made
+// a new file at this path: a clash is then the device's own when the space has
+// not changed since, and is refused.
 func (pl *applyPlan) place(p string, asked bool) (string, error) {
 	dir, file := path.Split(p)
 	dir = strings.TrimSuffix(dir, "/")
@@ -787,7 +899,7 @@ func (pl *applyPlan) place(p string, asked bool) (string, error) {
 	if !strings.HasPrefix(p, AssetsDir+"/") {
 		var err error
 		var existed bool
-		if canon, existed, err = pl.s.resolveFolder(dir); err == nil && !existed && ValidNewFolder(canon) != nil {
+		if canon, existed, err = pl.names.resolve(dir); err == nil && !existed && ValidNewFolder(canon) != nil {
 			return "", refuseApply(ErrApplyPath, p) // a folder named like a page
 		}
 		if err != nil {
@@ -824,14 +936,16 @@ func (pl *applyPlan) takenIn(dir string) (map[string]bool, error) {
 	if t := pl.taken[dir]; t != nil {
 		return t, nil
 	}
-	t, err := pl.s.takenKeys(filepath.Join(pl.s.root, filepath.FromSlash(dir)))
+	l, err := pl.names.list(filepath.Join(pl.s.root, filepath.FromSlash(dir)))
 	if err != nil {
 		return nil, err
 	}
-	for p := range pl.leaving {
-		if d := path.Dir(p); d == dir || d == "." && dir == "" {
-			delete(t, page.NameKey(path.Base(p)))
-		}
+	t := make(map[string]bool, len(l.entries))
+	for k := range l.byKey() {
+		t[k] = true
+	}
+	for _, name := range pl.leavingIn[dir] {
+		delete(t, page.NameKey(name))
 	}
 	pl.taken[dir] = t
 	return t, nil
@@ -876,11 +990,11 @@ func (pl *applyPlan) placeOthers(ws []applyWrite) error {
 		if w.old == "" {
 			if w.rel != w.from.Path {
 				// A conflict copy: made by an earlier apply already?
-				if n, err := pl.look(w.rel, false); err == nil && n.blob == w.blob {
+				if n, err := pl.look(w.rel); err == nil && n.blob == w.blob {
 					continue
 				}
 			}
-			at, err := pl.place(w.rel, w.rel == w.from.Path)
+			at, err := pl.place(w.rel, w.rel == w.from.Path && w.from.BaseBlob == "")
 			if err != nil {
 				return err
 			}
@@ -999,21 +1113,23 @@ func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Store, pl
 		}
 	}()
 	targets := make([]string, len(pl.writes))
+	folders := map[string]string{} // their paths on disk; the plan has them as they are spelled there
 	for i := range pl.writes {
-		w := &pl.writes[i]
-		dir, abs := path.Dir(w.rel), ""
-		if strings.HasPrefix(w.rel, AssetsDir+"/") {
-			abs, err = s.assetDir(tx, dir)
-		} else {
-			if dir == "." {
-				dir = ""
+		rel := pl.writes[i].rel
+		dir := folderOf(rel)
+		abs, ok := folders[dir]
+		if !ok {
+			if strings.HasPrefix(rel, AssetsDir+"/") {
+				abs, err = s.assetDir(tx, dir)
+			} else {
+				abs, err = s.makeFolder(tx, dir)
 			}
-			_, abs, err = s.ensureFolder(tx, dir)
+			if err != nil {
+				return "", err
+			}
+			folders[dir] = abs
 		}
-		if err != nil {
-			return "", err
-		}
-		targets[i] = filepath.Join(abs, path.Base(w.rel))
+		targets[i] = filepath.Join(abs, path.Base(rel))
 	}
 	if ready, err = stageApply(pl.writes, targets); err != nil {
 		return "", err
