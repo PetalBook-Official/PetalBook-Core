@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/rand"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -380,5 +381,52 @@ func TestADownloadThatFailsBeforeAByteIsReported(t *testing.T) {
 	ev := h.eventsN()
 	if code < 400 || len(ev) != 1 || ev[0].Outcome != ExportFailed || ev[0].Sent != 0 {
 		t.Fatalf("%d %+v", code, ev)
+	}
+}
+
+// keptHost is a host that keeps the exports it makes in the background.
+type keptHost struct {
+	*exportHost
+	days int
+}
+
+func (h keptHost) ExportDays(*Call) int { return h.days }
+
+// The plan of an export that is made in the background says how many days the
+// file is kept, when the host keeps one; a download sent now has no such thing,
+// and the engine, which has no jobs, never says it.
+func TestThePlanOfAJobSaysHowLongTheFileIsKept(t *testing.T) {
+	t.Parallel()
+	h := &exportHost{}
+	l := localWith(t, h)
+	for _, title := range []string{"One", "Two"} {
+		if _, err := l.opt.Space.Create(space.Author{}, space.CreateInput{Meta: page.Meta{{Key: "title", Value: title}}, Body: "hello"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan := func() map[string]any {
+		t.Helper()
+		code, body, _ := fetch(t, l, "/api/spaces/default/export/plan?folder=&format=md")
+		var out map[string]any
+		if err := json.Unmarshal([]byte(body), &out); code != 200 || err != nil {
+			t.Fatalf("plan: %d %s %v", code, body, err)
+		}
+		return out
+	}
+	l.h.host = keptHost{h, 3}
+	if p := plan(); p["mode"] != "stream" || p["days"] != nil {
+		t.Errorf("a download sent now: %v", p)
+	}
+	h.lim = export.Limits{MaxFiles: 1}
+	if p := plan(); p["mode"] != "job" || p["days"] != float64(3) || p["files"] != float64(2) || p["type"] != "application/zip" {
+		t.Errorf("a job: %v", p)
+	}
+	l.h.host = keptHost{h, 0}
+	if p := plan(); p["mode"] != "job" || p["days"] != nil {
+		t.Errorf("a host that does not say: %v", p)
+	}
+	l.h.host = h
+	if p := plan(); p["mode"] != "job" || p["days"] != nil {
+		t.Errorf("a host that keeps none: %v", p)
 	}
 }

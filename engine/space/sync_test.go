@@ -907,7 +907,7 @@ func TestSyncOfASpaceWithNoHistoryKeepsItsOwnFiles(t *testing.T) {
 		defer c.mu.Unlock()
 		c.cm.runMu.Lock()
 		defer c.cm.runMu.Unlock()
-		_, _, _, err := c.joinLocked(context.Background(), y, &SyncResult{})
+		_, _, _, err := c.joinLocked(context.Background(), y, JoinOptions{}, &SyncResult{})
 		return err
 	}
 	// .petalbook/space.yml is there, uncommitted, with another name in it.

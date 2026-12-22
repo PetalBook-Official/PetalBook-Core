@@ -2,7 +2,11 @@ import type { MyExportsMessages } from '../myExportsTypes.ts'
 
 export const myExportsEn: MyExportsMessages = {
   title: 'My exports',
-  description: 'Exports generated in the background are kept here for a limited time and can be downloaded.',
+  description: 'Exports generated in the background, from every space. Each is deleted when it expires.',
+  accountKept: (size) => `This includes the copy of your account data (${size}).`,
+  accountActive:
+    'The copy of your account data is also being generated. It counts towards the exports you can have in progress.',
+  accountKeptLink: 'Manage it in Profile',
   list: 'Exports',
   loadFailed: 'Your exports could not be loaded',
   empty: 'No exports yet.',
@@ -42,7 +46,7 @@ export const myExportsEn: MyExportsMessages = {
     title: 'Download my account data',
     copyTitle: 'Copy of my account data',
     copyHelp: 'A zip of the data the server holds about your account, generated in the background.',
-    readyInList: 'Your copy is listed in My exports above. To request a new one, delete it there first.',
+    readyNote: 'To request a new copy, delete this one first.',
     open: 'Request a copy…',
     dialogTitle: 'Request a copy of my account data',
     confirm: 'Request a copy',
@@ -82,13 +86,15 @@ export const myExportsEn: MyExportsMessages = {
   },
   job: {
     button: 'Generate in the background',
-    confirmTitle: (format: string) => `Generate “${format}” in the background?`,
-    confirmBody:
-      'The export is generated on the server and is not downloaded now. When it is ready, it is listed under Settings, My data, and you are notified.',
     keep: 'Cancel',
     starting: 'Starting…',
-    intro: (files, size) =>
-      `This export is large (${files} files, about ${size}). It cannot be downloaded directly, but it can be generated in the background and downloaded later.`,
+    intro: (files, size) => `This export is large (${files} files, about ${size}) and cannot be downloaded directly.`,
+    where: (days) =>
+      `The file is generated on the server in the background. You will be notified, and it is listed in My exports on the Import & export page. ${
+        days === undefined
+          ? 'It is deleted when it expires; the expiry is shown there.'
+          : `It is kept for ${days === 1 ? '1 day' : `${days} days`}, then deleted.`
+      }`,
     introPage: (files) => `This is too large to download directly (${files} files).`,
     started: 'The export is being generated in the background. You will be notified when it is ready.',
     open: 'Open My exports',

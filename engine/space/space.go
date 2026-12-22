@@ -4,6 +4,7 @@
 package space
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -68,6 +70,9 @@ type Options struct {
 	// WriteGate, when set, is asked before every change to the files: an error
 	// it returns refuses the change (the storage policy's deadline, see
 	// internal/spaces). Drafts are not files of the space and never ask it.
+	// Open asks it too: while it refuses, Open writes and commits nothing of
+	// its own (space.yml, the repair of links); it only finishes what an
+	// earlier run was making.
 	WriteGate func() error
 	// OnRebuild, when set, is told the phases of a big sync of the index that
 	// Open makes (index.PhaseWaiting while it waits for one of the server's
@@ -112,12 +117,21 @@ type Space struct {
 
 	// gate is Options.WriteGate.
 	gate func() error
+	// serving counts the fetches being answered (serve.go).
+	serving servings
+	// held is what fetches are shown while Connect moves the branch, else nil.
+	held atomic.Pointer[heldTip]
 	// evicted is set for a space opened by OpenIndexOnly: it has an index and
 	// no files, so only what the index answers is available.
 	evicted bool
 
 	mu     sync.Mutex // serializes every change to files and the index
 	closed bool       // set by Close, under mu: later changes are refused before they write
+	// late are the changes that were accepted and whose files are not in their
+	// places yet (apply_late.go), in their order, and lateNext is when they are
+	// tried again. Both under mu.
+	late     []lateApply
+	lateNext time.Time
 	// rem is set while the space follows a remote repository. It is switched
 	// under mu.
 	rem atomic.Pointer[remote]
@@ -290,8 +304,9 @@ func Open(opt Options) (*Space, error) {
 	// back is committed with the first commit. A space that follows a remote
 	// writes nothing there by itself; the first change that does puts it
 	// right, and pushes that first.
+	mayWrite := opt.WriteGate == nil || opt.WriteGate() == nil
 	var refilled []string
-	if opt.Remote == nil && firstBlockedOwn(root) != "" {
+	if opt.Remote == nil && mayWrite && firstBlockedOwn(root) != "" {
 		b := firstBlockedOwn(root)
 		w := wayWriter{
 			record: func(rel string, deleted bool, _ []byte) (func(), error) {
@@ -324,10 +339,10 @@ func Open(opt Options) (*Space, error) {
 	}
 	ours := refilled // files under .petalbook the server made, for the first commit
 	var name string
-	if opt.Remote != nil {
+	if opt.Remote != nil || !mayWrite {
 		// A space that follows a remote never makes tracked files of its own
 		// here: they would be commits nobody pushes. Its name is read, not
-		// written.
+		// written. The same for one that must not be written to now.
 		name = readSpaceName(root, opt.Name)
 	} else {
 		d, err := mkdirIn(root, ".petalbook")
@@ -399,7 +414,8 @@ func Open(opt Options) (*Space, error) {
 	heal.setStateDir(stateDir)
 	var recovered map[string]Author
 	var recoveredRevs map[string]gitstore.Blob
-	var giveUp []uint64
+	var unfinished, giveUp []uint64
+	var late []lateApply
 	rolledBack := "" // what stops the clone from being put back, if anything
 	if opt.Remote != nil {
 		// A space that follows a remote answers a change only after its
@@ -417,7 +433,22 @@ func Open(opt Options) (*Space, error) {
 			recovered[p] = Author{}
 		}
 	} else {
-		recovered, recoveredRevs, giveUp = recoverJournal(heal, root, recs)
+		var committed map[uint64]lateApply
+		late, committed, recs = lateApplies(context.Background(), g.r(), root, recs, log)
+		recovered, recoveredRevs, unfinished = recoverJournal(heal, root, recs)
+		// One that is in the history already is not given up: it is finished
+		// below, like those whose files were changed.
+		for _, tx := range unfinished {
+			if l, ok := committed[tx]; ok {
+				late = append(late, l)
+			} else {
+				giveUp = append(giveUp, tx)
+			}
+		}
+		slices.SortFunc(late, func(a, b lateApply) int { return cmp.Compare(a.tx, b.tx) })
+		for _, l := range late {
+			jrn.hold(l.tx, l.frames)
+		}
 	}
 	if len(giveUp) > 0 {
 		ks := make([]jrec, len(giveUp))
@@ -527,7 +558,7 @@ func Open(opt Options) (*Space, error) {
 		s.fillEditors()
 		return s, nil
 	}
-	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs))
+	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs, unfinished...))
 	s.cm.setOnCommit(func(paths []string) {
 		heal.committed(paths)
 		if f := s.committed.Load(); f != nil && len(paths) > 0 {
@@ -539,6 +570,12 @@ func Open(opt Options) (*Space, error) {
 	// threshold, the packing starts now, in the background.
 	s.cm.sinceMaintain.Store(s.cm.openCount(stateDir))
 	s.cm.maintain()
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.late = late
+		s.finishLate()
+	}()
 	// Pages renamed or moved outside PetalBook since it last ran: the links
 	// that carry their ids follow them.
 	if n, err := s.RepairLinks(); err != nil {
@@ -616,7 +653,8 @@ func (s *Space) Close() error {
 		}
 	}
 	s.mu.Unlock()
-	s.editors.wait() // the read of the last editors ends (s.cancel stopped its git) before the index closes
+	s.serving.close() // git of a fetch being answered ends (s.cancel stopped it)
+	s.editors.wait()  // the read of the last editors ends (s.cancel stopped its git) before the index closes
 	var err error
 	if s.cm != nil {
 		if remoteCount >= 0 {

@@ -154,9 +154,9 @@ describe('the MCP guide', () => {
     let release: () => void = () => undefined
     const gate = new Promise<void>((r) => (release = r))
     await open(offMcp, { delay: (_m, url) => (url.startsWith('/api/settings') ? gate : 0) })
+    await settle(() => document.querySelector('[data-slot="mcp-pending"]') !== null, 'the section, still asking')
     expect(text()).not.toContain(g.off)
     expect(guide()).toBeNull()
-    expect(document.querySelector('[data-slot="mcp-pending"]')).not.toBeNull()
     release()
     await settle(() => text().includes(g.off), 'the line')
     expect(document.querySelector('[data-slot="mcp-pending"]')).toBeNull()

@@ -280,9 +280,13 @@ var builtinKeys = map[string]bool{"id": true, "title": true, "subtitle": true, "
 // cover, page_width).
 func IsBuiltinKey(key string) bool { return builtinKeys[key] }
 
-// IsReservedKey reports whether key is kept for later use by the application
-// (publishing, and the focus of a cover image): a property may not be given
-// this name.
+// ConflictOfKey is the header field of a conflict copy that names the page it
+// is a copy of, by id (engine/merge writes it).
+const ConflictOfKey = "conflict_of"
+
+// IsReservedKey reports whether key is kept by the application for its own use
+// (publishing, the focus of a cover image, the original of a conflict copy): a
+// property may not be given this name.
 func IsReservedKey(key string) bool {
-	return key == "publish" || key == "slug" || key == "cover_position"
+	return key == "publish" || key == "slug" || key == "cover_position" || key == ConflictOfKey
 }

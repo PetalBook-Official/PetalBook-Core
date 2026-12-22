@@ -333,68 +333,7 @@ func (s *Space) moveIntent(tx *txn, rel, folder string) func(name string) error 
 // folder, so the path, the tree and the index agree. existed reports whether
 // the whole path was already there.
 func (s *Space) resolveFolder(rel string) (canon string, existed bool, err error) {
-	if rel == "" {
-		return "", true, nil
-	}
-	cur := s.root
-	existed = true
-	var out []string
-	for _, seg := range strings.Split(rel, "/") {
-		name := seg
-		if existed {
-			entries, rerr := s.ops.ReadDir(cur)
-			switch {
-			case rerr != nil && errors.Is(rerr, fs.ErrNotExist):
-				existed = false
-			case rerr != nil:
-				return "", false, rerr
-			default:
-				found := ""
-				for _, e := range entries { // an exact match wins
-					if e.Name() == seg {
-						found = e.Name()
-					}
-				}
-				for _, e := range entries {
-					if found == "" && page.NameKey(e.Name()) == page.NameKey(seg) {
-						found = e.Name()
-					}
-				}
-				if found == "" {
-					// Not in the listing under any spelling this code can fold,
-					// yet the file system may still take the name for one of the
-					// entries (ß and ss, the Greek sigmas, are one name to some).
-					// Ask it: the entry that is the same file is the folder.
-					if fi, lerr := s.ops.Lstat(filepath.Join(cur, seg)); lerr == nil {
-						for _, e := range entries {
-							if ei, ierr := e.Info(); ierr == nil && s.ops.SameFile(fi, ei) {
-								found = e.Name()
-								break
-							}
-						}
-					}
-				}
-				if found == "" {
-					existed = false
-					break
-				}
-				for _, e := range entries {
-					if e.Name() == found {
-						if e.Type()&fs.ModeSymlink != 0 {
-							return "", false, invalidf("Path %q goes through a symbolic link.", rel)
-						}
-						if !e.IsDir() {
-							return "", false, fmt.Errorf("%w: %q is a file", ErrExists, found)
-						}
-					}
-				}
-				name = found
-			}
-		}
-		out = append(out, name)
-		cur = filepath.Join(cur, name)
-	}
-	return strings.Join(out, "/"), existed, nil
+	return newDirNames(s.root, s.ops).resolve(rel)
 }
 
 // ensureFolder creates a folder path (and records it) and returns it as it is
@@ -407,11 +346,18 @@ func (s *Space) ensureFolder(tx *txn, rel string) (canon, abs string, err error)
 	if err != nil {
 		return "", "", err
 	}
+	abs, err = s.makeFolder(tx, canon)
+	return canon, abs, err
+}
+
+// makeFolder is ensureFolder for a path that is spelled as on disk already
+// (resolveFolder): nothing is listed.
+func (s *Space) makeFolder(tx *txn, canon string) (abs string, err error) {
 	if abs, err = s.abs(canon); err != nil {
-		return "", "", err
+		return "", err
 	}
 	if canon == "" {
-		return "", abs, nil
+		return abs, nil
 	}
 	// The directories this call makes are noted, so a change that is undone
 	// can remove them again.
@@ -426,13 +372,13 @@ func (s *Space) ensureFolder(tx *txn, rel string) (canon, abs string, err error)
 		missing = append([]string{d}, missing...)
 	}
 	if err := notPageNames(missing); err != nil {
-		return "", "", err
+		return "", err
 	}
 	if err := os.MkdirAll(abs, 0o755); err != nil {
-		return "", "", err
+		return "", err
 	}
 	tx.created = append(tx.created, missing...)
-	return canon, abs, s.idx.AddFolder(canon)
+	return abs, s.idx.AddFolder(canon)
 }
 
 // notPageNames refuses to make a folder whose name ends in .md: that is how

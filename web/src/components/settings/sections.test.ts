@@ -52,7 +52,6 @@ describe('which sections are shown', () => {
       'tokens',
       'connections',
       'usage',
-      'data',
       'organizations',
       'general',
       'types',
@@ -71,7 +70,6 @@ describe('which sections are shown', () => {
       'tokens',
       'connections',
       'usage',
-      'data',
       'organizations',
       'general',
       'types',
@@ -82,16 +80,35 @@ describe('which sections are shown', () => {
       'import',
     ])
   })
-  it("the My data section is the signed-in person's: not in single-user mode, not signed out", () => {
-    expect(ids(member)).toContain('data')
-    expect(ids(single)).not.toContain('data')
-    expect(ids({ ...member, signedIn: false })).not.toContain('data')
+  it('there is no My data section: its address names none', () => {
+    expect(ids(member)).not.toContain('data')
+    expect(isSectionId('data')).toBe(false)
   })
-  it('Import & export is not listed for a reader of a space whose export is switched off', () => {
-    expect(ids({ ...viewer, canExport: false })).not.toContain('import')
-    expect(ids({ ...viewer, canExport: true })).toContain('import')
-    // A writer still has the import.
-    expect(ids({ ...member, canExport: false })).toContain('import')
+  const place = (v: Visibility) => visibleSections(v).find((s) => s.id === 'import')?.group
+  it('Import & export is under the space while there is something to import into or export', () => {
+    expect(place(member)).toBe('space')
+    expect(place({ ...viewer, canExport: true })).toBe('space')
+    expect(place({ ...member, canExport: false })).toBe('space')
+    expect(place(single)).toBe('space')
+  })
+  it('a signed-in person keeps it for My exports, under the account, when the space offers neither', () => {
+    for (const v of [
+      { ...viewer, canExport: false },
+      { ...member, hasSpace: false },
+      { ...member, canRead: false, canWrite: false },
+    ]) {
+      expect(place(v)).toBe('account')
+      expect(ids(v).indexOf('import')).toBe(ids(v).indexOf('organizations') - 1)
+      expect(groupsOf(visibleSections(v)).filter((g) => g.group === 'account')).toHaveLength(1)
+    }
+  })
+  it('is not listed under the account while the spaces are not yet known', () => {
+    expect(ids({ ...member, hasSpace: false, spacesPending: true })).not.toContain('import')
+  })
+  it('on a server of one person, and signed out, it is only for a space', () => {
+    expect(ids({ ...single, hasSpace: false })).not.toContain('import')
+    expect(ids({ ...single, canWrite: false, canExport: false })).not.toContain('import')
+    expect(ids({ ...member, signedIn: false, hasSpace: false })).not.toContain('import')
   })
   it('a space that cannot be read shows no members', () => {
     expect(ids({ ...member, canRead: false, canWrite: false })).toEqual([
@@ -101,7 +118,7 @@ describe('which sections are shown', () => {
       'tokens',
       'connections',
       'usage',
-      'data',
+      'import',
       'organizations',
       'general',
       'sync',
@@ -115,7 +132,7 @@ describe('which sections are shown', () => {
       'tokens',
       'connections',
       'usage',
-      'data',
+      'import',
       'organizations',
       'general',
       'members',
@@ -134,7 +151,7 @@ describe('which sections are shown', () => {
       'tokens',
       'connections',
       'usage',
-      'data',
+      'import',
       'organizations',
     ])
     expect(ids({ ...single, hasSpace: false })).toEqual(['preferences'])
@@ -144,7 +161,7 @@ describe('which sections are shown', () => {
   })
   it('groups the navigation: account, space', () => {
     expect(groupsOf(visibleSections(member)).map((g) => [g.group, g.sections.map((s) => s.id)])).toEqual([
-      ['account', ['profile', 'preferences', 'security', 'tokens', 'connections', 'usage', 'data', 'organizations']],
+      ['account', ['profile', 'preferences', 'security', 'tokens', 'connections', 'usage', 'organizations']],
       ['space', ['general', 'types', 'templates', 'members', 'sync', 'publishing', 'import']],
     ])
     expect(groupsOf(visibleSections(single)).map((g) => g.group)).toEqual(['account', 'space'])
@@ -188,7 +205,7 @@ describe('settings addresses', () => {
     expect(resolveSection('members', member)).toBe('members')
     expect(resolveSection('members', single)).toBe('preferences')
     expect(resolveSection('import', viewer)).toBe('import')
-    expect(resolveSection('import', { ...viewer, canRead: false })).toBe('profile')
+    expect(resolveSection('import', { ...viewer, canRead: false })).toBe('import')
     expect(resolveSection('profile', single)).toBe('preferences')
     expect(resolveSection('sync', single)).toBe('preferences')
     expect(resolveSection('bogus', member)).toBe('profile')

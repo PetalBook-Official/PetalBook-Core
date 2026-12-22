@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { misfits, routeOf, type Shape } from '../contractShapes'
 import { addNotification, addToken, approveApp, withAuthorizationServer } from './data/area'
 import { seedDrop } from './data/drop'
+import { seedTodos } from './data/todos'
 import { githubInstallations, githubProvider, githubProviderMore, leaveRepository } from './data/connections'
 import { addGroup, addPerson } from './data/scenes'
 import { DEMO_MEMBER } from './data/people'
@@ -418,6 +419,17 @@ function probes(fx: FixtureServer): Call[] {
     ['GET', '/api/drop/events'],
     ['POST', '/api/drop/01FDROP003/inbox', {}],
     ['DELETE', '/api/drop/01FDROP005'],
+    // the person's to-dos (the seed has eight), and the one on a page
+    ['GET', '/api/todos'],
+    ['GET', '/api/todos?state=done'],
+    ['GET', '/api/todos/due?before=2099-01-01T00:00:00Z'],
+    ['POST', '/api/todos', { title: 'probe' }],
+    ['POST', '/api/todos/email', { email: false }],
+    ['PATCH', '/api/todos/01FTODO003', { done: true }],
+    ['DELETE', '/api/todos/01FTODO004'],
+    ['GET', `/api/spaces/default/pages/${fx.data.spaces[0].pages[0].id}/todo`],
+    ['PUT', `/api/spaces/default/pages/${fx.data.spaces[0].pages[0].id}/todo`, { email: false }],
+    ['DELETE', `/api/spaces/default/pages/${fx.data.spaces[0].pages[0].id}/todo`],
     // the people of a space, and the groups in it
     ['GET', '/api/spaces/default/members'],
     ['POST', '/api/spaces/default/members', { username: 'olive', role: 'viewer' }],
@@ -645,6 +657,7 @@ describe('the fixtures against the recorded shapes', () => {
       githubProviderMore(d, 'acme-ghes', {}, true)
       d.area.connections.ownGithub = true
       seedDrop(d.drop, d.auth.users[0].id, Date.now())
+      seedTodos(d.todos, d.auth.users[0].id, d.spaces[0].info, Date.now())
       d.myExports.push({
         owner: d.auth.users[0].id,
         id: '01EXPROBE',

@@ -84,6 +84,20 @@ const (
 	ExportFailed   = "failed"
 )
 
+// ExportKeeper is implemented by a Host that makes exports in the background
+// and keeps them: ExportDays is how many days the file of one of the call's
+// space is kept once made (0: it does not say). The engine has no such jobs.
+type ExportKeeper interface {
+	ExportDays(c *Call) int
+}
+
+// planAnswer is the body of the plan: the plan, and for one that is made in
+// the background how long the file is kept.
+type planAnswer struct {
+	export.Plan
+	Days int `json:"days,omitempty"`
+}
+
 // exportRequest reads the query of both export routes.
 func exportRequest(c *Call) (export.Request, bool) {
 	q := c.R.URL.Query()
@@ -163,7 +177,11 @@ func (h *Handlers) PlanExport(c *Call) {
 	if ex == nil {
 		return
 	}
-	WriteJSON(c.W, http.StatusOK, ex.Plan)
+	answer := planAnswer{Plan: ex.Plan}
+	if k, ok := h.host.(ExportKeeper); ok && ex.Mode == export.ModeJob {
+		answer.Days = k.ExportDays(c)
+	}
+	WriteJSON(c.W, http.StatusOK, answer)
 }
 
 // busy answers an export that has no place among the exports being made.

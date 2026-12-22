@@ -373,6 +373,7 @@ func (d *Doc) SetMeta(m Meta) error {
 		keepKeys(kv[1], n, 0)
 		root.Content = append(root.Content, kv[0], n)
 	}
+	anchorLeft(root, map[*yaml.Node]bool{})
 	text, err := encodeHeader(root)
 	if err != nil {
 		return fmt.Errorf("cannot write the header: %w", err)
@@ -408,6 +409,25 @@ func keepKeys(was, n *yaml.Node, depth int) {
 			n.Content[i] = kv[0]
 			keepKeys(kv[1], n.Content[i+1], depth+1)
 		}
+	}
+}
+
+// anchorLeft puts what an alias stands for in the alias's place where its
+// anchor is not before it any more: the field that carried the anchor was taken
+// out or changed, and the header would not be YAML without it. The first alias
+// gets the anchor with it, so those after it still have one. seen are the nodes
+// before n.
+func anchorLeft(n *yaml.Node, seen map[*yaml.Node]bool) {
+	seen[n] = true
+	for i, c := range n.Content {
+		if c.Kind == yaml.AliasNode {
+			if c.Alias == nil || seen[c.Alias] {
+				continue
+			}
+			c = c.Alias
+			n.Content[i] = c
+		}
+		anchorLeft(c, seen)
 	}
 }
 

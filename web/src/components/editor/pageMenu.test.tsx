@@ -9,6 +9,7 @@ import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { t } from '@/i18n'
+import { ttd } from '@/i18n/todos'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
 import {
@@ -390,6 +391,7 @@ describe('the page menu, when the bar is narrow', () => {
       t.history.open,
       t.pageLinks.backlinksOpen,
       t.fav.addPage,
+      ttd.page.action,
       t.editor.saveVersion,
       t.pins.pin,
       t.icons.menu,
@@ -415,6 +417,7 @@ describe('the page menu, when the bar is narrow', () => {
       t.history.open,
       t.pageLinks.backlinksOpen,
       t.fav.addPage,
+      ttd.page.action,
       t.pins.pin,
       t.icons.menu,
       t.cover.add,
@@ -423,6 +426,24 @@ describe('the page menu, when the bar is narrow', () => {
       t.editor.move,
       t.editor.delete,
     ])
+  })
+
+  it('has the reminder as a bell in the bar while the bar has room, and not in the menu', async () => {
+    await openEditorPage('正文')
+    expect(byLabel(ttd.page.action)).not.toBeNull()
+    await open()
+    expect(labels()).not.toContain(ttd.page.action)
+  })
+
+  it('opens the reminder picker from "Remind me…" once the bar has folded the bell away', async () => {
+    restore.push(barWidth([500, 500, 100, 100, 100], 300))
+    await openEditorPage('正文')
+    await open()
+    await click(options().find((o) => o.textContent === ttd.page.action)!)
+    // The picker is a dialog too: the menu is gone when its search field is.
+    await settle(() => field() === null, 'the menu closed')
+    await settle(() => q('[data-slot="reminder-picker"]') !== null, 'the reminder picker')
+    expect(q('[data-slot="popover-content"] [data-slot="reminder-picker"]')).not.toBeNull()
   })
 
   it('opens the export dialog from "Export…": Markdown, HTML and print are there to choose', async () => {
@@ -458,7 +479,13 @@ describe('the page menu for someone who cannot write', () => {
     restore.push(barWidth([500, 500, 500, 500, 500], 100))
     await openEditorPage('正文', 'viewer')
     await open()
-    expect(labels()).toEqual([t.history.open, t.pageLinks.backlinksOpen, t.fav.addPage, t.exporting.menu])
+    expect(labels()).toEqual([
+      t.history.open,
+      t.pageLinks.backlinksOpen,
+      t.fav.addPage,
+      ttd.page.action,
+      t.exporting.menu,
+    ])
   })
 })
 

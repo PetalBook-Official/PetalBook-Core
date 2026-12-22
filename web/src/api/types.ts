@@ -1384,6 +1384,8 @@ export type ErrorCode =
   | 'drop_file_too_large'
   | 'drop_quota_exceeded'
   | 'drop_full'
+  | 'todo_changed'
+  | 'todos_full'
   | 'inbox_unavailable'
   | 'image_too_large'
   | 'image_type'
@@ -4087,8 +4089,7 @@ export interface PersonMemberships {
 // --- the notification center and the person's preferences (docs/api.md, "Notifications", "Preferences") ---
 
 // The registry of kinds (store.NotifyKinds; i18n/notify.test.ts keeps this list equal to the server's, and every kind
-// with its texts). `problems` is derived (read from the index, not a row); `mention` and `todo` are reserved: nothing
-// makes them yet.
+// with its texts). `problems` is derived (read from the index, not a row); `mention` is reserved: nothing makes it yet.
 export const NOTIFY_KINDS = [
   'problems',
   'invite',
@@ -4555,6 +4556,9 @@ export interface ExportPlan {
   bytes: number
   // The media type of the download: text/markdown, text/html or application/zip.
   type: string
+  // How many days the file is kept once made (`job` only): the value of the organization the space is in. Absent from a
+  // server that does not say.
+  days?: number
 }
 
 // An export made in the background, kept to download (docs/api.md, "Large exports as jobs"). `error` says why a failed one
@@ -4632,4 +4636,73 @@ export type DeletionMode = 'scheduled' | 'now'
 
 export interface AccountDeletionAnswer {
   deletion: { mode: DeletionMode; due: string }
+}
+
+// --- To-dos with reminders (docs/api.md, "To-dos") ---
+
+// `lost`: the person can no longer read the space (the row has no space, page or page title); `gone`: the page was deleted.
+export type TodoAccess = 'ok' | 'lost' | 'gone'
+export interface Todo {
+  id: string
+  // The person's own text; '' on a to-do made from a page (the page's title is shown then).
+  title: string
+  // Null on a to-do with no page, and on a lost one.
+  space: { id: string; name: string } | null
+  page: string | null
+  pageTitle: string | null
+  access: TodoAccess
+  // RFC 3339 with an offset; null for a to-do with no time.
+  remindAt: string | null
+  // The IANA zone the time was chosen in.
+  tz: string
+  email: boolean
+  // `todos.email` in effect for the space's organization; when false the choice is kept and nothing is sent.
+  emailAllowed: boolean
+  // Who turned email off, present when `emailAllowed` is false: the site (off or locked there) or the organization.
+  emailOffBy?: TodoEmailOffBy
+  // Reserved: always null in step 1.
+  repeat: null
+  done: string | null
+  firedAt: string | null
+  late: boolean
+  rev: number
+  created: string
+  updated: string
+}
+export type TodoState = 'open' | 'done'
+export type TodoEmailOffBy = 'site' | 'organization'
+export interface TodoList {
+  items: Todo[]
+  next: string | null
+  // `todos.email` in effect for the site: what a to-do with no page is judged by.
+  emailAllowed: boolean
+  emailOffBy?: TodoEmailOffBy
+}
+export interface TodoPageAnswer {
+  todo: Todo | null
+  // `todos.email` in effect for the page's organization, also when the page has no to-do yet.
+  emailAllowed: boolean
+  emailOffBy?: TodoEmailOffBy
+}
+export interface TodoCreate {
+  title: string
+  remindAt?: string
+  tz?: string
+  email?: boolean
+}
+export interface TodoChange {
+  title?: string
+  remindAt?: string | null
+  tz?: string
+  email?: boolean
+  done?: boolean
+  rev?: number
+}
+export interface TodoPut {
+  remindAt?: string
+  tz?: string
+  email?: boolean
+  title?: string
+  done?: boolean
+  rev?: number
 }

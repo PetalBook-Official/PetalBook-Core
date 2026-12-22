@@ -2,7 +2,10 @@
 
 export const myExportsZhCN = {
   title: '我的导出',
-  description: '在后台生成的导出会保留一段时间，可在此处下载。',
+  description: '来自所有空间、在后台生成的导出。到期后删除。',
+  accountKept: (size: string) => `其中包含你的账号数据副本（${size}）。`,
+  accountActive: '你的账号数据副本也在生成中，并计入可同时生成的导出数量。',
+  accountKeptLink: '在「个人资料」中管理',
   list: '导出列表',
   loadFailed: '无法加载你的导出',
   empty: '暂无导出。',
@@ -45,7 +48,7 @@ export const myExportsZhCN = {
     title: '下载我的账号数据',
     copyTitle: '我的账号数据副本',
     copyHelp: '服务器上与你的账号相关的数据，将打包为 zip 并在后台生成。',
-    readyInList: '你的副本已列在上方的「我的导出」中。如需重新申请，请先在列表中删除该副本。',
+    readyNote: '如需重新申请，请先删除此副本。',
     open: '申请副本…',
     dialogTitle: '申请我的账号数据副本',
     confirm: '申请副本',
@@ -82,12 +85,13 @@ export const myExportsZhCN = {
   },
   job: {
     button: '在后台生成',
-    confirmTitle: (format: string) => `在后台生成「${format}」？`,
-    confirmBody: '导出将在服务器上生成，不会立即下载。生成完成后，文件会列在「设置」的「我的数据」中，并通知你。',
     keep: '取消',
     starting: '正在开始…',
-    intro: (files: number, size: string) =>
-      `此导出较大（${files} 个文件，约 ${size}），无法直接下载，但可以在后台生成，完成后再下载。`,
+    intro: (files: number, size: string) => `此导出较大（${files} 个文件，约 ${size}），无法直接下载。`,
+    where: (days: number | undefined) =>
+      `文件将在服务器后台生成，完成后通知你，并列在「导入与导出」页的「我的导出」中，${
+        days === undefined ? '到期后删除，到期日显示在该处。' : `保留 ${days} 天，然后删除。`
+      }`,
     introPage: (files: number) => `内容过多（${files} 个文件），无法直接下载。`,
     started: '导出正在后台生成，完成后将通知你。',
     open: '打开「我的导出」',

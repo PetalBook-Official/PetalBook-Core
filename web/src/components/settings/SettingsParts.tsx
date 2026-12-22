@@ -1,7 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import {
   ArrowDownUp,
-  FileArchive,
   Gauge,
   GitBranch,
   Globe,
@@ -143,7 +142,6 @@ const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   sync: GitBranch,
   publishing: Globe,
   import: ArrowDownUp,
-  data: FileArchive,
   members: Users,
 }
 

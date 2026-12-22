@@ -9,11 +9,14 @@ export const tzOffset = (): number => -new Date().getTimezoneOffset() || 0
 
 export type NameProblem = 'empty' | 'long' | 'chars' | 'reserved' | 'exists'
 
+// The names Windows keeps for devices, with anything after a dot too (deviceLen in engine/page/name.go).
+const DEVICE = /^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(COM|LPT)[1-9¹²³]) *(\.|$)/i
+
 // A template's name is a file name: the rules of a page's name (the server has the last word).
 export function templateNameProblem(name: string, others: string[]): NameProblem | null {
   if (name === '') return 'empty'
   if (Array.from(name).length > 80) return 'long'
-  if (name === 'defaults' || /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(name)) return 'reserved'
+  if (name === 'defaults' || DEVICE.test(name)) return 'reserved'
   if (/[<>:"/\\|?*\p{Cc}]/u.test(name) || name.startsWith('.') || /[.\s]$/.test(name) || name !== name.trim())
     return 'chars'
   if (others.some((o) => o.toLowerCase() === name.toLowerCase())) return 'exists'

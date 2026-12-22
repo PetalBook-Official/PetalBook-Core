@@ -99,7 +99,12 @@ export const notifyZhCN = {
       },
     },
     mention: { title: '有人提到了你', body: '点击查看。' },
-    todo: { title: '待办提醒', body: '点击查看。' },
+    todo: {
+      title: (title: string) => `提醒：${title}`,
+      body: (space: string, when: string) => (space ? `${space} · ${when}` : when),
+      late: '因服务器暂不可用，此提醒延后发送。',
+      pageGone: '此页面已被删除。',
+    },
     accountChanged: {
       title: (by: string) => (by ? `${by} 修改了你的账号` : '你的账号被修改了'),
       body: (fields: string) => `改动的内容：${fields}。打开个人资料查看。`,

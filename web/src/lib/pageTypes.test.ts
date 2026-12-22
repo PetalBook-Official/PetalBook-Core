@@ -118,6 +118,7 @@ describe('names and keys', () => {
     expect(fieldKeyProblem('slug')).toBe('builtin')
     expect(fieldKeyProblem('cover')).toBe('builtin')
     expect(fieldKeyProblem('cover_position')).toBe('builtin')
+    expect(fieldKeyProblem('conflict_of')).toBe('builtin')
     expect(fieldKeyProblem('a:b')).toBe('chars')
     expect(fieldKeyProblem('k'.repeat(65))).toBe('long')
   })
