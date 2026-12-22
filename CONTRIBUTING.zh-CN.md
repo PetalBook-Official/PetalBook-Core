@@ -55,6 +55,25 @@ make release-engine   # 内置网页端的引擎
 "A tag is renamed, merged or deleted across a space as one change"，而不是 "Fix tags" 或 "feat: tags"。
 正文写为什么这样改，以及检查了什么。拉取请求用 squash 合并，所以标题就是 main 上的提交。
 
+## 多处同时开发
+
+PetalBook 的各个仓库会在多处同时开发。发现问题的人可以自行修复，前提是相关文件没有人在改：
+
+1. 查看尚未合并的拉取请求，以及已推送但未合并的分支：
+
+   ```bash
+   git fetch --prune
+   for b in $(git for-each-ref --no-merged origin/main --format='%(refname:short)' refs/remotes/origin); do
+     git diff --name-only "origin/main...$b" -- path/to/file | sed "s|^|$b: |"
+   done
+   ```
+
+   如果有人在改同样的文件，只写清楚问题，不要修改。
+2. 第一次提交时就创建草稿拉取请求，让其他人看到哪些文件已被占用。每个拉取请求只修一个问题，并附一个修复前会失败的测试。
+3. 由维护者合并并处理冲突。看得见的改动要附截图：窄屏和宽屏，浅色和深色。
+
+涉及接口或与 App 的约定、数据的存储方式、登录或权限、设计、依赖，以及新功能时，先提出来再动手。
+
 ## 依赖规则
 
 各个包分成几组，`internal/boundary` 要求每组遵守自己的规则：
