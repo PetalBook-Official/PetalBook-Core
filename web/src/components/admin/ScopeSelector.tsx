@@ -34,6 +34,21 @@ export function useConsoleScopes() {
   return useQuery(consoleScopesQuery, useMainClient())
 }
 
+// Whether that list is still waited for, or could not be read. While it is asked for again after a failure the failure
+// stays (`isPending` would be true again): the page that says so is not taken away and drawn anew, which would ask
+// once more each time it is.
+export function useScopesState() {
+  const q = useConsoleScopes()
+  const failed = q.data === undefined && q.errorUpdateCount > 0
+  return {
+    data: q.data,
+    pending: q.isPending && !failed,
+    failed,
+    trying: failed && q.isFetching,
+    retry: () => void q.refetch(),
+  }
+}
+
 interface Choice {
   // 'site' or a tenant's id.
   value: string

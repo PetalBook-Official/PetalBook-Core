@@ -9,7 +9,8 @@ import { useSession } from '@/api/hooks'
 import { useApprovals } from '@/api/safeguards'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
 import { AdminContentSkeleton, AdminPagePlaceholder, Late } from '@/components/skeletons'
-import { NotFoundPage } from '@/pages/NotFoundPage'
+import { ErrorState } from '@/components/common'
+import { NoAdministration } from './AdminGate'
 import { acrossSite, administers, can, ownTenantOf } from '@/lib/access'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
@@ -20,7 +21,7 @@ import { AdminPage } from './AdminPage'
 import { emergencyNav, HOME_KEYS, NAV, navFor, type NavSection, type NavTab } from './adminNav'
 import { useConsoleFeature } from './useConsoleFeature'
 import { useRolesAccess } from './roles/useRolesAccess'
-import { useConsoleScopes } from './ScopeSelector'
+import { useScopesState } from './ScopeSelector'
 import { GROUP_IDS, groupOfCategory } from './settings/categories'
 
 // The server counts overdue reports up to here, which stands for this many or more.
@@ -51,6 +52,16 @@ function Arriving({ of, children }: { of: string; children: ReactNode }) {
   )
 }
 
+// The list of the places the person administers could not be read.
+function ScopesFailed() {
+  const { trying, retry } = useScopesState()
+  return (
+    <div className={`transition-opacity duration-fast ${trying ? 'opacity-60' : ''}`}>
+      <ErrorState message={tc.scopesFailed} onRetry={retry} />
+    </div>
+  )
+}
+
 // The administration: the sidebar's sections, each with the pages along its top, and a page of its own for each person.
 // It is a route of its own, loaded only when an administrator goes there (see the gate in App.tsx), and everything on
 // it is an endpoint only administrators may call. The address is `/admin/<section>/<tab>` or `/admin/user/<id>/<tab>`;
@@ -72,7 +83,7 @@ export default function AdminRoute() {
   const rest = scoped ? parts.slice(2) : parts
   const user = useSession().data?.user
   const siteUser = acrossSite(user)
-  const scopes = useConsoleScopes()
+  const scopes = useScopesState()
   // A session that holds an organization by its emergency proof has that organization's console and no other: the list
   // of places it may administer is not open to it, so the address is the organization's own.
   const forced = usePlace().emergency?.tenant ?? null
@@ -81,7 +92,14 @@ export default function AdminRoute() {
   // Who is not a site administrator may enter the scope of a tenant they hold a role in besides their own (the list
   // of scopes says which); their own tenant is their console already, and any other is an address that leads there.
   if (scope !== null && !siteUser && forced === null) {
-    if (scopes.isPending) return <AdminPagePlaceholder shape={shapeOfPath(pathname)} />
+    if (scopes.pending) return <AdminPagePlaceholder shape={shapeOfPath(pathname)} />
+    // Without the list it is not known whether they may: the page says so, and nothing leads elsewhere.
+    if (scopes.failed)
+      return (
+        <AdminLayout sections={[]} active={null}>
+          <ScopesFailed />
+        </AdminLayout>
+      )
     // Their own tenant is their console without a scope only while they administer it: someone who holds a role
     // there and administers it only through the list of scopes stays in the scope (the other way, to "/admin", would
     // send them straight back here: a loop that never settles).
@@ -91,7 +109,14 @@ export default function AdminRoute() {
   }
   // Someone who administers nothing in their own tenant, only others (a role there), lands in the first of them.
   if (scope === null && !administers(user)) {
-    if (scopes.isPending) return <AdminPagePlaceholder shape={shapeOfPath(pathname)} />
+    if (scopes.pending) return <AdminPagePlaceholder shape={shapeOfPath(pathname)} />
+    // Without the list it is not known whether they may: the page says so, and nothing leads elsewhere.
+    if (scopes.failed)
+      return (
+        <AdminLayout sections={[]} active={null}>
+          <ScopesFailed />
+        </AdminLayout>
+      )
     const first = scopes.data?.find((s) => s.kind === 'tenant' && s.id)
     if (first?.id) return <Redirect to={['/admin', 't', encodeURIComponent(first.id), ...rest].join('/')} replace />
   }
@@ -110,7 +135,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const actsAsSite = siteUser
   const site = actsAsSite && scope === null
   const tenant = useTenant(scope)
-  const scopes = useConsoleScopes()
+  const scopes = useScopesState()
   const me = useSession().data?.user
   const ownTenant = ownTenantOf(me)
   const ownTenantName = ownTenant?.name
@@ -183,8 +208,11 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const section = person ? sections.find((s) => s.key === 'users') : sections.find((s) => s.key === (first ?? 'home'))
   const tabs = section?.tabs ?? []
   // What the address needs is still being read: the frame is drawn with what is known and only the content waits.
-  // What leads elsewhere, and what is not there, are decided once the answers are.
+  // What leads elsewhere, and what is not there, are decided once the answers are. Without the list of places it is not
+  // known what the person holds in this one: the page says so in place of its content.
+  const failed = scope !== null && scopes.failed
   const reading =
+    failed ||
     (scope !== null && tenant.isPending) ||
     (!section && first === 'roles' && roles.pending) ||
     (!section && first === 'audit' && auditFeature === undefined) ||
@@ -202,9 +230,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
 
   // A tenant that is not there (or not this person's to manage) is an address that does not exist.
   if (scope !== null && tenant.isError && tenant.error instanceof ApiError && tenant.error.status === 404)
-    return <NotFoundPage />
+    return <NoAdministration />
   // In a scope, not even the sections are known before the list of places is.
-  if (scope !== null && scopes.isPending)
+  if (scope !== null && scopes.pending)
     return <AdminPagePlaceholder shape={{ ...shapeOfPath(pathname), scoped: false }} />
   // The settings were one page (`/admin/settings/settings`, or `/admin/settings?category=…`): a link to a category opens
   // the group that holds it, the older address the first group.
@@ -296,7 +324,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
             contentKey={`${named?.key}/${tab?.key}`}
             narrow={!tab?.wide}
           >
-            {reading ? (
+            {failed ? (
+              <ScopesFailed />
+            ) : reading ? (
               <Late>
                 <AdminContentSkeleton content={shapeOfPath(pathname).content} />
               </Late>

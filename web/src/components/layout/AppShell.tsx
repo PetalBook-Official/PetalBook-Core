@@ -21,6 +21,7 @@ import { Crossover } from '@/components/ui/motion'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { tc } from '@/i18n/console'
 import { SideHost } from './sideHost'
+import { AdminAbsent } from './adminAbsent'
 import { usePagePath } from './usePagePath'
 import { rememberSidebar, sidebarOpenAt } from '@/lib/sidebarMemory'
 
@@ -37,14 +38,15 @@ export function AppShell() {
   // sign-in and public pages never come here).
   useEffect(() => preloadSettingsWhenIdle(), [])
   // The administration has the app's frame, with contents of its own in the sidebar (but on a phone, where each has a
-  // drawer of its own).
+  // drawer of its own). An address of it that is none of the person's is an ordinary page (AdminAbsent).
   const page = usePagePath()
-  const inAdmin = isAdminPath(page)
+  const [absent, setAbsent] = useState(false)
   const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null)
   const isMobile = useIsMobile()
   const [sideHost, setSideHost] = useState<HTMLElement | null>(null)
   // An emergency proof opens the administration only: nothing that reads spaces, notifications or copies is started.
   const { emergency: proof, notFound } = useTenant()
+  const inAdmin = isAdminPath(page) && !absent && !notFound
   const emergency = proof !== null
   // Beside the page the sidebar is open on a desktop and collapsed on a tablet, until the person chooses at that
   // width (lib/sidebarMemory); crossing from one width class to another takes the other class's state.
@@ -97,12 +99,14 @@ export function AppShell() {
                 className="@container/main min-w-0 outline-none max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)] print:pb-0"
               >
                 <SideHost value={sideHost}>
-                  <MainWidthProvider el={main}>
-                    <ErrorBoundary>
-                      {/* An address of an organization that is not the person's: the ordinary page, and nothing else. */}
-                      {notFound ? <NotFoundPage /> : <Outlet />}
-                    </ErrorBoundary>
-                  </MainWidthProvider>
+                  <AdminAbsent value={setAbsent}>
+                    <MainWidthProvider el={main}>
+                      <ErrorBoundary>
+                        {/* An address of an organization that is not the person's: the ordinary page, and nothing else. */}
+                        {notFound ? <NotFoundPage /> : <Outlet />}
+                      </ErrorBoundary>
+                    </MainWidthProvider>
+                  </AdminAbsent>
                 </SideHost>
               </SidebarInset>
               {/* On a phone: the way around the app. (An emergency proof opens the administration, and nothing else.) */}

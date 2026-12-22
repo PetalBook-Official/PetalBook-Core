@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createElement, type ReactElement } from 'react'
 import { t } from '@/i18n'
 import { ROW_ONE, ROW_TWO } from '@/lib/listRow'
@@ -48,6 +48,7 @@ import {
 } from './skeletons'
 import { columns } from './admin/home/tileColumns'
 import { PAGE_WIDTHS } from '@/lib/pageWidth'
+import { resetWaitForTests } from '@/lib/wait'
 import { SettingsRow, SettingsRows, SettingsSection } from './settings/SettingsParts'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './admin/settings/rowLayout'
 
@@ -692,5 +693,32 @@ describe('a placeholder that comes late', () => {
     act(() => root!.render(createElement(Late, { key: 'b', children: 'b' })))
     expect(first.querySelector('.pb-late')).toBeNull()
     shown.remove()
+  })
+
+  it('goes on with its delay when it is drawn anew, and starts one for the next wait', () => {
+    resetWaitForTests()
+    let now = 1000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const delay = (el: HTMLElement) => el.querySelector<HTMLElement>('.pb-late')!.style.getPropertyValue('--pb-late')
+    const frame = (key: string) => createElement(AdminPagePlaceholder, { key })
+    const page = draw(frame('a'))
+    expect(delay(page)).toBe('150ms')
+    // Not seen yet (the unit tests run no stylesheet).
+    const unseen = () => (page.querySelector<HTMLElement>('.pb-late')!.style.opacity = '0')
+    unseen()
+    now += 60
+    act(() => root!.render(frame('b')))
+    expect(delay(page)).toBe('90ms')
+    unseen()
+    now += 200
+    act(() => root!.render(frame('c')))
+    // Its delay is over: it is there from its first frame.
+    expect(delay(page)).toBe('-110ms')
+    act(() => root!.render(null))
+    now += 1000
+    act(() => root!.render(frame('d')))
+    expect(delay(page)).toBe('150ms')
+    clock.mockRestore()
+    resetWaitForTests()
   })
 })

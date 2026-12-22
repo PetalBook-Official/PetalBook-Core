@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act } from 'react'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { openApp, type PhoneApp } from '@/testing/phoneApp'
-import { addTenant } from '@/testing/adminScene'
+import { addPerson, addTenant } from '@/testing/adminScene'
 import { forgetAdminReturn, forgetPlaces } from '@/lib/navPlaces'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
@@ -54,6 +54,24 @@ const open = async (path: (space: string) => string) => {
   await settle(() => surfaces().length === 1, 'the sidebar')
   return app
 }
+
+// Someone who administers nothing.
+const openPlain = async (at?: (fx: PhoneApp['fx']) => string) => {
+  app = await openApp(at ?? ((fx) => `/s/${fx.data.spaces[0]!.info.id}/`), {
+    width: 1280,
+    data: (d) => {
+      Object.assign(d.auth.users[0]!, { role: 'user', siteAdmin: false, permissions: [] })
+      addPerson(d, 'boss', { role: 'admin', siteAdmin: true })
+    },
+  })
+  await settle(() => surfaces().length === 1, 'the sidebar')
+}
+// An address, as Back or a link of the page would open it.
+const go = (to: string) =>
+  act(async () => {
+    window.history.pushState({ key: to }, '', to)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
 
 describe('one frame', () => {
   it('keeps the sidebar and the page element from the app into the administration, across a scope and back', async () => {
@@ -110,5 +128,95 @@ describe('one frame', () => {
     await inAdmin()
     expect(sections()!.closest('aside')!.getAttribute('data-collapsed')).toBe('true')
     expect(document.querySelector('[data-slot="sidebar"]')!.getAttribute('data-collapsible')).toBe('icon')
+  })
+})
+
+// How often the list of the places a person may administer was asked for.
+const asked = () => app!.fx.requests.filter((r) => r.url === '/api/admin/scopes').length
+const pause = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))))
+const appSide = () => document.querySelector('[data-slot="sidebar-head"]')
+
+describe('a list of scopes that cannot be read', () => {
+  const failed = () => document.querySelector('[data-slot="error-state"]')
+
+  it('is said in the page, with the sections beside it, and is asked for again only when the person does', async () => {
+    await open((s) => `/s/${s}/`)
+    app!.fx.fail('GET', '/api/admin/scopes', 500, { code: 'internal' })
+    await go('/admin/t/01TNACMEXX/users')
+    await settle(() => failed() !== null, 'the error', 1000)
+    await pause(300)
+    expect(failed()).not.toBeNull()
+    expect(sections()!.querySelectorAll('a').length).toBeGreaterThan(1)
+    const before = asked()
+    expect(before).toBeLessThan(4)
+    await pause(300)
+    expect(asked()).toBe(before)
+    app!.fx.clear()
+    await click(failed()!.querySelector('button'))
+    await settle(
+      () => failed() === null && document.querySelector('[data-slot="admin-main"] table') !== null,
+      'the page',
+    )
+    expect(asked()).toBe(before + 1)
+  })
+
+  it('refused, it is no loop either', async () => {
+    await open((s) => `/s/${s}/`)
+    app!.fx.fail('GET', '/api/admin/scopes', 403, { code: 'forbidden' })
+    await go('/admin/t/01TNACMEXX/users')
+    await settle(() => sections() !== null, 'the administration', 1000)
+    await pause(300)
+    const before = asked()
+    expect(before).toBeLessThan(4)
+    await pause(300)
+    expect(asked()).toBe(before)
+  })
+
+  it('says so to someone who has a console only by a role elsewhere, instead of a page that does not exist', async () => {
+    await openPlain((fx) => {
+      fx.fail('GET', '/api/admin/scopes', 500, { code: 'internal' })
+      return '/admin/users'
+    })
+    await settle(() => failed() !== null, 'the error', 1000)
+    expect(document.body.textContent).not.toContain(t.notFound)
+    expect(appSide()).not.toBeNull()
+  })
+})
+
+describe('an administration that is not there for the person', () => {
+  it('keeps the app’s own sidebar beside a page that is not named after the administration', async () => {
+    await openPlain()
+    await go('/admin/users')
+    await settle(() => document.body.textContent!.includes(t.notFound), 'the page', 1000)
+    expect(surfaces()).toHaveLength(1)
+    expect(appSide()).not.toBeNull()
+    expect(mains()[0]!.getAttribute('aria-label')).toBeNull()
+  })
+
+  it('does so too for an organization that does not exist', async () => {
+    await open((s) => `/s/${s}/`)
+    await go('/admin/t/01NOSUCHTN/users')
+    await settle(() => document.body.textContent!.includes(t.notFound), 'the page', 1000)
+    expect(appSide()).not.toBeNull()
+    expect(mains()[0]!.getAttribute('aria-label')).toBeNull()
+    // And the administration has its own again once there is one.
+    await go('/admin/users')
+    await inAdmin()
+    expect(appSide()).toBeNull()
+    expect(mains()[0]!.getAttribute('aria-label')).toBe(tc.title)
+  })
+})
+
+describe('the sidebar of the app', () => {
+  it('comes back scrolled as it was left', async () => {
+    await open((s) => `/s/${s}/`)
+    const list = () => document.querySelector<HTMLElement>('[data-slot="sidebar-content"]')!
+    list().scrollTop = 180
+    await enter()
+    await inAdmin()
+    expect(list()).toBeNull()
+    await click(document.querySelector('[data-slot="admin-foot"] a'))
+    await settle(() => layout() === null, 'the app again')
+    expect(list().scrollTop).toBe(180)
   })
 })

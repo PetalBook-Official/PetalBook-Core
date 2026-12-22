@@ -2475,12 +2475,18 @@ export const consoleScopesQuery = {
 
 // Whether the person has a console: they administer something in their own tenant (known from the session), or the
 // server lists a place they administer, which it is asked only of the rest (a member of one tenant may administer
-// another through a role). `pending` while that is asked.
-export function useConsoleAccess(): { open: boolean; pending: boolean } {
+// another through a role). `pending` while that is asked; `retry` where it could not be read (asked for again, the
+// failure stays until there is an answer).
+export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: () => void } {
   const session = useSession().data
   const own = administers(session?.user)
   const q = useQuery({ ...consoleScopesQuery, enabled: session?.mode === 'accounts' && !!session.user && !own })
-  return { open: own || (q.data?.length ?? 0) > 0, pending: !own && q.isPending && q.fetchStatus !== 'idle' }
+  const failed = !own && q.data === undefined && q.errorUpdateCount > 0
+  return {
+    open: own || (q.data?.length ?? 0) > 0,
+    pending: !own && !failed && q.isPending && q.fetchStatus !== 'idle',
+    retry: failed ? () => void q.refetch() : undefined,
+  }
 }
 
 export function useArchiveSpace() {

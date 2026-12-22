@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sidebarOpenAt } from '@/lib/sidebarMemory'
+import { useWait } from '@/lib/wait'
 import { useHoldCover } from '@/components/ui/cover'
 import { SECTION_SHAPE, type AdminShape } from '@/components/admin/adminShapes'
 import { columns } from '@/components/admin/home/tileColumns'
@@ -54,16 +55,26 @@ import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 // A shape is announced once: the outermost one of a tree is the status (busy, with the words for a screen reader), and the
 // shapes drawn inside it (a page in a frame, its cards in the page) are only bars.
 const Inside = createContext(false)
-function Busy({ slot, className, children }: { slot: string; className: string; children: ReactNode }) {
+function Busy({
+  slot,
+  className,
+  style,
+  children,
+}: {
+  slot: string
+  className: string
+  style?: CSSProperties
+  children: ReactNode
+}) {
   const inside = useContext(Inside)
   if (inside)
     return (
-      <div data-skeleton={slot} className={className}>
+      <div data-skeleton={slot} className={className} style={style}>
         {children}
       </div>
     )
   return (
-    <div data-skeleton={slot} role="status" aria-busy="true" className={className}>
+    <div data-skeleton={slot} role="status" aria-busy="true" className={className} style={style}>
       <span className="sr-only">{t.common.loading}</span>
       <Inside.Provider value>{children}</Inside.Provider>
     </div>
@@ -645,8 +656,13 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
   const wide = row['data-titlebar-row'] === ''
   // The page that was left stays a moment longer: a code read that is quick goes straight to the finished page.
   useHoldCover(true)
+  const late = useLate()
   return (
-    <Busy slot="admin-frame" className="pb-late flex min-h-dvh w-full min-w-0 flex-col bg-background">
+    <Busy
+      slot="admin-frame"
+      className={`${late.className} flex min-h-dvh w-full min-w-0 flex-col bg-background`}
+      style={late.style}
+    >
       {wide && start && (
         <div className="fixed top-0 left-[max(0.75rem,var(--row-l))] z-30 flex h-14 items-center pb-px" {...row}>
           <AdminWindowButtons menu />
@@ -912,8 +928,13 @@ export function RouteSkeleton({ kind }: { kind: RouteKind }): ReactNode {
 // A placeholder that comes only once something has really been waited for, unless one is on the screen already: then it
 // takes its place at once, rather than leaving the page empty for a moment between two placeholders.
 export function Late({ children }: { children: ReactNode }) {
-  const [late] = useState(() => !placeholderShown())
-  return <div className={late ? 'pb-late' : undefined}>{children}</div>
+  return <div {...useLate()}>{children}</div>
+}
+
+function useLate(): { className: string; style?: CSSProperties } {
+  const wait = useWait()
+  const [shown] = useState(placeholderShown)
+  return shown ? { className: '' } : { className: 'pb-late', style: { ['--pb-late' as string]: `${wait}ms` } }
 }
 
 // Asked while the next one is drawn, when the one before is still in the page.
