@@ -7,13 +7,14 @@
 //
 // So a connection that comes and goes every 10 seconds shows: on, off, on, and then it stays.
 
+import { clock } from './clock'
 import type { Connection } from './connection'
 
 export type Label = 'away' | 'unstable' | 'slow' | null
 
 export const labelPace = { show: 2_000, hide: 3_000, relapse: 120_000, settled: 30_000 }
 
-export function createLabel(c: Connection, now: () => number = () => performance.now()) {
+export function createLabel(c: Connection, now: () => number = clock.now) {
   const listeners = new Set<() => void>()
   let shown: 'away' | 'unstable' | null = null
   let label: Label = null

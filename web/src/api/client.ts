@@ -12,7 +12,7 @@ import { keepMadeFor, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTena
 import { tcn } from '@/i18n/connection'
 
 import { connection, exchange, Lost, type Answer } from './exchange'
-import { kindOf, limits, sentAgain, type Kind, type Method } from './limits'
+import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
 import { REQUEST_HEADER, writeIds } from './writeIds'
 
 import { ENDED_REASONS } from './types'
@@ -596,6 +596,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const body = opts.blob ?? (opts.body === undefined ? (write ? '{}' : undefined) : JSON.stringify(opts.body))
   const place = [method, path, tenant ?? '', scope ?? ''].join('\n')
   const id = write ? writeIds.take(place, body, connection.instance()) : null
+  const person = !byItself(method, barePath)
   let again = false
   let verified = false
   const once = (over: Partial<Sending> = {}) =>
@@ -605,20 +606,35 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     err.lost = lost
     return err
   }
+  // It may have been made. `retry`: pressing again is safe.
+  const unknown = (retry = false) => {
+    if (id) writeIds.made(place, id)
+    return noAnswer('unknown', retry)
+  }
   try {
-    if (connection.state() === 'away' && !opts.keepalive) {
-      if (opts.background) throw noAnswer('read')
-      // What changes something goes out only once the server answers, so that it is certain that it was not made. What
-      // is asked goes out at once.
-      if (id && !(await connection.knock())) {
-        const before = id.reused && writeIds.keep(place, body, id, connection.instance())
-        throw before ? noAnswer('unknown', true) : noAnswer('notSent')
+    // The same write was sent before without an answer, and the server that knows what became of it is gone: the person
+    // looks first. Pressed after that, it is a new one.
+    if (id?.before === 'elsewhere' && person) throw noAnswer('unknown')
+    const away = connection.state() === 'away'
+    if (away && opts.background && !(await connection.wonder())) throw noAnswer('read')
+    // What changes something goes out only once the server answers, so that it is certain that it was not made. What is
+    // asked goes out at once.
+    if (id && !opts.keepalive && (away || id.before)) {
+      const instance = connection.instance()
+      const reached = await connection.knock(person)
+      if (!reached && !id.before) throw noAnswer('notSent')
+      if (id.before && person && connection.instance() !== instance) throw noAnswer('unknown')
+      if (!reached) {
+        writeIds.keep(place, body, id, instance)
+        throw noAnswer('unknown')
       }
     }
     for (;;) {
       const instance = connection.instance()
       try {
-        return await once()
+        const answer = await once()
+        if (id) writeIds.made(place, id)
+        return answer
       } catch (e) {
         if (opts.signal?.aborted) throw e instanceof Lost ? aborted() : e
         if (e instanceof Lost) {
@@ -633,7 +649,8 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
           }
           if (!id) throw noAnswer('read')
           const kept = sentAgain(kind, barePath) && writeIds.keep(place, body, id, instance)
-          throw noAnswer('unknown', kept && connection.instance() === instance)
+          // Which server comes back is not known while none answers.
+          throw unknown(kept && connection.instance() === instance && connection.state() !== 'away')
         }
         if (!(e instanceof ApiError)) throw e
         if (e.code === 'reverify_required' && !verified && reverifyHost) {
@@ -642,6 +659,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
           continue
         }
         if (e.code === 'already_done') {
+          if (id) writeIds.made(place, id)
           alreadyDoneListeners.forEach((fn) => fn())
           // Only the address of the thing itself: it answers what the write would have.
           const made = e.location?.startsWith(`${API_BASE}${barePath}/`) ? e.location.slice(API_BASE.length) : null
@@ -657,7 +675,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
           if (method === 'DELETE') return undefined as T
           throw e
         }
-        if (id && (again || id.reused) && CHECKS_FIRST.includes(e.status)) throw noAnswer('unknown')
+        if (id && (again || id.before) && CHECKS_FIRST.includes(e.status)) throw unknown()
         // A fault of the server's own: asked for once more, unless it said when.
         if (!write && !again && e.status >= 500 && !e.waits && limits.serverError !== null) {
           await pause(limits.serverError)

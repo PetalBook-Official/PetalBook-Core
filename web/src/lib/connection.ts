@@ -36,8 +36,10 @@ export const pace = {
 
 export interface ConnectionDeps {
   ping(limitMs: number): Promise<Pinged>
-  // A clock that a change of the date does not move.
+  // A clock that goes on while the computer sleeps, and that is never put back (lib/clock); and how much of its time
+  // the timers of the page did not notice.
   now(): number
+  slept(): number
   random(): number
   visible(): boolean
   systemOffline(): boolean
@@ -58,6 +60,9 @@ export class Connection {
   private quick = 0
   private proof = -Infinity
   private quietUntil = -Infinity
+  // How often the computer slept, and the time asleep that is known.
+  private naps = 0
+  private asleep: number
   // One ping at a time, shared by all; and the next one.
   private asking = false
   private next: Timer | undefined
@@ -71,6 +76,7 @@ export class Connection {
 
   constructor(deps: ConnectionDeps) {
     this.deps = deps
+    this.asleep = deps.slept()
   }
 
   state = (): ConnectionState => this.current
@@ -133,6 +139,7 @@ export class Connection {
 
   // A request got no answer. `person` when somebody waits for it.
   failedOne(person: boolean) {
+    this.noticeSleep()
     this.troubles.forEach((fn) => fn())
     this.suspect(person)
   }
@@ -152,6 +159,7 @@ export class Connection {
 
   // The network changed, the window is looked at again, or somebody pressed Try again: asks now, unless all is well.
   check(person = false) {
+    if (this.deps.visible()) this.noticeSleep()
     if (this.current === 'good') return
     if (person) this.pressed = true
     if (this.current === 'away') this.step = 0
@@ -164,27 +172,49 @@ export class Connection {
     return new Promise((r) => this.waiters.add(r))
   }
 
-  // Asks now while away, for something that is not sent before the server answers.
-  knock(): Promise<boolean> {
+  // Asks now while away, for something that is not sent before the server answers. `person` when somebody pressed
+  // something, and not when the app stores by itself.
+  knock(person = true): Promise<boolean> {
     if (this.current !== 'away') return this.decided()
     return new Promise((r) => {
       this.waiters.add(r)
-      this.check(true)
+      this.check(person)
+    })
+  }
+
+  // For a poll while away: asks if nothing else is going to. That is so in a hidden window, whose polls (the notices a
+  // person wants while looking elsewhere) are then what finds the server again.
+  wonder(): Promise<boolean> {
+    if (this.current !== 'away') return this.decided()
+    if (this.asking || this.next !== undefined) return Promise.resolve(false)
+    return new Promise((r) => {
+      this.waiters.add(r)
+      this.ask(0)
     })
   }
 
   // A timer that notices when it comes far too late: the computer slept meanwhile. (Not one of a window that was hidden,
-  // whose timers the browser holds back.)
+  // whose timers the browser holds back.) Where timers stand still during sleep it is not late, but the clock went on.
   later(fn: () => void, ms: number): Timer {
     const due = this.deps.now() + ms
     const seen = this.deps.visible()
+    const { naps } = this
     return setTimeout(() => {
-      if (seen && this.deps.visible() && this.deps.now() - due > pace.asleep) this.woke()
+      this.noticeSleep()
+      if (naps === this.naps && seen && this.deps.visible() && this.deps.now() - due > pace.asleep) this.woke()
       fn()
     }, ms)
   }
 
+  private noticeSleep() {
+    const all = this.deps.slept()
+    const slept = all - this.asleep
+    this.asleep = all
+    if (slept > pace.asleep) this.woke()
+  }
+
   woke() {
+    this.naps++
     this.quietUntil = this.deps.now() + pace.wake
     this.proof = -Infinity
     this.sleeps.forEach((fn) => fn())
@@ -217,6 +247,7 @@ export class Connection {
 
   private async ping() {
     if (this.asking || this.current === 'good') return
+    this.next = undefined
     const away = this.current === 'away'
     const since = this.deps.now()
     const p = this.deps.ping(away ? pace.awayPing : this.failed ? pace.second : pace.first)

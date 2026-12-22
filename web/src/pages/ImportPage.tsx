@@ -9,7 +9,7 @@ import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-route
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileText, Upload } from 'lucide-react'
-import { spaceApi } from '@/api/client'
+import { ApiError, spaceApi } from '@/api/client'
 import { invalidateListings, useActiveSpace, useSession, useSpaces } from '@/api/hooks'
 import { canWrite } from '@/lib/permissions'
 import type { ImportReport } from '@/api/types'
@@ -129,6 +129,7 @@ export default function ImportPage() {
     abort.current = ctl
     let total = emptyReport()
     let done = 0
+    let unknown = false
     try {
       for (const file of send) {
         setRunning({ at: done + 1, of: send.length })
@@ -144,7 +145,9 @@ export default function ImportPage() {
       if (err instanceof DOMException && err.name === 'AbortError') return
       const tooBig = fileTooLargeText(err)
       const why = err instanceof Error ? err.message : ''
-      const text = tooBig ?? t.fmt.labeled(t.import.failed, why)
+      // No answer came: it may have been imported, so it is not said to have failed, and the lists are read again.
+      unknown = err instanceof ApiError && err.lost === 'unknown'
+      const text = tooBig ?? (unknown ? why : t.fmt.labeled(t.import.failed, why))
       setError(done > 0 ? `${text} ${t.import.failedAfter(done, send.length)}` : text)
       // What the files before it brought (and left out) is still shown.
       if (done > 0) setPartial(total)
@@ -156,7 +159,7 @@ export default function ImportPage() {
       }
     } finally {
       setRunning(null)
-      if (done > 0) void invalidateListings(qc, space)
+      if (done > 0 || unknown) void invalidateListings(qc, space)
     }
   }
 

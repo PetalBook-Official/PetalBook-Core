@@ -188,6 +188,62 @@ describe('polls', () => {
   })
 })
 
+describe('a hidden window', () => {
+  it('whose notices are asked for in the background notices that PetalBook is back', async () => {
+    const o = new QueryObserver(qc, {
+      queryKey: ['unread'],
+      queryFn: ({ signal }) => api.unreadNotifications(signal),
+      refetchInterval: 60_000,
+      refetchIntervalInBackground: true,
+    })
+    const stop = o.subscribe(() => undefined)
+    await pass(10)
+    spied.hidden = true
+    document.dispatchEvent(new Event('visibilitychange'))
+    answer = broken
+    await pass(120_000)
+    expect(connection.state()).toBe('away')
+    // One question a minute, and nothing else.
+    calls = []
+    await pass(300_000)
+    expect(calls.length).toBeLessThanOrEqual(6)
+    expect(calls.every((c) => c.url.includes('/ping'))).toBe(true)
+    calls = []
+    answer = () => ok({ count: 1 })
+    await pass(61_000)
+    expect(connection.state()).toBe('good')
+    expect(made('/unread')).toHaveLength(1)
+    stop()
+  })
+})
+
+describe('what comes back', () => {
+  const back = async (write: () => Promise<unknown>) => {
+    const told: boolean[] = []
+    const off = connection.onBack((server) => told.push(server))
+    answer = () => Promise.resolve(new Response('<h1>', { status: 502 }))
+    void request('/probe').catch(() => undefined)
+    await pass(2_200)
+    expect(connection.state()).toBe('away')
+    void write().catch(() => undefined)
+    await pass(10)
+    answer = () => ok()
+    connection.check()
+    await pass(10)
+    off()
+    return told
+  }
+  it.each([
+    ['a draft', () => request('/spaces/a/pages/b/draft', { method: 'PUT', body: {} })],
+    ['a preference', () => request('/prefs', { method: 'PATCH', body: { set: {} } })],
+  ])('is still spread after %s was stored by itself: nobody pressed', async (_, write) => {
+    expect(await back(write)).toEqual([true])
+  })
+  it('is not after a press', async () => {
+    expect(await back(() => request('/pages', { method: 'POST', body: {} }))).toEqual([false])
+  })
+})
+
 describe('a click while nothing can be reached', () => {
   it('a change is not made, and says so within the ping', async () => {
     await goAway()
@@ -248,6 +304,15 @@ describe('few connections (HTTP/1.1)', () => {
     await expect(click).resolves.toEqual({ ok: 1 })
     await pass(200_000)
     await Promise.all(six)
+  })
+
+  it.each([8, 12, 17])('a server that takes 12 seconds for each answer is waited for: %i reads', async (n) => {
+    answer = (url) => (url.includes('/ping') ? ok() : new Promise((r) => setTimeout(() => r(ours('{}')), 12_000)))
+    const all = Promise.allSettled(Array.from({ length: n }, (_, i) => request(`/slow/${i}`)))
+    await pass(300_000)
+    expect((await all).filter((r) => r.status === 'rejected')).toHaveLength(0)
+    // Making room costs a server that is slow already little more.
+    expect(made('/slow').length).toBeLessThanOrEqual(n * 1.35)
   })
 
   it('the newest goes first', async () => {

@@ -19,6 +19,7 @@ beforeEach(() => {
         setTimeout(() => r(up ? { ok: true, instance: 'one', ms } : { ok: false, cause: 'none' }), ms),
       ),
     now: () => performance.now(),
+    slept: () => 0,
     random: () => 0.5,
     visible: () => true,
     systemOffline: () => false,

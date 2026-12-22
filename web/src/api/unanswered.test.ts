@@ -281,4 +281,133 @@ describe('a write is made once', () => {
     expect(out.error).toMatchObject({ code: 'network' })
     expect(net.writes()).toHaveLength(2)
   })
+
+  it('an import, which the server does not remember, is never sent again by itself, and is a new one when pressed again', async () => {
+    net.fault(/\/import/, { kind: 'reset', deliver: true }, { method: 'POST', times: 1 })
+    const file = new Blob(['# One'])
+    const lost = watch(api.importMarkdown(file, { name: 'a.md' }))
+    await pass(20_000)
+    expect(net.writes()).toHaveLength(1)
+    expect(lost.error).toMatchObject({ lost: 'unknown', message: '无法确认更改是否已生效。重试前请先查看结果。' })
+    watch(api.importMarkdown(file, { name: 'a.md' }))
+    await pass(20_000)
+    const ids = net.writes().map((w) => w.id)
+    expect(ids).toHaveLength(2)
+    expect(ids[1]).not.toBe(ids[0])
+  })
+})
+
+describe('the id of a lost write', () => {
+  const lose = (path: RegExp, method: string) => net.fault(path, { kind: 'reset', deliver: true }, { method, times: 2 })
+
+  it('is of no use once the person has undone the write: the next one is made', async () => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    const ref = { kind: 'page', target: id } as const
+    const starred = async () => (await api.favorites()).items.some((i) => i.target === id)
+    if (await starred()) await api.removeFavorite(ref)
+    lose(/favorites/, 'POST')
+    const first = watch(api.addFavorite(ref))
+    await pass(20_000)
+    expect(first.error).toMatchObject({ lost: 'unknown' })
+    expect(await starred()).toBe(true)
+    await api.removeFavorite(ref)
+    expect(await starred()).toBe(false)
+    await api.addFavorite(ref)
+    expect(await starred()).toBe(true)
+  })
+
+  it('nor when the answer to undoing it was lost as well', async () => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    const ref = { kind: 'page', target: id } as const
+    const starred = async () => (await api.favorites()).items.some((i) => i.target === id)
+    if (await starred()) await api.removeFavorite(ref)
+    lose(/favorites/, 'POST')
+    watch(api.addFavorite(ref))
+    await pass(20_000)
+    lose(/favorites/, 'DELETE')
+    watch(api.removeFavorite(ref))
+    await pass(20_000)
+    await api.addFavorite(ref)
+    expect(await starred()).toBe(true)
+  })
+
+  it('of a new page outlives other changes, but not a deletion', async () => {
+    const before = await pages()
+    lose(PAGES, 'POST')
+    watch(api.createPage({ body: 'One' }))
+    await pass(20_000)
+    await api.createPage({ body: 'Two' })
+    const one = await api.createPage({ body: 'One' })
+    expect(await pages()).toBe(before + 2)
+    lose(PAGES, 'POST')
+    watch(api.createPage({ body: 'One' }))
+    await pass(20_000)
+    await api.deletePage(one.id)
+    const now = await pages()
+    await api.createPage({ body: 'One' })
+    expect(await pages()).toBe(now + 1)
+  })
+
+  describe('on a server that was started again', () => {
+    // The same data, and nothing remembered.
+    const restart = () => {
+      const answers: typeof fetch = async (input, init) => {
+        const headers = new Headers(init?.headers)
+        headers.delete('PetalBook-Request')
+        const r = await fixtureFetch(fx)(input, { ...init, headers: Object.fromEntries(headers) })
+        const named = new Headers(r.headers)
+        named.set('PetalBook-Instance', 'another')
+        return new Response(r.status === 204 ? null : await r.text(), { status: r.status, headers: named })
+      }
+      globalThis.fetch = ((input, init) => {
+        void net.asked.push({ method: init?.method ?? 'GET', path: String(input), id: null })
+        return answers(input, init)
+      }) as typeof fetch
+    }
+    const CHECK = '无法确认更改是否已生效。重试前请先查看结果。'
+    const lostInARestart = async () => {
+      net.fault(PAGES, { kind: 'reset', deliver: true }, { method: 'POST', times: 1 })
+      net.fault(/./, { kind: 'reset' })
+      const lost = watch(api.createPage({ body: 'One' }))
+      await pass(20_000)
+      // Nothing is promised while it is not known which server comes back.
+      expect(lost.error).toMatchObject({ lost: 'unknown', message: CHECK })
+      net.asked.length = 0
+    }
+
+    it.each([['while it is away'], ['after it came back']])('asks to look first, once: pressed %s', async (when) => {
+      const before = await pages()
+      await lostInARestart()
+      restart()
+      if (when === 'after it came back') await api.meta()
+      const second = watch(api.createPage({ body: 'One' }))
+      await pass(20_000)
+      expect(second.error).toMatchObject({ lost: 'unknown', message: CHECK })
+      expect(net.writes()).toHaveLength(0)
+      expect(await pages()).toBe(before + 1)
+      await api.createPage({ body: 'One' })
+      expect(await pages()).toBe(before + 2)
+    })
+  })
+})
+
+describe('a computer that slept, in a browser whose clock stood still meanwhile', () => {
+  it('does not send the write from before again: the server has forgotten it', async () => {
+    const before = await pages()
+    let fail: () => void = () => undefined
+    const through = net.wire
+    globalThis.fetch = (async (input, init) => {
+      const r = await through(input, init)
+      if (init?.method !== 'POST') return r
+      return new Promise<Response>((_, no) => (fail = () => no(new TypeError('suspended'))))
+    }) as typeof fetch
+    const made = watch(api.createPage({ body: 'One' }))
+    await pass(1_000)
+    vi.setSystemTime(Date.now() + 3_600_000)
+    fail()
+    await pass(30_000)
+    expect(net.writes()).toHaveLength(1)
+    expect(made.error).toMatchObject({ lost: 'unknown', message: '无法确认更改是否已生效。重试前请先查看结果。' })
+    expect(await pages()).toBe(before + 1)
+  })
 })

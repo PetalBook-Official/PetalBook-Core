@@ -3,6 +3,7 @@
 // the server's is a `Lost`, whatever its status: a network's sign-in page, a proxy's error, a connection that broke, a
 // silence.
 
+import { clock } from '@/lib/clock'
 import { Connection, pace, type Pinged } from '@/lib/connection'
 import { firstByte, LARGE, limits, type Kind, type Method } from './limits'
 import { randomId } from './writeIds'
@@ -44,7 +45,7 @@ const API_HEADER = 'PetalBook-API'
 const INSTANCE_HEADER = 'PetalBook-Instance'
 const PASSED_ON = [API_HEADER, INSTANCE_HEADER, 'Retry-After', 'Location']
 
-const now = () => performance.now()
+const { now } = clock
 
 // Every request on its way.
 const running = new Set<Run>()
@@ -182,14 +183,20 @@ function admit() {
   clearTimeout(looking)
   looking = queue.length ? setTimeout(makeRoom, 1_000) : undefined
 }
-// A read that waits takes the place of one that has been silent for long, which is asked for again after it.
+// A read that waits takes the place of one that has been silent for long, which is asked for again after it. One place in
+// ten seconds is enough for a click to get through, and a server that is only slow is not asked for everything twice.
+// A repeat keeps its place: it is the last time that is asked for.
+let madeRoom = -Infinity
 function makeRoom() {
   const t = now()
   const first = queue.some((w) => t - w.since >= 1_000)
   const [stuck] = reads()
-    .filter((r) => !r.answered && t - r.moved >= limits.reserve)
+    .filter((r) => !r.again && !r.answered && t - r.moved >= limits.reserve)
     .sort((a, b) => a.moved - b.moved)
-  if (first && stuck) stuck.end(new Lost('yielded'))
+  if (first && stuck && t - madeRoom >= limits.reserve) {
+    madeRoom = t
+    stuck.end(new Lost('yielded'))
+  }
   admit()
 }
 async function turn(run: Run) {
@@ -367,6 +374,7 @@ export const holding = { text: () => false }
 export const connection = new Connection({
   ping,
   now,
+  slept: clock.slept,
   random: Math.random,
   visible: () => globalThis.document?.visibilityState !== 'hidden',
   systemOffline: () => globalThis.navigator?.onLine === false,

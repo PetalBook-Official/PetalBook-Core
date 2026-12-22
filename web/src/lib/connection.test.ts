@@ -9,6 +9,7 @@ let offline: boolean
 let waiting: boolean
 let random: number
 let skipped: number
+let slept: number
 let pings: { at: number; limit: number }[]
 let c: Connection
 let t0: number
@@ -23,7 +24,7 @@ beforeEach(() => {
   visible = true
   offline = waiting = false
   random = 0.5
-  skipped = 0
+  skipped = slept = 0
   pings = []
   c = new Connection({
     ping: (limit) => {
@@ -34,6 +35,7 @@ beforeEach(() => {
       )
     },
     now: () => performance.now() + skipped,
+    slept: () => slept,
     random: () => random,
     visible: () => visible,
     systemOffline: () => offline,
@@ -239,6 +241,25 @@ describe('sleep', () => {
     line = { ok: true, ms: 10 }
     await pass(300)
     expect(c.state()).toBe('good')
+  })
+
+  it('is seen at once by a request that fails on waking, where timers stood still: it is not judged for 5 seconds', async () => {
+    const over = vi.fn()
+    c.onSleep(over)
+    c.later(() => undefined, 9_000)
+    await pass(1_000)
+    slept = skipped = 3_600_000
+    line = { ok: false, ms: 10 }
+    c.failedOne(true)
+    expect(over).toHaveBeenCalledTimes(1)
+    await pass(4_800)
+    expect(c.state()).toBe('doubt')
+    line = { ok: true, ms: 10 }
+    await pass(300)
+    expect(c.state()).toBe('good')
+    // The timer from before the sleep comes late too, and says nothing new.
+    await pass(5_000)
+    expect(over).toHaveBeenCalledTimes(1)
   })
 
   it('is not read into the timers of a hidden window, which the browser holds back', async () => {

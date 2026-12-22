@@ -16,8 +16,10 @@ The limits are in `api/limits.ts`. A request ends when its first byte, its next 
 
 - Every change carries `PetalBook-Request`, an id made once per action (`api/writeIds.ts`).
 - When its answer is lost, the state is decided first (below). If the server answers, and is still the same one (`PetalBook-Instance`), the change is sent once more with the same id: the server then makes it once, or answers as it did.
+- An import is never sent again: the server does not remember it, and would import everything twice. Nor are sign-in, sign-out, drafts and commits.
 - Otherwise the person is told that the result is not known. The same action, pressed again within 10 minutes, takes the same id.
-- Sign-in, sign-out, drafts and commits are not sent again by themselves.
+- "Try again" is said only while the server that remembers the change answers. While none does, or when another one came back, the person is asked to look first. A press meanwhile is not sent if the server turns out to be another one, and says so once; the press after it is a new change.
+- A later change can have undone the lost one, and its id would then bring back an old answer and change nothing. So a change that was made, or may have been, ends the ids kept from before it. An id of something that is made anew each time (a page, a file, an invitation) ends only with a deletion; otherwise it would be made twice.
 
 ## States
 
@@ -32,10 +34,10 @@ The limits are in `api/limits.ts`. A request ends when its first byte, its next 
 - Any answer of the server's makes it good again, also a late one.
 - Bytes that arrive or go out are proof for 10 seconds.
 - One ping at a time, shared by all. It goes out at once when a person waits, otherwise within 3 seconds at random.
-- While away the next pings follow after 5, 10, 20, 40 and then every 60 seconds, each up to half longer or shorter; at once when the network changes, the window is looked at again, or somebody presses Try again. A hidden window asks only while it holds unsent text.
+- While away the next pings follow after 5, 10, 20, 40 and then every 60 seconds, each up to half longer or shorter; at once when the network changes, the window is looked at again, or somebody presses Try again. A hidden window asks only while it holds unsent text, or when a poll of its own is due (the notices a person wants while looking elsewhere).
 - `navigator.onLine` is a hint. It never decides alone.
 - A timer that fires more than 10 seconds late means that the computer slept: what was on its way is ended, and nothing is judged for 5 seconds.
-- All times come from `performance.now()`, which a change of the date does not move.
+- All times come from `lib/clock.ts`: `performance.now()`, and the date where it runs ahead of it, because on macOS and Linux the former stands still during sleep. A date set back moves nothing.
 
 ## While away
 
@@ -46,11 +48,11 @@ The limits are in `api/limits.ts`. A request ends when its first byte, its next 
 ## Coming back
 
 - What is on screen and could not be read is read again by itself: after 15 seconds, a minute, then every 5 minutes, and at once when the state becomes good. `Retry-After` is kept, with up to a quarter more.
-- When the server was away, every window comes back at the same moment. So a screen with nothing on it asks at once, one that shows something within 15 seconds, unsent text goes within 5, and event streams open after 1 to 5 seconds. After a failure of one's own network, or a press, nothing waits.
+- When the server was away, every window comes back at the same moment. So a screen with nothing on it asks at once, one that shows something within 15 seconds, unsent text goes within 5, and event streams open after 1 to 5 seconds. After a failure of one's own network, or a press, nothing waits. A draft or a preference that is stored by itself is no press.
 
 ## Few connections
 
-Over HTTP/1.1 a browser opens 6 connections to a server. At most 4 reads run at once there, so that a change and a ping always find one free. The newest read goes first; one that has been silent for 10 seconds makes room for one that waits.
+Over HTTP/1.1 a browser opens 6 connections to a server. At most 4 reads run at once there, so that a change and a ping always find one free. The newest read goes first; one that has been silent for 10 seconds makes room for one that waits, at most once in 10 seconds, and never a repeat.
 
 ## What is said
 
