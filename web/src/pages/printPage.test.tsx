@@ -9,11 +9,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { markSignedIn } from '@/api/client'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
-import { sharedSpace } from '@/api/fixtures/data/model'
+import { sharedSpace, type FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer } from '@/api/fixtures/server'
 import { forceLight, installPrintLight, pendingDrawing, printReady } from '@/lib/printReady'
 import { t } from '@/i18n'
 import { addPage } from '@/testing/adminScene'
+import { APP_PAGES, pageAt } from '@/testing/pageAddress'
 import { click, installDomShims, settle } from '@/testing/harness'
 
 // The print view of a page, in the real route table: the page alone, printed once when it is drawn.
@@ -54,6 +55,8 @@ interface Open {
   from?: 'editor'
   // Changes the space before the app starts.
   scene?: (space: ReturnType<typeof sharedSpace>) => void
+  // Changes the server's data before the app starts.
+  data?: (d: FixtureData) => void
   // The print address of a page that does not exist.
   missing?: boolean
   // The read of the page fails with this status (true: 500).
@@ -70,6 +73,7 @@ async function openPrint(options: Open = {}) {
       space = s.info.id
       id = addPage(s, '打印的页面', BODY, { tags: ['甲', 'beta'], subtitle: '副标题' })
       options.scene?.(s)
+      options.data?.(d)
     },
   })
   globalThis.fetch = fixtureFetch(fx)
@@ -201,6 +205,38 @@ describe('the print view', () => {
     await act(async () => root!.unmount())
     root = undefined
     expect(document.documentElement.classList.contains('dark')).toBe(true)
+  })
+})
+
+// (Only the engine's address: jsdom cannot move within one of an app's own scheme; lib/publicAddresses.test has it.)
+describe.each(APP_PAGES.filter((a) => a.startsWith('http')))('the print view of an app, at %s', (app) => {
+  let back: (() => void) | undefined
+  beforeEach(() => void (back = pageAt(app)))
+  // After the outer clean-up has read and left the page's address.
+  afterEach(() => back?.())
+
+  async function copyIn(publicUrl: string) {
+    ;(navigator as { standalone?: boolean }).standalone = true
+    gate.ready = () => Promise.resolve()
+    vi.spyOn(window, 'print').mockImplementation(() => {})
+    const write = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve())
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true })
+    const opened = await openPrint({ data: (d) => void (d.auth.publicUrl = publicUrl) })
+    return { write, ...opened }
+  }
+
+  it("copies the page's address on the server", async () => {
+    const { write, target } = await copyIn('https://notes.example.com')
+    await settle(() => q('[data-slot="print-copy-link"]') !== null, 'the button')
+    await click(q('[data-slot="print-copy-link"]'))
+    expect(write).toHaveBeenCalledWith(`https://notes.example.com${target}`)
+  })
+
+  it('offers no link where there is no public address', async () => {
+    await copyIn('')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+    expect(q('[data-slot="print-unavailable"]')).not.toBeNull()
+    expect(q('[data-slot="print-copy-link"]')).toBeNull()
   })
 })
 

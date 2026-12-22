@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { hostReturn, moveTo } from './orgHost'
+import { APP_PAGES, pageAt } from '@/testing/pageAddress'
 
 const app = { app: 'app.example.test' }
 const proto = window.location.protocol
@@ -26,6 +28,15 @@ describe('how the browser gets to a place', () => {
       kind: 'go',
       url: `${proto}//globex.example/`,
     })
+  })
+})
+
+describe.each(APP_PAGES)('in an app, at %s', (page) => {
+  let back: (() => void) | undefined
+  beforeEach(() => void (back = pageAt(page)))
+  afterEach(() => back?.())
+  it("stays where it is: an app never loads an organization's host", () => {
+    expect(moveTo({ home: false, host: 'acme.example' }, undefined, window.location.host)).toBeNull()
   })
 })
 

@@ -109,6 +109,9 @@ export interface MetaResponse {
   maxUpload: number
   // The largest body, in bytes, the server accepts for an import.
   maxImport: number
+  // The address people reach the server at, without a trailing slash (on an organization's host: that host's). Absent
+  // from the engine and from a server without one. What is given to another person is made by lib/publicAddress.
+  publicUrl?: string
   spaces: SpaceInfo[]
 }
 

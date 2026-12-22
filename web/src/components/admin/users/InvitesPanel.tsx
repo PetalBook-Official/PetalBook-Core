@@ -16,6 +16,7 @@ import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { useServerOrigin } from '@/lib/publicAddress'
 import { absoluteTime } from '@/lib/time'
 import { adminPath } from '@/lib/urls'
 import { t } from '@/i18n'
@@ -231,7 +232,8 @@ function InviteLinkForm() {
 
 // The link to send. The token is in the response of the creating request only.
 function FreshInvite({ invite, onDismiss }: { invite: CreatedInvite; onDismiss: () => void }) {
-  const link = `${window.location.origin}/invite#${invite.token}`
+  const origin = useServerOrigin()
+  const link = !origin ? '' : `${origin}/invite#${invite.token}`
   const input = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -257,20 +259,26 @@ function FreshInvite({ invite, onDismiss }: { invite: CreatedInvite; onDismiss: 
       <h3 id="fresh-invite-title" className="text-sm font-medium">
         {t.users.linkTitle}
       </h3>
-      <p className="text-xs text-muted-foreground">{t.users.linkHelp}</p>
+      <p className={`text-xs ${origin === null ? 'text-danger-text' : 'text-muted-foreground'}`}>
+        {origin === null ? t.users.noAddress : t.users.linkHelp}
+      </p>
       <div className="flex flex-wrap gap-2">
-        <Input
-          ref={input}
-          className="min-w-0 flex-1 basis-56 font-mono text-xs"
-          readOnly
-          value={link}
-          aria-label={t.users.linkTitle}
-          onFocus={(e) => e.currentTarget.select()}
-        />
-        <Button type="button" onClick={() => void copy()}>
-          <Copy aria-hidden="true" />
-          {copied ? t.users.copied : t.users.copy}
-        </Button>
+        {origin !== null && (
+          <>
+            <Input
+              ref={input}
+              className="min-w-0 flex-1 basis-56 font-mono text-xs"
+              readOnly
+              value={link}
+              aria-label={t.users.linkTitle}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <Button type="button" disabled={link === ''} onClick={() => void copy()}>
+              <Copy aria-hidden="true" />
+              {copied ? t.users.copied : t.users.copy}
+            </Button>
+          </>
+        )}
         <Button type="button" variant="ghost" onClick={onDismiss}>
           {t.users.dismiss}
         </Button>
