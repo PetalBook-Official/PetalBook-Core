@@ -6,13 +6,14 @@ import {
   ArrowDown,
   ArrowUp,
   Bold,
-  ChevronDown,
+  Code,
   Copy,
   Italic,
   Link2,
   MoreVertical,
   Plus,
   Redo2,
+  Strikethrough,
   Trash2,
   Undo2,
   X,
@@ -71,7 +72,8 @@ function useEditing(editor: Editor | null): boolean {
   return editing
 }
 
-// Whether the bar is up: the keyboard is, and the editor is being written in.
+// Whether the bar is up: the keyboard is, and the editor is being written in. It comes with the keyboard, stays while
+// the phone is turned, and goes when the writing ends (at once) or the keyboard is really gone (use-visual-viewport.ts).
 export function useKeyboardBar(editor: Editor | null): boolean {
   const keyboard = useKeyboardOpen()
   const editing = useEditing(editor)
@@ -87,28 +89,30 @@ function useCaretInView(editor: Editor, sheetOpen: boolean) {
   useEffect(() => {
     let frame = 0
     const scroller = editor.view.dom.closest<HTMLElement>('[data-keyboard-scroller]')
+    const show = () => {
+      if (editor.isDestroyed || !scroller) return
+      let caret: { top: number; bottom: number }
+      try {
+        caret = editor.view.coordsAtPos(editor.state.selection.head)
+      } catch {
+        return
+      }
+      const box = scroller.getBoundingClientRect()
+      // A sheet that is up covers the end of the page: the line is kept above it, where there is room.
+      const sheet = document.querySelector('[data-keyboard-list]:not(.hidden)')?.getBoundingClientRect()
+      const bottom = sheet && sheet.height > 0 ? Math.min(box.bottom, sheet.top) : box.bottom
+      const below = caret.bottom - (bottom - 8)
+      const above = box.top + 8 - caret.top
+      if (below > 0) scroller.scrollTop += below
+      else if (above > 0) scroller.scrollTop -= above
+    }
     reveal.current = () => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        if (editor.isDestroyed || !scroller) return
-        let caret: { top: number; bottom: number }
-        try {
-          caret = editor.view.coordsAtPos(editor.state.selection.head)
-        } catch {
-          return
-        }
-        const box = scroller.getBoundingClientRect()
-        // A sheet that is up covers the end of the page: the line is kept above it, where there is room.
-        const sheet = document.querySelector('[data-keyboard-list]:not(.hidden)')?.getBoundingClientRect()
-        const bottom = sheet && sheet.height > 0 ? Math.min(box.bottom, sheet.top) : box.bottom
-        const below = caret.bottom - (bottom - 8)
-        const above = box.top + 8 - caret.top
-        if (below > 0) scroller.scrollTop += below
-        else if (above > 0) scroller.scrollTop -= above
-      })
+      frame = requestAnimationFrame(show)
     }
+    // At once, before the new size is painted: a frame later the line would be seen to move a second time.
     // (Where there is no ResizeObserver, a test environment say, only the list opening is followed.)
-    const ro = !scroller || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => reveal.current())
+    const ro = !scroller || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(show)
     if (scroller) ro?.observe(scroller)
     return () => {
       cancelAnimationFrame(frame)
@@ -175,6 +179,29 @@ function useSheetTouch(root: React.RefObject<HTMLElement | null>, open: boolean)
     el.addEventListener('touchmove', onMove, { passive: false })
     return () => el.removeEventListener('touchmove', onMove)
   }, [root, open])
+}
+
+// In landscape a phone's camera and round corners take a strip at its sides: what can be pressed keeps out of it. Only
+// as much as the shell reaches into it (beside a sidebar, or in a panel, it may not).
+const sideInsets =
+  'pl-[max(0px,calc(env(safe-area-inset-left,0px)-var(--kb-left,0px)))] pr-[max(0px,calc(env(safe-area-inset-right,0px)-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
+
+// A keyboard with an arrow down: a bare arrow is what the system's keyboards have for "more", right below.
+function KeyboardDown() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="2" y="2.5" width="20" height="13" rx="2" />
+      <path d="M6 6.5h.01M10 6.5h.01M14 6.5h.01M18 6.5h.01M8 11.5h8M9 19.5l3 2.5 3-2.5" />
+    </svg>
+  )
 }
 
 function BarButton({
@@ -323,6 +350,7 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
           className={cn(
             'absolute inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--vvh,100dvh)-3.5rem)] flex-col overflow-hidden rounded-t-2xl border-t bg-background text-foreground shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.12)]',
             // (A display that changes starts the animation again each time it opens.)
+            sideInsets,
             sheetOpen ? 'pb-bar-sheet-up' : 'hidden',
           )}
         >
@@ -342,7 +370,7 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
       <div
         role="toolbar"
         aria-label={t.keyboardBar.label}
-        className="flex h-12 touch-pan-x items-center border-t bg-background/95 backdrop-blur"
+        className={cn('flex h-12 touch-pan-x items-center border-t bg-background/95 backdrop-blur', sideInsets)}
       >
         <MainRow
           editor={editor}
@@ -384,9 +412,12 @@ function MainRow({
       return {
         bold: e.isActive('bold'),
         italic: e.isActive('italic'),
+        strike: e.isActive('strike'),
+        code: e.isActive('code'),
         link: e.isActive('link'),
         href: (e.getAttributes('link').href as string | undefined) ?? '',
         canMark: e.can().toggleBold(),
+        canCode: e.can().toggleCode(),
         canLink: e.can().setLink({ href: 'https://example.com' }) && (!e.state.selection.empty || e.isActive('link')),
         canUndo: e.can().undo(),
         canRedo: e.can().redo(),
@@ -425,6 +456,24 @@ function MainRow({
           onClick={() => editor.chain().focus().toggleItalic().run()}
         >
           <Italic />
+        </BarButton>
+        <BarButton
+          editor={editor}
+          label={t.toolbar.strike}
+          active={s.strike}
+          disabled={!s.canMark}
+          onClick={() => editor.chain().focus().toggleStrike().run()}
+        >
+          <Strikethrough />
+        </BarButton>
+        <BarButton
+          editor={editor}
+          label={t.toolbar.code}
+          active={s.code}
+          disabled={!s.canCode}
+          onClick={() => editor.chain().focus().toggleCode().run()}
+        >
+          <Code />
         </BarButton>
         <Popover open={linkOpen} onOpenChange={setLinkOpen}>
           <PopoverTrigger
@@ -494,7 +543,7 @@ function MainRow({
           <MoreVertical />
         </BarButton>
         <BarButton editor={editor} label={t.keyboardBar.done} onClick={() => editor.commands.blur()}>
-          <ChevronDown />
+          <KeyboardDown />
         </BarButton>
       </div>
     </>
