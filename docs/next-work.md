@@ -6,7 +6,7 @@ Tasks in Core and Server that anyone, on any machine, can take. The apps for iPh
 
 **How to take one.** Read [`CONTRIBUTING.md`](../CONTRIBUTING.md), "Work from several places". Look at the open pull requests first: a draft with the task's branch name means it is taken. Otherwise make the branch from the latest `main` and open a draft with the first commit. One task at a time. The maintainer merges, and takes finished tasks out of this page.
 
-**Taken, please leave alone:** motion after loading (`feat/loading-motion*`), motion of the administration (`feat/admin-motion`), addresses to copy (`fix/public-addresses`), the keyboard on phones (`fix/phone-editor`), and in PetalBook-Desktop the title bar and the server window.
+**Taken, please leave alone:** motion after loading (`feat/loading-motion*`), motion of the administration (`feat/admin-motion`), and in PetalBook-Desktop the title bar and the server window.
 
 **For every task:** a failing test before each fix, the repository's own checks, English and Chinese texts, and what was not tried is called "not tested". Changes that can be seen follow [`motion.md`](design/motion.md) and carry pictures at 375, 768 and 1280 px, light and dark; the owner sees them before they are merged. There is no released version yet: change the schema in place, without migrations.
 
@@ -67,6 +67,7 @@ One branch for each.
 - `FeedbackDialog.tsx` works out the keyboard's height from `innerHeight`, which is wrong inside an iPhone app. Use the shared `use-visual-viewport`.
 - Errors of the local engine speak of a server. In the local app they name this computer.
 - A copy that synchronization makes of a page in conflict should never be public, even when the page is. Check every way such a copy is made, with a test for each.
+- On macOS, `git fsmonitor--daemon` runs for hours and counts as a Git at work, so stale lock files stay (`engine/gitstore/gitrunning_darwin.go`). It never holds these locks: leave it out, by its arguments. A process whose arguments cannot be read still counts. Needs a Mac.
 
 ## 6. The interface in Firefox and WebKit
 

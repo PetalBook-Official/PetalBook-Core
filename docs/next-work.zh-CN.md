@@ -6,7 +6,7 @@ Core 和 Server 中的任务，任何人在任何机器上都可以领取。iPho
 
 **如何领取**：先读 [`CONTRIBUTING.md`](../CONTRIBUTING.md) 的“Work from several places”，并查看未合并的 PR。已有草稿 PR 使用该任务的分支名，表示已被领取；否则从最新的 `main` 新建分支，在第一次提交后就创建草稿 PR。每次只领取一个任务。由维护者合并，并从本页移除已完成的任务。
 
-**已有人在做，请不要改动**：加载完成后的过渡（`feat/loading-motion*`）、管理页的过渡（`feat/admin-motion`）、供复制的地址（`fix/public-addresses`）、手机键盘（`fix/phone-editor`），以及 PetalBook-Desktop 的标题栏和服务器窗口。
+**已有人在做，请不要改动**：加载完成后的过渡（`feat/loading-motion*`）、管理页的过渡（`feat/admin-motion`），以及 PetalBook-Desktop 的标题栏和服务器窗口。
 
 **所有任务**：每次修复前先写出会失败的测试；通过所在仓库自己的检查；文案包含中文和英文；没有试过的写“未测”。看得见的改动遵循 [`motion.zh-CN.md`](design/motion.zh-CN.md)，附 375、768 和 1280 px 的截图，浅色和深色各一份；合并前由所有者看过。目前还没有发布过任何版本：数据库结构直接修改，不写迁移。
 
@@ -67,6 +67,7 @@ Core 和 Server 中的任务，任何人在任何机器上都可以领取。iPho
 - `FeedbackDialog.tsx` 用 `innerHeight` 计算键盘高度，在 iPhone App 中不正确。改用共用的 `use-visual-viewport`。
 - 本地引擎的错误信息提到了服务器。在本地 App 中应说“这台电脑”。
 - 同步时为有冲突的页面生成的副本，即使原页面是公开的，也不应公开。检查生成这种副本的每一条途径，并各写一个测试。
+- 在 macOS 上，`git fsmonitor--daemon` 会运行数小时，并被当作正在工作的 Git，因此残留的锁文件不会被清除（`engine/gitstore/gitrunning_darwin.go`）。它从不持有这些锁：按启动参数把它排除。读不到参数的进程仍算作正在工作。需要 Mac。
 
 ## 6. 在 Firefox 和 WebKit 中检查界面
 
