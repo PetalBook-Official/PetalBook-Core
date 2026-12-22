@@ -45,7 +45,7 @@ import { t } from '@/i18n'
 
 const CaptureContext = createContext<{ open: () => void; available: boolean } | null>(null)
 
-// What the sidebar button and the phone's floating button call.
+// What the sidebar's button, and New in the bar of a phone, call.
 export function useQuickCapture() {
   const ctx = useContext(CaptureContext)
   if (!ctx) throw new Error('useQuickCapture needs a QuickCaptureProvider')

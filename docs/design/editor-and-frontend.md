@@ -244,8 +244,8 @@ of pages can have several saved views, and the configuration is written in
 ### 8.5 Quick capture
 
 On any page, a shortcut key or a button pops up a small input box; what is
-written goes into the inbox, to be sorted later. On a phone it is a permanent
-floating button.
+written goes into the inbox, to be sorted later. On a phone it is New,
+the middle entry of the bar at the bottom ([apps.md §7.5](apps.md#75-the-bar-at-the-bottom-of-a-phone)).
 
 ### 8.6 Phone
 
