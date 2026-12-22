@@ -277,10 +277,37 @@ type Stored struct {
 // space.ErrNotFound for a page that does not exist and *space.InvalidError for
 // content that a save would refuse.
 func (s *Service) Put(ctx context.Context, sp *space.Space, spaceID, userID, pageID, prev, baseRev string, meta page.Meta, body string) (*Stored, error) {
+	return s.PutMarked(ctx, sp, spaceID, userID, pageID, prev, baseRev, "", meta, body)
+}
+
+// maxMark is the longest mark a draft is stored with.
+const maxMark = 200
+
+// validMark says whether mark can end a version: "" for none, else characters
+// that need no escaping in an address, and never the dot that comes before it.
+func validMark(mark string) bool {
+	if len(mark) > maxMark {
+		return false
+	}
+	for i := 0; i < len(mark); i++ {
+		c := mark[i]
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+// PutMarked is Put with the client's mark of the text ("" for none), which the
+// version of the stored draft ends in (docs/api.md, "Drafts").
+func (s *Service) PutMarked(ctx context.Context, sp *space.Space, spaceID, userID, pageID, prev, baseRev, mark string, meta page.Meta, body string) (*Stored, error) {
 	// PostgreSQL cannot store a NUL in text; refuse it on every database so a
 	// draft behaves the same wherever the server runs.
 	if strings.IndexByte(body, 0) >= 0 {
 		return nil, &space.InvalidError{Msg: "A draft cannot contain a NUL character."}
+	}
+	if !validMark(mark) {
+		return nil, &space.InvalidError{Msg: "The mark of a draft is at most 200 lower-case letters, digits, hyphens and underscores."}
 	}
 	mj, err := meta.MarshalJSON()
 	if err != nil {
@@ -300,7 +327,7 @@ func (s *Service) Put(ctx context.Context, sp *space.Space, spaceID, userID, pag
 		return nil, err
 	}
 	d, err := userstate.PutDraft(ctx, s.db.Q(), userstate.Draft{
-		SpaceID: spaceID, PageID: pageID, UserID: userID, BaseRev: baseRev, Meta: string(mj), Body: body, Updated: s.now().UTC().Truncate(time.Millisecond),
+		SpaceID: spaceID, PageID: pageID, UserID: userID, BaseRev: baseRev, Meta: string(mj), Body: body, Mark: mark, Updated: s.now().UTC().Truncate(time.Millisecond),
 	}, prev, s.cfg.Idle, s.cfg.Max)
 	var dc *userstate.DraftConflict
 	if errors.As(err, &dc) {

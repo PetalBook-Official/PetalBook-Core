@@ -16,8 +16,14 @@ type Draft struct {
 	SpaceID string
 	PageID  string
 	UserID  string
-	// Version is opaque and new every time the draft is stored.
+	// Version is new every time the draft is stored: a random part, and after a
+	// dot the mark the draft was stored with, if any. To everyone but the client
+	// that made the mark it is opaque.
 	Version string
+	// Mark is what PutDraft ends the version with: the client's own note of which
+	// edits the text contains. It is input only, not a column, and not set on a
+	// draft that was read.
+	Mark    string
 	BaseRev string
 	Meta    string // JSON object, keys in header order
 	Body    string
@@ -168,7 +174,8 @@ func SetDraftRaceHook(fn func()) { testHookAfterDraftRead = fn }
 // PutDraft stores a draft that replaces version prev ("" when the caller knows
 // of none), or fails with *DraftConflict and stores nothing. The check and the
 // write are one statement, so two stores racing for the same draft cannot both
-// win, on either database. Every stored draft gets a fresh random version.
+// win, on either database. Every stored draft gets a fresh random version,
+// which ends in d.Mark when that is set.
 //
 // created is kept while the draft goes on from the same base and was not held,
 // so the "at most max after the first change" rule counts from the first
@@ -190,6 +197,9 @@ func PutDraft(ctx context.Context, q Q, d Draft, prev string, idle, max time.Dur
 		d.Created = old.Created
 	}
 	d.Version, d.Held = newVersion(), false
+	if d.Mark != "" {
+		d.Version += "." + d.Mark
+	}
 	d.Due = dueTime(d.Created, d.Updated, idle, max)
 	if testHookAfterDraftRead != nil {
 		testHookAfterDraftRead()
