@@ -157,6 +157,8 @@ import type {
   PutAdminGitHubInput,
   CreateGitHubProviderInput,
   OrgGitHubProviders,
+  PublishTraffic,
+  TrafficSort,
 } from './types'
 
 // A refused trial is a 400 that carries what the trial showed in `result`; it reads as a trial with errors.
@@ -371,6 +373,9 @@ export const adminApi = {
     request<void>(`/admin/spaces/${enc(id)}/publishing/takedown`, { method: 'POST', body: { reason } }),
   adminLiftTakedown: (id: string) =>
     request<void>(`/admin/spaces/${enc(id)}/publishing/takedown`, { method: 'DELETE' }),
+  // The public sites that sent something in the last 30 days, most first (docs/api.md, "Traffic of public sites").
+  publishingTraffic: (params: { sort: TrafficSort; limit: number }, signal?: AbortSignal) =>
+    request<PublishTraffic>(`/admin/publishing/traffic?sort=${params.sort}&limit=${params.limit}`, { signal }),
   adminDisableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/disable`, { method: 'POST' }),
   adminEnableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/enable`, { method: 'POST' }),
   // Deleting recycles the space (3.5): the answer is the recycle item. `reason` is for the audit log.
@@ -1837,6 +1842,15 @@ export function useSetSpaceDisabled() {
     mutationFn: ({ id, disabled }: { id: string; disabled: boolean }) =>
       disabled ? adminApi.adminDisableSpace(id) : adminApi.adminEnableSpace(id),
     onSuccess: (_r, { id }) => changed(id),
+  })
+}
+// What public sites sent. Its key is under the spaces' lists, so a takedown, which reads them again, reads it too.
+export function usePublishingTraffic(sort: TrafficSort, limit: number) {
+  return useQuery({
+    queryKey: [...keys.adminSpaces, 'traffic', sort, limit],
+    queryFn: ({ signal }) => adminApi.publishingTraffic({ sort, limit }, signal),
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
   })
 }
 // Takes a space's publishing down (with the reason its owners read), or lifts that.

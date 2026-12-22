@@ -12,10 +12,14 @@ import type {
   Publishing,
   PublishPageResult,
   PublishSection,
+  PublishTraffic,
+  TrafficSite,
+  TrafficSort,
 } from '../../types.ts'
+import registries from '../../generated/registries.json' with { type: 'json' }
 import type { SpaceData, StoredPage } from '../data/model.ts'
 import { find, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
-import { actsAsSite, refuseSites } from '../places.ts'
+import { actsAsSite, HOME_ID, refuseSites, tenantOfSpace } from '../places.ts'
 import { pageOf, spaceOf } from './files.ts'
 
 const ORIGIN = 'https://notes.example.test'
@@ -211,6 +215,61 @@ function setSection(c: Ctx, s: SpaceData) {
   else if (changed) pushNow(c, s)
 }
 
+// The public sites by what they sent (docs/api.md, "Traffic of public sites"). A site administrator sees every site,
+// an organization's its own; inside a scope the person holds what the scope lists for them.
+function traffic(c: Ctx): PublishTraffic {
+  const d = c.data
+  const me = d.auth.users.find((u) => u.id === d.auth.signedIn) ?? d.auth.users[0]
+  const mine = me.permissions ?? []
+  const scope = /^tenant:(.+)$/.exec(c.headers?.get('petalbook-scope') ?? '')?.[1] ?? null
+  // As the list of scopes says: an organization's own roles give every tenant key unless the scene names fewer.
+  const inScope = (id: string): string[] =>
+    d.admin.scopeKeys[id] ??
+    (d.admin.scopeTenants.includes(id)
+      ? registries.permissions.filter((p) => p.scope === 'tenant').map((p) => p.name)
+      : mine.filter((k) => !k.startsWith('site.')))
+  const site = mine.some((k) => k.startsWith('site.'))
+  const theirs =
+    scope === null ||
+    site ||
+    scope === me.tenant?.id ||
+    d.admin.scopeTenants.includes(scope) ||
+    scope in d.admin.scopeKeys
+  const keys: string[] = !theirs ? [] : scope ? inScope(scope) : mine
+  if (!keys.includes('tenant.spaces.read')) throw new Refusal(403, 'forbidden', 'Only an administrator may do that.')
+  const only = scope ?? (actsAsSite(c) ? null : (me.tenant?.id ?? HOME_ID))
+  const sort = c.query.get('sort') ?? 'today'
+  if (sort !== 'today' && sort !== 'days30') throw new Refusal(400, 'invalid', 'sort is "today" or "days30".')
+  const limit = Number(c.query.get('limit') ?? 50)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Refusal(400, 'invalid', 'limit is 1 to 200.')
+  const other: TrafficSort = sort === 'today' ? 'days30' : 'today'
+  const spaces = [...d.spaces, ...d.admin.otherSpaces]
+  const sites = d.admin.traffic
+    .filter((t) => t.days30.sent > 0 || t.today.sent > 0)
+    .flatMap((t): TrafficSite[] => {
+      const s = spaces.find((x) => x.info.id === t.space)
+      if (!s || (only !== null && tenantOfSpace(s) !== only)) return []
+      const slug = s.publishing.section.slug
+      return [
+        {
+          space: t.space,
+          name: s.info.name,
+          tenant: tenantOfSpace(s),
+          slug,
+          url: slug ? `${ORIGIN}/p/${slug}/` : '',
+          down: s.publishing.takenDown !== null,
+          downBy: s.publishing.takenDown?.by ?? null,
+          today: { ...t.today },
+          days30: { ...t.days30 },
+        },
+      ]
+    })
+    .sort(
+      (a, b) => b[sort].sent - a[sort].sent || b[other].sent - a[other].sent || a.space.localeCompare(b.space, 'en'),
+    )
+  return { day: rfc3339(c.now()).slice(0, 10), sites: sites.slice(0, limit), more: sites.length > limit }
+}
+
 export const publishRoutes: Route[] = [
   ['GET', '/api/spaces/:space/publishing', (c): Publishing => answer(spaceOf(c), c.query.get('after') ?? '')],
   [
@@ -272,6 +331,7 @@ export const publishRoutes: Route[] = [
       return reply(202, githubState(s))
     },
   ],
+  ['GET', '/api/admin/publishing/traffic', (c): PublishTraffic => traffic(c)],
   [
     'POST',
     '/api/admin/spaces/:id/publishing/takedown',

@@ -11013,11 +11013,13 @@ Counting only: nothing is limited or refused because of it.
   lists the sites that sent something in the last 30 days (today included), most
   first, by today or by 30 days (`sort`, default `today`; ties by the other, then by
   the space's id); `limit` is 1 to 200, default 50. A site administrator sees every
-  site, an organization's its own. A space that was deleted for good is left out.
+  site, an organization's its own. A space in the recycle bin
+  or deleted for good is left out; one that is restored has its days again.
   `{"day": "2026-12-22", "sites": [{"space": "019a…", "name", "tenant", "slug", "url",
-  "down": false, "today": {"sent", "pictures", "downloads"}, "days30": {"sent",
+  "down": false, "downBy": null, "today": {"sent", "pictures", "downloads"}, "days30": {"sent",
   "pictures", "downloads"}}], "more": false}`; `slug` and `url` are `""` when the
-  space has no public name now, `down` says that an administrator took it down.
+  space has no public name now, `down` says that an administrator took it down, `downBy` who: `organisation` or
+  `site` (what the site took down only the site lifts), `null` when it is not down.
   What was sent in the last minute may be missing.
 
 ### GitHub Pages

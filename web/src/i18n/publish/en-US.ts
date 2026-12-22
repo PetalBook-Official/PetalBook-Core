@@ -192,6 +192,22 @@ export const publishEn: PublishMessages = {
     failed: 'Could not take the public pages down',
     liftFailed: 'Could not lift the takedown',
   },
+  traffic: {
+    list: 'Public sites by traffic',
+    name: 'Site',
+    sort: { label: 'Sort by', today: 'Today', days30: '30 days' },
+    pictures: (size: string) => `Pictures ${size}`,
+    downloads: (size: string) => `Downloads ${size}`,
+    noAddress: 'No public address now',
+    actions: (name: string) => `More actions for ${name}`,
+    empty: 'No public site has sent anything in the last 30 days.',
+    loadFailed: 'Could not read the traffic',
+    more: (n: number) => `Only the first ${n} sites are listed. More have sent something.`,
+    help: (day: string) =>
+      `Bytes this server sent for each site, counted by the day in UTC (today is ${day}). The last 30 days include today, and what was sent in the last minute may be missing. Nothing is counted about who reads.`,
+    helpParts:
+      'Pictures and downloads are parts of the total; one IP address counts for at most 200 MB of them per site and day. What GitHub Pages serves is not counted.',
+  },
   notify: {
     takenDown: {
       title: (space: string) => `The public pages of “${space}” were taken down`,

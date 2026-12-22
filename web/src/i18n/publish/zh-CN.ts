@@ -191,6 +191,23 @@ export const publishZhCN = {
     failed: '无法下线公开页面',
     liftFailed: '无法恢复公开页面',
   },
+  // The administration's page of what public sites send.
+  traffic: {
+    list: '公开站点流量',
+    name: '站点',
+    sort: { label: '排序方式', today: '今天', days30: '30 天' },
+    pictures: (size: string) => `图片 ${size}`,
+    downloads: (size: string) => `下载 ${size}`,
+    noAddress: '目前没有公开地址',
+    actions: (name: string) => `「${name}」的更多操作`,
+    empty: '最近 30 天没有公开站点发送过内容。',
+    loadFailed: '无法读取流量',
+    more: (n: number) => `仅列出前 ${n} 个站点，还有其他站点发送过内容。`,
+    help: (day: string) =>
+      `这里统计本服务器为各站点发送的字节数，按 UTC 日期计算（今天是 ${day}）。30 天包含今天，最近一分钟内发送的内容可能尚未计入。不记录任何读者信息。`,
+    helpParts:
+      '图片和下载是总量的一部分；每个 IP 地址每天在每个站点最多计入 200 MB。由 GitHub Pages 提供的内容不在统计之内。',
+  },
   // The notifications.
   notify: {
     takenDown: {

@@ -2586,6 +2586,36 @@ export interface AdminSpace {
   // The audited view of the space this session has open; null when there is none (docs/api.md, "Viewing a space").
   view: AdminViewState | null
 }
+// What one public site sent, in bytes of the bodies really sent; `pictures` and `downloads` are parts of `sent`
+// (docs/api.md, "Traffic of public sites").
+export interface TrafficBytes {
+  sent: number
+  pictures: number
+  downloads: number
+}
+export interface TrafficSite {
+  space: string
+  name: string
+  // The organization (an id).
+  tenant: string
+  // Both "" when the space has no public name now.
+  slug: string
+  url: string
+  // An administrator took its public pages down.
+  down: boolean
+  // Who did (null while it is not down): what the site took down only the site lifts.
+  downBy: HandledBy | null
+  today: TrafficBytes
+  days30: TrafficBytes
+}
+export type TrafficSort = 'today' | 'days30'
+export interface PublishTraffic {
+  // The UTC day that `today` is.
+  day: string
+  sites: TrafficSite[]
+  // More sites sent something than were listed.
+  more: boolean
+}
 export interface AdminViewState {
   since: string
   until: string

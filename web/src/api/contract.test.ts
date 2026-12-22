@@ -7912,6 +7912,26 @@ function suite(target: Target) {
       await call(admin, 'PUT', `${SP_PAGES}/${r.id}/publish`, { publish: false })
     })
 
+    it('lists what public sites sent, by today or 30 days, and refuses what is out of range', async () => {
+      for (const sort of ['today', 'days30'] as const) {
+        const got = await as(admin, () => adminApi.publishingTraffic({ sort, limit: 200 }))
+        expect(got.day).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        expect(typeof got.more).toBe('boolean')
+        // The pages the cases above read may not be counted yet (the last minute may be missing): a row that is there
+        // has all its figures.
+        for (const s of got.sites) {
+          expect(typeof s.down).toBe('boolean')
+          expect(s.down ? ['organisation', 'site'] : [null]).toContain(s.downBy)
+          for (const n of [s.today, s.days30])
+            expect([typeof n.sent, typeof n.pictures, typeof n.downloads]).toEqual(['number', 'number', 'number'])
+        }
+      }
+      for (const bad of ['sort=name', 'limit=0', 'limit=201']) {
+        const r = await call(admin, 'GET', `/api/admin/publishing/traffic?${bad}`)
+        expect([r.status, r.json.error], bad).toEqual([400, 'invalid'])
+      }
+    })
+
     it('answers 409 publishing_off with no target on, and leaves the name free again', async () => {
       const r = await mk(root, { title: 'Off' }, 'x')
       const off = await call(admin, 'PUT', url(), section({ site: false }))

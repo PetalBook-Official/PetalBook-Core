@@ -51,6 +51,7 @@ const ManagePanel = lazyNamed(() => import('./manage/ManagePanel'), 'ManagePanel
 const DeletedPeople = lazy(() => import('./manage/RecyclePanel').then((m) => ({ default: m.DeletedPeople })))
 const ExportsPanel = lazyNamed(() => import('./manage/ExportsPanel'), 'ExportsPanel')
 const DeletedSpaces = lazy(() => import('./manage/RecyclePanel').then((m) => ({ default: m.DeletedSpaces })))
+const TrafficPanel = lazyNamed(() => import('./TrafficPanel'), 'TrafficPanel')
 const AccessPanel = lazyNamed(() => import('./AccessPanel'), 'AccessPanel')
 const StorageRules = lazyNamed(() => import('./StorageRules'), 'StorageRules')
 const StorageBudget = lazyNamed(() => import('./StorageBudget'), 'StorageBudget')
@@ -213,6 +214,14 @@ export const NAV: readonly NavSection[] = [
     Icon: LayoutGrid,
     tabs: [
       { key: 'all', label: tc.tabs.spaces.all, wide: true, render: () => <SpacesPanel /> },
+      // What the public sites send, and their takedown.
+      {
+        key: 'traffic',
+        label: tc.tabs.spaces.traffic,
+        needs: 'tenant.spaces.read',
+        wide: true,
+        render: () => later(<TrafficPanel />),
+      },
       { key: 'deleted', label: tc.tabs.spaces.deleted, wide: true, render: () => later(<DeletedSpaces />) },
     ],
   },
