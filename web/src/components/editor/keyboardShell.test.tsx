@@ -188,6 +188,10 @@ describe('the page as the keyboard shell takes it in', () => {
   describe('where window.scrollTo leaves the pan', () => {
     const panned = { ...before, height: 484, pageTop: 514 + 273, offsetTop: 273 }
     const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+    // Longer than the pan is watched.
+    const settle = async () => {
+      for (let i = 0; i < 12; i++) await frame()
+    }
     // The pan each call leaves; the browser says so when it changed.
     function shows(...left: number[]) {
       const asked: Element[] = []
@@ -200,13 +204,21 @@ describe('the page as the keyboard shell takes it in', () => {
       }
       return asked
     }
+    // A browser of its own for each test: what one has shown is remembered.
+    beforeEach(
+      () =>
+        void Object.defineProperty(window, 'visualViewport', {
+          configurable: true,
+          value: { ...window.visualViewport },
+        }),
+    )
     afterEach(() => Reflect.deleteProperty(Element.prototype, 'scrollIntoView'))
 
     it('shows the top of the shell again', async () => {
       const asked = shows(0)
       await show(true)
       look(panned)
-      await frame()
+      await settle()
       expect(asked).toEqual([document.querySelector(`div[${SHELL_ATTR}]`)])
       expect(vv().offsetTop).toBe(0)
       expect(scrolled()).toBe(514)
@@ -216,11 +228,11 @@ describe('the page as the keyboard shell takes it in', () => {
       const asked = shows(0, 0)
       await show(true)
       look({ ...before, height: 484 })
-      await frame()
+      await settle()
       expect(asked).toHaveLength(0)
       for (const times of [1, 2]) {
         look(panned)
-        await frame()
+        await settle()
         expect(asked).toHaveLength(times)
         expect(vv().offsetTop).toBe(0)
       }
@@ -230,7 +242,8 @@ describe('the page as the keyboard shell takes it in', () => {
       const asked = shows(100, 200, 100, 200)
       await show(true)
       look(panned)
-      for (let i = 0; i < 4; i++) await frame()
+      await settle()
+      await settle()
       expect(asked).toHaveLength(1)
     })
 
@@ -239,19 +252,68 @@ describe('the page as the keyboard shell takes it in', () => {
       await show(true)
       Object.assign(vv(), { scale: 2 })
       look({ ...panned, height: 242 })
-      await frame()
+      await settle()
       Object.assign(vv(), { scale: 1 })
       expect(asked).toHaveLength(0)
     })
 
-    it('is not needed where window.scrollTo takes the pan back, as on iOS', async () => {
-      const asked = shows()
-      const scrollTo = window.scrollTo
-      window.scrollTo = (() => void (vv().offsetTop = 0)) as typeof window.scrollTo
-      await show(true)
+    // On an iPhone the pan still reads as it was for some frames after `window.scrollTo` has taken it back.
+    it.each([0, 1, 2, 3])(
+      'is not needed where window.scrollTo takes the pan back %i frames later, as on iOS',
+      async (late) => {
+        const asked = shows()
+        const scrollTo = window.scrollTo
+        const back = (left: number) => {
+          if (left > 0) requestAnimationFrame(() => back(left - 1))
+          else vv().offsetTop = 0
+        }
+        window.scrollTo = (() => back(late)) as typeof window.scrollTo
+        await show(true)
+        look(panned)
+        await settle()
+        window.scrollTo = scrollTo
+        expect(asked).toHaveLength(0)
+      },
+    )
+
+    it('waits only the first time where the pan is always left', async () => {
+      const asked = shows(0, 0)
+      const turn = await show(true)
       look(panned)
       await frame()
-      window.scrollTo = scrollTo
+      expect(asked).toHaveLength(0)
+      await settle()
+      expect(asked).toHaveLength(1)
+      await turn(false)
+      await turn(true)
+      look(panned)
+      await frame()
+      expect(asked).toHaveLength(2)
+      expect(vv().offsetTop).toBe(0)
+    })
+
+    it('waits while the pan is still changing', async () => {
+      const asked = shows(0)
+      await show(true)
+      look(panned)
+      for (let i = 0; i < 8; i++) {
+        await frame()
+        vv().offsetTop -= 10
+        expect(asked).toHaveLength(0)
+      }
+      look({ ...panned, offsetTop: vv().offsetTop })
+      await settle()
+      expect(asked).toHaveLength(1)
+      expect(vv().offsetTop).toBe(0)
+    })
+
+    it('does nothing more once the keyboard is away', async () => {
+      const asked = shows(0)
+      const turn = await show(true)
+      look(panned)
+      await frame()
+      await turn(false)
+      await settle()
       expect(asked).toHaveLength(0)
     })
   })

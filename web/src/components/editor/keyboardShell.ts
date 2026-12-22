@@ -40,6 +40,12 @@ export function forwardScroll(scroller: HTMLElement): () => void {
   }
 }
 
+// In frames: how long a pan must stay the same before it counts as left there, and how long it is watched.
+const SAME = 5
+const WATCHED = 10
+// The view of a browser that left a pan there and took it back when the shell was shown: from then on one frame is enough.
+const leaves = new WeakSet<VisualViewport>()
+
 export function useKeyboardShell(
   shellRef: RefObject<HTMLElement | null>,
   scrollerRef: RefObject<HTMLElement | null>,
@@ -77,20 +83,36 @@ export function useKeyboardShell(
     // (`scrollY` and the client coordinates have the pan in them on iOS, and not in every browser: only their sum is used.)
     const from = keyboard && !wasOpen.current ? vv.pageTop - vv.offsetTop : vv.pageTop
     const seen = scroller.getBoundingClientRect().top + window.scrollY - from
-    // Back to the top of the shell. `scrollTo` also takes back the pan on iOS, but not in Chrome on Android, where only
-    // showing an element does: that is asked for a frame later, if there still is one, and no more once it did not help.
+    // Back to the top of the shell. `scrollTo` also takes back the pan on iOS, where `offsetTop` still says the old value
+    // for a frame or a few; in Chrome on Android it does not, and only showing an element does. So the pan is watched:
+    // once it has stayed the same for SAME frames and is still there, the shell is shown, and that no more once it did
+    // not help. Where it helped, the next pan is answered after one frame, so that no jump is seen. A pan that goes on
+    // changing is left alone after WATCHED frames, until the view says it scrolled again.
     let looking = 0
+    let frames = 0
     let stuck = false
     const toTop = () => {
       window.scrollTo(0, 0)
+      frames = WATCHED
       if (looking || stuck) return
-      looking = requestAnimationFrame(() => {
+      let last = NaN
+      let same = 0
+      const look = () => {
         looking = 0
-        if (vv.offsetTop < 1 || vv.scale > 1.01) return
+        const pan = vv.offsetTop
+        if (pan < 1 || vv.scale > 1.01) return
+        same = pan === last ? same + 1 : 1
+        last = pan
+        if (same < (leaves.has(vv) ? 1 : SAME)) {
+          if (--frames > 0) looking = requestAnimationFrame(look)
+          return
+        }
         stuck = true
         shell.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' })
         stuck = vv.offsetTop >= 1
-      })
+        if (!stuck) leaves.add(vv)
+      }
+      looking = requestAnimationFrame(look)
     }
     place()
     writeHeight()
