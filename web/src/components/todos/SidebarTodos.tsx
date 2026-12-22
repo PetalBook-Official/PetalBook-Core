@@ -23,11 +23,7 @@ export function SidebarTodos() {
         <span>{ttd.nav}</span>
       </SidebarMenuButton>
       {count > 0 && (
-        <SidebarMenuBadge
-          data-slot="todos-due"
-          aria-hidden="true"
-          className="pointer-coarse:peer-data-[size=default]/menu-button:top-3"
-        >
+        <SidebarMenuBadge data-slot="todos-due" aria-hidden="true">
           {count >= 100 ? '99+' : count}
         </SidebarMenuBadge>
       )}

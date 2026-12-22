@@ -54,3 +54,11 @@ describe('the phone scale', () => {
           expect(c, name).toMatch(/^(?:[\w-]+:)*(?:phone|pointer-coarse):/)
   })
 })
+
+describe('the counts of the sidebar', () => {
+  it('sit in the middle of a touch row wherever they are, not where someone thought of it', () => {
+    const centred = 'pointer-coarse:peer-data-[size=default]/menu-button:top-3'
+    const files = Object.keys(sources).filter((f) => sources[f].includes(centred))
+    expect(files).toEqual(['/src/components/ui/sidebar.tsx'])
+  })
+})

@@ -517,9 +517,7 @@ function FolderItem({
           />
           <span className="truncate">{name}</span>
         </SidebarMenuButton>
-        <SidebarMenuBadge className="pointer-coarse:peer-data-[size=default]/menu-button:top-3">
-          {count}
-        </SidebarMenuBadge>
+        <SidebarMenuBadge>{count}</SidebarMenuBadge>
       </div>
       {open && (
         <FolderBranch
