@@ -602,19 +602,33 @@ export function AdminPageSkeleton({
           </div>
         )}
         <div data-skeleton="content" className={`min-w-0 ${readable ? ADMIN_READABLE : ''}`}>
-          {content === 'table' ? (
-            <TableSkeleton />
-          ) : content === 'form' ? (
-            <SectionSkeleton />
-          ) : content === 'steps' ? (
-            <StepsCardSkeleton />
-          ) : content === 'settings' ? (
-            <SettingsTableSkeleton groups={[7, 3]} />
-          ) : (
-            <CardsSkeleton />
-          )}
+          <ContentBars content={content} />
         </div>
       </div>
+    </Busy>
+  )
+}
+
+// What stands for the content of a page of the console.
+function ContentBars({ content }: { content: AdminShape['content'] }) {
+  return content === 'table' ? (
+    <TableSkeleton />
+  ) : content === 'form' ? (
+    <SectionSkeleton />
+  ) : content === 'steps' ? (
+    <StepsCardSkeleton />
+  ) : content === 'settings' ? (
+    <SettingsTableSkeleton groups={[7, 3]} />
+  ) : (
+    <CardsSkeleton />
+  )
+}
+
+// The content alone, under a title and tabs that are already drawn.
+export function AdminContentSkeleton({ content }: { content: AdminShape['content'] }) {
+  return (
+    <Busy slot="admin-content" className="min-w-0">
+      <ContentBars content={content} />
     </Busy>
   )
 }

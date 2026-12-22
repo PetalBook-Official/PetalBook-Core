@@ -286,6 +286,8 @@ describe("the console's scope selector", () => {
     await click(items().find((i) => label(i) === 'Acme'))
     await settle(() => locationText() === `/admin/t/${ids.acme}/users`, 'in Acme')
     await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'Acme chosen')
+    // The control the person used is drawn anew for the scope, and has the focus again.
+    await settle(() => document.activeElement === trigger(), 'the focus on the selector')
     // One place only: the mark, named, no menu.
     await open(() => '/admin/users/all', asTenantAdmin)
     await settle(() => card() !== null, 'the card')
