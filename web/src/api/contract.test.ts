@@ -1788,14 +1788,14 @@ function suite(target: Target) {
           expect((await call(m.browser, 'GET', '/api/admin/scopes')).status).toBe(403)
         })
 
-        it('discover answers null for a username and for a domain nobody routes, and the page does not ask for the address first', async () => {
+        it('discover answers null for a username and for a domain nobody routes; the page asks for the address first (signin.emailFirst) with no SSO entry', async () => {
           const anon = browser()
           expect((await call(anon, 'POST', '/api/auth/discover', { email: 'kazuha' })).json).toEqual({ sso: null })
           expect((await call(anon, 'POST', '/api/auth/discover', { email: 'a@nowhere.example' })).json).toEqual({
             sso: null,
           })
           const pr = (await call(anon, 'GET', '/api/auth/providers')).json
-          expect([pr.identifierFirst, pr.ssoEntry]).toEqual([false, false])
+          expect([pr.identifierFirst, pr.ssoEntry]).toEqual([true, false])
         })
 
         it('mail is off until an administrator enables it: registration and reset answer as switched off, nothing can open registration', async () => {

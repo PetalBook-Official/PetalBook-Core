@@ -2109,7 +2109,13 @@ export type RegisterConfirmAnswer =
   (SignInAnswer & { tenant?: RegisteredOrg; joined?: RegisterOrg; request?: undefined }) | { request: JoinStatus }
 // Signing in with a code mailed to the address (docs/api.md, "Signing in with a mailed code").
 // POST /api/auth/email/begin answers the same whatever the address.
+// With `route`, for an address whose domain routes to a single sign-on (200): where, and no code was sent.
+export interface EmailCodeRouted {
+  sso: DiscoveredSSO
+  sent?: undefined
+}
 export interface EmailCodeSent {
+  sso?: undefined
   sent: true
   expires: string
   // Seconds before the address may be sent another code.

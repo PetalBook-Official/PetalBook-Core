@@ -54,6 +54,7 @@ interface Site {
 }
 const site = ({ mail, registration, registerMode, terms }: Site): FixtureOptions => ({
   mode: 'accounts',
+  emailFirst: false,
   data: (d) => {
     d.auth.forgot = mail ?? false
     d.auth.register = registration ?? false

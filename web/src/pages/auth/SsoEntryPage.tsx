@@ -12,7 +12,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 
 // A text link of this page: 40px high at least, for a finger on a phone or tablet.
-const LINK = 'inline-flex min-h-10 items-center self-start text-sm text-brand underline underline-offset-4'
+const LINK = 'inline-flex min-h-11 items-center self-start text-sm text-brand underline underline-offset-4'
 
 // "Sign in with SSO" (3.6 d4): a work address only; its domain says which organization's identity provider to go
 // to, and the address goes along as the hint. Whether anyone has an account is never asked.

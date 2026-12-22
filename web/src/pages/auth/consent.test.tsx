@@ -194,8 +194,7 @@ describe('the consent page', () => {
   it('holds a phone: one narrow column, and what can be long breaks', async () => {
     await open({ clientName: 'n'.repeat(100) })
     await settle(() => boxes().length === 1, 'the page')
-    const main = document.querySelector('main')!
-    expect(main.className).toMatch(/max-w-\[400px\]/)
+    expect(document.querySelector('[data-slot="auth-card"]')!.className).toMatch(/max-w-\[26rem\]/)
     const form = document.querySelector('form')!
     expect(form.className).toMatch(/min-w-0/)
     expect(form.className).toMatch(/grid-cols-1/)

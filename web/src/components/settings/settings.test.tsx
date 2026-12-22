@@ -81,8 +81,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
   it('lists the sections in groups', async () => {
     await open('/settings/profile')
     // No platform is set up on this server: connected accounts are not offered (see unavailable.test).
-    await settle(() => !navLinks().includes(t.settingsUi.sections.connections), 'the entry to go')
-    expect(navLinks()).toEqual([
+    const want = [
       t.settingsUi.sections.profile,
       t.settingsUi.sections.preferences,
       t.settingsUi.sections.security,
@@ -97,7 +96,10 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.sync,
       t.settingsUi.sections.publishing,
       t.settingsUi.sections.import,
-    ])
+    ]
+    // Entries that depend on what the server offers (tokens, usage…) arrive with their answers: wait for all of them.
+    await settle(() => JSON.stringify(navLinks()) === JSON.stringify(want), 'the sections')
+    expect(navLinks()).toEqual(want)
     const groups = [...dialog()!.querySelectorAll('nav [role="group"]')].map((g) => g.getAttribute('aria-label'))
     expect(groups).toEqual([t.settingsUi.groups.account, t.settingsUi.groups.space])
   })

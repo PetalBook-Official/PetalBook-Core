@@ -53,6 +53,14 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 1,
     why: 'a segment of the top bar group: 44 px wide by layout (the group is a row of segments), the box grows only above and below',
   },
+  'components/auth/AuthLayout.tsx': {
+    max: 2,
+    why: 'the card of the sign-in and sibling pages: its fields and buttons are 44 px on a touch screen, as the sign-in brief asks',
+  },
+  'pages/auth/LoginPage.tsx': {
+    max: 1,
+    why: 'the row that shows the address in place of its field: as tall as the fields of the same card',
+  },
   'lib/touch.ts': { max: 1, why: 'the helper itself: a segment 44 px wide' },
 }
 

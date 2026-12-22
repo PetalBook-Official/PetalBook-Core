@@ -249,8 +249,8 @@ export const rolesZhCN = {
   keyText: {
     'tenant.settings.read': '查看组织及其设置',
     'tenant.settings.write': '修改组织及其设置',
-    'tenant.users.read': '查看成员及其账号、成员关系、会话、身份和 passkey',
-    'tenant.users.manage': '修改成员账号、结束会话、移除身份和 passkey、发送重置密码邮件',
+    'tenant.users.read': '查看成员及其账号、成员关系、会话、身份和通行密钥',
+    'tenant.users.manage': '修改成员账号、结束会话、移除身份和通行密钥、发送重置密码邮件',
     'tenant.users.delete': '删除成员',
     'tenant.invites.manage': '创建、查看和撤回邀请',
     'tenant.groups.read': '查看组、组成员及组所在的空间',

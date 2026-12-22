@@ -51,7 +51,7 @@ export default function IconPickerBody({
       aria-label={isIconName(name) ? t.icons.pick(name) : name}
       title={name}
       onClick={() => pick(name)}
-      className={`flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 ${icon === name ? 'bg-muted ring-1 ring-ring/60' : ''}`}
+      className={`flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 motion-safe:transition-[background-color,transform] motion-safe:active:scale-90 ${icon === name ? 'bg-muted ring-1 ring-ring/60' : ''}`}
     >
       <PageIcon icon={name} color={color} className="size-5" />
     </button>
@@ -63,7 +63,10 @@ export default function IconPickerBody({
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" data-slot="icon-picker">
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200"
+      data-slot="icon-picker"
+    >
       <input
         type="search"
         value={query}
@@ -73,9 +76,11 @@ export default function IconPickerBody({
         }}
         placeholder={t.icons.search}
         aria-label={t.icons.searchLabel}
-        className="h-10 w-full rounded-lg border bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="h-11 w-full shrink-0 rounded-lg border bg-transparent px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       />
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+      {/* A little room on every side inside the scroller: the chosen icon's frame and the focus ring are drawn outside
+          the button, and the scroller would cut them off at its edge. */}
+      <div className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pt-0.5 pr-2">
         {q ? (
           found.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t.icons.noResults}</p>
@@ -126,7 +131,7 @@ export default function IconPickerBody({
         )}
       </div>
       {colors && (!colorsOnlyForNames || isIconName(icon)) && (
-        <div className="flex items-center gap-2 border-t pt-2" data-slot="icon-colors">
+        <div className="flex shrink-0 items-center gap-2 border-t pt-2" data-slot="icon-colors">
           <span className="shrink-0 text-xs text-muted-foreground">{t.icons.color}</span>
           <ColorSwatches color={color} onChange={(c) => onChange({ icon, color: c })} />
         </div>

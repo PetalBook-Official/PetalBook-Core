@@ -92,7 +92,7 @@ describe('brand icons', () => {
     ]
     m = await mount(<ProviderLinks providers={providers} ret="/" />, { entries: ['/'], fixtures: true })
     await settle(() => document.querySelectorAll('a').length === 4, 'the buttons')
-    const labels = [...document.querySelectorAll('a')].map((a) => a.querySelector('span')!.textContent)
+    const labels = [...document.querySelectorAll('a')].map((a) => a.textContent)
     expect(labels).toEqual([
       ts.login.withBrand.google,
       ts.login.withBrand.microsoft,
@@ -105,8 +105,8 @@ describe('brand icons', () => {
       expect(a.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
     expect(document.querySelector('a svg[data-brand="google"][data-color]')).not.toBeNull()
     expect(document.querySelector('a svg[data-brand="microsoft"][data-color]')).not.toBeNull()
-    // 44 px high, the least a touch target and the brands ask for.
-    for (const a of document.querySelectorAll('a')) expect(a.className).toMatch(/(^|\s)h-11(\s|$)/)
+    // Each row says it in full, and is tall enough for a finger.
+    for (const a of document.querySelectorAll('a')) expect(a.className).toMatch(/\bmin-h-11\b/)
     expect(signInText({ name: 'GOOGLE', icon: 'preset:google' })).toBe(ts.login.withBrand.google)
     expect(signInText({ name: 'Google', icon: '' })).toBe(ts.login.withProvider('Google'))
   })
