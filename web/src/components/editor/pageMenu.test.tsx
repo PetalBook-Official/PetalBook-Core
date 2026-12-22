@@ -26,6 +26,7 @@ import {
 } from '@/testing/harness'
 import { closeEditorPage, editorOf, installPageShims, openEditorPage } from './editorPageKit'
 import { SHELL_ATTR } from './keyboardShell'
+import { installFakeShell } from '@/testing/fakeShell'
 import { expectCompactHit } from '@/testing/touch'
 
 // The page's "…" menu: a list of actions that can be searched, with the size and the dates of the page under it. It is
@@ -456,6 +457,17 @@ describe('the page menu, when the bar is narrow', () => {
     await settle(() => field() === null, 'the menu closed')
     await settle(() => q('[data-slot="reminder-picker"]') !== null, 'the reminder picker')
     expect(q('[data-slot="popover-content"] [data-slot="reminder-picker"]')).not.toBeNull()
+  })
+
+  it('has no "Export…" where there is nothing to choose: no files, in a phone app that does not print', async () => {
+    const shell = installFakeShell({ platform: 'android', calls: [] })
+    try {
+      await openEditorPage('正文', 'editor', {}, undefined, (s) => void (s.info.canExport = false))
+      await open()
+      expect(options().map((o) => o.textContent)).not.toContain(t.exporting.menu)
+    } finally {
+      shell.remove()
+    }
   })
 
   it('opens the export dialog from "Export…": Markdown, HTML and print are there to choose', async () => {

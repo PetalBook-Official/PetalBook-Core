@@ -491,6 +491,7 @@ export const zhCN = {
     back: '返回',
     preparing: '正在准备页面…',
     unavailable: '此窗口无法打印。请在 Safari 中打开此页，然后打印或存为 PDF。',
+    unavailableInApp: 'App 暂时无法打印。请在浏览器中打开此页，然后打印或存为 PDF。',
     loadFailed: '无法加载要打印的页面',
     savedVersion: '正在打印已保存的版本',
     copyLink: '复制链接',

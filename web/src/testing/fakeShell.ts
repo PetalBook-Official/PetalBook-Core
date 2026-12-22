@@ -1,4 +1,4 @@
-// A stand-in for a desktop shell, for tests only: `window.petalbookShell` (apps.md §7.1), and the area the window's
+// A stand-in for a shell (a desktop's, unless told otherwise), for tests only: `window.petalbookShell` (apps.md §7.1), and the area the window's
 // controls leave free (navigator.windowControlsOverlay, and the variables titlebar.css reads it into). Never imported
 // by the app.
 
@@ -23,6 +23,7 @@ export function installFakeShell(
     controls?: Controls
     bridge?: number
     reject?: boolean
+    platform?: 'desktop' | 'ios' | 'android'
   } = {},
 ): FakeShell {
   const calls: FakeShell['calls'] = []
@@ -50,8 +51,8 @@ export function installFakeShell(
   Object.defineProperty(navigator, 'windowControlsOverlay', { configurable: true, value: overlay })
   ;(window as { petalbookShell?: unknown }).petalbookShell = {
     bridge: options.bridge ?? 1,
-    platform: 'desktop',
-    os: 'linux',
+    platform: options.platform ?? 'desktop',
+    os: options.platform && options.platform !== 'desktop' ? options.platform : 'linux',
     place: 'local',
     calls: options.calls ?? ['titlebar.set', 'menu.popup', 'theme.set'],
     events: options.events ?? [],

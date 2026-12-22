@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -286,6 +287,26 @@ describe('the export of a page, in its dialog', () => {
     expect(choice(t.exporting.markdown)).not.toBeNull()
     expect(choice(t.exporting.html)).not.toBeNull()
     expect(choice(t.exporting.print)).not.toBeNull()
+  })
+
+  // `print` is a function in a phone app's web view too, and does nothing there.
+  it("offers print in a phone's app only where the shell prints", async () => {
+    const shell = installFakeShell({ platform: 'android', calls: [] })
+    let printing: FakeShell | undefined
+    try {
+      m = await mount(dialog, { fixtures: true })
+      await settle(() => choice(t.exporting.markdown) !== null, 'the choices')
+      expect(choice(t.exporting.print)).toBeNull()
+      await m.unmount()
+      m = undefined
+      shell.remove()
+      printing = installFakeShell({ platform: 'android', calls: ['page.print'] })
+      m = await mount(dialog, { fixtures: true })
+      await settle(() => choice(t.exporting.print) !== null, 'print')
+    } finally {
+      shell.remove()
+      printing?.remove()
+    }
   })
 
   it('never offers the background for a page: it says it is too large and stops', async () => {

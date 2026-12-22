@@ -498,6 +498,7 @@ export const en: Messages = {
     back: 'Back',
     preparing: 'Preparing the page…',
     unavailable: 'Printing is not available in this window. Open this page in Safari to print it or save it as a PDF.',
+    unavailableInApp: 'The app cannot print yet. Open this page in a browser to print it or save it as a PDF.',
     loadFailed: 'The page could not be loaded for printing',
     savedVersion: 'Printing the saved version',
     copyLink: 'Copy link',
