@@ -9,7 +9,8 @@
 //	go run ./scripts/interface check -platform ios -key <hex> [-reserve <hex>] [-app <version>] <public folder>
 //	go run ./scripts/interface key -out <new key file>
 //
-// The first pack of all also takes -new-record. CONTRIBUTING.md has the steps.
+// The very first pack also takes -new-record, and the first of each further
+// platform -new-platform. CONTRIBUTING.md has the steps.
 package main
 
 import (
@@ -35,7 +36,7 @@ import (
 // now is replaced by the tests.
 var now = time.Now
 
-// stampForm is an interface's version: the moment it was packed, in UTC.
+// stampForm is an interface's version: the moment it was built, in UTC.
 const stampForm = "20060102.150405"
 
 // The files at the top of every interface.
@@ -105,6 +106,7 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) error {
 		f.StringVar(&p.dir, "dir", "", "the public folder, served as /app/ui/")
 		f.StringVar(&p.record, "record", "", "the record of what was published")
 		f.BoolVar(&p.newRecord, "new-record", false, "make the record: the first use only")
+		f.BoolVar(&p.newPlatform, "new-platform", false, "the first use for this platform, in a record that is there")
 		if mode == "pack" {
 			if err := parse(1, "platform", "dir", "record"); err != nil {
 				return err
@@ -156,7 +158,8 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) error {
 }
 
 // stamp makes a built web/dist an interface: it adds the version and the
-// entries of the apps' bar.
+// entries of the apps' bar. It trusts the caller to have just built the present
+// commit, as it cannot see what dist was built from; build can.
 func stamp(ctx context.Context, folder string) (string, error) {
 	abs, err := filepath.Abs(folder)
 	if err != nil {

@@ -159,10 +159,11 @@ Dependabot 的 `cooldown` 已设为 7 天（安全更新不受冷却影响），
   `go run ./scripts/interface key -out <新文件>` 生成一对密钥并打印公钥，公钥写进应用的
   构建设置。备用密钥用同样的方法生成，和第一把分开保管。
 - **记录**（`-record`）：一个小的 JSON 文件，记着发布过的所有版本和最大的 serial。
-  里面没有机密；放在公开目录之外，另存一份副本。只有第一次使用时加 `-new-record`。
-  记录丢了就从副本恢复，绝不重新生成。恢复出来的副本可能落后：和服务器上的
-  `<platform>.list` 比对，给 `list` 一个大于该清单的 `-serial`，并把记录里缺的版本
-  连同 `sha256` 补上。
+  里面没有机密；放在公开目录之外，另存一份副本。只有第一次使用时加 `-new-record`，之后每个
+  新平台第一次使用时加 `-new-platform`。
+  记录丢了就从副本恢复，绝不重新生成。恢复出来的副本可能落后：把服务器上的
+  `<platform>.list` 放进公开目录比对，给 `list` 一个大于该清单的 `-serial`（最多大
+  1000），并把记录里缺的版本连同 `sha256` 补上。
 - **公开目录**（`-dir`）：服务器把它的内容作为 `/app/ui/` 提供。
 
 发布一次更新：
@@ -171,12 +172,17 @@ Dependabot 的 `cooldown` 已设为 7 天（安全更新不受冷却影响），
    然后回到最新的 `main`，所有命令都在那里运行；只有 `-commit` 指向这个修正。
 2. 只构建这个提交（需要完整的克隆）：
    `go run ./scripts/interface build -commit <rev> -out <构建目录>`
+   这次构建的时刻就是新版本号。（`stamp <web/dist>` 对已经构建好的目录做同样的事。
+   它默认你刚刚构建了当前提交，所以做修正请用 `build`。）
 3. `go run ./scripts/interface pack -platform ios -dir <公开目录> -record <记录> <构建目录>`
-   打印归档的文件名，里面就是新版本号。
+   打印归档的文件名，也就是版本号。不能公开的文件会被拒绝：以点开头的名字、source map，
+   以及顶层里构建产物没有的任何东西。
 4. 签名清单。清单里只有这里给出的条目，所以要把仍然有效的条目全部写上，每条应用版本线一个：
    `go run ./scripts/interface list -platform ios -dir <公开目录> -record <记录> -key <私钥> -offer <version>:<from>[:<before>]`
-5. `go run ./scripts/interface check -platform ios -key <公钥> <公开目录>`，
-   再加 `-app <版本>` 看该版本的应用会取到什么。
+5. `go run ./scripts/interface check -platform ios -key <公钥> -reserve <备用公钥> -lowest <n> <公开目录>`，
+   `<n>` 是已发布应用不接受的最大 serial（没有就是 0）。然后对每个有条目的应用版本，
+   加上 `-app <版本> -have <该应用里的 version.txt>` 再运行一次：它打印该应用会取到什么，
+   条目不比应用自带的新时什么都不取。
 6. 先上传归档，再上传 `ios.list`。
 
 撤回就是发一份新清单：按第 4 步只写保留的条目，全部撤回则一个 `-offer` 也不写，然后检查并上传

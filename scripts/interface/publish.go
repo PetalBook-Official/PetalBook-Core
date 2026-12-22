@@ -56,6 +56,7 @@ type packed struct {
 type publication struct {
 	platform, dir, record string
 	newRecord             bool
+	newPlatform           bool
 }
 
 var platforms = []string{"ios", "android", "desktop"}
@@ -107,7 +108,7 @@ func (p publication) lock() (func(), error) {
 
 // load reads the record. A record that is missing or broken is an error, never
 // an empty one.
-func (p publication) load(out io.Writer) (record, *published, error) {
+func (p publication) load() (record, *published, error) {
 	var r record
 	if p.newRecord {
 		if _, err := os.Lstat(p.record); !errors.Is(err, fs.ErrNotExist) {
@@ -135,15 +136,21 @@ func (p publication) load(out io.Writer) (record, *published, error) {
 			return r, nil, fmt.Errorf("%s is not a record; restore it from a copy", p.record)
 		}
 	}
-	for _, of := range r.Platforms {
+	for name, of := range r.Platforms {
+		if !slices.Contains(platforms, name) {
+			return r, nil, fmt.Errorf("%s names a platform %q that is not known", p.record, name)
+		}
 		if of == nil || of.Serial < 0 {
 			return r, nil, fmt.Errorf("%s is not a record; restore it from a copy", p.record)
 		}
 	}
-	if r.Platforms[p.platform] == nil {
-		if !p.newRecord {
-			fmt.Fprintf(out, "first use for %s\n", p.platform)
-		}
+	there := r.Platforms[p.platform] != nil
+	switch {
+	case there && p.newPlatform:
+		return r, nil, fmt.Errorf("-new-platform, but %s is there already in the record", p.platform)
+	case !there && !p.newPlatform && !p.newRecord:
+		return r, nil, fmt.Errorf("the record has no %s; if this is its first use, give -new-platform", p.platform)
+	case !there:
 		r.Platforms[p.platform] = &published{}
 	}
 	return r, r.Platforms[p.platform], nil
@@ -197,7 +204,7 @@ func (p publication) pack(folder string, out io.Writer) error {
 		return err
 	}
 	defer unlock()
-	r, of, err := p.load(out)
+	r, of, err := p.load()
 	if err != nil {
 		return err
 	}
@@ -229,7 +236,7 @@ func (p publication) pack(folder string, out io.Writer) error {
 			return fmt.Errorf("the record: %w", err)
 		}
 		if version.compare(v) <= 0 {
-			return fmt.Errorf("version %s is not higher than %s, packed before: check the clock and stamp again", text, old.Version)
+			return fmt.Errorf("version %s is not higher than %s, which is in the record: check the clock and stamp again", text, old.Version)
 		}
 	}
 	dir := filepath.Join(p.dir, p.platform)
@@ -322,7 +329,7 @@ func (p publication) list(keyFile string, specs []string, serial *int64, out io.
 		return err
 	}
 	defer unlock()
-	r, of, err := p.load(out)
+	r, of, err := p.load()
 	if err != nil {
 		return err
 	}
@@ -340,6 +347,10 @@ func (p publication) list(keyFile string, specs []string, serial *int64, out io.
 	}
 	if next <= there {
 		return fmt.Errorf("%s has serial %d, so the record is behind: give -serial above it", file, there)
+	}
+	// A serial far ahead of all others is a slip, and there is no way back.
+	if known := max(of.Serial, there); next-known > 1000 {
+		return fmt.Errorf("serial %d is more than 1000 above %d, the highest known", next, known)
 	}
 	l := signedList{Platform: p.platform, Serial: next, Interfaces: []offer{}}
 	var ranges []appRange

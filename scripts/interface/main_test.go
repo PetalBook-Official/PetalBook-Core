@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -228,7 +229,7 @@ func TestPackVersions(t *testing.T) {
 		t.Error("overwritten")
 	}
 	// Another platform counts for itself.
-	ok(t, "pack", "-platform", "android", "-dir", s.dir, "-record", s.record, built(t, v1))
+	ok(t, "pack", "-platform", "android", "-new-platform", "-dir", s.dir, "-record", s.record, built(t, v1))
 	// An archive that the record does not know stays.
 	write(t, filepath.Join(s.dir, "ios", v3+".zip"), "kept")
 	refused(t, "never overwritten", s.packArgs(built(t, v3))...)
@@ -307,8 +308,8 @@ func zipped(t *testing.T, more ...*zip.FileHeader) []byte {
 // What no folder on this disk can hold, but an archive can.
 func TestArchiveRefusals(t *testing.T) {
 	good := func() []byte {
-		return zipped(t, &zip.FileHeader{Name: "a/"}, &zip.FileHeader{Name: "a/b"},
-			&zip.FileHeader{Name: "s"}, &zip.FileHeader{Name: "d", Method: zip.Deflate})
+		return zipped(t, &zip.FileHeader{Name: "assets/a/"}, &zip.FileHeader{Name: "assets/a/b"},
+			&zip.FileHeader{Name: "assets/s"}, &zip.FileHeader{Name: "assets/d", Method: zip.Deflate})
 	}
 	if _, err := readArchive(good()); err != nil {
 		t.Fatal(err)
@@ -352,7 +353,7 @@ func TestArchiveRefusals(t *testing.T) {
 	// past is what makes d's packed bytes end one into the list of files.
 	past := func() int {
 		d := good()
-		at, start := entry(d, "d"), binary.LittleEndian.Uint32(d[len(d)-6:])
+		at, start := entry(d, "assets/d"), binary.LittleEndian.Uint32(d[len(d)-6:])
 		offset, packed := binary.LittleEndian.Uint32(d[at+42:]), binary.LittleEndian.Uint32(d[at+20:])
 		return int(start) + 1 - int(offset) - 31 - int(packed)
 	}
@@ -370,7 +371,7 @@ func TestArchiveRefusals(t *testing.T) {
 		data []byte
 	}{
 		"link":             {"is a link or not a plain file", zipped(t, link)},
-		"method":           {way, changed(of("s"), 10, 2, 12)},
+		"method":           {way, changed(of("assets/s"), 10, 2, 12)},
 		"encrypted":        {way, zipped(t, &zip.FileHeader{Name: "e", Flags: 1})},
 		"case":             {name, named("a", "A")},
 		"case of folders":  {name, named("d/a", "D/b")},
@@ -395,16 +396,16 @@ func TestArchiveRefusals(t *testing.T) {
 		"entries here":     {parts, changed(end, 8, 2, 1)},
 		"Zip64 count":      {parts, changed(end, 8, 2, 0xffff-7, 10, 2, 0xffff-7)},
 		"Zip64 start":      {parts, changed(end, 16, 4, -1-int(binary.LittleEndian.Uint32(good()[len(good())-6:])))},
-		"list signature":   {bad, changed(of("s"), 0, 4, 1)},
-		"local signature":  {bad, changed(local("s"), 0, 4, 1)},
-		"other local name": {bad, changed(local("s"), 30, 2, 1)},
-		"beyond the files": {bad, changed(of("d"), 20, 4, past())},
-		"stored size":      {bad, changed(of("s"), 24, 4, 1)},
-		"folder with size": {bad, changed(of("a/"), 20, 4, 1, 24, 4, 1)},
-		"deflated shorter": {bad, changed(of("d"), 24, 4, -1)},
-		"deflate cut off":  {bad, changed(of("d"), 20, 4, -1)},
+		"list signature":   {bad, changed(of("assets/s"), 0, 4, 1)},
+		"local signature":  {bad, changed(local("assets/s"), 0, 4, 1)},
+		"other local name": {bad, changed(local("assets/s"), 30, 2, 1)},
+		"beyond the files": {bad, changed(of("assets/d"), 20, 4, past())},
+		"stored size":      {bad, changed(of("assets/s"), 24, 4, 1)},
+		"folder with size": {bad, changed(of("assets/a/"), 20, 4, 1, 24, 4, 1)},
+		"deflated shorter": {bad, changed(of("assets/d"), 24, 4, -1)},
+		"deflate cut off":  {bad, changed(of("assets/d"), 20, 4, -1)},
 		"list too long":    {bad, changed(of(navFile), 32, 2, 1)},
-		"unpacked":         {"bytes unpacked", changed(of("d"), 24, 4, maxUnpacked)},
+		"unpacked":         {"bytes unpacked", changed(of("assets/d"), 24, 4, maxUnpacked)},
 	}
 	for label, c := range cases {
 		if _, err := readArchive(c.data); err == nil || !strings.Contains(err.Error(), c.why) {
@@ -517,9 +518,7 @@ func TestReserveKeyCountsItsOwnSerial(t *testing.T) {
 	s := publishedSite(t)
 	reserve := newSite(t)
 	// A thief signs a serial that nothing can follow, with a record of their own.
-	write(t, reserve.record, string(read(t, s.record)))
-	ok(t, "list", "-platform", "ios", "-dir", s.dir, "-record", reserve.record, "-key", s.key,
-		"-serial", "9223372036854775807")
+	sign(t, s, `{"platform":"ios","serial":9223372036854775807,"interfaces":[]}`)
 	ok(t, s.checkArgs("-reserve", reserve.public)...)
 	if err := os.Remove(filepath.Join(s.dir, "ios.list")); err != nil {
 		t.Fatal(err)
@@ -792,13 +791,6 @@ func TestRecordForm(t *testing.T) {
 		write(t, s.record, content)
 		refused(t, strings.TrimRight(why, " ;"), s.listArgs("-serial", "9")...)
 	}
-	write(t, s.record, `{"platforms":{}}`)
-	if said := ok(t, "pack", "-platform", "android", "-dir", s.dir, "-record", s.record, built(t, v3)); !strings.Contains(said, "first use for android") {
-		t.Error(said)
-	}
-	if said := ok(t, "pack", "-platform", "android", "-dir", s.dir, "-record", s.record, built(t, "20260401.000000")); strings.Contains(said, "first use") {
-		t.Error(said)
-	}
 	link := s.record + ".link"
 	if err := os.Symlink(s.record, link); err != nil {
 		t.Fatal(err)
@@ -956,4 +948,74 @@ func TestStoppedBuildLeavesNothing(t *testing.T) {
 			t.Errorf("%v: %d folders left", sig, len(left))
 		}
 	}
+}
+
+func TestOnlyPublicFiles(t *testing.T) {
+	s := newSite(t)
+	for name, why := range map[string]string{
+		".env": "begins with a dot", ".DS_Store": "begins with a dot", ".git/config": "begins with a dot",
+		"assets/.hidden": "begins with a dot", "assets/app.js.map": "source map", "assets/app.CSS.Map": "source map",
+		"record.json": "not part of a build", "key.pem": "not part of a build", "other/app.js": "not part of a build",
+	} {
+		folder := built(t, v1)
+		write(t, filepath.Join(folder, name), "x")
+		said := refused(t, why, s.packArgs(folder, "-new-record")...)
+		if !strings.Contains(said, fmt.Sprintf("%q", name)) {
+			t.Errorf("%s is not named: %s", name, said)
+		}
+	}
+	// check holds an archive to the same, however it was made.
+	for name, why := range map[string]string{
+		".env": "begins with a dot", "assets/a.map": "source map", "key.pem": "not part of a build",
+		"assets": "not part of a build", "favicon.svg/x": "not part of a build",
+	} {
+		data := zipped(t, &zip.FileHeader{Name: name})
+		write(t, filepath.Join(s.dir, "ios", v1+".zip"), string(data))
+		sign(t, s, fmt.Sprintf(`{"platform":"ios","serial":1,"interfaces":[{"version":"%s","app":{"from":"1"},"url":"/app/ui/ios/%s.zip","size":%d,"sha256":"%x"}]}`,
+			v1, v1, len(data), sha256.Sum256(data)))
+		refused(t, why, s.checkArgs()...)
+	}
+}
+
+// A new file in web/public has to be named in publicTop, or pack refuses the
+// next release's build.
+func TestPublicFolderOfTheWebApp(t *testing.T) {
+	entries, err := os.ReadDir(filepath.Join("..", "..", "web", "public"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() {
+			name += "/"
+		}
+		if !strings.HasPrefix(name, ".") && !slices.Contains(publicTop, name) {
+			t.Errorf("web/public/%s: add it to publicTop in check.go", name)
+		}
+	}
+}
+
+func TestSerialNotFarAhead(t *testing.T) {
+	s := publishedSite(t)
+	refused(t, "more than 1000 above 1", s.listArgs("-serial", "1002")...)
+	ok(t, s.listArgs("-serial", "1001")...)
+	// The published list counts when it is ahead of the record.
+	sign(t, s, `{"platform":"ios","serial":5000,"interfaces":[]}`)
+	refused(t, "more than 1000 above 5000", s.listArgs("-serial", "6001")...)
+	ok(t, s.listArgs("-serial", "6000")...)
+}
+
+func TestNewPlatform(t *testing.T) {
+	s := publishedSite(t)
+	android := func(mode string, more ...string) []string {
+		return append([]string{mode, "-platform", "android", "-dir", s.dir, "-record", s.record}, more...)
+	}
+	refused(t, "give -new-platform", android("pack", built(t, v3))...)
+	refused(t, "give -new-platform", android("list", "-key", s.key)...)
+	refused(t, "there already", s.packArgs(built(t, v3), "-new-platform")...)
+	refused(t, "there already", s.listArgs("-new-platform")...)
+	ok(t, android("list", "-key", s.key, "-new-platform")...)
+	ok(t, android("pack", built(t, v3))...)
+	write(t, s.record, `{"platforms":{"ios":{"serial":1,"versions":[]},"iOS":{"serial":1,"versions":[]}}}`)
+	refused(t, `"iOS"`, s.listArgs()...)
 }

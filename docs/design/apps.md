@@ -1584,7 +1584,7 @@ holds one interface for each line of app versions that is still supported:
 - `engine` is named only by an interface that needs one, and an app without an engine
   leaves such an interface alone. `sha256` is in hexadecimal. An archive has `index.html`
   at its top.
-- **The version of an interface is the moment it was packed**, in UTC: `YYYYMMDD.HHMMSS`,
+- **The version of an interface is the moment it was built**, in UTC: `YYYYMMDD.HHMMSS`,
   compared as numbers. It is not the app's version and not Core's: so a correction for an
   older app, built from an older commit, is still higher than everything before it. One
   tool makes it (`scripts/interface`), and it is also in the package as `version.txt`. No

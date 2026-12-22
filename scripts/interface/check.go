@@ -27,6 +27,34 @@ const (
 	maxUnpacked = 300_000_000
 )
 
+// publicTop is everything at the top of a build, a folder with "/": what vite
+// makes, what stamp adds and what is in web/public. An archive with anything
+// else is refused, so a new file in web/public goes here too (a test says so).
+// Names are only added: a correction is built from an older commit.
+var publicTop = []string{
+	indexFile, versionFile, navFile, "assets/",
+	"apple-touch-icon.png", "favicon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
+	"manifest.webmanifest", "theme-init.js",
+}
+
+// public refuses a file that must not be published, whatever an app would say.
+func public(path string) error {
+	parts := strings.Split(path, "/")
+	top := parts[0]
+	if len(parts) > 1 {
+		top += "/"
+	}
+	switch {
+	case slices.ContainsFunc(parts, func(p string) bool { return strings.HasPrefix(p, ".") }):
+		return fmt.Errorf("%q must not be public: it begins with a dot", path)
+	case strings.HasSuffix(strings.ToLower(path), ".map"):
+		return fmt.Errorf("%q must not be public: it is a source map", path)
+	case !slices.Contains(publicTop, top):
+		return fmt.Errorf("%q is not part of a build; the names at the top are publicTop in scripts/interface/check.go", path)
+	}
+	return nil
+}
+
 // version is 1 to 4 numbers, compared as numbers; what is left out is zero.
 type version [4]int
 
@@ -233,8 +261,8 @@ func readAtMost(file string, limit int) ([]byte, error) {
 
 // readArchive reads a zip as the app does (its ZipArchive), which takes less
 // than archive/zip: files and folders, stored or deflated, no Zip64. Names are
-// held to printable ASCII, which is all a build makes. It returns the text of
-// version.txt.
+// held to printable ASCII, which is all a build makes, and to files that may be
+// public. It returns the text of version.txt.
 func readArchive(data []byte) (text string, err error) {
 	bad := errors.New("the archive is malformed")
 	// number reads little-endian; outside the archive part is empty and number
@@ -278,6 +306,7 @@ func readArchive(data []byte) (text string, err error) {
 	listed := map[string]bool{}
 	files := map[string]string{}
 	total, at := 0, start
+	var private error // said last: a broken archive matters more
 	for range count {
 		if number(at, 4) != 0x02014b50 {
 			return "", bad
@@ -319,6 +348,9 @@ func readArchive(data []byte) (text string, err error) {
 			return "", fmt.Errorf("more than %d bytes unpacked", maxUnpacked)
 		}
 		if !isFolder {
+			if private == nil {
+				private = public(path)
+			}
 			content := part(begin, packedSize)
 			if method == 8 {
 				content, err = io.ReadAll(io.LimitReader(flate.NewReader(bytes.NewReader(content)), int64(size)+1))
@@ -340,5 +372,5 @@ func readArchive(data []byte) (text string, err error) {
 			return "", fmt.Errorf("no %s at the top of the archive", name)
 		}
 	}
-	return files[versionFile], nil
+	return files[versionFile], private
 }
