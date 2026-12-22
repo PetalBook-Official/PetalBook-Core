@@ -1022,6 +1022,11 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 		}
 		if same {
 			ids, all, err := s.moveToTip(ctx, y, head, tip, res)
+			if err == nil {
+				// What ours decided is told, though theirs left nothing.
+				res.Conflicts = append(res.Conflicts, mres.Conflicts...)
+				res.FileConflicts = append(res.FileConflicts, fileConflicts...)
+			}
 			return ids, all, false, err
 		}
 	}

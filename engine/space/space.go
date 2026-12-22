@@ -68,6 +68,9 @@ type Options struct {
 	// WriteGate, when set, is asked before every change to the files: an error
 	// it returns refuses the change (the storage policy's deadline, see
 	// internal/spaces). Drafts are not files of the space and never ask it.
+	// Open asks it too: while it refuses, Open writes and commits nothing of
+	// its own (space.yml, the repair of links); it only finishes what an
+	// earlier run was making.
 	WriteGate func() error
 	// OnRebuild, when set, is told the phases of a big sync of the index that
 	// Open makes (index.PhaseWaiting while it waits for one of the server's
@@ -290,8 +293,9 @@ func Open(opt Options) (*Space, error) {
 	// back is committed with the first commit. A space that follows a remote
 	// writes nothing there by itself; the first change that does puts it
 	// right, and pushes that first.
+	mayWrite := opt.WriteGate == nil || opt.WriteGate() == nil
 	var refilled []string
-	if opt.Remote == nil && firstBlockedOwn(root) != "" {
+	if opt.Remote == nil && mayWrite && firstBlockedOwn(root) != "" {
 		b := firstBlockedOwn(root)
 		w := wayWriter{
 			record: func(rel string, deleted bool, _ []byte) (func(), error) {
@@ -324,10 +328,10 @@ func Open(opt Options) (*Space, error) {
 	}
 	ours := refilled // files under .petalbook the server made, for the first commit
 	var name string
-	if opt.Remote != nil {
+	if opt.Remote != nil || !mayWrite {
 		// A space that follows a remote never makes tracked files of its own
 		// here: they would be commits nobody pushes. Its name is read, not
-		// written.
+		// written. The same for one that must not be written to now.
 		name = readSpaceName(root, opt.Name)
 	} else {
 		d, err := mkdirIn(root, ".petalbook")

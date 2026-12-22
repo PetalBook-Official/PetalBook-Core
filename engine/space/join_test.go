@@ -388,3 +388,72 @@ func TestOpenBehindAGateCommitsNothing(t *testing.T) {
 		t.Errorf("the copy has changes: %s", st)
 	}
 }
+
+// Nor does it write the settings file that a repository lacks: that of a space
+// that follows a remote never gets one.
+func TestOpenBehindAGateMakesNoSettings(t *testing.T) {
+	t.Parallel()
+	remote := filepath.Join(realTempDir(t), "remote")
+	git(t, filepath.Dir(remote), "init", "-q", "-b", "main", remote)
+	if err := os.WriteFile(filepath.Join(remote, "Alpha.md"), []byte(pageText("AAAAAAAAA1", "Alpha", "a\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, remote, "add", "-A")
+	gitO(t, remote, "commit", "-qm", "a page")
+	dir := filepath.Join(realTempDir(t), "copy")
+	git(t, filepath.Dir(dir), "clone", "-q", remote, dir)
+	shut := true
+	gate := func(o *Options) {
+		o.Name = "Copy"
+		o.WriteGate = func() error {
+			if shut {
+				return errors.New("read only")
+			}
+			return nil
+		}
+	}
+	s := openAt(t, dir, gate)
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if headOf(t, s) != git(t, remote, "rev-parse", "HEAD") || exists(s, ".petalbook") || s.Name() != "Copy" {
+		t.Errorf("opening the copy wrote to it: %s", git(t, dir, "log", "--format=%s", "-1"))
+	}
+	if st := git(t, dir, "status", "--porcelain"); st != "" {
+		t.Errorf("the copy has changes: %s", st)
+	}
+	// Once it may be written, the next start makes it.
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	shut = false
+	if s = openAt(t, dir, gate); !exists(s, ".petalbook/space.yml") {
+		t.Error("no space.yml in a space that may be written")
+	}
+}
+
+// A choice of the space that the join dropped is reported also when what is
+// left is exactly the repository's.
+func TestJoinThatComesToTheTipReportsItsConflicts(t *testing.T) {
+	t.Parallel()
+	f := newSyncFx(t)
+	srv := f.first()
+	a := mustCreate(t, srv, "", meta("title", "Alpha"), "a\n")
+	mustSync(t, srv)
+	dev := f.clone("dev")
+	last := f.tip()
+	for s, to := range map[*Space]string{srv: "Srv", dev: "Dev"} {
+		if _, err := s.Move(Author{}, a.ID, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustSync(t, srv)
+	res := mustJoin(t, dev, on(serverFirst, last))
+	if res.State != SyncPulled || headOf(t, dev) != f.tip() {
+		t.Fatalf("%+v", res)
+	}
+	if len(res.Conflicts) != 1 || res.Conflicts[0].Kind != merge.KindPath || res.Conflicts[0].Theirs != "Dev/Alpha.md" || res.ConflictPages != 1 {
+		t.Errorf("%+v", res)
+	}
+	consistent(t, dev)
+}
