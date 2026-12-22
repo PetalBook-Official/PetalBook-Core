@@ -84,7 +84,7 @@ export function Tour({
       >
         <div className="flex h-full flex-col gap-4">
           {/* On a phone the way back is an arrow at the top, so that the button below stays the same at every step. */}
-          <div className="relative flex items-center max-sm:h-11 max-sm:justify-center">
+          <div className="relative flex items-center max-sm:h-12 max-sm:justify-center">
             {i > 0 && (
               <Button
                 variant="ghost"
