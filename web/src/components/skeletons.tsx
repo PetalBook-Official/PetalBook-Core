@@ -28,9 +28,7 @@ import {
 } from '@/components/layout/frames'
 import type { PageWidth } from '@/lib/pageWidth'
 import {
-  ENTRY_SKELETON,
   GREETING_LINE,
-  LIST_ROW,
   SECTION_BODY,
   SECTION_STACK,
   SETTING_ROW,
@@ -43,6 +41,7 @@ import {
   SITE_SWITCH_ROW,
   SITE_SWITCH_WIDE,
 } from '@/lib/density'
+import { ROW_LIST, ROW_LIST_OUT, ROW_ONE } from '@/lib/listRow'
 
 // What a page shows while it is read: bars in the places its content will be. One shape per kind of page, each in the
 // container of the real page (components/layout/frames), so nothing moves when the page arrives. A shape that stands
@@ -139,32 +138,29 @@ export function SettingsRowsSkeleton({ rows = 3 }: { rows?: number }) {
   )
 }
 
-// The rows of whatever is being listed, as many as there are likely to be.
-function ListRows({ rows }: { rows: number }) {
+// The rows of a list (lib/listRow): an icon, a title and what stands at the end, at the row's height, with no rule.
+function Rows({ rows, height = ROW_ONE, out = false }: { rows: number; height?: string; out?: boolean }) {
   return (
-    <div className="divide-y rounded-lg border">
+    <div className={`${ROW_LIST} ${out ? ROW_LIST_OUT : ''}`}>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className={`flex h-12 items-center gap-3 px-3 pointer-coarse:h-auto ${LIST_ROW}`}>
-          <Skeleton className="size-6 shrink-0 rounded-full" />
-          <Skeleton className="h-4 w-1/3" />
-          <Skeleton className="ml-auto h-4 w-1/6" />
+        <div key={i} data-skeleton-row="" className={`flex items-center gap-2.5 px-2 ${height}`}>
+          <Skeleton className="mx-0.5 size-5 shrink-0" />
+          <div className="grid min-w-0 flex-1 gap-1.5">
+            <Skeleton className={`h-3.5 ${i % 2 ? 'max-w-40' : 'max-w-56'}`} />
+            {height !== ROW_ONE && <Skeleton className={`h-3 ${i % 2 ? 'max-w-64' : 'max-w-48'}`} />}
+          </div>
+          <Skeleton className="h-3 w-12 shrink-0" />
         </div>
       ))}
     </div>
   )
 }
 
-// The lines of a list of pages (the home's): a bordered box of rows of 37 px, the name at the start and when it was changed
-// at the end.
+// The lines of a list of pages of the home.
 export function PageLinesSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <Busy slot="page-lines" className="divide-y divide-border/60 rounded-lg border">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} data-skeleton-row="" className={`flex h-9 items-center gap-3 px-3 ${LIST_ROW}`}>
-          <Skeleton className={`h-4 flex-1 ${i % 2 ? 'max-w-48' : 'max-w-64'}`} />
-          <Skeleton className="ml-auto h-3 w-12 shrink-0" />
-        </div>
-      ))}
+    <Busy slot="page-lines" className="">
+      <Rows rows={rows} out />
     </Busy>
   )
 }
@@ -408,22 +404,12 @@ export function PersonCardsSkeleton({ cards = 2, rows = 3 }: { cards?: number; r
   )
 }
 
-// The entries of a list of pages (PageListView): rows of 68 px, divided, each with its icon at the start, a title and a line
-// of tags under it.
-export function PageEntriesSkeleton({ rows = 6 }: { rows?: number }) {
+// The entries of a list of pages (PageListView), at the height its rows will have: one line, two when the person chose to
+// see more (lib/listDetails), or what a search finds.
+export function PageEntriesSkeleton({ rows = 6, height }: { rows?: number; height?: string }) {
   return (
-    <Busy slot="page-entries" className="divide-y divide-border/60">
-      {Array.from({ length: rows }, (_, i) => (
-        <div
-          key={i}
-          data-skeleton-row=""
-          className={`relative grid h-[68px] content-center gap-1 pl-11 ${ENTRY_SKELETON}`}
-        >
-          <Skeleton className="absolute top-2.5 left-3 size-6 rounded-md" />
-          <Line line="h-5" bar="h-4" w={i % 2 ? 'w-1/3' : 'w-1/2'} />
-          <Skeleton className="h-4 w-16 rounded-full" />
-        </div>
-      ))}
+    <Busy slot="page-entries" className="">
+      <Rows rows={rows} height={height} />
     </Busy>
   )
 }
@@ -449,7 +435,7 @@ export function ListSkeleton({
           <Skeleton className="h-9 w-48 shrink-0" />
         </div>
       )}
-      <ListRows rows={rows} />
+      <Rows rows={rows} out />
     </Busy>
   )
 }

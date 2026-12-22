@@ -164,6 +164,8 @@ export const en: Messages = {
   language: { label: 'Language' },
   theme: { toggle: 'Change theme', light: 'Light', dark: 'Dark', system: 'Match system' },
   list: {
+    // What a row of a list of pages can show besides its title and date.
+    details: { title: 'Show in list', folder: 'Folder', tags: 'Tags', sources: 'Sources', text: 'Page text' },
     recentTitle: 'Recent',
     tagTitle: (tag) => `Tag: ${tag}`,
     searchTitle: (q) => `Search: ${q}`,
@@ -212,7 +214,6 @@ export const en: Messages = {
     createFailed: 'Could not create the page',
     untitledHint: 'Untitled',
     blankPage: 'Blank page',
-    rowChips: (tags, sources) => [tags && `Tags: ${tags}`, sources && `Sources: ${sources}`].filter(Boolean).join('; '),
     taskDone: 'done: ',
     taskTodo: 'to do: ',
   },

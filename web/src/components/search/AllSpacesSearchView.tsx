@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { FileText } from 'lucide-react'
 import { TagColorsScope } from '@/components/TagChip'
 import { TopBar } from '@/components/layout/TopBar'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { AllSpacesEmpty, AllSpacesFooter, GroupHeading, MoreInSpace, useAllSpacesSearch } from './AllSpaces'
-import { ResultBody } from './SearchDialog'
+import { FoundText } from '@/components/files/EntryRows'
+import { ROW, ROW_FOUND, ROW_ICON, ROW_LINK, ROW_LIST } from '@/lib/listRow'
 
 // The full page of a search over every space (`/search?q=…&scope=all`): the groups of the dialog, each result a link.
 export function AllSpacesSearchView({ q, switcher }: { q: string; switcher: ReactNode }) {
@@ -19,10 +21,7 @@ export function AllSpacesSearchView({ q, switcher }: { q: string; switcher: Reac
         <h1 className="truncate text-sm font-medium">{t.search.title}</h1>
       </TopBar>
       <TagColorsScope>
-        <div
-          className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-2 py-4 max-md:pb-20 @xl/main:px-4"
-          data-slot="all-spaces-search"
-        >
+        <div className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-2 py-4 @xl/main:px-4" data-slot="all-spaces-search">
           <div className="mb-2">{switcher}</div>
           {failed ? (
             <p className="px-2 py-10 text-center text-sm text-muted-foreground">
@@ -35,14 +34,14 @@ export function AllSpacesSearchView({ q, switcher }: { q: string; switcher: Reac
               {all.groups.map((g) => (
                 <section key={g.space.id} aria-label={g.space.name} data-slot="search-group">
                   <GroupHeading group={g} />
-                  <ul>
+                  <ul className={ROW_LIST}>
                     {g.items.map((p) => (
-                      <li key={p.id}>
-                        <Link
-                          to={spaceUrls(g.space.id).page(p.id)}
-                          className="mx-1.5 flex min-h-11 items-start gap-3 rounded-lg px-2.5 py-2 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
-                        >
-                          <ResultBody page={p} query={q} />
+                      <li key={p.id} className={`${ROW} ${ROW_FOUND}`}>
+                        <Link to={spaceUrls(g.space.id).page(p.id)} className={ROW_LINK}>
+                          <span className={ROW_ICON}>
+                            <FileText />
+                          </span>
+                          <FoundText page={p} query={q} />
                         </Link>
                       </li>
                     ))}

@@ -26,6 +26,7 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
 import { t } from '@/i18n'
+import { Highlighted } from './Highlighted'
 import {
   AllSpacesEmpty,
   AllSpacesFooter,
@@ -43,7 +44,6 @@ import {
   filtersToQuery,
   groupByTime,
   hasFilters,
-  snippetOf,
   type SearchFilters,
   type SearchSort,
 } from './searchModel'
@@ -98,23 +98,6 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
         </TagColorsScope>
       )}
     </Ctx.Provider>
-  )
-}
-
-function Highlighted({ text, query }: { text: string | undefined; query: string }) {
-  const segments = snippetOf(text, query)
-  return (
-    <>
-      {segments.map((s, i) =>
-        s.hit ? (
-          <mark key={i} className="rounded-sm bg-brand/20 text-inherit">
-            {s.text}
-          </mark>
-        ) : (
-          <span key={i}>{s.text}</span>
-        ),
-      )}
-    </>
   )
 }
 
@@ -430,10 +413,12 @@ export function ResultBody({ page, query }: { page: PageSummary; query: string }
   const name = page.label || t.list.blankPage
   return (
     <>
-      <FileText className="mt-0.5 size-[18px] shrink-0 text-muted-foreground" />
+      <span className="flex h-5 shrink-0 items-center text-muted-foreground">
+        <FileText className="size-[18px]" />
+      </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className={`truncate text-[0.95rem] ${page.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
+          <span className={`truncate text-[0.95rem]/5 ${page.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
             <Highlighted text={name} query={query} />
           </span>
           <time

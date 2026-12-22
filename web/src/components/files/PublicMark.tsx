@@ -11,7 +11,7 @@ export function PublicMark({ className = '' }: { className?: string }) {
       title={tp.mark}
       className={`inline-flex shrink-0 ${className}`}
     >
-      <Globe aria-hidden="true" className="size-3 text-muted-foreground" />
+      <Globe aria-hidden="true" className="size-3.5 text-muted-foreground" />
     </span>
   )
 }

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { HOME_COLUMN } from '@/components/layout/frames'
 import { Link } from 'react-router'
-import { ArrowRight, Inbox as InboxIcon } from 'lucide-react'
+import { ArrowRight, FileText, Inbox as InboxIcon } from 'lucide-react'
 import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, useUrls } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -17,7 +17,20 @@ import { Greeting } from './Greeting'
 import { HomeFavorites } from './HomeFavorites'
 import { QuickNote } from './QuickNote'
 import { viewAsId } from '@/lib/viewAs'
+import { PageIcon } from '@/components/icons/PageIcon'
+import { usePageStyle } from '@/lib/icons/useStyles'
 import { TEXT_LINK } from '@/lib/density'
+import {
+  ROW,
+  ROW_DATE,
+  ROW_ICON,
+  ROW_LINK,
+  ROW_LIST,
+  ROW_LIST_OUT,
+  ROW_ONE,
+  ROW_TITLE,
+  ROW_UNTITLED,
+} from '@/lib/listRow'
 
 const CONTINUE_COUNT = 8
 const INBOX_COUNT = 5
@@ -48,21 +61,27 @@ function Block({
   )
 }
 
+function PageIconSlot({ page }: { page: PageSummary }) {
+  // The types are asked for only by a page that has one: the home stays at its few requests.
+  const style = usePageStyle(!!page.effectiveType)(page)
+  return (
+    <span className={ROW_ICON}>
+      <PageIcon icon={style.icon} color={style.color} fallback={<FileText />} className="size-[18px]" />
+    </span>
+  )
+}
+
 function PageLines({ pages, empty }: { pages: PageSummary[]; empty: string }) {
   const urls = useUrls()
   if (pages.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>
   return (
-    <ul className="divide-y divide-border/60 rounded-lg border">
+    <ul className={`${ROW_LIST} ${ROW_LIST_OUT}`} data-slot="page-lines">
       {pages.map((p) => (
-        <li key={p.id}>
-          <Link
-            to={urls.page(p.id)}
-            className="flex items-baseline gap-3 px-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <span className={`min-w-0 flex-1 truncate ${p.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
-              {p.label || th.cont.untitled}
-            </span>
-            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{relativeTime(p.updated)}</span>
+        <li key={p.id} className={`${ROW} ${ROW_ONE}`}>
+          <Link to={urls.page(p.id)} className={ROW_LINK}>
+            <PageIconSlot page={p} />
+            <span className={`flex-1 ${p.untitled ? ROW_UNTITLED : ROW_TITLE}`}>{p.label || th.cont.untitled}</span>
+            <span className={ROW_DATE}>{relativeTime(p.updated)}</span>
           </Link>
         </li>
       ))}

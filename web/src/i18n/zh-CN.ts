@@ -165,6 +165,8 @@ export const zhCN = {
   language: { label: '语言' },
   theme: { toggle: '切换主题', light: '浅色', dark: '深色', system: '跟随系统' },
   list: {
+    // What a row of a list of pages can show besides its title and date.
+    details: { title: '列表中显示', folder: '文件夹', tags: '标签', sources: '来源', text: '正文摘要' },
     recentTitle: '最近',
     tagTitle: (tag: string) => `标签：${tag}`,
     searchTitle: (q: string) => `搜索：${q}`,
@@ -212,9 +214,6 @@ export const zhCN = {
     untitledHint: '无标题',
     blankPage: '空白页面',
     // A narrow row's tags and sources, as a screen reader reads them (the row shows those that fit, and "+n"). Each is a
-    // list already joined (fmt.list), '' when there is none.
-    rowChips: (tags: string, sources: string) =>
-      [tags && `标签：${tags}`, sources && `来源：${sources}`].filter(Boolean).join('；'),
     taskDone: '已完成：',
     taskTodo: '未完成：',
   },
