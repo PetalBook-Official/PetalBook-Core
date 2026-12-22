@@ -11,6 +11,7 @@ import { t } from '@/i18n'
 import { resolveAddressIn } from './pageFiles'
 import { linkOpening } from '@/lib/fileAddress'
 import { pageLinksOf } from './pageLinks'
+import { Reveal } from '@/components/ui/motion'
 
 const panel =
   'flex items-center gap-0.5 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10'
@@ -298,11 +299,11 @@ export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string;
           className={`${imageField} font-mono text-xs`}
         />
       </label>
-      {refused && (
+      <Reveal open={!!refused}>
         <p role="alert" className="pl-12 text-xs text-destructive">
           {t.files.addressRequired}
         </p>
-      )}
+      </Reveal>
     </div>
   )
 }

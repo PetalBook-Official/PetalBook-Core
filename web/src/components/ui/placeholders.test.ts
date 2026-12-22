@@ -37,7 +37,10 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
   'components/ErrorBoundary.tsx': { nothing: 'the page is about to be loaded again' },
   'components/files/FileOps.tsx': { suspense: 'dialogs, which open by themselves' },
   'components/files/StyleDialog.tsx': { nothing: 'a dialog, which opens by itself' },
+  'components/history/HistoryMode.tsx': { nothing: 'a computation, not something drawn' },
   'components/onboarding/OnboardingHost.tsx': { suspense: 'dialogs, which open by themselves' },
+  'components/icons/IconPicker.tsx': { words: 'for a screen reader alone, in a shape made of `<Skeleton>`' },
+  'components/search/AllSpaces.tsx': { nothing: 'the footer, which fades in with `pb-fade`' },
   'components/search/FilterChips.tsx': { words: 'its lists follow what is typed' },
   'components/skeletons.tsx': { words: 'for a screen reader alone' },
   'components/ui/skeleton.tsx': { pulse: 'the bar itself' },
@@ -51,16 +54,6 @@ const TO_DO: Record<string, Rule[]> = {
   'components/settings/GitHubInstallations.tsx': ['nothing', 'words'],
   'components/settings/SettingsRoute.tsx': ['suspense'],
   'components/settings/SyncPanel.tsx': ['nothing'],
-  // The page and what is around it.
-  'components/editor/BacklinksPanel.tsx': ['words'],
-  'components/editor/EditorSession.tsx': ['suspense'],
-  'components/history/HistoryMode.tsx': ['nothing'],
-  'components/icons/IconPicker.tsx': ['suspense', 'words'],
-  'components/layout/NewSpaceDialog.tsx': ['words'],
-  'components/peek/PeekPanel.tsx': ['suspense'],
-  'components/search/AllSpaces.tsx': ['nothing'],
-  'components/search/AllSpacesSearchView.tsx': ['words'],
-  'components/search/SearchDialog.tsx': ['words'],
 }
 
 const found = Object.entries(SOURCES).flatMap(([path, text]) => {

@@ -6,6 +6,7 @@ import { Spinner } from '@/components/common'
 import { absoluteTime, clockTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { inPlace } from '@/lib/place'
+import { Rows } from '@/components/ui/motion'
 
 const dirOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
@@ -124,13 +125,13 @@ export function VersionList({
           {t.history.refresh}
         </Button>
       </div>
-      <ul className="flex flex-col pb-4">
+      <Rows className="flex flex-col pb-4">
         {groups.map((g) => (
           <li key={g.key} className="flex flex-col">
             <h3 className="sticky top-0 z-10 bg-background/95 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur">
               {g.label}
             </h3>
-            <ul>
+            <Rows>
               {g.rows.map(({ item, index }) => {
                 const { kind, detail } = describeVersion(item, items[index + 1])
                 const on = item.commit === selected
@@ -157,10 +158,10 @@ export function VersionList({
                   </li>
                 )
               })}
-            </ul>
+            </Rows>
           </li>
         ))}
-      </ul>
+      </Rows>
       <div ref={end} className="px-3 pb-6 text-center text-xs text-muted-foreground">
         {hasMore ? (
           <Button variant="outline" size="sm" onClick={onLoadMore} disabled={loadingMore}>

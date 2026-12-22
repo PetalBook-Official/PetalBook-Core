@@ -12,6 +12,7 @@ import {
   DropdownMenuRadioItem,
 } from '@/components/ui/dropdown-menu'
 import { useTenant, type Place } from './TenantProvider'
+import { Rows } from '@/components/ui/motion'
 
 // Past this many places the list has a search box, which only filters it.
 export const SEARCH_FROM = 8
@@ -72,14 +73,16 @@ export function OrgSection({ row }: { row: string }) {
       )}
       <div className="max-h-[min(14rem,35dvh)] overflow-y-auto">
         <DropdownMenuRadioGroup value={current} onValueChange={(v) => switchTo(String(v))}>
-          {shown.map((p) => (
-            <DropdownMenuRadioItem key={p.id} value={p.id} closeOnClick title={p.name} className={row} data-place>
-              <Mark place={p} />
-              <span className="min-w-0 flex-1 truncate">{p.name}</span>
-              {p.home && <span className="shrink-0 text-xs text-muted-foreground">{t.tenantSwitcher.homeNote}</span>}
-              {asksSomething(p) && <Locked />}
-            </DropdownMenuRadioItem>
-          ))}
+          <Rows as="div">
+            {shown.map((p) => (
+              <DropdownMenuRadioItem key={p.id} value={p.id} closeOnClick title={p.name} className={row} data-place>
+                <Mark place={p} />
+                <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                {p.home && <span className="shrink-0 text-xs text-muted-foreground">{t.tenantSwitcher.homeNote}</span>}
+                {asksSomething(p) && <Locked />}
+              </DropdownMenuRadioItem>
+            ))}
+          </Rows>
         </DropdownMenuRadioGroup>
         {shown.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">{t.tenantSwitcher.noMatch}</p>}
       </div>

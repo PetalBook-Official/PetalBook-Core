@@ -42,6 +42,7 @@ import { browserCodec, prepareImage } from '@/lib/imageCompress'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 const CaptureContext = createContext<{ open: () => void; available: boolean } | null>(null)
 
@@ -311,7 +312,7 @@ function CaptureForm({
           <DialogTitle>{t.capture.partialTitle}</DialogTitle>
           <DialogDescription>{t.capture.partialHelp}</DialogDescription>
         </DialogHeader>
-        <ul className="grid gap-1 text-sm break-words" role="alert">
+        <ul className="grid gap-1 text-sm break-words pb-fade" role="alert">
           {outcome.failed.map((f) => (
             <li key={f.name}>{t.capture.failedImage(f.name, f.why)}</li>
           ))}
@@ -348,7 +349,7 @@ function CaptureForm({
       }}
     >
       <form
-        className="grid min-w-0 gap-3"
+        className="flex min-w-0 flex-col gap-3"
         onSubmit={(e: FormEvent) => {
           e.preventDefault()
           void save()
@@ -372,8 +373,8 @@ function CaptureForm({
           // Grows with the text (field-sizing) up to half the screen, then scrolls.
           className="max-h-[50dvh] min-h-24 resize-none overflow-y-auto"
         />
-        {images.length > 0 && (
-          <ul aria-label={t.capture.imagesLabel} className="flex min-w-0 gap-2 overflow-x-auto py-1 pr-2">
+        <Reveal open={images.length > 0}>
+          <Rows aria-label={t.capture.imagesLabel} className="flex min-w-0 gap-2 overflow-x-auto py-1 pr-2">
             {images.map((p) => (
               <li key={p.id} className="relative size-20 shrink-0">
                 <img src={p.url} alt={p.file.name} className="size-full rounded-md border bg-muted object-cover" />
@@ -389,9 +390,11 @@ function CaptureForm({
                 </button>
               </li>
             ))}
-          </ul>
-        )}
-        <FormMessage>{error}</FormMessage>
+          </Rows>
+        </Reveal>
+        <Reveal open={!!error}>
+          <FormMessage>{error}</FormMessage>
+        </Reveal>
         <DialogFooter className="flex-row items-center justify-between">
           <div className="flex items-center gap-2">
             <input

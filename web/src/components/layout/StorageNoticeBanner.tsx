@@ -10,6 +10,7 @@ import { to } from '@/i18n/onboard'
 import { requestOnboarding } from '@/lib/onboarding'
 import { useRepoGuide } from '@/components/onboarding/useRepoGuide'
 import { settingsPreload } from '@/lib/preload'
+import { Reveal } from '@/components/ui/motion'
 
 // A line above the pages of a space that the storage policy asks to follow a
 // remote repository and that does not yet (docs/api.md, "Server storage"): it
@@ -41,11 +42,10 @@ export function StorageNoticeBanner() {
   const byProvider = !!note && note.required !== 'any'
   const connections = useConnections(byProvider)
   const guide = useRepoGuide()
-  if (!note) return null
-  const providerName = connections.data?.providers.find((p) => p.id === note.required)?.name ?? note.required
-  const when = absoluteTime(note.deadline)
-  const overdue = note.overdue
-  if (!overdue && gone) return null
+  const shown = !!note && (note.overdue || !gone)
+  const providerName = connections.data?.providers.find((p) => p.id === note?.required)?.name ?? note?.required ?? ''
+  const when = note ? absoluteTime(note.deadline) : ''
+  const overdue = !!note?.overdue
   const dismiss = () => {
     try {
       localStorage.setItem(key, today())
@@ -58,54 +58,58 @@ export function StorageNoticeBanner() {
     ? 'border-destructive/30 bg-destructive/10 text-destructive'
     : 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200'
   return (
-    <div
-      role="status"
-      data-slot="storage-notice"
-      data-overdue={overdue}
-      className={`flex items-start gap-2 border-b px-4 py-2 text-sm ${tone}`}
-    >
-      <Cloud className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <p className="min-w-0 flex-1 break-words">
-        <span className="font-medium">{overdue ? ts.notice.overdueTitle : ts.notice.graceTitle}.</span>{' '}
-        {overdue ? ts.notice.overdueHelp(when) : ts.notice.graceHelp(when)}
-        {note.required !== 'any' && <> {ts.notice.providerHelp(providerName)}</>}{' '}
-        {/* What remains is shown, not only that the space is blocked: the step to take now, and the way through them. */}
-        {guide.note && (
-          <span data-slot="storage-notice-step">
-            {to.repo.bannerLeft(
-              guide.current === 'connect' ? to.repo.connect.title(guide.providerName || '…') : to.repo.repo.title,
-            )}{' '}
+    <Reveal edge open={shown}>
+      {shown && (
+        <div
+          role="status"
+          data-slot="storage-notice"
+          data-overdue={overdue}
+          className={`flex items-start gap-2 border-b px-4 py-2 text-sm ${tone}`}
+        >
+          <Cloud className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <p className="min-w-0 flex-1 break-words">
+            <span className="font-medium">{overdue ? ts.notice.overdueTitle : ts.notice.graceTitle}.</span>{' '}
+            {overdue ? ts.notice.overdueHelp(when) : ts.notice.graceHelp(when)}
+            {note.required !== 'any' && <> {ts.notice.providerHelp(providerName)}</>}{' '}
+            {/* What remains is shown, not only that the space is blocked: the step to take now, and the way through them. */}
+            {guide.note && (
+              <span data-slot="storage-notice-step">
+                {to.repo.bannerLeft(
+                  guide.current === 'connect' ? to.repo.connect.title(guide.providerName || '…') : to.repo.repo.title,
+                )}{' '}
+                <button
+                  type="button"
+                  onClick={() => requestOnboarding({ kind: 'repo' })}
+                  className="font-medium underline underline-offset-2 max-md:inline-block max-md:py-2.5"
+                >
+                  {to.repo.bannerAction}
+                </button>{' '}
+              </span>
+            )}
+            {manage && (
+              <Link
+                to={settingsPath('sync')}
+                {...settingsPreload}
+                state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
+                className="font-medium underline underline-offset-2"
+              >
+                {ts.notice.connect}
+              </Link>
+            )}
+          </p>
+          {!overdue && (
             <button
               type="button"
-              onClick={() => requestOnboarding({ kind: 'repo' })}
-              className="font-medium underline underline-offset-2 max-md:inline-block max-md:py-2.5"
+              onClick={dismiss}
+              aria-label={ts.notice.dismiss}
+              title={ts.notice.dismiss}
+              className="-m-1 rounded p-1 outline-none hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring/50"
             >
-              {to.repo.bannerAction}
-            </button>{' '}
-          </span>
-        )}
-        {manage && (
-          <Link
-            to={settingsPath('sync')}
-            {...settingsPreload}
-            state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
-            className="font-medium underline underline-offset-2"
-          >
-            {ts.notice.connect}
-          </Link>
-        )}
-      </p>
-      {!overdue && (
-        <button
-          type="button"
-          onClick={dismiss}
-          aria-label={ts.notice.dismiss}
-          title={ts.notice.dismiss}
-          className="-m-1 rounded p-1 outline-none hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          <X className="size-4" />
-        </button>
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
       )}
-    </div>
+    </Reveal>
   )
 }

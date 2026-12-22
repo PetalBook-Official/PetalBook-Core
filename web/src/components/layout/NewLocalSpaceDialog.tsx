@@ -15,6 +15,7 @@ import {
 import { t } from '@/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { Reveal } from '@/components/ui/motion'
 
 // Makes a space on this computer (the engine of several spaces): a name, and either a new folder in the engine's own
 // folder or an existing folder of the person's. Mounted only while open, so the form starts empty each time.
@@ -80,7 +81,7 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
 
   return (
     <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto">
-      <form className="grid min-w-0 grid-cols-1 gap-4" onSubmit={(e) => void submit(e)} noValidate>
+      <form className="flex min-w-0 flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <DialogHeader>
           <DialogTitle>{t.spaces.newTitle}</DialogTitle>
           <DialogDescription>{t.spaces.localNameHelp}</DialogDescription>
@@ -101,7 +102,7 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
             <span className="block text-xs text-muted-foreground">{t.spaces.useFolderHelp}</span>
           </span>
         </label>
-        {adopt && (
+        <Reveal open={adopt}>
           <Field
             label={t.spaces.pathLabel}
             help={t.spaces.pathHelp}
@@ -114,7 +115,7 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
             spellCheck={false}
             inputMode="url"
           />
-        )}
+        </Reveal>
         <Field
           label={t.spaces.inboxLabel}
           help={t.spaces.inboxHelp}
@@ -122,11 +123,11 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
           onChange={(e) => setInbox(e.target.value)}
           autoComplete="off"
         />
-        {error && (
+        <Reveal open={!!error}>
           <p role="alert" className="text-sm break-words text-destructive">
             {error}
           </p>
-        )}
+        </Reveal>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {t.spaces.cancel}

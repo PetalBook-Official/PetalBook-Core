@@ -43,7 +43,7 @@ import {
 import type { ListParams, PageSummary, PropFilter, SortKey, ViewScope } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
-import { useOpening } from '@/components/ui/motion'
+import { useOpening, Reveal, Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageEntriesSkeleton } from '@/components/skeletons'
 import { ErrorState, Spinner } from '@/components/common'
@@ -751,6 +751,8 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   return (
     <PeekProvider order={peekOrder}>
       <TopBar
+        // What can be done with a selection takes the place of the listing's own controls, and back.
+        actionsKey={selection.keys.size > 0 && ops && selectable ? 'selection' : 'listing'}
         actions={
           selection.keys.size > 0 && ops && selectable ? (
             <SelectionBar
@@ -910,7 +912,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 />
               )}
             </div>
-            {views.isError && <p className="mb-2 text-xs text-muted-foreground">{t.views.loadFailed}</p>}
+            <Reveal open={views.isError}>
+              <p className="mb-2 text-xs text-muted-foreground">{t.views.loadFailed}</p>
+            </Reveal>
             {scope && !viewsPending && (typeName !== '' || source.kind === 'tag' || filters.length > 0 || ranged) && (
               <ViewTools
                 isTag={source.kind === 'tag'}
@@ -921,26 +925,31 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 disabled={busy}
               />
             )}
-            {pinned.length > 0 && !viewsPending && (
-              <PinnedSection
-                folder={source.kind === 'folder' ? source.folder : ''}
-                pinned={pinned}
-                rev={pinsRev}
-                cards={mode === 'cards'}
-                urls={urls}
-                stateOf={stateOf}
-                narrow={mobile}
-              />
+            {/* Mounted once the views are read, so what is pinned already is simply there. */}
+            {!viewsPending && (
+              <Reveal open={pinned.length > 0}>
+                {pinned.length > 0 && (
+                  <PinnedSection
+                    folder={source.kind === 'folder' ? source.folder : ''}
+                    pinned={pinned}
+                    rev={pinsRev}
+                    cards={mode === 'cards'}
+                    urls={urls}
+                    stateOf={stateOf}
+                    narrow={mobile}
+                  />
+                )}
+              </Reveal>
             )}
             {!filesTable &&
               !filesPhone &&
               folders.length > 0 &&
               (mode === 'cards' ? (
-                <ul className="mb-4 grid grid-cols-1 gap-3 @md/main:grid-cols-2 @min-[46rem]/main:grid-cols-3 @min-[62rem]/main:grid-cols-4">
+                <Rows className="mb-4 grid grid-cols-1 gap-3 @md/main:grid-cols-2 @min-[46rem]/main:grid-cols-3 @min-[62rem]/main:grid-cols-4">
                   {folders.map((f) => (
                     <FolderCard key={f.path} folder={f} urls={urls} state={stateOf(folderItem(f))} />
                   ))}
-                </ul>
+                </Rows>
               ) : (
                 <EntryRows
                   rows={folders.map((folder): TableRow => ({ kind: 'folder', folder }))}
@@ -1032,7 +1041,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 onRetry={() => void query.refetch()}
               />
             ) : nothing ? (
-              <div className="flex flex-col items-center gap-3 py-20 text-center">
+              <div className="flex flex-col items-center gap-3 py-20 text-center pb-fade">
                 <p className="text-sm text-muted-foreground">
                   {filtered ? t.ftable.nothingMatches : isInbox ? t.inbox.empty : empty.main}
                 </p>
@@ -1130,11 +1139,11 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   />
                 ) : mode === 'cards' ? (
                   // Columns flow top to bottom, so short and long pieces pack together.
-                  <ul className="columns-1 gap-3 @xl/main:columns-2 @min-[62rem]/main:columns-3 @min-[78rem]/main:columns-4">
+                  <Rows className="columns-1 gap-3 @xl/main:columns-2 @min-[62rem]/main:columns-3 @min-[78rem]/main:columns-4">
                     {items.map((p) => (
                       <PageCard key={p.id} page={p} urls={urls} state={stateOf(pageItem(p))} />
                     ))}
-                  </ul>
+                  </Rows>
                 ) : (
                   <EntryRows
                     rows={items.map((page): TableRow => ({ kind: 'page', page }))}

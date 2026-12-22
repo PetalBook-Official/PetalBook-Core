@@ -68,7 +68,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { Reveal, Rows } from '@/components/ui/motion'
+import { Reveal, Rows, useOpening } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { boundedNodes, SIDEBAR_FOLDER_ENTRIES } from '@/lib/folderList'
 import { loadOpen, pruneOpen, saveOpen, setOpen, type OpenState } from '@/lib/sidebarOpen'
@@ -827,6 +827,8 @@ export function AppSidebar() {
   // On a phone the sidebar is a drawer with the space and its folders: the note, the search, the person and what is with
   // them are in the bar at the bottom of the screen (BottomBar) and on its page "Me".
   const { isMobile } = useSidebar()
+  // Another space's folders and tags fade in, also when they are at hand.
+  const content = useOpening<HTMLDivElement>(id ?? '')
 
   // In a window without a title bar the head's first line is the window's top row, as tall as the top bar. With
   // controls at the left, that line is them and the window's buttons, one group from the left (WindowButtons), and the
@@ -877,7 +879,7 @@ export function AppSidebar() {
           </>
         )}
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent ref={content}>
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
