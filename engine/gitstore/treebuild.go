@@ -305,6 +305,12 @@ func (r *Repo) readTrees(ctx context.Context, root string, dirs map[string]bool)
 		}
 		f := strings.Fields(line)
 		if len(f) >= 2 && f[len(f)-1] == "missing" {
+			// No such folder yet; but one that HEAD does have and git cannot
+			// read is not empty: committed as such, its other files would be
+			// gone from the history.
+			if d == "" || trees[parentDir(d)][path.Base(d)].isTree() {
+				return nil, fmt.Errorf("the tree of %q cannot be read", d)
+			}
 			continue
 		}
 		if len(f) != 3 {
