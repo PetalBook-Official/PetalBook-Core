@@ -79,9 +79,12 @@ describe('provider buttons', () => {
       expect(row.firstElementChild?.tagName.toLowerCase()).toBe('svg')
       expect(row.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
     }
-    // Apple's row is Apple's own: black in the light theme, white in the dark, the same size as the rest.
+    // Apple's row is white with the border of the others in the light theme, white in the dark, the same size as the rest.
     const apple = document.querySelector('a[href^="/api/auth/oidc/apple/"]')!
-    expect(apple.className).toMatch(/\bbg-black\b/)
+    expect(apple.className).toMatch(/(^| )bg-white\b/)
+    expect(apple.className).toMatch(/(^| )border-border\b/)
+    expect(apple.className).toMatch(/(^| )text-black\b/)
+    expect(apple.className).not.toMatch(/bg-black\b/)
     expect(apple.className).toMatch(/dark:bg-white\b/)
     expect(apple.className).toMatch(/\bmin-h-11\b/)
     expect(apple.firstElementChild?.getAttribute('data-brand')).toBe('apple')

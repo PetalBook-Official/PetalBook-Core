@@ -11,14 +11,15 @@ import { ProviderIcon, presetOf } from './ProviderIcon'
 export const WIDE = 'w-full min-w-0 justify-center gap-2.5 px-3 h-11 touch-hit'
 
 // Google, Microsoft and Apple ask for their button in set colors, light and dark: Google's white (dark gray in the
-// dark) with its gray border, Microsoft's white (dark gray) with the gray text, Apple's black (white in the dark).
+// dark) with its gray border, Microsoft's white (dark gray) with the gray text, Apple's white with an outline (its style
+// for a light page that stands out least) and plain white in the dark.
 const BRAND_BUTTON = {
   google:
     'border-[#747775] bg-white text-[#1f1f1f] hover:bg-[#f2f2f2] hover:text-[#1f1f1f] dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-[#1f1f20] dark:hover:text-[#e3e3e3]',
   microsoft:
     'border-[#8c8c8c] bg-white text-[#5e5e5e] hover:bg-[#f2f2f2] hover:text-[#5e5e5e] dark:border-transparent dark:bg-[#2f2f2f] dark:text-white dark:hover:bg-[#3a3a3a] dark:hover:text-white',
   apple:
-    'border-black bg-black text-white hover:bg-[#222] hover:text-white dark:border-white dark:bg-white dark:text-black dark:hover:bg-[#e6e6e6] dark:hover:text-black',
+    'border-border bg-white text-black hover:bg-neutral-100 hover:text-black dark:border-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 dark:hover:text-black',
 } as const
 type Branded = keyof typeof BRAND_BUTTON
 const brandOf = (icon: string): Branded | '' => {
