@@ -104,6 +104,10 @@ func (h *httpUpstream) send(ctx context.Context, method, path, ctype string, bod
 			return nil, offline(scrubbed(err, tok))
 		}
 		if resp.StatusCode/100 == 2 {
+			if !ours(resp) {
+				resp.Body.Close()
+				return nil, offline(fmt.Errorf("what answered (%d) is not the server", resp.StatusCode))
+			}
 			return resp, nil
 		}
 		err = h.refused(resp)
@@ -119,6 +123,10 @@ func (h *httpUpstream) send(ctx context.Context, method, path, ctype string, bod
 		return nil, err
 	}
 }
+
+// ours reports whether the server itself answered: it marks every answer. A
+// network's sign-in page, or a proxy, is no answer, whatever it says.
+func ours(resp *http.Response) bool { return resp.Header.Get("PetalBook-API") == "1" }
 
 func scrubbed(err error, tok string) error {
 	return errors.New(strings.ReplaceAll(gitstore.Scrub(err.Error()), tok, "***"))
@@ -137,7 +145,7 @@ func (h *httpUpstream) refused(resp *http.Response) error {
 			e.Error = "no reason given"
 		}
 		return &Unavailable{RetryAfter: after, Err: fmt.Errorf("%d %s", resp.StatusCode, e.Error)}
-	case !well || resp.StatusCode/100 == 3:
+	case !well || !ours(resp) || resp.StatusCode/100 == 3:
 		return &Unavailable{Offline: true, RetryAfter: after, Err: fmt.Errorf("what answered (%d) is not the server", resp.StatusCode)}
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden && (e.Copies != nil || len(e.Remove) > 0) {

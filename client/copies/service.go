@@ -99,12 +99,10 @@ type account struct {
 	creds   []*credential
 	// offline: the last request did not reach the server.
 	offline bool
-	// personalTried: the person's own space was looked for since the start.
-	personalTried bool
-	fetches       chan struct{}
-	first         chan struct{}
-	cache         *cache
-	owed          []string // removals the server has not been told of
+	fetches chan struct{}
+	first   chan struct{}
+	cache   *cache
+	owed    []string // removals the server has not been told of
 }
 
 // copyState is a copy and what is known of it only while the service runs.
@@ -563,7 +561,6 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 		// It is tried again with the next heads.
 		s.log.Warn("the copies of an account could not all be taken up with its new sign-in", "account", id, "error", err)
 	}
-	s.keepPersonal(ctx, a, cred)
 	s.Start()
 	return out, nil
 }
@@ -876,9 +873,6 @@ func (s *Service) poll() time.Time {
 
 // wantedLocked says whether a credential has anything to ask for.
 func (s *Service) wantedLocked(a *account, c *credential) bool {
-	if !a.personalDone && !a.personalTried && !c.Ended {
-		return true
-	}
 	if len(a.owed) > 0 {
 		return true
 	}
@@ -988,7 +982,6 @@ func (s *Service) round(ctx context.Context, a *account, cred *credential) {
 	if err != nil {
 		return
 	}
-	s.keepPersonal(ctx, a, cred)
 	for _, j := range s.order(jobs) {
 		s.background(func() { s.finish(j.id, s.actIn(ctx, a, j)) })
 	}

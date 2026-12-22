@@ -53,6 +53,8 @@ type Fault struct {
 	Code, Path string
 	HTML       bool
 	RetryAfter int
+	// Foreign gives the right answer without the mark of the server's answers.
+	Foreign bool
 	// Redirect answers a redirect to this address.
 	Redirect string
 	// Drop closes the connection: "before" anything is done, or "after" it was
@@ -435,6 +437,9 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 			s.out += a.n
 			s.mu.Unlock()
 		}()
+		if !f.Foreign && !f.HTML && f.Redirect == "" {
+			w.Header().Set("PetalBook-API", "1")
+		}
 		if f.RetryAfter > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(f.RetryAfter))
 		}

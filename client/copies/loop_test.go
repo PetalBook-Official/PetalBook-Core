@@ -83,7 +83,9 @@ func TestByItself(t *testing.T) {
 			}
 		}
 	}
-	d.connect(srv, srv.Token("bo"))
+	if err := d.svc.ChoosePersonal(t.Context(), d.connect(srv, srv.Token("bo")), true); err != nil {
+		t.Fatal(err)
+	}
 	until("the first copy", func() bool { l := d.svc.List(); return len(l) == 1 && l[0].State == copies.StateOK })
 	id := d.svc.List()[0].ID
 	d.edit(id, page, add("typed here\n"))

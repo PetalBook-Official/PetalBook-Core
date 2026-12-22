@@ -105,15 +105,18 @@ func TestUpstreamTrustsOnlyTheServersOwnAnswers(t *testing.T) {
 		off   bool
 		after time.Duration
 	}{
-		"a page of a network's own":  {f: copiestest.Fault{HTML: true}, off: true},
-		"a page that refuses":        {f: copiestest.Fault{HTML: true, Status: 401}, off: true},
-		"a page that says not found": {f: copiestest.Fault{HTML: true, Status: 404}, off: true},
-		"a redirect":                 {f: copiestest.Fault{Redirect: other.URL}, off: true},
-		"half an answer":             {f: copiestest.Fault{Cut: true}, off: true},
-		"no answer":                  {f: copiestest.Fault{Drop: "before"}, off: true},
-		"an answer lost":             {f: copiestest.Fault{Drop: "after"}, off: true},
-		"too often":                  {f: copiestest.Fault{Status: 429, RetryAfter: 7}, after: 7 * time.Second},
-		"a proxy's page":             {f: copiestest.Fault{HTML: true, Status: 502, RetryAfter: 9}, after: 9 * time.Second},
+		"a page of a network's own":        {f: copiestest.Fault{HTML: true}, off: true},
+		"a page that refuses":              {f: copiestest.Fault{HTML: true, Status: 401}, off: true},
+		"a page that says not found":       {f: copiestest.Fault{HTML: true, Status: 404}, off: true},
+		"an answer without the mark":       {f: copiestest.Fault{Foreign: true}, off: true},
+		"a refusal without the mark":       {f: copiestest.Fault{Foreign: true, Status: 401}, off: true},
+		"another refusal without the mark": {f: copiestest.Fault{Foreign: true, Status: 404}, off: true},
+		"a redirect":                       {f: copiestest.Fault{Redirect: other.URL}, off: true},
+		"half an answer":                   {f: copiestest.Fault{Cut: true}, off: true},
+		"no answer":                        {f: copiestest.Fault{Drop: "before"}, off: true},
+		"an answer lost":                   {f: copiestest.Fault{Drop: "after"}, off: true},
+		"too often":                        {f: copiestest.Fault{Status: 429, RetryAfter: 7}, after: 7 * time.Second},
+		"a proxy's page":                   {f: copiestest.Fault{HTML: true, Status: 502, RetryAfter: 9}, after: 9 * time.Second},
 	} {
 		srv.Next(copiestest.Heads, c.f)
 		_, err := up.Heads(ctx, []copies.Ask{{Space: sp.ID}})

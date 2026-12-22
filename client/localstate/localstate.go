@@ -130,8 +130,8 @@ CREATE TABLE notification_seen (
 // came with version 4.
 const copiesSchema = `
 -- accounts are the persons of servers whose spaces are kept here. id is the
--- name of the account's folder. personal_done: the person's own space was kept
--- once by itself, and never is again.
+-- name of the account's folder. personal_done: the person has said whether
+-- their own space is kept here, and is not asked again.
 CREATE TABLE accounts (
   id            TEXT PRIMARY KEY,
   origin        TEXT NOT NULL,

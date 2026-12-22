@@ -31,7 +31,11 @@ func TestDataKeepsACopyOfAServersSpace(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "accounts")); err == nil {
 		t.Error("an engine without an account made a folder for them")
 	}
-	if _, err := svc.Connect(t.Context(), srv.URL, srv.Token("bo")); err != nil {
+	acc, err := svc.Connect(t.Context(), srv.URL, srv.Token("bo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ChoosePersonal(t.Context(), acc.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	wait := func(what string, ok func() bool) {

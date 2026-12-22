@@ -343,3 +343,31 @@ func TestNoCommonHistory(t *testing.T) {
 		t.Error("something was sent")
 	}
 }
+
+// Even a word for word right answer that says to remove every copy removes
+// nothing when it does not carry the mark of the server's answers.
+func TestAnAnswerWithoutTheMarkRemovesNothing(t *testing.T) {
+	t.Parallel()
+	srv := copiestest.New(t)
+	sp := srv.AddSpace("SPACE00001", "Work", "bo", false)
+	create(t, sp.Sp(), "Page", text)
+	d := newDevice(t)
+	tok := srv.Token("bo")
+	id := d.keep(srv, tok, sp.ID)
+	all := copies.RemoveCopies
+	srv.Credential(tok, func(c *copiestest.Credential) { c.Ended, c.Copies = true, &all })
+	srv.Next(copiestest.Heads, copiestest.Fault{Foreign: true})
+	if err := d.svc.SyncNow(t.Context(), id); err == nil {
+		t.Error("no error")
+	}
+	if s := d.status(id); s.State != copies.StateOffline {
+		t.Errorf("%+v", s)
+	}
+	has(t, d.svc.Root(id), "first line")
+	d.pass(time.Hour)
+	d.svc.SyncNow(t.Context(), id)
+	d.svc.Poll()
+	if l := d.svc.List(); len(l) != 0 {
+		t.Errorf("the server's own answer: %+v", l)
+	}
+}

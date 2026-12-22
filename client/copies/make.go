@@ -133,36 +133,71 @@ func (s *Service) copyOf(account, spaceID string) string {
 	return ""
 }
 
-// keepPersonal keeps the person's own space the first time an account is
-// connected with a credential that reaches it. It is done once for all, so a
-// person who turned it off has it off; when there is no room it is not done and
-// tried again with the next start.
-func (s *Service) keepPersonal(ctx context.Context, a *account, cred *credential) {
+// ChoosePersonal notes whether the person wants their own space on this device,
+// and keeps it if so. Nothing is copied before it is called: the choice is the
+// person's, made once for an account and never made again for them
+// (Account.PersonalChosen). When it cannot be kept, for lack of room say, there
+// is no choice yet.
+func (s *Service) ChoosePersonal(ctx context.Context, accountID string, keep bool) error {
 	s.mu.Lock()
-	skip := a.personalDone || a.personalTried || cred.Ended
-	s.mu.Unlock()
-	if skip {
-		return
-	}
-	list, err := cred.up.List(ctx)
-	if err != nil {
-		return // with the next heads
-	}
-	s.mu.Lock()
-	a.personalTried = true
-	s.mu.Unlock()
-	for _, in := range list {
-		if !in.Personal || in.State != "" && in.State != HeadOK {
-			continue
+	a := s.accounts[accountID]
+	var creds []*credential
+	if a != nil {
+		for _, c := range a.creds {
+			if !c.Ended {
+				creds = append(creds, c)
+			}
 		}
-		if in, err = cred.up.Info(ctx, in.Space); err == nil {
-			_, err = s.keep(ctx, a, cred, in)
+	}
+	s.mu.Unlock()
+	if a == nil {
+		return ErrNoAccount
+	}
+	if keep {
+		id, err := personalOf(ctx, creds)
+		if err == nil {
+			_, err = s.Keep(ctx, accountID, id)
 		}
 		if err != nil {
-			s.log.Warn("the person's own space could not be kept on this device", "account", a.ID, "error", err)
+			return err
 		}
-		return
 	}
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	if _, err := s.opt.DB.Q().Exec(context.WithoutCancel(ctx), `UPDATE accounts SET personal_done = 1 WHERE id = ?`, accountID); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	a.PersonalChosen = true
+	s.mu.Unlock()
+	return nil
+}
+
+// ErrNoPersonal: no sign-in of the account reaches the person's own space.
+var ErrNoPersonal = errors.New("this sign-in does not reach your personal space")
+
+// personalOf is the server's id of the person's own space.
+func personalOf(ctx context.Context, creds []*credential) (string, error) {
+	if len(creds) == 0 {
+		return "", noSignIn()
+	}
+	var last error
+	for _, c := range creds {
+		list, err := c.up.List(ctx)
+		if err != nil {
+			last = err
+			continue
+		}
+		for _, in := range list {
+			if in.Personal && (in.State == "" || in.State == HeadOK) {
+				return in.Space, nil
+			}
+		}
+	}
+	if last != nil {
+		return "", last
+	}
+	return "", ErrNoPersonal
 }
 
 // make makes a noted copy, or goes on where the last run stopped.
@@ -228,7 +263,7 @@ func (s *Service) makeLocked(ctx context.Context, id string, c *copyState, a *ac
 	}
 	s.mu.Lock()
 	c.row = r
-	a.personalDone = a.personalDone || r.Personal
+	a.PersonalChosen = a.PersonalChosen || r.Personal
 	s.mu.Unlock()
 	s.at("make:done")
 	s.log.Info("a copy of a server's space was made", "space", id)

@@ -78,30 +78,40 @@ func TestFirstCopy(t *testing.T) {
 	d.restart()
 	srv.Reset()
 	d.svc.Poll()
-	if s := d.status(id); s.State != copies.StateOK || srv.Count("") != 2 || srv.Count(copiestest.Heads) != 1 || srv.Count(copiestest.List) != 1 || len(d.mgr.OpenIDs()) != 0 {
+	if s := d.status(id); s.State != copies.StateOK || srv.Count("") != 1 || srv.Count(copiestest.Heads) != 1 || len(d.mgr.OpenIDs()) != 0 {
 		t.Errorf("after a restart: %+v, %d requests, open: %v", s, srv.Count(""), d.mgr.OpenIDs())
 	}
 }
 
 // The person's own space is kept by itself, once: turned off, it stays off.
-func TestThePersonalSpaceIsKeptOnce(t *testing.T) {
+// Nothing is copied before the person has said so, and they are asked once.
+func TestThePersonalSpaceIsAChoice(t *testing.T) {
 	t.Parallel()
 	srv := copiestest.New(t)
 	own := srv.AddSpace("PERSONAL01", "Mine", "bo", false)
 	srv.AddSpace("SPACE00001", "Work", "bo", false)
 	d := newDevice(t)
+	acc := d.connect(srv, srv.Token("bo"))
+	d.svc.Poll()
+	d.restart()
+	d.svc.Poll()
+	if l := d.svc.List(); len(l) != 0 || srv.Registered(own.ID) != "" {
+		t.Fatalf("kept unasked: %+v", l)
+	}
 	d.setFree(1 << 20)
-	d.connect(srv, srv.Token("bo"))
-	if l := d.svc.List(); len(l) != 0 {
-		t.Fatalf("without room for it: %+v", l)
+	if err := d.svc.ChoosePersonal(t.Context(), acc, true); !errors.Is(err, copies.ErrDiskFull) {
+		t.Fatalf("without room for it: %v", err)
+	}
+	if d.svc.Accounts()[0].PersonalChosen {
+		t.Error("what could not be done is taken for chosen")
 	}
 	d.setFree(1 << 40)
-	d.restart()
-	d.setFree(1 << 40)
-	d.svc.Poll()
+	if err := d.svc.ChoosePersonal(t.Context(), acc, true); err != nil {
+		t.Fatal(err)
+	}
 	d.svc.Poll()
 	l := d.svc.List()
-	if len(l) != 1 || l[0].Space != own.ID || !l[0].Personal || l[0].State != copies.StateOK {
+	if len(l) != 1 || l[0].Space != own.ID || !l[0].Personal || l[0].State != copies.StateOK || !d.svc.Accounts()[0].PersonalChosen {
 		t.Fatalf("%+v", l)
 	}
 	if err := d.svc.Unkeep(t.Context(), l[0].ID, false); err != nil {
@@ -110,8 +120,20 @@ func TestThePersonalSpaceIsKeptOnce(t *testing.T) {
 	d.connect(srv, srv.Token("bo"))
 	d.restart()
 	d.svc.Poll()
-	if l := d.svc.List(); len(l) != 0 || srv.Registered(own.ID) != "" {
-		t.Errorf("kept again: %+v", l)
+	if l := d.svc.List(); len(l) != 0 || srv.Registered(own.ID) != "" || !d.svc.Accounts()[0].PersonalChosen {
+		t.Errorf("kept again, or to be asked again: %+v", l)
+	}
+
+	// No is an answer too.
+	no := newDevice(t)
+	acc = no.connect(srv, srv.Token("bo"))
+	if err := no.svc.ChoosePersonal(t.Context(), acc, false); err != nil {
+		t.Fatal(err)
+	}
+	no.restart()
+	no.svc.Poll()
+	if len(no.svc.List()) != 0 || !no.svc.Accounts()[0].PersonalChosen {
+		t.Error("the no was forgotten")
 	}
 }
 
@@ -261,7 +283,9 @@ func TestFirstCopyKilled(t *testing.T) {
 			sp := srv.AddSpace("PERSONAL01", "Mine", "bo", false)
 			p := create(t, sp.Sp(), "Hello", "one\n")
 			d := newDevice(t)
-			d.connect(srv, srv.Token("bo"))
+			if err := d.svc.ChoosePersonal(t.Context(), d.connect(srv, srv.Token("bo")), true); err != nil {
+				t.Fatal(err)
+			}
 			id := d.svc.List()[0].ID
 			next := d.killAt(step, 1, func() { d.svc.SyncNow(t.Context(), id) })
 			if next == nil {

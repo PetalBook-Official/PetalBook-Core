@@ -26,8 +26,9 @@ type DB interface {
 // Account is a person of a server whose spaces are kept here.
 type Account struct {
 	ID, Origin, Person, Name string
-	// personalDone: the person's own space was kept once by itself.
-	personalDone bool
+	// PersonalChosen: the person has said whether their own space is kept on
+	// this device (ChoosePersonal), and is not asked again.
+	PersonalChosen bool
 }
 
 type credRow struct {
@@ -108,7 +109,7 @@ func loadAccounts(ctx context.Context, q userstate.Q) (accounts []Account, creds
 	defer rows.Close()
 	for rows.Next() {
 		var a Account
-		if err := rows.Scan(&a.ID, &a.Origin, &a.Person, &a.Name, &a.personalDone); err != nil {
+		if err := rows.Scan(&a.ID, &a.Origin, &a.Person, &a.Name, &a.PersonalChosen); err != nil {
 			return nil, nil, err
 		}
 		accounts = append(accounts, a)
