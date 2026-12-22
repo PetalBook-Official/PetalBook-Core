@@ -240,6 +240,7 @@ export function planRestore(
         theirs: serverShown(),
         mine,
         draft: serverDraft(),
+        fileMeta: page.meta,
         ...(d.afterFile ? { after: page } : {}),
       },
       content: localContent(server.body),
