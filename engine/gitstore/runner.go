@@ -254,6 +254,12 @@ func (execRunner) Run(ctx context.Context, c Cmd) (string, string, error) {
 	}
 	cmd := exec.CommandContext(ctx, gitProgram(), commandLine(c.Dir, c.Args)...)
 	cmd.Env = append(baseEnv(c.AllowUnsafe), c.Env...)
+	sub, _ := subcommand(c.Args)
+	if sub == "upload-pack" {
+		// Set here so that it cannot be left out: an older version of the
+		// protocol lists the refs in its first answer.
+		cmd.Env = append(cmd.Env, "GIT_PROTOCOL=version=2")
+	}
 	if c.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(c.Stdin)
 	}
@@ -271,7 +277,6 @@ func (execRunner) Run(ctx context.Context, c Cmd) (string, string, error) {
 	// A local write under a lock (lockingWrites) is short, and a git killed
 	// in the middle of one leaves its lock and a half-made change behind, so
 	// it is let finish when the server dies; every other command ends with it.
-	sub, _ := subcommand(c.Args)
 	err := runChild(cmd, !lockingWrites[sub])
 	if err != nil && ctx.Err() != nil {
 		err = fmt.Errorf("%w: %v", ctx.Err(), err)
