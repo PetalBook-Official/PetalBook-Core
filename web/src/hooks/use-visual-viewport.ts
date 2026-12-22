@@ -23,11 +23,10 @@ const viewport = () => (typeof window === 'undefined' ? null : window.visualView
 function keyboardSeen(): boolean {
   const vv = viewport()
   if (!vv) return false
-  // iOS shrinks `innerHeight` with the keyboard (to a little more than the visual viewport), and leaves the height of
-  // the root element. Android's Chrome leaves both. The larger is the page without a keyboard.
-  const full = Math.max(window.innerHeight, document.documentElement.clientHeight)
-  // Zooming in with two fingers shrinks the visual viewport too, and is not a keyboard.
-  return vv.scale <= 1.01 && vv.height < full - KEYBOARD_MIN
+  // The page without a keyboard is as high as the root element. `innerHeight` does not tell it: iOS shrinks it with the
+  // keyboard, and Chrome on a touch screen makes it larger while something is wider than the screen, as a page being
+  // opened is for a moment. The scale takes out a zoom with two fingers, with the keyboard up or without.
+  return vv.height * vv.scale < document.documentElement.clientHeight - KEYBOARD_MIN
 }
 
 const listeners = new Set<() => void>()

@@ -54,6 +54,7 @@ function viewport(height: number) {
   }
   Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
   Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true })
   const fire = (kind: Kind, patch: Partial<FakeViewport>) =>
     act(async () => {
       Object.assign(vv, patch)

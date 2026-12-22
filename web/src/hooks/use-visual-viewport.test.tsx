@@ -20,7 +20,7 @@ const vv = {
   removeEventListener: (_t: string, f: () => void) => void listeners.delete(f),
 }
 Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
-const sizes = { inner: 800, client: 0 }
+const sizes = { inner: 800, client: 800 }
 Object.defineProperty(window, 'innerHeight', { get: () => sizes.inner, configurable: true })
 Object.defineProperty(document.documentElement, 'clientHeight', { get: () => sizes.client, configurable: true })
 
@@ -38,7 +38,7 @@ afterEach(() => {
   unmount?.()
   unmount = null
   Object.assign(vv, { height: 800, width: 375, offsetTop: 0, scale: 1 })
-  Object.assign(sizes, { inner: 800, client: 0 })
+  Object.assign(sizes, { inner: 800, client: 800 })
   vi.useRealTimers()
 })
 
@@ -130,15 +130,51 @@ describe('the keyboard as a yes or no', () => {
     expect(said).toEqual([false, true, false])
   })
 
+  // Chrome on a phone or a tablet, as a page is opened: what is wider than the screen makes the window as large as the
+  // whole of it for a moment (measured: 1027 by 2223 on a screen of 390 by 844), and no event tells of its end.
+  it('takes no content wider than the screen for a keyboard, as it starts or later', async () => {
+    Object.assign(sizes, { client: 844, inner: 2223 })
+    Object.assign(vv, { height: 844, width: 390 })
+    const said = await answers()
+    sizes.inner = 844
+    await wait(5_000)
+    expect(said).toEqual([false])
+    sizes.inner = 2223
+    await change({ offsetTop: 1 })
+    expect(said).toEqual([false])
+    // The whole of it shown, smaller: more of the page is in view, with a keyboard as without.
+    await change({ height: 2223, width: 1027, scale: 0.38 })
+    expect(said).toEqual([false])
+    await change({ height: 1359 })
+    expect(said).toEqual([false, true])
+  })
+
+  it('stays while the page is zoomed in with two fingers, and zooming alone does not bring it', async () => {
+    Object.assign(sizes, { client: 874, inner: 874 })
+    vv.height = 874
+    const said = await answers()
+    await change({ height: 546.25, scale: 1.6 })
+    await wait(5_000)
+    expect(said).toEqual([false])
+    await change({ height: 546, scale: 1 })
+    await change({ height: 341.25, scale: 1.6 })
+    await wait(5_000)
+    expect(said).toEqual([false, true])
+    // The keyboard goes while the page is still zoomed in.
+    await change({ height: 546.25 })
+    await wait(KEYBOARD_GONE_MS)
+    expect(said).toEqual([false, true, false])
+  })
+
   // The page laid out for the keyboard can measure differently. An answer read from the viewport each time it is asked
   // would go back and forth without end.
   it('does not answer to what the page measures between two events', async () => {
-    Object.assign(sizes, { client: 800, inner: 1700 })
+    Object.assign(sizes, { client: 1700, inner: 1700 })
     const said: boolean[] = []
     function Probe() {
       const open = useKeyboardOpen()
       said.push(open)
-      sizes.inner = open ? 800 : 1700
+      sizes.client = open ? 800 : 1700
       return null
     }
     await render(<Probe />)
