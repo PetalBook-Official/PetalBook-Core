@@ -1,6 +1,16 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { CheckCircle2, FilePlus2, GitBranch, PenLine, Search, ShieldCheck, Sparkles, Star } from 'lucide-react'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  FilePlus2,
+  GitBranch,
+  PenLine,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Star,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
@@ -35,6 +45,7 @@ export function Tour({
 }) {
   const steps = tourSteps({ admin, repo })
   const [i, setI] = useState(0)
+  const next = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
   const capture = useQuickCapture()
   const search = useSearchDialog()
@@ -58,16 +69,37 @@ export function Tour({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose(false)}>
       <DialogContent
-        showCloseButton
+        // Skip ends it; Escape and a press outside do too.
+        showCloseButton={false}
+        // Under a finger no button is marked before it is touched.
+        initialFocus={() =>
+          window.matchMedia('(pointer: coarse)').matches
+            ? (next.current?.closest<HTMLElement>('[role="dialog"]') ?? true)
+            : next.current
+        }
         data-slot="tour"
         // Scrolls when the screen is shorter than the step (a phone held sideways), and keeps the buttons and the close
         // clear of the notch and the home bar.
-        className="max-h-[100svh] overflow-y-auto overscroll-contain max-sm:top-0 max-sm:left-0 max-sm:h-svh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:pt-[max(env(safe-area-inset-top),1rem)] max-sm:pr-[max(env(safe-area-inset-right),1rem)] max-sm:pb-[max(env(safe-area-inset-bottom),1rem)] max-sm:pl-[max(env(safe-area-inset-left),1rem)] sm:max-w-md motion-reduce:data-open:animate-none max-sm:[&>[data-slot=dialog-close]]:top-[max(env(safe-area-inset-top),0.5rem)]"
+        className="max-h-[100svh] overflow-y-auto overscroll-contain max-sm:top-0 max-sm:left-0 max-sm:h-svh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:pt-[max(env(safe-area-inset-top),1rem)] max-sm:pr-[max(env(safe-area-inset-right),1.5rem)] max-sm:pb-[max(env(safe-area-inset-bottom),1.25rem)] max-sm:pl-[max(env(safe-area-inset-left),1.5rem)] sm:max-w-md motion-reduce:data-open:animate-none"
       >
-        <div className="flex h-full flex-col gap-4 max-sm:pt-8">
-          <p className="text-xs text-muted-foreground" data-slot="tour-progress">
-            {to.tour.step(i + 1, steps.length)}
-          </p>
+        <div className="flex h-full flex-col gap-4">
+          {/* On a phone the way back is an arrow at the top, so that the button below stays the same at every step. */}
+          <div className="relative flex items-center max-sm:h-12 max-sm:justify-center">
+            {i > 0 && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={to.tour.back}
+                className="absolute -left-2 animate-in duration-200 fade-in-0 motion-reduce:animate-none sm:hidden [&_svg]:size-5!"
+                onClick={() => setI(i - 1)}
+              >
+                <ArrowLeft aria-hidden="true" />
+              </Button>
+            )}
+            <p className="text-xs text-muted-foreground" data-slot="tour-progress">
+              {to.tour.step(i + 1, steps.length)}
+            </p>
+          </div>
           <div
             key={id}
             data-slot="tour-step"
@@ -97,7 +129,7 @@ export function Tour({
               </div>
             )}
           </div>
-          <div aria-hidden data-slot="tour-dots" className="flex gap-1.5">
+          <div aria-hidden data-slot="tour-dots" className="flex gap-1.5 max-sm:justify-center">
             {steps.map((s, n) => (
               <span
                 key={s}
@@ -105,21 +137,31 @@ export function Tour({
               />
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">{to.tour.skipHelp}</p>
-          <div className="flex items-center justify-between gap-2">
-            <Button variant="ghost" onClick={() => onClose(false)}>
+          <p className={`text-xs text-muted-foreground max-sm:text-center ${last ? 'invisible' : ''}`}>
+            {to.tour.skipHelp}
+          </p>
+          {/* On a phone the way on has the whole width, within reach of the thumb, and Skip is quiet under it. Wider, they
+              are a dialog's usual row. */}
+          <div className="flex items-center gap-2 max-sm:flex-col max-sm:gap-1" data-slot="tour-buttons">
+            <Button
+              variant="ghost"
+              className={`sm:mr-auto max-sm:order-last max-sm:h-12! max-sm:px-6 max-sm:text-base! max-sm:text-muted-foreground ${last ? 'invisible' : ''}`}
+              onClick={() => onClose(false)}
+            >
               {to.tour.skip}
             </Button>
-            <div className="flex gap-2">
-              {i > 0 && (
-                <Button variant="outline" onClick={() => setI(i - 1)}>
-                  {to.tour.back}
-                </Button>
-              )}
-              <Button onClick={() => (last ? onClose(true) : setI(i + 1))}>
-                {last ? to.tour.finish : to.tour.next}
+            {i > 0 && (
+              <Button variant="outline" className="max-sm:hidden" onClick={() => setI(i - 1)}>
+                {to.tour.back}
               </Button>
-            </div>
+            )}
+            <Button
+              ref={next}
+              className="max-sm:h-12! max-sm:w-full max-sm:text-base!"
+              onClick={() => (last ? onClose(true) : setI(i + 1))}
+            >
+              {last ? to.tour.finish : to.tour.next}
+            </Button>
           </div>
         </div>
       </DialogContent>

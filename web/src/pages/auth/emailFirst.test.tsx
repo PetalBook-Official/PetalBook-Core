@@ -10,6 +10,8 @@ import { t } from '@/i18n'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tm } from '@/i18n/mail'
 import { ts } from '@/i18n/signin'
+import { signinEn } from '@/i18n/signin/en-US'
+import { signinZhCN } from '@/i18n/signin/zh-CN'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import LoginPage from './LoginPage'
 
@@ -19,12 +21,16 @@ import LoginPage from './LoginPage'
 // an account or opens the sign-up of an address with none; else the password.
 
 beforeAll(installDomShims)
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+})
 
 let m: FxMounted | undefined
 afterEach(async () => {
   await m?.unmount()
   m = undefined
+  vi.unstubAllGlobals()
 })
 
 const routes = (
@@ -184,11 +190,38 @@ describe('the code step', () => {
     },
   )
 
+  it('has its other choices in one quiet row: a password, another address, the other ways', async () => {
+    await open()
+    await continueWith(ADMIN_EMAIL)
+    await settle(() => codeStep() !== null, 'the code step')
+    const row = document.querySelector('[data-slot="code-choices"]')!
+    expect([...row.children].map((b) => b.textContent)).toEqual([
+      ts.emailCode.usePassword,
+      ts.emailCode.other,
+      ts.emailCode.moreWays,
+    ])
+    // Short to fit the row, by its whole name for a screen reader.
+    expect(row.lastElementChild!.getAttribute('aria-label')).toBe(ts.login.moreWays)
+    expect([signinEn.emailCode.moreWays, signinZhCN.emailCode.moreWays]).toEqual(['More ways', '更多登录方式'])
+    for (const b of row.children) {
+      expect(b.className).toMatch(/\btext-muted-foreground\b/)
+      expect(b.className).not.toMatch(/\btext-brand\b/)
+    }
+    // Opened, the row stays as it is and says so.
+    const ways = buttonWith(ts.login.moreWays)!
+    expect(ways.getAttribute('aria-expanded')).toBe('false')
+    await click(ways)
+    expect(ways.isConnected).toBe(true)
+    expect(ways.getAttribute('aria-expanded')).toBe('true')
+    await click(ways)
+    await settle(() => buttonWith(ts.login.passkeyButton) === undefined, 'closed again')
+  })
+
   it('"Use a password" shows the password field for the address', async () => {
     await open()
     await continueWith(ADMIN_EMAIL)
     await settle(() => codeStep() !== null, 'the code step')
-    await click(buttonWith(ts.login.usePassword))
+    await click(buttonWith(ts.emailCode.usePassword))
     await settle(() => passwordInput() !== null, 'the password step')
     expect(text()).toContain(ADMIN_EMAIL)
     await type(passwordInput()!, MOCK_ADMIN.password)
@@ -268,7 +301,7 @@ describe('the code step', () => {
     await continueWith(ADMIN_EMAIL)
     await settle(() => codeStep() !== null, 'the code step')
     expect(buttonWith(ts.login.passkeyButton)).toBeUndefined()
-    await click(buttonWith(ts.emailCode.otherWays))
+    await click(buttonWith(ts.login.moreWays))
     await settle(() => buttonWith(ts.login.passkeyButton) !== undefined, 'the other ways in')
   })
 
@@ -347,23 +380,30 @@ describe('an address whose domain routes to a single sign-on', () => {
   const routed: FixtureOptions = { ssoDomains: { 'acme.example': acme, 'beta.example': beta } }
 
   it('goes to the organization that requires it, and sends no code', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
     await open(routed)
     await continueWith('tang@acme.example')
-    await settle(() => linkWith(ts.ended.continueWith('Acme')) !== undefined, 'the SSO step')
-    expect(text()).toContain(ts.login.ssoRequired('Acme'))
-    expect(buttonWith(ts.emailCode.useCode)).toBeUndefined()
+    await settle(() => assign.mock.calls.length > 0, 'the way there')
+    expect(text()).toContain(ts.login.goingTo('Acme'))
     expect(m!.fx.sent.mail).toHaveLength(0)
   })
 
-  it('goes to one that offers it in one request, with a code a click away', async () => {
+  it('goes to one that offers it in one request, with a code behind the other ways', async () => {
     await open(routed)
     await continueWith('ann@beta.example')
-    await settle(() => linkWith(ts.ended.continueWith('Beta')) !== undefined, 'the SSO step')
+    await settle(() => linkWith(ts.login.ssoSignIn('Beta')) !== undefined, 'the SSO step')
     // One Continue, one request: begin answers where the domain signs in, and sends nothing.
     expect(sentTo('/api/auth/discover')).toHaveLength(0)
     expect(sentTo('/api/auth/email/begin').map((r) => JSON.parse(r.body!).route)).toEqual([true])
     expect(m!.fx.sent.mail).toHaveLength(0)
-    await click(buttonWith(ts.emailCode.useCode))
+    await click(buttonWith(ts.login.moreWays))
+    expect([...document.querySelectorAll('[data-slot="tiles"] > *')].map((r) => r.textContent)).toEqual([
+      ts.login.codeSignIn,
+      ts.login.passwordSignIn,
+      ts.login.passkeyButton,
+    ])
+    await click(buttonWith(ts.login.codeSignIn))
     await settle(() => codeStep() !== null, 'the code step')
     expect(text()).toContain(ts.emailCode.sent('ann@beta.example'))
   })
@@ -374,7 +414,7 @@ describe('the way this device signed in last', () => {
     await open()
     await continueWith(ADMIN_EMAIL)
     await settle(() => codeStep() !== null, 'the code step')
-    await click(buttonWith(ts.login.usePassword))
+    await click(buttonWith(ts.emailCode.usePassword))
     await settle(() => passwordInput() !== null, 'the password step')
     await type(passwordInput()!, MOCK_ADMIN.password)
     await click(buttonWith(t.login.submit))
@@ -382,10 +422,17 @@ describe('the way this device signed in last', () => {
     await m!.unmount()
     // Signed out on purpose: the account is forgotten, the way in is not.
     localStorage.removeItem('petalbook.lastAccount')
-    await open()
+    await open({}, (d) => void (d.auth.forgot = true))
     await continueWith(ADMIN_EMAIL.toUpperCase())
     await settle(() => passwordInput() !== null, 'the password step')
     expect(sentTo('/api/auth/email/begin')).toHaveLength(0)
+    // With the way to a forgotten password in one quiet row, as the code step's own choices.
+    const row = document.querySelector('[data-slot="password-choices"]')!
+    expect([...row.children].map((c) => c.textContent)).toEqual([tm.links.forgot, ts.emailCode.useCode])
+    for (const c of row.children) {
+      expect(c.className).toMatch(/\bmin-h-11\b/)
+      expect(c.className).not.toMatch(/\bunderline\b/)
+    }
     await click(buttonWith(ts.emailCode.useCode))
     await settle(() => codeStep() !== null, 'the code step')
     // Another address is not this one: a code, as for anyone.

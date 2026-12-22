@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { forgetFragmentToken, fragmentToken } from '@/lib/auth'
+import { clearPendingMethod } from '@/lib/lastAccount'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 
@@ -103,6 +104,8 @@ function SetupForm() {
     if (!token) return setFieldError({ token: t.setup.tokenRequired })
     try {
       const { url } = await api.providerStart(p.kind, p.slug, { intent: 'setup', token, return: '/' })
+      // A failure is about this provider, not about one the sign-in page left for.
+      clearPendingMethod()
       window.location.assign(url)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.auth.failed)

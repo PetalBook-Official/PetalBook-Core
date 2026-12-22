@@ -14,6 +14,7 @@ import { ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { useNotice } from '@/lib/useNotice'
 import { forgetFragmentToken, fragmentToken } from '@/lib/auth'
+import { clearPendingMethod } from '@/lib/lastAccount'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
@@ -163,6 +164,8 @@ function InviteForm() {
     setError('')
     try {
       const { url } = await api.providerStart(p.kind, p.slug, { intent: 'invite', token, return: '/' })
+      // A failure is about this provider, not about one the sign-in page left for.
+      clearPendingMethod()
       window.location.assign(url)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.auth.failed)

@@ -47,11 +47,6 @@ const ALLOWED: { file: string; has: string; reason: string }[] = [
       'the sign-in form: its buttons stand in one column with the 40 px fields and match them, before any account',
   },
   {
-    file: '/src/pages/auth/SsoEntryPage.tsx',
-    has: '-10',
-    reason: 'the sign-in form: its button sits beside a 40 px field and matches it',
-  },
-  {
     file: '/src/pages/auth/InvitePage.tsx',
     has: '-10',
     reason:
