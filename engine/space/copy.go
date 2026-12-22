@@ -53,10 +53,12 @@ func (s *Space) ChangesSince(ctx context.Context, commit string) (head string, c
 		return "", nil, err
 	}
 	repo := s.cm.git.r()
-	if !isCommitID(commit) || repo.CommitOf(ctx, commit) == "" {
-		return "", nil, ErrBaseUnknown
+	if err := needCommit(ctx, repo, commit); err != nil {
+		return "", nil, err
 	}
-	if head = repo.Head(ctx); head == "" {
+	if head, err = repo.FindCommit(ctx, "HEAD"); err != nil {
+		return "", nil, err
+	} else if head == "" {
 		return "", nil, errors.New("the space has no commit")
 	}
 	if head == commit {
@@ -76,7 +78,11 @@ func (s *Space) AllFiles(ctx context.Context) ([]TreeChange, error) {
 		return nil, err
 	}
 	repo := s.cm.git.r()
-	files, err := repo.ListTree(ctx, repo.Head(ctx))
+	head, err := repo.FindCommit(ctx, "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	files, err := repo.ListTree(ctx, head)
 	if err != nil {
 		return nil, err
 	}
@@ -146,9 +152,9 @@ func (s *Space) HasInHistory(ctx context.Context, commit, tip string) (bool, err
 // there is none.
 func (s *Space) CommonBase(ctx context.Context, tip string) (string, error) {
 	repo := s.cm.git.r()
-	head := repo.Head(ctx)
-	if head == "" || !isCommitID(tip) {
-		return "", nil
+	head, err := repo.FindCommit(ctx, "HEAD")
+	if err != nil || head == "" || !isCommitID(tip) {
+		return "", err
 	}
 	return repo.MergeBase(ctx, head, tip)
 }
@@ -160,31 +166,59 @@ func (s *Space) KeepHead(ctx context.Context) error {
 		return errors.New("the space is evicted")
 	}
 	repo := s.cm.git.r()
-	head := repo.Head(ctx)
-	if head == "" {
-		return nil
+	head, err := repo.FindCommit(ctx, "HEAD")
+	if err != nil || head == "" {
+		return err
 	}
-	_, err := repo.KeepUnpushed(ctx, head, s.now())
+	_, err = repo.KeepUnpushed(ctx, head, s.now())
 	return err
 }
 
 // Readable reports whether the space has commit, its folders, and the contents
-// named by ids: whether a commit made here is still whole after a crash.
-func (s *Space) Readable(ctx context.Context, commit string, ids []string) bool {
+// named by ids: whether a commit made here is still whole after a crash. An
+// error is that this could not be found out.
+func (s *Space) Readable(ctx context.Context, commit string, ids []string) (bool, error) {
 	repo := s.cm.git.r()
-	if !isCommitID(commit) || repo.CommitOf(ctx, commit) == "" {
-		return false
+	no := func(err error) (bool, error) {
+		if gitstore.Answered(err) {
+			return false, nil
+		}
+		return false, err
 	}
-	head := repo.Head(ctx)
+	if err := needCommit(ctx, repo, commit); errors.Is(err, ErrBaseUnknown) {
+		return false, nil
+	} else if err != nil {
+		return no(err)
+	}
+	head, err := repo.FindCommit(ctx, "HEAD")
+	if err != nil {
+		return no(err)
+	}
 	if _, err := repo.DiffRaw(ctx, head, commit); err != nil {
-		return false
+		return no(err)
 	}
 	ps, ok := gitstore.Partial(repo)
 	if !ok {
-		return true
+		return true, nil
 	}
 	missing, err := ps.MissingBlobs(ctx, ids)
-	return err == nil && len(missing) == 0
+	if err != nil {
+		return no(err)
+	}
+	return len(missing) == 0, nil
+}
+
+// needCommit is ErrBaseUnknown when the repository does not have commit, and
+// another error when Git did not say.
+func needCommit(ctx context.Context, repo gitstore.Store, commit string) error {
+	if !isCommitID(commit) {
+		return ErrBaseUnknown
+	}
+	at, err := repo.FindCommit(ctx, commit)
+	if err == nil && at == "" {
+		return ErrBaseUnknown
+	}
+	return err
 }
 
 // BlobSizes are the sizes of the contents named by ids.
@@ -326,11 +360,22 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 	s.cm.runMu.Lock()
 	defer s.cm.runMu.Unlock()
 
-	head := repo.Head(ctx)
-	if !isCommitID(from) || repo.CommitOf(ctx, from) == "" || head == "" {
+	head, err := repo.FindCommit(ctx, "HEAD")
+	if err != nil {
+		return false, err
+	}
+	if err := needCommit(ctx, repo, from); err != nil {
+		return false, err
+	}
+	if head == "" {
 		return false, ErrBaseUnknown
 	}
-	known := isCommitID(to) && repo.CommitOf(ctx, to) != ""
+	known := false
+	if err := needCommit(ctx, repo, to); err == nil {
+		known = true
+	} else if !errors.Is(err, ErrBaseUnknown) {
+		return false, err
+	}
 	if known && head != from {
 		at, err := repo.IsAncestor(ctx, to, head)
 		if err != nil {

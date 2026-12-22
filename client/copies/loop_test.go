@@ -1,6 +1,7 @@
 package copies_test
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/copies/copiestest"
 	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
 
@@ -148,16 +150,34 @@ func random(t *testing.T, seed uint64) {
 			}
 			return g
 		}
+		// save writes a page as its editor does: when an apply that the server is
+		// still at got there first, on what the page is now.
+		save := func(g *space.Page, f func(*space.Page) (page.Meta, string)) {
+			for {
+				m, body := f(g)
+				_, err := sp.Save(space.Author{}, g.ID, g.Rev, m, body)
+				var ce *space.ConflictError
+				if err == nil {
+					return
+				} else if !errors.As(err, &ce) {
+					t.Fatal(err)
+				}
+				if g, err = sp.Get(g.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
 		tok := fmt.Sprintf("tok-%d-%s.", len(typed), who)
 		switch k := r.IntN(10); {
 		case k < 5 && len(pages) > 0:
 			g := pick()
-			lines := strings.SplitAfter(g.Body, "\n")
-			at := r.IntN(len(lines))
-			lines[at] = tok + "\n" + lines[at]
-			if _, err := sp.Save(space.Author{}, g.ID, g.Rev, g.Meta, strings.Join(lines, "")); err != nil {
-				t.Fatal(err)
-			}
+			at := r.IntN(len(strings.SplitAfter(g.Body, "\n")))
+			save(g, func(g *space.Page) (page.Meta, string) {
+				lines := strings.SplitAfter(g.Body, "\n")
+				i := min(at, len(lines)-1)
+				lines[i] = tok + "\n" + lines[i]
+				return g.Meta, strings.Join(lines, "")
+			})
 			typed, log = append(typed, tok), append(log, who+" types "+tok+" in "+g.Path)
 		case k < 7:
 			title := []string{"Plan", "Notes", "List"}[r.IntN(3)]
@@ -172,11 +192,12 @@ func random(t *testing.T, seed uint64) {
 			log = append(log, who+" moves "+g.Path+" to "+to)
 		case k < 9 && len(pages) > 0:
 			g := pick()
-			m := g.Meta.Clone()
-			m[m.Index("title")].Value = fmt.Sprintf("Name %d", r.IntN(4))
-			if _, err := sp.Save(space.Author{}, g.ID, g.Rev, m, g.Body); err != nil {
-				t.Fatal(err)
-			}
+			name := fmt.Sprintf("Name %d", r.IntN(4))
+			save(g, func(g *space.Page) (page.Meta, string) {
+				m := g.Meta.Clone()
+				m[m.Index("title")].Value = name
+				return m, g.Body
+			})
 			log = append(log, who+" renames "+g.Path)
 		case len(pages) > 0:
 			if g := pick(); !strings.Contains(g.Body, "tok-") {
@@ -236,7 +257,8 @@ func random(t *testing.T, seed uint64) {
 	all := fmt.Sprint(files(t, p.sp.Root))
 	for _, tok := range typed {
 		if !strings.Contains(all, tok) {
-			t.Errorf("%s is lost", tok)
+			t.Errorf("%s is lost; it came and went on the server in\n%s", tok,
+				git(t, p.sp.Root, "log", "--all", "--reflog", "-m", "-S"+tok, "--format=%n%h (%p) %an: %B", "--name-status"))
 		}
 	}
 }

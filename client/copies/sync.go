@@ -343,6 +343,10 @@ func (p *pass) join(ctx context.Context, base string, settle *sendRow) error {
 		if err != nil {
 			return err
 		}
+		if res.Tip != tip {
+			// Noted as taken in, what is missing would go as deleted.
+			return fmt.Errorf("the space took in %q, not the fetched commit", res.Tip)
+		}
 		p.s.at("moved")
 		if res.ConflictPages > 0 {
 			p.s.mu.Lock()
@@ -543,8 +547,8 @@ func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
 			}
 		}
 	}
-	if snd.Cut != p.cut && !p.sp.Readable(ctx, snd.Cut, ids) {
-		return false, nil
+	if ok, err := p.whole(ctx, snd.Cut, ids); err != nil || !ok {
+		return false, err
 	}
 	texts, err := p.sp.ReadBlobs(ctx, pages)
 	if err != nil {
@@ -581,6 +585,14 @@ func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
 		p.s.mu.Unlock()
 	}
 	return true, p.save(ctx, snd)
+}
+
+// whole reports whether a cut can still be read with the contents named by ids.
+func (p *pass) whole(ctx context.Context, cut string, ids []string) (bool, error) {
+	if cut == p.cut {
+		return true, nil // made a moment ago
+	}
+	return p.sp.Readable(ctx, cut, ids)
 }
 
 // save writes the saved change again.
@@ -630,7 +642,9 @@ func (p *pass) settleOn(ctx context.Context, snd *sendRow) error {
 		}
 	}
 	base := snd.Cut
-	if base != p.cut && !p.sp.Readable(ctx, base, ids) {
+	if ok, err := p.whole(ctx, base, ids); err != nil {
+		return err
+	} else if !ok {
 		// On the commit before, what was sent looks like the person's own edit
 		// and the server's: the same on both sides. At worst that makes a
 		// conflict copy.

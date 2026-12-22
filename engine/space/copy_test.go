@@ -469,3 +469,32 @@ func TestJoinToTip(t *testing.T) {
 	}
 	consistent(t, dev)
 }
+
+// A git that was stopped has said nothing: no call takes it for "there is none".
+func TestAStoppedGitIsNoAnswer(t *testing.T) {
+	t.Parallel()
+	m := stopMove(t, false)
+	head := headOf(t, m.dev)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	o := on(serverFirst, m.last)
+	o.ToTip = true
+	calls := map[string]func() error{
+		"Join":         func() error { _, err := m.dev.Join(ctx, o); return err },
+		"FinishMove":   func() error { _, err := m.dev.FinishMove(ctx, m.from, m.to); return err },
+		"Readable":     func() error { _, err := m.dev.Readable(ctx, m.to, nil); return err },
+		"ChangesSince": func() error { _, _, err := m.dev.ChangesSince(ctx, m.last); return err },
+		"CommonBase":   func() error { _, err := m.dev.CommonBase(ctx, m.to); return err },
+		"KeepHead":     func() error { return m.dev.KeepHead(ctx) },
+		"FindApplied":  func() error { _, err := m.dev.FindApplied(ctx, "change", m.last); return err },
+		"Apply":        func() error { _, err := m.dev.Apply(ctx, Author{}, "change", m.last, nil); return err },
+	}
+	for name, f := range calls {
+		if err := f(); err == nil || errors.Is(err, ErrBaseUnknown) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if headOf(t, m.dev) != head {
+		t.Error("the space moved")
+	}
+}

@@ -36,6 +36,8 @@ type Store interface {
 	Fetch(ctx context.Context, branch string, initial bool) error
 	FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cursor, error)
 	HasBranch(ctx context.Context, branch string) (bool, error)
+	FindCommit(ctx context.Context, ref string) (string, error)
+	FindRemoteTip(ctx context.Context, branch string) (string, error)
 	Head(ctx context.Context) string
 	IndexBlobs(ctx context.Context, paths []string) (map[string]string, error)
 	Init(ctx context.Context, branch string) error

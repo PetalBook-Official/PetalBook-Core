@@ -350,6 +350,36 @@ func (r *Repo) CommitOf(ctx context.Context, ref string) string {
 	return out
 }
 
+// FindCommit is CommitOf for a caller that acts on there being none: "" is
+// Git's own answer, and a git that was stopped, or that could not be started or
+// read the repository, is an error.
+func (r *Repo) FindCommit(ctx context.Context, ref string) (string, error) {
+	out, err := r.git(ctx, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	var ge *GitError
+	if errors.As(err, &ge) && ge.ExitCode() == 1 {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return out, nil
+}
+
+// FindRemoteTip is RemoteTip in the way FindCommit is CommitOf.
+func (r *Repo) FindRemoteTip(ctx context.Context, branch string) (string, error) {
+	if err := validBranch(branch); err != nil {
+		return "", err
+	}
+	return r.FindCommit(ctx, remoteRef(branch))
+}
+
+// Answered reports whether err is what git itself had to say, and not that it
+// was stopped or could not be started.
+func Answered(err error) bool {
+	var ge *GitError
+	return errors.As(err, &ge) && ge.ExitCode() > 0
+}
+
 // Head is the commit id of HEAD, "" in a repository with no commit yet.
 func (r *Repo) Head(ctx context.Context) string { return r.CommitOf(ctx, "HEAD") }
 

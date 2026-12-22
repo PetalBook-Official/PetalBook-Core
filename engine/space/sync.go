@@ -394,7 +394,7 @@ func (s *Space) FetchRemote(ctx context.Context) (string, error) {
 	if err := s.syncFetch(ctx, y); err != nil {
 		return "", s.syncStopped(err)
 	}
-	return y.repo.RemoteTip(ctx, y.branch), nil
+	return y.repo.FindRemoteTip(ctx, y.branch)
 }
 
 // Join takes in what the last fetch brought and pushes nothing. In the result
@@ -427,8 +427,8 @@ func (s *Space) Join(ctx context.Context, o JoinOptions) (SyncResult, error) {
 		}
 	}
 	res.ConflictPages = conflictPages(res)
-	res.Tip, res.Head = y.repo.RemoteTip(ctx, y.branch), y.repo.Head(ctx)
-	return res, nil
+	res.Head, res.Tip, err = y.ends(ctx)
+	return res, err
 }
 
 func (o JoinOptions) moving(from, to string) error {
@@ -450,18 +450,20 @@ func (s *Space) joinPrefetch(ctx context.Context, y *syncer, o JoinOptions) erro
 	if !ok || !ps.IsPartial(ctx) {
 		return nil
 	}
-	head, tip, base := y.repo.Head(ctx), y.repo.RemoteTip(ctx, y.branch), o.Base
-	if head == "" || tip == "" || head == tip {
-		return nil
+	head, tip, err := y.ends(ctx)
+	if err != nil || head == "" || tip == "" || head == tip {
+		return err
 	}
+	base := o.Base
 	if base == "" {
-		var err error
 		if base, err = y.repo.MergeBase(ctx, head, tip); err != nil || base == "" {
 			return err // unrelated: the join says so
 		}
 	}
-	if !isCommitID(base) || y.repo.CommitOf(ctx, base) == "" {
+	if err := needCommit(ctx, y.repo, base); errors.Is(err, ErrBaseUnknown) {
 		return nil // the join says so
+	} else if err != nil {
+		return err
 	}
 	var ids []string
 	for _, to := range []string{head, tip} {
@@ -557,11 +559,23 @@ func (s *Space) syncPush(ctx context.Context, y *syncer) error {
 	return y.repo.Push(ctx, y.branch)
 }
 
+// ends are the space's commit and the fetched one, "" for one there is not. A
+// git that was stopped has not said that there is none: taken for it, a join
+// that did nothing would look like one that had nothing to do.
+func (y *syncer) ends(ctx context.Context) (head, tip string, err error) {
+	if head, err = y.repo.FindCommit(ctx, "HEAD"); err == nil {
+		tip, err = y.repo.FindRemoteTip(ctx, y.branch)
+	}
+	return head, tip, err
+}
+
 // syncAhead says whether the space has commits the fetched branch lacks, and
 // how many.
 func (s *Space) syncAhead(ctx context.Context, y *syncer) (ahead int, need bool, err error) {
-	head, tip := y.repo.Head(ctx), y.repo.RemoteTip(ctx, y.branch)
+	head, tip, err := y.ends(ctx)
 	switch {
+	case err != nil:
+		return 0, false, err
 	case head == "":
 		return 0, false, nil
 	case tip == "":
@@ -626,7 +640,10 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *S
 	if what, berr := repo.Busy(ctx); berr == nil && what != "" {
 		return nil, false, false, syncErr(SyncBusy, nil, "the repository is in the middle of a %s", what)
 	}
-	head, tip := repo.Head(ctx), repo.RemoteTip(ctx, y.branch)
+	head, tip, err := y.ends(ctx)
+	if err != nil {
+		return nil, false, false, err
+	}
 	if tip == "" || head == tip {
 		return nil, false, false, nil
 	}
@@ -751,12 +768,9 @@ func (s *Space) moveToTip(ctx context.Context, y *syncer, o JoinOptions, head, t
 // what it dropped has to go here too.
 func (s *Space) joinOnBase(ctx context.Context, y *syncer, o JoinOptions, head, tip string, res *SyncResult) (ids []string, all, merged bool, err error) {
 	repo := y.repo
-	base := ""
-	if isCommitID(o.Base) {
-		base = repo.CommitOf(ctx, o.Base)
-	}
-	if base == "" {
-		return nil, false, false, fmt.Errorf("%w: %s", ErrBaseUnknown, o.Base)
+	base := o.Base
+	if err := needCommit(ctx, repo, base); err != nil {
+		return nil, false, false, fmt.Errorf("%w: %s", err, base)
 	}
 	in, err := repo.DiffRaw(ctx, base, tip)
 	if err != nil {

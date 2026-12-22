@@ -189,8 +189,8 @@ func (s *Space) Apply(ctx context.Context, by Author, change, base string, files
 		return nil, refuseApply(ErrApplyChange, "")
 	}
 	repo := s.cm.git.r()
-	if !isCommitID(base) || repo.CommitOf(ctx, base) == "" {
-		return nil, ErrBaseUnknown
+	if err := needCommit(ctx, repo, base); err != nil {
+		return nil, err
 	}
 	fs, err := s.checkApply(ctx, by, repo, base, files)
 	if err != nil {
@@ -278,22 +278,24 @@ func (s *Space) FindApplied(ctx context.Context, change, since string) (string, 
 		return "", refuseApply(ErrApplyChange, "")
 	}
 	repo := s.cm.git.r()
-	if since != "" && (!isCommitID(since) || repo.CommitOf(ctx, since) == "") {
-		return "", ErrBaseUnknown
+	if since != "" {
+		if err := needCommit(ctx, repo, since); err != nil {
+			return "", err
+		}
 	}
-	tip := ""
+	tip, err := "", error(nil)
 	if r := s.rem.Load(); r != nil {
-		tip = repo.RemoteTip(ctx, r.branch)
+		tip, err = repo.FindRemoteTip(ctx, r.branch)
 	} else {
 		// A change a crash interrupted is committed by the next start, after
 		// its quiet period: now, if it is asked for.
 		if err := s.cm.Flush(); err != nil {
 			return "", err
 		}
-		tip = repo.Head(ctx)
+		tip, err = repo.FindCommit(ctx, "HEAD")
 	}
-	if tip == "" {
-		return "", nil
+	if err != nil || tip == "" {
+		return "", err
 	}
 	return findApplied(ctx, repo, change, since, tip)
 }
