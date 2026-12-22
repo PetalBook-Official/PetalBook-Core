@@ -1,6 +1,7 @@
 [
 {"Method":"GET","Pattern":"/api/meta","Space":false,"Token":true,"Viewable":true,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/session","Space":false,"Token":true,"Viewable":true,"Upload":false,"Absent":false},
+{"Method":"GET","Pattern":"/api/ping","Space":false,"Token":false,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/spaces","Space":false,"Token":true,"Viewable":true,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/notifications","Space":false,"Token":false,"Viewable":false,"Upload":false,"Absent":false},
 {"Method":"GET","Pattern":"/api/notifications/unread","Space":false,"Token":false,"Viewable":false,"Upload":false,"Absent":false},
