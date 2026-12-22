@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 	"petalbook.app/core/internal/osfile"
+	"petalbook.app/core/internal/secretfile"
 )
 
 // Credential is what a command that talks to the remote runs with. Only the
@@ -112,26 +113,36 @@ func (t Token) prepare() ([]string, []string, func(), error) {
 type SSH struct {
 	Key        func() ([]byte, error)
 	KnownHosts string // file the trusted host keys are kept in
-	Command    string // the ssh program; default "ssh"
+	Command    string // the path of the ssh program; default the "ssh" on PATH
 }
 
 // SSHCommand is the GIT_SSH_COMMAND for a key file and a known-hosts file.
-// IdentitiesOnly keeps ssh from offering any other key, BatchMode from asking
-// anything, accept-new trusts a host the first time and refuses a changed key,
-// and -F /dev/null ignores the user's ssh configuration (which could run a
-// program).
+// ssh is the path of the program, "" for the one on PATH. IdentitiesOnly keeps
+// ssh from offering any other key, BatchMode from asking anything, accept-new
+// trusts a host the first time and refuses a changed key, and -F none ignores
+// the user's and the system's ssh configuration (which could run a program).
+//
+// The words are the same on every system and hold for each ssh git may find:
+//   - os.DevNull is not used: NUL is no file to the ssh of Git for Windows,
+//     which then does not start. -F none is ssh's own word for no file.
+//   - GlobalKnownHostsFile is /dev/null, not none: before OpenSSH 8.5 "none"
+//     there is a file of that name in the current folder, which is the
+//     repository, so its contents would decide which hosts are trusted. Win32
+//     OpenSSH takes /dev/null for the null device too.
 func SSHCommand(ssh, keyFile, knownHosts string) string {
 	if ssh == "" {
 		ssh = "ssh"
+	} else {
+		ssh = shellQuote(ssh)
 	}
 	return strings.Join([]string{ssh,
-		"-i", shellQuote(keyFile),
-		"-F", os.DevNull,
+		"-i", shellQuote(sshPath(keyFile)),
+		"-F", "none",
 		"-o", "IdentitiesOnly=yes",
 		"-o", "BatchMode=yes",
 		"-o", "StrictHostKeyChecking=accept-new",
-		"-o", "UserKnownHostsFile=" + shellQuote(knownHosts),
-		"-o", "GlobalKnownHostsFile=" + os.DevNull,
+		"-o", shellQuote("UserKnownHostsFile=" + sshQuote(sshPath(knownHosts))),
+		"-o", "GlobalKnownHostsFile=/dev/null",
 		"-o", "HashKnownHosts=no",
 		"-o", "PreferredAuthentications=publickey",
 		"-o", "ClearAllForwardings=yes",
@@ -139,6 +150,17 @@ func SSHCommand(ssh, keyFile, knownHosts string) string {
 		"-o", "ServerAliveInterval=15",
 		"-o", "ServerAliveCountMax=2",
 	}, " ")
+}
+
+// sshPath writes a file's path the way every ssh reads it: with slashes on
+// Windows, where a backslash may be taken for an escape, and with each percent
+// sign doubled, since ssh expands %h and the like in file names.
+func sshPath(p string) string { return strings.ReplaceAll(filepath.ToSlash(p), "%", "%%") }
+
+// sshQuote makes one word of an option's value: ssh splits it at white space
+// itself, after the shell is done with it.
+func sshQuote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -159,13 +181,23 @@ func (s SSH) prepare() ([]string, []string, func(), error) {
 		return nil, nil, nil, err
 	}
 	cleanup := func() { os.RemoveAll(dir) }
+	// Private by an access list on Windows, where modes say nothing and the
+	// temporary folder may be open to others.
 	file := filepath.Join(dir, "key")
-	if err := os.WriteFile(file, key, 0o600); err != nil {
+	err = secretfile.MkdirAll(dir)
+	if err == nil {
+		err = secretfile.Write(file, key)
+	}
+	if err != nil {
 		cleanup()
 		return nil, nil, nil, err
 	}
 	env := []string{"GIT_SSH_COMMAND=" + SSHCommand(s.Command, file, s.KnownHosts), "GIT_SSH_VARIANT=ssh"}
-	return env, []string{file, dir}, cleanup, nil
+	secrets := []string{file, dir}
+	if slashed := filepath.ToSlash(dir); slashed != dir {
+		secrets = append(secrets, filepath.ToSlash(file), slashed) // how ssh names them (sshPath)
+	}
+	return env, secrets, cleanup, nil
 }
 
 // SSHKey is a generated key pair.

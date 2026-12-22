@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,6 +54,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 	}{
 		{"a draft is stored and read back", draftsStored},
 		{"a draft is replaced only from the version it was read at", draftsVersions},
+		{"a draft's version ends in the mark it was stored with", draftsMark},
 		{"two writers of one draft cannot both win", draftsRace},
 		{"drafts fall due, are held and are delayed", draftsDue},
 		{"drafts are deleted", draftsDeleted},
@@ -194,6 +196,37 @@ type countQ struct {
 func (c *countQ) Query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
 	c.n++
 	return c.Q.Query(ctx, query, args...)
+}
+
+func draftsMark(t *testing.T, b Backend) {
+	b.seed(t, []string{"A"}, []string{"S1"})
+	put := func(mark, prev string) userstate.Draft {
+		t.Helper()
+		d := newDraft("P1", "A", "r1", "one", at(0))
+		d.Mark = mark
+		out, err := userstate.PutDraft(ctx, b.Q, d, prev, time.Minute, time.Hour)
+		must(t, err)
+		got, err := userstate.GetDraft(ctx, b.Q, "S1", "P1", "A")
+		must(t, err)
+		if got.Version != out.Version {
+			t.Fatalf("read back %q, stored %q", got.Version, out.Version)
+		}
+		return out
+	}
+	d1 := put("k3f9x2ab-1f_9qz-4", "")
+	random, mark, ok := strings.Cut(d1.Version, ".")
+	if !ok || mark != "k3f9x2ab-1f_9qz-4" || len(random) < 20 {
+		t.Fatalf("version %q", d1.Version)
+	}
+	// The same mark again is still another version.
+	d2 := put("k3f9x2ab-1f_9qz-4", d1.Version)
+	if d2.Version == d1.Version || !strings.HasSuffix(d2.Version, ".k3f9x2ab-1f_9qz-4") {
+		t.Fatalf("version %q after %q", d2.Version, d1.Version)
+	}
+	// A store that names no mark does not keep the one before it: its text may be anything.
+	if d3 := put("", d2.Version); strings.Contains(d3.Version, ".") {
+		t.Fatalf("version %q of a store without a mark", d3.Version)
+	}
 }
 
 func draftsVersions(t *testing.T, b Backend) {

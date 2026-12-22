@@ -41,6 +41,8 @@ const DEFS: SiteSetting[] = [
   { key: 'legal.termsUrl', kind: 'text', layers: ['site', 'tenant'], site: { value: '', lower: { mode: 'allow' } } },
   { key: 'legal.privacyUrl', kind: 'text', layers: ['site', 'tenant'], site: { value: '', lower: { mode: 'allow' } } },
   { key: 'legal.version', kind: 'text', layers: ['site', 'tenant'], site: { value: '', lower: { mode: 'allow' } } },
+  // Where people reach the administrators: an email address or an https page (docs/api.md, "Reports and content rules").
+  { key: 'legal.contact', kind: 'text', layers: ['site', 'tenant'], site: { value: '', lower: { mode: 'allow' } } },
   {
     key: 'admin.viewAs.notify',
     kind: 'choice',
@@ -289,6 +291,19 @@ const DEFS: SiteSetting[] = [
     layers: ['site'],
     serverWide: 'it is a link the whole server shows',
     site: { value: '', lower: { mode: 'allow' } },
+  },
+  // The hours in which a report is to be closed, and the days a closed one is kept.
+  {
+    key: 'moderation.respondHours',
+    kind: 'limit',
+    layers: ['site', 'tenant'],
+    site: { value: 72, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'moderation.keepDays',
+    kind: 'limit',
+    layers: ['site', 'tenant'],
+    site: { value: 180, lower: { mode: 'allow' } },
   },
   // The space whose pages are copied into each new person's personal space (docs/api.md, "Welcome pages"): a space id, empty for none.
   {
@@ -596,6 +611,9 @@ export const TENANT_KEYS: string[] = [
   'legal.termsUrl',
   'legal.privacyUrl',
   'legal.version',
+  'legal.contact',
+  'moderation.respondHours',
+  'moderation.keepDays',
   'admin.viewAs.notify',
   'admin.viewAs.approval',
   'daily.own',

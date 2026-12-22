@@ -11,12 +11,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"petalbook.app/core/internal/secretfile"
 )
 
 // gitHTTP serves the bare repositories under root over git's smart HTTP
@@ -223,12 +223,17 @@ func TestSSHKeyGeneration(t *testing.T) {
 
 func TestSSHCommandAndKeyFileLifetime(t *testing.T) {
 	t.Parallel()
-	// os.DevNull: /dev/null, or NUL on Windows, where ssh takes that name.
-	want := "ssh -i '/tmp/k' -F " + os.DevNull + " -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
-		"-o UserKnownHostsFile='/data/known hosts/it'\\''s' -o GlobalKnownHostsFile=" + os.DevNull + " -o HashKnownHosts=no " +
+	// The same words on every system: neither os.DevNull (NUL on Windows, which
+	// the ssh of Git for Windows cannot open) nor a "none" where an older ssh
+	// takes it for a file's name.
+	want := "ssh -i '/tmp/k' -F none -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
+		"-o 'UserKnownHostsFile=\"/data/known hosts/it'\\''s\"' -o GlobalKnownHostsFile=/dev/null -o HashKnownHosts=no " +
 		"-o PreferredAuthentications=publickey -o ClearAllForwardings=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=2"
 	if got := SSHCommand("", "/tmp/k", "/data/known hosts/it's"); got != want {
 		t.Fatalf("\n got %s\nwant %s", got, want)
+	}
+	if got := SSHCommand("/opt/my tools/ssh", "/tmp/k", "/kh"); !strings.HasPrefix(got, "'/opt/my tools/ssh' -i ") {
+		t.Fatalf("a program with a space in its path: %s", got)
 	}
 
 	k, _ := GenerateSSHKey("c")
@@ -245,24 +250,20 @@ func TestSSHCommandAndKeyFileLifetime(t *testing.T) {
 			cmd = strings.TrimPrefix(e, "GIT_SSH_COMMAND=")
 		}
 	}
-	if !strings.Contains(cmd, "IdentitiesOnly=yes") || !strings.Contains(cmd, "BatchMode=yes") || !strings.Contains(cmd, "StrictHostKeyChecking=accept-new") || !strings.Contains(cmd, "UserKnownHostsFile='"+known+"'") {
+	if !strings.Contains(cmd, "IdentitiesOnly=yes") || !strings.Contains(cmd, "BatchMode=yes") || !strings.Contains(cmd, "StrictHostKeyChecking=accept-new") || !strings.Contains(cmd, `UserKnownHostsFile="`+filepath.ToSlash(known)+`"`) {
 		t.Fatalf("command: %s", cmd)
 	}
-	// The key is a 0600 file in a 0700 directory while the command runs...
-	// Windows has no such modes (Go reports 0666 and 0777 there): the key is
-	// kept private by the access list of the user's own temporary folder.
-	modes := runtime.GOOS != "windows"
+	// Nobody but this account can read the key while the command runs: a 0600
+	// file in a 0700 directory, on Windows an access list of the account alone
+	// (Win32 OpenSSH refuses a key others can read)...
 	for _, s := range secrets {
+		if ok, err := secretfile.Protected(s); err != nil || !ok {
+			t.Errorf("%s is private: %v %v", s, ok, err)
+		}
 		if fi, err := os.Stat(s); err == nil && !fi.IsDir() {
 			seenFile = s
-			if modes && fi.Mode().Perm() != 0o600 {
-				t.Errorf("key file mode %v", fi.Mode())
-			}
 			if b, _ := os.ReadFile(s); !bytes.Equal(b, k.Private) {
 				t.Error("key file content")
-			}
-			if di, _ := os.Stat(filepath.Dir(s)); modes && di.Mode().Perm() != 0o700 {
-				t.Errorf("key directory mode %v", di.Mode())
 			}
 		}
 	}
@@ -281,6 +282,55 @@ func TestSSHCommandAndKeyFileLifetime(t *testing.T) {
 	bad := SSH{Key: func() ([]byte, error) { return nil, os.ErrNotExist }, KnownHosts: known}
 	if _, _, _, err := bad.prepare(); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+// What ssh itself makes of the command: it splits an option's value into words
+// a second time, after the shell has, so a folder with a space in its name must
+// still be one file, and it must start without a configuration file. "ssh -G"
+// prints the options it would use and connects nowhere.
+func TestSSHUnderstandsTheCommand(t *testing.T) {
+	t.Parallel()
+	for _, p := range []string{"sh", "ssh"} {
+		if _, err := exec.LookPath(p); err != nil {
+			t.Skip(p + " is not installed")
+		}
+	}
+	dir := t.TempDir()
+	// A file named like a keyword, where git runs ssh: it must not be read.
+	if err := os.WriteFile(filepath.Join(dir, "none"), []byte("User from-the-repository\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	known := filepath.Join(dir, "it's my data", "known_hosts")
+	key := filepath.Join(dir, "a key")
+	if err := os.WriteFile(key, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", "-c", SSHCommand("", key, known)+` "$@"`, "ssh", "-G", "example.com")
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	got := map[string]string{}
+	for _, l := range strings.Split(strings.ReplaceAll(string(out), "\r", ""), "\n") {
+		k, v, _ := strings.Cut(l, " ")
+		got[k] = v
+	}
+	if got["userknownhostsfile"] != filepath.ToSlash(known) {
+		t.Errorf("known hosts: %q, want %q", got["userknownhostsfile"], filepath.ToSlash(known))
+	}
+	if g := strings.ToLower(got["globalknownhostsfile"]); g != "/dev/null" && g != "nul" {
+		t.Errorf("global known hosts: %q", g)
+	}
+	if filepath.ToSlash(got["identityfile"]) != filepath.ToSlash(key) {
+		t.Errorf("key: %q, want %q", got["identityfile"], key)
+	}
+	if got["user"] == "from-the-repository" {
+		t.Error("ssh read a file of the repository as its configuration")
+	}
+	if v := got["stricthostkeychecking"]; v != "accept-new" {
+		t.Errorf("host key checking: %q", v)
 	}
 }
 

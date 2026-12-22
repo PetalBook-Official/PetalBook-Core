@@ -82,6 +82,7 @@ func (h *Handlers) GetPage(c *Call) {
 // saveRequest is the body of a save and of a draft.
 type saveRequest struct {
 	Prev    string     `json:"prev"` // PUT draft only
+	Mark    string     `json:"mark"` // PUT draft only
 	BaseRev string     `json:"baseRev"`
 	Meta    *page.Meta `json:"meta"`
 	Body    *string    `json:"body"`
@@ -304,7 +305,7 @@ func (h *Handlers) PutDraft(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	st, err := h.drafts.Put(c.R.Context(), c.Space.Space, c.Space.ID, c.UserID, id, req.Prev, req.BaseRev, *req.Meta, *req.Body)
+	st, err := h.drafts.PutMarked(c.R.Context(), c.Space.Space, c.Space.ID, c.UserID, id, req.Prev, req.BaseRev, req.Mark, *req.Meta, *req.Body)
 	if err != nil {
 		h.fail(c.W, err)
 		return

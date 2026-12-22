@@ -21,6 +21,7 @@ export const CATEGORY_ORDER = [
   'connections',
   'publishing',
   'legal',
+  'moderation',
   'admin',
   'daily',
   'language',
@@ -54,7 +55,7 @@ export const SETTING_GROUPS = [
     id: 'people',
     categories: ['registration', 'orgCreation', 'tenants', 'domains', 'users', 'admin', 'language'],
   },
-  { id: 'records', categories: ['audit', 'recycle', 'legal', 'mail', 'daily'] },
+  { id: 'records', categories: ['audit', 'recycle', 'legal', 'moderation', 'mail', 'daily'] },
 ] as const
 
 export type SettingGroupId = (typeof SETTING_GROUPS)[number]['id']

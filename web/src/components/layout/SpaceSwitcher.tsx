@@ -21,6 +21,9 @@ import { LIST_ALL_UP_TO, SEARCH_SHOWN, searchSpaces, switcherSpaces } from '@/li
 import { usePinToggle } from '@/components/spaces/usePinToggle'
 import { cn } from 'cn'
 import { t } from '@/i18n'
+import { tmo } from '@/i18n/moderation'
+import { ReportDialog } from '@/components/moderation/ReportDialog'
+import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { ts } from '@/i18n/storage'
 import { settingsPath } from '@/components/settings/sections'
 import { ProblemDot } from '@/components/settings/ProblemDot'
@@ -49,10 +52,11 @@ export function SpaceSwitcher() {
   const navigate = useNavigate()
   const openSettings = useOpenSettings()
   const rename = useRenameSpace()
-  const [dialog, setDialog] = useState<'new' | 'rename' | 'remove' | null>(null)
+  const [dialog, setDialog] = useState<'new' | 'rename' | 'remove' | 'report' | null>(null)
   const current = spaces.find((s) => s.id === id)
   const session = useSession().data
   const local = isLocalMulti(session)
+  const reportable = useReportAvailable() && reportableSpace(current)
   // A viewer, or anyone without the key, makes no space (the server refuses it). The one person of a local engine may.
   const canCreate = local || canDo(session?.user, 'tenant.spaces.create')
   // A finger needs more room than a pointer.
@@ -203,6 +207,11 @@ export function SpaceSwitcher() {
                     {t.spaces.settings}
                     <ProblemDot className="ml-auto" />
                   </DropdownMenuItem>
+                  {reportable && (
+                    <DropdownMenuItem className={row} onClick={() => setDialog('report')}>
+                      {tmo.report.space}
+                    </DropdownMenuItem>
+                  )}
                 </>
               )}
             </DropdownMenuGroup>
@@ -227,6 +236,13 @@ export function SpaceSwitcher() {
             rememberSpace(space.id)
             navigate(settingsPath('sync'), { state: { from: home } satisfies SettingsState })
           }}
+        />
+      )}
+      {dialog === 'report' && current && (
+        <ReportDialog
+          target={{ kind: 'space', space: current.id }}
+          subject={current.name}
+          onClose={() => setDialog(null)}
         />
       )}
       <RemoveSpaceDialog

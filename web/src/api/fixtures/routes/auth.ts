@@ -5,7 +5,7 @@ import { settleAvatars } from '../data/avatars.ts'
 import type { ConsentInfo, JoinStatus, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
 import type { AuthData, FixtureData } from '../data/model.ts'
 import { memberInfo } from '../data/archive.ts'
-import { actingTenant, currentTenantOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
+import { actingTenant, contactOf, currentTenantOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { siteUsable } from '../data/siteStorage.ts'
@@ -87,6 +87,12 @@ function accountFrom(c: Ctx, role: keyof typeof BASE): UserRec {
     password,
     siteAdmin: false,
   }
+}
+
+// Making an account always needs the agreement, to the terms or, without them, to the content rules (docs/api.md,
+// "Reports and content rules").
+function requireAgreement(c: Ctx) {
+  if (c.body.acceptTerms !== true) throw new Refusal(400, 'terms_required', 'Accept the terms to go on.')
 }
 
 export const authRoutes: Route[] = [
@@ -189,6 +195,7 @@ export const authRoutes: Route[] = [
         identifierFirst: a.emailFirst || (routed && (a.loginMode === 'dual' || a.loginMode === 'sso_first')),
         ssoEntry: routed && a.loginMode !== 'local_only',
         emailCode: a.emailCode,
+        contact: contactOf(c, c.data.admin.tenants.find((t) => t.slug === (c.query.get('tenant') ?? a.host?.slug))?.id),
       }
     },
   ],
@@ -315,6 +322,7 @@ export const authRoutes: Route[] = [
       const sso = c.data.auth.ssoDomains[email.slice(email.lastIndexOf('@') + 1).toLowerCase()]
       if (sso?.enforced)
         throw new Refusal(409, 'sso_required', 'this organization signs its people in with single sign-on', { sso })
+      requireAgreement(c)
       // An address of a domain that joins its organization registers there, open or not (3.6 d5).
       const join = c.body.org
         ? undefined
@@ -406,8 +414,7 @@ export const authRoutes: Route[] = [
       const a = c.data.auth
       const t = a.emailSignups[String(c.body.ticket ?? '')]
       if (!t || t.expires < c.now()) throw new Refusal(404, 'signup_expired', 'This sign-up has expired.')
-      if (a.termsUrl && c.body.acceptTerms !== true)
-        throw new Refusal(400, 'terms_required', 'Accept the terms to go on.')
+      requireAgreement(c)
       const given = String(c.body.username ?? '').trim()
       if (given && a.users.some((u) => u.username === given))
         throw new Refusal(409, 'exists', 'That username is taken.')
@@ -608,6 +615,7 @@ export const authRoutes: Route[] = [
             ]
           : []),
       ],
+      contact: contactOf(c, actingTenant(c)),
     }),
   ],
 ]

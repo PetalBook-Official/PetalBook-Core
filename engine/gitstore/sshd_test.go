@@ -55,6 +55,10 @@ func (s *testSSHD) newHostKey() {
 	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key).CombinedOutput(); err != nil {
 		s.t.Skipf("ssh-keygen: %v %s", err, out)
 	}
+	// A folder's default access list can widen what ssh-keygen made.
+	if err := os.Chmod(key, 0o600); err != nil {
+		s.t.Fatal(err)
+	}
 }
 
 // hostFingerprint is the SHA256 fingerprint of the current host key.
@@ -130,7 +134,9 @@ func TestSSHEndToEnd(t *testing.T) {
 	srv := startSSHD(t, key.Public)
 	bare := bareRemote(t)
 	ctx := context.Background()
-	known := filepath.Join(t.TempDir(), "known_hosts", "space")
+	// A data folder like "Application Support", and a percent sign, which ssh
+	// expands in a file's name.
+	known := filepath.Join(t.TempDir(), "known hosts", "100% it's")
 	cred := SSH{Key: func() ([]byte, error) { return key.Private, nil }, KnownHosts: known}
 
 	dir := filepath.Join(t.TempDir(), "clone")

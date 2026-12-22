@@ -372,6 +372,8 @@ export interface SavePageInput {
 // Storing a draft says which version it replaces ("" when none is known).
 export interface DraftInput extends SavePageInput {
   prev: string
+  // Which edits the text contains (editor/editMark.ts); the version of the stored draft ends in it, after a dot.
+  mark?: string
 }
 
 // --- page types (docs/api.md, "Page types") ----------------------------------------
@@ -552,7 +554,8 @@ export interface Publishing {
   // The address of the space's pages, "" until it has a slug.
   url: string
   // An administrator took publishing down: until they lift it nothing is served.
-  takenDown: { at: string; reason: string } | null
+  // `by` is who took them down: only the site's administrators lift what the site did (409 site_decision).
+  takenDown: { at: string; reason: string; by: HandledBy } | null
   // How many public pages could not be stored (too large) and are not served.
   notPublished: number
   pages: PublishedPage[]
@@ -1386,6 +1389,7 @@ export type ErrorCode =
   | 'drop_full'
   | 'todo_changed'
   | 'todos_full'
+  | 'site_decision'
   | 'inbox_unavailable'
   | 'image_too_large'
   | 'image_type'
@@ -1992,6 +1996,8 @@ export interface AuthProviders {
   // Signing in (and signing up) with a code mailed to the address is offered here (signin.emailCode, mail on, the
   // page's organization not single sign-on only). About the page, never about an account.
   emailCode?: boolean
+  // `legal.contact` of the page's organization (the site's without one): an email address or an https page, '' for none.
+  contact: string
 }
 
 // What the callbacks of a new sign-in provider are built on, as the server will build them: `site` is the public address
@@ -2553,6 +2559,8 @@ export interface AdminSpace {
   inbox: string
   created: string
   disabled: boolean
+  // Who disabled it (null while it is enabled): an organization cannot enable what the site disabled (409 site_decision).
+  disabledBy: HandledBy | null
   // The first owner; null when there is none.
   owner: { id: string; username: string; name: string } | null
   members: number
@@ -2569,7 +2577,7 @@ export interface AdminSpace {
   counted: boolean
   // The space's public name, and whether an administrator took its publishing down; null for a space that has no
   // public name (docs/api.md, "Public pages").
-  publishing: { slug: string; site: boolean; takenDown: boolean } | null
+  publishing: { slug: string; site: boolean; takenDown: boolean; takenDownBy: HandledBy | null } | null
   // The audited view of the space this session has open; null when there is none (docs/api.md, "Viewing a space").
   view: AdminViewState | null
 }
@@ -2783,7 +2791,18 @@ export interface ServerStatus {
   goVersion: string
   build: BuildInfo
   storage: StorageStatus
+  legal: LegalStatus
 }
+// What the site's terms and contact address lack (docs/api.md, "Reports and content rules").
+export interface LegalStatus {
+  // Anyone may register, and at least one space is served publicly: why a missing address or missing terms matter.
+  registrationOpen: boolean
+  publicSpaces: boolean
+  // `contact_missing` and `terms_missing` only while one of the two above is true; `version_missing`: a link is set
+  // without `legal.version`, so people who came by invitation or single sign-on are never asked to agree.
+  notices: LegalNotice[]
+}
+export type LegalNotice = 'contact_missing' | 'terms_missing' | 'version_missing'
 
 // Which build the server is (site administrators only). `commit` and `time` are empty when the binary was built outside a
 // Git checkout. `timeKind` is `build` when the build injected its own time, else `commit`: the time of the commit.
@@ -3638,6 +3657,8 @@ export interface FeedbackList {
 export interface MySettings {
   features: Record<string, boolean>
   settings: MySetting[]
+  // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
+  contact: string
 }
 // What GET /api/settings says of a setting that a space or a person can change.
 export interface MySetting {
@@ -4122,6 +4143,9 @@ export const NOTIFY_KINDS = [
   'feedback_reply',
   'export_ready',
   'export_failed',
+  'report_received',
+  'report_closed',
+  'moderation_notice',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 
@@ -4705,4 +4729,172 @@ export interface TodoPut {
   title?: string
   done?: boolean
   rev?: number
+}
+
+// --- Reports and content rules (docs/api.md, "Reports and content rules") ---
+
+// Who handles a report, or did something to a space: an organization's administrators or the site's.
+export type HandledBy = 'organisation' | 'site'
+export const REPORT_KINDS = ['public_page', 'publisher', 'page', 'space', 'person'] as const
+export type ReportKind = (typeof REPORT_KINDS)[number]
+// In the order the dialog lists them. `other` needs a text; `child_safety` always goes to the site's administrators.
+export const REPORT_CATEGORIES = [
+  'spam',
+  'harassment',
+  'hate',
+  'sexual',
+  'child_safety',
+  'violence',
+  'privacy',
+  'copyright',
+  'other',
+] as const
+export type ReportCategory = (typeof REPORT_CATEGORIES)[number]
+export const REPORT_TEXT_MAX = 2000
+export const REPORT_NOTE_MAX = 1000
+export const REPORTS_CLOSED_AT_ONCE = 50
+
+export type ReportTarget =
+  // The public address, as a path: `/p/{space}/{page}`, or `/p/{space}/`.
+  | { kind: 'public_page' | 'publisher'; url: string }
+  | { kind: 'page'; space: string; page: string }
+  | { kind: 'space'; space: string }
+  // `space` is the space the person was met in, which says whose administrators handle it.
+  | { kind: 'person'; user: string; space?: string }
+export interface ReportInput {
+  // Without it the organization's administrators where it has one; `site` asks for the site's.
+  to?: HandledBy
+  target: ReportTarget
+  category: ReportCategory
+  text?: string
+}
+// `to` is who it went to, which may be the site although the organization was asked for.
+export interface ReportSent {
+  to: HandledBy
+  respondHours: number
+  // The person reported this version before, and it was closed without action: nothing was opened.
+  reviewed?: true
+}
+
+export type ReportState = 'open' | 'closed'
+export interface ReportPerson {
+  id: string
+  username: string
+  name: string
+}
+// What a handler can do when closing. An empty list of actions is "no action".
+export const REPORT_ACTIONS = [
+  'warn',
+  'unpublish_space',
+  'disable_space',
+  'suspend_member',
+  'clear_profile',
+  'disable_account',
+] as const
+export type ReportAction = (typeof REPORT_ACTIONS)[number]
+// The actions about a person: closing with one needs `person` unless the report is of a person.
+export const PERSON_ACTIONS: readonly ReportAction[] = ['suspend_member', 'clear_profile', 'disable_account']
+
+export interface ReportOutcome {
+  // Empty for "no action".
+  actions: ReportAction[]
+  note: string
+  at: string
+  // Null once the account is purged.
+  by: ReportPerson | null
+  overturned: { at: string; note: string } | null
+}
+export interface ReportItem {
+  id: string
+  to: HandledBy
+  kind: ReportKind
+  state: ReportState
+  // The first report's; `child_safety` when any says so.
+  category: ReportCategory
+  // Every report of it, those without a text of their own included.
+  count: number
+  title: string
+  // The public address, as a path, for `public_page` and `publisher`; '' otherwise.
+  url: string
+  // `name` is '' for a public page and its publisher: the space's own name is not public.
+  space: { id: string; name: string } | null
+  // The person reported, or the one the handler chose when closing.
+  person: ReportPerson | null
+  // The organization the thing belongs to; null for the personal home.
+  organization: { id: string; name: string } | null
+  created: string
+  last: string
+  // An open report past `due` is overdue; a `child_safety` one is due at once.
+  due: string
+  held: boolean
+  outcome: ReportOutcome | null
+}
+export interface ReportList {
+  items: ReportItem[]
+  next: string | null
+  // How many open reports are past their time, whatever `state` was asked for; at most 100, which stands for "100 or more".
+  overdue: number
+}
+export interface ReportEntry {
+  // Null for a purged account.
+  user: ReportPerson | null
+  category: ReportCategory
+  text: string
+  created: string
+}
+export interface ReportCopyFile {
+  name: string
+  type: string
+  bytes: number
+  // False for a file that is only listed (another type, or past the limits): it has no address.
+  kept: boolean
+}
+export interface ReportCopy {
+  n: number
+  // html: the public page as it was served; markdown: the page's text; facts: what a space or a person was called (ReportFacts).
+  format: 'html' | 'markdown' | 'facts'
+  created: string
+  // The last editor's name in the page's history, unverified; '' when there is none.
+  editor: string
+  bytes: number
+  // In the order of their addresses, `…/copies/{n}/files/{index}`.
+  files: ReportCopyFile[]
+}
+// The body of a copy of the format `facts`.
+export interface ReportFacts {
+  name: string
+  username?: string
+  // A space's icon by name, '' for none; its picture, like a person's, is the copy's first file.
+  icon?: string
+  url?: string
+  owners?: ReportPerson[]
+}
+export interface ReportDetail extends ReportItem {
+  // The oldest first; at most 50.
+  entries: ReportEntry[]
+  copies: ReportCopy[]
+  // The space's owners and other members as they are now, whom a handler may choose for an action about a person. `members`
+  // is at most 50, and empty when the site handles a report from inside an organization.
+  owners: ReportPerson[]
+  members: ReportPerson[]
+  // Earlier closed reports of the same person or, without one, the same space, that the same administrators handled.
+  earlier: { about: 'person' | 'space'; action: number; none: number } | null
+  // What the caller may do when closing, in the order of REPORT_ACTIONS; empty once it is closed.
+  actions: ReportAction[]
+}
+export type ReportChange = { held: boolean } | { overturned: true; note?: string }
+export interface ReportsClose {
+  ids: string[]
+  actions: ReportAction[]
+  person?: string
+  // Needed with any action; the person reads it.
+  note?: string
+}
+export interface ReportCloseResult {
+  id: string
+  // Absent when it is closed. `action` is the one that failed, when one did; the report is still open.
+  error?: ErrorCode | 'invalid' | 'not_found' | 'conflict' | 'forbidden'
+  action?: ReportAction
+  // The new username, after `clear_profile`.
+  username?: string
 }

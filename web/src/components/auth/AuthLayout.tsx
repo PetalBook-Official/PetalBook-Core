@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
-import { useSession } from '@/api/hooks'
+import { useAuthContact, useSession } from '@/api/hooks'
 import { Logo } from '@/components/brand/Logo'
 import { LanguageToggle } from '@/components/layout/LanguageMenu'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
+import { useAuthTenant } from '@/pages/auth/authTenant'
+import { ContactLink } from '@/components/moderation/ContactLink'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
+import { tmo } from '@/i18n/moderation'
 
 // The frame of the pages that come before the app: sign in, first-run setup, invite, mail links, terms, consent. A
 // quiet page with the product's mark and one card in the middle; on a phone the card is the page, full width.
@@ -26,6 +29,8 @@ export function AuthLayout({
 }) {
   // On an organization's own host the pages are that organization's: its name stands beside the app's.
   const org = useSession().data?.host?.name
+  // The contact address of the organization the page is for (`?tenant=`, or the host's), else the site's.
+  const contact = useAuthContact(useAuthTenant())
   useDocumentTitle(`${title} · ${org ? `${org} · ` : ''}${t.appName}`)
   return (
     <div
@@ -53,6 +58,11 @@ export function AuthLayout({
             </div>
           </div>
           {children}
+          {contact && (
+            <p className="text-center text-xs text-balance text-muted-foreground" data-slot="auth-contact">
+              {tmo.contact.line} <ContactLink contact={contact} />
+            </p>
+          )}
         </div>
       </main>
       <footer className="flex items-center justify-center gap-1 px-4 pt-2 pb-6">

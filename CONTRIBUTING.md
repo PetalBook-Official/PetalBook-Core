@@ -69,13 +69,37 @@ across a space as one change", not "Fix tags" or "feat: tags". The body says
 why, and what was checked. Pull requests are squash-merged, so the title
 becomes the commit on main.
 
+## Work from several places
+
+Work goes on in several places at once, and in every PetalBook repository. Whoever finds
+a fault may fix it if its files are free:
+
+1. Look at the open pull requests, and at the branches that are pushed but not merged:
+
+   ```bash
+   git fetch --prune
+   for b in $(git for-each-ref --no-merged origin/main --format='%(refname:short)' refs/remotes/origin); do
+     git diff --name-only "origin/main...$b" -- path/to/file | sed "s|^|$b: |"
+   done
+   ```
+
+   If somebody else changes the same files, describe the fault instead of fixing it.
+2. Open a draft pull request with the first commit, so that others see which files are
+   taken. One fault for each pull request, with a test that failed before the fix.
+3. A maintainer merges, and settles conflicts. A change that can be seen carries
+   pictures, narrow and wide, light and dark.
+
+Ask first when it touches the API or the contract with the apps, how data is stored,
+sign-in or permissions, the design, or a dependency; and for new features.
+
 ## Dependency rules
 
 The packages fall into sets, and `internal/boundary` holds each set to its
 rules:
 
 - **The engine** (`engine/...`, and `internal/links`, `internal/icons`,
-  `internal/yamlfile`, `internal/sqlitefile`, `internal/osfile`) imports only
+  `internal/yamlfile`, `internal/sqlitefile`, `internal/osfile`,
+  `internal/secretfile`) imports only
   the engine set: not the client set, and not `net/http`, `net/smtp`,
   `net/rpc` or a database server's driver. Its tests may use `net/http`, `testguard`,
   `client/userstate/userstatetest` and `internal/testlink`.

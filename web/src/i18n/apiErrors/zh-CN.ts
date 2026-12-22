@@ -137,6 +137,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   slug_reserved: '这个名称为保留名称，请更换。',
   slug_taken: '这个地址已被占用，请更换。',
   publishing_off: '这个空间未开启公开页面，请先到它的公开设置中开启。',
+  site_decision: '此操作由本站点的管理员执行，只有站点管理员可以解除。',
   publish_too_large: '这个空间的公开页面数量过多或体积过大，请先取消公开一些页面再重试。',
   org_limit: '组织数量已达上限，不能再创建组织。',
   mail_insecure: '发信连接未加密，请改用加密连接。',

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   Download,
+  Flag,
   ExternalLink,
   FolderInput,
   Globe,
@@ -52,6 +53,9 @@ import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
 import { useDefaultWidth, widthName, type PageWidth } from '@/lib/pageWidth'
 import type { PeekFrame } from './editorFrame'
+import { ReportDialog } from '@/components/moderation/ReportDialog'
+import { useReportableSpace } from '@/components/moderation/useReportAvailable'
+import { tmo } from '@/i18n/moderation'
 import { ExportDialog } from './ExportDialog'
 import { PageWidthDialog } from './PageWidthDialog'
 
@@ -148,6 +152,8 @@ export function PageMenu({
   const [widthOpen, setWidthOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const navigate = useNavigate()
+  const reportable = !!useReportableSpace(space)
+  const [reporting, setReporting] = useState(false)
 
   const actions: Record<string, ActionItem | false> = {
     openFull: !!peek && {
@@ -292,6 +298,14 @@ export function PageMenu({
       icon: <FolderInput />,
       onSelect: onMove,
     },
+    report: reportable &&
+      !!data && {
+        id: 'report',
+        label: tmo.report.page,
+        keywords: `${tmo.report.page} report 举报`,
+        icon: <Flag />,
+        onSelect: () => setReporting(true),
+      },
     delete: (canErase ?? !readOnly) && {
       id: 'delete',
       label: t.editor.delete,
@@ -321,6 +335,7 @@ export function PageMenu({
         'width',
         'export',
         'move',
+        'report',
       ),
     },
     { id: 'delete', actions: only('delete') },
@@ -418,6 +433,9 @@ export function PageMenu({
           onPrint={() => void navigate(urls.print(page))}
           onClose={() => setExportOpen(false)}
         />
+      )}
+      {reporting && (
+        <ReportDialog target={{ kind: 'page', space, page }} subject={title} onClose={() => setReporting(false)} />
       )}
       {widthOpen && (
         <PageWidthDialog

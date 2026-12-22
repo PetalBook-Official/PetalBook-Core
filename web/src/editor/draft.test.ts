@@ -173,6 +173,38 @@ describe('local draft writing', () => {
     expect(s.puts).toHaveLength(0)
   })
 
+  it('is written every 2 s at the latest while somebody types without a pause', async () => {
+    const storage = new FakeStorage()
+    const s = session({ storage })
+    for (let i = 1; i <= 15; i++) {
+      s.type({ title: '原标题', body: `第 ${i} 次` })
+      await vi.advanceTimersByTimeAsync(300)
+    }
+    // 4.5 s, before the first store: written at 2 s and at 4.1 s or so.
+    expect(s.puts).toHaveLength(0)
+    expect(loadDraft(ID, storage)?.bodyJson).toEqual(doc('第 14 次'))
+  })
+
+  it('goes on being written while a conflict is open, when nothing is sent', async () => {
+    const storage = new FakeStorage()
+    const s = session({ storage })
+    s.type({ title: '原标题', body: '我的' })
+    s.controller.enterConflict(
+      {
+        kind: 'file',
+        theirs: page({ rev: 'revX', body: '别人的\n' }),
+        mine: { title: '原标题', subtitle: '', source: [], tags: [], body: '我的\n' },
+      },
+      true,
+    )
+    for (let i = 1; i <= 8; i++) {
+      s.type({ title: '原标题', body: `我的，第 ${i} 次` })
+      await vi.advanceTimersByTimeAsync(300)
+    }
+    expect(s.puts).toHaveLength(0)
+    expect(loadDraft(ID, storage)?.bodyJson).toEqual(doc('我的，第 7 次'))
+  })
+
   it('stays while the store is in flight and after the server confirmed it as a draft; removed once the text is in the file', async () => {
     const storage = new FakeStorage()
     const s = session({ storage })
@@ -262,7 +294,7 @@ describe('local draft writing', () => {
       },
       true,
     )
-    s.controller.useTheirs()
+    s.controller.useTheirs(() => {})
     expect(loadDraft(ID, storage)).toBeNull()
     s.type({ title: '再改' })
     s.controller.persistNow()

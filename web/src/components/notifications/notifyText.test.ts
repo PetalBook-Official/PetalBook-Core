@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatBytes } from '@/lib/bytes'
+import { tmo } from '@/i18n/moderation'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { describeNotification } from './notifyText'
@@ -232,5 +233,53 @@ describe('the notices of an export made in the background', () => {
   it('are told apart from a notice of a kind this client does not know', () => {
     for (const kind of ['export_ready', 'export_failed'])
       expect(describeNotification(note(kind, { name: 'Notes' })).title).not.toBe(tn.items.unknown)
+  })
+})
+
+describe('the notices of reports', () => {
+  const n = tmo.notice
+
+  it('counts the reports received and leads to the console that handles them', () => {
+    const site = describeNotification({ ...note('report_received', { to: 'site', count: 3 }), ref: 'site' })
+    expect(site.title).toBe(n.received.title(true, 3))
+    expect(site.to).toBe('/admin/reports')
+    const org = describeNotification({ ...note('report_received', { to: 'organisation', count: 1 }), ref: '01TNACME' })
+    expect(org.title).toBe(n.received.title(false, 1))
+    expect(org.to).toBe('/admin/t/01TNACME/reports')
+  })
+
+  it('tells the reporter only whether anything was done', () => {
+    const done = describeNotification(note('report_closed', { title: 'Plans', action: true }))
+    expect(done.title).toBe(n.closed.title('Plans'))
+    expect(done.body).toBe(n.closed.acted)
+    expect(describeNotification(note('report_closed', { title: 'Plans', action: false })).body).toBe(n.closed.none)
+  })
+
+  it('tells the person concerned what was done, why, the note, and where to object', () => {
+    const d = describeNotification(
+      note('moderation_notice', {
+        title: 'Plans',
+        actions: ['warn', 'clear_profile'],
+        category: 'spam',
+        note: 'As written.',
+        username: 'user-abc',
+        contact: 'help@example.test',
+      }),
+    )
+    expect(d.title).toBe(n.acted.title('Plans'))
+    expect(d.body).toContain(n.acted.actions.warn)
+    expect(d.body).toContain(n.acted.actions.clear_profile)
+    expect(d.body).toContain(tmo.categories.spam)
+    expect(d.body).toContain('As written.')
+    expect(d.body).toContain(n.acted.username('user-abc'))
+    expect(d.body).toContain(n.acted.contact('help@example.test'))
+    const none = describeNotification(note('moderation_notice', { title: 'P', actions: ['warn'], category: 'spam' }))
+    expect(none.body).toContain(n.acted.feedback)
+  })
+
+  it('says a decision was withdrawn', () => {
+    const d = describeNotification(note('moderation_notice', { title: 'Plans', overturned: true, note: 'Sorry.' }))
+    expect(d.title).toBe(n.overturned.title('Plans'))
+    expect(d.body).toBe('Sorry.')
   })
 })
