@@ -183,4 +183,76 @@ describe('the page as the keyboard shell takes it in', () => {
     await turn(true)
     expect(scrolled()).toBe(510)
   })
+
+  // Chrome on Android, and its web view: the pan is no part of what `window.scrollTo` moves.
+  describe('where window.scrollTo leaves the pan', () => {
+    const panned = { ...before, height: 484, pageTop: 514 + 273, offsetTop: 273 }
+    const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+    // The pan each call leaves; the browser says so when it changed.
+    function shows(...left: number[]) {
+      const asked: Element[] = []
+      Element.prototype.scrollIntoView = function (this: Element) {
+        asked.push(this)
+        const now = left.shift() ?? vv().offsetTop
+        if (now === vv().offsetTop) return
+        vv().offsetTop = now
+        listeners.forEach((f) => f())
+      }
+      return asked
+    }
+    afterEach(() => Reflect.deleteProperty(Element.prototype, 'scrollIntoView'))
+
+    it('shows the top of the shell again', async () => {
+      const asked = shows(0)
+      await show(true)
+      look(panned)
+      await frame()
+      expect(asked).toEqual([document.querySelector(`div[${SHELL_ATTR}]`)])
+      expect(vv().offsetTop).toBe(0)
+      expect(scrolled()).toBe(514)
+    })
+
+    it('does so again when the view is panned with the keyboard up', async () => {
+      const asked = shows(0, 0)
+      await show(true)
+      look({ ...before, height: 484 })
+      await frame()
+      expect(asked).toHaveLength(0)
+      for (const times of [1, 2]) {
+        look(panned)
+        await frame()
+        expect(asked).toHaveLength(times)
+        expect(vv().offsetTop).toBe(0)
+      }
+    })
+
+    it('stops when that does not help either', async () => {
+      const asked = shows(100, 200, 100, 200)
+      await show(true)
+      look(panned)
+      for (let i = 0; i < 4; i++) await frame()
+      expect(asked).toHaveLength(1)
+    })
+
+    it('leaves the view to a person who has zoomed in', async () => {
+      const asked = shows(0)
+      await show(true)
+      Object.assign(vv(), { scale: 2 })
+      look({ ...panned, height: 242 })
+      await frame()
+      Object.assign(vv(), { scale: 1 })
+      expect(asked).toHaveLength(0)
+    })
+
+    it('is not needed where window.scrollTo takes the pan back, as on iOS', async () => {
+      const asked = shows()
+      const scrollTo = window.scrollTo
+      window.scrollTo = (() => void (vv().offsetTop = 0)) as typeof window.scrollTo
+      await show(true)
+      look(panned)
+      await frame()
+      window.scrollTo = scrollTo
+      expect(asked).toHaveLength(0)
+    })
+  })
 })
