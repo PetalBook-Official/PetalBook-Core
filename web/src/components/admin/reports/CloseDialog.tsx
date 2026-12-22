@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { keepMadeFor } from '@/lib/currentTenant'
 import { useInScope } from '@/lib/scopedClient'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -169,6 +170,8 @@ function Form({
     setProblems(found)
     setError('')
     if (Object.keys(found).length) return
+    // Sent for the organization it was confirmed in, however the tab moves while the name is looked up.
+    const madeFor = keepMadeFor()
     let who = person
     if (needsPerson && person === OTHER) {
       // The organization whose administrators handle these: a member of it. The site names any account.
@@ -189,6 +192,7 @@ function Form({
         actions: picked,
         ...(needsPerson ? { person: who } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
+        madeFor,
       },
       {
         onSuccess: ({ results: got }) => {

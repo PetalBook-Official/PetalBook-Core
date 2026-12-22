@@ -172,11 +172,14 @@ export function SettingsDraft({
   children,
   className,
   slot = 'settings-draft',
+  organization,
 }: {
   children: ReactNode
   className?: string
   // What the wrapper is called to tests and styles, where a page has a name of its own for it.
   slot?: string
+  // The organization picked on the page, where one is: the page's question is not kept, or asked, for one left.
+  organization?: string
 }) {
   const rows = useRef(new Map<string, Registered>())
   const [store] = useState(() => new RowStore())
@@ -207,10 +210,20 @@ export function SettingsDraft({
     () => settle(false),
   )
   const ask = useRef(capability.ask)
+  const withdraw = useRef(capability.withdraw)
   useEffect(() => {
     ask.current = capability.ask
+    withdraw.current = capability.withdraw
   })
-  useEffect(() => () => settle(false), [settle])
+  // Goes up when the page goes, or turns to another organization.
+  const turn = useRef(0)
+  useEffect(
+    () => () => {
+      turn.current++
+      withdraw.current()
+    },
+    [organization],
+  )
   const confirmChange = useCallback(
     (change: RowChange) =>
       new Promise<boolean>((resolve) => {
@@ -251,6 +264,7 @@ export function SettingsDraft({
     if (busy.current) return
     busy.current = true
     setSaving(true)
+    const at = turn.current
     try {
       const done: string[] = []
       const failed: string[] = []
@@ -327,7 +341,7 @@ export function SettingsDraft({
       }
       // A feature in use asks for its confirmation, one at a time, once the rest is saved.
       for (const [id, change] of asks) {
-        if (await confirmChange(change)) saved(id)
+        if (turn.current === at && (await confirmChange(change))) saved(id)
         else failed.push(id)
       }
       const attention = failed.length

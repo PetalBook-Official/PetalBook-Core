@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '@/api/client'
 import { useConfirm } from '@/api/manage'
 import type { CapabilityPlanLine, ConfirmResult } from '@/api/types'
@@ -42,28 +42,55 @@ export function refusedFeature(e: unknown): string {
 }
 
 // The dialog, and the function that opens it with a change that was refused for want of the confirmation. onDone is
-// told when the change went through, onCancel when the dialog was closed without it.
+// told when the change went through, onCancel when the dialog was closed without it. `withdraw` takes the question
+// back: a change already confirmed is still told how it ends.
 export function useCapabilityConfirm(
   onDone: () => void,
   onCancel?: () => void,
-): { ask: (c: CapabilityChange) => void; dialog: ReactNode } {
-  const [change, setChange] = useState<CapabilityChange | null>(null)
+): { ask: (c: CapabilityChange) => void; withdraw: () => void; dialog: ReactNode } {
+  // What was asked stays while the dialog closes, so that it is drawn to the end; `n` makes each question a new one.
+  const [asked, setAsked] = useState<{ change: CapabilityChange; n: number; open: boolean } | null>(null)
+  // The confirmed request, while it is out.
+  const out = useRef<Promise<unknown> | null>(null)
+  const hide = () => setAsked((a) => a && { ...a, open: false })
   const close = (done: boolean) => {
-    setChange(null)
+    hide()
     if (done) onDone()
     else onCancel?.()
   }
+  const ask = (change: CapabilityChange) => {
+    const send = (confirm: string) => {
+      const sent = change.send(confirm).finally(() => (out.current = null))
+      out.current = sent
+      return sent
+    }
+    setAsked((a) => ({ change: { ...change, send }, n: (a?.n ?? 0) + 1, open: true }))
+  }
+  const withdraw = () => {
+    hide()
+    if (out.current) out.current.catch(() => onCancel?.())
+    else onCancel?.()
+  }
   const dialog = (
-    <Dialog open={change !== null} onOpenChange={(open) => !open && change && close(false)}>
+    <Dialog open={asked?.open ?? false} onOpenChange={(open) => !open && asked?.open && close(false)}>
       <DialogContent>
-        {change && <ConfirmBody key={`${change.tenant ?? ''}/${change.key}`} change={change} onClose={close} />}
+        {asked && <ConfirmBody key={asked.n} change={asked.change} open={asked.open} onClose={close} />}
       </DialogContent>
     </Dialog>
   )
-  return { ask: setChange, dialog }
+  return { ask, withdraw, dialog }
 }
 
-function ConfirmBody({ change, onClose }: { change: CapabilityChange; onClose: (done: boolean) => void }) {
+function ConfirmBody({
+  change,
+  open,
+  onClose,
+}: {
+  change: CapabilityChange
+  // False while the dialog closes: it is drawn as it was, and answers no press.
+  open: boolean
+  onClose: (done: boolean) => void
+}) {
   const confirm = useConfirm()
   const [sending, setSending] = useState(false)
   const [plan, setPlan] = useState<ConfirmResult | null>(null)
@@ -80,7 +107,7 @@ function ConfirmBody({ change, onClose }: { change: CapabilityChange; onClose: (
   const lines = (plan?.plan ?? []) as CapabilityPlanLine[]
   const n = lines.length
   const go = () => {
-    if (!plan) return
+    if (!plan || !open) return
     setError('')
     setSending(true)
     change.send(plan.confirm).then(
@@ -141,7 +168,7 @@ function ConfirmBody({ change, onClose }: { change: CapabilityChange; onClose: (
       )}
       <FormNotice>{error}</FormNotice>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onClose(false)}>
+        <Button type="button" variant="outline" onClick={() => open && onClose(false)}>
           {tc.cancel}
         </Button>
         <Button

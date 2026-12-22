@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { Lock, PencilLine, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useSession } from '@/api/hooks'
@@ -1278,17 +1278,20 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
     setSearch(next, { replace: true })
   }
   return (
-    <SettingsDraft className={`grid ${SECTION_STACK}`}>
+    <SettingsDraft className={`grid ${SECTION_STACK}`} organization={tenantId}>
       {isSite && <SiteLayer group={group} />}
       {isSite && group === 'records' && <SecretsSection />}
       {pickable && <TenantPicker value={tenantId} name={tenantName} onPick={onPick} />}
-      {/* The default organization has no layer of its own (it follows the site's): the site's page shows the site's
-          layer alone for a site administrator whose own it is, and the note when it is asked for by name. */}
-      {tenantId === HOME_TENANT
-        ? picked === HOME_TENANT && <DefaultSettings link={false} />
-        : tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
-      {tenantId && group === 'people' && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
-      {tenantId && group === 'records' && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
+      {/* Keyed: nothing shown or asked for one organization is another's. What is the picked one's goes in here. */}
+      <Fragment key={tenantId}>
+        {/* The default organization has no layer of its own (it follows the site's): the site's page shows the site's
+            layer alone for a site administrator whose own it is, and the note when it is asked for by name. */}
+        {tenantId === HOME_TENANT
+          ? picked === HOME_TENANT && <DefaultSettings link={false} />
+          : tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
+        {tenantId && group === 'people' && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
+        {tenantId && group === 'records' && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
+      </Fragment>
     </SettingsDraft>
   )
 }
