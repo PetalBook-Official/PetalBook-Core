@@ -1577,7 +1577,7 @@ export class SaveController {
     const prev = this.serverDraft?.version ?? ''
     const started = this.clock()
     // The body is the editor's own writing: not one nobody edited, nor one typed as Markdown.
-    let written = false
+    let written: boolean
     let mark: Mark
     try {
       const typed = this.frozen ?? this.opts.read()

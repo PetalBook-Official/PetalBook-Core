@@ -126,7 +126,11 @@ The validation code and full results are in `spikes/markdown-roundtrip/`.
   alignment padding, a single `~` is not strikethrough, and underline is not
   provided.
 - Performance: 5,000 characters take 74 ms to read in and 20 ms to write out;
-  50,000 characters take about 0.5 seconds to read in. Autosave must be debounced.
+  50,000 characters take about 0.5 seconds to read in. Autosave must be debounced,
+  with a longest wait: 1.5 seconds after the last edit, and 5 seconds after the
+  first one not yet stored, or 20 times the last store's work when that is more
+  (at most 30 seconds). Writing out 200,000 characters takes about 0.5 seconds;
+  a store does it once and does not read in the draft stored before it.
 
 ### 7.2 Conclusions of the browser measurements (2026-11-21)
 

@@ -688,6 +688,7 @@ export const zhCN = {
     draftKeepMineHint: '用这里的文字替换服务器上的草稿',
     draftUseTheirs: '采用服务器上的草稿',
     draftUseTheirsHint: '放弃这里的文字，载入服务器上的草稿',
+    unsure: '无法判断哪一份较新，请比较后再选择。',
     title_: '标题',
     subtitle_: '副标题',
     source_: '来源',
