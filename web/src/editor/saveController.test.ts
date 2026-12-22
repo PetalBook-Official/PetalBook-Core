@@ -657,7 +657,13 @@ describe('a page opened on its server draft', () => {
     const t = setup({ draft, draftFields: { title: '草稿标题', tags: [] } })
     t.edit({ body: '又改了\n' })
     await vi.advanceTimersByTimeAsync(1500)
-    expect(t.puts()[0].input).toEqual({ prev: 'ver0', baseRev: 'rev1', meta: draft.meta, body: '又改了\n' })
+    expect(t.puts()[0].input).toEqual({
+      prev: 'ver0',
+      mark: expect.stringMatching(/^[a-z0-9]{8}-1$/),
+      baseRev: 'rev1',
+      meta: draft.meta,
+      body: '又改了\n',
+    })
   })
 
   it('text brought back to the file while the server holds another draft deletes that draft', async () => {

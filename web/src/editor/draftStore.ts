@@ -45,6 +45,9 @@ export interface DraftContent {
   // the page itself is deleted elsewhere. When the page is opened again it decides
   // nothing: see draftRestore.ts.
   confirmed?: string
+  // Which edits this text contains (editMark.ts), its own editor first: what tells whether the server's text came
+  // after it.
+  mark?: string
 }
 
 export interface StoredDraft extends DraftContent {
@@ -148,6 +151,7 @@ export function loadDraft(
       (d.bodyText === undefined || typeof d.bodyText === 'string') &&
       typeof d.savedAt === 'number' &&
       (d.confirmed === undefined || typeof d.confirmed === 'string') &&
+      (d.mark === undefined || typeof d.mark === 'string') &&
       (d.sent === undefined ||
         (Array.isArray(d.sent) &&
           d.sent.every(

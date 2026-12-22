@@ -372,6 +372,8 @@ export interface SavePageInput {
 // Storing a draft says which version it replaces ("" when none is known).
 export interface DraftInput extends SavePageInput {
   prev: string
+  // Which edits the text contains (editor/editMark.ts); the version of the stored draft ends in it, after a dot.
+  mark?: string
 }
 
 // --- page types (docs/api.md, "Page types") ----------------------------------------

@@ -44,6 +44,9 @@
 //      it, stale): a stored draft that is gone was committed, or replaced or deleted by a
 //      request naming its version, so what the server shows now succeeds it. A copy in the
 //      browser alone does not count.
+//  I9  (profile `crash`, no second device) after the browser is killed and its storage comes back
+//      as it was at an earlier step, the page opens on the newest text there is, whether that is
+//      the server's or the storage's, and nothing is asked.
 //  I6  after B deletes the page, the person's typed text is still in the browser (or
 //      was already in a file version).
 
@@ -103,7 +106,7 @@ export async function runSequence(
   seed: number,
   opts: {
     steps?: number
-    profile?: 'mixed' | 'copy' | 'offline' | 'giveup' | 'macro' | 'longoffline' | 'swept' | 'stores'
+    profile?: 'mixed' | 'copy' | 'offline' | 'giveup' | 'macro' | 'longoffline' | 'swept' | 'stores' | 'crash'
   } = {},
 ): Promise<void> {
   const rnd = mulberry32(seed)
@@ -202,6 +205,8 @@ export async function runSequence(
         : pick(aTexts)
   let fault: Fault = null
   let faultBeforeLeft = 0
+  // What the browser's storage held after each step (profile `crash`).
+  const disks: Map<string, string>[] = []
   // A request held in flight: it reaches the server before or after the interleaved steps, and
   // its answer is delivered when released.
   let hold: { kind: 'commit' | 'put'; when: 'before' | 'after'; p: Promise<void> } | null = null
@@ -913,6 +918,25 @@ export async function runSequence(
           `I3: the text ${t} was lost across a reload (editor now ${text}; file ${JSON.stringify(fileBody())} draft ${JSON.stringify(draftBody())} local ${localText()}; conflict ${JSON.stringify(conflict)})`,
         )
     },
+    // The browser is killed: its storage is what the disk had, some steps old, and nothing was said to the server.
+    crash: async () => {
+      if (!open || gone) return
+      controller.suspend()
+      const disk = pick(disks)
+      storage.data = new Map(disk)
+      // The disk never goes back further than what it was started from again.
+      disks.length = 0
+      disks.push(disk)
+      const age = (t: string | null) => (t?.startsWith('A') ? Number(t.slice(1)) : 0)
+      const server = textOfBody(draftBody() ?? fileBody() ?? '')
+      const newest = Math.max(age(server), age(localText()))
+      await openEditor()
+      if (conflict) fail(`I9: a question after a crash with no second device (${JSON.stringify(conflict)})`)
+      if (age(text) !== newest) fail(`I9: opened on ${text} after a crash, the newest text there was is A${newest}`)
+    },
+    persist: async () => {
+      if (open) controller.persistNow()
+    },
     resolve: async () => resolveWith(rnd() < 0.5 ? 'keep' : 'take'),
   }
   const resolveWith = async (mode: 'keep' | 'take') => {
@@ -1142,6 +1166,25 @@ export async function runSequence(
           >
         )[w[0]] ?? 0
   }
+  if (opts.profile === 'crash') {
+    weights.push(['crash', 0], ['persist', 0])
+    const only: Record<string, number> = {
+      type: 6,
+      persist: 3,
+      autosave: 4,
+      crash: 3,
+      sweep: 1,
+      saveVersion: 0.7,
+      loseNext: 0.7,
+      failNext: 0.7,
+      reload: 0.7,
+      leave: 0.3,
+      retry: 0.5,
+      notice: 0.5,
+      burst: 0.2,
+    }
+    for (const w of weights) w[1] = only[w[0]] ?? 0
+  }
   const total = weights.reduce((a, [, w]) => a + w, 0)
   const choose = () => {
     let x = rnd() * total
@@ -1152,6 +1195,7 @@ export async function runSequence(
   const run = async () => {
     await openEditor()
     check('open')
+    disks.push(new Map(storage.data))
     const steps = opts.steps ?? 8 + Math.floor(rnd() * 10)
     for (let i = 0; i < steps; i++) {
       const name = choose()
@@ -1164,6 +1208,7 @@ export async function runSequence(
         )
       known()
       check(name)
+      if (opts.profile === 'crash') disks.push(new Map(storage.data))
     }
     // Quiescence: no faults, no open conflict, everything retried, the page left.
     fault = null

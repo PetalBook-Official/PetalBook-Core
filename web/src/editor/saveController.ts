@@ -51,6 +51,9 @@
 //    only if it was committed, or replaced or deleted by a request naming its
 //    version. So with nothing unsaved, a change seen on the server (after a
 //    notice from another tab, a move, or coming back to the tab) is simply shown.
+//  - Every store and every local copy says which edits its text contains
+//    (editMark.ts), so that when the page is next opened a copy the browser was
+//    late to write is recognized as older than what the server has.
 //  - Only one store is ever outstanding without an answer: after one, the next
 //    step is to ask the server what it holds.
 //  - A notice that another tab changed the page while a request is out is kept
@@ -64,6 +67,7 @@ import type { DraftInput, DraftReceipt, Page, PageDraft, PageMeta, SavePageInput
 import type { DocJSON } from '@/markdown'
 import { oursOf, reconcile, sameContent, type Ours } from './reconcile'
 import type { DraftContent, DraftStore } from './draftStore'
+import { formatMark, markOfVersion, mergeMarks, newEditorId, type Mark } from './editMark'
 
 // saved       the file has this content, nothing is waiting
 // dirty       typed, not yet on the server (only in the browser's draft)
@@ -129,6 +133,9 @@ export interface ConflictInfo {
   // the server as a draft, which is gone since (committed and superseded, or discarded by
   // another device's save), and the page has moved on. `savedAt` is when it was written.
   older?: { savedAt: number }
+  // For kind `file`: the text on the left comes from a copy in this browser of which nothing says whether it is newer
+  // than the file. (For kind `draft` that is always so.)
+  unsure?: true
   // For kind `draft`, when the other draft is itself stale: after this is
   // settled, the chosen text still disagrees with this file, and that is asked
   // next.
@@ -151,7 +158,8 @@ export interface SaveControllerOptions {
   // shows its content, so it is what the content is compared with.
   draft?: PageDraft
   // What the controller starts out knowing, from the restore plan (draftRestore.ts).
-  seed?: { lineage: string; ours: Ours[]; textBase?: { rev: string; base: string } }
+  // `marks`: which edits the text it starts with contains.
+  seed?: { lineage: string; ours: Ours[]; textBase?: { rev: string; base: string }; marks: Mark }
   read: () => Draft
   api: DraftApi
   // Space id, so that a page opened again right after leaving waits for the
@@ -474,6 +482,12 @@ export class SaveController {
   // Something was asked of this controller while it was held (a commit, a store, the leave): it is done once the
   // hold is let go, and the promise the caller has settles only then (see afterHold).
   private heldAsk: { promise: Promise<void>; resolve: (p: Promise<void>) => void } | null = null
+  // This editor in the marks of its text (editMark.ts), and how often the text has changed. Unlike `editSeq` the count
+  // never goes back: a lower one would claim that an older text has a newer one in it.
+  private readonly editorId = newEditorId()
+  private edits = 0
+  // What went into the text besides this editor's own edits: the text it was opened on, and both sides of a choice.
+  private marks: Mark
   private editSeq = 0
   private storedSeq = 0
   // Every full content this controller has sent as a draft since it adopted the
@@ -518,6 +532,8 @@ export class SaveController {
   // For a conflict with a newer file: the file the person's text was on (see rebaseOnto).
   private conflictBase: Page | undefined
   private frozen: Draft | undefined
+  // The mark of the frozen text.
+  private frozenMark: Mark = []
   private closed = false
   private detached = false
   private discarded = false
@@ -538,6 +554,7 @@ export class SaveController {
     this.stale = !!opts.draft?.stale
     this.lineage = opts.seed ? opts.seed.lineage : (opts.draft?.baseRev ?? opts.page.rev)
     this.ours = opts.seed ? [...opts.seed.ours] : opts.draft ? [oursOf(opts.draft.baseRev, opts.draft)] : []
+    this.marks = opts.seed ? opts.seed.marks : markOfVersion(opts.draft?.version ?? opts.page.committed?.version)
     this.openBody = opts.draft ? opts.draft.body : opts.page.body
     this.draftToken = opts.draftToken
     this.textBase = opts.seed?.textBase
@@ -605,6 +622,8 @@ export class SaveController {
   // --- input ---
   // Something changed. Cheap: no serialization happens here.
   markDirty() {
+    // Also while nothing is stored (suspended): the text is another one from here on.
+    this.edits++
     if (this.closed) return
     this.activity++
     this.editSeq++
@@ -657,6 +676,11 @@ export class SaveController {
     this.unkeptSince = undefined
   }
 
+  // The mark of the text in the editor.
+  private mark(): Mark {
+    return mergeMarks([{ id: this.editorId, n: this.edits }], this.marks)
+  }
+
   // The rev of the file the text was typed on.
   private lineageRev(): string {
     return this.lineage
@@ -692,6 +716,7 @@ export class SaveController {
         savedAt: at,
         token,
         sent: this.knownOurs(),
+        mark: formatMark(this.mark()),
         ...confirmed,
       } satisfies DraftContent)
       this.draftToken = token
@@ -960,6 +985,7 @@ export class SaveController {
     if (!this.conflict && this.hasUnsaved()) {
       try {
         this.frozen = this.opts.read()
+        this.frozenMark = this.mark()
       } catch {
         // The local draft is all there is; it is offered when the page opens next.
       }
@@ -1031,6 +1057,15 @@ export class SaveController {
     this.raise(info)
   }
 
+  // The person had both sides in front of them: whichever they chose, what they go on with comes after both.
+  private chosen(info: ConflictInfo | null) {
+    this.marks = mergeMarks(
+      this.marks,
+      markOfVersion(info?.draft?.version),
+      markOfVersion(info?.theirs.committed?.version),
+    )
+  }
+
   // Keep the person's text: store it again on top of the file as it is now.
   keepMine(): Promise<void> {
     this.activity++
@@ -1038,6 +1073,7 @@ export class SaveController {
     this.uncertain = false
     const info = this.conflict
     this.conflict = null
+    this.chosen(info)
     if (info?.kind === 'draft') {
       if (info.draft) {
         // The draft the dialog showed; kept as the server's because the person chose to replace it.
@@ -1079,6 +1115,8 @@ export class SaveController {
     this.uncertain = false
     const info = this.conflict
     this.conflict = null
+    this.edits++
+    this.chosen(info)
     this.clearTimer()
     this.unsentSince = undefined
     this.frozen = undefined
@@ -1204,7 +1242,11 @@ export class SaveController {
       // draft that holds it (with the save's keys), is stored on the new file and committed, as the leave would have.
       if (this.frozen && frozenOthers) this.frozen = { ...this.frozen, others: frozenOthers }
       if (this.hasUnsaved() || this.serverDraft) {
-        if (!this.frozen && this.serverDraft) this.frozen = this.draftContent(this.serverDraft, change)
+        if (!this.frozen && this.serverDraft) {
+          this.frozen = this.draftContent(this.serverDraft, change)
+          // The draft's edits and no more: the editor may have had text that could not be read any more.
+          this.frozenMark = markOfVersion(this.serverDraft.version)
+        }
         this.forceStore = true
         this.wantCommit = true
       }
@@ -1246,6 +1288,8 @@ export class SaveController {
     this.unsentSince = undefined
     this.frozen = undefined
     // Replaces the editor's text with this page, so what is adopted is what is shown.
+    this.edits++
+    this.marks = mergeMarks(this.marks, markOfVersion(page.draft?.version), markOfVersion(page.committed?.version))
     this.file = page
     this.lineage = page.draft?.baseRev ?? page.rev
     this.serverDraft = page.draft ? toServerDraft(page.draft) : null
@@ -1484,7 +1528,7 @@ export class SaveController {
         this.serverDraft = dv ? toServerDraft(dv) : null
         this.stale = !!dv
         this.wantCommit = false
-        this.raise({ kind: 'file', theirs: file, mine }, base)
+        this.raise({ kind: 'file', theirs: swept ? { ...file, committed: swept } : file, mine }, base)
         return 'stop'
       }
       case 'committed':
@@ -1534,10 +1578,12 @@ export class SaveController {
     const started = this.clock()
     // The body is the editor's own writing: not one nobody edited, nor one typed as Markdown.
     let written = false
+    let mark: Mark
     try {
       const typed = this.frozen ?? this.opts.read()
       written = !this.frozen && typed.body !== undefined && !typed.bodyTyped
       content = this.filled(typed)
+      mark = this.frozen ? this.frozenMark : this.mark()
       // What the server shows: its draft when it has a usable one, else the file.
       const shown = this.serverDraft && !this.stale ? draftAsPage(this.file, this.serverDraft) : this.file
       input = buildSave(shown, content, () => this.normalize(shown.body))
@@ -1594,7 +1640,7 @@ export class SaveController {
     this.uncertain = true
     this.pageWork = this.clock() - started
     try {
-      receipt = await this.opts.api.putDraft(this.file.id, { ...input, prev }, { keepalive })
+      receipt = await this.opts.api.putDraft(this.file.id, { ...input, prev, mark: formatMark(mark) }, { keepalive })
     } catch (e) {
       if (isConflict(e) && e.draft !== undefined && e.current)
         return this.diverged({ file: e.current, draft: e.draft }, seq)
