@@ -65,6 +65,9 @@ export interface KeyValueStorage {
   key(index: number): string | null
 }
 
+// The rule for the future: a new format gets a new prefix (`pb.draft2.`), so that an older interface, which an app can
+// go back to, neither sees nor touches its drafts, and both texts are kept. What this one does not read under its own
+// prefix is left alone and not written over, as a safety net for a change that forgot the rule.
 const PREFIX = 'pb.draft.'
 const SAVED_PREFIX = 'pb.saved.'
 const keyOf = (ref: string) => PREFIX + ref
@@ -138,6 +141,16 @@ export function loadDraft(
     return null
   }
   if (raw === null) return null
+  const d = parseDraft(id, raw)
+  if (!d) return null
+  if (now - d.savedAt <= DRAFT_MAX_AGE_MS) return d
+  // Too old to be what anyone still means to recover.
+  clearDraft(id, storage)
+  return null
+}
+
+// The draft as this interface reads it, or null when it cannot.
+function parseDraft(id: string, raw: string): StoredDraft | null {
   try {
     const d = JSON.parse(raw) as StoredDraft
     if (
@@ -161,39 +174,50 @@ export function loadDraft(
               typeof x.digest === 'string' &&
               (x.onto === undefined || typeof x.onto === 'string'),
           )))
-    ) {
-      if (now - d.savedAt <= DRAFT_MAX_AGE_MS) return d
-      // Too old to be what anyone still means to recover.
-      clearDraft(id, storage)
-      return null
-    }
+    )
+      return d
   } catch {
-    // fall through: unreadable
+    // unreadable
   }
-  // Unreadable or from an unknown format: useless, and in the way.
-  clearDraft(id, storage)
   return null
+}
+
+// What a stored text holds: null when it is not a JSON object, which holds nothing that could be saved.
+function parseObject(raw: string | null): { savedAt?: unknown; keptAt?: unknown } | null {
+  try {
+    const v: unknown = JSON.parse(raw ?? '')
+    return typeof v === 'object' && v !== null && !Array.isArray(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+// A draft of some other format than this one: not to be written over or removed (see PREFIX).
+const isForeign = (id: string, raw: string) => parseObject(raw) !== null && parseDraft(id, raw) === null
+
+// When a draft was written; without a time that can be (none, or one still to come), when the cleaning first met it.
+function timeOf(v: { savedAt?: unknown; keptAt?: unknown }, now: number): number | undefined {
+  return [v.savedAt, v.keptAt].find((t): t is number => typeof t === 'number' && t <= now + 24 * 60 * 60 * 1000)
 }
 
 // Other pages' drafts, oldest first, for making room.
 function otherDrafts(id: string, storage: KeyValueStorage): { key: string; savedAt: number }[] {
-  const out: { key: string; savedAt: number }[] = []
+  const out: { key: string; savedAt: number; foreign: number }[] = []
+  const now = Date.now()
   try {
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i)
       if (!key || !key.startsWith(PREFIX) || key === keyOf(id)) continue
-      let savedAt = 0
-      try {
-        savedAt = (JSON.parse(storage.getItem(key) ?? '{}') as { savedAt?: number }).savedAt ?? 0
-      } catch {
-        // unreadable entries go first
-      }
-      out.push({ key, savedAt })
+      const raw = storage.getItem(key) ?? ''
+      const v = parseObject(raw)
+      // unreadable entries go first; of two of the same age, the one this interface reads
+      const savedAt = v ? (timeOf(v, now) ?? now) : 0
+      out.push({ key, savedAt, foreign: Number(isForeign(key.slice(PREFIX.length), raw)) })
     }
   } catch {
     return []
   }
-  return out.sort((a, b) => a.savedAt - b.savedAt)
+  return out.sort((a, b) => a.savedAt - b.savedAt || a.foreign - b.foreign)
 }
 
 // Returns whether the draft is now stored. When storage is full, the oldest
@@ -209,6 +233,12 @@ export function saveDraft(
     payload = JSON.stringify({ v: 1, id, ...content } satisfies StoredDraft)
   } catch {
     return false
+  }
+  try {
+    const there = storage.getItem(keyOf(id))
+    if (there !== null && isForeign(id, there)) return false
+  } catch {
+    // Storage that cannot be read: the write says whether it works.
   }
   const attempt = () => {
     try {
@@ -232,7 +262,8 @@ export function saveDraft(
 
 export function clearDraft(id: string, storage: KeyValueStorage | null = browserStorage()): void {
   try {
-    storage?.removeItem(keyOf(id))
+    const raw = storage?.getItem(keyOf(id))
+    if (raw != null && !isForeign(id, raw)) storage!.removeItem(keyOf(id))
   } catch {
     // Nothing to do: a draft that cannot be removed is compared with the
     // server version when the page opens, and discarded if it is the same.
@@ -245,19 +276,21 @@ export function pruneExpired(storage: KeyValueStorage | null = browserStorage(),
   if (!storage) return
   try {
     const doomed: string[] = []
+    const stamp: [string, string][] = []
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i)
       if (!key || !(key.startsWith(PREFIX) || key.startsWith(SAVED_PREFIX))) continue
-      let at: number | undefined
-      try {
-        const v = JSON.parse(storage.getItem(key) ?? '') as { savedAt?: number; at?: number }
-        at = v.savedAt ?? v.at
-      } catch {
-        // unreadable: goes
-      }
-      if (typeof at !== 'number' || now - at > DRAFT_MAX_AGE_MS) doomed.push(key)
+      // unreadable: goes
+      const v = parseObject(storage.getItem(key)) as { savedAt?: unknown; keptAt?: unknown; at?: unknown } | null
+      const draft = key.startsWith(PREFIX)
+      const at = v && (draft ? timeOf(v, now) : (v.savedAt ?? v.at))
+      // A draft that says no usable time starts its 30 days now, in a field of its own beside what it holds.
+      if (v && draft && at === undefined) stamp.push([key, JSON.stringify({ ...v, keptAt: now })])
+      else if (typeof at !== 'number' || now - at > DRAFT_MAX_AGE_MS) doomed.push(key)
     }
     for (const key of doomed) storage.removeItem(key)
+    // Last: with no room for it the draft stays as it is, and is met again.
+    for (const [key, value] of stamp) storage.setItem(key, value)
   } catch {
     // Best effort.
   }
@@ -278,8 +311,7 @@ export function clearDraftIf(id: string, token: string, storage: KeyValueStorage
   if (!storage) return
   try {
     const raw = storage.getItem(keyOf(id))
-    if (raw === null) return
-    if ((JSON.parse(raw) as { token?: string }).token === token) storage.removeItem(keyOf(id))
+    if (raw !== null && parseDraft(id, raw)?.token === token) storage.removeItem(keyOf(id))
   } catch {
     // Unreadable or storage failing: leave it.
   }
@@ -297,9 +329,8 @@ export function rebaseDraft(
   if (!storage) return
   try {
     const raw = storage.getItem(keyOf(id))
-    if (raw === null) return
-    const d = JSON.parse(raw) as StoredDraft
-    if (d.token === token) storage.setItem(keyOf(id), JSON.stringify({ ...d, baseRev, sent }))
+    const d = raw === null ? null : parseDraft(id, raw)
+    if (d?.token === token) storage.setItem(keyOf(id), JSON.stringify({ ...d, baseRev, sent }))
   } catch {
     // Best effort; a failure leaves the draft on its old rev.
   }

@@ -1528,7 +1528,10 @@ first version on every platform (owner, 2026-12-21).
 4. If the new version does not report `app.ready` within 20 seconds, the app
    returns to the last good one and does not try that version again.
 5. An older version is refused. From version 1 on, text stored on the device stays
-   readable by the version before.
+   readable by the version before. Drafts are the exception: when their format
+   changes it gets a new key prefix (`pb.draft2.` after `pb.draft.`). An older
+   interface then neither shows nor touches the newer text, and it is there again
+   in the version that wrote it.
 6. For a serious flaw the server names a lowest interface version. The app then
    updates before it opens the account.
 
