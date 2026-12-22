@@ -134,6 +134,7 @@ blockquote{margin:1em 0;padding:0 1em;border-left:3px solid var(--line);color:va
 .math.display{overflow-x:auto;margin:1em 0}ul.pages{list-style:none;padding:0}ul.pages li{padding:6px 0;border-bottom:1px solid var(--line)}
 h2.folder{font-size:1rem;color:var(--mute);margin:1.6em 0 .4em}
 footer{padding-top:12px;padding-bottom:32px;color:var(--mute);font-size:.85rem}footer a{color:var(--mute)}
+@media (pointer:coarse){footer a{position:relative}footer a:after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}}
 input[type=checkbox]{margin-right:.4em}
 body.wide header,body.wide main,body.wide footer{max-width:52rem}body.full header,body.full main,body.full footer{max-width:none}`
 

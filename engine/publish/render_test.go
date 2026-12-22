@@ -174,3 +174,11 @@ func TestStatic(t *testing.T) {
 		}
 	}
 }
+
+// On a touch screen the report link is a target of 44 px, as every control of the app is.
+func TestFooterLinkIsEasyToTap(t *testing.T) {
+	html := string(Page(Site{Title: "T", Lang: "en-US"}, View{Title: "t", Report: "/report", Body: Body("x", opts())}))
+	if !strings.Contains(html, "@media (pointer:coarse){footer a{position:relative}footer a:after{") {
+		t.Error("the footer's link has no larger tap area on a coarse pointer")
+	}
+}
