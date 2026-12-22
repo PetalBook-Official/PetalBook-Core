@@ -19,7 +19,8 @@ export function NotificationRow({
   now,
 }: {
   item: NotificationItem
-  // Called after a click, for the popover that holds the row to close.
+  // Called after a click, for the popover that holds the row to close. There the row stands in from the edges, so its
+  // text is under the popover's title.
   onOpen?: () => void
   now?: number
 }) {
@@ -56,13 +57,14 @@ export function NotificationRow({
   // An administrator's request to view the app as the person: while it waits, the two answers are on the notice.
   const asking = item.kind === 'viewed_as' && item.payload.pending === true
   const request = useViewRequests(asking).data?.requests.find((r) => r.id === item.ref)
-  const cls = `flex min-w-0 items-start gap-2.5 px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${ROW_FACE}`
+  const inset = onOpen ? 'mx-2' : ''
+  const cls = `${inset} flex min-w-0 items-start gap-2.5 px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${ROW_FACE}`
   if (asking && request)
     return (
       <div
         data-slot="notification"
         data-unread={!item.read}
-        className="flex min-w-0 flex-col gap-2 rounded-lg px-2 py-2.5"
+        className={`flex min-w-0 flex-col gap-2 rounded-lg px-2 py-2.5 ${inset}`}
       >
         <div className="flex min-w-0 items-start gap-2.5">{inner}</div>
         <ViewRequestAnswers
@@ -80,7 +82,13 @@ export function NotificationRow({
       {inner}
     </Link>
   ) : (
-    <button type="button" onClick={click} data-slot="notification" data-unread={!item.read} className={`${cls} w-full`}>
+    <button
+      type="button"
+      onClick={click}
+      data-slot="notification"
+      data-unread={!item.read}
+      className={`${cls} ${onOpen ? 'w-[calc(100%-1rem)]' : 'w-full'}`}
+    >
       {inner}
     </button>
   )

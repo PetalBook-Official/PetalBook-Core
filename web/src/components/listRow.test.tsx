@@ -157,6 +157,8 @@ describe('the choice', () => {
     expect(line({ untitled: true }, 'text')).toEqual([])
     expect(line({ folder: '', tags: undefined }, 'folder', 'tags')).toEqual([])
     expect(line({})).toEqual([])
+    // A text that opens with the title: the line after it.
+    expect(line({ label: 'line' }, 'text')).toEqual(['next'])
   })
   it('ignores names it does not know', () => {
     localStorage.setItem(DETAILS_KEY, '["shoes","text"]')

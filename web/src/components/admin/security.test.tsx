@@ -599,7 +599,7 @@ describe('the sign-in providers', () => {
       await click(items[0])
       await settle(() => q('[data-slot="provider-facts"]') !== null, 'the dialog')
       const facts = q('[data-slot="provider-facts"]')!
-      expect(facts.textContent).toContain('company')
+      expect([...document.querySelectorAll('input')].some((i) => i.value === 'company')).toBe(true)
       expect(facts.textContent).toContain(p.lastChecked)
     } finally {
       window.matchMedia = real

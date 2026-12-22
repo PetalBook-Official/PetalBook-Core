@@ -63,7 +63,7 @@ export function LanguagePicker({
         id={`${id}-list`}
         role="listbox"
         aria-label={d.languagesTitle}
-        className="grid max-h-44 max-w-sm min-w-0 grid-cols-1 overflow-y-auto rounded-lg border"
+        className="max-h-44 max-w-sm min-w-0 overflow-y-auto rounded-lg border"
       >
         {extra !== null && (
           <li role="option" aria-selected="false">

@@ -63,9 +63,11 @@ export function secondLine(page: PageSummary, shown: ReadonlySet<Detail>, spansF
   if (shown.has('tags')) for (const text of page.tags ?? []) out.push({ kind: 'tags', text })
   if (shown.has('sources')) for (const text of page.source) out.push({ kind: 'sources', text })
   // An untitled page has its first line for a title already.
-  const text = page.untitled ? '' : page.subtitle || firstLine(page.excerpt)
+  const text = page.untitled ? '' : page.subtitle || firstLine(page.excerpt, page.label)
   if (shown.has('text') && text) out.push({ kind: 'text', text })
   return out
 }
 
-const firstLine = (s: string | undefined) => (s ?? '').split('\n').find((l) => l.trim() !== '') ?? ''
+// The first line that says something the title does not (a text often opens with its title again).
+const firstLine = (s: string | undefined, title: string) =>
+  (s ?? '').split('\n').find((l) => l.trim() !== '' && l.trim() !== title) ?? ''

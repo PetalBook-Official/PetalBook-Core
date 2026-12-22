@@ -165,7 +165,10 @@ function Row({
           <div className={headCls}>{head}</div>
         )}
         {line && !open && (
-          <p className="min-w-0 pb-1 pl-6 text-xs break-words text-muted-foreground" data-slot="attention-line">
+          <p
+            className="min-w-0 pb-1 pl-6 text-xs break-words text-muted-foreground @min-[32rem]/body:pb-2"
+            data-slot="attention-line"
+          >
             {line}
           </p>
         )}

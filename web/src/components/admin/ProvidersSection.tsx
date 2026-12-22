@@ -381,14 +381,13 @@ function useChanged() {
   }
 }
 
-// What is fixed about a provider, or known from the last check: at the head of its edit dialog.
+// What is known of a provider that its form has no field for: at the head of its edit dialog.
 function ProviderFacts({ p }: { p: AuthProvider }) {
   const facts: [string, string][] = [
-    [tp.slug, p.slug],
-    ...(p.class ? [[tp.classLabel, tp.classes[p.class]] as [string, string]] : []),
     ...(p.status.checked ? [[tp.lastChecked, absoluteTime(p.status.checked)] as [string, string]] : []),
     ...(p.domains?.length ? [[tp.org.domainsLabel, p.domains.join(', ')] as [string, string]] : []),
   ]
+  if (facts.length === 0) return null
   return (
     <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs/5" data-slot="provider-facts">
       {facts.map(([k, v]) => (
@@ -435,7 +434,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
   )
   const fault = !p.status.ok && p.status.message
   // A narrow screen: the name with its switch and its menu, one line of what it is and how it does, and a third only for a
-  // fault. The rest (the address, the class, the last check, the domains) is at the head of the edit dialog.
+  // fault. The slug and the class are in the form of the edit dialog, the last check and the domains at its head.
   if (narrow)
     return (
       <li className={`min-w-0 ${CARD_EDGE}`} data-provider={p.slug}>
