@@ -656,6 +656,7 @@ send it and does not need to know it.
   "version": "dev",
   "maxUpload": 10485760,
   "maxImport": 104857600,
+  "publicUrl": "https://notes.example.com",
   "spaces": [{"id": "default", "name": "My notes", "role": "owner", "permissions": ["read", "write", "members", "manage"], "personal": true, "sync": "local", "inbox": "Inbox"}]
 }
 ```
@@ -665,6 +666,21 @@ send it and does not need to know it.
 effective `files.maxBytes` of the caller's tenant (see "The size of one file"),
 at most `--max-upload`. `maxImport` is the same for an import
 (`--max-import`, 100 MiB by default, at most 512 MiB).
+
+`publicUrl` is the address people reach the server at: scheme, host and port, with no trailing slash. It is
+`--public-url`, and, for a request on an organization's own host (see "An organization's own address"), that
+organization's address, the one its mail links are made on. It does not depend on who asks or on the request's
+`Host` otherwise, and it is absent when the server was started without `--public-url` (the request is not on an
+organization's host): a `Host` header behind a proxy does not say what others can reach. The single-user engine
+never sends it. It is not the address of the public pages: those come with their own (`url` in "Public pages",
+which follows `--publish-url`).
+
+A client gives another person addresses on it wherever its own page has an address they cannot open (an app's
+`petalbook://app`, the engine's local address). It takes the organization's `host` (in the session's `tenants`), in
+the scheme of `publicUrl`, for what belongs to the organization the person acts in, when it has one. Two things are
+always on `publicUrl` itself: an invitation (an organization's host answers `404` to one of another organization, and
+the console makes them for any) and the MCP endpoint (its `resource` is on `--public-url`, whichever host it is asked
+on). A browser on the server uses the address of its page.
 
 ## Session
 

@@ -1402,6 +1402,7 @@ export const zhCN = {
     copy: '复制链接',
     copied: '已复制',
     copyFailed: '复制失败，请手动选中链接后复制。',
+    noAddress: '服务器没有公开地址（--public-url），因此没有可复制的链接。请设置后撤销此邀请并重新创建。',
     dismiss: '关闭',
     open: '尚未使用的邀请',
     noInvites: '没有尚未使用的邀请。',

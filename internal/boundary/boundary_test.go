@@ -69,7 +69,7 @@ var knownExceptions = map[string]string{}
 // testSupportPackages are packages only tests of the engine and client sets
 // may import. They move out with those sets, so a test using one still needs
 // nothing of the server.
-var testSupportPackages = []string{"testguard", "client/userstate/userstatetest", "internal/testlink", "client/ghpages/ghtest", "client/unreliable"}
+var testSupportPackages = []string{"testguard", "client/userstate/userstatetest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest", "client/unreliable"}
 
 // testExternalOK are the standard-library paths the tests of the engine set
 // may import although the engine itself may not: the git storage's tests serve
@@ -216,11 +216,11 @@ func chain(parent map[string]string, to string) string {
 // clientPackages are the packages the client-only engine is built from above
 // the engine set: the command, the HTTP layer of one person's spaces, the
 // drafts, the statements of a person's own state and the file that keeps it,
-// the import of Markdown, the data directory lock, the web app (webui and its embedded build, webdist) and the command helpers.
+// the import of Markdown, the data directory lock, the copies of servers' spaces, the web app (webui and its embedded build, webdist) and the command helpers.
 // The server imports them too; they import nothing of the server. Keep in step
 // with the design doc (docs/design/boundary.md, apps.md §5).
 var clientPackages = []string{
-	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/spaces", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages",
+	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/spaces", "client/copies", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages",
 }
 
 // clientForbiddenExternal are import paths the client set may not reach: the

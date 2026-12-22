@@ -20,6 +20,7 @@ import { usePageStyle } from '@/lib/icons/useStyles'
 import { pageWidthOf, type PageWidth } from '@/lib/pageWidth'
 import { showValue } from '@/lib/pageTypes'
 import { canPrint, forceLight, printReady } from '@/lib/printReady'
+import { usePublicPageAddress } from '@/lib/publicAddress'
 import { spaceUrls } from '@/lib/urls'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { t } from '@/i18n'
@@ -162,8 +163,9 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
     else void navigate(spaceUrls(space).page(page.id), { replace: true })
   }
   const [copied, setCopied] = useState<'' | 'done' | 'failed'>('')
-  const copyLink = () =>
-    void navigator.clipboard.writeText(window.location.href).then(
+  const address = usePublicPageAddress()
+  const copyLink = (link: string) =>
+    void navigator.clipboard.writeText(link).then(
       () => setCopied('done'),
       () => setCopied('failed'),
     )
@@ -205,13 +207,21 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
               <p data-slot="print-unavailable" className="text-xs text-muted-foreground">
                 {t.exporting.unavailable}
               </p>
-              <Button type="button" variant="outline" size="sm" data-slot="print-copy-link" onClick={copyLink}>
-                {copied === 'done'
-                  ? t.exporting.copied
-                  : copied === 'failed'
-                    ? t.exporting.copyFailed
-                    : t.exporting.copyLink}
-              </Button>
+              {address !== null && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-slot="print-copy-link"
+                  onClick={() => copyLink(address)}
+                >
+                  {copied === 'done'
+                    ? t.exporting.copied
+                    : copied === 'failed'
+                      ? t.exporting.copyFailed
+                      : t.exporting.copyLink}
+                </Button>
+              )}
             </div>
           )}
         </div>

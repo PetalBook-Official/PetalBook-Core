@@ -2,6 +2,7 @@ import { ListFilter, X } from 'lucide-react'
 import { useTags, useUsedSources } from '@/api/hooks'
 import type { PageType } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { filterableFields, filterCount, noFilters, type TableFilters } from '@/lib/folderTable'
@@ -127,11 +128,11 @@ export function FilterBar({
         {(['from', 'to'] as const).map((side) => (
           <label key={side} className="contents text-xs text-muted-foreground">
             <span className="text-xs text-muted-foreground">{t.ftable[side]}</span>
-            <input
+            <Input
               type="date"
               value={filters[name][side]}
               onChange={(e) => onChange({ ...filters, [name]: { ...filters[name], [side]: e.target.value } })}
-              className="h-9 w-full min-w-0 rounded-md border bg-transparent px-2 text-sm text-foreground pointer-coarse:text-base!"
+              className="h-9 rounded-md px-2 text-sm text-foreground"
             />
           </label>
         ))}

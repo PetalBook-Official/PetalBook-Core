@@ -14,7 +14,8 @@ import (
 // On Linux it looks at the working directory of every process named git (git
 // goes to the top of the work tree before it takes a lock). On macOS and
 // Windows, which do not show another process's working directory cheaply,
-// any process named git counts. Elsewhere it cannot tell.
+// any process named git counts, on macOS except the file system monitor.
+// Elsewhere it cannot tell.
 func GitWorkingIn(dirs []string) (bool, error) {
 	clean := make([]string, 0, len(dirs))
 	for _, d := range dirs {

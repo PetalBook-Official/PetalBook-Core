@@ -47,8 +47,14 @@ type blobFlight struct {
 	err  error
 }
 
-// partialState is what a partial clone needs beyond a full one.
+// partialState is what a partial clone needs beyond a full one: that of a space
+// that follows a remote, or that syncs with one.
 type partialState struct {
+	repo     gitstore.Store // reaches the remote
+	failFast time.Duration
+	// done is told how each fetch ended (nil for nobody).
+	done func(error)
+
 	mu      sync.Mutex
 	flights map[string]*blobFlight // blob id -> the fetch that is bringing it
 	failAt  time.Time              // when a fetch last failed
@@ -58,8 +64,11 @@ type partialState struct {
 // Partial reports whether the clone is partial: the remote's old versions are
 // fetched when asked for.
 func (s *Space) Partial() bool {
-	r := s.rem.Load()
-	return r != nil && r.partial.Load()
+	if r := s.rem.Load(); r != nil {
+		return r.partial.Load()
+	}
+	y := s.syn.Load()
+	return y != nil && y.partial
 }
 
 // enterPartial puts the space in partial mode if its clone is one.
@@ -69,16 +78,24 @@ func (s *Space) enterPartial(ctx context.Context, r *remote) {
 		return
 	}
 	r.partial.Store(true)
-	ps.SetEnsure(s.blobFetcher(r))
+	r.pstate.repo, r.pstate.failFast = r.repo, r.failFast
+	r.pstate.done = func(err error) {
+		if err != nil {
+			s.netFailure(r, err)
+		} else {
+			r.markOK()
+		}
+	}
+	ps.SetEnsure(s.blobFetcher(&r.pstate))
 	if gp, ok := gitstore.Partial(s.cm.git.r()); ok {
-		gp.SetEnsure(s.blobFetcher(r))
+		gp.SetEnsure(s.blobFetcher(&r.pstate))
 	}
 }
 
 // blobFetcher is the function the history reads call for the blobs they lack.
-func (s *Space) blobFetcher(r *remote) gitstore.EnsureFunc {
+func (s *Space) blobFetcher(p *partialState) gitstore.EnsureFunc {
 	return func(ctx context.Context, ids []string) error {
-		fls, err := s.startFetch(r, ids)
+		fls, err := s.startFetch(p, ids)
 		if err != nil {
 			return err
 		}
@@ -103,14 +120,13 @@ func (s *Space) blobFetcher(r *remote) gitstore.EnsureFunc {
 // startFetch makes sure every id is being fetched, joining the fetches that
 // are under way, and returns them. A fetch that failed a moment ago answers
 // again with its failure at once (as FailFast does for a pull).
-func (s *Space) startFetch(r *remote, ids []string) ([]*blobFlight, error) {
-	p := &r.pstate
+func (s *Space) startFetch(p *partialState, ids []string) ([]*blobFlight, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.flights == nil {
 		p.flights = map[string]*blobFlight{}
 	}
-	if p.failErr != nil && time.Since(p.failAt) < r.failFast {
+	if p.failErr != nil && time.Since(p.failAt) < p.failFast {
 		return nil, &NotCachedError{Fetching: false, Err: p.failErr}
 	}
 	var fresh []string
@@ -127,7 +143,7 @@ func (s *Space) startFetch(r *remote, ids []string) ([]*blobFlight, error) {
 		fresh = append(fresh, id)
 	}
 	if len(fresh) > 0 {
-		ps, ok := gitstore.Partial(r.repo)
+		ps, ok := gitstore.Partial(p.repo)
 		if !ok {
 			return nil, errors.New("the repository backend has no partial clones")
 		}
@@ -149,12 +165,8 @@ func (s *Space) startFetch(r *remote, ids []string) ([]*blobFlight, error) {
 				p.failErr = nil
 			}
 			p.mu.Unlock()
-			if err != nil {
-				if s.ctx.Err() == nil {
-					s.netFailure(r, err)
-				}
-			} else {
-				r.markOK()
+			if p.done != nil && (err == nil || s.ctx.Err() == nil) {
+				p.done(err)
 			}
 			f.err = err
 			close(f.done)

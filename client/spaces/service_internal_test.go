@@ -18,13 +18,13 @@ func TestRemoveAllDeletesReadOnlyFilesInReadOnlyFolders(t *testing.T) {
 	if err := os.Chmod(locked, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	if err := removeAll(root); err != nil {
+	if err := RemoveAll(root); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatalf("%v", err)
 	}
-	if err := removeAll(root); err != nil {
+	if err := RemoveAll(root); err != nil {
 		t.Fatalf("a folder that is not there: %v", err)
 	}
 }

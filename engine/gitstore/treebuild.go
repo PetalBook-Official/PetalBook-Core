@@ -63,6 +63,65 @@ func (r *Repo) commitByFolders(ctx context.Context, changes map[string]pathChang
 	if gd, err := r.absGitDir(ctx); err == nil {
 		clearOldIndexes(gd) // what the index way left after a crash
 	}
+	paths := sortedPaths(changes)
+	b, err := r.buildTrees(ctx, headTree, paths, changes)
+	if err != nil {
+		return false, err
+	}
+	// The changes, for the message: renames are a page gone from one place
+	// and come to another with the same content, or the only page gone and
+	// the only page come.
+	cs := describe(paths, changes, b.before)
+	// The index first, as a commit staged in it would be: it fails while
+	// someone else holds the index, and then nothing is committed.
+	if err := r.syncIndex(ctx, paths, changes, b.before); err != nil {
+		return false, err
+	}
+	if b.root == headTree {
+		return false, nil // the change netted out to nothing
+	}
+	if err := r.writeTrees(ctx, b); err != nil {
+		return false, err
+	}
+	args, err := commitTreeArgs(b.root, head)
+	if err != nil {
+		return false, err
+	}
+	commit, err := r.gitIn(ctx, env, []byte(message(cs)+"\n"), args...)
+	if err != nil {
+		return false, err
+	}
+	if args, err = advanceHeadArgs(commit, head); err != nil {
+		return false, err
+	}
+	if _, err := r.git(ctx, args...); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// builtTrees are the trees of a change, not written yet: root is the new root,
+// want the new trees in the order batch (the input of mktree) holds them, and
+// before what the changed paths were.
+type builtTrees struct {
+	root   string
+	want   []string
+	batch  []byte
+	before map[string]treeEntry
+}
+
+func sortedPaths(changes map[string]pathChange) []string {
+	paths := make([]string, 0, len(changes))
+	for p := range changes {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// buildTrees makes, in memory, the trees of base ("" for none) with changes,
+// whose sorted paths are paths. errNotHere when nothing would be left.
+func (r *Repo) buildTrees(ctx context.Context, base string, paths []string, changes map[string]pathChange) (*builtTrees, error) {
 	// The folders on the way to every changed path, the root first.
 	dirs := map[string]bool{"": true}
 	for p := range changes {
@@ -71,9 +130,10 @@ func (r *Repo) commitByFolders(ctx context.Context, changes map[string]pathChang
 		}
 	}
 	trees := map[string]map[string]treeEntry{}
-	if head != "" {
-		if trees, err = r.readTrees(ctx, headTree, dirs); err != nil {
-			return false, err
+	if base != "" {
+		var err error
+		if trees, err = r.readTrees(ctx, base, dirs); err != nil {
+			return nil, err
 		}
 	}
 	// What each path was: for the modes kept and for the commit message.
@@ -85,11 +145,6 @@ func (r *Repo) commitByFolders(ctx context.Context, changes map[string]pathChang
 	}
 	// Apply, removals first: a name that goes as a file may come back as a
 	// folder of the changes, and the other way round.
-	paths := make([]string, 0, len(changes))
-	for p := range changes {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
 	for _, p := range paths {
 		if changes[p].id == "" {
 			delete(dirTree(trees, parentDir(p)), path.Base(p))
@@ -140,7 +195,7 @@ func (r *Repo) commitByFolders(ctx context.Context, changes map[string]pathChang
 			continue
 		}
 		if len(entries) == 0 {
-			return false, errNotHere // nothing left at all
+			return nil, errNotHere // nothing left at all
 		}
 		id := treeObject(entries)
 		if d == "" {
@@ -169,42 +224,22 @@ func (r *Repo) commitByFolders(ctx context.Context, changes map[string]pathChang
 		}
 		want = append(want, id)
 	}
-	// The changes, for the message: renames are a page gone from one place
-	// and come to another with the same content, or the only page gone and
-	// the only page come.
-	cs := describe(paths, changes, before)
-	// The index first, as a commit staged in it would be: it fails while
-	// someone else holds the index, and then nothing is committed.
-	if err := r.syncIndex(ctx, paths, changes, before); err != nil {
-		return false, err
+	return &builtTrees{root: root, want: want, batch: batch.Bytes(), before: before}, nil
+}
+
+// writeTrees stores the trees buildTrees made.
+func (r *Repo) writeTrees(ctx context.Context, b *builtTrees) error {
+	if len(b.want) == 0 {
+		return nil
 	}
-	if root == headTree {
-		return false, nil // the change netted out to nothing
-	}
-	if len(want) > 0 {
-		out, err := r.run(ctx, Cmd{Args: []string{"mktree", "-z", "--missing", "--batch"}, Stdin: batch.Bytes()})
-		if err != nil {
-			return false, err
-		}
-		if got := strings.Fields(out); strings.Join(got, " ") != strings.Join(want, " ") {
-			return false, fmt.Errorf("git made other trees than were built: %v, %v", got, want)
-		}
-	}
-	args, err := commitTreeArgs(root, head)
+	out, err := r.run(ctx, Cmd{Args: []string{"mktree", "-z", "--missing", "--batch"}, Stdin: b.batch})
 	if err != nil {
-		return false, err
+		return err
 	}
-	commit, err := r.gitIn(ctx, env, []byte(message(cs)+"\n"), args...)
-	if err != nil {
-		return false, err
+	if got := strings.Fields(out); strings.Join(got, " ") != strings.Join(b.want, " ") {
+		return fmt.Errorf("git made other trees than were built: %v, %v", got, b.want)
 	}
-	if args, err = advanceHeadArgs(commit, head); err != nil {
-		return false, err
-	}
-	if _, err := r.git(ctx, args...); err != nil {
-		return false, err
-	}
-	return true, nil
+	return nil
 }
 
 func depth(d string) int {

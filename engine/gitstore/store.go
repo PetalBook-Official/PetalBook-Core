@@ -23,7 +23,8 @@ type Store interface {
 	CommitPaths(ctx context.Context, paths []string, message func([]Change) string, author, committer Identity) (bool, error)
 	CommitPathsAs(ctx context.Context, paths []string, known map[string]Blob, message func([]Change) string, author, committer Identity) (bool, error)
 	CommitSubject(ctx context.Context, commit string) string
-	CommitMerge(ctx context.Context, theirs string, put map[string]MergePut, remove []string, message string, author, committer Identity) (string, error)
+	CommitMerge(ctx context.Context, theirs string, put map[string]MergePut, remove []string, message string, author, committer Identity, moving func(commit string) error) (string, error)
+	CommitOn(ctx context.Context, base string, put map[string]MergePut, remove []string, message string, author, committer Identity) (string, error)
 	CommitWithout(ctx context.Context, dir string, ignoreLine string, message string, author, committer Identity) (commit string, err error)
 	CountNotIn(ctx context.Context, other string) (int, error)
 	DiffNames(ctx context.Context, from, to string) ([]Change, error)
@@ -35,6 +36,8 @@ type Store interface {
 	Fetch(ctx context.Context, branch string, initial bool) error
 	FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cursor, error)
 	HasBranch(ctx context.Context, branch string) (bool, error)
+	FindCommit(ctx context.Context, ref string) (string, error)
+	FindRemoteTip(ctx context.Context, branch string) (string, error)
 	Head(ctx context.Context) string
 	IndexBlobs(ctx context.Context, paths []string) (map[string]string, error)
 	Init(ctx context.Context, branch string) error
@@ -42,6 +45,7 @@ type Store interface {
 	KeepUnpushed(ctx context.Context, commit string, now time.Time) (string, error)
 	LastEdits(ctx context.Context, rng string, want func(path string) bool, enough func(found int) bool) (edits map[string]Edit, tip string, err error)
 	Layout(ctx context.Context) (Layout, error)
+	ListTree(ctx context.Context, commit string) ([]TreeEntry, error)
 	ListTreeUnder(ctx context.Context, commit, dir string) ([]TreeEntry, error)
 	Maintain(ctx context.Context) error
 	MergeBase(ctx context.Context, a, b string) (string, error)
@@ -60,9 +64,11 @@ type Store interface {
 	ServeFetch(ctx context.Context, req []byte, w io.Writer, tip func(context.Context) (ServedTip, error)) error
 	ServeRefs(ctx context.Context, protocol string, w io.Writer) error
 	SetRemote(ctx context.Context, url string) error
+	StaleGitLocks(ctx context.Context, now time.Time) (left []string, err error)
 	TouchesOutside(ctx context.Context, dir string) (bool, error)
 	TrackedFiles(ctx context.Context, commit string) ([]string, error)
 	TrackedUnder(ctx context.Context, dir string) ([]string, error)
+	UntrackedAll(ctx context.Context) ([]string, error)
 	WriteLastGood(ctx context.Context, branch, hash string) error
 }
 
@@ -81,6 +87,7 @@ type PartialStore interface {
 	MissingEverything(ctx context.Context, commit string) ([]string, error)
 	MissingForMove(ctx context.Context, from, to string) ([]string, error)
 	PrefetchMove(ctx context.Context, from, to string) error
+	RemoveTempPacks(ctx context.Context)
 	SetEnsure(f EnsureFunc)
 	StopFilter(ctx context.Context) error
 }

@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 )
 
 // ErrMissing: objects the clone lacks could not be had.
@@ -70,35 +69,6 @@ func (r *Repo) IsPartial(ctx context.Context) bool {
 	return false
 }
 
-// netIn is net with something on standard input.
-func (r *Repo) netIn(ctx context.Context, timeout time.Duration, stdin []byte, args ...string) (string, error) {
-	var env, secrets []string
-	if r.opt.Cred != nil {
-		e, s, cleanup, err := r.opt.Cred.prepare()
-		if err != nil {
-			var ce *CredentialError
-			if errors.As(err, &ce) {
-				kind := KindAuth
-				if ce.Offline {
-					kind = KindOffline
-				}
-				return "", &NetError{kind, Scrub(ce.Msg), err}
-			}
-			return "", &NetError{KindAuth, "the stored credential cannot be used", err}
-		}
-		defer cleanup()
-		env, secrets = e, s
-	}
-	ctx, cancel := r.netContext(ctx, timeout)
-	defer cancel()
-	out, err := r.run(ctx, Cmd{Args: args, Env: env, Secrets: secrets, Stdin: stdin})
-	if err != nil {
-		sub, _ := subcommand(args)
-		return "", classify(sub, err)
-	}
-	return strings.TrimRight(out, "\n"), nil
-}
-
 // FetchFiltered is Fetch for a partial clone: commits and trees, no file
 // contents. The remote becomes a promisor remote of the clone.
 func (r *Repo) FetchFiltered(ctx context.Context, branch string, initial bool) error {
@@ -109,8 +79,7 @@ func (r *Repo) FetchFiltered(ctx context.Context, branch string, initial bool) e
 	if initial {
 		t = r.opt.InitialTimeout
 	}
-	_, err := r.net(ctx, t, "fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", branch)
-	return err
+	return r.fetch(ctx, t, nil, "--quiet", "--no-tags", "--filter=blob:none", "origin", branch)
 }
 
 // blobBatch is how many ids one fetch asks for.
@@ -133,7 +102,7 @@ func (r *Repo) FetchBlobs(ctx context.Context, ids []string) error {
 			t = r.opt.InitialTimeout
 		}
 		stdin := []byte(strings.Join(batch, "\n") + "\n")
-		if _, err := r.netIn(ctx, t, stdin, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin", "--stdin"); err != nil {
+		if err := r.fetch(ctx, t, stdin, "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin", "--stdin"); err != nil {
 			return err
 		}
 	}

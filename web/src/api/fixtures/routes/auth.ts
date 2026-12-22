@@ -569,6 +569,8 @@ export const authRoutes: Route[] = [
       ...(current(c.data.auth)?.siteAdmin === true || c.data.auth.mode === 'single' ? { version: 'fixture' } : {}),
       maxUpload: 10 << 20,
       maxImport: 100 << 20,
+      // The single-user engine has no public address (docs/api.md, "Meta").
+      ...(c.data.auth.mode !== 'single' && c.data.auth.publicUrl ? { publicUrl: c.data.auth.publicUrl } : {}),
       // Nothing of an organization the session has not proved itself to.
       spaces: c.data.spaces
         .filter((s) => !c.data.auth.gates?.[s.tenant ?? HOME_ID])

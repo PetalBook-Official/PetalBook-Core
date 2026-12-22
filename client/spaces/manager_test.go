@@ -555,3 +555,36 @@ func TestAcquireOpenOpensNothingAndDoesNotCountAsUse(t *testing.T) {
 	r.m.Sweep()
 	settle(t, "a space only the engine held closes by its idle time", func() bool { return r.closed(id(0)) })
 }
+
+// A space opened for the engine's own work closes with it, and makes no other
+// give way; one a person came to meanwhile stays.
+func TestAcquireQuietClosesWhatItOpened(t *testing.T) {
+	r := newRig(t, 2, spaces.Options{MaxOpen: 1, Idle: time.Minute})
+	ctx := context.Background()
+	_, release, err := r.m.Acquire(ctx, "S000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	_, quiet, err := r.m.AcquireQuiet(ctx, "S000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.m.OpenIDs(); len(got) != 2 {
+		t.Errorf("open: %v", got)
+	}
+	quiet()
+	quiet()
+	settle(t, "a space opened quietly closes with its last use", func() bool { return len(r.m.OpenIDs()) == 1 })
+	if got := r.m.OpenIDs(); got[0] != "S000000000" {
+		t.Errorf("open after: %v", got)
+	}
+	_, quiet, err = r.m.AcquireQuiet(ctx, "S000000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	quiet()
+	if got := r.m.OpenIDs(); len(got) != 1 {
+		t.Errorf("a space in use was closed: %v", got)
+	}
+}

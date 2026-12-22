@@ -31,6 +31,11 @@ var (
 	ErrPathTaken = errors.New("another space is kept in this folder")
 )
 
+// ErrCopy: the space is a copy of a server's space (Entry.Account), which is
+// renamed, removed and connected as one (client/copies), never as a space of
+// the engine's own.
+var ErrCopy error = &InvalidError{Msg: "This space is a copy of a space on a server; it is managed with the server's spaces kept on this device."}
+
 // Sync states a registry entry reports (see the Space of the API): what was
 // last known, so a listing never has to open a space.
 const (
@@ -65,7 +70,13 @@ type Entry struct {
 	// registry has noted (it notes a visit at most once every VisitEvery); the
 	// zero time when never.
 	VisitedAt time.Time
+	// Account is the account a copy of a server's space belongs to, "" for a
+	// space of the engine's own. A copy is never the personal space.
+	Account string
 }
+
+// IsCopy reports whether the space is a copy of a server's space.
+func (e Entry) IsCopy() bool { return e.Account != "" }
 
 // MaxPinned is how many spaces the person may pin.
 const MaxPinned = 20
@@ -106,7 +117,7 @@ const entryCols = `id, path, name, inbox, personal, position, created, sync, rem
 
 // Load reads the registry from the state file.
 func Load(ctx context.Context, db DB) (*Registry, error) {
-	rows, err := db.Q().Query(ctx, `SELECT `+entryCols+`, pinned_at, visited_at FROM spaces`)
+	rows, err := db.Q().Query(ctx, `SELECT `+entryCols+`, pinned_at, visited_at, account FROM spaces`)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +131,7 @@ func Load(ctx context.Context, db DB) (*Registry, error) {
 			pinned   sql.NullInt64
 			visited  sql.NullInt64
 		)
-		if err := rows.Scan(&e.ID, &e.Path, &e.Name, &e.Inbox, &personal, &e.Position, &created, &e.Sync, &e.Remote, &pinned, &visited); err != nil {
+		if err := rows.Scan(&e.ID, &e.Path, &e.Name, &e.Inbox, &personal, &e.Position, &created, &e.Sync, &e.Remote, &pinned, &visited, &e.Account); err != nil {
 			return nil, err
 		}
 		e.PinnedAt = pinned.Int64
@@ -204,9 +215,15 @@ func (r *Registry) put(e Entry) {
 
 // Insert adds a space. Name and Inbox are required; Sync defaults to
 // SyncLocal, Created to now and Position to the end. The first space of a
-// registry that has no personal space becomes it. It returns the entry as
-// stored.
+// registry that has no personal space becomes it, unless it is a copy. It
+// returns the entry as stored.
 func (r *Registry) Insert(ctx context.Context, e Entry) (Entry, error) {
+	return r.InsertWith(ctx, e, nil)
+}
+
+// InsertWith is Insert with more to write in the same transaction (with, when
+// not nil).
+func (r *Registry) InsertWith(ctx context.Context, e Entry, with func(q userstate.Q) error) (Entry, error) {
 	if e.ID == "" || e.Name == "" || e.Inbox == "" {
 		return Entry{}, errors.New("spaces: a space needs an id, a name and an inbox")
 	}
@@ -239,7 +256,7 @@ func (r *Registry) Insert(ctx context.Context, e Entry) (Entry, error) {
 	if e.Position == 0 {
 		e.Position = pos
 	}
-	if !hasPersonal {
+	if !hasPersonal && !e.IsCopy() {
 		e.Personal = true
 	} else if e.Personal {
 		// Only the first space is personal on insertion; moving it is a
@@ -250,8 +267,14 @@ func (r *Registry) Insert(ctx context.Context, e Entry) (Entry, error) {
 	if e.Personal {
 		personal = 1
 	}
-	_, err := r.db.Q().Exec(ctx, `INSERT INTO spaces(`+entryCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.ID, e.Path, e.Name, e.Inbox, personal, e.Position, e.Created.UnixMilli(), e.Sync, e.Remote)
+	err := r.db.Tx(ctx, "", func(q userstate.Q) error {
+		_, err := q.Exec(ctx, `INSERT INTO spaces(`+entryCols+`, account) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			e.ID, e.Path, e.Name, e.Inbox, personal, e.Position, e.Created.UnixMilli(), e.Sync, e.Remote, e.Account)
+		if err != nil || with == nil {
+			return err
+		}
+		return with(q)
+	})
 	if err != nil {
 		return Entry{}, err
 	}
@@ -320,9 +343,15 @@ func (r *Registry) update(ctx context.Context, id, stmt string, args []any, chan
 
 // Delete removes a space and, in the same transaction, the rows its drafts,
 // favorites and folder moves have in the person's state. When it was the
-// personal space, the oldest of the others becomes it; promoted is its id,
-// or "" when nothing changed hands.
+// personal space, the oldest of the others that is not a copy becomes it;
+// promoted is its id, or "" when nothing changed hands.
 func (r *Registry) Delete(ctx context.Context, id string) (promoted string, err error) {
+	return r.DeleteWith(ctx, id, nil)
+}
+
+// DeleteWith is Delete with more to write in the same transaction (with, when
+// not nil).
+func (r *Registry) DeleteWith(ctx context.Context, id string, with func(q userstate.Q) error) (promoted string, err error) {
 	r.wmu.Lock()
 	defer r.wmu.Unlock()
 	gone, ok := r.Get(id)
@@ -332,7 +361,7 @@ func (r *Registry) Delete(ctx context.Context, id string) (promoted string, err 
 	var next *Entry
 	if gone.Personal {
 		for _, o := range r.List() {
-			if o.ID == id {
+			if o.ID == id || o.IsCopy() {
 				continue
 			}
 			if next == nil || o.Created.Before(next.Created) || (o.Created.Equal(next.Created) && o.ID < next.ID) {
@@ -354,7 +383,10 @@ func (r *Registry) Delete(ctx context.Context, id string) (promoted string, err 
 				return err
 			}
 		}
-		return userstate.ForgetSpace(ctx, q, id)
+		if err := userstate.ForgetSpace(ctx, q, id); err != nil || with == nil {
+			return err
+		}
+		return with(q)
 	})
 	if err != nil {
 		return "", err

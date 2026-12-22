@@ -1,0 +1,151 @@
+package copies
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// A copy of a space that the server does not know.
+//
+// The space was deleted, or the server was restored from a backup older than
+// it. Either way the copy may be the last one, so it is held: it can be read
+// and exported and not written in, and it goes goneKeep after the first such
+// answer, or at once when the person says so. When the server knows the space
+// again, the copy goes on as before.
+//
+// How long that has been is not read off the date, which may be wrong by years
+// and put right the next minute. It is added up from one such answer to the
+// next, and counts
+//
+//   - the time this process ran between the two, by a clock nobody sets;
+//   - or else what the date says has passed since the latest date that any of
+//     these answers came at;
+//
+// and of either at most goneStep, however long ago the last answer was.
+//
+// So a date that jumps ahead counts for a day at most, once, and one that jumps
+// to and fro for nothing more. After such a jump only the time running counts
+// until the true date is past it: that holds the copy longer, never shorter.
+// Counting removes nothing by itself. That takes one more answer.
+
+const (
+	// goneKeep is how long a copy is held.
+	goneKeep = 30 * 24 * time.Hour
+	// goneStep is the most that one answer adds.
+	goneStep = 24 * time.Hour
+	// goneNote is how much has to be added for it to be written down: as much is
+	// lost, at most, each time the engine stops.
+	goneNote = 10 * time.Minute
+)
+
+// goneCount is how long the server has not known the space of a copy.
+type goneCount struct {
+	// Seen is the latest date of the answers that counted, zero while the last
+	// word on the space was another.
+	Seen time.Time
+	// For is what is counted until then.
+	For time.Duration
+}
+
+// held says whether the copy may be the last one of its space. It stays so when
+// the sign-in ends: nobody has said that the space is there.
+func (g goneCount) held() bool { return !g.Seen.IsZero() }
+
+func (g goneCount) over() bool { return g.held() && g.For >= goneKeep }
+
+// add is g after another answer at now, ran after the last one as far as this
+// process knows (0 when it does not).
+func (g goneCount) add(now time.Time, ran time.Duration) goneCount {
+	now = time.UnixMilli(now.UnixMilli()).UTC() // the date alone, as the file has it
+	if !g.held() {
+		return goneCount{Seen: now}
+	}
+	g.For += max(min(max(ran, now.Sub(g.Seen)), goneStep), 0)
+	if now.After(g.Seen) {
+		g.Seen = now
+	}
+	return g
+}
+
+// until is the day the copy is held to, as things stand.
+func (g goneCount) until(now time.Time) time.Time {
+	from := g.Seen
+	if now.Before(from) {
+		from = now // that date was wrong
+	} else if at := now.Add(-goneStep); from.Before(at) {
+		from = at
+	}
+	return from.Add(goneKeep - g.For).UTC()
+}
+
+// heard takes note of whether the server knows the space of a copy, and gives
+// the copy as it is then. h is an answer to the copy's own sign-in or, when that
+// has ended, to another of the account.
+func (s *Service) heard(ctx context.Context, r row, h Head) (row, error) {
+	gone := h.State == HeadGone
+	if !gone && (!r.Gone.held() || !decideHead(situation{Space: r.Space}, h).Known) || h.Space != r.Space {
+		return r, nil
+	}
+	ran := s.opt.Running()
+	now := s.now()
+	err := s.update(ctx, r.ID, func(r *row) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		c := s.copies[r.ID]
+		if c == nil {
+			return
+		}
+		if !gone {
+			r.Gone, c.goneAt = goneCount{}, nil
+			return
+		}
+		if r.Gone.over() {
+			return // enough
+		}
+		between := time.Duration(0)
+		if c.goneAt != nil {
+			between = ran - *c.goneAt
+		}
+		next := r.Gone.add(now, between)
+		if c.goneAt != nil && r.Gone.held() && next.For-r.Gone.For < goneNote && !next.over() {
+			return // it is counted with a later one
+		}
+		if r.Gone.held() && next.For == r.Gone.For {
+			next = r.Gone // nothing to write
+		}
+		r.Gone, c.goneAt = next, &ran
+	}, nil)
+	if err != nil && !errors.Is(err, ErrNoCopy) { // turned off meanwhile
+		return r, err
+	}
+	if now, ok := s.row(r.ID); ok {
+		r = now
+	}
+	return r, nil
+}
+
+// onlyHere is unsentIn, but for a copy that may be the last one of its space all
+// of it counts.
+func (s *Service) onlyHere(ctx context.Context, r row) string {
+	if r.Gone.held() {
+		return "the server does not have the space"
+	}
+	return s.unsentIn(ctx, r)
+}
+
+// heldSpaces are the spaces of an account whose copies are held.
+func (s *Service) heldSpaces(account string) map[string]bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out map[string]bool
+	for _, c := range s.copies {
+		if c.Account == account && c.Gone.held() {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[c.Space] = true
+		}
+	}
+	return out
+}

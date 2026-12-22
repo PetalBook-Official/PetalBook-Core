@@ -3766,6 +3766,7 @@
  "GET /api/meta 200": {
   "maxImport": "number",
   "maxUpload": "number",
+  "publicUrl?": "string",
   "spaces": [
    {
     "canExport": "boolean",

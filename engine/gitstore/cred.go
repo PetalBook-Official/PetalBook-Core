@@ -48,6 +48,9 @@ type Token struct {
 	// host: if the remote redirects somewhere else and that place asks for a
 	// password, it gets none.
 	URL string
+	// NoRedirects: no redirect is followed at all, not even of the first
+	// request. For a server that is the only one the token is for.
+	NoRedirects bool
 }
 
 // CredentialScope is what a token is given for: "scheme://host[:port]" of an
@@ -87,13 +90,18 @@ func (t Token) prepare() ([]string, []string, func(), error) {
 	if scope := credentialScope(t.URL); scope != "" {
 		key = "credential." + scope + ".helper"
 	}
+	redirects := "initial"
+	if t.NoRedirects {
+		redirects = "false"
+	}
 	env := []string{
 		"GIT_CONFIG_COUNT=3",
 		"GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0=",
 		"GIT_CONFIG_KEY_1=" + key, "GIT_CONFIG_VALUE_1=" + tokenHelper,
 		// A redirect is followed only for the first request of a conversation,
-		// which is git's default; said here so no configuration can widen it.
-		"GIT_CONFIG_KEY_2=http.followRedirects", "GIT_CONFIG_VALUE_2=initial",
+		// which is git's default (or not at all); said here so no configuration
+		// can widen it.
+		"GIT_CONFIG_KEY_2=http.followRedirects", "GIT_CONFIG_VALUE_2=" + redirects,
 		"PETALBOOK_GIT_USER=" + user, "PETALBOOK_GIT_TOKEN=" + tok,
 	}
 	return env, []string{tok}, func() {}, nil

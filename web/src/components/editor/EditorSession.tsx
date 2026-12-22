@@ -1445,9 +1445,11 @@ export function EditorSession({
                       : 'flex flex-1 flex-col'
                 }
               >
+                {/* While the bar is up it is out of sight but keeps its room: taken out, the text under it would jump up
+                    as the keyboard opens and down again as it closes. */}
                 {editor && !readOnly && (
                   <div
-                    className={`sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'hidden' : ''}`}
+                    className={`sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
                       <EditorToolbar editor={editor} />
@@ -1574,10 +1576,12 @@ export function EditorSession({
                   </div>
                   {editor && (
                     <>
-                      <EditorContent editor={editor} />
+                      {/* What Tiptap floats over the text (the bubble over a selection, a link's and an image's popover)
+                          is a child of this box: placed in it, it scrolls with the text whatever it is that scrolls. */}
+                      <EditorContent editor={editor} className="relative" />
                       {!readOnly && (
                         <>
-                          <SelectionBubble editor={editor} />
+                          <SelectionBubble editor={editor} bar={keyboardBar} />
                           <PageLinkPicker
                             editor={editor}
                             space={space}

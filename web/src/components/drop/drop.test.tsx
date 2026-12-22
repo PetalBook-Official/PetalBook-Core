@@ -603,6 +603,17 @@ describe('an upload on its way, and the kinds of item', () => {
     await settle(() => rows().some((r) => r.textContent!.includes('slow.png')), 'the new item')
   })
 
+  it('says only that it is uploading, without a number, while nothing is said of its way', async () => {
+    await boot()
+    FakeXhr.onSend = () => new Promise<void>(() => {})
+    paste(document.body, { files: [png('mute.png')] })
+    await settle(() => bars().length === 1, 'the item on its way')
+    expect(bars()[0].textContent).toContain(tdr.add.sending('mute.png'))
+    expect(bars()[0].textContent).not.toMatch(/\d%/)
+    const bar = bars()[0].querySelector('[role="progressbar"]')!
+    expect(bar.hasAttribute('aria-valuenow')).toBe(false)
+  })
+
   it('calls an upload off with its button, with no error and nothing added', async () => {
     await boot()
     FakeXhr.onSend = () => new Promise<void>(() => {})
