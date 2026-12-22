@@ -31,7 +31,8 @@ it('takes the place from what the session says', async () => {
   const session = (body: object) =>
     vi.stubGlobal(
       'fetch',
-      async () => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }),
+      async () =>
+        new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'PetalBook-API': '1' } }),
     )
   session({ mode: 'single', local: { multiSpace: true } })
   await api.session()
