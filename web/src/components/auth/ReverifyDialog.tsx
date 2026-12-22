@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { KeyRound, Mail } from 'lucide-react'
 import { api, ApiError, setReverifyHost } from '@/api/client'
 import type { ReverifyOffer } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -12,6 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Steps } from '@/components/ui/motion'
+import { useNotice } from '@/lib/useNotice'
 import { ts } from '@/i18n/signin'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
@@ -70,7 +72,7 @@ export function ReverifyDialog({
   // On an organization's own host a passkey is used on the app's host.
   const tenantHost = useTenantHost()
   const [busy, setBusy] = useState<'passkey' | 'password' | 'send' | 'code' | 'leave' | null>(null)
-  const [error, setError] = useState('')
+  const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [sentTo, setSentTo] = useState('')
@@ -93,7 +95,7 @@ export function ReverifyDialog({
     if (tenantHost) return goToAppForPasskey(tenantHost)
     if (!passkeysSupported()) return setError(tr.passkeyUnsupported)
     setBusy('passkey')
-    setError('')
+    hold()
     try {
       const { ceremony, options } = await api.reverifyPasskeyBegin()
       const credential = await getCredential(options)
@@ -103,6 +105,7 @@ export function ReverifyDialog({
       if (e instanceof ApiError) setError(failed(e, tr.passkeyFailed))
       else setError(passkeyFailure(e) === 'canceled' ? tr.passkeyCanceled : tr.passkeyFailed)
     }
+    settle()
     setBusy(null)
   }
 
@@ -110,7 +113,7 @@ export function ReverifyDialog({
     e.preventDefault()
     if (busy || !password || cooling) return
     setBusy('password')
-    setError('')
+    hold()
     try {
       await api.reverifyPassword(password)
       return onVerified()
@@ -118,13 +121,14 @@ export function ReverifyDialog({
       setError(failed(err, tr.wrongPassword))
       setPassword('')
     }
+    settle()
     setBusy(null)
   }
 
   const sendCode = async () => {
     if (busy || cooling) return
     setBusy('send')
-    setError('')
+    hold()
     try {
       const r = await api.reverifyEmailBegin()
       setSentTo(r.address)
@@ -134,6 +138,7 @@ export function ReverifyDialog({
     } catch (e) {
       setError(failed(e, tr.failed))
     }
+    settle()
     setBusy(null)
   }
 
@@ -141,7 +146,7 @@ export function ReverifyDialog({
     e.preventDefault()
     if (busy || code.length !== 6 || cooling) return
     setBusy('code')
-    setError('')
+    hold()
     try {
       await api.reverifyEmailFinish(code)
       return onVerified()
@@ -149,6 +154,7 @@ export function ReverifyDialog({
       setError(failed(err, tr.wrongCode))
       setCode('')
     }
+    settle()
     setBusy(null)
   }
 
@@ -179,13 +185,14 @@ export function ReverifyDialog({
           <DialogTitle>{tr.title}</DialogTitle>
           <DialogDescription id="reverify-help">{tr.help}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4">
+        <Steps step={step} depth={step === 'code' ? 1 : 0} className="flex flex-col gap-4">
           {step === 'choose' ? (
             <>
               {has('passkey') && (
                 <Button
                   type="button"
                   className={`${touch} w-full`}
+                  busy={busy === 'passkey'}
                   disabled={busy !== null}
                   onClick={() => void presentPasskey()}
                 >
@@ -200,7 +207,7 @@ export function ReverifyDialog({
               {has('password') && (
                 <>
                   {has('passkey') && <Divider />}
-                  <form className="grid gap-3" onSubmit={(e) => void submitPassword(e)}>
+                  <form className="flex flex-col gap-3" onSubmit={(e) => void submitPassword(e)}>
                     <Field
                       label={tr.passwordLabel}
                       help={tr.passwordHelp}
@@ -212,7 +219,12 @@ export function ReverifyDialog({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                     />
-                    <Button type="submit" className={touch} disabled={busy !== null || !password || cooling}>
+                    <Button
+                      type="submit"
+                      className={touch}
+                      busy={busy === 'password'}
+                      disabled={busy !== null || !password || cooling}
+                    >
                       {busy === 'password' ? tr.verifying : tr.passwordSubmit}
                     </Button>
                   </form>
@@ -225,6 +237,7 @@ export function ReverifyDialog({
                     type="button"
                     variant="outline"
                     className={`${touch} w-full`}
+                    busy={busy === 'send'}
                     disabled={busy !== null || cooling}
                     onClick={() => void sendCode()}
                   >
@@ -268,7 +281,7 @@ export function ReverifyDialog({
               )}
             </>
           ) : (
-            <form className="grid gap-3" onSubmit={(e) => void submitCode(e)}>
+            <form className="flex flex-col gap-3" onSubmit={(e) => void submitCode(e)}>
               <p className="text-sm" role="status">
                 {tr.emailSent(sentTo)}
               </p>
@@ -285,7 +298,12 @@ export function ReverifyDialog({
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               />
-              <Button type="submit" className={touch} disabled={busy !== null || code.length !== 6 || cooling}>
+              <Button
+                type="submit"
+                className={touch}
+                busy={busy === 'code'}
+                disabled={busy !== null || code.length !== 6 || cooling}
+              >
                 {busy === 'code' ? tr.verifying : tr.codeSubmit}
               </Button>
               <div className="flex flex-wrap gap-2">
@@ -313,8 +331,10 @@ export function ReverifyDialog({
               </div>
             </form>
           )}
-          <FormMessage>{message}</FormMessage>
-        </div>
+          <FormNotice attempt={attempt} stale={stale}>
+            {message}
+          </FormNotice>
+        </Steps>
         <DialogFooter>
           <Button type="button" variant="outline" className={touch} onClick={onCancel}>
             {tr.cancel}

@@ -22,7 +22,11 @@ export const signinZhCN = {
     withProvider: (name: string) => `使用${named(name)}登录`,
     // 各品牌要求的按钮用语。
     withBrand: { google: '使用 Google 账号登录', microsoft: '使用 Microsoft 登录', apple: '通过 Apple 登录' },
-    goingTo: (name: string) => `正在前往${lead(name)}${name}……`,
+    // On the way to another site: the heading, and the line under it for an organization's single sign-on or a provider.
+    goingTo: (name: string) => `正在前往${named(name)}的登录页面`,
+    goingToSso: '你的组织使用单点登录。',
+    goingToProvider: (app: string) => `登录完成后会返回${named(app)}。`,
+    goingCancel: '取消',
     usePassword: '改用密码登录',
     passkeyButton: '使用通行密钥登录',
     passkeyOnApp: (app: string) => `在 ${app} 上使用通行密钥登录`,

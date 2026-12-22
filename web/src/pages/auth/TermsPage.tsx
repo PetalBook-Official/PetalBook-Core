@@ -4,8 +4,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, isConflict, setTermsNeeded, type TermsNeeded } from '@/api/client'
 import { applySession, useSession } from '@/api/hooks'
 import { AuthLayout } from '@/components/auth/AuthLayout'
-import { FormMessage } from '@/components/auth/Field'
+import { FormMessage, FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
+import { useNotice } from '@/lib/useNotice'
 import { adoptCurrentTenantId, currentTenantId, HOME_TENANT } from '@/lib/currentTenant'
 import { writeAddressOrg } from '@/lib/orgAddress'
 import { activeTenantClient } from '@/lib/tenantClient'
@@ -13,7 +15,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 
 const LINK =
-  'inline-flex min-h-6 items-center text-sm text-primary underline underline-offset-4 hover:no-underline touch-hit-y [overflow-wrap:anywhere]'
+  'inline-flex min-h-6 items-center text-sm text-primary underline underline-offset-4 hover:no-underline touch-hit-y [overflow-wrap:anywhere] pb-press active:opacity-60'
 
 // A link to a page of the terms, opened beside the app so what the person is agreeing to stays on screen. A link
 // the layer has not set is not shown.
@@ -35,7 +37,9 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
   const navigate = useNavigate()
   const session = useSession()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  // Which button the wait is for: it alone shows it.
+  const [asked, setAsked] = useState<'agree' | 'leave' | null>(null)
+  const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
   const [changed, setChanged] = useState(false)
 
   const org =
@@ -63,8 +67,9 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
   }
 
   const agree = async () => {
+    setAsked('agree')
     setBusy(true)
-    setError('')
+    hold()
     try {
       await api.acceptTerms(needed.layer, needed.version)
       setChanged(false)
@@ -73,6 +78,7 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
       if (isConflict(e)) {
         // The terms are not the ones that were shown: any request the terms block says which are in force now.
         setChanged(true)
+        settle()
         setBusy(false)
         await api.spaces().then(again, () => undefined)
         return
@@ -86,9 +92,10 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
   // switch while this organization's terms are unmet because the request is made for the target), then the app asks
   // again for what it shows. If the target's own terms are due too, the next refusal shows this page for that layer.
   const goTo = async (place: { id: string; slug: string | null }) => {
+    setAsked(null)
     const was = { id: currentTenantId(), slug: session.data?.user?.tenants?.find((x) => x.id === needed.layer)?.slug }
     setBusy(true)
-    setError('')
+    hold()
     adoptCurrentTenantId(place.id)
     writeAddressOrg(place.slug)
     try {
@@ -104,8 +111,9 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
   }
 
   const signOut = async () => {
+    setAsked('leave')
     setBusy(true)
-    setError('')
+    hold()
     let idp: string | null
     try {
       idp = await api.logout()
@@ -150,13 +158,28 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
           </div>
         </div>
       )}
-      {changed && <FormMessage tone="info">{ts.terms.changedAgain}</FormMessage>}
-      <FormMessage>{error}</FormMessage>
+      <Reveal open={changed}>
+        <FormMessage tone="info">{ts.terms.changedAgain}</FormMessage>
+      </Reveal>
+      <FormNotice attempt={attempt} stale={stale}>
+        {error}
+      </FormNotice>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={busy} onClick={() => void agree()}>
-          {busy ? ts.terms.agreeing : ts.terms.agree}
+        <Button
+          type="button"
+          busy={busy && asked === 'agree' && ts.terms.agreeing}
+          disabled={busy}
+          onClick={() => void agree()}
+        >
+          {ts.terms.agree}
         </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void signOut()}>
+        <Button
+          type="button"
+          variant="outline"
+          busy={busy && asked === 'leave' && ts.held.signingOut}
+          disabled={busy}
+          onClick={() => void signOut()}
+        >
           {ts.held.signOut}
         </Button>
       </div>

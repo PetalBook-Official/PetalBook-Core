@@ -3,6 +3,7 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+@import "./motion.css";
 @import "./titlebar.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -413,21 +414,6 @@
     ::selection {
         background: color-mix(in oklch, var(--ring) 35%, transparent);
     }
-}
-
-/* ---- page motion (CSS only; disabled under prefers-reduced-motion) ---- */
-@keyframes pb-page-in {
-    from {
-        opacity: 0;
-        transform: translateY(6px);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
-.pb-page {
-    animation: pb-page-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* A floating bar (ui/floating-bar) fades in with a slight rise and fades out again; only opacity and transform move.

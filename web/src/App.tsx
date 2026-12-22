@@ -33,6 +33,8 @@ import { FirstSpace } from '@/components/layout/FirstSpace'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { RememberAccount } from '@/components/auth/RememberAccount'
+import { AuthFallback } from '@/components/auth/AuthFallback'
+import { liftCover, useHoldCover } from '@/components/auth/cover'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
@@ -144,8 +146,22 @@ function PrefsGate({ userId, children }: { userId: string; children: ReactNode }
       clearTimeout(wait)
     }
   }, [userId, viewing])
-  return ready ? children : <PageFallback />
+  // Straight from the sign-in, its page still lies over this one: it goes now that there is something to see.
+  useEffect(() => {
+    if (ready) liftCover()
+  }, [ready])
+  return ready ? children : <Waiting />
 }
+
+// The first answers: nothing to see for a moment, as they are mostly there by then, and the plain shape after it.
+const Waiting = () => (
+  <div className="pb-late">
+    <PageFallback />
+  </div>
+)
+
+// The pages without a session (and those a session is held at) are one card in a quiet frame, there from the start.
+const card = (el: ReactNode) => <Suspense fallback={<AuthFallback />}>{el}</Suspense>
 
 // A route's chunk is read: the page's own shape in its place (RouteSkeleton), the plain one for a page with none.
 const later = (el: ReactNode, kind?: RouteKind) => (
@@ -187,7 +203,7 @@ function AuthGate() {
   // A tab that views the app as a person is not that person's browser.
   const own = session.data?.viewAs ? undefined : session.data?.user
   useAdoptAccountLanguage(session.data !== undefined, own?.id ?? null, own?.lang)
-  if (session.isPending) return <PageFallback />
+  if (session.isPending) return <Waiting />
   // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.
   if (viewAsId() !== null) {
     const view = session.data?.viewAs
@@ -219,13 +235,13 @@ function AuthGate() {
     if (!s.user) return <Navigate to={signedOutUrl(browserAddress())} replace />
     // An account the site's administrator disabled: its session reaches its account data and signing out, and the
     // page that offers them is all there is.
-    if (s.restricted) return later(<DisabledAccountPage />)
+    if (s.restricted) return card(<DisabledAccountPage />)
     // A person who must have a passkey and has none: nothing but the page to set one up.
-    if (s.hold === 'passkey') return later(<HeldPage />)
+    if (s.hold === 'passkey') return card(<HeldPage />)
     // A person who signed in with a temporary password: nothing but the page to choose their own.
-    if (s.hold === 'password') return later(<PasswordChangePage />)
+    if (s.hold === 'password') return card(<PasswordChangePage />)
     // The terms of the site, or of an organization, changed: nothing but the page to agree to them.
-    if (termsNeeded) return later(<TermsPage needed={termsNeeded} />)
+    if (termsNeeded) return card(<TermsPage needed={termsNeeded} />)
   }
   // A session for one organization only says so above everything (its refusals elsewhere are not errors to show).
   const scoped = s.user?.scoped ? (s.user.tenants?.find((x) => x.id === s.user?.scoped)?.name ?? '') : ''
@@ -247,7 +263,8 @@ function ToLastSpace() {
   const spaces = useSpaces()
   const session = useSession()
   const { search, hash } = useLocation()
-  if (spaces.isPending) return <PageFallback />
+  useHoldCover(spaces.isPending)
+  if (spaces.isPending) return <Waiting />
   if (spaces.isError && !spaces.data)
     return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   const list = spaces.data.spaces
@@ -263,7 +280,7 @@ function ToLastSpace() {
 function ToTheServer() {
   const { pathname, search } = useLocation()
   useEffect(() => window.location.replace(pathname + search), [pathname, search])
-  return <PageFallback />
+  return <AuthFallback />
 }
 
 // The pages of the app, drawn by AppPages from the address the person was last at: while the settings dialog is open
@@ -306,16 +323,16 @@ const pages: RouteObject[] = [
 // useBlocker (leave-with-unsaved-text guard) needs a data router. Its addresses carry the organization the tab is in
 // (`/o/{slug}/…`, lib/orgAddress): the routes below are the app's own, the same in every organization.
 const router = createOrgRouter([
-  { path: 'login', element: later(<LoginPage />) },
-  { path: 'login/sso', element: later(<SsoEntryPage />) },
-  { path: 'setup', element: later(<SetupPage />) },
-  { path: 'invite', element: later(<InvitePage />) },
-  { path: 'register', element: later(<RegisterPage />) },
-  { path: 'register/confirm', element: later(<RegisterConfirmPage />) },
-  { path: 'register/waiting', element: later(<RegisterWaitingPage />) },
-  { path: 'verify-email', element: later(<VerifyEmailPage />) },
-  { path: 'forgot', element: later(<ForgotPage />) },
-  { path: 'reset-password', element: later(<ResetPasswordPage />) },
+  { path: 'login', element: card(<LoginPage />) },
+  { path: 'login/sso', element: card(<SsoEntryPage />) },
+  { path: 'setup', element: card(<SetupPage />) },
+  { path: 'invite', element: card(<InvitePage />) },
+  { path: 'register', element: card(<RegisterPage />) },
+  { path: 'register/confirm', element: card(<RegisterConfirmPage />) },
+  { path: 'register/waiting', element: card(<RegisterWaitingPage />) },
+  { path: 'verify-email', element: card(<VerifyEmailPage />) },
+  { path: 'forgot', element: card(<ForgotPage />) },
+  { path: 'reset-password', element: card(<ResetPasswordPage />) },
   { path: 'oauth/authorize', element: <ToTheServer /> },
   { path: 'as/:id', element: <ToViewAs /> },
   // The content rules and where a public page's "Report" link leads: signed in or not (docs/api.md, "Reports and
@@ -326,7 +343,7 @@ const router = createOrgRouter([
     element: <AuthGate />,
     children: [
       // The page an MCP client sends the person to; no app around it.
-      { path: 'oauth/consent', element: later(<ConsentPage />) },
+      { path: 'oauth/consent', element: card(<ConsentPage />) },
       // An address of an organization that the router was given whole (the sign-in page sends the person back to one):
       // the organization is taken off it, and the app goes on at the path inside.
       { path: 'o/*', element: <StripOrgAddress /> },
