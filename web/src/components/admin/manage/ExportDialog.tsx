@@ -19,6 +19,8 @@ import { tg } from '@/i18n/manage'
 import { tsg } from '@/i18n/safeguards'
 import { JobWatch } from './JobProgress'
 import { daysLeft, manageError, useIsSite, fitScreen } from './shared'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // Starts an export of some spaces (or recycle items). The history is the site's.
 export function ExportDialog({
@@ -81,13 +83,8 @@ export function ExportDialog({
         ) : (
           <>
             {site && (
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 accent-[var(--color-primary)]"
-                  checked={history}
-                  onChange={(e) => setHistory(e.target.checked)}
-                />
+              <label className={`${CHECK_LABEL} gap-x-2 text-sm`}>
+                <Checkbox className={CHECK_LINE} checked={history} onChange={(e) => setHistory(e.target.checked)} />
                 <span>
                   {tg.exports.history2}
                   <span className="block text-xs text-muted-foreground">{tg.exports.history2Help}</span>

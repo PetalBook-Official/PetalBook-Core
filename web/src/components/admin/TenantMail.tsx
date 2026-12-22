@@ -34,6 +34,7 @@ import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '.
 import { UseSite } from './settings/UseSite'
 import { ownTenantOf } from '@/lib/access'
 import { SECTION_STACK } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
 
 const to = tm.org
 const OWN_SENDER = 'mail.ownSender'
@@ -327,9 +328,8 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
           </div>
           {mail.hasPassword && (
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <input
+              <Checkbox
                 disabled={saving}
-                type="checkbox"
                 checked={clear}
                 onChange={(e) => set(e.target.checked ? { clear: true, password: '' } : { clear: false })}
               />

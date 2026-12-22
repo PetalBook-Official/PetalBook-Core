@@ -20,6 +20,7 @@ import { tt } from '@/i18n/tenants'
 import { isSizeKey } from '@/lib/bytes'
 import { useAssetsChoices } from './assetsChoices'
 import { RuleEditor } from './SettingsPanel'
+import { Checkbox } from '@/components/ui/checkbox'
 
 const tx = tt.rules
 
@@ -181,12 +182,7 @@ export function RuleDialog({
             <SettingsRow inline={s.kind === 'boolean'} title={tx.valueLabel} controlId="rule-value">
               <div className="grid gap-2">
                 <label className="flex min-h-10 items-center gap-2 text-sm lg:min-h-0">
-                  <input
-                    type="checkbox"
-                    className="size-4"
-                    checked={giveValue}
-                    onChange={(e) => setGiveValue(e.target.checked)}
-                  />
+                  <Checkbox checked={giveValue} onChange={(e) => setGiveValue(e.target.checked)} />
                   {tx.giveValue}
                 </label>
                 {giveValue && s.kind === 'boolean' && (

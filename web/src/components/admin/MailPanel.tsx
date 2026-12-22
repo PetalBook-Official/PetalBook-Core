@@ -18,6 +18,7 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { SECTION_STACK } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // The server's outgoing mail (docs/api.md, "Mail"): the SMTP settings (saved with the page's bar), the state of the queue,
 // and a test message to an address typed here (an action, with a button of its own, not part of Save). Nothing is sent
@@ -239,9 +240,8 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
           </div>
           {mail.hasPassword && (
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <input
+              <Checkbox
                 disabled={saving}
-                type="checkbox"
                 checked={clear}
                 onChange={(e) => set(e.target.checked ? { clear: true, password: '' } : { clear: false })}
               />

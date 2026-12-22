@@ -31,6 +31,8 @@ import { lang, t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { tm } from '@/i18n/mail'
 import { useAuthTenant } from './authTenant'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // The sentence for a `?sso_error=` code. Own keys only: a code like `constructor` is not a message.
 export const ssoErrorMessage = (code: string | null): string =>
@@ -966,13 +968,8 @@ function SignupStep({
         className="h-10"
       />
       {needsTerms && (
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-5 shrink-0"
-            checked={accept}
-            onChange={(e) => setAccept(e.target.checked)}
-          />
+        <label className={`${CHECK_LABEL} min-h-11 gap-x-3 text-sm`}>
+          <Checkbox className={CHECK_LINE} checked={accept} onChange={(e) => setAccept(e.target.checked)} />
           <span>
             {tm.register.accept}{' '}
             {signup.termsUrl && (

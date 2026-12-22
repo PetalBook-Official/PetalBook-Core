@@ -36,6 +36,8 @@ import {
 import { formatBytes } from '@/lib/bytes'
 import { daysSince, relativeTime } from '@/lib/time'
 import { ct } from '@/i18n/checks'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 const KIND = 'unreferenced_attachment'
 
@@ -54,8 +56,7 @@ const candidateOf = (p: Problem): Candidate => {
   }
 }
 
-const rowClass = 'flex min-h-11 min-w-0 items-start gap-3 px-3 py-2 text-sm hover:bg-muted/40'
-const boxClass = 'mt-0.5 size-5 shrink-0 accent-[var(--color-primary)] sm:size-4'
+const rowClass = `${CHECK_LABEL} min-h-11 min-w-0 gap-x-3 px-3 py-2 text-sm hover:bg-muted/40`
 
 type Phase = 'pick' | 'preview' | 'result'
 
@@ -178,9 +179,8 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                     {items.map((i) => (
                       <li key={i.path} data-attachment={i.path}>
                         <label className={rowClass}>
-                          <input
-                            type="checkbox"
-                            className={boxClass}
+                          <Checkbox
+                            className={CHECK_LINE}
                             checked={chosen.has(i.path)}
                             onChange={() => toggle(i.path)}
                           />
@@ -391,12 +391,7 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
             {items.map((i) => (
               <li key={i.path} data-removed={i.path}>
                 <label className={rowClass}>
-                  <input
-                    type="checkbox"
-                    className={boxClass}
-                    checked={chosen.has(i.path)}
-                    onChange={() => toggle(i.path)}
-                  />
+                  <Checkbox className={CHECK_LINE} checked={chosen.has(i.path)} onChange={() => toggle(i.path)} />
                   <span className="grid min-w-0 flex-1 gap-0.5">
                     <span className="min-w-0 break-all font-medium">{i.path}</span>
                     <span className="text-xs text-muted-foreground">

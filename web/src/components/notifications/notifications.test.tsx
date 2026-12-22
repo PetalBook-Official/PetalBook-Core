@@ -226,7 +226,7 @@ describe('the full page', () => {
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === tn.more)).toBe(false)
   })
 
-  it('has a way back on a phone, and the filters scroll sideways in their own row', async () => {
+  it('is a page of its own on a phone, with no arrow back, and the filters scroll sideways in their own row', async () => {
     phone(true)
     m = await mount(routes, {
       signIn: true,
@@ -234,7 +234,7 @@ describe('the full page', () => {
       entries: (server) => (invited(server), ['/notifications']),
     })
     await settle(() => rows().length === 1, 'the item')
-    expect(document.querySelector('a[aria-label="' + tn.back + '"]')!.getAttribute('href')).toBe('/')
+    expect(document.querySelector('header a[href="/"]')).toBeNull()
     const group = document.querySelector<HTMLElement>('[role="group"]')!
     expect(group.className).toContain('overflow-x-auto')
     for (const f of document.querySelectorAll<HTMLElement>('[data-filter]'))

@@ -22,6 +22,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { isAdminAccount } from '@/lib/access'
 import { useInScope } from '@/lib/scopedClient'
 import { tc } from '@/i18n/console'
+import { Checkbox } from '@/components/ui/checkbox'
 
 const LINK_DAYS = 7
 
@@ -135,12 +136,7 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
             {asksSiteAdmin && (
               <div className="grid gap-1.5" data-slot="site-admin-choice">
                 <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4"
-                    checked={wholeServer}
-                    onChange={(e) => setWholeServer(e.target.checked)}
-                  />
+                  <Checkbox checked={wholeServer} onChange={(e) => setWholeServer(e.target.checked)} />
                   {d.siteAdminLabel}
                 </label>
                 {wholeServer && (

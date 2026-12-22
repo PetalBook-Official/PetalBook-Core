@@ -12,9 +12,9 @@ import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { TagColorMenu, TAG_ATTR, useOpenTagColorMenu } from '@/components/TagColorMenu'
-import { tagPillClass, tagPillStyle } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
-import { isTagColor, TAG_HUES, parseTagColor } from '@/lib/tagColors'
+import { ROW, ROW_DATE, ROW_ICON, ROW_LINK, ROW_LIST, ROW_LIST_OUT, ROW_MENU, ROW_ONE, ROW_TITLE } from '@/lib/listRow'
+import { tagDot } from '@/lib/tagColors'
 import { relativeTime } from '@/lib/time'
 import { touchField } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -97,11 +97,11 @@ export default function TagsPage() {
           </div>
         </div>
         <TagColorMenu colorOf={(tag) => all.find((x) => x.tag === tag)?.color}>
-          <ul aria-label={t.tags.title} className="divide-y rounded-lg border">
+          <ul aria-label={t.tags.title} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
             {rows.slice(0, shown).map((x) => (
               <TagRow key={x.tag} info={x} to={urls.tag(x.tag)} />
             ))}
-            {rows.length === 0 && <li className="p-4 text-sm text-muted-foreground">{t.tags.noMatch}</li>}
+            {rows.length === 0 && <li className="px-2 py-4 text-sm text-muted-foreground">{t.tags.noMatch}</li>}
           </ul>
         </TagColorMenu>
         {rows.length > shown && (
@@ -125,53 +125,38 @@ export default function TagsPage() {
   )
 }
 
-// One tag in a line: its color, its name (which truncates), the time of its newest page, the count at the right edge,
-// and the "…" of the menu at 44 px. The line never grows wider than the screen.
+// One tag in a line: its color, its name (which truncates), the time of its newest page where there is room, the count at
+// the end, and the "…" of the menu. The line never grows wider than the screen.
 function TagRow({ info, to }: { info: TagInfo; to: string }) {
   const openMenu = useOpenTagColorMenu()
-  const color = isTagColor(info.color) ? info.color : undefined
-  const parsed = parseTagColor(color)
-  const swatch = parsed ? (parsed.kind === 'preset' ? TAG_HUES[parsed.name] : parsed.hex) : undefined
+  const swatch = tagDot(info.color)
   return (
-    <li {...{ [TAG_ATTR]: info.tag }} className="flex min-h-11 min-w-0 items-center gap-2 pl-3">
-      <span
-        role="img"
-        aria-label={t.tags.colorSwatch(info.tag)}
-        className="size-3 shrink-0 rounded-full ring-1 ring-black/10"
-        style={swatch ? { background: swatch } : undefined}
-        data-empty={swatch ? undefined : 'true'}
-      />
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5 py-1.5">
-        {/* The pill keeps its size; the link around it has a 44 px tap area on a touch screen. */}
-        <NavLink
-          to={to}
-          className="group flex max-w-full min-w-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit"
-        >
+    <li {...{ [TAG_ATTR]: info.tag }} className={`${ROW} ${ROW_ONE}`}>
+      <NavLink to={to} className={ROW_LINK}>
+        <span className={ROW_ICON}>
           <span
-            style={tagPillStyle(color)}
-            className={tagPillClass(color, 'group-hover:brightness-95 dark:group-hover:brightness-125')}
-          >
-            <span className="truncate">{info.tag}</span>
-          </span>
-        </NavLink>
+            role="img"
+            aria-label={t.tags.colorSwatch(info.tag)}
+            className="size-3 rounded-full ring-1 ring-foreground/15"
+            style={swatch ? { background: swatch } : undefined}
+            data-empty={swatch ? undefined : 'true'}
+          />
+        </span>
+        <span className={`flex-1 ${ROW_TITLE}`}>{info.tag}</span>
         {info.updated && (
-          <span className="max-w-full truncate text-xs text-muted-foreground">
-            {t.tags.updated(relativeTime(info.updated))}
-          </span>
+          <span className={`${ROW_DATE} hidden @xl:block`}>{t.tags.updated(relativeTime(info.updated))}</span>
         )}
-      </div>
-      <span className="shrink-0 text-right text-sm text-muted-foreground tabular-nums">{t.tags.pages(info.pages)}</span>
-      {openMenu ? (
+        <span className={ROW_DATE}>{t.tags.pages(info.pages)}</span>
+      </NavLink>
+      {openMenu && (
         <button
           type="button"
           aria-label={t.tags.more(info.tag)}
           onClick={(e) => openMenu(e.currentTarget)}
-          className="flex size-8 shrink-0 touch-hit items-center pointer-coarse:size-9 justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className={`${ROW_MENU} flex items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50`}
         >
           <MoreHorizontal className="size-4" />
         </button>
-      ) : (
-        <span className="w-3 shrink-0" />
       )}
     </li>
   )

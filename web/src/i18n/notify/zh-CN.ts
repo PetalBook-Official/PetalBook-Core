@@ -9,7 +9,6 @@ export const notifyZhCN = {
   title: '通知',
   markAll: '全部标为已读',
   viewAll: '查看全部通知 →',
-  back: '返回',
   empty: '没有新通知',
   emptyHelp: '空间出现问题、你被加入空间或同步出现故障时，通知会显示在这里。',
   emptyUnread: '没有未读的通知',

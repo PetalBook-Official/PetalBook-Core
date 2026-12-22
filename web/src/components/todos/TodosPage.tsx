@@ -22,7 +22,7 @@ import { groupTodos, whenText } from '@/lib/todoTime'
 import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
 import { TodoRow, type RowActions } from './TodoRow'
 import { useTodosAvailable } from './useTodosAvailable'
-import { LIST_BOX } from '@/lib/density'
+import { ROW_LIST, ROW_LIST_OUT } from '@/lib/listRow'
 
 const MAX_TITLE = 200
 
@@ -142,12 +142,12 @@ export default function TodosPage() {
 
   const section = (key: 'overdue' | 'today' | 'upcoming' | 'none', list: Todo[]) =>
     list.length > 0 && (
-      <section key={key} data-group={key} aria-label={ttd.groups[key]} className="mb-5 pointer-coarse:mb-3">
-        <h2 className="mb-1.5 flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+      <section key={key} data-group={key} aria-label={ttd.groups[key]} className="mb-6">
+        <h2 className="mb-1 flex items-baseline gap-2 text-xs/4 font-medium text-muted-foreground">
           <span className={key === 'overdue' ? 'text-destructive' : ''}>{ttd.groups[key]}</span>
           <span className="tabular-nums">{list.length}</span>
         </h2>
-        <ul className={`space-y-1.5 ${LIST_BOX}`}>
+        <ul className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
           {list.map((t) => (
             <TodoRow key={t.id} todo={t} now={now} actions={actions} />
           ))}
@@ -253,7 +253,7 @@ export default function TodosPage() {
           )}
 
           {open.isSuccess && (
-            <section data-group="done" aria-label={ttd.groups.done} className="mb-5 pointer-coarse:pt-1">
+            <section data-group="done" aria-label={ttd.groups.done} className="mb-6">
               <h2 className="text-xs font-medium text-muted-foreground">
                 <button
                   type="button"
@@ -269,7 +269,7 @@ export default function TodosPage() {
                 </button>
               </h2>
               {doneOpen && (
-                <div className="mt-1.5">
+                <div className="mt-1">
                   {done.isPending && <ListSkeleton toolbar={false} rows={2} />}
                   {done.isError && !done.data && (
                     <ErrorState message={ttd.list.failed} onRetry={() => void done.refetch()} />
@@ -278,7 +278,7 @@ export default function TodosPage() {
                     <p className="text-sm text-muted-foreground">{ttd.list.doneEmpty}</p>
                   )}
                   {doneItems.length > 0 && (
-                    <ul className={`space-y-1.5 ${LIST_BOX}`}>
+                    <ul className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
                       {doneItems.map((t) => (
                         <TodoRow key={t.id} todo={t} now={now} actions={actions} />
                       ))}

@@ -4,12 +4,9 @@
 
 // A row of a list: 44 px, the smallest pitch at which the tap areas of neighbors do not overlap.
 export const LIST_ROW = 'pointer-coarse:min-h-row pointer-coarse:py-row-y'
-// One card around the rows, divided by hairlines, in place of a card for each.
-export const LIST_BOX =
-  'pointer-coarse:gap-0 pointer-coarse:space-y-0 pointer-coarse:divide-y pointer-coarse:overflow-hidden pointer-coarse:rounded-lg pointer-coarse:border'
-// A card that stands in such a box loses its own frame but the rule under it (`border-0` would beat `divide-y`).
-export const LIST_BOX_ITEM =
-  'pointer-coarse:rounded-none pointer-coarse:border-x-0 pointer-coarse:border-t-0 pointer-coarse:last:border-b-0'
+// The inside of a row that has a line around it (a card, a list in a box): 16 px at the sides and 12 above and below, on
+// every narrow screen, whatever the pointer. Without it an icon stands on the line.
+export const CARD_EDGE = 'max-md:px-4 max-md:py-3'
 // Between the sections of a page: 32 px, 24 on a phone.
 export const SECTION_STACK = 'gap-8 phone:gap-section'
 export const SECTION_STACK_Y = 'space-y-8 phone:space-y-section'
@@ -56,5 +53,3 @@ export const VALUE_COLUMNS = 'phone:grid-cols-[auto_minmax(0,1fr)] phone:gap-x-4
 // The home page's greeting is smaller on a phone; its loading shape takes the same line.
 export const GREETING = 'phone:text-[1.375rem] phone:leading-7'
 export const GREETING_LINE = 'phone:h-7'
-// The rows of the loading shape of a list of pages: a row of two lines and its rule.
-export const ENTRY_SKELETON = 'pointer-coarse:h-[51px]'

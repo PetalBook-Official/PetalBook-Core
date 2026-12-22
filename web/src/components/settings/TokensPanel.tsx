@@ -31,6 +31,8 @@ import GrantsSection from './GrantsSection'
 import { McpGuide } from './McpGuide'
 import { SettingsSection } from './SettingsParts'
 import { SECTION_STACK } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 const EXPIRY_CHOICES = [30, 90, 365, 0] as const
 
@@ -245,13 +247,8 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
           <ul className="grid min-w-0 gap-1.5">
             {mine.map((s) => (
               <li key={s.id} className="min-w-0">
-                <label className="flex min-w-0 items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 shrink-0 accent-[var(--color-primary)]"
-                    checked={chosen.has(s.id)}
-                    onChange={() => toggle(s.id)}
-                  />
+                <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
+                  <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
                   <span className="min-w-0 break-words">{s.name}</span>
                 </label>
               </li>

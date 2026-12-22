@@ -13,6 +13,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { t } from '@/i18n'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // Makes a space on this computer (the engine of several spaces): a name, and either a new folder in the engine's own
 // folder or an existing folder of the person's. Mounted only while open, so the form starts empty each time.
@@ -92,13 +94,8 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
           autoFocus
           autoComplete="off"
         />
-        <label className="flex min-h-10 cursor-pointer items-start gap-2 text-sm pointer-coarse:min-h-11">
-          <input
-            type="checkbox"
-            className="mt-1 size-4 accent-[var(--brand)]"
-            checked={adopt}
-            onChange={(e) => setAdopt(e.target.checked)}
-          />
+        <label className={`${CHECK_LABEL} min-h-10 cursor-pointer gap-x-2 text-sm pointer-coarse:min-h-11`}>
+          <Checkbox className={CHECK_LINE} checked={adopt} onChange={(e) => setAdopt(e.target.checked)} />
           <span className="min-w-0">
             <span className="block font-medium">{t.spaces.useFolder}</span>
             <span className="block text-xs text-muted-foreground">{t.spaces.useFolderHelp}</span>

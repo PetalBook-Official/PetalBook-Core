@@ -251,6 +251,80 @@
         }
     }
 }
+/* A checkbox (components/ui/checkbox, and the task lists of a page): a rounded square of 16 px, 18 on a touch screen, in
+   the colors of the theme. The tick and the bar of "some of them" are its ::before; ::after stays free for touch-hit. The
+   line is the muted text's color: `--input` is too pale to be the only sign of a control. No margin is set here, so a
+   class can. */
+@utility pb-check {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    border: 1.5px solid var(--muted-foreground);
+    border-radius: 5px;
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+    transition:
+        background-color 150ms ease-out,
+        border-color 150ms ease-out,
+        box-shadow 150ms ease-out;
+    @media (pointer: coarse) {
+        inline-size: 1.125rem;
+        block-size: 1.125rem;
+    }
+    &::before {
+        content: "";
+        inline-size: 0.75rem;
+        block-size: 0.75rem;
+        background: var(--primary-foreground);
+        clip-path: polygon(13% 47%, 1% 60%, 39% 94%, 99% 22%, 86% 11%, 38% 69%);
+        opacity: 0;
+        scale: 0.6;
+        transition:
+            opacity 150ms ease-out,
+            scale 150ms ease-out;
+    }
+    &:hover:enabled {
+        border-color: var(--foreground);
+    }
+    &:is(:checked, :indeterminate),
+    &:is(:checked, :indeterminate):hover:enabled {
+        background: var(--primary);
+        border-color: var(--primary);
+    }
+    &:is(:checked, :indeterminate)::before {
+        opacity: 1;
+        scale: 1;
+    }
+    &:indeterminate::before {
+        clip-path: inset(calc(50% - 1px) 10% round 1px);
+    }
+    &:focus-visible {
+        box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+    }
+    &[aria-invalid="true"] {
+        border-color: var(--destructive);
+    }
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        &,
+        &::before {
+            transition: none;
+        }
+    }
+    @media (forced-colors: active) {
+        appearance: auto;
+        &::before {
+            content: none;
+        }
+    }
+}
 @layer base {
     /* A safety net for controls that are not built on the shared primitives, on a touch screen (a mouse is not affected):
        - a row (a button, tab, link, menu row or option that is not icon-only) is at least 44 px tall, and a field (a select,
@@ -476,22 +550,23 @@
     align-items: flex-start;
 }
 .pb-prose ul[data-type="taskList"] li > label {
+    /* As tall as a line of the text, so the box is in the middle of the first one. */
+    display: flex;
     flex: none;
-    margin-top: 0.5em;
+    align-items: center;
+    height: 1lh;
     user-select: none;
 }
 .pb-prose ul[data-type="taskList"] li > label input {
-    accent-color: var(--brand);
-    width: 1em;
-    height: 1em;
-    cursor: pointer;
+    @apply pb-check;
 }
 /* On a touch screen the box of a task item is tapped through a 14 px frame around it; the negative margin takes the
    frame out of the layout again, so the rows keep their height. */
 @media (pointer: coarse) {
     .pb-prose ul[data-type="taskList"] li > label {
+        box-sizing: content-box;
         padding: 14px;
-        margin: calc(0.5em - 14px) -14px -14px;
+        margin: -14px;
     }
 }
 .pb-prose ul[data-type="taskList"] li > div {

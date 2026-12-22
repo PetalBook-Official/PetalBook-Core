@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -45,7 +46,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageEntriesSkeleton } from '@/components/skeletons'
 import { ErrorState, Spinner } from '@/components/common'
-import { QuickCaptureFab, useQuickCapture } from '@/components/layout/QuickCapture'
+import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { topBarButton, topBarGroup, topBarGroupItem } from '@/components/layout/topBarStyles'
 import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
 import { TopBar, useBarFold } from '@/components/layout/TopBar'
@@ -55,15 +56,8 @@ import { useManualOrder } from '@/components/views/useManualOrder'
 import { MANUAL, MAX_ORDER } from '@/lib/manualOrder'
 import { useWorkingCopy } from '@/components/views/useWorkingCopy'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
-import {
-  FolderCard,
-  FolderRow,
-  PageCard,
-  PageRow,
-  folderItem,
-  pageItem,
-  type EntryState,
-} from '@/components/files/Entries'
+import { FolderCard, PageCard, folderItem, pageItem, type EntryState } from '@/components/files/Entries'
+import { EntryRows } from '@/components/files/EntryRows'
 import { FileContextMenu } from '@/components/files/FileContextMenu'
 import { PinnedSection } from '@/components/files/PinnedSection'
 import { useFileOps } from '@/components/files/FileOps'
@@ -81,14 +75,15 @@ import {
   type TableFilters,
   type TableRow,
 } from '@/lib/folderTable'
+import { detailsFor, useListDetails, type Detail } from '@/lib/listDetails'
+import { ROW_FOUND, ROW_ONE, ROW_TWO } from '@/lib/listRow'
 import { prefsStore } from '@/lib/prefsStore'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useColumnWidth, useMainBelow, useWidthBelow } from '@/hooks/use-main-width'
-import { PeekProvider, usePeekContext } from '@/components/peek/PeekProvider'
+import { PeekProvider } from '@/components/peek/PeekProvider'
 import { PeekBeside } from '@/components/peek/PeekPanel'
 import { FilterBar } from '@/components/files/FilterBar'
 import { FolderTable, PhoneRows } from '@/components/files/FolderTable'
-import { NarrowList } from '@/components/files/NarrowRows'
 import { folderTypeName } from '@/lib/pageTypes'
 import {
   DEFAULT_STATE,
@@ -185,6 +180,8 @@ export function ViewSwitch({
   disabled,
   sort,
   create,
+  newPage,
+  details = [],
 }: {
   mode: ListViewMode
   onChange: (m: ListViewMode) => void
@@ -198,7 +195,12 @@ export function ViewSwitch({
   sort?: { value: string; onChange: (v: string) => void; choices: (readonly [string, string])[] }
   // The new-folder button, which the same menu holds once the bar has no room for it.
   create?: { label: string; onSelect: () => void }
+  // "New page", which the top bar of a phone has no button for (its bottom bar makes a quick note).
+  newPage?: { label: string; disabled: boolean; onSelect: () => void }
+  // What the rows of the list can show besides the title and the date (lib/listDetails).
+  details?: readonly Detail[]
 }) {
+  const [shown, show] = useListDetails()
   const fold = useBarFold()
   const item = (m: ListViewMode, label: string, Icon: typeof ListIcon) => (
     <button
@@ -231,6 +233,8 @@ export function ViewSwitch({
   const sortIn = !!sort && fold >= FOLD.sort
   const createIn = !!create && fold >= FOLD.create
   const modesIn = fold >= FOLD.switches
+  // With something that has no other place, the button is there however wide the bar is.
+  const always = details.length > 0 || newPage !== undefined
   const first = sort ? FOLD.sort : create ? FOLD.create : FOLD.switches
   return (
     <>
@@ -250,7 +254,7 @@ export function ViewSwitch({
         <DropdownMenuTrigger
           aria-label={modesIn ? t.view.label : t.editor.more}
           title={modesIn ? t.view.label : t.editor.more}
-          className={`${topBarButton} ${hideBefore[first]}`}
+          className={`${topBarButton} ${always ? '' : hideBefore[first]}`}
         >
           {modesIn ? <Current className="size-4" /> : <MoreHorizontal className="size-4" />}
         </DropdownMenuTrigger>
@@ -271,9 +275,18 @@ export function ViewSwitch({
               ))}
             </DropdownMenuRadioGroup>
           )}
-          {createIn && create && (
+          {newPage && (
             <>
               {modesIn && <DropdownMenuSeparator />}
+              <DropdownMenuItem disabled={newPage.disabled} onClick={newPage.onSelect}>
+                <FilePlus2 />
+                {newPage.label}
+              </DropdownMenuItem>
+            </>
+          )}
+          {createIn && create && (
+            <>
+              {modesIn && !newPage && <DropdownMenuSeparator />}
               <DropdownMenuItem onClick={create.onSelect}>
                 <FolderPlus />
                 {create.label}
@@ -282,7 +295,7 @@ export function ViewSwitch({
           )}
           {sortIn && sort && (
             <>
-              {(modesIn || createIn) && <DropdownMenuSeparator />}
+              {(modesIn || createIn || newPage) && <DropdownMenuSeparator />}
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{t.list.sort}</DropdownMenuLabel>
                 <DropdownMenuRadioGroup
@@ -295,6 +308,26 @@ export function ViewSwitch({
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+            </>
+          )}
+          {details.length > 0 && (
+            <>
+              {(modesIn || createIn || newPage || sortIn) && <DropdownMenuSeparator />}
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{t.list.details.title}</DropdownMenuLabel>
+                {details.map((d) => (
+                  // The menu stays open: more than one can be chosen, and the list behind it follows at once.
+                  <DropdownMenuCheckboxItem
+                    key={d}
+                    data-detail={d}
+                    checked={shown.has(d)}
+                    closeOnClick={false}
+                    onCheckedChange={(on) => show(d, on)}
+                  >
+                    {t.list.details[d]}
+                  </DropdownMenuCheckboxItem>
+                ))}
               </DropdownMenuGroup>
             </>
           )}
@@ -514,6 +547,11 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   // have their own order and their own actions.
   const filesTable = isFolder && mode === 'list' && !mobile && !manual.on
   const filesPhone = isFolder && mode === 'list' && mobile && !manual.on
+  // What the rows can show besides the title and the date. The table has columns for the rest; what a search found has
+  // its text and its folder always.
+  const details: readonly Detail[] =
+    mode !== 'list' || isSearch ? [] : filesTable ? ['text'] : detailsFor(source.kind !== 'folder')
+  const [shownDetails] = useListDetails()
   // The sort select and, in a narrow bar, the same choices in the view menu. Search defaults to relevance; everything
   // else to newest first; a view can sort by a property, which the plain choices do not name.
   const sortValue = isSearch ? state.sort : normSort(state.sort) === '-updated' ? '' : state.sort
@@ -763,6 +801,12 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                     ? { label: t.manage.newFolder, onSelect: () => ops.newFolder(source.folder) }
                     : undefined
                 }
+                newPage={
+                  write && phone
+                    ? { label: t.list.newPage, disabled: creating, onSelect: () => void newPage() }
+                    : undefined
+                }
+                details={details}
               />
               {write && source.kind === 'folder' && ops && (
                 <Button
@@ -775,7 +819,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   <FolderPlus />
                 </Button>
               )}
-              {write && (
+              {write && !phone && (
                 <Button
                   size="lg"
                   onClick={() => void newPage()}
@@ -816,7 +860,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
           afterAction={clear}
         >
           <div
-            className={`mx-auto w-full flex-1 px-2 py-4 max-md:pb-20 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' || ranged ? 'max-w-[96rem]' : 'max-w-3xl'}`}
+            className={`mx-auto w-full flex-1 px-2 py-4 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' || ranged ? 'max-w-[96rem]' : 'max-w-3xl'}`}
           >
             {above && <div className="mb-2">{above}</div>}
             {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
@@ -887,11 +931,13 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   ))}
                 </ul>
               ) : (
-                <ul className={`divide-y divide-border/60 ${items.length > 0 ? 'mb-2' : ''}`}>
-                  {folders.map((f) => (
-                    <FolderRow key={f.path} folder={f} urls={urls} state={stateOf(folderItem(f))} />
-                  ))}
-                </ul>
+                <EntryRows
+                  rows={folders.map((folder): TableRow => ({ kind: 'folder', folder }))}
+                  spansFolders={false}
+                  stateOf={stateOfRow}
+                  tapPicks={mobile}
+                  className={items.length > 0 ? 'mb-px' : ''}
+                />
               ))}
 
             {viewsPending || (typesPending && !listLike) ? (
@@ -969,7 +1015,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 />
               </Suspense>
             ) : query.isPending ? (
-              <PageEntriesSkeleton />
+              <PageEntriesSkeleton
+                height={isSearch ? ROW_FOUND : details.some((d) => shownDetails.has(d)) ? ROW_TWO : ROW_ONE}
+              />
             ) : query.isError ? (
               <ErrorState
                 message={t.fmt.labeled(t.list.loadFailed, query.error.message)}
@@ -1079,26 +1127,14 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                       <PageCard key={p.id} page={p} urls={urls} state={stateOf(pageItem(p))} />
                     ))}
                   </ul>
-                ) : mobile ? (
-                  // A phone, or a column too narrow for the wide rows: the rows every list of pages has on a narrow screen.
-                  <NarrowList
+                ) : (
+                  <EntryRows
                     rows={items.map((page): TableRow => ({ kind: 'page', page }))}
                     spansFolders={source.kind !== 'folder'}
-                    stateOf={(r) => stateOf(pageItem((r as Extract<TableRow, { kind: 'page' }>).page))}
+                    stateOf={stateOfRow}
+                    tapPicks={mobile}
+                    query={source.kind === 'search' ? source.q : undefined}
                   />
-                ) : (
-                  <ul className="divide-y divide-border/60">
-                    {items.map((p, i) => (
-                      <PageRow
-                        key={p.id}
-                        page={p}
-                        index={i}
-                        urls={urls}
-                        showFolder={source.kind !== 'folder'}
-                        state={stateOf(pageItem(p))}
-                      />
-                    ))}
-                  </ul>
                 )}
                 <div className="flex flex-col items-center gap-2 py-6">
                   {query.hasNextPage ? (
@@ -1122,14 +1158,6 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
           </div>
         </FileContextMenu>
       </PeekBeside>
-      <ListingFab />
     </PeekProvider>
   )
-}
-
-// The quick-capture button, which a side peek would cover: not while one is open.
-function ListingFab() {
-  const peek = usePeekContext()
-  if (peek?.current) return null
-  return <QuickCaptureFab />
 }

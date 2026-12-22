@@ -16,6 +16,7 @@ import { ttd } from '@/i18n/todos'
 import { setTodoEmail, useTodoEmail } from '@/lib/todoPrefs'
 import { browserZone, clockOf, fromInputs, quickPicks, rfc3339, toInputs, whenText } from '@/lib/todoTime'
 import { adminPath } from '@/lib/urls'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // What the picker hands back: a time with the zone it was chosen in, and the person's choice of email.
 export interface ReminderChoice {
@@ -135,12 +136,7 @@ function PickerBody({
     <div className="flex flex-col gap-1 p-2" data-slot="reminder-picker">
       {emailAllowed ? (
         <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm pointer-coarse:min-h-11">
-          <input
-            type="checkbox"
-            checked={email}
-            onChange={(e) => setEmail(e.target.checked)}
-            className="size-4 shrink-0 accent-[var(--brand)] pointer-coarse:size-5"
-          />
+          <Checkbox checked={email} onChange={(e) => setEmail(e.target.checked)} />
           <span>{ttd.picker.email}</span>
         </label>
       ) : (
