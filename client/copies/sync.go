@@ -69,12 +69,17 @@ type pass struct {
 	// send and fetch say which halves may be done.
 	send, fetch bool
 	// last: nothing can be fetched from now on, only sent.
-	last bool
-	tip  string // what was fetched in this pass, "" before
+	last    bool
+	current bool   // the server was at the shared commit a moment ago
+	cut     string // the last cut made in this pass: whole for sure
+	tip     string // what was fetched in this pass, "" before
 	// sent is a change that the server has and that cannot be settled yet,
 	// because nothing can be fetched.
 	sent *sendRow
 
+	// all: the last part had everything that could go. What was written since is
+	// left for the next sync, or one would never end while somebody writes.
+	all      bool
 	files    int   // the most files of a part
 	text     int64 // and the most text
 	refusals int
@@ -87,9 +92,9 @@ type standing struct{ head Head }
 
 func (s *standing) Error() string { return "the server says the space is " + s.head.State }
 
-// sync brings a copy in step: fetch and send say which halves the server lets
-// it do.
-func (s *Service) sync(ctx context.Context, id string, fetch, send, byHand bool) error {
+// sync brings a copy in step: v.Fetch and v.Send say which halves the server
+// lets it do.
+func (s *Service) sync(ctx context.Context, id string, v verdict, byHand bool) error {
 	c, a := s.get(id)
 	if c == nil {
 		return ErrNoCopy
@@ -111,7 +116,7 @@ func (s *Service) sync(ctx context.Context, id string, fetch, send, byHand bool)
 		return err
 	}
 	defer release()
-	p := &pass{s: s, id: id, r: r, c: c, a: a, up: cred.up, sp: sp, byHand: byHand, send: send, fetch: fetch, last: !fetch, files: s.partFiles, text: maxPartText}
+	p := &pass{s: s, id: id, r: r, c: c, a: a, up: cred.up, sp: sp, byHand: byHand, send: v.Send, fetch: v.Fetch, last: !v.Fetch, current: v.Current, files: s.partFiles, text: maxPartText}
 	if err := p.run(ctx); err != nil {
 		// Whatever it stopped at, there may be something to send.
 		s.mu.Lock()
@@ -136,6 +141,7 @@ func (p *pass) run(ctx context.Context) error {
 			return err
 		}
 		p.r, _ = p.s.row(p.id)
+		p.current = false // that was about another shared commit
 	}
 	p.s.at("repaired")
 	if p.fetch && p.s.low() {
@@ -156,7 +162,7 @@ func (p *pass) run(ctx context.Context) error {
 	}
 	p.refreshLimits(ctx)
 	for {
-		if p.fetch && p.tip == "" {
+		if p.fetch && p.tip == "" && !p.current {
 			if err := p.fetchTip(ctx); err != nil {
 				return err
 			}
@@ -426,6 +432,15 @@ func (p *pass) part(ctx context.Context) (more bool, err error) {
 	if quota == head && !p.byHand && len(changes) > 0 {
 		return false, errQuota
 	}
+	if p.all {
+		if left := unsent - len(p.r.Held); left <= 0 {
+			return false, p.update(ctx, func(r *row) { r.Unsent, r.Looked, r.Synced = unsent, head, p.s.now() }, nil)
+		}
+		p.s.mu.Lock()
+		p.c.dirty = true
+		p.s.mu.Unlock()
+		return false, p.update(ctx, func(r *row) { r.Unsent, r.Synced = unsent, p.s.now() }, nil)
+	}
 	pick, err := p.choose(ctx, changes)
 	if err != nil {
 		return false, err
@@ -441,6 +456,7 @@ func (p *pass) part(ctx context.Context) (more bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	p.cut = cut
 	p.s.at("cut")
 	snd := &sendRow{Change: randomID(), Base: p.r.Shared, Cut: cut, Files: pick.files}
 	if err := p.update(ctx, func(r *row) { r.Unsent, r.Held = unsent, pick.held }, func(q userstate.Q) error {
@@ -450,7 +466,11 @@ func (p *pass) part(ctx context.Context) (more bool, err error) {
 	}
 	p.s.setSending(p.id, true)
 	p.s.at("saved")
-	return true, p.deliver(ctx, snd)
+	if err := p.deliver(ctx, snd); err != nil {
+		return false, err
+	}
+	p.all = pick.all && p.r.Shared != snd.Base && !p.last
+	return true, nil
 }
 
 var errQuota = errors.New("the server has no room for these changes")
@@ -523,7 +543,7 @@ func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
 			}
 		}
 	}
-	if !p.sp.Readable(ctx, snd.Cut, ids) {
+	if snd.Cut != p.cut && !p.sp.Readable(ctx, snd.Cut, ids) {
 		return false, nil
 	}
 	texts, err := p.sp.ReadBlobs(ctx, pages)
@@ -610,7 +630,7 @@ func (p *pass) settleOn(ctx context.Context, snd *sendRow) error {
 		}
 	}
 	base := snd.Cut
-	if !p.sp.Readable(ctx, base, ids) {
+	if base != p.cut && !p.sp.Readable(ctx, base, ids) {
 		// On the commit before, what was sent looks like the person's own edit
 		// and the server's: the same on both sides. At worst that makes a
 		// conflict copy.

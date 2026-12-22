@@ -66,6 +66,9 @@ type verdict struct {
 	Known bool
 	// Fetch and Send are the halves of a sync.
 	Fetch, Send bool
+	// Current: the server is at the shared commit, so that there is nothing to
+	// fetch before sending.
+	Current bool
 	// Access changes who may write here: the copy becomes writable or, with a
 	// reason, read-only.
 	Access access
@@ -91,7 +94,7 @@ func decideHead(s situation, h Head) verdict {
 	moved := h.Tip != "" && h.Tip != s.Shared
 	switch h.State {
 	case HeadOK:
-		return verdict{Known: true, Access: accessWrite, Fetch: moved || s.Unsent || s.ByHand, Send: true}
+		return verdict{Known: true, Access: accessWrite, Fetch: moved || s.Unsent || s.ByHand, Send: true, Current: h.Tip != "" && !moved}
 	case HeadReadOnly:
 		return verdict{Known: true, Access: accessRead, Reason: ReasonNoPermission, Fetch: moved || s.ByHand}
 	case HeadOff:

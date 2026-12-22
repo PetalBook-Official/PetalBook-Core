@@ -106,6 +106,7 @@ func TestHeldChangeOfAKnownFile(t *testing.T) {
 	write(t, p.a.svc.Root(p.ia)+"/"+file, strings.Repeat("y", 6000))
 	p.a.edit(p.ia, one, add("[a](/"+file+")\n"))
 	p.a.sync(p.ia)
+	p.a.sync(p.ia) // the file was in no commit before
 	if got := heldAs(p.a.status(p.ia)); !slices.Equal(got, []string{file + ": too_large"}) {
 		t.Errorf("held %q", got)
 	}

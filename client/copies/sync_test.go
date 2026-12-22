@@ -3,6 +3,7 @@ package copies_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/copies/copiestest"
@@ -227,4 +228,36 @@ func TestChangedByAnotherProgram(t *testing.T) {
 	p.settle(t)
 	has(t, p.sp.Root, "by another program")
 	has(t, p.sp.Root, "FIRST line")
+}
+
+// While somebody writes without a pause a sync still ends, and the rest goes
+// with the next one.
+func TestASyncEndsWhileSomebodyWrites(t *testing.T) {
+	t.Parallel()
+	var page string
+	p := newPair(t, func(sp *space.Space) { page = create(t, sp, "Page", text) })
+	p.a.edit(p.ia, page, add("first\n"))
+	n := 0
+	p.a.onStep(func(s string) {
+		if s == "answered" {
+			if n++; n > 5 {
+				t.Error("it goes on and on")
+				p.a.onStep(nil)
+				return
+			}
+			p.a.edit(p.ia, page, add("again\n"))
+		}
+	})
+	p.a.sync(p.ia)
+	p.a.onStep(nil)
+	if n != 1 {
+		t.Errorf("%d changes were sent", n)
+	}
+	if s := p.a.status(p.ia); s.State != copies.StateUnsent || s.Unsent != 1 {
+		t.Errorf("%+v", s)
+	}
+	p.a.pass(time.Minute)
+	p.a.svc.Poll()
+	has(t, p.sp.Root, "again")
+	p.settle(t)
 }

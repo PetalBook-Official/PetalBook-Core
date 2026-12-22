@@ -334,6 +334,18 @@ func (p *Space) Rewind(commit string) {
 	p.open(false)
 }
 
+// Outside changes the folder of the space while nothing has it open.
+func (p *Space) Outside(f func(root string)) {
+	p.srv.t.Helper()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.sp.Close(); err != nil {
+		p.srv.t.Fatal(err)
+	}
+	f(p.Root)
+	p.open(false)
+}
+
 // Assets are the files of a space that keeps its attachments apart.
 func (p *Space) Assets() map[string]string {
 	out := map[string]string{}
@@ -650,6 +662,8 @@ func (s *Server) heads(w http.ResponseWriter, r *http.Request, c *Credential) {
 			if err := sp.sp.Flush(); err == nil {
 				if head, err := os.ReadFile(filepath.Join(sp.Root, ".git", "refs", "heads", "main")); err == nil {
 					m["tip"] = strings.TrimSpace(string(head))
+				} else { // packed
+					m["tip"] = Git(s.t, sp.Root, "rev-parse", "refs/heads/main")
 				}
 			}
 			sp.mu.RUnlock()

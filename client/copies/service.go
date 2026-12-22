@@ -927,6 +927,13 @@ func (s *Service) finish(id string, err error) {
 		c.fails, c.failed, c.due, c.notBefore = 0, "", time.Time{}, time.Time{}
 		if a := s.accounts[c.Account]; a != nil {
 			a.offline = false
+			if c.dirty && c.State == stateOK { // written while it synced
+				for _, cr := range a.creds {
+					if at := now.Add(s.opt.CommitDelay); cr.ID == c.Credential && !cr.Ended && cr.fails == 0 && at.Before(cr.due) {
+						cr.due = at
+					}
+				}
+			}
 		}
 		return
 	}

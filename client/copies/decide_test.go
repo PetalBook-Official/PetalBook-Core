@@ -21,6 +21,8 @@ func TestDecideHead(t *testing.T) {
 	roFetch := ro
 	roFetch.Fetch = true
 	gone := verdict{Known: true, Access: accessRead, Reason: ReasonGone, Remove: releaseCopy}
+	writeCurrent, fetchCurrent := write, fetch // the server is where this device knows it
+	writeCurrent.Current, fetchCurrent.Current = true, true
 	for _, c := range []struct {
 		name  string
 		s     situation
@@ -28,10 +30,10 @@ func TestDecideHead(t *testing.T) {
 		tip   string
 		want  verdict
 	}{
-		{"nothing new", situation{}, HeadOK, commitA, write},
+		{"nothing new", situation{}, HeadOK, commitA, writeCurrent},
 		{"moved", situation{}, HeadOK, commitB, fetch},
-		{"unsent", situation{Unsent: true}, HeadOK, commitA, fetch},
-		{"by hand", situation{ByHand: true}, HeadOK, commitA, fetch},
+		{"unsent", situation{Unsent: true}, HeadOK, commitA, fetchCurrent},
+		{"by hand", situation{ByHand: true}, HeadOK, commitA, fetchCurrent},
 		{"unknown tip is no change", situation{}, HeadOK, "", write},
 		{"unknown tip, unsent", situation{Unsent: true}, HeadOK, "", fetch},
 		{"read-only", situation{Unsent: true}, HeadReadOnly, commitA, ro},

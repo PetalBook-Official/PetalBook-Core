@@ -46,6 +46,7 @@ type picked struct {
 	files   []sendFile
 	changes []space.TreeChange
 	held    []Held
+	all     bool // nothing that could go is left for another part
 }
 
 // item is one changed file.
@@ -364,6 +365,7 @@ func (p *pass) fit(ctx context.Context, items []*item) (picked, error) {
 	}
 	slices.SortStableFunc(order, func(a, b []*item) int { return first[a[0].group] - first[b[0].group] })
 	var text int64
+	out.all = true
 	for _, g := range order {
 		var add int64
 		for _, it := range g {
@@ -372,6 +374,7 @@ func (p *pass) fit(ctx context.Context, items []*item) (picked, error) {
 			}
 		}
 		if n := len(out.files); n > 0 && (n+len(g) > p.files || text+add > p.text) {
+			out.all = false
 			break
 		}
 		text += add

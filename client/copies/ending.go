@@ -125,13 +125,13 @@ func (s *Service) carryOut(ctx context.Context, id string, v verdict, byHand boo
 		return nil
 	case sendThenRelease:
 		// Nothing can be fetched any more, only sent.
-		if err := s.sync(ctx, id, false, true, byHand); err != nil {
+		if err := s.sync(ctx, id, verdict{Send: true}, byHand); err != nil {
 			return err
 		}
 		return s.remove(ctx, id, v.Reason, false)
 	}
 	if v.Fetch {
-		return s.sync(ctx, id, true, v.Send, byHand)
+		return s.sync(ctx, id, v, byHand)
 	}
 	return nil
 }

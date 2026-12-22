@@ -92,6 +92,8 @@ func TestTheServerGoesBack(t *testing.T) {
 			edit(t, p.sp.Sp(), page, add("lost by the server\n"))
 			p.sp.Tip()
 			p.a.sync(p.ia)
+			edit(t, p.sp.Sp(), page, add("lost as well\n")) // so that there is something to fetch first
+			p.sp.Tip()
 			p.a.edit(p.ia, page, func(b string) string { return "typed here\n" + b })
 			done := false
 			p.a.onStep(func(s string) {
