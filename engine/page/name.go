@@ -16,15 +16,65 @@ const (
 	// Most file systems cap a name at 255 bytes; leave room for ".md" and
 	// a " 12" collision suffix.
 	maxStemBytes = 200
+	// maxNameBytes is the longest name every common file system takes (Windows
+	// counts UTF-16 units, of which a name never has more than bytes).
+	maxNameBytes = 255
 )
 
-var reservedNames = map[string]bool{"CON": true, "PRN": true, "AUX": true, "NUL": true}
+// reservedNames are the names of devices on Windows, in upper case. It takes
+// the superscript digits for digits here.
+var reservedNames = map[string]bool{"CON": true, "PRN": true, "AUX": true, "NUL": true, "CONIN$": true, "CONOUT$": true}
 
 func init() {
-	for i := 1; i <= 9; i++ {
-		reservedNames[fmt.Sprintf("COM%d", i)] = true
-		reservedNames[fmt.Sprintf("LPT%d", i)] = true
+	for _, d := range "123456789¹²³" {
+		reservedNames["COM"+string(d)] = true
+		reservedNames["LPT"+string(d)] = true
 	}
+}
+
+// deviceLen is the length in bytes of the device name that name begins with
+// and that Windows reads the whole of name as, 0 when there is none: what is
+// before the first dot, without the spaces at its end ("aux", "CON.backup",
+// "nul .txt").
+func deviceLen(name string) int {
+	base, _, _ := strings.Cut(name, ".")
+	base = strings.TrimRight(base, " ")
+	if reservedNames[strings.ToUpper(base)] {
+		return len(base)
+	}
+	return 0
+}
+
+// PortableName reports whether a file or folder can have this name on
+// Windows, macOS and Linux alike. It judges a name that exists already (one
+// that comes in from another system), so it refuses only what one of them
+// cannot store; the names FileStem makes keep to a stricter rule. Whether two
+// names of one folder are the same to a file system is NameKey's to say.
+func PortableName(name string) bool {
+	if name == "" || len(name) > maxNameBytes || !utf8.ValidString(name) || deviceLen(name) > 0 {
+		return false
+	}
+	if last := name[len(name)-1]; last == '.' || last == ' ' { // "." and ".." too
+		return false
+	}
+	return !strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || strings.ContainsRune(`<>:"/\|?*`, r) })
+}
+
+// UnportablePaths returns the paths (slash-separated, relative) that have a
+// part that is not a PortableName, in the order given: the files of a tree
+// that some system could not check out. It is linear in the length of the
+// paths.
+func UnportablePaths(paths []string) []string {
+	var bad []string
+	for _, p := range paths {
+		for part := range strings.SplitSeq(p, "/") {
+			if !PortableName(part) {
+				bad = append(bad, p)
+				break
+			}
+		}
+	}
+	return bad
 }
 
 // illegalNameRune reports characters that cannot appear in a file name on at
@@ -57,8 +107,9 @@ func FileStem(title string) string {
 		s = s[:len(s)-size]
 	}
 	s = trimStem(s)
-	if reservedNames[strings.ToUpper(s)] {
-		s += "_"
+	// After the device name, not at the end: "CON.backup_" is still CON.
+	if n := deviceLen(s); n > 0 {
+		s = s[:n] + "_" + s[n:]
 	}
 	return s
 }
