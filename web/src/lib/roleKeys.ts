@@ -35,6 +35,7 @@ const AREA: Record<string, KeyArea> = {
   'tenant.bulk.run': 'data',
   'tenant.usage.read': 'data',
   'tenant.feedback.read': 'data',
+  'tenant.reports.manage': 'data',
   'tenant.audit.read': 'audit',
   'tenant.captcha.manage': 'security',
   'tenant.signin.manage': 'security',

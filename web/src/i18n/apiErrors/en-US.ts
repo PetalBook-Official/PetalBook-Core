@@ -158,6 +158,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   slug_reserved: 'That name is reserved. Choose another.',
   slug_taken: 'That address is taken. Choose another.',
   publishing_off: 'Public pages are off for this space. Turn them on in its publishing settings first.',
+  site_decision: 'This site’s administrators did this. Only they can undo it.',
   publish_too_large: 'The space has as many public pages, or as large, as it may have. Unpublish some first.',
   org_limit: 'No more organizations can be created.',
   mail_insecure: 'The mail connection is not encrypted. Use an encrypted one.',

@@ -5,7 +5,7 @@ import { settleAvatars } from '../data/avatars.ts'
 import type { ConsentInfo, JoinStatus, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
 import type { AuthData, FixtureData } from '../data/model.ts'
 import { memberInfo } from '../data/archive.ts'
-import { actingTenant, currentTenantOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
+import { actingTenant, contactOf, currentTenantOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { siteUsable } from '../data/siteStorage.ts'
@@ -189,6 +189,7 @@ export const authRoutes: Route[] = [
         identifierFirst: a.emailFirst || (routed && (a.loginMode === 'dual' || a.loginMode === 'sso_first')),
         ssoEntry: routed && a.loginMode !== 'local_only',
         emailCode: a.emailCode,
+        contact: contactOf(c),
       }
     },
   ],
@@ -608,6 +609,7 @@ export const authRoutes: Route[] = [
             ]
           : []),
       ],
+      contact: contactOf(c),
     }),
   ],
 ]

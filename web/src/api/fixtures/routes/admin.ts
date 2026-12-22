@@ -12,6 +12,8 @@ import type {
   JoinOffPlanLine,
   JoinRequest,
   JoinRequestList,
+  LegalNotice,
+  LegalStatus,
   AuthProvider,
   AdminSpace,
   AdminStorageBody,
@@ -68,7 +70,9 @@ import {
 import type { FixtureData, SpaceData } from '../data/model.ts'
 import type { UserRec } from '../data/people.ts'
 import { add, find, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { actsAsSite, contactOf, refuseSites } from '../places.ts'
 import { holdExport } from './safeguards.ts'
+import { serving } from './publish.ts'
 import {
   forgeCheck,
   forgeCreate,
@@ -149,6 +153,7 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
     inbox: s.info.inbox,
     created: now(c),
     disabled: !!s.info.disabled,
+    disabledBy: s.info.disabled ? (s.disabledBySite ? 'site' : 'organisation') : null,
     owner,
     members: 1,
     sizeBytes: null,
@@ -157,7 +162,12 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
     location: modeOfSpace(c.data, id).mode === 'site' ? 'site' : 'server',
     counted: true,
     publishing: s.publishing.section.slug
-      ? { slug: s.publishing.section.slug, site: s.publishing.section.site, takenDown: s.publishing.takenDown !== null }
+      ? {
+          slug: s.publishing.section.slug,
+          site: s.publishing.section.site,
+          takenDown: s.publishing.takenDown !== null,
+          takenDownBy: s.publishing.takenDown?.by ?? null,
+        }
       : null,
     view: A(c).views[id] ?? null,
     ...({ tenant: s.tenant ?? DEFAULT_TENANT } as object),
@@ -823,9 +833,17 @@ function applyBulk(
     const extra = A(c).spaceExtra[id] ?? {}
     const storage = (patch: object) =>
       (A(c).spaceExtra[id] = { ...extra, storage: { ...adminSpace(c, id).storage, ...patch } })
-    if (plan.action === 'disable_spaces') s.info.disabled = true
-    else if (plan.action === 'enable_spaces') s.info.disabled = false
-    else if (plan.action === 'pin') storage({ pinned: true })
+    if (plan.action === 'disable_spaces') {
+      s.disabledBySite = s.disabledBySite || actsAsSite(c)
+      s.info.disabled = true
+    } else if (plan.action === 'enable_spaces') {
+      if (s.disabledBySite && !actsAsSite(c))
+        failed.push({ id, error: 'The site’s administrators did this.', code: 'site_decision' })
+      else {
+        s.disabledBySite = false
+        s.info.disabled = false
+      }
+    } else if (plan.action === 'pin') storage({ pinned: true })
     else if (plan.action === 'unpin') storage({ pinned: false })
     else if (plan.action === 'evict') storage({ cache: 'evicted' })
     else if (plan.action === 'delete_spaces') {
@@ -907,6 +925,20 @@ function memberView(c: Ctx, m: OrgMemberRec) {
 const membersOf = (c: Ctx, tenant: string): OrgMemberRec[] => (A(c).members[tenant] ??= [])
 const memberOf = (c: Ctx): OrgMemberRec =>
   find(membersOf(c, c.params.tenant), (m) => m.userId === c.params.id, 'the member')
+
+// What the site's terms and contact address lack, as the status page warns of it.
+function legalOf(c: Ctx): LegalStatus {
+  const text = (key: string) => String(A(c).settings.find((s) => s.key === key)?.site.value ?? '')
+  const registrationOpen = text('registration.mode') === 'open'
+  const publicSpaces = spacesOf(c).some(serving)
+  const terms = text('legal.termsUrl')
+  const reached = registrationOpen || publicSpaces
+  const notices: LegalNotice[] = []
+  if (reached && contactOf(c) === '') notices.push('contact_missing')
+  if (reached && terms === '') notices.push('terms_missing')
+  if ((terms || text('legal.privacyUrl')) && text('legal.version') === '') notices.push('version_missing')
+  return { registrationOpen, publicSpaces, notices }
+}
 
 export const adminRoutes: Route[] = [
   // --- an organization's members: role, suspension and removal; never the account ---
@@ -1287,12 +1319,21 @@ export const adminRoutes: Route[] = [
   [
     'POST',
     '/api/admin/spaces/:id/disable',
-    (c) => void (find(spacesOf(c), (s) => s.info.id === c.params.id).info.disabled = true),
+    (c) => {
+      const s = find(spacesOf(c), (x) => x.info.id === c.params.id)
+      s.disabledBySite = s.disabledBySite || actsAsSite(c)
+      s.info.disabled = true
+    },
   ],
   [
     'POST',
     '/api/admin/spaces/:id/enable',
-    (c) => void (find(spacesOf(c), (s) => s.info.id === c.params.id).info.disabled = false),
+    (c) => {
+      const s = find(spacesOf(c), (x) => x.info.id === c.params.id)
+      if (!actsAsSite(c)) refuseSites(!!s.disabledBySite)
+      s.disabledBySite = false
+      s.info.disabled = false
+    },
   ],
   [
     'DELETE',
@@ -1350,6 +1391,7 @@ export const adminRoutes: Route[] = [
         restoresWaiting: 0,
         remotes: { inGrace: 0, overdue: 0 },
       },
+      legal: legalOf(c),
     }),
   ],
   ['GET', '/api/admin/permissions', () => ({ permissions: [] })],

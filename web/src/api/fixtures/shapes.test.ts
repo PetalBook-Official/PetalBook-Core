@@ -68,11 +68,15 @@ function pruned(shape: Shape, v: unknown): [Shape, unknown] {
 }
 
 // What the fixtures say that the server does not say yet: the labels of a daily option keyed by registry tag
-// (docs/api.md, "Languages"), where the server still has `zh` and `en`. They are not recorded until the server sends
-// them; this goes when they are.
+// (docs/api.md, "Languages"), where the server still has `zh` and `en`, and what other parts of the contract name. They
+// are not recorded until the server sends them; each goes when it is.
 const AHEAD: RegExp[] = [
   /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en|zh): missing$/,
   /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en-US|zh-CN): a new key$/,
+  // Reports and content rules (docs/api.md): the server's half is built after this contract; these go when it is recorded.
+  /^\w+ \/api\/admin\/spaces[\w/{}-]* 200: \$(\.items\[\d+\])?\.(disabledBy|publishing\.takenDownBy): a new key$/,
+  /^GET \/api\/admin\/status 200: \$\.legal: a new key$/,
+  /^GET \/api\/(settings|auth\/providers) 200: \$\.contact: a new key$/,
 ]
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 

@@ -115,3 +115,16 @@ export function gateOfRequest(d: FixtureData, path: string, header: string | nul
   }
   return null
 }
+
+// Whether a request of the administration acts for the whole site: a site administrator with no organization's scope.
+export const actsAsSite = (c: Ctx): boolean =>
+  !c.headers?.get('petalbook-scope') && c.data.auth.users.find((u) => u.id === c.data.auth.signedIn)?.siteAdmin === true
+
+// What the site did, an organization's administrator cannot undo.
+export function refuseSites(sites: boolean) {
+  if (sites) throw new Refusal(409, 'site_decision', 'The site’s administrators did this.')
+}
+
+// `legal.contact` as the site has it ('' for none).
+export const contactOf = (c: Ctx): string =>
+  String(c.data.admin.settings.find((s) => s.key === 'legal.contact')?.site.value ?? '')

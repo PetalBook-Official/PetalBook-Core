@@ -22,6 +22,7 @@ import { adminRoutes } from './routes/admin.ts'
 import { hostRoutes } from './routes/hosts.ts'
 import { scimRoutes } from './routes/scim.ts'
 import { feedbackRoutes } from './routes/feedback.ts'
+import { reportRoutes } from './routes/reports.ts'
 import { welcomeRoutes } from './routes/welcome.ts'
 import { dropRoutes } from './routes/drop.ts'
 import { todoRoutes } from './routes/todos.ts'
@@ -116,6 +117,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...hostRoutes,
     ...scimRoutes,
     ...feedbackRoutes,
+    ...reportRoutes,
     ...welcomeRoutes,
     ...dropRoutes,
     ...todoRoutes,

@@ -15,6 +15,7 @@ import type {
 } from '../../types.ts'
 import type { SpaceData, StoredPage } from '../data/model.ts'
 import { find, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { actsAsSite, refuseSites } from '../places.ts'
 import { pageOf, spaceOf } from './files.ts'
 
 const ORIGIN = 'https://notes.example.test'
@@ -79,7 +80,7 @@ function pushNow(c: Ctx, s: SpaceData) {
 }
 
 // The slug each public page has, in the order they were made public: the one it asks for, or that with -2, -3.
-function slugsOf(s: SpaceData): Map<string, string> {
+export function slugsOf(s: SpaceData): Map<string, string> {
   const out = new Map<string, string>()
   const used = new Set<string>(['assets', 'sitemap.xml', '_static'])
   for (const id of s.publishing.order) {
@@ -143,7 +144,7 @@ function answer(s: SpaceData, after: string): Publishing {
     serving: serving(s),
     url: section.slug ? `${ORIGIN}/p/${section.slug}/` : '',
     notPublished: s.publishing.notPublished ?? 0,
-    takenDown: takenDown ? { at: rfc3339(takenDown.at), reason: takenDown.reason } : null,
+    takenDown: takenDown ? { at: rfc3339(takenDown.at), reason: takenDown.reason, by: takenDown.by } : null,
     pages,
     next: from + 200 < order.length ? (slice[slice.length - 1] ?? '') : '',
     githubPages: gh,
@@ -278,7 +279,9 @@ export const publishRoutes: Route[] = [
       const s = find([...c.data.spaces, ...c.data.admin.otherSpaces], (x) => x.info.id === c.params.id, 'the space')
       const reason = typeof c.body.reason === 'string' ? c.body.reason.trim() : ''
       if (reason === '' || reason.length > 500) throw new Refusal(400, 'invalid', 'Give the reason.')
-      s.publishing.takenDown = { at: c.now(), reason }
+      const by = actsAsSite(c) ? 'site' : 'organisation'
+      if (by === 'organisation') refuseSites(s.publishing.takenDown?.by === 'site')
+      s.publishing.takenDown = { at: c.now(), reason, by }
       return reply(204, undefined)
     },
   ],
@@ -288,6 +291,7 @@ export const publishRoutes: Route[] = [
     (c) => {
       const s = find([...c.data.spaces, ...c.data.admin.otherSpaces], (x) => x.info.id === c.params.id, 'the space')
       if (s.publishing.takenDown === null) throw new Refusal(404, 'not_found', 'That space is not taken down.')
+      if (!actsAsSite(c)) refuseSites(s.publishing.takenDown.by === 'site')
       s.publishing.takenDown = null
       return reply(204, undefined)
     },

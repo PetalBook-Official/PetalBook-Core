@@ -7,6 +7,7 @@ import { whenText } from '@/lib/todoTime'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { tp } from '@/i18n/publish'
+import { tmo } from '@/i18n/moderation'
 
 // The sentence of a notification and where it leads, from the kind and the facts the server stored. A kind this client
 // does not know (a newer server) is a plain notice that leads nowhere.
@@ -249,6 +250,35 @@ export function describeNotification(n: NotificationItem): Described {
         body: str(p.error),
         to: exportTarget(p),
       }
+    // Reports for the administrators who handle them: `count` is how many opened in the hour the notification stands for.
+    case 'report_received':
+      return { title: tmo.notice.received.title(str(p.to) === 'site', Math.max(1, num(p.count))), body: '', to: '' }
+    // A report the person sent was closed: whether anything was done, never what or to whom.
+    case 'report_closed': {
+      const c = tmo.notice.closed
+      return { title: c.title(str(p.title)), body: p.action === true ? c.acted : c.none, to: '' }
+    }
+    // An administrator took action on something of the person's, or withdrew the decision. The note is theirs, as written.
+    case 'moderation_notice': {
+      const a = tmo.notice.acted
+      const note = str(p.note)
+      if (p.overturned === true) return { title: tmo.notice.overturned.title(str(p.title)), body: note, to: '' }
+      const names = a.actions as Record<string, string>
+      const what = (Array.isArray(p.actions) ? p.actions : []).map((x) => names[str(x)] ?? '').filter(Boolean)
+      const category = (tmo.categories as Record<string, string>)[str(p.category)] ?? tmo.categories.other
+      return {
+        title: a.title(str(p.title)),
+        body: [
+          a.body(what.join(a.join), category),
+          note,
+          str(p.username) ? a.username(str(p.username)) : '',
+          str(p.contact) ? a.contact(str(p.contact)) : a.feedback,
+        ]
+          .filter(Boolean)
+          .join(' '),
+        to: '',
+      }
+    }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
       const names = p2.accountChanged.fields as Record<string, string>

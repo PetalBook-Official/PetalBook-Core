@@ -8,6 +8,7 @@ import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
 import { seedOrgFeedback } from '../src/api/fixtures/data/feedback.ts'
+import { seedOrgReports, seedSiteReports } from '../src/api/fixtures/data/reports.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
 import { isBand } from '../src/api/fixtures/data/pressure.ts'
 import { addNotification, addProblems, approveApp, withAuthorizationServer } from '../src/api/fixtures/data/area.ts'
@@ -98,6 +99,9 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //                    export is over the limits, so the dialogs offer "Prepare in the background"; MOCK_EXPORTS=none: the page is empty
 //   MOCK_HOME=clean  the administration's home (/admin, and /admin/t/<id> in an organization) has nothing wrong: no problem to
 //                    act on, nobody near a limit, no sensitive action; without it the home has something wrong in every place
+//   MOCK_REPORTS=empty  no report waits for the site's administrators (nor, with MOCK_ORGS, for Acme's); otherwise there are a few of every kind
+//   MOCK_CONTACT=<address>  where people reach the administrators, an email address or an https page; `none` for none, which
+//                    the status page warns of
 //   MOCK_TENANT_ADMIN=1  the administrator is a tenant administrator, not a site administrator
 //   MOCK_NARROW_ROLE=1   with MOCK_MEMBER_ADMIN: the role in Acme only reads
 //   MOCK_MEMBER_ADMIN=1  with MOCK_ORGS: a plain member who administers only Acme (the console opens in its scope)
@@ -322,6 +326,12 @@ function seedAccounts(d: FixtureData) {
   const ideas = process.env.MOCK_FEEDBACK_URL
   const publicUrl = d.admin.settings.find((s) => s.key === 'feedback.publicUrl')
   if (ideas && publicUrl) publicUrl.site.value = ideas
+  // Reports for the site's administrators (MOCK_REPORTS=empty: none), and the address people write to (MOCK_CONTACT, an
+  // address or an https page; `none` for none, which the status page warns of).
+  if (process.env.MOCK_REPORTS !== 'empty') seedSiteReports(d.admin.reports.items, Date.now())
+  const contact = d.admin.settings.find((s) => s.key === 'legal.contact')
+  const written = process.env.MOCK_CONTACT ?? 'help@notes.example.test'
+  if (contact && written !== 'none') contact.site.value = written
   const band = process.env.MOCK_PRESSURE
   if (band !== undefined) {
     if (!isBand(band)) throw new Error(`MOCK_PRESSURE must be normal, elevated, high or critical, not ${band}`)
@@ -513,6 +523,8 @@ function seedAccounts(d: FixtureData) {
       if (slug === 'acme') giveLogo(d, id)
       // Acme's administrators have feedback from its people to read (Administration, Feedback).
       if (slug === 'acme') seedOrgFeedback(d.admin.feedback.items, id)
+      // And reports of what its people met.
+      if (slug === 'acme') seedOrgReports(d.admin.reports.items, { id, name }, Date.now())
       d.admin.scopeTenants.push(id)
       // The organization's people are memberships of accounts of the personal home (3.7): an administrator first,
       // then a member who came in by an invitation, a viewer who is suspended, and so on.

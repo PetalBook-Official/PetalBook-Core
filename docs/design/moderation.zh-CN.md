@@ -2,7 +2,7 @@
 
 [English](moderation.md) | 简体中文
 
-所有者于 2026-12-21 决定：用户可以举报内容、屏蔽他人，内容公开之前要经过检查。两家应用商店都要求这些功能。它们在待办功能（Core #205、Server #330）之后开发。本文是设计，目前没有代码。每个切片开发时，其契约写入 `docs/api.md`，此后以该文件为准。
+所有者于 2026-12-21 决定：用户可以举报内容、屏蔽他人，内容公开之前要经过检查。两家应用商店都要求这些功能。它们在待办功能（Core #205、Server #330）之后开发。本文是设计。每个切片开发时，其契约写入 `docs/api.md`，此后以该文件为准。切片 1 和 2 的契约已在其中（「Reports and content rules」一节），第 16 节列出过程中的改动。
 
 `internal/` 和 `cmd/` 下的路径属于服务端仓库；`web/`、`engine/`、`client/` 和 `docs/` 属于本仓库。
 
@@ -162,8 +162,8 @@
 | `unpublish_space` | `public_page`、`publisher`、`space` | `tenant.spaces.manage` | 已有，即现在的下线功能 |
 | `disable_space` | 与共享空间有关的全部举报 | `tenant.spaces.manage` | 已有 |
 | `suspend_member` | 用户，在组织内 | `tenant.users.manage` | 已有 |
-| `clear_profile` | 用户，由站点执行 | 站点范围的 `tenant.users.manage` | 新增：移除头像，用户名和姓名改为自动生成的中性名称。通知会说明如何登录 |
-| `disable_account` | 用户，由站点执行 | 同上，并重新验证身份 | 已有 |
+| `clear_profile` | 用户，由站点执行 | 站点范围的 `tenant.users.manage`，并重新验证身份 | 新增：移除头像，用户名和姓名改为自动生成的中性名称。通知会说明如何登录 |
+| `disable_account` | 用户，由站点执行 | 同上 | 已有 |
 
 - **针对用户的措施必须指明用户**。`person` 举报已经指明。对于其他举报，由处理者在关闭时选择账号，空间的所有者和成员排在最前。只有这样，该举报才计为关于此人的举报。
 - **不会通过举报停用个人空间**。那会因为一个公开页面使本人无法打开自己的私人笔记；两种下线已经能移除他人可见的全部内容。
@@ -315,7 +315,7 @@ Google 要求在可以标记或提及他人的地方提供屏蔽，因此这两�
 
 | 路由 | 访问权限 | |
 |---|---|---|
-| `POST /api/reports` | 已登录 | `{"to"?, "target": {"kind", "space"?, "page"?, "user"?, "url"?}, "category", "text"?}` → `201 {"id", "to", "respondHours"}`；计入已关闭的举报时为 `200 {"id", "reviewed": true}`。`url` 为公开地址，用于 `public_page` 和 `publisher` |
+| `POST /api/reports` | 已登录 | `{"to"?, "target": {"kind", "space"?, "page"?, "user"?, "url"?}, "category", "text"?}` → `201 {"to", "respondHours"}`；计入已关闭的举报时为 `200 {"to", "respondHours", "reviewed": true}`。`url` 为公开地址，用于 `public_page` 和 `publisher` |
 | `POST /api/public/reports` | 公开，验证码 `report` | `{"url": "/p/handbook/intro", "category", "text"?, "captcha"}` → `202 {"received": true, "respondHours"}` |
 | `GET /api/account/blocks` | 已登录 | `{"blocks": [{"user": {"id", "username", "name"}, "created"}]}` |
 | `PUT /api/account/blocks/{user}` | 已登录 | `200 {"block", "shared": [{"id", "name", "canLeave", "canRemove"}]}`；重复调用仍为 `200` |
@@ -323,10 +323,10 @@ Google 要求在可以标记或提及他人的地方提供屏蔽，因此这两�
 | `GET /api/account/space-invites` | 已登录 | `{"invites": [{"space": {"id", "name"}, "role", "by": {"id", "name"}, "created"}]}` |
 | `POST`、`DELETE /api/account/space-invites/{space}` | 已登录 | 接受；拒绝。`204` |
 | `GET /api/admin/reports?state=&space=&person=&cursor=` | 任一举报权限 | `{"items": [Report], "next", "overdue": n}`，每页 50 条，按 `due` 排序：待处理的最早在前，已关闭的最晚在前 |
-| `GET /api/admin/reports/{id}` | 同上 | 举报，含 `entries`、`copies`、`owners`、`earlier` |
+| `GET /api/admin/reports/{id}` | 同上 | 举报，含 `entries`、`copies`、`owners`、`members`、`earlier`、`actions` |
 | `GET /api/admin/reports/{id}/copies/{n}` 和 `…/copies/{n}/files/{m}` | 同上 | 副本；图片 |
-| `PATCH /api/admin/reports/{id}` | 同上 | `{"held": bool}` 或 `{"overturned": true, "note"}` |
-| `POST /api/admin/reports/close` | 同上，以及每项措施自身的权限 | `{"ids": [最多 50 个], "actions": ["unpublish_page"], "person"?, "note"}` → `{"results": [{"id", "error"?}]}`：每个举报各自关闭或被拒绝 |
+| `PATCH /api/admin/reports/{id}` | 同上 | `{"held": bool}` 或 `{"overturned": true, "note"?}` |
+| `POST /api/admin/reports/close` | 同上，以及每项措施自身的权限 | `{"ids": [最多 50 个], "actions": ["unpublish_page"], "person"?, "note"}` → `{"results": [{"id", "error"?, "action"?, "username"?}]}`：每个举报各自关闭或被拒绝 |
 | `POST`、`DELETE /api/admin/spaces/{space}/pages/{id}/takedown` | `tenant.spaces.manage` | `{"reason"}`；`204`。与空间的下线相同，但针对一个页面 |
 
 ```json
@@ -379,17 +379,17 @@ Google 要求在可以标记或提及他人的地方提供屏蔽，因此这两�
 ### 9.4 权限、审计与通知
 
 - **权限键**：`site.reports.manage` 和 `tenant.reports.manage`：「阅读发送给……的举报并关闭」。内置管理员拥有这些权限。组织可以通过自定义角色授予其权限。
-- **审计**：`report_received`（没有操作者和地址，只有 ID、类型、类别、处理者、是否登录）、`report_viewed`、`report_closed`（措施、说明）、`report_held`、`report_overturned`、`page_taken_down`、`page_takedown_lifted`、`profile_cleared`。已有的措施同时保留自己的记录。`report_closed` 和 `profile_cleared` 属于敏感操作。
+- **审计**：`report_received`（没有操作者和地址，只有 ID、类型、类别、处理者、是否登录）、`report_viewed`、`report_closed`（措施、说明）、`report_held`、`report_overturned`、`page_taken_down`、`page_takedown_lifted`、`profile_cleared`。本来就有审计记录的措施保留自己的记录；停用空间目前没有。`report_closed` 和 `profile_cleared` 属于敏感操作。
 - **通知：**
 
 | 类型 | 接收者 | 内容 |
 |---|---|---|
 | `report_received` | 最多 50 名处理者 | `{"to", "count"}` |
 | `report_closed` | 已登录的举报人 | `{"kind", "title", "action": bool}` |
-| `moderation_notice` | 空间的所有者；针对用户的措施则为本人 | `{"actions", "kind", "title", "category", "note", "contact", "overturned"}` |
+| `moderation_notice` | 空间的所有者；针对用户的措施则为本人 | `{"actions", "kind", "title", "category", "note", "contact", "overturned", "username"?}` |
 | `publishing_withheld` | 空间的所有者 | `{"space", "page", "title", "words"}` |
 
-  `unpublish_space` 沿用现有的 `publishing_taken_down`，不使用 `moderation_notice`。
+  通过举报执行 `unpublish_space` 时发送 `moderation_notice`，不再发送 `publishing_taken_down`（第 16 节）。
 - **邮件**：`report_received`、`moderation_notice`。使用固定文字，经发件队列发送，遵守现有的每地址限制。
 
 ## 10. 数据表
@@ -410,6 +410,9 @@ CREATE TABLE reports (
   person        TEXT COLLATE "C" NOT NULL DEFAULT '',
   target_key    TEXT COLLATE "C" NOT NULL,               -- 类型和各 ID 合成的字符串
   title         TEXT COLLATE "C" NOT NULL DEFAULT '',
+  url           TEXT COLLATE "C" NOT NULL DEFAULT '',    -- /p/{space}/{page}
+  space_name    TEXT COLLATE "C" NOT NULL DEFAULT '',
+  org_id        TEXT COLLATE "C" NOT NULL DEFAULT '',    -- 内容所属的组织
   category      TEXT COLLATE "C" NOT NULL,               -- 第一条记录的类别；child_safety 优先
   entries       BIGINT NOT NULL DEFAULT 1,
   last_at       BIGINT NOT NULL,
@@ -419,7 +422,8 @@ CREATE TABLE reports (
   note          TEXT COLLATE "C" NOT NULL DEFAULT '',
   closed_by     TEXT COLLATE "C" NOT NULL DEFAULT '',
   closed_at     BIGINT NOT NULL DEFAULT 0,
-  overturned    BIGINT NOT NULL DEFAULT 0,
+  overturned    BIGINT NOT NULL DEFAULT 0,               -- 撤销时间，0 为否
+  overturned_note TEXT COLLATE "C" NOT NULL DEFAULT '',
   held          BIGINT NOT NULL DEFAULT 0,
   expires       BIGINT NOT NULL DEFAULT 0,               -- 待处理或保留时为 0
   created       BIGINT NOT NULL
@@ -438,11 +442,13 @@ CREATE TABLE report_entries (
   user_id   TEXT COLLATE "C" NOT NULL DEFAULT '',
   category  TEXT COLLATE "C" NOT NULL,
   body      TEXT COLLATE "C" NOT NULL DEFAULT '',
+  sends     BIGINT NOT NULL DEFAULT 1,                   -- 提交次数
+  last_at   BIGINT NOT NULL,                             -- 最近一次
   created   BIGINT NOT NULL
 );
 CREATE INDEX report_entries_report ON report_entries(report_id, id);
 CREATE UNIQUE INDEX report_entries_once ON report_entries(report_id, user_id) WHERE user_id <> '';
-CREATE INDEX report_entries_user ON report_entries(user_id, id) WHERE user_id <> '';
+CREATE INDEX report_entries_user ON report_entries(user_id, last_at) WHERE user_id <> '';
 
 -- 被举报内容当时的样子：html（公开页面）、markdown（页面）或 facts（JSON）。
 CREATE TABLE report_copies (
@@ -615,3 +621,26 @@ CREATE INDEX space_invites_by ON space_invites(invited_by);
 1. **已决定（2026-12-21）：72 小时内答复举报**，适用于官方服务器，也是所有部署的默认值。这个数字会显示给每位举报人。两位开发者都作为站点管理员接收邮件，并使用一个共用的联系地址。
 2. **已决定（2026-12-21）：首次审核时保留三个已知的不足。** 过滤是一份只检查公开文字和名称的词表：图片由举报覆盖，共享空间的页面不检查，读者也不能在公开页面上屏蔽其发布者，而 Google 的原文有此要求。没有内容离开服务器，私人内容不被读取。只有审核人员提出异议时才逐项补上：用外部服务检查公开页面的文字和图片（隐私政策中多一个第三方）；在后台检查个人主场的共享页面；在公开页面上显示发布者姓名，使其可以被屏蔽。
 3. **已决定（2026-12-21）：在个人主场，陌生人既不能找到所有人，也不能立即将其加入空间。** 加入改为由本人接受的邀请；搜索只能找到已经共同使用空间的人，或输入完整用户名或邮箱的对应用户。组织保持不变。我们对 Apple 过滤要求在共享空间上的理解以邀请为前提。代价是一张数据表，以及使用个人主场的家庭和社团多一个步骤；它们可以把搜索设为 `all`。
+
+## 16. 编写切片 1 和 2 的契约时的改动
+
+2026-12-21，对照已合并待办、导出页面和账号删除的代码。由代码决定的改动：
+
+- **注册始终需要 `acceptTerms: true`**。此前服务器只在设置了链接时才要求，因此没有链接时不会有人同意内容规则。
+- **`clear_profile` 同样要求重新验证身份**。它会更改用户名，而站点管理员更改他人用户名时本来就需要重新验证。
+- **停用空间目前不写审计记录**。由 `report_closed` 记录，包含措施和空间。
+- **列表没有 `to` 参数**。由管理后台的范围决定读取哪一方的举报。个人主场现在是独立的范围，但没有自己的举报，其举报属于站点。
+- **启用第三方验证码时，应用的安全策略不允许内嵌自身页面**。`frame-src` 现已加入 `'self'`，用于显示公开页面的副本。
+- **已删除的账号**。用户现在可以删除自己的账号。回收站中的账号作为举报对象时返回 `404`，也不会收到邮件。如果组织中最后一名可以处理举报的管理员以此方式离开，每日清理会把举报转给站点，与其他离开方式相同。
+
+设计未说明或与此前不同的部分：
+
+- **提交举报的答复不含 ID**。ID 按时间排序，返回所并入举报的 ID 会透露此前已有人举报。
+- **限制按提交次数计算，而不是按记录数**。再次提交会替换记录，因此记录增加 `sends` 和 `last_at`，每日 20 次为其总和。
+- **通过举报执行 `unpublish_space` 时发送 `moderation_notice`**。现有通知没有类别、联系方式和邮件，而第 5.5 节承诺提供这些内容。
+- **举报用户时附带遇到对方的空间**（`space`），由此决定由谁的管理员处理。
+- **详情列出调用者可以采取的 `actions`**，网页无需重复这些规则；`owners` 之外增加 `members`。
+- **`markdown` 和 `facts` 副本以 JSON 返回**，只有 `html` 是文档。
+- **`GET /api/admin/status` 增加 `legal`**，用于第 8 节的提示。它只针对站点自身的值，组织的管理后台不显示。
+- **空间列表增加 `disabledBy` 和 `takenDownBy`**，使管理后台可以说明组织为什么不能解除。
+- 本人提交的举报不包含在其账号数据导出中，与反馈相同。

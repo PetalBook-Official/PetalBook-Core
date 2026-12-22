@@ -113,7 +113,7 @@ describe('the publishing panel of a space', () => {
     await open((d) => {
       const s = d.spaces[0]
       s.publishing.section = { ...s.publishing.section, site: true, slug: 'handbook' }
-      s.publishing.takenDown = { at: Date.now(), reason: 'a complaint' }
+      s.publishing.takenDown = { at: Date.now(), reason: 'a complaint', by: 'site' }
       s.info.role = 'viewer'
       s.info.permissions = ['read']
     })

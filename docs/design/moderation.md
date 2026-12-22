@@ -4,9 +4,10 @@ English | [简体中文](moderation.zh-CN.md)
 
 Decided by the owner on 2026-12-21: people can report content, block a person,
 and content is checked before it is made public. Both app stores ask for these.
-They are built after to-dos (Core #205, Server #330). This is the design; no
-code exists yet. When a slice is built, its contract moves into `docs/api.md`
-and that file is then the authority.
+They are built after to-dos (Core #205, Server #330). This is the design. When a
+slice is built, its contract moves into `docs/api.md` and that file is then the
+authority. The contract of slices 1 and 2 is there ("Reports and content rules");
+section 16 lists what changed on the way.
 
 Paths under `internal/` and `cmd/` are the server's repository; `web/`,
 `engine/`, `client/` and `docs/` are this one.
@@ -287,8 +288,8 @@ step with the same actions and note, which a spammer with 200 pages needs.
 | `unpublish_space` | `public_page`, `publisher`, `space` | `tenant.spaces.manage` | Yes, the takedown |
 | `disable_space` | everything about a shared space | `tenant.spaces.manage` | Yes |
 | `suspend_member` | a person, in an organization | `tenant.users.manage` | Yes |
-| `clear_profile` | a person, by the site | `tenant.users.manage` across the site | New: removes the picture and sets username and name to a neutral generated one. The notice says how to sign in |
-| `disable_account` | a person, by the site | the same, and re-verification | Yes |
+| `clear_profile` | a person, by the site | `tenant.users.manage` across the site, and re-verification | New: removes the picture and sets username and name to a neutral generated one. The notice says how to sign in |
+| `disable_account` | a person, by the site | the same | Yes |
 
 - **An action about a person needs a person.** A `person` report has one. On any
   other report the handler chooses the account when closing, with the space's
@@ -554,7 +555,7 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
 
 | Route | Access | |
 |---|---|---|
-| `POST /api/reports` | signed in | `{"to"?, "target": {"kind", "space"?, "page"?, "user"?, "url"?}, "category", "text"?}` → `201 {"id", "to", "respondHours"}`; `200 {"id", "reviewed": true}` when it was counted on a closed report. `url` is the public address, for `public_page` and `publisher` |
+| `POST /api/reports` | signed in | `{"to"?, "target": {"kind", "space"?, "page"?, "user"?, "url"?}, "category", "text"?}` → `201 {"to", "respondHours"}`; `200` with `"reviewed": true` as well when it was counted on a closed report. `url` is the public address, for `public_page` and `publisher` |
 | `POST /api/public/reports` | public, captcha `report` | `{"url": "/p/handbook/intro", "category", "text"?, "captcha"}` → `202 {"received": true, "respondHours"}` |
 | `GET /api/account/blocks` | signed in | `{"blocks": [{"user": {"id", "username", "name"}, "created"}]}` |
 | `PUT /api/account/blocks/{user}` | signed in | `200 {"block", "shared": [{"id", "name", "canLeave", "canRemove"}]}`; again is `200` |
@@ -562,10 +563,10 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
 | `GET /api/account/space-invites` | signed in | `{"invites": [{"space": {"id", "name"}, "role", "by": {"id", "name"}, "created"}]}` |
 | `POST`, `DELETE /api/account/space-invites/{space}` | signed in | Accept; decline. `204` |
 | `GET /api/admin/reports?state=&space=&person=&cursor=` | either reports key | `{"items": [Report], "next", "overdue": n}`, 50 a page, by `due`: open ones the earliest first, closed ones the latest first |
-| `GET /api/admin/reports/{id}` | the same | The report with `entries`, `copies`, `owners`, `earlier` |
+| `GET /api/admin/reports/{id}` | the same | The report with `entries`, `copies`, `owners`, `members`, `earlier`, `actions` |
 | `GET /api/admin/reports/{id}/copies/{n}` and `…/copies/{n}/files/{m}` | the same | The copy; an image |
-| `PATCH /api/admin/reports/{id}` | the same | `{"held": bool}` or `{"overturned": true, "note"}` |
-| `POST /api/admin/reports/close` | the same, and each action's own | `{"ids": [up to 50], "actions": ["unpublish_page"], "person"?, "note"}` → `{"results": [{"id", "error"?}]}`: each is closed or refused by itself |
+| `PATCH /api/admin/reports/{id}` | the same | `{"held": bool}` or `{"overturned": true, "note"?}` |
+| `POST /api/admin/reports/close` | the same, and each action's own | `{"ids": [up to 50], "actions": ["unpublish_page"], "person"?, "note"}` → `{"results": [{"id", "error"?, "action"?, "username"?}]}`: each is closed or refused by itself |
 | `POST`, `DELETE /api/admin/spaces/{space}/pages/{id}/takedown` | `tenant.spaces.manage` | `{"reason"}`; `204`. As the space's takedown, for one page |
 
 ```json
@@ -638,19 +639,19 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
 - **Audit:** `report_received` (no actor, no address: id, kind, category,
   handlers, signed out or not), `report_viewed` and `report_closed` (actions,
   note), `report_held`, `report_overturned`, `page_taken_down`,
-  `page_takedown_lifted`, `profile_cleared`. Actions that exist keep their own
-  rows too. `report_closed` and `profile_cleared` are sensitive.
+  `page_takedown_lifted`, `profile_cleared`. Actions that have a row of their own
+  keep it; disabling a space has none. `report_closed` and `profile_cleared` are sensitive.
 - **Notifications:**
 
 | Kind | To | Payload |
 |---|---|---|
 | `report_received` | up to 50 handlers | `{"to", "count"}` |
 | `report_closed` | the signed-in reporters | `{"kind", "title", "action": bool}` |
-| `moderation_notice` | the space's owners, or the person of an action about a person | `{"actions", "kind", "title", "category", "note", "contact", "overturned"}` |
+| `moderation_notice` | the space's owners, or the person of an action about a person | `{"actions", "kind", "title", "category", "note", "contact", "overturned", "username"?}` |
 | `publishing_withheld` | the space's owners | `{"space", "page", "title", "words"}` |
 
-  `unpublish_space` keeps its existing `publishing_taken_down` in place of
-  `moderation_notice`.
+  `unpublish_space` through a report sends `moderation_notice` in place of
+  `publishing_taken_down` (section 16).
 - **Mail:** `report_received`, `moderation_notice`. Fixed texts through the
   outbox, within the limits per address that exist.
 
@@ -673,6 +674,9 @@ CREATE TABLE reports (
   person        TEXT COLLATE "C" NOT NULL DEFAULT '',
   target_key    TEXT COLLATE "C" NOT NULL,               -- kind and ids in one string
   title         TEXT COLLATE "C" NOT NULL DEFAULT '',
+  url           TEXT COLLATE "C" NOT NULL DEFAULT '',    -- /p/{space}/{page}
+  space_name    TEXT COLLATE "C" NOT NULL DEFAULT '',
+  org_id        TEXT COLLATE "C" NOT NULL DEFAULT '',    -- the organization it is in
   category      TEXT COLLATE "C" NOT NULL,               -- the first entry's; child_safety wins
   entries       BIGINT NOT NULL DEFAULT 1,
   last_at       BIGINT NOT NULL,
@@ -682,7 +686,8 @@ CREATE TABLE reports (
   note          TEXT COLLATE "C" NOT NULL DEFAULT '',
   closed_by     TEXT COLLATE "C" NOT NULL DEFAULT '',
   closed_at     BIGINT NOT NULL DEFAULT 0,
-  overturned    BIGINT NOT NULL DEFAULT 0,
+  overturned    BIGINT NOT NULL DEFAULT 0,               -- when, 0 for no
+  overturned_note TEXT COLLATE "C" NOT NULL DEFAULT '',
   held          BIGINT NOT NULL DEFAULT 0,
   expires       BIGINT NOT NULL DEFAULT 0,               -- 0 while open or held
   created       BIGINT NOT NULL
@@ -701,11 +706,13 @@ CREATE TABLE report_entries (
   user_id   TEXT COLLATE "C" NOT NULL DEFAULT '',
   category  TEXT COLLATE "C" NOT NULL,
   body      TEXT COLLATE "C" NOT NULL DEFAULT '',
+  sends     BIGINT NOT NULL DEFAULT 1,                   -- how often it was sent
+  last_at   BIGINT NOT NULL,                             -- the last time
   created   BIGINT NOT NULL
 );
 CREATE INDEX report_entries_report ON report_entries(report_id, id);
 CREATE UNIQUE INDEX report_entries_once ON report_entries(report_id, user_id) WHERE user_id <> '';
-CREATE INDEX report_entries_user ON report_entries(user_id, id) WHERE user_id <> '';
+CREATE INDEX report_entries_user ON report_entries(user_id, last_at) WHERE user_id <> '';
 
 -- What was reported, as it was: format html (a public page), markdown (a page) or facts (JSON).
 CREATE TABLE report_copies (
@@ -996,3 +1003,44 @@ count, statistics, and reports of organizations.
    reading of Apple's filter rule for shared spaces rests on the invitation. It
    costs one table and one more step for families and clubs that use the
    personal home; they can set the search to `all`.
+
+## 16. Changed when the contract of slices 1 and 2 was written
+
+2026-12-21, against the code with to-dos, the export page and account deletion
+merged. Where the code decides:
+
+- **Sign-up always needs `acceptTerms: true`.** Until now the server asked only
+  when a link was set, so without one nobody would have agreed to the content
+  rules.
+- **`clear_profile` asks for re-verification too.** It changes a username, and every
+  change of one by a site administrator already asks.
+- **Disabling a space writes no audit row today.** `report_closed` records it, with
+  the actions and the space.
+- **The list has no `to`.** The console's scope says whose reports are read. The
+  personal home is a scope of its own now and has no reports: they are the site's.
+- **The app's policy allowed no frame of its own** while a third-party captcha is in
+  force. `frame-src` now has `'self'`, for the copy of a public page.
+- **Deleted accounts.** People can delete their account now. An account in the
+  recycle bin is `404` as a target, and gets no mail. When the last administrator who
+  could handle an organization's reports leaves this way, the daily cleanup moves
+  them to the site, as for any other way of leaving.
+
+What the design left open or had otherwise:
+
+- **No id in the answer to a report.** Ids sort by time: the id of the report that
+  was joined would say that somebody reported it earlier.
+- **Limits count sends, not rows.** Sending again replaces an entry, so the entry
+  has `sends` and `last_at`, and the day's 20 are their sum.
+- **`unpublish_space` through a report sends `moderation_notice`.** The existing
+  notice has no category, no contact address and no mail, which section 5.5
+  promises.
+- **A person is reported with the space they were met in** (`space`), which says
+  whose administrators handle it.
+- **The detail says which `actions` the caller may take**, so the web keeps no copy
+  of the rules, and `members` beside `owners`.
+- **Copies of `markdown` and `facts` are JSON answers**, only `html` is a document.
+- **`GET /api/admin/status` has `legal`** for the warnings of section 8. It is about
+  the site's own values; an organization's console shows none.
+- **`disabledBy` and `takenDownBy`** in the list of spaces, so the console can say
+  why an organization cannot undo something.
+- Reports a person sent are not in their account data export, as feedback is not.

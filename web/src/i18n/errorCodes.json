@@ -210,6 +210,7 @@
   "sign_in_required",
   "signup_expired",
   "site_admin_explicit",
+  "site_decision",
   "skip_too_large",
   "slug_reserved",
   "slug_taken",
