@@ -148,7 +148,15 @@ describe('a list of pages', () => {
 })
 
 describe('the choice', () => {
-  const page = { label: '', folder: 'A', tags: ['t'], source: ['s'], subtitle: '', excerpt: '\nline\nnext', untitled: false }
+  const page = {
+    label: '',
+    folder: 'A',
+    tags: ['t'],
+    source: ['s'],
+    subtitle: '',
+    excerpt: '\nline\nnext',
+    untitled: false,
+  }
   const line = (p: object, ...on: Detail[]) =>
     secondLine({ ...page, ...p } as unknown as PageSummary, new Set(on), true).map((x) => x.text)
 
