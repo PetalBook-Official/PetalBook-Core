@@ -57,15 +57,7 @@ import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 // shapes drawn inside it (a page in a frame, its cards in the page) are only bars. It is also the placeholder of the motion
 // (ui/arrive): it shows after a moment, and what takes its place fades in.
 const Inside = createContext(false)
-function Busy({
-  slot,
-  className,
-  children,
-}: {
-  slot: string
-  className: string
-  children: ReactNode
-}) {
+function Busy({ slot, className, children }: { slot: string; className: string; children: ReactNode }) {
   const inside = useContext(Inside)
   const place = usePlaceholder()
   if (inside)
