@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -318,7 +317,7 @@ func (p *Space) Tip() string {
 	if err := p.sp.Flush(); err != nil {
 		p.srv.t.Fatal(err)
 	}
-	return Git(p.srv.t, p.Root, "rev-parse", "HEAD")
+	return p.git("rev-parse", "HEAD")
 }
 
 // Rewind puts the space back to an earlier commit, as a restore from a backup
@@ -330,7 +329,7 @@ func (p *Space) Rewind(commit string) {
 	if err := p.sp.Close(); err != nil {
 		p.srv.t.Fatal(err)
 	}
-	Git(p.srv.t, p.Root, "reset", "-q", "--hard", commit)
+	p.git("reset", "--quiet", "--hard", commit)
 	p.open(false)
 }
 
@@ -369,17 +368,14 @@ func (p *Space) PutAsset(rel, content string) {
 	}
 }
 
-// Git runs git in dir with nothing of this machine's settings.
-func Git(t testing.TB, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "core.autocrlf=false"}, args...)...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
-	out, err := cmd.CombinedOutput()
+// git runs git in the folder of the space, with the engine's own runner.
+func (p *Space) git(args ...string) string {
+	p.srv.t.Helper()
+	out, _, err := gitstore.RunReal(context.Background(), gitstore.Cmd{Dir: p.Root, Args: args})
 	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
+		p.srv.t.Fatal(err)
 	}
-	return strings.TrimRight(string(out), "\n")
+	return strings.TrimSpace(out)
 }
 
 // answer is an http.ResponseWriter that a fault can cut.
@@ -663,7 +659,7 @@ func (s *Server) heads(w http.ResponseWriter, r *http.Request, c *Credential) {
 				if head, err := os.ReadFile(filepath.Join(sp.Root, ".git", "refs", "heads", "main")); err == nil {
 					m["tip"] = strings.TrimSpace(string(head))
 				} else { // packed
-					m["tip"] = Git(s.t, sp.Root, "rev-parse", "refs/heads/main")
+					m["tip"] = sp.git("rev-parse", "refs/heads/main")
 				}
 			}
 			sp.mu.RUnlock()

@@ -137,8 +137,8 @@ func TestHeldKinds(t *testing.T) {
 	}
 	write(t, root+"/notes.txt", "plain\n")
 	write(t, root+"/bad.md", "---\nid: "+one+"x\n---\nnot an id\n")
-	copiestest.Git(t, root, "add", "-A")
-	copiestest.Git(t, root, "commit", "-q", "-m", "by hand")
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "-m", "by hand")
 	p.a.edit(p.ia, one, add("typed here\n"))
 	p.a.sync(p.ia)
 	want := []string{".petalbook/space.yml: copy_setting", "a:b.txt: name", "bad.md: not_a_page", "link.txt: not_an_ordinary_file", "run.txt: not_an_ordinary_file"}

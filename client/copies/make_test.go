@@ -155,13 +155,13 @@ func TestFirstCopyOfNamesThatCannotBeStored(t *testing.T) {
 			sp := srv.AddSpace("SPACE00001", "Work", "bo", false)
 			good := sp.Tip()
 			// Straight into the repository: this system's disk may refuse them too.
-			blob := copiestest.Git(t, sp.Root, "rev-parse", "HEAD:.petalbook/space.yml")
+			blob := git(t, sp.Root, "rev-parse", "HEAD:.petalbook/space.yml")
 			for _, n := range names {
-				copiestest.Git(t, sp.Root, "-c", "core.protectNTFS=false", "-c", "core.protectHFS=false", "-c", "core.ignoreCase=false", "-c", "core.precomposeUnicode=false",
+				git(t, sp.Root, "-c", "core.protectNTFS=false", "-c", "core.protectHFS=false", "-c", "core.ignoreCase=false", "-c", "core.precomposeUnicode=false",
 					"update-index", "--add", "--cacheinfo", "100644,"+blob+","+n)
 			}
-			tree := copiestest.Git(t, sp.Root, "write-tree")
-			copiestest.Git(t, sp.Root, "update-ref", "refs/heads/main", copiestest.Git(t, sp.Root, "commit-tree", "-p", good, "-m", "x", tree))
+			tree := git(t, sp.Root, "write-tree")
+			git(t, sp.Root, "update-ref", "refs/heads/main", git(t, sp.Root, "commit-tree", "-p", good, "-m", "x", tree))
 
 			d := newDevice(t)
 			acc := d.connect(srv, srv.Token("bo"))

@@ -180,8 +180,8 @@ func TestKilledInTheMiddleOfAMove(t *testing.T) {
 			if err := os.Chtimes(root+"/.git/index.lock", long, long); err != nil {
 				t.Fatal(err)
 			}
-			tip := copiestest.Git(t, root, "rev-parse", "refs/remotes/origin/main")
-			write(t, root+"/Web page.md", copiestest.Git(t, root, "show", tip+":Web page.md")+"\n")
+			tip := git(t, root, "rev-parse", "refs/remotes/origin/main")
+			write(t, root+"/Web page.md", git(t, root, "show", tip+":Web page.md")+"\n")
 			r.whole(t, d)
 		})
 	}

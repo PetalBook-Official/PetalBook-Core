@@ -124,12 +124,12 @@ func TestTheServerGoesBack(t *testing.T) {
 		p.a.edit(p.ia, page, func(b string) string { return "typed after\n" + b })
 		p.settle(t)
 		has(t, p.sp.Root, "typed after")
-		if refs := copiestest.Git(t, p.a.svc.Root(p.ia), "for-each-ref", "--format=%(objectname)", "refs/petalbook"); refs == "" {
+		if refs := git(t, p.a.svc.Root(p.ia), "for-each-ref", "--format=%(objectname)", "refs/petalbook"); refs == "" {
 			t.Error("the commits from before are under no ref")
 		} else {
 			found := false
 			for _, r := range strings.Fields(refs) {
-				found = found || strings.Contains(copiestest.Git(t, p.a.svc.Root(p.ia), "show", r+":Page.md"), "typed here")
+				found = found || strings.Contains(git(t, p.a.svc.Root(p.ia), "show", r+":Page.md"), "typed here")
 			}
 			if !found {
 				t.Error("what was typed is under no ref")
@@ -314,8 +314,8 @@ func TestNoCommonHistory(t *testing.T) {
 	p.srv.Next(copiestest.Heads, copiestest.Fault{Drop: "before"}) // not sent with the closing
 	p.a.close()
 	root := p.a.svc.Root(p.ia)
-	tree := copiestest.Git(t, root, "rev-parse", "HEAD^{tree}")
-	copiestest.Git(t, root, "update-ref", "refs/heads/main", copiestest.Git(t, root, "commit-tree", "-m", "alone", tree))
+	tree := git(t, root, "rev-parse", "HEAD^{tree}")
+	git(t, root, "update-ref", "refs/heads/main", git(t, root, "commit-tree", "-m", "alone", tree))
 	p.a.svc.SetShared(p.ia, strings.Repeat("1", 40))
 	p.a.gone = false
 	p.a.open()

@@ -46,9 +46,9 @@ func TestMeasureServer(t *testing.T) {
 			}
 			os.WriteFile(f, fmt.Appendf(nil, "---\nid: %s\ntitle: Page %05d\n---\n%s%d\n", fmt.Sprintf("7%09d", i), i, text, i), 0o644)
 		}
-		copiestest.Git(t, root, "add", "-A")
-		copiestest.Git(t, root, "commit", "-q", "-m", "pages")
-		copiestest.Git(t, root, "gc", "-q")
+		git(t, root, "add", "-A")
+		git(t, root, "-c", "gc.auto=0", "-c", "maintenance.auto=false", "commit", "-q", "-m", "pages")
+		git(t, root, "gc", "-q")
 	})
 	var small []string
 	for i := range 20 {
@@ -102,6 +102,7 @@ func startServer(t *testing.T, n int) *serverProc {
 			s.url, s.tok = f[1], f[2]
 			return s
 		}
+		t.Log(s.out.Text())
 	}
 	t.Fatal("no server")
 	return nil
