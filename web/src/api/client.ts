@@ -8,6 +8,7 @@ import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { noteRestoring } from '@/lib/restoring'
+import { adoptCurrentPersonId, currentPersonId, personOfRequest } from '@/lib/currentPerson'
 import { currentTenantId, keepMadeFor, runInTenant, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 import { tcn } from '@/i18n/connection'
 
@@ -293,9 +294,8 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
   }
 }
 
-// Who is signed in, as far as this tab has seen.
-let knownUser: string | null = null
-export const currentUserId = () => knownUser
+// Who is signed in, as far as this tab has seen (kept in lib/currentPerson).
+export const currentUserId = () => currentPersonId()
 // Who was signed in last, also through a sign-out: what the tab still holds of them is not the next person's.
 let lastUser: string | null = null
 const nextPersonListeners = new Set<() => void>()
@@ -304,7 +304,7 @@ export function onNextPerson(fn: () => void): () => void {
   return () => void nextPersonListeners.delete(fn)
 }
 export function rememberUser(id: string | null) {
-  knownUser = id
+  adoptCurrentPersonId(id)
   if (id !== null && viewAsId() === null) {
     const next = lastUser !== null && lastUser !== id
     lastUser = id
@@ -315,7 +315,7 @@ export function rememberUser(id: string | null) {
 // Forgets whom this tab has seen, and says nothing to the other tabs: a view as a person that is left was the only
 // place that person was signed in, and what the tab asks next is its own person's again.
 export function forgetUser() {
-  knownUser = null
+  adoptCurrentPersonId(null)
 }
 
 // --- another person in another tab -----------------------------------------------------------
@@ -350,24 +350,33 @@ function readMarker(): string | null | undefined {
 }
 
 const namesAnother = () => {
-  if (knownUser === null || viewAsId() !== null) return false
+  const known = currentPersonId()
+  if (known === null || viewAsId() !== null) return false
   const marker = readMarker()
-  return typeof marker === 'string' && marker !== knownUser
+  return typeof marker === 'string' && marker !== known
 }
 
-// One read of the session for all who wait for it.
+// One check at a time, for all who wait for it. A look that comes during one (`asked`) has another round run when the
+// answer may be from before what it saw.
 let checking: Promise<void> | null = null
+let asked = false
 function checkPerson(): Promise<void> {
-  // Read for no organization: the next person may be none of the one this tab is in, which is a 404.
-  checking ??= api
-    .session(undefined, { tenant: null })
-    .then((s) => {
+  checking ??= (async () => {
+    do {
+      asked = false
+      // Read for no organization: the next person may be none of the one this tab is in, which is a 404.
+      const s = await api.session(undefined, { tenant: null })
       if (!s.user) markSignedOut(undefined)
-    })
-    .finally(() => {
-      checking = null
-    })
+    } while (asked && !signedOut && (readMarker() === undefined || namesAnother()))
+  })().finally(() => {
+    checking = null
+    asked = false
+  })
   return checking
+}
+function checkAgain() {
+  asked = true
+  void checkPerson().catch(() => undefined)
 }
 
 type OtherPersonListener = (session: SessionInfo) => void
@@ -390,7 +399,7 @@ function personChanged(session: SessionInfo & { user: User }) {
 // restored tab misses the event).
 export function watchPerson(): () => void {
   const look = () => {
-    if (!signedOut && namesAnother()) void checkPerson().catch(() => undefined)
+    if (!signedOut && namesAnother()) checkAgain()
   }
   const onStorage = (e: StorageEvent) => {
     if (e.key === PERSON_KEY) look()
@@ -398,7 +407,7 @@ export function watchPerson(): () => void {
   const onVisible = () => {
     if (document.visibilityState !== 'visible') return
     if (readMarker() !== undefined) look()
-    else if (knownUser !== null && !signedOut && viewAsId() === null) void checkPerson().catch(() => undefined)
+    else if (currentPersonId() !== null && !signedOut && viewAsId() === null) checkAgain()
   }
   window.addEventListener('storage', onStorage)
   document.addEventListener('visibilitychange', onVisible)
@@ -408,11 +417,47 @@ export function watchPerson(): () => void {
   }
 }
 
+// For the sign-in form, which shows nobody: the person may sign in in another tab. The session is read once when
+// another tab says someone did, and when this tab is looked at again (unless it says nobody is), and `then` is given
+// a session that has a person. One read at a time; what is returned stops the watching and calls off a read.
+export function watchSignedIn(then: (session: SessionInfo) => void): () => void {
+  const ctl = new AbortController()
+  let reading = false
+  const read = () => {
+    if (reading) return
+    reading = true
+    api
+      .session(ctl.signal, { tenant: null })
+      .then(
+        (s) => {
+          if (s.user && !ctl.signal.aborted) then(s)
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        reading = false
+      })
+  }
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === PERSON_KEY && readMarker()) read()
+  }
+  const onVisible = () => {
+    if (document.visibilityState === 'visible' && readMarker() !== '') read()
+  }
+  window.addEventListener('storage', onStorage)
+  document.addEventListener('visibilitychange', onVisible)
+  return () => {
+    window.removeEventListener('storage', onStorage)
+    document.removeEventListener('visibilitychange', onVisible)
+    ctl.abort()
+  }
+}
+
 // Tells the server the language the person chose, when someone is signed in (docs/api.md, "The account's language").
 // A server that does not know it, or refuses, changes nothing: the browser's choice is the one in effect.
 let accountsServer = true
 export const saveAccountLanguage = (tag: string): Promise<unknown> =>
-  knownUser !== null && accountsServer && !signedOut ? api.updateAccount({ lang: tag }) : Promise.resolve()
+  currentPersonId() !== null && accountsServer && !signedOut ? api.updateAccount({ lang: tag }) : Promise.resolve()
 
 // 403 `forbidden` normally means the server will not talk to this page's
 // address (its allowed origins do not include it). The generic message would
@@ -531,7 +576,7 @@ export function onHold(fn: HoldListener): () => void {
 // Paths where a 401 is an answer to the request itself (wrong password, a
 // passkey not accepted at an organization's verification), not a lost session.
 const SIGN_IN_PATHS =
-  /^\/(login|logout|setup|session|session\/verify\/passkey\/(begin|finish)|meta|captcha|invites\/(check|accept)|auth\/(providers|passkey\/(begin|finish)|email\/(begin|finish|signup)|oidc\/start|(oidc|saml|github)\/[^/]+\/start))$/
+  /^\/(login|logout|setup|session|session\/verify\/passkey\/(begin|finish)|meta|captcha|invites\/(check|accept)|register(\/(confirm|request(\/withdraw)?))?|password\/(forgot|reset(\/check)?)|email\/confirm|auth\/(discover|providers|passkey\/(begin|finish)|email\/(begin|finish|signup)|oidc\/start|(oidc|saml|github)\/[^/]+\/start))$/
 // Paths where 403 is an answer about the request itself (a wrong setup token,
 // a wrong current password, a member asking for admin things), not a refused
 // origin. Page and space endpoints have no such 403: a space of someone else
@@ -703,9 +748,12 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   // lib/adminScope): its headers and what its refusal is about, however often it is sent.
   const tenant = opts.tenant === null ? null : tenantOfRequest(opts.signal)
   const scope = scopeOfRequest(opts.signal)
-  const who = opts.who !== undefined ? opts.who : knownUser
   const method = opts.method ?? 'GET'
   const barePath = path.split('?')[0]
+  // Whom it is for: the person it is bound to (lib/currentPerson), else whoever is signed in now. A read of the session
+  // is bound to nobody: it is what says who that is.
+  const bound = barePath === '/session' ? null : personOfRequest(opts.signal, opts.who)
+  const who = bound ?? currentPersonId()
   const kind = kindOf(method, barePath, opts.blob !== undefined, opts.body)
   const write = method !== 'GET'
   const body = opts.blob ?? (opts.body === undefined ? (write ? '{}' : undefined) : JSON.stringify(opts.body))
@@ -715,7 +763,21 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   let again = false
   let verified = false
   const once = (over: Partial<Sending> = {}) =>
-    send<T>({ path, method, barePath, kind, body, opts, tenant, scope, who, id: id?.id, again, ...over })
+    send<T>({
+      path,
+      method,
+      barePath,
+      kind,
+      body,
+      opts,
+      tenant,
+      scope,
+      who,
+      bound: bound !== null,
+      id: id?.id,
+      again,
+      ...over,
+    })
   const noAnswer = (lost: NonNullable<ApiError['lost']>, retry = false) => {
     const err = new ApiError(0, 'network', lostText(kind, barePath, lost, retry))
     err.lost = lost
@@ -817,6 +879,8 @@ interface Sending {
   tenant: string | null
   scope: string | null
   who: string | null
+  // It was made for `who` in particular: that holds also for a step of signing in.
+  bound: boolean
   id: string | undefined
   again: boolean
 }
@@ -826,7 +890,7 @@ async function send<T>(s: Sending): Promise<T> {
   const { path, method, barePath, opts, tenant } = s
   const { signal, contentType } = opts
   const isSignIn = SIGN_IN_PATHS.test(barePath)
-  if (!isSignIn) {
+  if (!isSignIn || s.bound) {
     if (!signedOut && namesAnother())
       await checkPerson().catch(() => {
         const unsent = new ApiError(0, 'network', tcn.write.notSent)
@@ -834,7 +898,8 @@ async function send<T>(s: Sending): Promise<T> {
         throw unsent
       })
     // What was made for a person who is not the one signed in now is not sent in the other's name.
-    if (signedOut || (s.who !== null && s.who !== knownUser))
+    // A step of signing in (a sign-out above all) goes out also when the session is gone.
+    if ((signedOut && !isSignIn) || (s.who !== null && s.who !== currentPersonId()))
       throw new ApiError(401, 'unauthenticated', t.errors.signedOut)
   }
   // A file goes out as its bytes: every fetch implementation sends those the
@@ -1030,7 +1095,7 @@ function requestFor(who: string | null, tenant: string | undefined) {
 // What it sends is for the person signed in when it was made, and, with `tenant`, for that organization, also after
 // the page that made it has gone (an editor's last commit, the next file of an import).
 export function spaceApi(space: string, tenant?: string) {
-  const request = requestFor(knownUser, tenant)
+  const request = requestFor(personOfRequest() ?? currentPersonId(), tenant)
   const base = (rest = '') => `/spaces/${enc(space)}${rest}`
   const pageBase = (id: string, rest = '') => base(`/pages/${enc(id)}${rest}`)
   return {
@@ -1380,13 +1445,22 @@ export const api = {
 
   // --- session and signing in ---
   session: async (signal?: AbortSignal, of: Pick<RequestOptions, 'tenant'> = {}) => {
-    const before = knownUser
-    const s = await request<SessionInfo>('/session', { signal, ...of })
+    const before = currentPersonId()
+    let s: SessionInfo
+    for (let read = 1; ; read++) {
+      const said = readMarker()
+      s = await request<SessionInfo>('/session', { signal, ...of })
+      // Another tab said who is signed in while this was on its way, and it is not whom the answer names: the answer
+      // may be from before. Nothing is written from it, and the session is asked again (not for ever).
+      const says = readMarker()
+      if (read === 3 || viewAsId() !== null || currentPersonId() !== before) break
+      if (says === said || says === (s.user?.id ?? '')) break
+    }
     rememberDefaultLanguage(s.defaultLanguage)
     notePlace(s)
     accountsServer = s.mode === 'accounts'
     // An answer asked for before someone signed in here says nothing of who is signed in now.
-    if (s.user && knownUser === before) {
+    if (s.user && currentPersonId() === before) {
       if (before !== null && s.user.id !== before && viewAsId() === null) personChanged({ ...s, user: s.user })
       else {
         markSignedIn()

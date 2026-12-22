@@ -8,10 +8,29 @@ import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { FixtureServer } from '@/api/fixtures/server'
+import type { SessionInfo } from '@/api/types'
 import { t } from '@/i18n'
+import { tfb } from '@/i18n/feedback'
+import { tp } from '@/i18n/people'
+import { tr } from '@/i18n/roles'
 import { ts } from '@/i18n/signin'
-import { addPerson } from '@/testing/adminScene'
-import { aborted, at, boot, closeApp, enter, hold, member, orgTerms, signInAs, text, wait } from '@/testing/appScene'
+import { addPerson, addRole, tenancyOn } from '@/testing/adminScene'
+import { addGroup, addPerson as addAccount } from '@/api/fixtures/data/scenes'
+import { sharedSpace } from '@/api/fixtures/data/model'
+import {
+  aborted,
+  at,
+  boot,
+  closeApp,
+  enter,
+  hold,
+  holdAnswer,
+  member,
+  orgTerms,
+  signInAs,
+  text,
+  wait,
+} from '@/testing/appScene'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 
 beforeAll(installDomShims)
@@ -255,6 +274,8 @@ it('an import the app takes away says that it was interrupted', async () => {
   await settle(() => text().includes(ts.terms.title), 'the terms')
   await wait()
   expect(said.mock.calls.map((c) => c[0])).toEqual([t.import.interrupted])
+  await act(async () => document.querySelector<HTMLElement>('[data-sonner-toast] [data-close-button]')!.click())
+  await settle(() => !text().includes(t.import.interrupted), 'the notice closed')
 })
 
 it('an import interrupted because another person signed in elsewhere is not told to them', async () => {
@@ -601,4 +622,495 @@ it('an organization can be chosen at a plain http address, where crypto.randomUU
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+// --- what was on its way, or in a row, when the person changed ----------------------------------------
+
+const password = 'a-long-password'
+const withOthers = (d: FixtureData) => {
+  addPerson(d, 'dora', { password })
+  addPerson(d, 'emil', { password })
+}
+
+// Another tab signs this one's browser in as `id` ('' signs it out).
+async function become(fx: FixtureServer, id: string) {
+  fx.data.auth.signedIn = id || null
+  await otherTab(id)
+}
+
+// Holds the requests that match, noting each, until the returned function is called.
+function gate(method: string, path: RegExp, how: typeof holdAnswer = hold) {
+  const tried: string[] = []
+  let letGo!: () => void
+  how((me, u) => me === method && path.test(u) && tried.push(u) > 0, new Promise<void>((r) => (letGo = r)))
+  return { tried, letGo: () => act(async () => letGo()) }
+}
+
+const pageIn = (selector: string) => document.querySelector<HTMLElement>(selector)
+const button = (label: string, root: ParentNode = document) =>
+  [...root.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
+  ) ?? null
+
+async function go(path: string) {
+  await act(async () => {
+    const idx = ((window.history.state as { idx?: number } | null)?.idx ?? 0) + 1
+    window.history.pushState({ idx, key: path }, '', path)
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
+  })
+}
+
+async function chooseFiles(...files: File[]) {
+  const picker = () => document.querySelector<HTMLInputElement>('input[type="file"]')
+  await settle(() => picker() !== null, 'the file picker')
+  Object.defineProperty(picker()!, 'files', { value: files, configurable: true })
+  await act(async () => void picker()!.dispatchEvent(new Event('change', { bubbles: true })))
+}
+
+for (const left of [false, true])
+  it(`files waiting in the drop area are not sent for the next person${left ? ', also with the page left' : ''}`, async () => {
+    const said = vi.spyOn(toast, 'error')
+    const fx = await boot(withOthers, '/drop')
+    const sent = gate('POST', /^\/api\/drop\/files/)
+    await chooseFiles(new File(['one'], 'one.txt'), new File(['two'], 'two.txt'))
+    await settle(() => sent.tried.length === 1, 'the first file')
+    if (left) await go('/s/default')
+    await become(fx, fx.data.auth.users.at(-2)!.id)
+    await sent.letGo()
+    await wait(800)
+    expect({ tried: sent.tried.length, aborted: aborted.length }).toEqual({ tried: 1, aborted: 1 })
+    expect(said).not.toHaveBeenCalled()
+  })
+
+it('roles picked for several people are not given in the name of the next', async () => {
+  const acme = '01TNACMEXX'
+  const fx = await boot((d) => {
+    tenancyOn(d)
+    const org = member(d, 'acme', 'Acme', 'Acme space')
+    for (const n of ['ann', 'bob']) {
+      const userId = addPerson(d, n).id
+      d.admin.members[org.id].push({ ...d.admin.members[org.id][0], userId, role: 'member' })
+    }
+    addRole(d, org.id, { name: 'Auditors', keys: ['tenant.audit.read'] })
+    addPerson(d, 'dora', { password })
+  }, `/admin/t/${acme}/roles`)
+  const edit = () => button(t.fmt.labeled(tr.edit, 'Auditors'))
+  await settle(() => edit() !== null, 'the role')
+  await click(edit())
+  const top = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!
+  await click([...top().querySelectorAll('[role="tab"]')][1])
+  const people = () => pageIn('[data-holders="user"]')
+  await settle(() => people() !== null && button(tr.holders.add, people()!) !== null, 'the holders')
+  await click(button(tr.holders.add, people()!))
+  const picker = () => pageIn('[data-slot="holder-picker"]')
+  await settle(() => picker() !== null, 'the picker')
+  for (const [i, n] of ['ann', 'bob'].entries()) {
+    await type(picker()!.querySelector<HTMLInputElement>('input[type="search"]')!, n)
+    const box = () => picker()!.querySelector<HTMLInputElement>('input[type="checkbox"]:not(:checked)')
+    await settle(() => box() !== null && picker()!.textContent!.includes(n), n)
+    await click(box())
+    await settle(() => button(tr.holders.addSelected(i + 1), top()) !== null, 'picked')
+  }
+  const sent = gate('PUT', /\/holders\//)
+  await click(button(tr.holders.addSelected(2), top()))
+  await settle(() => sent.tried.length === 1, 'the first grant')
+  await become(fx, fx.data.auth.users.at(-1)!.id)
+  await sent.letGo()
+  await wait(800)
+  expect(sent.tried).toHaveLength(1)
+})
+
+it('groups picked for a space are not added in the name of the next', async () => {
+  const fx = await boot((d) => {
+    localStorage.setItem('pb.space', sharedSpace(d, 'owner', 'Team').info.id)
+    addGroup(d, 'Engineering')
+    addGroup(d, 'Operations')
+    addAccount(d, 'dora', { password })
+  }, '/settings/members')
+  const dialog = () => pageIn('[data-slot="settings-dialog"]')
+  const add = () => [...(dialog()?.querySelectorAll('button') ?? [])].filter((b) => b.textContent?.trim() === tp.add)
+  await settle(() => add().length === 2, 'the groups of the members')
+  await click(add().at(-1)!)
+  const adder = () => pageIn('[data-slot="dialog-content"]')
+  await settle(() => adder() !== null, 'the add dialog')
+  await type(adder()!.querySelector<HTMLInputElement>('#add-people-search')!, 'e')
+  const boxes = () => [...adder()!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+  await settle(() => boxes().length === 2, 'the groups')
+  for (const box of boxes()) await click(box)
+  const sent = gate('POST', /\/groups$/)
+  await click(button(tp.addSelected(2), adder()!))
+  await settle(() => sent.tried.length === 1, 'the first group')
+  await become(fx, fx.data.auth.users.at(-1)!.id)
+  await sent.letGo()
+  await wait(800)
+  expect(sent.tried).toHaveLength(1)
+})
+
+async function openUserMenu(item: string) {
+  await click(document.querySelector<HTMLElement>(`[aria-label^="${t.fmt.labeled(t.userMenu.label, '')}"]`))
+  const found = () => [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === item)
+  await settle(() => found() !== undefined, item)
+  await click(found())
+}
+
+// Sends feedback with a screenshot whose upload is not answered yet.
+async function sendFeedbackWithShot() {
+  await openUserMenu(tfb.menu)
+  const form = () => pageIn('[data-slot="feedback-form"]')
+  await settle(() => form() !== null, 'the dialog')
+  const label = [...form()!.querySelectorAll('label')].find((l) => l.textContent === tfb.screenshot.label)!
+  await click(label.querySelector('input'))
+  const png = new Uint8Array(40)
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
+  await chooseFiles(new File([png], 'shot.png', { type: 'image/png' }))
+  await type(form()!.querySelector('textarea')!, 'For the administrators')
+  const upload = gate('POST', /^\/api\/feedback\/uploads/)
+  await click(button(tfb.send, form()!))
+  await settle(() => upload.tried.length === 1, 'the upload')
+  return upload
+}
+const feedback = (fx: FixtureServer) => fx.requests.filter((r) => r.method === 'POST' && r.url === '/api/feedback')
+
+it('feedback goes to the organization it was written for, although its screenshot arrives after a switch', async () => {
+  const fx = await boot(twoOrgs)
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  const upload = await sendFeedbackWithShot()
+  await enter('Globex')
+  await settle(() => at().startsWith('/o/globex/'), 'Globex')
+  await upload.letGo()
+  await wait(800)
+  expect(feedback(fx).map((r) => r.tenant)).toEqual([tenantId(fx, 'acme')])
+})
+
+it('feedback of one person is not sent in the name of the next', async () => {
+  const fx = await boot((d) => {
+    twoOrgs(d)
+    withOthers(d)
+  })
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  const upload = await sendFeedbackWithShot()
+  await become(fx, fx.data.auth.users.at(-1)!.id)
+  await upload.letGo()
+  await wait(800)
+  expect(feedback(fx)).toEqual([])
+})
+
+it('a passkey is not registered for the person who signed in while the page checked the session', async () => {
+  vi.stubGlobal('PublicKeyCredential', class {})
+  Object.defineProperty(navigator, 'credentials', { configurable: true, value: {} })
+  const fx = await boot(withOthers, '/settings/security')
+  const add = () => button(ts.passkeys.add)
+  await settle(() => add() !== null, 'the passkeys')
+  const asked = gate('GET', /^\/api\/session\/reverify$/)
+  await click(add())
+  await settle(() => asked.tried.length === 1, 'the check')
+  await become(fx, fx.data.auth.users.at(-1)!.id)
+  await asked.letGo()
+  await wait(800)
+  expect(fx.requests.filter((r) => r.url.includes('/account/passkeys/begin'))).toEqual([])
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(navigator, 'credentials')
+})
+
+it('signing out does not end the session of a person who signed in while it saved', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  const { prefsStore } = await import('@/lib/prefsStore')
+  await act(async () => prefsStore().write('pb.table.x', { w: 1 }))
+  const saving = gate('PATCH', /^\/api\/prefs/)
+  await signOut()
+  await settle(() => saving.tried.length === 1, 'the save')
+  await become(fx, fx.data.auth.users.at(-1)!.id)
+  await saving.letGo()
+  await wait(800)
+  expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
+  expect(fx.data.auth.signedIn).toBe(fx.data.auth.users.at(-1)!.id)
+})
+
+// --- two changes in quick succession --------------------------------------------------------------------
+
+const reading = /^\/api\/session$/
+
+for (const between of ['another name', 'a sign-out'])
+  it(`a change of person while the session is read, after ${between}, is followed`, async () => {
+    const fx = await boot(withOthers)
+    await settle(() => at().startsWith('/s/'), 'the app')
+    const [dora, emil] = fx.data.auth.users.slice(-2)
+    const { currentUserId } = await import('@/api/client')
+    const read = gate('GET', reading, holdAnswer)
+    await become(fx, between === 'a sign-out' ? '' : dora.id)
+    await become(fx, emil.id)
+    await read.letGo()
+    await wait(800)
+    expect(localStorage.getItem('pb.signedIn')).toBe(emil.id)
+    expect(currentUserId()).toBe(emil.id)
+    expect(text()).toContain(t.auth.otherPerson(emil.name))
+    // Two changes during one check: the read that was out and one more. After a sign-out the sign-in page is drawn
+    // meanwhile and reads for itself.
+    if (between === 'another name') expect(read.tried).toHaveLength(2)
+  })
+
+async function visible() {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+  await wait(300)
+}
+
+it('without storage, a tab looked at again while the session is read reads it once more', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  const [dora, emil] = fx.data.auth.users.slice(-2)
+  const get = Storage.prototype.getItem
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, k: string) {
+    if (k === 'pb.signedIn') throw new Error('blocked')
+    return get.call(this, k)
+  })
+  const { currentUserId } = await import('@/api/client')
+  const read = gate('GET', reading, holdAnswer)
+  fx.data.auth.signedIn = dora.id
+  await visible()
+  fx.data.auth.signedIn = emil.id
+  await visible()
+  await read.letGo()
+  await wait(800)
+  expect(currentUserId()).toBe(emil.id)
+  expect(read.tried).toHaveLength(2)
+})
+
+it('a session that cannot be read sends nothing, and is read again when the tab is looked at', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  const dora = fx.data.auth.users.at(-2)!
+  const { currentUserId, spaceApi } = await import('@/api/client')
+  const first = currentUserId()!
+  const page = spaceApi('default')
+  let away = true
+  const through = globalThis.fetch
+  globalThis.fetch = (i, init) => (away ? Promise.reject(new TypeError('Failed to fetch')) : through(i, init))
+  fx.data.auth.signedIn = dora.id
+  await otherTab(dora.id)
+  const n = fx.requests.length
+  await act(async () => void (await expect(page.createFolder('x')).rejects.toMatchObject({ lost: 'notSent' })))
+  expect(currentUserId()).toBe(first)
+  away = false
+  await visible()
+  await settle(() => currentUserId() === dora.id, 'the other person')
+  expect(fx.requests.slice(n).filter((r) => r.method !== 'GET')).toEqual([])
+}, 30_000)
+
+// --- signed in again in another tab ---------------------------------------------------------------------
+
+const reads = (fx: FixtureServer, from: number) => fx.requests.slice(from).filter((r) => r.url === '/api/session')
+
+async function signedOutElsewhere(scene: (d: FixtureData) => void = withOthers, path = '/s/default') {
+  const fx = await boot(scene, path)
+  await settle(() => at() === path, 'the app')
+  await wait(300)
+  const first = fx.data.auth.signedIn!
+  await become(fx, '')
+  await settle(() => at() === '/login' && document.querySelector('form input') !== null, 'the sign-in page')
+  await wait()
+  return { fx, first }
+}
+
+for (const how of ['another tab says so', 'it is looked at again', 'after a sign-out made here'])
+  it(`the same person signed in again elsewhere is taken back where they were: ${how}`, async () => {
+    const here = how === 'after a sign-out made here'
+    const { fx, first } = here
+      ? await (async () => {
+          const fx = await boot(withOthers, '/s/default')
+          await settle(() => at() === '/s/default', 'the app')
+          await wait(300)
+          const first = fx.data.auth.signedIn!
+          await signOut()
+          await settle(() => at() === '/login' && document.querySelector('form input') !== null, 'the sign-in page')
+          await wait()
+          return { fx, first }
+        })()
+      : await signedOutElsewhere()
+    const n = fx.requests.length
+    fx.data.auth.signedIn = first
+    if (how === 'it is looked at again') {
+      localStorage.setItem('pb.signedIn', first)
+      await visible()
+    } else await otherTab(first)
+    await settle(() => at().startsWith('/s/'), 'back')
+    if (!here) expect(at()).toBe('/s/default')
+    expect(reads(fx, n)).toHaveLength(1)
+    expect(text()).not.toContain(t.auth.otherPerson(''))
+  })
+
+async function toPassword(name: string) {
+  const user = () => document.querySelector<HTMLInputElement>('input[autocomplete^="username"]:not(.sr-only)')
+  const secret = () => document.querySelector<HTMLInputElement>('input[type="password"]:not(.sr-only)')
+  await type(user()!, name)
+  if (!secret()) await click(document.querySelector('form button[type="submit"]'))
+  await settle(() => secret() !== null, 'the password')
+  return secret()!
+}
+
+it('a sign-in page with a password typed is left as it is', async () => {
+  const { fx, first } = await signedOutElsewhere()
+  const secret = await toPassword('someone')
+  await type(secret, 'half typed')
+  const n = fx.requests.length
+  await become(fx, first)
+  await visible()
+  expect(reads(fx, n)).toEqual([])
+  expect({ at: at(), typed: secret.value }).toEqual({ at: '/login', typed: 'half typed' })
+})
+
+it('a session read out when typing begins changes nothing', async () => {
+  const { fx, first } = await signedOutElsewhere()
+  const secret = await toPassword('someone')
+  const read = gate('GET', reading)
+  await become(fx, first)
+  await settle(() => read.tried.length === 1, 'the read')
+  await type(secret, 'half typed')
+  await read.letGo()
+  await wait(500)
+  expect({ at: at(), typed: secret.value, aborted: aborted.length }).toEqual({
+    at: '/login',
+    typed: 'half typed',
+    aborted: 1,
+  })
+})
+
+it('a passkey prompt under way is not taken away', async () => {
+  vi.stubGlobal('PublicKeyCredential', class {})
+  Object.defineProperty(navigator, 'credentials', {
+    configurable: true,
+    value: { get: () => new Promise(() => {}) },
+  })
+  const { fx, first } = await signedOutElsewhere()
+  const passkey = () =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(ts.login.passkeyButton))
+  await settle(() => passkey() !== undefined, 'the passkey button')
+  await click(passkey())
+  await wait()
+  const n = fx.requests.length
+  await become(fx, first)
+  await visible()
+  expect(reads(fx, n)).toEqual([])
+  expect(at()).toBe('/login')
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(navigator, 'credentials')
+})
+
+it('with nobody signed in a look reads the session once, and the sign-in steps still go out', async () => {
+  const { fx } = await signedOutElsewhere()
+  let n = fx.requests.length
+  await visible()
+  expect(reads(fx, n)).toEqual([])
+  localStorage.removeItem('pb.signedIn')
+  n = fx.requests.length
+  for (let i = 0; i < 5; i++) await visible()
+  expect(reads(fx, n)).toHaveLength(5)
+  const { api } = await import('@/api/client')
+  await act(async () => void (await api.discover('someone@example.test')))
+  expect(fx.requests.filter((r) => r.url === '/api/auth/discover')).toHaveLength(1)
+})
+
+for (const to of ['//evil.example', 'https://evil.example/'])
+  it(`signed in again elsewhere, a return to ${to} leads to the front page`, async () => {
+    const { fx, first } = await signedOutElsewhere()
+    await go(`/login?return=${encodeURIComponent(to)}`)
+    await wait()
+    await become(fx, first)
+    await settle(() => at().startsWith('/s/'), 'the app')
+    expect(window.location.hostname).toBe('localhost')
+  })
+
+// --- a session read out through a change of person -------------------------------------------------------
+
+// Has the app read the session again (as a switch of organization does), and holds that one answer.
+async function readSessionLate() {
+  const tried: string[] = []
+  let letGo!: () => void
+  holdAnswer(
+    (me, u) => me === 'GET' && reading.test(u) && !tried.length && tried.push(u) > 0,
+    new Promise<void>((r) => (letGo = r)),
+  )
+  const { activeTenantClient } = await import('@/lib/tenantClient')
+  await act(async () => void activeTenantClient()!.invalidateQueries({ queryKey: ['session'] }))
+  await settle(() => tried.length === 1, 'the read')
+  return () => act(async () => letGo())
+}
+
+it('a session answer from before a sign-out made here does not bring the app back', async () => {
+  const fx = await boot(twoOrgs)
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  await wait(300)
+  const letGo = await readSessionLate()
+  await signOut()
+  await settle(() => at() === '/login', 'the sign-in page')
+  await letGo()
+  await wait(800)
+  expect(at()).toBe('/login')
+  expect(fx.data.auth.signedIn).toBeNull()
+})
+
+it('a session answer from before another person signed in elsewhere does not show the one before', async () => {
+  const fx = await boot((d) => {
+    twoOrgs(d)
+    withOthers(d)
+  })
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  await wait(300)
+  const emil = fx.data.auth.users.at(-1)!
+  const letGo = await readSessionLate()
+  await become(fx, emil.id)
+  await settle(() => text().includes(t.auth.otherPerson(emil.name)), 'the other person')
+  await letGo()
+  await wait(800)
+  const { activeTenantClient } = await import('@/lib/tenantClient')
+  const { currentUserId } = await import('@/api/client')
+  expect(activeTenantClient()?.getQueryData<SessionInfo>(['session'])?.user?.id).toBe(emil.id)
+  expect(currentUserId()).toBe(emil.id)
+})
+
+it('the verification dialog of one person is closed when the next signs in', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  const { spaceApi } = await import('@/api/client')
+  fx.fail('POST', '/api/spaces/:space/folders', 403, { code: 'reverify_required' }, { times: 1 })
+  let refused: unknown
+  await act(async () => {
+    void spaceApi('default')
+      .createFolder('x')
+      .catch((e: unknown) => (refused = e))
+  })
+  const dialog = () => pageIn('[data-testid="reverify-dialog"]')
+  await settle(() => dialog() !== null, 'the dialog')
+  await become(fx, fx.data.auth.users.at(-1)!.id)
+  expect(dialog()).toBeNull()
+  expect(refused).toMatchObject({ code: 'reverify_required' })
+})
+
+it('a profile saved by one person, answered after another signed in elsewhere, is not put on the next', async () => {
+  const fx = await boot((d) => {
+    twoOrgs(d)
+    withOthers(d)
+  }, '/settings/profile')
+  const edit = () => button(tp.profile.editProfile)
+  await settle(() => edit() !== null, 'the profile')
+  await click(edit())
+  const name = () => document.querySelector<HTMLInputElement>('[role="dialog"] form input[value]:not([type="file"])')
+  await settle(() => name() !== null, 'the dialog')
+  await type(name()!, 'New name')
+  const { tried, letGo } = gate('PATCH', /^\/api\/account$/, holdAnswer)
+  await act(async () => name()!.form!.requestSubmit())
+  await settle(() => tried.length === 1, 'the save')
+  const emil = fx.data.auth.users.at(-1)!
+  await become(fx, emil.id)
+  await settle(() => text().includes(t.auth.otherPerson(emil.name)), 'the other person')
+  await letGo()
+  await wait(800)
+  const { activeTenantClient } = await import('@/lib/tenantClient')
+  expect(activeTenantClient()?.getQueryData<SessionInfo>(['session'])?.user).toMatchObject({
+    id: emil.id,
+    name: emil.name,
+  })
 })

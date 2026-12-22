@@ -483,6 +483,9 @@ function startOverEverywhere(qc: QueryClient) {
   const main = mainClientOf(qc)
   startOver(qc)
   if (main !== qc) startOver(main)
+  // A read of the session still on its way was asked for the person before. It is called off before the new session is
+  // set, which its answer would else replace.
+  void main.cancelQueries({ queryKey: keys.session })
   forgetTenantClients()
   adoptCurrentTenantId(null)
   setTermsNeeded(null)
@@ -494,13 +497,23 @@ export function applyOtherPerson(qc: QueryClient, session: SessionInfo) {
   startOverEverywhere(qc).setQueryData<SessionInfo>(keys.session, session)
 }
 
+// The person as an answer to one of their own writes says they are now. It may come after another person signed in: it
+// is then not the session's.
+export function applyUser(qc: QueryClient, user: User) {
+  mainClientOf(qc).setQueryData<SessionInfo>(keys.session, (prev) =>
+    prev?.user?.id === user.id ? { ...prev, user: { ...prev.user, ...user } } : prev,
+  )
+}
+
 // A new picture of the person (or the default again): every place that shows them takes it at once, the session's
 // user, their account, and the lists of people, which are read again.
-export function applyAvatar(qc: QueryClient, avatar: Avatar) {
+export function applyAvatar(qc: QueryClient, id: string, avatar: Avatar) {
   for (const c of new Set([qc, mainClientOf(qc)])) {
-    c.setQueryData<AccountInfo>(keys.account, (prev) => prev && { ...prev, user: { ...prev.user, avatar } })
+    c.setQueryData<AccountInfo>(keys.account, (prev) =>
+      prev?.user.id === id ? { ...prev, user: { ...prev.user, avatar } } : prev,
+    )
     c.setQueryData<SessionInfo>(keys.session, (prev) =>
-      prev?.user ? { ...prev, user: { ...prev.user, avatar } } : prev,
+      prev?.user?.id === id ? { ...prev, user: { ...prev.user, avatar } } : prev,
     )
     void c.invalidateQueries({ queryKey: keys.users })
   }

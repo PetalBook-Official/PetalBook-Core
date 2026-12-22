@@ -64,7 +64,8 @@ export default function ImportPage() {
       // Another person who signed in in another tab is not told of it.
       const now = currentUserId()
       const theirs = now === null || now === owner
-      if (busyRef.current && !agreed.current && theirs) toast.error(t.import.interrupted, { duration: Infinity })
+      if (busyRef.current && !agreed.current && theirs)
+        toast.error(t.import.interrupted, { id: 'import-interrupted', duration: Infinity, closeButton: true })
       abort.current?.abort()
     }
   }, [])

@@ -9,12 +9,16 @@ import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { sharedSpace, type FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { addTenant } from './adminScene'
+import { installFakeXhr } from './fakeXhr'
 import { click, settle, type } from './harness'
 
 let host: HTMLElement | undefined
 let root: Root | undefined
 const realFetch = globalThis.fetch
-let held: { match: (method: string, url: string) => boolean; until: Promise<unknown> } | null = null
+type Held = { match: (method: string, url: string) => boolean; until: Promise<unknown> }
+let held: Held | null = null
+let late: Held | null = null
+let restoreXhr: (() => void) | undefined
 
 // The addresses of the held requests that were called off.
 export const aborted: string[] = []
@@ -24,13 +28,20 @@ export function hold(match: (method: string, url: string) => boolean, until: Pro
   held = { match, until }
 }
 
+// Holds the answers: the server answers a request that matches at once, and the answer arrives when `until` resolves.
+export function holdAnswer(match: Held['match'], until: Promise<unknown>) {
+  late = { match, until }
+}
+
 export async function closeApp() {
   if (root) await act(async () => root!.unmount())
   host?.remove()
   document.body.innerHTML = ''
   globalThis.fetch = realFetch
   root = host = undefined
-  held = null
+  held = late = null
+  restoreXhr?.()
+  restoreXhr = undefined
   aborted.length = 0
   vi.restoreAllMocks()
   vi.resetModules()
@@ -40,7 +51,8 @@ export const wait = (ms = 200) => act(async () => void (await new Promise((r) =>
 
 // The app, signed in as the fixtures' administrator, at `path`.
 export async function boot(scene: (d: FixtureData) => void, path = '/'): Promise<FixtureServer> {
-  held = null
+  held = late = null
+  restoreXhr = installFakeXhr()
   const fx = createFixtureServer({ now: () => Date.now(), mode: 'accounts', data: scene })
   const answer = fixtureFetch(fx)
   globalThis.fetch = async (i, init) => {
@@ -55,7 +67,9 @@ export async function boot(scene: (d: FixtureData) => void, path = '/'): Promise
         })
       })
     }
-    return answer(i, init)
+    const answered = answer(i, init)
+    if (late?.match(init?.method ?? 'GET', url)) await Promise.all([answered, late.until])
+    return answered
   }
   await globalThis.fetch('/api/login', {
     method: 'POST',

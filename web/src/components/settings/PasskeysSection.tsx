@@ -28,6 +28,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
+import { keepMadeFor } from '@/lib/currentTenant'
 import { createCredential, passkeyFailure } from '@/lib/webauthn'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
@@ -216,12 +217,16 @@ export function AddPasskey({
     if (tenantHost) return goToAppForPasskey(tenantHost)
     setBusy(true)
     setError('')
+    // The passkey is this person's, also when another signs in while the page asks.
+    const madeFor = keepMadeFor()
     try {
       // A passkey prompt wants the click that starts it: the person verifies again before it, not after.
-      if (!(await ensureFresh())) return setBusy(false)
-      const { ceremony, options } = await api.passkeyRegisterBegin(name.trim() || ts.passkeys.defaultName)
+      if (!(await madeFor(ensureFresh))) return setBusy(false)
+      const { ceremony, options } = await madeFor(() =>
+        api.passkeyRegisterBegin(name.trim() || ts.passkeys.defaultName),
+      )
       const credential = await createCredential(options)
-      const { passkeys } = await api.passkeyRegisterFinish(ceremony, credential)
+      const { passkeys } = await madeFor(() => api.passkeyRegisterFinish(ceremony, credential))
       setList(passkeys)
       setName('')
       toast.success(ts.passkeys.added)
