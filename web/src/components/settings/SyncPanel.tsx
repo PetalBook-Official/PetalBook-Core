@@ -84,6 +84,7 @@ import { BrandIcon } from '@/components/brand/BrandIcon'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { Radio } from '@/components/ui/radio'
+import { inPlace } from '@/lib/place'
 
 // What a space owner sees under Sync: the remote repository, connected,
 // followed and disconnected as before. Moved from the old space settings page.
@@ -151,7 +152,7 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
       <form className="grid gap-3" onSubmit={(e) => void submit(e)} noValidate>
         <Field
           label={t.inboxSetting.label}
-          help={readOnly ? (why ?? t.inboxSetting.readOnly) : t.inboxSetting.help}
+          help={readOnly ? (why ?? inPlace(t.inboxSetting.readOnly, t.local.inboxReadOnly)) : t.inboxSetting.help}
           value={readOnly ? space.inbox : value}
           onChange={(e) => setValue(e.target.value)}
           readOnly={readOnly}

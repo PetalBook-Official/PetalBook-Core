@@ -40,6 +40,7 @@ import {
 } from '@/lib/savedViews'
 import type { ViewOp, Written } from '@/lib/workingCopy'
 import { t } from '@/i18n'
+import { inPlace } from '@/lib/place'
 
 // The tabs above the listing of a folder or a tag: its saved views, one of them shown. What is done to the list of
 // views (a new one, a new name, a copy, the order, a removal) is saved at once; what is done inside a view (its sort,
@@ -101,7 +102,8 @@ export function ViewBar({
       if (done.readFailed !== null) toast.warning(t.views.readLate)
     } catch (e) {
       if (e instanceof ApiError && e.code === 'conflict') toast.error(t.views.conflict)
-      else if (e instanceof ApiError && e.code === 'timeout') toast.error(t.views.unknown)
+      else if (e instanceof ApiError && e.code === 'timeout')
+        toast.error(inPlace(t.views.unknown, t.local.viewsUnknown))
       else toast.error(t.views.failed(e instanceof Error ? e.message : ''))
     } finally {
       onEnd(got ? { op, on, sent: next, got } : null)

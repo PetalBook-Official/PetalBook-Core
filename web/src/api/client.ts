@@ -171,6 +171,7 @@ import type {
   UploadedAsset,
   User,
 } from './types'
+import { inPlace, notePlace } from '@/lib/place'
 
 export const API_BASE = '/api'
 // Single-user mode has exactly one space, with this id.
@@ -747,7 +748,7 @@ async function send<T>(s: Sending): Promise<T> {
       },
     })
   } catch (e) {
-    if (isTimeout(e)) throw new ApiError(0, 'timeout', t.errors.timeout)
+    if (isTimeout(e)) throw new ApiError(0, 'timeout', inPlace(t.errors.timeout, t.local.timeout))
     throw e
   }
   if (res.status === 204) return undefined as T
@@ -1237,6 +1238,7 @@ export const api = {
   session: async (signal?: AbortSignal) => {
     const s = await request<SessionInfo>('/session', { signal })
     rememberDefaultLanguage(s.defaultLanguage)
+    notePlace(s)
     accountsServer = s.mode === 'accounts'
     if (s.user) {
       markSignedIn()

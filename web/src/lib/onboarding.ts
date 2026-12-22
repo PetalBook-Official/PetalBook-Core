@@ -34,7 +34,10 @@ export function usePrefsSettled(): boolean {
 }
 
 export function writeOnboarding(userId: string, state: Onboarding['state'], at = new Date()): void {
-  prefsStore().write(onboardingKey(userId), { state, at: at.toISOString() } satisfies Onboarding)
+  const store = prefsStore() as ReturnType<typeof prefsStore> & { flush?: () => Promise<void> }
+  store.write(onboardingKey(userId), { state, at: at.toISOString() } satisfies Onboarding)
+  // Sent at once: a browser writes its own storage late, so an app killed just after would ask again.
+  void store.flush?.()
 }
 
 export type TourStep = 'welcome' | 'page' | 'editor' | 'favorites' | 'search' | 'repo' | 'admin' | 'done'

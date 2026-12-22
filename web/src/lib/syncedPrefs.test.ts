@@ -315,6 +315,16 @@ describe('what is kept this way', () => {
     expect(prefsStore()).toBe(p)
   })
 
+  it('the tour’s answer is sent at once, so that closing the app does not ask again', async () => {
+    const api = fake()
+    const p = createSyncedPrefs({ api })
+    setPrefsStore(p)
+    await p.hydrate('U1')
+    writeOnboarding('U1', 'skipped', new Date('2026-11-24T08:00:00Z'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.server[onboardingKey('U1')]).toEqual({ state: 'skipped', at: '2026-11-24T08:00:00.000Z' })
+  })
+
   it('storage that throws leaves the store working for the page', async () => {
     const api = fake({ a: 1 })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

@@ -1,6 +1,6 @@
 import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { markdownToDoc, type DocJSON } from '@/markdown'
-import { addressToUrl } from '@/lib/fileAddress'
+import { addressToUrl, linkOpening } from '@/lib/fileAddress'
 import { ts } from '@/i18n/storage'
 import { currentHighlighter, loadHighlighter, type HNode, type Root } from '@/components/editor/code/highlighter'
 import { isDiagramLanguage } from '@/components/editor/code/diagrams'
@@ -10,6 +10,8 @@ import { useDarkTheme, useDiagram } from '@/components/editor/code/useDiagram'
 import { tb } from '@/i18n/boards'
 import { MathRender } from '@/components/editor/math/MathRender'
 import { Checkbox } from '@/components/ui/checkbox'
+import { inPlace } from '@/lib/place'
+import { t } from '@/i18n'
 
 // A page's text drawn as a read-only layout, for continuous reading. The Markdown is parsed to the document the
 // editor would hold (the same parser, so the same reading of every construct) and drawn straight from that, with
@@ -45,7 +47,7 @@ function text(node: Node, ctx: Ctx, key: number): ReactNode {
         <a
           href={to}
           title={(link.attrs?.title as string | null) ?? undefined}
-          target="_blank"
+          {...linkOpening(to)}
           rel="noopener noreferrer"
         >
           {out}
@@ -63,7 +65,11 @@ function Image({ node, ctx }: { node: Node; ctx: Ctx }) {
     <img
       src={addressToUrl(ctx.space, ctx.folder, src)}
       alt={(node.attrs?.alt as string | null) ?? ''}
-      title={broken ? ts.assets.placeholder : ((node.attrs?.title as string | null) ?? undefined)}
+      title={
+        broken
+          ? inPlace(ts.assets.placeholder, t.local.attachmentAway)
+          : ((node.attrs?.title as string | null) ?? undefined)
+      }
       loading="lazy"
       data-broken={broken ? '' : undefined}
       onError={() => setBroken(true)}

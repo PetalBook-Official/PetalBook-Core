@@ -4,6 +4,7 @@ import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
 import { tu } from '@/i18n/usage'
 import { fileTooLargeShort, fileTooLargeText } from '@/lib/fileTooLarge'
+import { inPlace } from '@/lib/place'
 
 const quiet = 'inline-flex items-center gap-1 text-xs text-muted-foreground'
 
@@ -34,7 +35,7 @@ export function SaveIndicator({
       )
     case 'drafted':
       return (
-        <span role="status" className={quiet} title={s.draftedHint}>
+        <span role="status" className={quiet} title={inPlace(s.draftedHint, t.local.draftedHint)}>
           <CircleDashed className="size-3.5" />
           {s.drafted}
         </span>

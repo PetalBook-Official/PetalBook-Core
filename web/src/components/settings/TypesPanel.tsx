@@ -26,6 +26,8 @@ import { absoluteTime } from '@/lib/time'
 import { tp } from '@/i18n/props'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { inPlace } from '@/lib/place'
+import { t } from '@/i18n'
 
 // The page types of the space: what fields the pages of a kind have. Everyone
 // who can read the space sees them; making, changing and deleting them, and
@@ -142,7 +144,7 @@ function noticeLines(n: SettingsNotice): string[] {
 
 function NoticesSection({ notices }: { notices: SettingsNotice[] }) {
   return (
-    <SettingsSection title={tp.notices.title} description={tp.notices.help}>
+    <SettingsSection title={tp.notices.title} description={inPlace(tp.notices.help, t.local.settingsNotices)}>
       <ul className="grid gap-2" data-slot="settings-notices">
         {notices.map((n, i) => (
           <li

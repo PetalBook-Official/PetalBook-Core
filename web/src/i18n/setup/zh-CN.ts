@@ -62,7 +62,7 @@ export const setupZhCN = {
     },
     token: {
       title: '创建访问令牌',
-      body: '在你的平台上创建一个仅能读写这个仓库的访问令牌，权限选择「内容读写」（repo / contents: write），然后将它和用户名填写在下方。令牌仅保存在服务器上，保存后不再显示。',
+      body: '在你的平台上创建一个仅能读写这个仓库的访问令牌，权限选择「内容读写」（repo / contents: write），然后将它和用户名填写在下方。',
       needed: '请先填写令牌。',
     },
     github: {
