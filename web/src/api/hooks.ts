@@ -433,6 +433,20 @@ export function useAuthProviders(enabled = true, tenant?: string) {
   })
 }
 
+// `legal.contact` of the page's organization, for the pages before the app: read from the same answer as the sign-in
+// page's, and not again while it is fresh. '' while unknown or unset.
+export function useAuthContact(tenant?: string): string {
+  return (
+    useQuery({
+      queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
+      queryFn: ({ signal }) => api.providers(signal, tenant),
+      staleTime: 60_000,
+      gcTime: 0,
+      retry: false,
+    }).data?.contact ?? ''
+  )
+}
+
 // What changes when someone signs in or out: nothing cached may carry over to
 // another person.
 // startOver empties the cache for a new person, all but the session itself: the page is watching that entry, and

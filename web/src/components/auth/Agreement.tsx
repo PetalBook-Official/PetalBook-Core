@@ -1,0 +1,44 @@
+import type { ReactNode } from 'react'
+import { tm } from '@/i18n/mail'
+import { tmo } from '@/i18n/moderation'
+
+// The box a person ticks to make an account (docs/api.md, "Agreeing at sign-up"): always asked. It names the terms the
+// server links, and without a terms link the content rules (/rules), beside the privacy policy when there is one.
+export function Agreement({
+  termsUrl,
+  privacyUrl,
+  checked,
+  onChange,
+  error,
+}: {
+  termsUrl: string
+  privacyUrl: string
+  checked: boolean
+  onChange: (v: boolean) => void
+  error?: string
+}) {
+  const link = (href: string, label: ReactNode) => (
+    <a href={href} target="_blank" rel="noreferrer" className="text-brand underline underline-offset-4">
+      {label}
+    </a>
+  )
+  return (
+    <div className="grid gap-1" data-slot="agreement">
+      <label className="flex min-h-11 items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-5 shrink-0"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          aria-invalid={error ? true : undefined}
+        />
+        <span>
+          {tm.register.accept} {termsUrl ? link(termsUrl, tm.register.terms) : link('/rules', tmo.rules.name)}
+          {privacyUrl && ` ${tm.register.and} `}
+          {privacyUrl && link(privacyUrl, tm.register.privacy)}
+        </span>
+      </label>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
+  )
+}

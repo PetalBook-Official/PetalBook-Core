@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { LogOut, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
+import { BookOpen, LogOut, Mail, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import { applySession, useSession } from '@/api/hooks'
@@ -22,6 +22,9 @@ import { adminPath } from '@/lib/urls'
 import { useOrgConsole } from '@/components/admin/useOrgConsole'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
+import { tmo } from '@/i18n/moderation'
+import { useContact } from '@/lib/features'
+import { contactHref } from '@/components/moderation/ContactLink'
 import { settingsPreload } from '@/lib/preload'
 
 // Accounts mode only: the person's name, and settings, users (administrators)
@@ -37,6 +40,7 @@ export function UserMenu() {
   const orgConsole = useOrgConsole()
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const contact = contactHref(useContact())
   if (!user) return null
 
   const signOut = async () => {
@@ -87,6 +91,17 @@ export function UserMenu() {
             <DropdownMenuItem onClick={() => setFeedbackOpen(true)}>
               <MessageSquareText />
               {tfb.menu}
+            </DropdownMenuItem>
+          )}
+          {/* In a new tab: both lead out of the app. */}
+          <DropdownMenuItem render={<a href="/rules" target="_blank" rel="noreferrer" />}>
+            <BookOpen />
+            {tmo.rules.title}
+          </DropdownMenuItem>
+          {contact && (
+            <DropdownMenuItem render={<a href={contact} target="_blank" rel="noreferrer" />}>
+              <Mail />
+              {tmo.contact.label}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />

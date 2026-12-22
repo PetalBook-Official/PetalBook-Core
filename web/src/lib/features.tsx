@@ -7,21 +7,31 @@ import type { ReactNode } from 'react'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
-import type { FeatureKey } from '@/api/types'
+import type { FeatureKey, MySettings } from '@/api/types'
 
 export const featuresKey = ['settings', 'features'] as const
 
 // The features as the tenant has them, by key; undefined until they are known (not asked yet, or the server cannot be
 // reached).
-export function useFeatures() {
+function useMySettings<T>(select: (s: MySettings) => T) {
   const user = useSession().data?.user?.id
   return useQuery({
     queryKey: [...featuresKey, user],
     enabled: !!user,
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    queryFn: async ({ signal }) => (await api.settings(undefined, signal)).features,
+    queryFn: ({ signal }) => api.settings(undefined, signal),
+    select,
   })
+}
+
+export function useFeatures() {
+  return useMySettings((s) => s.features)
+}
+
+// `legal.contact` in effect for the organization the tab acts in, from the same answer; '' while unknown or unset.
+export function useContact(): string {
+  return useMySettings((s) => s.contact).data ?? ''
 }
 
 // Whether the tenant has a feature: false when an administrator turned it off, true when it is on, and undefined while

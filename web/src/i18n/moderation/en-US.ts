@@ -23,6 +23,87 @@ export const moderationEn: ModerationMessages = {
     copyright: 'Used without permission',
     other: 'Something else, or against the law',
   },
+  // The content rules (/rules), the same on every server.
+  rules: {
+    // As a link inside a sentence.
+    name: 'content rules',
+    title: 'Content rules',
+    intro: 'Do not publish or share:',
+    items: [
+      'sexual content involving minors',
+      'pornography',
+      'threats, harassment, or bullying',
+      'hatred against people for who they are',
+      'praise of or instructions for violence or self-harm',
+      'other people’s private information',
+      'spam, fraud, or malware',
+      'content you have no right to use',
+      'anything else that is against the law',
+    ],
+    outro:
+      'Content that breaks these rules can be taken down, and accounts that break them can be disabled. Report a problem with “Report” on the page or the person.',
+    back: 'Back to the app',
+    signIn: 'Back to sign in',
+  },
+  contact: {
+    label: 'Contact',
+    line: 'Contact:',
+  },
+  // The dialog a report is sent with.
+  report: {
+    page: 'Report page…',
+    space: 'Report space…',
+    person: 'Report…',
+    publicPage: 'Report this page…',
+    publisher: 'Report the publisher…',
+    title: {
+      public_page: 'Report this public page',
+      publisher: 'Report the publisher',
+      page: 'Report this page',
+      space: 'Report this space',
+      person: 'Report this person',
+    },
+    category: 'Reason',
+    choose: 'Choose a reason',
+    text: 'Details',
+    textOptional: 'Details (optional)',
+    textHelp: 'For an attachment, cover, or older version, say where to look.',
+    counter: (n: number, max: number) => `${n} of ${max}`,
+    toSite: 'Send to the site administrators instead of the organization',
+    childSafety: 'This report goes to the site administrators.',
+    seen: 'Those who handle the report see your name.',
+    copy: 'A copy of what you report is sent with it.',
+    send: 'Send report',
+    cancel: 'Cancel',
+    sentTitle: 'Report sent',
+    reviewedTitle: 'Already reviewed',
+    sentOrganization: (hours: number) =>
+      `It was sent to the administrators of your organization. Reports are to be reviewed within ${hours} hours.`,
+    sentSite: (hours: number) =>
+      `It was sent to the site administrators. Reports are to be reviewed within ${hours} hours.`,
+    reviewed:
+      'You reported this before, and it was reviewed without action. Your report was counted and nothing new was opened.',
+    done: 'Done',
+    errors: {
+      limit: 'You have reached the limit of reports for one day. Try again later.',
+      gone: 'This is no longer available to report.',
+      failed: 'Could not send the report. Try again.',
+      category: 'Choose a reason.',
+      text: 'Describe the problem.',
+      tooLong: (max: number) => `Use at most ${max} characters.`,
+    },
+  },
+  // /report: where the footer of a public page leads.
+  reportPage: {
+    title: 'Report a public page',
+    page: (url: string) => `Page: ${url}`,
+    signedIn: 'Choose what to report. A copy of the public page is sent with the report.',
+    signedOut: 'To send a report, sign in, or write to the contact address.',
+    signedOutNoContact: 'To send a report, sign in.',
+    signIn: 'Sign in',
+    noPage: 'Open the public page and choose “Report” at the bottom of it.',
+    back: 'Back to the app',
+  },
   // The sentences of the notification center.
   notice: {
     received: {

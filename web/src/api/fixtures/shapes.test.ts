@@ -155,7 +155,7 @@ function probes(fx: FixtureServer): Call[] {
       '/api/auth/email/signup',
       () => {
         fx.data.auth.emailSignups['probe-ticket'] = { email: 'probe.signup@nowhere.example', expires: Infinity }
-        return { ticket: 'probe-ticket' }
+        return { ticket: 'probe-ticket', acceptTerms: true }
       },
     ],
     ['GET', '/api/captcha'],
@@ -314,7 +314,11 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/account/passkeys/begin', { name: 'Key' }],
     ['POST', '/api/account/passkeys/finish?ceremony=c', { id: 'cred' }],
     ['GET', '/api/register'],
-    ['POST', '/api/register', { username: 'tang', email: 'tang@example.test', password: 'a-long-password' }],
+    [
+      'POST',
+      '/api/register',
+      { username: 'tang', email: 'tang@example.test', password: 'a-long-password', acceptTerms: true },
+    ],
     ['POST', '/api/register/confirm', { token: 'tok' }],
     // The waiting page of a sign-up that asked to join (3.6 d5): its request is made here, as a confirmation makes one.
     [

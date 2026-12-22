@@ -93,6 +93,8 @@ function SettingsRoute() {
 }
 // The print view of a page: the page alone, with no app around it (it is a route outside AppShell).
 const PrintPage = lazy(() => import('@/pages/PrintPage'))
+const RulesPage = lazy(() => import('@/pages/RulesPage'))
+const ReportPage = lazy(() => import('@/pages/ReportPage'))
 const ImportPage = lazy(() => import('@/pages/ImportPage'))
 const CheckPage = lazy(() => import('@/pages/CheckPage'))
 const TagsPage = lazy(() => import('@/pages/TagsPage'))
@@ -302,6 +304,10 @@ const router = createOrgRouter([
   { path: 'reset-password', element: later(<ResetPasswordPage />) },
   { path: 'oauth/authorize', element: <ToTheServer /> },
   { path: 'as/:id', element: <ToViewAs /> },
+  // The content rules and where a public page's "Report" link leads: signed in or not (docs/api.md, "Reports and
+  // content rules").
+  { path: 'rules', element: later(<RulesPage />) },
+  { path: 'report', element: later(<ReportPage />) },
   {
     element: <AuthGate />,
     children: [
