@@ -52,7 +52,7 @@ describe('the administration frame', () => {
     expect(document.querySelector('h1')!.textContent).toBe(tc.sections.groups)
     expect(sidebar().getAttribute('aria-label')).toBe(tc.nav)
     expect(sidebar().querySelector(`[data-slot="admin-tag"]`)!.textContent).toBe(tc.adminTag)
-    expect(sidebar().className).toContain('w-[232px]')
+    expect(sidebar().className).toContain('w-64')
     const current = document.querySelector('nav [aria-current="page"]')!
     expect(current.textContent).toBe(tc.sections.groups)
     // The marked item is a filled surface in the sidebar's own accent; only its icon is the brand color.
@@ -214,39 +214,19 @@ describe('the administration frame', () => {
     await settle(() => links().includes(tc.sections.audit), 'the site still has it')
   })
 
-  it('folds on a tablet, and the choice is kept in this browser', async () => {
+  // Which way it starts, and that the choice is kept, are the app's (adminFrame.test.tsx).
+  it('folds to a rail of icons', async () => {
     m = await open('/admin/groups')
     await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'the frame')
-    const fold = () =>
-      document.querySelector<HTMLButtonElement>(
-        `aside button[aria-label="${tc.collapse}"], aside button[aria-label="${tc.expand}"]`,
-      )!
-    expect(fold().getAttribute('aria-expanded')).toBe('true')
-    await click(fold())
+    const fold = document.querySelector<HTMLButtonElement>(`aside button[aria-label="${tc.collapse}"]`)!
+    expect(fold.getAttribute('aria-expanded')).toBe('true')
+    await click(fold)
     expect(sidebar().getAttribute('data-collapsed')).toBe('true')
     expect(sidebar().className).toContain('w-16')
-    expect(localStorage.getItem('pb.admin.collapsed')).toBe('1')
     // A rail still names each item to a screen reader and a pointer.
     expect(document.querySelector(`nav a[aria-label="${tc.sections.groups}"]`)!.getAttribute('title')).toBe(
       tc.sections.groups,
     )
-    await m.unmount()
-    m = await open('/admin/groups')
-    await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'again')
-    expect(sidebar().getAttribute('data-collapsed')).toBe('true')
-  })
-
-  it('starts folded on a tablet that has no saved choice, and open on a desktop', async () => {
-    vi.stubGlobal('innerWidth', 768)
-    m = await open('/admin/groups')
-    await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'the frame')
-    expect(sidebar().getAttribute('data-collapsed')).toBe('true')
-    await m.unmount()
-    vi.stubGlobal('innerWidth', 1280)
-    m = await open('/admin/groups')
-    await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'the frame')
-    expect(sidebar().getAttribute('data-collapsed')).toBeNull()
-    vi.unstubAllGlobals()
   })
 
   it('is a drawer behind a menu button on a phone, which closes when a section is chosen', async () => {
@@ -270,7 +250,7 @@ describe('the administration frame', () => {
     m = await open('/admin/users')
     await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'the frame')
     expect(document.querySelector('[data-slot="sidebar"]')).toBeNull()
-    const main = document.querySelector('main')!
+    const main = document.querySelector('[data-slot="admin-main"]')!
     expect(main.className).toContain('min-w-0')
     // The tables scroll in a box of their own.
     await settle(() => document.querySelector('[data-slot="data-table"] .overflow-x-auto') !== null, 'the table')
@@ -286,10 +266,11 @@ describe('the trail along the top', () => {
     await settle(() => bar() !== null, 'the bar')
     expect(bar()!.className).toContain('hidden')
     expect(bar()!.className).toContain('md:flex')
-    expect(bar()!.className).toContain('h-12')
+    // As tall as the app's bar.
+    expect(bar()!.className).toContain('h-(--topbar-h)')
     expect(bar()!.className).toContain('sticky')
-    // It sits under the banner and the bar fixed above the app, like the sidebar.
-    expect(bar()!.className).toContain('top-(--banner-h)')
+    // It covers the bar fixed above the app with its own padding, as the app's bar does.
+    expect(bar()!.className).toContain('pt-(--app-top)')
     expect(bar()!.querySelector(`nav[aria-label="${tc.crumbsLabel}"]`)).not.toBeNull()
     // The phone's bar is the other one, and is not this.
     expect(document.querySelector('header.md\\:hidden')).not.toBeNull()
@@ -440,20 +421,15 @@ describe('the sidebar in groups', () => {
   })
 
   it('shows the labels to a screen reader only on the folded rail, with a line between the groups', async () => {
-    localStorage.setItem('pb.admin.collapsed', '1')
     m = await open('/admin/groups')
     await settle(() => document.querySelector('[data-slot="nav-group"]') !== null, 'the groups')
-    const labels = [...sidebar().querySelectorAll('[data-slot="nav-group-label"]')]
-    expect(labels).toHaveLength(4)
-    for (const l of labels) expect(l.className).toContain('sr-only')
-    for (const g of sidebar().querySelectorAll('[data-slot="nav-group"]')) expect(g.className).toContain('border-t')
+    const labels = () => [...sidebar().querySelectorAll('[data-slot="nav-group-label"]')]
+    expect(labels()).toHaveLength(4)
     // Open, the labels are seen and the groups are parted by room.
-    await m.unmount()
-    localStorage.setItem('pb.admin.collapsed', '0')
-    m = await open('/admin/groups')
-    await settle(() => document.querySelector('[data-slot="nav-group"]') !== null, 'the groups')
-    for (const l of sidebar().querySelectorAll('[data-slot="nav-group-label"]'))
-      expect(l.className).not.toContain('sr-only')
+    for (const l of labels()) expect(l.className).not.toContain('sr-only')
+    await click(document.querySelector(`aside button[aria-label="${tc.collapse}"]`))
+    for (const l of labels()) expect(l.className).toContain('sr-only')
+    for (const g of sidebar().querySelectorAll('[data-slot="nav-group"]')) expect(g.className).toContain('border-t')
   })
 
   it('shows the same labels in the drawer of a phone', async () => {

@@ -274,9 +274,9 @@ describe("the console's scope selector", () => {
   })
 
   it('shows the mark alone on the folded rail, named by its tooltip and label, and still opens the menu', async () => {
-    localStorage.setItem('pb.admin.collapsed', '1')
     await open(() => '/admin/users/all', dual)
     await settle(() => trigger() !== null, 'the selector')
+    await click(document.querySelector(`aside button[aria-label="${tc.collapse}"]`))
     expect(document.querySelector('aside')!.getAttribute('data-collapsed')).toBe('true')
     expect(trigger()!.getAttribute('aria-label')).toBe(tt.scope.selector.current(tt.scope.selector.site))
     expect(trigger()!.title).toBe(tt.scope.selector.site)
@@ -289,6 +289,7 @@ describe("the console's scope selector", () => {
     // One place only: the mark, named, no menu.
     await open(() => '/admin/users/all', asTenantAdmin)
     await settle(() => card() !== null, 'the card')
+    await click(document.querySelector(`aside button[aria-label="${tc.collapse}"]`))
     expect(card()!.querySelector('[role="group"]')!.getAttribute('aria-label')).toContain('Default')
     expect(card()!.querySelector('[role="group"]')!.getAttribute('title')).toBe('Default')
     expect(trigger()).toBeNull()

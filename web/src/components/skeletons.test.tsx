@@ -23,7 +23,7 @@ import {
   SETTINGS_BODY,
 } from '@/components/layout/frames'
 import {
-  AdminFrameSkeleton,
+  AdminPagePlaceholder,
   AdminPageSkeleton,
   BorderedListSkeleton,
   PageEntriesSkeleton,
@@ -83,7 +83,7 @@ describe('every shape', () => {
   const shapes: [string, ReactElement][] = [
     ['editor', createElement(EditorSkeleton)],
     ['admin-page', createElement(AdminPageSkeleton)],
-    ['admin-frame', createElement(AdminFrameSkeleton)],
+    ['admin-frame', createElement(AdminPagePlaceholder)],
     ['cards', createElement(CardsSkeleton)],
     ['section', createElement(SectionSkeleton)],
     ['settings-table', createElement(SettingsTableSkeleton)],
@@ -111,16 +111,16 @@ describe('the loading label', () => {
   const trees: [string, ReactElement][] = [
     ['editor', createElement(EditorSkeleton, { toolbar: true })],
     ['admin page', createElement(AdminPageSkeleton, { tabs: true })],
-    ['admin frame (a page and its cards inside)', createElement(AdminFrameSkeleton)],
+    ['admin frame (a page and its cards inside)', createElement(AdminPagePlaceholder)],
     [
       'admin frame with a table',
-      createElement(AdminFrameSkeleton, {
+      createElement(AdminPagePlaceholder, {
         shape: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
       }),
     ],
     [
       'admin frame with a form',
-      createElement(AdminFrameSkeleton, {
+      createElement(AdminPagePlaceholder, {
         shape: { tabs: true, content: 'form', wide: false, actions: false, detail: false },
       }),
     ],
@@ -271,11 +271,11 @@ describe('the console', () => {
       actions: false,
       detail: false,
     } as const
-    const h = draw(createElement(AdminFrameSkeleton, { shape: narrow }))
+    const h = draw(createElement(AdminPagePlaceholder, { shape: narrow }))
     has(h.querySelector('[data-skeleton="admin-main"]'), `${ADMIN_MAIN} ${ADMIN_MAX}`)
     // A form keeps the readable width for its content, at the left edge; the frame is the same.
     expect(h.querySelector('[data-skeleton="content"]')!.className).toContain(ADMIN_READABLE)
-    act(() => root!.render(createElement(AdminFrameSkeleton, { shape: wide })))
+    act(() => root!.render(createElement(AdminPagePlaceholder, { shape: wide })))
     has(h.querySelector('[data-skeleton="admin-main"]'), `${ADMIN_MAIN} ${ADMIN_MAX}`)
     expect(h.querySelector('[data-skeleton="content"]')!.className).not.toContain(ADMIN_READABLE)
   })
@@ -396,7 +396,7 @@ describe('a site administrator in a tenant’s console', () => {
   it('draws the scope bar above the frame only where the shape says so', async () => {
     const { shapeOfPath } = await import('@/components/admin/adminShapes')
     const scoped = draw(
-      createElement(AdminFrameSkeleton, { shape: { ...shapeOfPath('/admin/t/acme/users'), scoped: true } }),
+      createElement(AdminPagePlaceholder, { shape: { ...shapeOfPath('/admin/t/acme/users'), scoped: true } }),
     )
     const bar = slot(scoped, 'scope-bar')
     expect(bar).not.toBeNull()
@@ -405,7 +405,7 @@ describe('a site administrator in a tenant’s console', () => {
     host?.remove()
     // The address alone does not say it: the console sets it once the list of scopes is known.
     expect(shapeOfPath('/admin/t/acme/users').scoped).toBeFalsy()
-    const own = draw(createElement(AdminFrameSkeleton, { shape: shapeOfPath('/admin/users') }))
+    const own = draw(createElement(AdminPagePlaceholder, { shape: shapeOfPath('/admin/users') }))
     expect(slot(own, 'scope-bar')).toBeNull()
   })
 })

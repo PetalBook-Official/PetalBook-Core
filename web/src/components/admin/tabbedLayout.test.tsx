@@ -48,7 +48,7 @@ const content = () => frame().querySelector<HTMLElement>('[data-slot="admin-page
 // What does not move between two tabs: the frame's own classes, the main column's, and the order and place of the three
 // parts of the frame.
 function placement() {
-  const main = document.querySelector<HTMLElement>('main')!
+  const main = document.querySelector<HTMLElement>('[data-slot="admin-main"]')!
   const header = frame().querySelector<HTMLElement>('[data-slot="admin-page-header"]')!
   const tabs = frame().querySelector<HTMLElement>('nav[aria-label] ul')!
   return {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sidebar'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -16,6 +16,11 @@ import { viewAsId } from '@/lib/viewAs'
 import { useWidthClass } from '@/hooks/use-width-class'
 import { MainWidthProvider } from '@/hooks/use-main-width'
 import { preloadSettingsWhenIdle } from '@/lib/preload'
+import { isAdminPath } from '@/lib/realm'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { tc } from '@/i18n/console'
+import { SideHost } from './sideHost'
+import { usePagePath } from './usePagePath'
 import { rememberSidebar, sidebarOpenAt } from '@/lib/sidebarMemory'
 
 // On a phone the sidebar is a drawer; it should close once a destination is picked.
@@ -30,8 +35,11 @@ export function AppShell() {
   // The settings dialog is read once the signed-in app is idle, so the first click on it does not wait for it (the
   // sign-in and public pages never come here).
   useEffect(() => preloadSettingsWhenIdle(), [])
-  // The administration has a sidebar of its own, in place of the app's.
-  const inAdmin = useLocation().pathname.startsWith('/admin')
+  // The administration has the app's frame, with contents of its own in the sidebar (but on a phone, where each has a
+  // drawer of its own).
+  const inAdmin = isAdminPath(usePagePath())
+  const isMobile = useIsMobile()
+  const [sideHost, setSideHost] = useState<HTMLElement | null>(null)
   // An emergency proof opens the administration only: nothing that reads spaces, notifications or copies is started.
   const { emergency: proof, notFound } = useTenant()
   const emergency = proof !== null
@@ -47,6 +55,8 @@ export function AppShell() {
   }
   return (
     <SidebarProvider
+      // The administration's folded rail of icons.
+      style={{ '--sidebar-width-icon': '4rem' } as CSSProperties}
       open={open}
       onOpenChange={(next) => {
         rememberSidebar(cls, next)
@@ -66,19 +76,28 @@ export function AppShell() {
                 <OnboardingHost />
               </>
             )}
-            {!inAdmin && <AppSidebar />}
+            {(!isMobile || !inAdmin) && (
+              <AppSidebar app={!inAdmin}>
+                <div ref={setSideHost} className="contents" />
+              </AppSidebar>
+            )}
             {/* The page is a container: what is inside it follows its own width, not the screen's. */}
             <SidebarInset
               ref={setMain}
+              // Focus comes here when what had it is gone with a crossing, and the page's name is then read.
+              tabIndex={-1}
+              aria-label={inAdmin ? tc.title : undefined}
               // Beside an open sidebar the page does not reach the window's left edge (titlebar.css).
-              className="@container/main min-w-0 max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)] print:pb-0"
+              className="@container/main min-w-0 outline-none max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)] print:pb-0"
             >
-              <MainWidthProvider el={main}>
-                <ErrorBoundary>
-                  {/* An address of an organization that is not the person's: the ordinary page, and nothing else. */}
-                  {notFound ? <NotFoundPage /> : <Outlet />}
-                </ErrorBoundary>
-              </MainWidthProvider>
+              <SideHost value={sideHost}>
+                <MainWidthProvider el={main}>
+                  <ErrorBoundary>
+                    {/* An address of an organization that is not the person's: the ordinary page, and nothing else. */}
+                    {notFound ? <NotFoundPage /> : <Outlet />}
+                  </ErrorBoundary>
+                </MainWidthProvider>
+              </SideHost>
             </SidebarInset>
             {/* On a phone: the way around the app. (An emergency proof opens the administration, and nothing else.) */}
             {!emergency && <BottomBar main={main} />}

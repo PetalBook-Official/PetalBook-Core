@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { useLocation } from 'react-router'
 import { useSession } from '@/api/hooks'
 import { useConsoleAccess } from '@/api/admin'
-import { AdminFrameSkeleton } from '@/components/skeletons'
+import { AdminPagePlaceholder } from '@/components/skeletons'
 import { shapeOfPath } from './adminShapes'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { adminReady, loadAdmin } from '@/lib/preload'
@@ -22,10 +22,10 @@ export function AdminGate() {
   const [AdminRoute] = useState(() => adminReady() ?? LazyAdmin)
   // Where the page will be, from the address alone.
   const shape = shapeOfPath(useLocation().pathname)
-  if (access.pending) return <AdminFrameSkeleton shape={shape} />
+  if (access.pending) return <AdminPagePlaceholder shape={shape} />
   if (session?.mode !== 'accounts' || !access.open) return <NotFoundPage />
   return (
-    <Suspense fallback={<AdminFrameSkeleton shape={shape} />}>
+    <Suspense fallback={<AdminPagePlaceholder shape={shape} />}>
       <AdminRoute />
     </Suspense>
   )

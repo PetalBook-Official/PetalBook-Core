@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { Link, NavLink, useLocation } from 'react-router'
@@ -802,7 +803,19 @@ export function ExitViewButton({ user, leave }: { user: string; leave?: (back: s
   )
 }
 
-export function AppSidebar() {
+// The sidebar's surface. It is the administration's too: there the app's own contents are gone, the administration puts
+// its sections in it (`children` is their place), and folded it keeps a rail of icons instead of leaving.
+export function AppSidebar({ app = true, children }: { app?: boolean; children?: ReactNode }) {
+  return (
+    // Below the banner of a view as a person, in its tab (0 otherwise).
+    <Sidebar collapsible={app ? 'offcanvas' : 'icon'} className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
+      {app && <AppSidebarContent />}
+      {children}
+    </Sidebar>
+  )
+}
+
+function AppSidebarContent() {
   const { pathname } = useLocation()
   const urls = useUrls()
   const session = useSession().data
@@ -844,8 +857,7 @@ export function AppSidebar() {
   )
 
   return (
-    // Below the banner of a view as a person, in its tab (0 otherwise).
-    <Sidebar className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
+    <>
       <SidebarHeader className={`gap-3 p-3 pb-1 ${tall ? 'pt-0' : ''}`}>
         <div
           data-slot="sidebar-head"
@@ -970,6 +982,6 @@ export function AppSidebar() {
           </div>
         </SidebarFooter>
       )}
-    </Sidebar>
+    </>
   )
 }
