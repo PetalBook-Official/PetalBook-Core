@@ -521,11 +521,19 @@ apply (§1.3), which stores them where the space keeps attachments.
     nothing the next time. If the answer then is `unshared`, `off` or `remove`,
     that rule applies.
   - A credential that ends is another matter: `keep`, `release` and `remove`
-    (§3.6) mean for a held copy what they mean for any.
+    (§3.6) mean for a held copy what they mean for any. But when another
+    credential of the account goes on and is told `gone`, `keep` and an answer
+    without `copies` hold the copy as here, and count. That is what a server
+    restored from an older backup looks like: it knows neither the space nor the
+    old token, and the person connects again.
 - **`unshared` is said only to a person who has, or had, a copy** (a row in
   `offline_copies`, §5.3). Anyone else who asks gets `gone`, so heads does not
   tell a stranger that a space exists. Where the server cannot tell the two apart
   it says `gone`, which removes nothing at once.
+- **`remove` comes before `gone` and `unshared`.** A removal that an organization
+  asked for (§3.7) is said in heads, and `PUT …/copies/{space}` answers
+  `403 copy_removed`, also when the space was deleted or the access taken away
+  since. The row in `offline_copies` outlives both.
 - **An archived or evicted space** is not lost: fetch answers `503 restoring`
   with `Retry-After`, and the copy stays as it is.
 - **A space an administrator disabled**, or whose organization is disabled, or in
@@ -654,7 +662,8 @@ organization's spaces, and can have those copies removed (owner, 2026-12-21).
 - **It reaches the device whatever its credential's state**: `remove` in heads
   while the credential works, and beside `copies` when it is refused. A device
   that connected again with a new token or a new sign-in still has the same
-  install id, so it is told when it registers the copy.
+  install id, so it is told when it registers the copy. The device registers each copy
+  then, also one whose space is answered `404`.
 - It is not a way to end access. A person who is still a member can set up
   another install. Ending access means removing the member, or turning
   `features.offline` off.

@@ -695,6 +695,16 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 	out := a.Account
 	s.mu.Unlock()
 	s.takeUpPending(ctx, a, cred)
+	// What the new sign-in does not reach either is looked at now, not when the
+	// ended one is due: the server may not know the space any more.
+	s.mu.Lock()
+	for _, c := range a.creds {
+		if c.Ended {
+			c.due = time.Time{}
+		}
+	}
+	s.mu.Unlock()
+	s.poke()
 	s.Start()
 	return out, nil
 }
@@ -735,6 +745,12 @@ func (s *Service) takeUp(ctx context.Context, a *account, cred *credential) erro
 			// Only this names the install: a removal that was asked for while the
 			// copy had no way to be told is said now.
 			err = cred.up.Register(ctx, r.Space, a.install, s.opt.Device)
+		} else if re := (*Refusal)(nil); errors.As(err, &re) && re.Status == http.StatusNotFound {
+			// The removal of a copy may have been asked for before its space was
+			// deleted or taken away.
+			if rerr := cred.up.Register(ctx, r.Space, a.install, s.opt.Device); rerr != nil {
+				err = rerr
+			}
 		}
 		var re *Refusal
 		if errors.As(err, &re) && re.Code == SaysCopyRemoved {
@@ -1525,7 +1541,8 @@ type Status struct {
 	Synced    time.Time
 	// KeptUntil is, for ReasonGone, the date until which the copy is held as
 	// things stand: later when the device is off meanwhile. It is zero when that
-	// is over and the copy stays for what is unsent in it.
+	// is over and the copy is still there: for what is unsent in it, or until the
+	// server has said it once more.
 	KeptUntil time.Time
 }
 
@@ -1558,7 +1575,7 @@ func (s *Service) List() []Status {
 func (s *Service) statusLocked(c *copyState) Status {
 	st := Status{ID: c.ID, Account: c.Account, Space: c.Space, Name: c.Name, Personal: c.Personal, Role: c.Role, Reason: c.Reason, Error: c.failed,
 		Unsent: c.Unsent, Held: slices.Clone(c.Held), Conflicts: c.conflicts, Synced: c.Synced}
-	if c.Reason == ReasonGone && c.Gone.held() && !(c.kept && c.Gone.over()) {
+	if c.Reason == ReasonGone && c.Gone.held() && !c.Gone.over() {
 		st.KeptUntil = c.Gone.until(s.now())
 	}
 	a := s.accounts[c.Account]

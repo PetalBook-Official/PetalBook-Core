@@ -555,12 +555,13 @@ func (s *Server) session(w http.ResponseWriter, _ *http.Request, c *Credential) 
 	writeJSON(w, 200, map[string]any{"user": map[string]any{"id": c.Person, "displayName": c.Person}})
 }
 
-// reach is the space and what the credential may do with it.
+// reach is the space and what the credential may do with it. A removal that was
+// asked for is said whatever became of the space and of the person's access.
 func (s *Server) reach(id string, c *Credential) (*Space, Access) {
 	sp, a := s.granted(id, c)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if sp != nil && s.removals[id] && s.reached[[2]string{c.tok, id}] {
+	if s.removals[id] && s.reached[[2]string{c.tok, id}] {
 		a.State = "remove"
 	}
 	return sp, a
@@ -655,7 +656,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request, c *Credential)
 	json.NewDecoder(r.Body).Decode(&in)
 	sp, a := s.granted(r.PathValue("space"), c)
 	s.mu.Lock()
-	if sp != nil && s.removals[sp.ID] {
+	if s.removals[r.PathValue("space")] {
 		a.State = "remove"
 	}
 	s.mu.Unlock()

@@ -84,6 +84,10 @@ func TestGoneIsHeld(t *testing.T) {
 				t.Errorf("%+v", s)
 			}
 			o.stillHas(t, what)
+			o.d.restart()
+			if s := o.d.status(o.id); s.Reason != copies.ReasonGone || !s.KeptUntil.IsZero() {
+				t.Errorf("after a restart: %+v", s)
+			}
 		})
 	}
 }
@@ -380,4 +384,123 @@ func TestGoneAttachments(t *testing.T) {
 		t.Errorf("%d files", len(got))
 	}
 	o.isHeld(t)
+}
+
+// Used for less than an hour at a time, with a date that was ahead once: that
+// time counts too, or the copy would never go.
+func TestGoneCountsShortRuns(t *testing.T) {
+	t.Parallel()
+	o := lost(t)
+	o.d.jump(3000 * day)
+	o.ask(time.Minute)
+	o.d.jump(-3000 * day)
+	left := func() time.Duration { return o.isHeld(t).KeptUntil.Sub(o.d.now()) }
+	before := left()
+	for range 10 {
+		o.d.restart()
+		o.ask(time.Minute)
+		for range 5 {
+			o.ask(10 * time.Minute)
+		}
+	}
+	if got := before - left(); got < 8*time.Hour || got > 9*time.Hour {
+		t.Errorf("of 8h20m running %v were counted", got)
+	}
+}
+
+// The sign-in of the copy has ended, as when the server was restored from a
+// backup older than it, and it is the new one that is told that the space is not
+// known: the copy is held all the same.
+func TestGoneSaidToANewSignIn(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(o *solo){
+		"not known": func(o *solo) { o.srv.Forget(o.tok) },
+		"ended, keep": func(o *solo) {
+			keep := copies.KeepCopies
+			o.srv.Credential(o.tok, func(c *copiestest.Credential) { c.Ended, c.Copies = true, &keep })
+		},
+	} {
+		start := func(t *testing.T) *solo {
+			o := newSolo(t)
+			end(o)
+			o.srv.Delete(o.sp.ID, true)
+			o.ask(time.Hour)
+			if s := o.d.status(o.id); s.Reason != copies.ReasonSignedOut {
+				t.Fatalf("%+v", s)
+			}
+			o.d.connect(o.srv, o.srv.Token("bo"))
+			o.ask(time.Second)
+			o.isHeld(t)
+			return o
+		}
+		t.Run(name+", and for good", func(t *testing.T) {
+			t.Parallel()
+			o := start(t)
+			acc := o.d.svc.Accounts()[0].ID
+			if err := o.d.svc.SignOut(t.Context(), acc, copies.SendFirst, ""); err == nil {
+				t.Fatal("signed out, and the copy gone unasked")
+			}
+			for range 29 {
+				o.ask(day)
+			}
+			o.isHeld(t)
+			// Nobody says so any more: it stays.
+			o.srv.Next(copiestest.Heads, copiestest.Fault{}, copiestest.Fault{Status: 500})
+			o.ask(day)
+			if s := o.d.status(o.id); s.State != copies.StateReadOnly {
+				t.Fatalf("%+v", s)
+			}
+			o.ask(day)
+			o.ask(day)
+			o.isGone(t)
+		})
+		t.Run(name+", and known again", func(t *testing.T) {
+			t.Parallel()
+			o := start(t)
+			o.srv.Delete(o.sp.ID, false)
+			o.ask(time.Hour)
+			o.ask(time.Hour)
+			if s := o.d.status(o.id); s.State != copies.StateOK || !s.KeptUntil.IsZero() {
+				t.Fatalf("%+v", s)
+			}
+			o.d.edit(o.id, o.page, add("typed after\n"))
+			o.d.sync(o.id)
+			o.d.same(o.id, o.sp)
+		})
+	}
+}
+
+// An organization that asked for the removal of a copy has it, though the space
+// was deleted before the device heard of either.
+func TestGoneAndToBeRemoved(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(o *solo){
+		"signed in": func(*solo) {},
+		"held before": func(o *solo) {
+			o.srv.Delete(o.sp.ID, true)
+			o.ask(time.Hour)
+		},
+		"new sign-in": func(o *solo) {
+			o.srv.Forget(o.tok)
+			o.ask(time.Hour)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			o := newSolo(t)
+			o.d.edit(o.id, o.page, add("given up\n"))
+			end(o)
+			o.srv.Remove(o.sp.ID, true)
+			o.srv.Delete(o.sp.ID, true)
+			if name == "new sign-in" {
+				o.d.connect(o.srv, o.srv.Token("bo"))
+			}
+			o.ask(time.Hour)
+			o.ask(time.Hour)
+			o.isGone(t)
+			if got := o.srv.Confirmed(); len(got) != 1 || got[0] != o.sp.ID {
+				t.Errorf("confirmed %q", got)
+			}
+		})
+	}
 }

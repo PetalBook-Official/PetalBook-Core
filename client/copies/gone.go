@@ -34,8 +34,9 @@ const (
 	goneKeep = 30 * 24 * time.Hour
 	// goneStep is the most that one answer adds.
 	goneStep = 24 * time.Hour
-	// goneNote is how much has to be added for it to be written down.
-	goneNote = time.Hour
+	// goneNote is how much has to be added for it to be written down: as much is
+	// lost, at most, each time the engine stops.
+	goneNote = 10 * time.Minute
 )
 
 // goneCount is how long the server has not known the space of a copy.
@@ -79,7 +80,8 @@ func (g goneCount) until(now time.Time) time.Time {
 }
 
 // heard takes note of whether the server knows the space of a copy, and gives
-// the copy as it is then. h is an answer to the copy's own sign-in.
+// the copy as it is then. h is an answer to the copy's own sign-in or, when that
+// has ended, to another of the account.
 func (s *Service) heard(ctx context.Context, r row, h Head) (row, error) {
 	gone := h.State == HeadGone
 	if !gone && (!r.Gone.held() || !decideHead(situation{Space: r.Space}, h).Known) || h.Space != r.Space {

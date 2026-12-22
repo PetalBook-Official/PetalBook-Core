@@ -188,9 +188,10 @@ func (s *Service) others(ctx context.Context, a *account, rows []row) map[string
 	}
 	now := s.now()
 	var rest []*credential
+	known := map[string]bool{} // the server has the space, though not for this person
 	unsure := func(rows []row) {
 		for _, r := range rows {
-			if out[r.ID] == reachNone {
+			if out[r.ID] == reachNone || out[r.ID] == reachGone {
 				out[r.ID] = reachUnknown
 			}
 		}
@@ -242,6 +243,13 @@ func (s *Service) others(ctx context.Context, a *account, rows []row) map[string
 				}
 				switch got := s.goOver(ctx, a, c, r, heads[i]); got {
 				case reachNone:
+					if known[r.ID] = true; out[r.ID] == reachGone {
+						out[r.ID] = reachNone
+					}
+				case reachGone:
+					if out[r.ID] == reachNone && !known[r.ID] {
+						out[r.ID] = reachGone
+					}
 				case reachUnknown:
 					unsure([]row{r})
 				default:
@@ -276,7 +284,9 @@ func (s *Service) answered(c *credential, err error) {
 // c, allows it.
 func (s *Service) goOver(ctx context.Context, a *account, c *credential, r row, h Head) reach {
 	switch h.State {
-	case HeadGone, HeadUnshared, HeadOff:
+	case HeadGone:
+		return reachGone
+	case HeadUnshared, HeadOff:
 		return reachNone
 	case HeadRemove:
 		return reachRemoved
@@ -317,6 +327,13 @@ func (s *Service) ended(ctx context.Context, a *account, cred *credential, e *En
 		return r.Credential != cred.ID || r.Removing != "" || decideEnded(situation{Space: r.Space}, e, true).Remove == removeCopy
 	}))
 	for _, r := range rows {
+		if others[r.ID] == reachGone && r.State != stateMaking {
+			var err error
+			if r, err = s.heard(ctx, r, Head{Space: r.Space, State: HeadGone}); err != nil {
+				first = cmp.Or(first, err)
+				continue
+			}
+		}
 		sit := s.situation(r, false)
 		sit.Other = others[r.ID]
 		v := decideEnded(sit, e, r.Credential == cred.ID)

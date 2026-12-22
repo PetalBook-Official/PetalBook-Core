@@ -50,6 +50,8 @@ const (
 	reachYes
 	// reachRemoved: it does, or did, and says that the copy is to be removed.
 	reachRemoved
+	// reachGone: it does not, as the server does not know the space at all.
+	reachGone
 )
 
 // situation is what is known of a copy when an answer comes.
@@ -174,6 +176,10 @@ func decideEnded(s situation, e *Ended, mine bool) verdict {
 	}
 	if s.Other == reachRemoved {
 		return removalAsked
+	}
+	if s.Other == reachGone && e.Copies != ReleaseCopies {
+		// The sign-in that goes on is told that the space is not known.
+		return decideHead(s, Head{Space: s.Space, State: HeadGone})
 	}
 	switch e.Copies {
 	case ReleaseCopies:
