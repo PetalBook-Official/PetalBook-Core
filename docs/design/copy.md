@@ -35,6 +35,16 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Passkey (sign-in by device) | passkey | 通行密钥 |
 | To-do (a person's own item with a time to be reminded) | to-do | 待办 |
 | Reminder of a to-do | reminder | 提醒 |
+| Telling the administrators about content or a person | report | 举报 |
+| What may not be published or shared | content rules | 内容规则 |
+| Where people reach the administrators (`legal.contact`) | contact address | 联系方式 |
+| What an administrator does when closing a report | action ("take action") | 措施（「采取措施」） |
+| Closing a report without an action | no action | 不采取措施 |
+| A report past its time | overdue | 已超时 |
+| Stopping the deletion of a report | hold | 保留 |
+| A decision that was withdrawn | overturned | 已撤销 |
+| Taking public pages offline | take down | 下线 |
+| What is kept of the reported content | copy | 副本 |
 
 ## Form
 

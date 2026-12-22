@@ -260,6 +260,7 @@ export const rolesEn: RolesMessages = {
     'tenant.bulk.run': 'Run bulk actions',
     'tenant.usage.read': 'View organization usage',
     'tenant.feedback.read': 'Handle feedback',
+    'tenant.reports.manage': 'Handle reports',
     'tenant.audit.read': 'View the audit log',
     'tenant.tokens.read': 'View API tokens',
     'tenant.tokens.revoke': 'Revoke API tokens',
@@ -301,6 +302,8 @@ export const rolesEn: RolesMessages = {
     'tenant.bulk.run': 'Confirm and run bulk actions, and follow their jobs',
     'tenant.usage.read': 'Read the usage of the organization',
     'tenant.feedback.read': 'Read the feedback sent to the organization, close it and answer it',
+    'tenant.reports.manage':
+      'Read the reports sent to the organization and close them; each action taken needs its own permission as well',
     'tenant.audit.read': 'Read the audit log',
     'tenant.tokens.read': "List members' API tokens and app authorizations",
     'tenant.tokens.revoke': "Revoke members' API tokens and app authorizations",

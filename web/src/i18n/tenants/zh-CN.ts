@@ -359,6 +359,7 @@ export const tenantsZhCN = {
       tenants: '新组织',
       domains: '邮箱域名',
       legal: '法律',
+      moderation: '举报',
       admin: '管理员查看他人',
       daily: '每日文案',
       language: '语言',
@@ -428,6 +429,9 @@ export const tenantsZhCN = {
       'registration.approval': '新成员需管理员批准',
       'groups.adminsAppoint': '组管理员可以指定管理员',
       'legal.version': '条款版本',
+      'legal.contact': '联系方式',
+      'moderation.respondHours': '举报的处理时限（小时）',
+      'moderation.keepDays': '已关闭举报的保留天数',
       'admin.viewAs.notify': '管理员以某人身份查看应用时通知本人',
       'admin.viewAs.approval': '以他人身份查看和导出个人数据需另一位管理员批准',
       'daily.own': '空间可使用自己的每日文案来源',
@@ -586,6 +590,12 @@ export const tenantsZhCN = {
         '开启后，组管理员可以将组内的其他成员设为管理员，也可以取消。关闭（默认）时，只有组织管理员可以执行此操作。管理员可随时自行卸任。',
       'registration.approval':
         '开启后，所有由用户自行发起的加入（注册、会导致加入的单点登录、会导致加入的邮箱域名）都需等待管理员批准；邀请不受影响。申请在「加入申请」中处理。',
+      'legal.contact':
+        '用户联系管理员的邮箱地址或 https 页面。显示在登录表单下方、内容规则页面，以及与举报有关的每条通知中。留空则不显示。',
+      'moderation.respondHours':
+        '向每位举报者显示。超过此时限仍未关闭的举报会标为已超时。涉及未成年人安全的举报需立即处理。',
+      'moderation.keepDays':
+        '举报关闭后，举报及其内容副本保留的天数，到期后删除；标为保留的举报除外。仅适用于更改后关闭的举报。',
       'legal.version':
         '最多 40 个字符，例如 2026-12。版本变更后，适用的用户需重新同意才能继续使用：全站的版本适用于所有人，组织的版本适用于其成员。留空表示不要求。',
       'admin.viewAs.notify':

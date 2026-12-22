@@ -195,6 +195,7 @@ describe('registration on a domain that requires SSO', () => {
     await type(document.querySelector<HTMLInputElement>('input[type="email"]')!, 'tang@acme.example')
     for (const p of document.querySelectorAll<HTMLInputElement>('input[type="password"]'))
       await type(p, 'a-long-password')
+    await click(document.querySelector<HTMLInputElement>('input[type="checkbox"]')!)
     await click(document.querySelector('form button[type="submit"]'))
     await settle(() => linkWith(ts.ended.continueWith('Acme')) !== undefined, 'the SSO link')
     expect(linkWith(ts.ended.continueWith('Acme'))!.getAttribute('href')).toBe(

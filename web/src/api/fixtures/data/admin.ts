@@ -51,6 +51,7 @@ import { emptySafeguards, type SafeguardData } from './safeguards.ts'
 import { newSiteBucket, type SiteBucketState } from './bucket.ts'
 import { newSiteStorage, type SiteStorageState } from './siteStorage.ts'
 import { createFeedback, type FeedbackStore } from './feedback.ts'
+import { createReports, type ReportStore } from './reports.ts'
 
 export const DEFAULT_TENANT = '0000000000'
 
@@ -152,6 +153,8 @@ export interface AdminData {
   scimTokens: Record<string, ScimToken[]>
   // What people sent to the administrators, and the screenshots waiting for one (data/feedback.ts).
   feedback: FeedbackStore
+  // What people reported (data/reports.ts).
+  reports: ReportStore
   // The hosts whose TXT record "Check now" finds.
   publishedHosts: string[]
   // The site's wildcard base (`{slug}.{base}` serves every organization) and the host a CNAME points at; '' for none.
@@ -267,6 +270,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     hosts: {},
     scimTokens: {},
     feedback: createFeedback(),
+    reports: createReports(),
     publishedHosts: [],
     hostBase: '',
     serverHost: '',

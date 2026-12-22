@@ -22,8 +22,9 @@ import {
 
 const PREFIX = /^\/o\/([^/]+)(\/.*)?$/
 // The pages outside the app, which belong to no organization (sign-in, registration, invitations, the server's own
-// authorization pages): their addresses never carry one.
-const OUTSIDE = /^\/(login|setup|invite|register|forgot|reset-password|verify-email|oauth|as)(\/|$)/
+// authorization pages, the content rules and the report of a
+// public page): their addresses never carry one.
+const OUTSIDE = /^\/(login|setup|invite|register|forgot|reset-password|verify-email|oauth|as|rules|report)(\/|$)/
 
 // The organization's slug and the path inside the app, from an address's path: `/o/acme/s/x` is `acme` and `/s/x`.
 // The path inside is always one of this site: `/o/x//host` is `/host` (the slashes at its start are folded into one),

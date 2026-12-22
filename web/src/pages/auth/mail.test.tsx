@@ -6,6 +6,7 @@ import type { FixtureOptions } from '@/api/fixtures/data/model'
 import { DEMO_MEMBER } from '@/api/fixtures/data/people'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { tm } from '@/i18n/mail'
+import { tmo } from '@/i18n/moderation'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import LoginPage from './LoginPage'
 import {
@@ -85,7 +86,10 @@ const fillRegistration = async () => {
   const pw = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')]
   await type(pw[0], 'a-long-password')
   await type(pw[1], 'a-long-password')
+  await agree()
 }
+// The agreement is asked for whether or not the site links terms.
+const agree = () => click(document.querySelector<HTMLInputElement>('[data-slot="agreement"] input[type="checkbox"]')!)
 
 describe('registration', () => {
   it('says accounts are made from an invitation while the mode is invite, and sends nothing', async () => {
@@ -113,6 +117,7 @@ describe('registration', () => {
       username: 'tang',
       email: 'tang@example.test',
       lang: expect.stringMatching(/^(en-US|zh-CN)$/),
+      acceptTerms: true,
     })
     expect(sentTo('register')).toHaveLength(1)
   })
@@ -177,6 +182,7 @@ describe('registration', () => {
     const pw = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')]
     await type(pw[0], 'a-long-password')
     await type(pw[1], 'a-long-password')
+    await agree()
     await submit()
     await settle(() => text().includes(tm.register.sentTitle), 'the confirmation notice')
     expect(sentTo('register_join')).toHaveLength(1)
@@ -241,12 +247,27 @@ describe('registration', () => {
     const link = document.querySelector<HTMLAnchorElement>('a[href="https://notes.example.test/terms"]')!
     expect(link.target).toBe('_blank')
     await fillRegistration()
+    // Ticked by the helper: untick, to see that it is asked for.
+    await agree()
     await submit()
     await settle(() => text().includes(tm.register.termsRequired), 'the refusal')
     expect(m!.fx.sent.mail).toHaveLength(0)
     await click(input('input[type="checkbox"]'))
     await submit()
     await settle(() => text().includes(tm.register.sentTitle), 'the notice')
+  })
+
+  it('without a terms link the box names the content rules, and is asked for all the same', async () => {
+    await open('/register', { mail: true, registration: true })
+    await settle(() => input('input[type="checkbox"]') !== null, 'the checkbox')
+    const link = document.querySelector<HTMLAnchorElement>('[data-slot="agreement"] a')!
+    expect(link.getAttribute('href')).toBe('/rules')
+    expect(link.textContent).toBe(tmo.rules.name)
+    await fillRegistration()
+    await agree()
+    await submit()
+    await settle(() => text().includes(tm.register.termsRequired), 'the refusal')
+    expect(m!.fx.sent.mail).toHaveLength(0)
   })
 
   it('a password that is too short or not repeated is refused before anything is sent', async () => {

@@ -5,7 +5,8 @@ import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { addPerson, shareSpace } from '@/api/fixtures/data/scenes'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { tmo } from '@/i18n/moderation'
+import { click, installDomShims, mount, pickFromMenu, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // The members section of a space's settings, against the fixture server.
@@ -238,6 +239,18 @@ describe('the members section: an owner', () => {
   })
 })
 
+describe('the members section: reporting', () => {
+  it('offers every row but one’s own a report, sent from this space', async () => {
+    await openAs('viewer')
+    const other = rows().find((r) => !r.includes(MOCK_ADMIN.name))!
+    expect(other).toBeTruthy()
+    const menu = [...dialog()!.querySelectorAll('ul.divide-y > li')].find((li) => li.textContent === other)!
+    await pickFromMenu(menu, tmo.report.person)
+    await settle(() => document.querySelector('[data-slot="report-dialog"]') !== null, 'the dialog')
+    expect(document.querySelector('[data-slot="report-dialog"]')!.textContent).toContain(tmo.report.title.person)
+  })
+})
+
 describe('the members section: without the members permission', () => {
   it('a viewer sees who is in the space, cannot change anyone, and may leave', async () => {
     await openAs('viewer')
@@ -246,8 +259,8 @@ describe('the members section: without the members permission', () => {
     expect(panelText()).toContain(t.members.noManage)
     expect(panelText()).toContain(t.roles.viewer)
     expect(panelText()).toContain(t.roles.owner)
-    // Nobody to remove: the only menu is the one on the viewer's own row, and it only leaves.
-    expect(dialog()!.querySelectorAll('ul.divide-y button')).toHaveLength(1)
+    // Nobody to remove: the viewer's own row only leaves; the other row only reports.
+    expect(dialog()!.querySelectorAll('ul.divide-y button')).toHaveLength(2)
     await rowAction(MOCK_ADMIN.name, t.members.leave)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(

@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
+import { tmo } from '@/i18n/moderation'
 import { tp } from '@/i18n/people'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { addGroup, addPerson, shareSpace } from '@/api/fixtures/data/scenes'
@@ -135,6 +136,38 @@ describe('the groups of a space: an owner', () => {
     expect(tang).toContain(t.roles.editor)
     await type(dialog().querySelector<HTMLInputElement>(`input[aria-label="${tgs.effectiveSearch}"]`)!, 'tan')
     await settle(() => dialog().querySelectorAll('[data-slot="effective-members"] > li').length === 1, 'filtered')
+  })
+
+  it('lets a person who comes through a group be reported, and not oneself', async () => {
+    let tang = ''
+    await openAsOwner((fx, space) => {
+      tang = fx.data.auth.users.find((u) => u.username === 'tang')!.id
+      fx.on(space)('POST', '/groups', {
+        groupId: fx.data.admin.groups.find((g) => g.name === 'Engineering')!.id,
+        role: 'viewer',
+      })
+    })
+    await click(button(tgs.effectiveShow))
+    const rows = () => [...dialog().querySelectorAll<HTMLElement>('[data-slot="effective-members"] > li')]
+    await settle(() => rows().length === 2, 'both people')
+    expect(
+      rows()
+        .find((r) => r.dataset.user !== tang)!
+        .querySelector('button'),
+    ).toBeNull()
+    const row = rows().find((r) => r.dataset.user === tang)!
+    await click(row.querySelector('button'))
+    await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
+    await click(
+      [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === tmo.report.person),
+    )
+    const report = () => document.querySelector<HTMLElement>('[data-slot="report-dialog"]')
+    await settle(() => report() !== null, 'the dialog')
+    await type(report()!.querySelector('select')!, 'harassment')
+    await click(report()!.querySelector('button[type="submit"]'))
+    await settle(() => m!.requests.some((r) => r.method === 'POST' && r.url === '/api/reports'), 'the report')
+    const post = m!.requests.find((r) => r.method === 'POST' && r.url === '/api/reports')!
+    expect(JSON.parse(post.body!).target).toEqual({ kind: 'person', user: tang, space: expect.any(String) })
   })
 
   it('marks a member who is also in a group, with the role the two give together', async () => {

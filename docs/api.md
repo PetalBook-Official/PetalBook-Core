@@ -324,7 +324,8 @@ they are the only entries of the guards' allow-lists, and each is **renamed in
 the server piece**:
 
 - the `to` value `organisation` of a feedback (`POST /api/admin/feedback`,
-  `GET /api/admin/feedback?to=` and the `feedback_received` notification),
+  `GET /api/admin/feedback?to=` and the `feedback_received` notification) and of a
+  report, and the `by` of a takedown (see "Reports and content rules"),
 - the `organisation` key of the body of `POST /api/register`,
 - the `color` field of an avatar without a picture
   (`{"initials": "TW", "colour": 7}`),
@@ -797,7 +798,8 @@ memory, without a database query.
   "local": true,
   "sso": true,
   "passkey": true,
-  "emailCode": true
+  "emailCode": true,
+  "contact": "help@example.com"
 }
 ```
 
@@ -812,6 +814,8 @@ memory, without a database query.
   (`false` only for `sso_redirect`).
 - `sso`: whether the page shows the provider buttons (`false` for `local_only`,
   and whenever no provider is enabled).
+- `contact`: `legal.contact` of the page's organization (`?tenant=`; the site's
+  without one), `""` for none; see "Reports and content rules".
 - `passkey`: whether passkey sign-in is available (passkeys are switched on and
   the server has a public URL they can work with, see "Passkeys").
 - From 3.3, `register` and `forgot`: whether the page links to registration and
@@ -1124,7 +1128,8 @@ verified now is who it signs in):
   ```
 
   `ticket` stands for the code for fifteen minutes (`expires`); `termsUrl` and
-  `privacyUrl` are what the person must accept (`""` when nothing); `org` is
+  `privacyUrl` are what the person must accept (with no `termsUrl`, the content
+  rules at `/rules`; see "Reports and content rules"); `org` is
   the organization the account joins by the domain of its address (`""` for
   none). Registration that no longer takes the address answers as
   `POST /api/register` would (`403 registration_closed`, `403 invite_required`,
@@ -1140,7 +1145,8 @@ Makes the account a ticket is for and signs it in. `username` is optional:
 without it one is made from the address (its local part, with a number added
 when it is taken); a name that is given is held to the usual rules
 (`400 invalid`, `409 exists`). `name` is optional (the username without it).
-`acceptTerms` is needed when the ticket named terms (`400 terms_required`). A
+`acceptTerms` must be `true` (`400 terms_required`): the terms the ticket named, or
+the content rules. A
 ticket that is unknown, expired or used is `404 signup_expired`; it is used up
 only when the account (or the request) is made, so a refused name can be typed
 again.
@@ -1679,7 +1685,7 @@ events exist.
 A row is also flagged **sensitive** when it is written (`audit_log.sensitive`,
 decided by `auditlog.IsSensitive`, never when it is read). Always sensitive:
 `space_taken_over`, `space_transferred`, `space_viewed`, `view_as_started`,
-`view_as_requested`, `publishing_taken_down`, `approval_decided`,
+`view_as_requested`, `publishing_taken_down`, `report_closed`, `profile_cleared`, `approval_decided`,
 `role_created`, `role_changed`, `role_deleted`, `role_granted`, `role_revoked`,
 `scim_token_created`, `scim_token_revoked`,
 `emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
@@ -2007,6 +2013,7 @@ repeats the request after one of the routes below succeeds.
 - an organization's protected acts, in the organization's session of an administrator: designating or releasing an emergency account (`PUT /api/admin/tenants/{tenant}/members/{id}/emergency`), changing a rule of signing in or of who may join (`PUT /api/admin/tenants/{tenant}/settings/{key}` for any `signin.*` or `registration.*` key, `signin.ssoOnly` either way), making, changing or deleting a sign-in provider (`POST /api/admin/tenants/{tenant}/providers`, `PATCH` and `DELETE /api/admin/tenants/{tenant}/providers/{id}`) or a verified domain (`DELETE /api/admin/tenants/{tenant}/domains/{domain}`), and making, changing, deleting or giving an organization's custom role (`POST /api/admin/tenants/{tenant}/roles`, `PATCH` and `DELETE …/roles/{id}`, `PUT` and `DELETE …/roles/{id}/holders/{kind}/{subject}`). The confirmation step (`409 confirm_required`) stays: the session is asked first, and then the plan. For these a single sign-on of that organization made in the session within ten minutes counts too;
 - a site administrator acting on a person's account (another's, or their own through these routes), once found allowed: setting a temporary password (`POST /api/users/{id}/password`), mailing a reset link (`POST /api/users/{id}/password-reset`), deleting a passkey (`DELETE /api/users/{id}/passkeys/{passkey}`), deleting the account (`DELETE /api/users/{id}`), ending the person's sessions or one of them (`DELETE /api/users/{id}/sessions`, `DELETE /api/users/{id}/sessions/{session}`), removing a linked sign-in (`DELETE /api/users/{id}/links/{link}`), and any `PATCH /api/users/{id}` that changes how the person signs in or where their mail goes: `username`, `role`, `email`, `emailVerified` (and `emailMode: "mark"`), `passkeyRequired`, `disabled` (either way), `siteAdmin`. A patch of only `name`, `quota` or `remoteExempt` does not ask. The administrator of an organization does not act on accounts and is answered `403 account_not_held` as before;
 - what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
+- closing reports with `clear_profile` or `disable_account` (`POST /api/admin/reports/close`; see "Reports and content rules"), asked before any of them is closed;
 - an export of spaces by the administration (`POST /api/admin/exports`): it takes the data of many spaces out of the server, so it asks as taking one's own account data would;
 - a person's own account data (`POST /api/account/export`, see "Download my account data");
 - deleting one's own account (`POST /api/account/deletion`, see "Deleting your own account");
@@ -8398,6 +8405,9 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
 | `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
 | `export_failed` | an export made in the background could not be made; to the person who asked; `ref` is the export; written with the `export_failed` audit row | `{"export", "space", "name", "error"}` |
+| `report_received` | a report opened for the organization or the site (see "Reports and content rules"); to its enabled built-in administrators who may read it, at most one an hour for each with the count of what opened meanwhile, `child_safety` at once; `ref` is the organization's id or `site` | `{"to": "organisation" \| "site", "count"}` |
+| `report_closed` | a report the person sent was closed; `ref` is their entry | `{"kind", "title", "action": bool}` (whether anything was done, never what) |
+| `moderation_notice` | an administrator took action on something of the person's by closing a report, or withdrew the decision (`overturned: true`); to the owners of the space (`ref` the space), or to the person an action is about (`ref` the person) | `{"actions", "kind", "title", "category", "note", "contact", "overturned": bool, "username"?}` (`contact` is `legal.contact` of who handled it, `""` for none; `username` the new one after `clear_profile`) |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -9031,6 +9041,292 @@ and tested:
   and the site's for `site` (an organization's administrators do not see that
   one); `feedback_closed` (`id`, `to`, `replied`) is the closing
   administrator's.
+
+## Reports and content rules
+
+Decided by the owner on 2026-12-21; the reasons and the parts to come (blocking,
+the filter, reports by signed-out visitors, taking one page down) are in
+[the design](design/moderation.md). People report what others made, an
+organization's administrators or the site's handle it, and a copy of what was
+reported is kept. Accounts mode only: in single-user mode every route here is
+`404 not_found`. A token or an MCP client gets `403 token_scope`, a view as a
+person `403 view_as_read_only`. The wire says `organisation` as feedback does.
+
+### Content rules and the contact address
+
+- **`legal.contact`** (Text, S, T, empty, rule below `allow`): where people reach
+  the administrators, an email address (at most 254 characters) or an `https`
+  page (at most 500); `400 invalid` for anything else. `GET /api/auth/providers`
+  carries the value of the page's organization (`?tenant=`, or the host's; the
+  site's without one) and `GET /api/settings` the one in effect for the
+  organization the request acts in, both as `contact` (`""` for none). The web
+  shows it under the sign-in form, in the account menu, on `/rules` and on
+  `/report`; notices about a report carry it. An address is shown as a `mailto:`
+  link, a page as a link that opens in a new tab.
+- **`/rules`** is a page of the web app, signed in or not: the content rules, the
+  same on every server, in the language of the page, with the contact address.
+  It asks the server for nothing but `GET /api/auth/providers`.
+- **Agreeing at sign-up.** Making an account by `POST /api/register` (with an
+  organization of one's own too) or `POST /api/auth/email/signup` always needs
+  `acceptTerms: true`, else `400 terms_required`. With no `legal.termsUrl` in
+  force the box names the content rules (`/rules`) in place of the terms, beside
+  the privacy policy when there is one. The acceptance is recorded as before; with
+  nothing set it is the row of the layer `site` with an empty version and empty
+  addresses, which stands for the content rules and asks for nothing later (a
+  layer without a version never does).
+- **What the site lacks.** `GET /api/admin/status` has `legal`:
+
+  ```json
+  {"registrationOpen": true, "publicSpaces": false, "notices": ["contact_missing", "terms_missing"]}
+  ```
+
+  from the site's own values. `registrationOpen`: the site's `registration.mode`
+  is `open`. `publicSpaces`: at least one space is served publicly (one read of an
+  index that stops at the first). `contact_missing` and `terms_missing` (no
+  `legal.termsUrl`) are given while one of the two is true; `version_missing`
+  whenever a link is set without `legal.version`, since people who came by an
+  invitation, single sign-on or an administrator are then never asked to agree.
+
+### Sending a report
+
+`POST /api/reports` (signed in, a browser session):
+
+```json
+{"to": "site", "target": {"kind": "page", "space": "6FAVM4ZE32", "page": "01J…"},
+ "category": "harassment", "text": "…"}
+```
+
+| `kind` | Fields | Who may report it | Copy kept |
+|---|---|---|---|
+| `public_page` | `url`: `/p/{space}/{page}`, or `/p/{space}/` for the home page or the list | any signed-in person, while it is served | the HTML that is served |
+| `publisher` | `url`, as above (cut to `/p/{space}/`) | the same | the site's public title and address, and the space's owners |
+| `page` | `space`, `page` | whoever can read it by their own membership | title and text of the last commit (never a draft), up to 1 MiB, and its images |
+| `space` | `space` | the same | name, icon, owners |
+| `person` | `user`, and `space`? where they were met | whoever has their id | name, username, picture |
+
+- `category` is `spam`, `harassment`, `hate`, `sexual`, `child_safety`,
+  `violence`, `privacy`, `copyright` or `other`. `text` is optional (at most 2,000
+  characters, no NUL) and needed with `other`.
+- `url` is a path, at most 1,000 characters, with no query and no fragment, also
+  where public pages are served on another host (`/p/…` stands for the same page
+  there). An address that redirects to a page names that page.
+- **Who handles it.** `to` is optional: `site` asks for the site's administrators,
+  `organisation` is what is meant without it. Whatever it says, these go to the
+  site: `public_page`, `publisher`, anything of the personal home, the category
+  `child_safety`, and a report that nobody in the organization could handle (see
+  below). A person is reported in the organization of `space`, or without it the
+  one the request acts in, when they are an active member there; else to the site.
+- `201 {"to": "organisation" | "site", "respondHours": 72}`: where it went, and
+  `moderation.respondHours` of whoever handles it. The answer is the same whether
+  a report was opened or joined and carries no id: ids sort by time, so one would
+  tell a person that somebody reported the same thing earlier.
+- `200 {"to", "respondHours", "reviewed": true}`: the person reported the same
+  version in the same category before, and it was closed without action. It is
+  counted and opens nothing.
+- **Refusals.** `404 not_found` for every target the person cannot read, a page
+  that is not served, and an account that does not exist, is deleted or is in the
+  recycle bin: one answer for all. An administrator's view of a space does not
+  count as reading. `400 invalid` for an unknown kind, category or `to`, a field
+  the kind does not take, `other` without a text, oneself, and a page or space of
+  a personal space (nobody else is in one). `429 rate_limited` with `Retry-After`
+  after 20 reports in 24 hours; a report that replaces the person's own words, and
+  one that is only counted, count too. A page or a space of an organization whose
+  gate is closed answers as that space's routes do.
+- **One report for a target.** Reports of one target to the same administrators
+  join the one that is open. Each person has one entry in it; sending again
+  replaces its category and text. The texts of the first 50 are kept, the rest are
+  counted. `child_safety` in any entry makes it the report's category. The kind is
+  part of the target: a public page and the page of a space it comes from are two
+  reports, with copies, readers and actions of their own.
+
+### The copy
+
+It is written with the report, so the page may change or go. Handling a report
+never opens the space.
+
+- Reports of one version share a copy. A changed page adds another, up to 3: the
+  first stays, and past that the newest replaces the one before it. A report that
+  is held loses no copy: further versions past the third are not kept.
+- **Images:** the first 10 PNG, JPEG, GIF or WebP images the page shows, 20 MiB
+  together. Every other file is listed with `kept: false`; an image on another
+  site only as its address in the text.
+- `editor` is the name of the last editor in the page's history. History holds a
+  name and no account, and a push can set any: it is never matched to a person.
+- Invalid UTF-8 and NUL are replaced. Files are in `DATA/reports/` under the
+  server's own names, mode 0600; past 2 GiB together, new copies keep no files.
+
+### Handling
+
+A report is read in the console of whoever handles it: the site's in the site's
+scope (key `site.reports.manage`), an organization's in that organization's scope,
+or by its administrator with it as the current organization (key
+`tenant.reports.manage`). There is no `to` parameter: the scope decides. The
+personal home has no reports of its own, so its scope answers `400 invalid`. A
+site administrator in the site's scope does not see organizations' reports, and in
+an organization's scope not the site's.
+
+**Nobody handles their own case.** The person a report is about, and the owners
+of the space (by membership or through a group), never see it: it is not in their
+list or their numbers and is `404 not_found` by its id, also for closing. This is
+asked at each read, against the owners of that moment and those the report keeps:
+the owners when it was sent, and when its space was deleted or moved to another
+organization. An owner who steps down, or deletes the space, still never sees it. Where nobody else in the
+organization holds the key, the report goes to the site: at once, or at the next
+daily cleanup. The only administrator of the site is the one exception.
+
+- `GET /api/admin/reports?state=open|closed&space=&person=&cursor=&limit=`:
+  `{"items": [Report], "next": null | "cursor", "overdue": 3}`. `state` is `open`
+  without it, `limit` 1 to 50 (50). Open ones by `due`, the earliest first; closed
+  ones the latest first. `overdue` counts the open reports past `due`, whatever
+  was asked for, up to 100 (which stands for "100 or more"); the sidebar reads it
+  with `limit=1`.
+
+  ```json
+  {"id": "019a…", "to": "site", "kind": "public_page", "state": "open", "category": "spam",
+   "count": 14, "title": "Win a phone today", "url": "/p/daily-deals/win-a-phone-today",
+   "space": {"id": "6FAVM4ZE32", "name": ""}, "person": null, "organization": null,
+   "created": "…", "last": "…", "due": "…", "held": false, "outcome": null}
+  ```
+
+  `space` is `null` for a person who was met in no space. `space.name` is `""` for
+  `public_page` and `publisher` (the space's own name is
+  not public) and `url` is `""` for the others. `person` is the one reported, or
+  the one the handler chose when closing. `organization` is the one the thing is
+  in, `null` for the personal home. `due` is when it was made plus
+  `moderation.respondHours` of that moment; for `child_safety` it is when it was
+  made, so those are overdue at once and come first. `outcome` of a closed one is
+  `{"actions": [...], "note", "at", "by": {"id", "username", "name"} | null,
+  "overturned": {"at", "note"} | null}`.
+- `GET /api/admin/reports/{id}` adds:
+  - `entries`: `[{"user": {"id", "username", "name"} | null, "category", "text",
+    "created"}]`, the oldest first, 50 at most; `user` is `null` once the account
+    is purged.
+  - `copies`: `[{"n", "format": "html" | "markdown" | "facts", "created",
+    "editor", "bytes", "files": [{"name", "type", "bytes", "kept"}]}]`.
+  - `owners` and `members`: the space's people as they are now, to choose the
+    person of an action from; 50 members at most. When the site handles a report
+    from inside an organization, `members` is empty, as it is to see no more than
+    the reporter sent; `owners` are given. Both are empty once the space is gone.
+    Any other account may be named when closing: a client finds its id with `GET
+    /api/admin/users`, or in an organization's console among its members.
+  - `earlier`: `{"about": "person" | "space", "action": n, "none": n}`, the earlier
+    closed reports the same administrators handled about the person or, without
+    one, the space, by whether anything was done; overturned ones are left out.
+    `null` when there is neither.
+  - `actions`: what the caller may do when closing (below), by the kind and by
+    their own permissions; `[]` once it is closed.
+- `GET …/{id}/copies/{n}`: for `html` the document itself, as `text/html` with
+  `Content-Security-Policy: sandbox; default-src 'none'; style-src
+  'unsafe-inline'; frame-ancestors 'self'`, for a sandboxed frame; for `markdown`
+  `{"text": "…"}`, which a client shows as plain text; for `facts` `{"name",
+  "username"?, "icon"?, "url"?, "owners"?}`. `GET …/copies/{n}/files/{m}` (`m` the
+  place in `files`, from 0) is a kept image under its own type, with
+  `Content-Security-Policy: sandbox; default-src 'none'`; `404` for one that was
+  not kept. Both have `X-Content-Type-Options: nosniff` and `Cache-Control:
+  private, no-store`, take `?scope=` as the feedback screenshot does, and are
+  audited (`report_viewed`, once an hour for a person and a report).
+- `PATCH …/{id}` answers the detail. `{"held": bool}` stops or resumes the
+  deletion of the report, open or closed. `{"overturned": true, "note"?}` withdraws
+  the decision: the handler undoes the action with its own control first, then
+  marks it, and those who got the notice are told (`note` at most 1,000
+  characters). `409 conflict` for a report that is open, was closed without action
+  or is overturned already.
+- `POST /api/admin/reports/close`:
+
+  ```json
+  {"ids": ["019a…"], "actions": ["unpublish_space"], "person": "01J…", "note": "…"}
+  ```
+
+  1 to 50 different ids; `actions` may be empty ("no action"); `note` (at most
+  1,000 characters) is needed with any action and the person reads it. `200
+  {"results": [{"id", "error"?, "action"?, "username"?}]}`: each report is closed
+  or refused by itself. Its actions run first, in the order of the table, and are
+  safe to repeat; when one is refused the report stays open, `error` is the code
+  its own route answers and `action` says which. Besides those codes: `not_found`,
+  `conflict` (closed already, also by someone else at the same moment), `invalid`
+  (an action that does not fit, one about a person with nobody chosen, or
+  another `person` than the one a report of a person is about, whatever the actions),
+  `forbidden` (without the action's own permission).
+
+| Action | Fits | Needs also |
+|---|---|---|
+| `warn` | everything; sends the note only | – |
+| `unpublish_space` | `public_page`, `publisher`, `space` | `tenant.spaces.manage`; the takedown of "Public pages" with the note as its reason |
+| `disable_space` | whatever is in a space that is not personal | `tenant.spaces.manage` |
+| `suspend_member` | a person, when an organization handles it | `tenant.users.manage` |
+| `clear_profile` | a person, when the site handles it | `tenant.users.manage` across the site |
+| `disable_account` | a person, when the site handles it | the same |
+
+  - The last three need a person: the one reported, or on another kind `person`,
+    who must be an active member of the organization (`suspend_member`) or an
+    account. The report then counts as one about them. Nobody can choose
+    themselves. A site administrator's account needs `site.admins.manage` as
+    anywhere.
+  - `clear_profile` removes the picture and sets username and name to one generated
+    neutral name (`user-` and 8 characters), which `username` in the result and the
+    notice say. The sessions stay. The person can choose a name again.
+  - `clear_profile` and `disable_account` change how a person signs in: the call is
+    `403 reverify_required` before anything is done when the session is not fresh.
+
+**What the site does, only the site undoes.** A takedown and a disabled space
+record who did it. In the site's scope, by a holder of the key across the site, it
+is the site's; in an organization's scope it is the organization's, also when a
+site administrator is working there. An organization that lifts or repeats a
+takedown of the site's, or enables a space the site disabled, gets `409
+site_decision` (a failure of that space in a bulk action); disabling it again
+changes nothing. The site can take over what an organization did.
+
+### What each side is told
+
+- **Handlers:** `report_received` when a report opens (not when one joins), to the
+  enabled built-in administrators who may read it, 50 at most, and mail to those
+  with a verified address. At most one an hour for each, as feedback;
+  `child_safety` is sent at once.
+- **The reporters:** `report_closed`, whether action was taken, never which or
+  against whom. A report that only joined one is told too.
+- **The person concerned:** nothing until there is an action. Then
+  `moderation_notice` and mail to a verified address: to the owners of the space,
+  or for an action about a person to that person. One closing sends each person
+  one notice with all actions that concern them. It takes the place of
+  `publishing_taken_down`, which a takedown made outside a report still sends.
+- Nothing tells the person concerned who reported, or how many did. No audit row
+  names a reporter. Handlers do see the name, and the dialog says so.
+- People whose account is deleted or disabled get no mail, with one exception: the
+  notice of `disable_account` itself.
+
+### Kept and deleted
+
+- A report is deleted with its entries, copies and files `moderation.keepDays`
+  after it was closed (the value when it was closed), unless it is held. Open ones
+  stay.
+- Purging a reporter's account takes their name and id off their entries. Purging
+  the reported person's account leaves the copy until its time is up; an action
+  about an account that is gone is refused with `user_not_found`.
+- Deleting an organization deletes the reports it handled. A merge moves them, and
+  a report that goes to the site does the same: where both have an open report of
+  one target, the entries and copies join the older one. All copies are kept then,
+  also past three, the owners of both are, and a hold on either holds the one left.
+- A person's account data (see "Download my account data") does not have the
+  reports they sent, as it does not have their feedback.
+- **Cost.** Sending is one insert or update by a unique index and one file read.
+  The list is one range of an index on (`to_kind, tenant_id, state, due_at, id`),
+  or of one that starts with the space or the person asked for, and `overdue` one of at most 100 rows of it. The day's count reads the person's
+  entries by (`user_id, last_at`). No other request does anything new.
+
+### Settings, keys and audit
+
+- `moderation.respondHours` (Limit, 1 to 720, S, T, 72) and `moderation.keepDays`
+  (Limit, 30 to 3,650, S, T, 180), rule below `allow`: the value of whoever handles
+  the report. There is no switch for reporting itself: the app stores ask for it in
+  closed communities too.
+- Audit rows are in the handlers' log, so those of a report the site handles are
+  not in the organization's: `report_received` (written without an actor or an
+  address), `report_viewed`, `report_closed`, `report_held`, `report_overturned`,
+  `profile_cleared`. Actions that write a row of their own still do; disabling a
+  space has none, so `report_closed` is where it is recorded. A report closed
+  without action writes `report_closed` with its id, handlers, kind and category
+  only: no person, space or note, since the log is read by those who may be the
+  person concerned.
 
 ## Welcome pages
 
@@ -10796,7 +11092,7 @@ attachments by relative path).
   publish_too_large` (the server's own store). Audited `page_published` / `page_unpublished`.
 - `GET /api/spaces/{space}/publishing` (needs `read`): `{"publish": {section},
   "targets": {"site", "githubPages"}, "serving": bool, "url": "https://…/p/slug/"
-  | "", "takenDown": {"at", "reason"} | null, "notPublished": n, "pages": [{"id", "title", "slug",
+  | "", "takenDown": {"at", "reason", "by": "organisation" | "site"} | null, "notPublished": n, "pages": [{"id", "title", "slug",
   "url"}], "next": "", "githubPages": null}`: the section (the defaults for a
   space with none), the targets the layers above offer (a target locked off or
   restricted to off is `false`), whether the pages are served now, how many
@@ -10834,9 +11130,19 @@ attachments by relative path).
   tenant's for its spaces, the site's across them; a space with no public name
   can be taken down too, and then cannot turn publishing on, `409
   publishing_off`, until it is lifted; lifting a space that is not taken down is
-  `404`), audited `publishing_taken_down` / `publishing_takedown_lifted`.
+  `404`; what the site took down only the site lifts or repeats, `409
+  site_decision`, see "Reports and content rules"), audited `publishing_taken_down` / `publishing_takedown_lifted`.
   The items of `GET /api/admin/spaces` carry `publishing: {"slug", "site",
-  "takenDown"} | null`.
+  "takenDown", "takenDownBy": "organisation" | "site" | null} | null`, and
+  `disabledBy`, the same for `disabled`.
+- **The footer** of every page this server serves reads "Made with PetalBook ·
+  Report this page" in the language of the page, the second part a plain link to
+  `{public url}/report?page=<path>` on the app's host, `<path>` being `/p/{space}/{page}`
+  whichever host the page is on, percent-encoded. A server without `--public-url`
+  links to `/report` on the same host. A copy pushed to GitHub Pages has no link.
+  `/report` is a page of the web app: signed in, the dialog of "Reports and content
+  rules" for the page or its publisher; signed out, the contact address and signing
+  in.
 - Notification kinds `publishing_taken_down` (`{"space", "reason"}`) and
   `publishing_failed` (`{"space", "target", "error"}`), to the space's owners.
 
@@ -12244,8 +12550,12 @@ or restored.
 
 ```json
 {"features": {"features.tokens": true, "features.mcp": false},
- "settings": [{"key": "daily.own", "effective": false, "space": {"canChange": false, "inEffect": false, "source": "tenant"}}]}
+ "settings": [{"key": "daily.own", "effective": false, "space": {"canChange": false, "inEffect": false, "source": "tenant"}}],
+ "contact": "help@example.com"}
 ```
+
+`contact` is `legal.contact` in effect for the organization the request acts in,
+`""` for none (see "Reports and content rules").
 
 The answer carries the version of the tenant's settings as its `ETag`
 (`Cache-Control: private, no-cache`): a request with that `If-None-Match` is
@@ -12434,8 +12744,8 @@ The server checks, in this order, and stops at the first refusal:
    addresses are ASCII").
 5. `registration.domains` not empty and the address's domain not in it (a
    domain also allows its subdomains): `400 email_domain_not_allowed`.
-6. A terms or privacy address set and `acceptTerms` not `true`:
-   `400 terms_required`.
+6. `acceptTerms` not `true`: `400 terms_required` (the terms, or with no terms
+   address the content rules; see "Reports and content rules").
 7. The username taken by an account or by a pending registration:
    `409 exists`. (Usernames are not secret: they are shown to fellow members.)
 8. The tenant's registrations in the last hour at `registration.perHour`, or
@@ -13043,7 +13353,7 @@ not fill the log).
 | `captcha_not_configured` | 409 | trying an organization's own captcha provider before it has a site key and a secret |
 | `sso_only_with_registration` | 409 (opening `features.orgCreation`), 400 (`PUT /api/admin/security`) | `ssoOnly` and organizations people create together (password sign-up makes them) |
 | `email_domain_not_allowed` | 400 | the address's domain is not in `registration.domains` |
-| `terms_required` | 400 | `acceptTerms` missing while a terms or privacy address is set |
+| `terms_required` | 400 | `acceptTerms` missing at sign-up |
 | `email_verified` | 409 | asking to verify an address that is verified |
 | `email_unverified` | 409 | an administrator sending a reset to an unverified address |
 | `quota_exceeded` | 403 (spaces); 507 (bytes, pages: a new space, or a write into a read-only space) | over a quota that is refused (with `quota`, `limit`, `used`, and `scope` for bytes and pages) |
@@ -15383,6 +15693,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.ownGithub`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
 | `features.passkeys`, `features.tenancy` | boolean | S! |
 | `feedback.publicUrl` | text: an `https` address, or empty (default) | S! |
+| `moderation.respondHours`, `moderation.keepDays` | limits: 1 to 720 (default 72), 30 to 3,650 (default 180) | S, T |
 | `signin.social` | list: provider slugs, or `["*"]` (default) | S, T (3.6 d3) |
 | `domains.joinRole` | choice: `member` or `viewer` (the account roles that are not administrator's) | S, T (3.6 d5) |
 | `signin.ssoOnly` | boolean (`true` is stricter; tenant layer only tightens) | S, T (3.6 d4) |
@@ -15410,6 +15721,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
 | `todos.email` | boolean, default on: whether reminders about an organization's pages may leave by email | S, T (see "To-dos") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
+| `legal.contact` | text: an email address or an `https` page, or empty (default) | S, T (see "Reports and content rules") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organization follow-ups") |
@@ -17489,6 +17801,7 @@ held by the built-in site administrator only: no custom role may hold it.
 | `site.spaces.personal.meta` | site | — | See people's personal spaces in the administration (in lists, the recycle bin and a person's page, with their size), restore them with their person, and manage one without being its member; not their content |
 | `site.spaces.personal.content` | site | — | Open an audited view of a person's personal space and export it; held by the built-in site administrator only |
 | `site.feedback.read` | site | — | Read the feedback sent to the site's administrators, close it and answer it |
+| `site.reports.manage` | site | — | Read the reports sent to the site's administrators and close them; each action needs its own key too |
 | `tenant.settings.read` | tenant | — | Read the tenant and its settings |
 | `tenant.settings.write` | tenant | — | Change the tenant and its settings |
 | `tenant.users.read` | tenant | — | List people and read their accounts, memberships, sessions, linked accounts and passkeys |
@@ -17523,6 +17836,7 @@ held by the built-in site administrator only: no custom role may hold it.
 | `tenant.captcha.manage` | tenant | `features.ownCaptcha` | See, set, try and remove the organization's own captcha provider (Turnstile, reCAPTCHA, hCaptcha or the built-in image) and its keys |
 | `tenant.roles.manage` | tenant | `features.customRoles` | Make, change, delete and give the organization's custom roles and the custom roles of its spaces; held by the built-in administrator only |
 | `tenant.feedback.read` | tenant | — | Read the feedback sent to the organization, close it and answer it |
+| `tenant.reports.manage` | tenant | — | Read the reports sent to the organization's administrators and close them; each action needs its own key too |
 | `group.members.manage` | group | — | Add and remove the people of a group one administers, and see the spaces it is a member of; held by a group's administrators on that group only, by no role |
 | `space.read` | space | — | See pages, history, attachments and search |
 | `space.write` | space | — | Create, change, move and delete pages and folders |
@@ -17859,6 +18173,12 @@ SQLite and PostgreSQL.
 | `tenant_merged` | an organization merged into another (the target's row) | `from`, `to`, `by`, `name`, `people`, `job` |
 | `feedback_sent` | a person sent feedback (the text is never in the row); `to: site` is the site's row, not the organization's | `id`, `to`, `kind`, `tenant`, `screenshot`, `diagnostics` |
 | `feedback_closed` | an administrator closed an item of feedback | `id`, `to`, `replied` |
+| `report_received` | a report opened; no actor and no address, and nothing says who reported (rows of reports are in the log of whoever handles them) | `id`, `to`, `kind`, `category` |
+| `report_viewed` | a copy of reported content was read, once an hour for a person and a report | `id`, `kind` |
+| `report_closed` | an administrator closed a report | `id`, `to`, `kind`, `category`, `space`, `user`, `actions`, `note` |
+| `report_held` | a report was held, or the hold released | `id`, `held` |
+| `report_overturned` | a decision was withdrawn | `id`, `actions`, `note` |
+| `profile_cleared` | a person's picture, name and username were removed by closing a report | `id`, `user`, `username` (the new one) |
 | `site_storage_target_changed` | the site's storage organization set, changed, checked or removed | `action`, `target`, `installation`, `owner`, `state`, `reason` |
 | `space_repo_deleted` | a repository in the site's organization deleted (a purge, or a move out after `recycle.days`) | `space`, `repository`, `why` |
 | `audit_downloaded` | someone downloaded audit rows as CSV (category `data`) | the filter used (`category`, `kind`, `user`, `actor`, `capacity`, `from`, `to`), `rows`, `truncated` |
@@ -19405,7 +19725,9 @@ waits up to 5 seconds, then leaves it to close as soon as the last one is done).
 
 ### `POST /api/admin/spaces/{space}/enable`
 
-`204`. Undoes `disable`.
+`204`. Undoes `disable`. `409 site_decision` for an organization's administrator
+when the site's disabled it (`disabledBy: "site"` in the list; see "Reports and
+content rules").
 
 ### `DELETE /api/admin/spaces/{space}`
 
@@ -19454,7 +19776,8 @@ site administrators; the public `GET /api/meta` keeps its short `version`.
 in memory now (idle ones are closed, see `--space-idle`). `diskFreeBytes` is
 the room left for the server on the disk of the data directory; it is absent
 on platforms that cannot say (anything but Linux, macOS and FreeBSD).
-Milestone 3.1 adds `storage` (see "Server storage").
+Milestone 3.1 adds `storage` (see "Server storage"), and `legal` says what the
+site's terms and contact address lack (see "Reports and content rules").
 
 ### Security settings
 

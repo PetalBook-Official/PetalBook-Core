@@ -90,6 +90,12 @@ const HIGH_RISK: [string, RegExp, Ask][] = [
     (b) => !b?.dryRun && (b?.rows ?? []).some((r: any) => r?.role === 'admin'),
   ],
   ['PATCH', new RegExp(`^${T}/members/[^/]+$`), (b) => b?.role === 'admin' && b?.state !== 'suspended'],
+  // Closing a report by disabling an account or giving it another username changes how a person signs in.
+  [
+    'POST',
+    /^\/api\/admin\/reports\/close$/,
+    (b) => ['clear_profile', 'disable_account'].some((a) => (b?.actions ?? []).includes(a)),
+  ],
   // An export of spaces by the administration takes the data of many spaces out of the server.
   ['POST', /^\/api\/admin\/exports$/, () => true],
   // A person's own account data takes a copy of what the server holds about them out of it.

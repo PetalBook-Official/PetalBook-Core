@@ -85,6 +85,7 @@ describe('who can reach the administration', () => {
       tc.sections.mail,
       tc.sections.daily,
       tc.sections.audit,
+      tc.sections.reports,
       tc.sections.feedback,
       tc.sections.status,
     ])
@@ -290,11 +291,11 @@ describe('all spaces', () => {
         (b) => b.textContent === ta.spaces.disableConfirm,
       ),
     )
-    await settle(() => rowOf('停用我').textContent!.includes(ta.spaces.disabled), 'marked disabled')
+    await settle(() => rowOf('停用我').textContent!.includes(ta.spaces.disabledBySite), 'marked disabled')
     await openMenu('停用我')
     expect(document.body.textContent).not.toContain(ta.spaces.disable)
     await click(menuItem(ta.spaces.enable))
-    await settle(() => !rowOf('停用我').textContent!.includes(ta.spaces.disabled), 'enabled again')
+    await settle(() => !rowOf('停用我').textContent!.includes(ta.spaces.disabledBySite), 'enabled again')
   })
 
   it('deletes a space once its name is typed: it goes to the recycle bin, with the days it stays', async () => {

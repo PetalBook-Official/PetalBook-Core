@@ -31,6 +31,13 @@ import {
   type SettingStep,
 } from './settingsFold'
 import type {
+  ReportChange,
+  ReportCloseResult,
+  ReportDetail,
+  ReportFacts,
+  ReportList,
+  ReportsClose,
+  ReportState,
   FeedbackDetail,
   FeedbackList,
   FeedbackState,
@@ -517,6 +524,31 @@ export const adminApi = {
       method: 'PATCH',
       body: reply === '' ? { state: 'closed' } : { state: 'closed', reply },
     }),
+  // The reports the acting scope handles (docs/api.md, "Reports and content rules"): the site's in the site's console, an
+  // organization's in its own. By due time; `limit: 1` is what the sidebar asks for the number overdue.
+  reports: (
+    params: { state?: ReportState; space?: string; person?: string; cursor?: string; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<ReportList> => {
+    const q = new URLSearchParams()
+    if (params.state) q.set('state', params.state)
+    if (params.space) q.set('space', params.space)
+    if (params.person) q.set('person', params.person)
+    if (params.cursor) q.set('cursor', params.cursor)
+    if (params.limit) q.set('limit', String(params.limit))
+    const qs = q.toString()
+    return request<ReportList>(`/admin/reports${qs ? `?${qs}` : ''}`, { signal })
+  },
+  report: (id: string, signal?: AbortSignal) => request<ReportDetail>(`/admin/reports/${enc(id)}`, { signal }),
+  // A copy that is not a page's HTML (that one is shown from its address, reportCopyUrl).
+  reportText: (id: string, n: number, signal?: AbortSignal) =>
+    request<{ text: string }>(`/admin/reports/${enc(id)}/copies/${n}`, { signal }),
+  reportFacts: (id: string, n: number, signal?: AbortSignal) =>
+    request<ReportFacts>(`/admin/reports/${enc(id)}/copies/${n}`, { signal }),
+  changeReport: (id: string, change: ReportChange) =>
+    request<ReportDetail>(`/admin/reports/${enc(id)}`, { method: 'PATCH', body: change }),
+  closeReports: (input: ReportsClose) =>
+    request<{ results: ReportCloseResult[] }>('/admin/reports/close', { method: 'POST', body: input }),
   approveJoin: (tenant: string, id: string) =>
     request<JoinRequest>(`/admin/tenants/${enc(tenant)}/join-requests/${enc(id)}/approve`, {
       method: 'POST',
@@ -1514,9 +1546,82 @@ export function useCloseFeedback() {
     onSettled: () => qc.invalidateQueries({ queryKey: keys.feedback }),
   })
 }
+// The reports of the console's scope in one state, page after page.
+export function useReports(state: ReportState, filter: { space?: string; person?: string } = {}) {
+  return useInfiniteQuery({
+    queryKey: [...keys.reports, 'list', state, filter.space ?? '', filter.person ?? ''],
+    initialPageParam: '',
+    queryFn: ({ pageParam, signal }) => adminApi.reports({ state, ...filter, cursor: pageParam || undefined }, signal),
+    getNextPageParam: (last) => last.next ?? undefined,
+    staleTime: 10_000,
+  })
+}
+// How many open reports are overdue (100 stands for "100 or more").
+export function useReportsOverdue(enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.reports, 'overdue'],
+    queryFn: ({ signal }) => adminApi.reports({ limit: 1 }, signal).then((r) => r.overdue),
+    enabled,
+    staleTime: 60_000,
+  })
+}
+export function useReport(id: string) {
+  return useQuery({
+    queryKey: [...keys.reports, 'item', id],
+    queryFn: ({ signal }) => adminApi.report(id, signal),
+    staleTime: 10_000,
+  })
+}
+export function useReportChange() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, change }: { id: string; change: ReportChange }) => adminApi.changeReport(id, change),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.reports }),
+  })
+}
+export function useReportsClose() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: ReportsClose) => adminApi.closeReports(input),
+    // An action changes a space or a person too, which the console's other lists show.
+    onSettled: () => qc.invalidateQueries({ queryKey: ['admin'] }),
+  })
+}
+// The account with this username, letter case aside: of an organization's active members, or of the whole site. The
+// server's search finds parts of names, so its pages are read until the whole one is there; null when there is none.
+export async function findByUsername(username: string, organization: string | null): Promise<{ id: string } | null> {
+  const want = username.trim().toLowerCase()
+  let cursor: string | undefined
+  for (let page = 0; page < 20; page++) {
+    let next: string | null
+    if (organization === null) {
+      const r = await adminApi.users({ q: want, limit: 200, cursor })
+      const u = r.users.find((x) => x.username.toLowerCase() === want)
+      if (u) return { id: u.id }
+      next = r.next
+    } else {
+      const r = await adminApi.orgMembers(organization, { q: want, state: 'active', limit: 200, cursor })
+      const m = r.members.find((x) => x.username.toLowerCase() === want)
+      if (m) return { id: m.userId }
+      next = r.next
+    }
+    if (!next) return null
+    cursor = next
+  }
+  return null
+}
+// The addresses of a copy of a public page (for a sandboxed frame) and of an image kept with a copy.
+export const reportCopyUrl = (id: string, n: number, scope: string | null): string =>
+  scopedUrl(`${API_BASE}/admin/reports/${enc(id)}/copies/${n}`, scope)
+export const reportFileUrl = (id: string, n: number, m: number, scope: string | null): string =>
+  scopedUrl(`${API_BASE}/admin/reports/${enc(id)}/copies/${n}/files/${m}`, scope)
+
 // The address of a screenshot for an <img>: a request made by an address cannot carry the console's scope header, so in
 // a tenant's scope the address names it (?scope=, which the server reads as the header).
 export function feedbackScreenshotUrl(address: string, scope: string | null): string {
+  return scopedUrl(address, scope)
+}
+function scopedUrl(address: string, scope: string | null): string {
   if (!scope) return address
   return `${address}${address.includes('?') ? '&' : '?'}${SCOPE_PARAM}=${encodeURIComponent(`tenant:${scope}`)}`
 }

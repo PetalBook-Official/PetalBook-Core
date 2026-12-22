@@ -6,6 +6,7 @@ import type { FixtureServer } from './server.ts'
 import { newDomain } from './routes/admin.ts'
 import { makeProvider } from './data/admin.ts'
 import { seedSiteFeedback } from './data/feedback.ts'
+import { seedSiteReports } from './data/reports.ts'
 
 const NOT_YET_SAFEGUARDS =
   "not recorded until the server's own contract run has it (5.14, part 4); the shape is docs/api.md's"
@@ -123,6 +124,7 @@ type Call = [method: string, path: string, body?: unknown | (() => unknown)]
 export function adminProbes(fx: FixtureServer): Call[] {
   const d = fx.data
   seedSiteFeedback(d.admin.feedback.items)
+  seedSiteReports(d.admin.reports.items, Date.parse('2026-12-21T08:00:00Z'))
   const at = '2026-11-20T08:00:00Z'
   // A second person with a sign-in, a linked sign-in and a passkey, a group, a plan, a tenant, a token and a grant.
   d.auth.users.push({
@@ -673,6 +675,18 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/feedback/01FBSITE01'],
     ['GET', '/api/admin/feedback/01FBSITE01/screenshot'],
     ['PATCH', '/api/admin/feedback/01FBSITE02', { state: 'closed', reply: 'Thank you.' }],
+    // Reports: sending one (of a person), the site's list, an item, its copies and an image, holding, withdrawing, closing.
+    ['POST', '/api/reports', { target: { kind: 'person', user: '01FXDAVE01' }, category: 'spam' }],
+    ['GET', '/api/admin/reports?state=open'],
+    ['GET', '/api/admin/reports?state=closed'],
+    ['GET', '/api/admin/reports/01RPSITE01'],
+    ['GET', '/api/admin/reports/01RPSITE01/copies/1'],
+    ['GET', '/api/admin/reports/01RPSITE02/copies/1'],
+    ['GET', '/api/admin/reports/01RPSITE03/copies/1'],
+    ['GET', '/api/admin/reports/01RPSITE01/copies/1/files/0'],
+    ['PATCH', '/api/admin/reports/01RPSITE01', { held: true }],
+    ['PATCH', '/api/admin/reports/01RPSITE04', { overturned: true, note: 'x' }],
+    ['POST', '/api/admin/reports/close', { ids: ['01RPSITE01'], actions: ['warn'], note: 'x' }],
     // The welcome pages' template (Welcome pages): the site's own and an organization's, none set.
     ['GET', '/api/admin/welcome'],
     ['GET', `${T}/welcome`],
