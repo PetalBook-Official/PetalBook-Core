@@ -23,9 +23,9 @@ var ErrNotEmpty = errors.New("the folder for the export is not empty")
 // ExportUnsent writes what is only on this device to the folder dir, as
 // Markdown at the paths it has in the space: the pages and files that differ
 // from what the server is known to have, files no commit has, and drafts, each
-// as a page of its own. The folder opens as a space. Nothing in the copy
-// changes. Files that were deleted here are not in it: there is nothing to
-// write. Of a copy that is held because the server does not have the space it is
+// as a page of its own that is not public. The folder opens as a space. Nothing
+// in the copy changes. Files that were deleted here are not in it: there is
+// nothing to write. Of a copy that is held because the server does not have the space it is
 // everything, with the attachments that are on this device.
 func (s *Service) ExportUnsent(ctx context.Context, id, dir string) error {
 	r, ok := s.row(id)
@@ -165,7 +165,9 @@ func (s *Service) exportDrafts(ctx context.Context, id string, sp *space.Space, 
 			if err := json.Unmarshal([]byte(d.Meta), &m); err != nil {
 				m = page.Meta{}
 			}
-			// Another page than the one it is a draft of, which may be here too.
+			// Another page than the one it is a draft of, which may be here too,
+			// and not public by itself.
+			m = m.WithoutPublish()
 			nid := page.NewID(s.now())
 			if i := m.Index("id"); i >= 0 {
 				m[i].Value = nid

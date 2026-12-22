@@ -43,6 +43,11 @@ function useSidebar() {
   return context
 }
 
+// For what is also drawn outside the app, where there is no sidebar to open.
+function useHasSidebar() {
+  return React.useContext(SidebarContext) !== null
+}
+
 function SidebarProvider({
   defaultOpen = true,
   open: openProp,
@@ -674,4 +679,5 @@ export {
   SidebarSeparator,
   SidebarTrigger,
   useSidebar,
+  useHasSidebar,
 }

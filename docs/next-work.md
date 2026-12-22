@@ -39,7 +39,7 @@ Branch `feat/publish-traffic` in both repositories. Counting only: nothing is li
 Branch `feat/interface-updates`. The rules are [`apps.md`](design/apps.md#10-updates-and-compatibility) §10; the app's half is in the iOS plan.
 
 - **Core:** a command in `scripts/` that packs a built interface, writes the list for a platform (`serial`, one interface for each line of app versions, size and hash) and signs its exact bytes with Ed25519. The private key is a file named on the command line; it is never in a repository, a log or on the server. A second mode checks a list and its packages the way an app does.
-- **Server:** serves `/app/ui/<platform>.json`, its `.sig` and the packages from a directory given by a setting, off by default. Only names the list may have, never a path outside the directory; the right types and caching (the list for minutes, a package for good); whole files only appear when complete.
+- **Server:** serves `/app/ui/<platform>.list` (signature and list in one file) and the packages from a directory given by a setting, off by default. Only names the list may have, never a path outside the directory; the right types and caching (the list for minutes, a package for good); whole files only appear when complete.
 - Tests with a key made in the test: every refusal that §10 names, a list replaced while it is read, and a request for a file that is not offered.
 
 ## 4. Tests that fail now and then
@@ -56,7 +56,6 @@ One branch for each.
 
 - `FeedbackDialog.tsx` works out the keyboard's height from `innerHeight`, which is wrong inside an iPhone app. Use the shared `use-visual-viewport`.
 - Errors of the local engine speak of a server. In the local app they name this computer.
-- A copy that synchronization makes of a page in conflict should never be public, even when the page is. Check every way such a copy is made, with a test for each.
 
 ## 6. The interface in Firefox and WebKit
 
