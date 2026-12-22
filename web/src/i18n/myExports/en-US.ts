@@ -2,13 +2,10 @@ import type { MyExportsMessages } from '../myExportsTypes.ts'
 
 export const myExportsEn: MyExportsMessages = {
   title: 'My exports',
-  description: (days) =>
-    `Exports generated in the background, from every space. ${
-      days === undefined
-        ? 'Each is deleted when it expires.'
-        : `Kept for ${days === 1 ? '1 day' : `${days} days`}, then deleted.`
-    }`,
+  description: 'Exports generated in the background, from every space. Each is deleted when it expires.',
   accountKept: (size) => `This includes the copy of your account data (${size}).`,
+  accountActive:
+    'The copy of your account data is also being generated. It counts towards the exports you can have in progress.',
   accountKeptLink: 'Manage it in Profile',
   list: 'Exports',
   loadFailed: 'Your exports could not be loaded',

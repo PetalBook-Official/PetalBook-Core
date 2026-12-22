@@ -28,6 +28,8 @@ export const setExportRoom = (on: boolean): void => {
 
 // What a person may have (the server's defaults).
 export const MY_EXPORT_LIMITS = { active: 2, kept: 5, bytes: 2 * 1024 ** 3 }
+// How many days an export is kept (the server's default), said by the plan of a job.
+export const EXPORT_DAYS = 7
 const DAY = 86_400_000
 
 const FORMATS: ExportFormat[] = ['md', 'html', 'site']
@@ -86,7 +88,7 @@ export const exportRoutes: Route[] = [
       const bytes = pages.reduce((n, p) => n + new TextEncoder().encode(p.body).length, 0)
       const mode = pages.length > exportLimits.files || bytes > exportLimits.bytes ? 'job' : 'stream'
       const type = single ? (format === 'html' ? 'text/html' : 'text/markdown') : 'application/zip'
-      return { mode, files: pages.length, bytes, type }
+      return { mode, files: pages.length, bytes, type, ...(mode === 'job' ? { days: EXPORT_DAYS } : {}) }
     },
   ],
   [
@@ -117,7 +119,7 @@ export const exportRoutes: Route[] = [
         format,
         bytes: 0,
         created: rfc3339(now),
-        expires: rfc3339(now + 7 * DAY),
+        expires: rfc3339(now + EXPORT_DAYS * DAY),
         error: '',
         warnings: [],
       }

@@ -130,13 +130,14 @@ describe('where the last request stands', () => {
     await settle(() => status() !== null, 'the state')
     expect(status()!.dataset.state).toBe('queued')
     // The state is said once: by the dot's label, not again beside it.
-    const text = status()!.textContent!
+    const text = section()!.textContent!
+    expect(document.querySelector('[data-slot="account-data-status"]')).toBeNull()
     expect(text.split(tmx.state.queued).length - 1).toBe(1)
     expect(opener().disabled).toBe(true)
   })
 
   it('a ready one is downloaded here, and deleted here before another is asked for', async () => {
-    await open([made('ready')])
+    await open([made('ready', { created: iso(Date.now() - DAY - 60_000) })])
     await settle(() => status() !== null, 'the row')
     expect(status()!.querySelector('a[download]')!.getAttribute('href')).toBe('/api/exports/A-ready/download')
     expect(opener().disabled).toBe(true)
@@ -146,8 +147,16 @@ describe('where the last request stands', () => {
     await settle(() => alert() !== null, 'the question')
     await click([...alert()!.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === tmx.delete))
     await settle(() => status() === null, 'the row to go')
-    // It was made today: the day's limit holds, and says for how long.
-    await settle(() => document.querySelector('[data-slot="account-data-wait"]') !== null, 'the time left')
+    await settle(() => !opener().disabled, 'the button to come back')
+  })
+
+  it("a ready one of today says when another can be asked for, not to delete it: the day's limit stays", async () => {
+    await open([made('ready')])
+    await settle(() => status() !== null, 'the row')
+    const wait = () => document.querySelector('[data-slot="account-data-wait"]')
+    expect(wait()).not.toBeNull()
+    expect(document.querySelector('[data-slot="account-data-ready-note"]')).toBeNull()
+    expect(opener().disabled).toBe(true)
   })
 
   it('a failed one says why, and can be asked for again; so can an expired one', async () => {

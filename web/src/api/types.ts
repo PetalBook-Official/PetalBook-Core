@@ -4549,6 +4549,9 @@ export interface ExportPlan {
   bytes: number
   // The media type of the download: text/markdown, text/html or application/zip.
   type: string
+  // How many days the file is kept once made (`job` only): the value of the organization the space is in. Absent from a
+  // server that does not say.
+  days?: number
 }
 
 // An export made in the background, kept to download (docs/api.md, "Large exports as jobs"). `error` says why a failed one
@@ -4580,8 +4583,6 @@ export interface MyExportLimits {
   usedKept: number
   // When the person may ask for their account data again because of the day's limit (RFC 3339), "" when they may now.
   accountNextAllowed: string
-  // How many days a finished export is kept (`exports.days`). Absent from a server that does not say.
-  days?: number
 }
 export interface MyExportList {
   items: MyExport[]

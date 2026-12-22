@@ -5876,6 +5876,10 @@ anything is sent:
 - `mode` is `stream` (the `GET …/export` below sends it) or `job` (it is over the limits; see below). `files` counts the
   pages and the attachments they use, `bytes` is their size in the space. `type` is the media type of the download:
   `text/markdown`, `text/html` or `application/zip`.
+- `days` is in the answer only when `mode` is `job`: how many days the file is kept once made, `exports.days` for the
+  organization the space is in (the one whose value the job is held by), so that it can be said before the export is asked
+  for. The client says the number where the server gives it; where it is absent, only that the file is deleted when it
+  expires.
 - Working out a plan reads the pages, so it is limited too: it has a place of its own among the plans being made (the
   server allows 2 for a person and 4 in all), taken before anything is read; with none, `429 rate_limited` with
   `Retry-After`. The size of the page files comes from the file system and the number of pages from the index, so an
@@ -5994,13 +5998,12 @@ they are not in and an API token are refused: `403 view_as_read_only`, `403 expo
 The caller's own exports of spaces, newest first (at most 50). Nobody else's is ever listed or found: another person's
 id is `404`, whoever asks, tenant and site administrators included (their exports of whole spaces are the
 administration's, `/api/admin/exports`). A session is needed; an API token is `403 token_scope`. The list answers
-`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0, "accountNextAllowed": "", "days": 7}}` (what a person may have in the organisation of the session
+`{"items": [<export>], "limits": {"active": 2, "kept": 5, "bytes": 2147483648, "usedBytes": 0, "usedKept": 0, "accountNextAllowed": ""}}` (what a person may have in the organisation of the session
 (`exports.activePerPerson`, `exports.keptPerPerson`, `exports.bytesPerPerson`; the export of a space is held by the values of the
 organisation the space is in, so they are the ones shown when that is the session's organisation, and a rule for another
 organisation shows when the session is in it), and what they use now: `usedKept` counts the ready exports not past their days, not those the administration made for them;
 `accountNextAllowed` is when they may ask for their account data again because of the day's limit, RFC 3339, `""` when they
-may now; `days` is how many days a finished export is kept (`exports.days` for the organisation of the session): the web app says
-the number where the server gives it, and where it is absent says only that the file is deleted when it expires), the single one `<export>`:
+may now), the single one `<export>`:
 
 ```json
 {"id": "01JE…", "state": "ready", "kind": "space", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",

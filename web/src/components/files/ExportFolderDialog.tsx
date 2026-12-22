@@ -19,7 +19,7 @@ export default function ExportFolderDialog({ path, onClose }: { path: string; on
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent data-slot="export-folder-dialog">
         <DialogHeader>
-          <DialogTitle className="leading-snug [overflow-wrap:anywhere]">
+          <DialogTitle className="pr-8 leading-snug [overflow-wrap:anywhere]">
             {path === '' ? t.exporting.spaceDialogTitle(space?.name ?? '') : t.exporting.folderTitle(baseName(path))}
           </DialogTitle>
           <DialogDescription>

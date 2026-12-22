@@ -24,18 +24,6 @@ export function useMyExports(enabled = true) {
   })
 }
 
-// How many days a finished export is kept, when the server says (`limits.days`); read from the same list, without a
-// poll of its own.
-export function useExportDays(enabled: boolean): number | undefined {
-  return useQuery({
-    queryKey: MY_EXPORTS_KEY,
-    queryFn: ({ signal }: { signal: AbortSignal }) => api.myExports(signal),
-    enabled,
-    staleTime: 60_000,
-    select: (d: MyExportList) => d.limits.days,
-  }).data
-}
-
 export function useStartExportJob(space: string) {
   const qc = useQueryClient()
   return useMutation({

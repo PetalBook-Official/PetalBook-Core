@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { exportLimits, setExportBusy, setExportRoom } from '@/api/fixtures/routes/exports'
+import { EXPORT_DAYS, exportLimits, setExportBusy, setExportRoom } from '@/api/fixtures/routes/exports'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { ExportDialog } from '@/components/editor/ExportDialog'
 import { FileOpsProvider } from '@/components/files/FileOps'
@@ -110,7 +110,7 @@ describe('the export of the space, in its settings', () => {
     expect(status()).toContain(String(m!.fx.data.spaces[0].pages.length))
     expect(jobsMade()).toEqual([])
     // Said before the button: made in the background, and where it will be.
-    expect(status()).toContain(tmx.job.where(undefined))
+    expect(status()).toContain(tmx.job.where(EXPORT_DAYS))
     await click(background())
     expect(q('[role="alertdialog"]')).toBeNull()
     await settle(() => q('[data-slot="export-started"]') !== null, 'the status')

@@ -44,7 +44,8 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
   // The newest account data is the first of the person's exports that is one: the list is newest first.
   const last = useMemo(() => list.data?.items.find((e) => e.kind === 'account'), [list.data])
   // One at a time, and one that is ready is kept until it is deleted: asking again only after one failed or expired.
-  const waiting = last !== undefined && (exportActive(last) || last.state === 'ready')
+  const active = last !== undefined && exportActive(last)
+  const waiting = active || last?.state === 'ready'
   // The day's limit: the server says when it ends. The time left is shown in hours and minutes, and read again each
   // half minute while it holds, so the button comes back by itself.
   const nextAt = Date.parse(list.data?.limits.accountNextAllowed ?? '')
@@ -100,7 +101,8 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
   )
   const notes = (
     <>
-      {held && !waiting && (
+      {/* Also beside a ready copy: deleting it does not end the day's limit, so that is not advised before then. */}
+      {held && !(restricted ? waiting : active) && (
         <p className="text-xs text-muted-foreground" data-slot="account-data-wait">
           {a.again(Math.max(1, Math.ceil((nextAt - now) / 60_000)))}
         </p>
@@ -157,7 +159,7 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
               <MyExportRow item={last} busy={removing} onRemove={remove} />
             </ul>
           )}
-          {last?.state === 'ready' && (
+          {last?.state === 'ready' && !held && (
             <p className="text-xs text-muted-foreground" data-slot="account-data-ready-note">
               {a.readyNote}
             </p>

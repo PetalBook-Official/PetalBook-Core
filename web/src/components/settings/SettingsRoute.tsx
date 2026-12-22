@@ -64,6 +64,10 @@ function NavPending({ id }: { id: string }) {
   )
 }
 
+// What a person does that ends the showing of the part an address names, and how long a page may take to fill in.
+const OWN_MOVES = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
+const SETTLE_MS = 10_000
+
 // The settings surface: one dialog, reached from `/settings/<section>`. It is a
 // route so a link, a reload and the old addresses all work; what is behind it is
 // not drawn (the address says "settings", not "settings over this page"), and
@@ -110,6 +114,7 @@ export default function SettingsRoute() {
   // An address with a hash (`#space-export-title`) shows that part of the section once it is drawn.
   const { hash } = location
   const drawn = !!session && spacesReady
+  const bodyRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!hash || !drawn) return
     let id = hash.slice(1)
@@ -121,13 +126,25 @@ export default function SettingsRoute() {
     // The dialog is drawn again after an address was forwarded to another section: the part may not be there yet.
     let tries = 0
     let timer: number | undefined
-    const show = () => {
-      const el = document.getElementById(id)
-      if (el) el.scrollIntoView({ block: 'start' })
-      else if (tries++ < 10) timer = window.setTimeout(show, 50)
+    const scroll = () => document.getElementById(id)?.scrollIntoView({ block: 'start' })
+    // Until its lists have loaded the page is short, and the scroll stops before the part is at the top: it is shown again
+    // each time the page grows, until the person does something of their own or the page has had its time to load.
+    const grown = new ResizeObserver(scroll)
+    const stop = () => {
+      window.clearTimeout(timer)
+      grown.disconnect()
+      for (const e of OWN_MOVES) document.removeEventListener(e, stop, true)
     }
+    const show = () => {
+      if (document.getElementById(id)) {
+        scroll()
+        if (bodyRef.current) grown.observe(bodyRef.current)
+        timer = window.setTimeout(stop, SETTLE_MS)
+      } else if (tries++ < 10) timer = window.setTimeout(show, 50)
+    }
+    for (const e of OWN_MOVES) document.addEventListener(e, stop, { capture: true, passive: true })
     show()
-    return () => window.clearTimeout(timer)
+    return stop
     // The key: a link to the part the address already names shows it again.
   }, [hash, drawn, section, location.key])
 
@@ -323,7 +340,9 @@ export default function SettingsRoute() {
               <h2 className="truncate text-sm font-semibold">{t.settingsUi.sections[section]}</h2>
             </header>
             <div className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <div className={SETTINGS_BODY}>{body}</div>
+              <div ref={bodyRef} className={SETTINGS_BODY}>
+                {body}
+              </div>
             </div>
           </div>
           {/* The dialog's own corner, not the right pane's header row. */}

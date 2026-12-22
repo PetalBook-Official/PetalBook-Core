@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Download, Loader2, type LucideIcon } from 'lucide-react'
+import { toast } from 'sonner'
 import { ApiError, exportUrl } from '@/api/client'
 import { useSpaceApi, useSpaceId } from '@/api/hooks'
-import { useExportDays, useStartExportJob } from '@/api/myExports'
+import { useStartExportJob } from '@/api/myExports'
 import type { ExportFormat, ExportPlan, ExportScope } from '@/api/types'
 import { MY_EXPORTS_PATH } from '@/components/settings/sections'
 import { useSettingsLink } from '@/components/settings/useSettings'
@@ -74,17 +75,28 @@ export function ExportChoices({
   const [state, setState] = useState<State>({ kind: 'idle' })
   // The newest choice is the one that counts: an answer that comes after another choice is dropped.
   const latest = useRef<AbortController | null>(null)
-  useEffect(() => () => latest.current?.abort(), [])
+  // Whether the choices are still there to say what came of the background export.
+  const shown = useRef(false)
+  useEffect(() => {
+    shown.current = true
+    return () => {
+      shown.current = false
+      latest.current?.abort()
+    }
+  }, [])
 
   const start = useStartExportJob(space)
   const background = (format: 'md' | 'site', plan: ExportPlan) => {
     if (!('folder' in scope)) return
     setState({ kind: 'starting', format, plan })
-    start.mutate(
-      { folder: scope.folder, format },
-      {
-        onSuccess: () => setState({ kind: 'started', format }),
-        onError: (e) => setState({ kind: 'problem', format, ...jobProblem(e, scope) }),
+    // The promise, not callbacks of `mutate`: those are dropped once the dialog is closed, and a refusal has to be told all
+    // the same, or the person believes the export is being made.
+    start.mutateAsync({ folder: scope.folder, format }).then(
+      () => shown.current && setState({ kind: 'started', format }),
+      (e: unknown) => {
+        const problem = jobProblem(e, scope)
+        if (shown.current) setState({ kind: 'problem', format, ...problem })
+        else toast.error(problem.text)
       },
     )
   }
@@ -110,8 +122,6 @@ export function ExportChoices({
     }
   }
 
-  // What the background export says of itself before its button: the only question asked before it is made.
-  const days = useExportDays(state.kind === 'job' || state.kind === 'starting')
   const toExports = useSettingsLink()
 
   const picked = state.kind === 'idle' ? null : state.format
@@ -157,7 +167,8 @@ export function ExportChoices({
             <p className="basis-full text-muted-foreground">
               {tmx.job.intro(state.plan.files, formatBytes(state.plan.bytes))}
             </p>
-            <p className="basis-full text-muted-foreground">{tmx.job.where(days)}</p>
+            {/* What it says of itself before its button is the only question asked before it is made. */}
+            <p className="basis-full text-muted-foreground">{tmx.job.where(state.plan.days)}</p>
             <Button
               disabled={state.kind === 'starting'}
               data-export-background

@@ -2,9 +2,9 @@
 
 export const myExportsZhCN = {
   title: '我的导出',
-  description: (days: number | undefined) =>
-    `来自所有空间、在后台生成的导出。${days === undefined ? '到期后删除。' : `保留 ${days} 天，然后删除。`}`,
+  description: '来自所有空间、在后台生成的导出。到期后删除。',
   accountKept: (size: string) => `其中包含你的账号数据副本（${size}）。`,
+  accountActive: '你的账号数据副本也在生成中，并计入可同时生成的导出数量。',
   accountKeptLink: '在「个人资料」中管理',
   list: '导出列表',
   loadFailed: '无法加载你的导出',

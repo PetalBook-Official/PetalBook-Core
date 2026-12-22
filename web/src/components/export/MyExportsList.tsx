@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
-import { useMyExports } from '@/api/myExports'
+import { exportActive, useMyExports } from '@/api/myExports'
 import { ErrorState } from '@/components/common'
 import { MyExportRow } from '@/components/export/MyExportRow'
 import { useRemoveExport } from '@/components/export/useRemoveExport'
@@ -14,21 +14,20 @@ import { tmx } from '@/i18n/myExports'
 // The exports the person asked to be made in the background (docs/api.md, "Large exports as jobs"), from every space,
 // with their state, size and expiry, to download or delete. Only the accounts server has them. It is a part of Import &
 // export in the settings. The copy of the account data is shown on Profile and not here; the server counts it with the
-// others, so the line of limits says so while it takes room.
+// others, among those being made and among those kept, so the line of limits says so while it is either.
 export function MyExportsList() {
   const list = useMyExports()
   const { busy, remove } = useRemoveExport()
   const profile = useSettingsLink()
   const items = useMemo(() => (list.data?.items ?? []).filter((e) => e.kind !== 'account'), [list.data])
-  const account = list.data?.items.find((e) => e.kind === 'account' && e.state === 'ready')
+  const account = list.data?.items.find((e) => e.kind === 'account' && (exportActive(e) || e.state === 'ready'))
   const limits = list.data?.limits
-  const description = tmx.description(limits?.days)
   const empty = list.isSuccess && items.length === 0
 
   // Nothing yet: the heading, and one quiet line under it in place of an empty box.
   if (empty && !account)
     return (
-      <SettingsSection title={tmx.title} id="my-exports-heading" description={description}>
+      <SettingsSection title={tmx.title} id="my-exports-heading" description={tmx.description}>
         <p className="text-sm text-muted-foreground" data-slot="exports-empty">
           {tmx.empty}
         </p>
@@ -36,7 +35,7 @@ export function MyExportsList() {
     )
 
   return (
-    <SettingsSection title={tmx.title} id="my-exports-heading" description={description}>
+    <SettingsSection title={tmx.title} id="my-exports-heading" description={tmx.description}>
       <div className="grid gap-3" data-slot="my-exports">
         {limits && (
           <p
@@ -47,7 +46,7 @@ export function MyExportsList() {
             {tmx.limits(limits.usedKept, limits.kept, formatBytes(limits.usedBytes), formatBytes(limits.bytes))}
             {account && (
               <span className="mt-1 block">
-                {tmx.accountKept(formatBytes(account.bytes))}{' '}
+                {account.state === 'ready' ? tmx.accountKept(formatBytes(account.bytes)) : tmx.accountActive}{' '}
                 <Link to={ACCOUNT_DATA_PATH} {...profile} className="underline underline-offset-4 touch-hit-y">
                   {tmx.accountKeptLink}
                 </Link>
