@@ -267,6 +267,7 @@ describe('after the browser was killed, a copy on disk with text the server does
     w.call('PUT', '/draft', { prev: '', baseRev: p.rev, meta: p.meta, body: 'unmarked\n' })
     b.kill(disk)
     expect(b.asked[0]).toMatchObject({ kind: 'draft', mine: { body: 'mine\n' }, theirs: { body: 'unmarked\n' } })
+    expect(b.asked[0].fileMeta).toEqual(w.get().meta)
   })
 
   it('is shown beside a file that moved on, and nobody claims to know which is newer', async () => {
