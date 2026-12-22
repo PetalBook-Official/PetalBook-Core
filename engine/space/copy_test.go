@@ -138,12 +138,11 @@ func stopMove(t *testing.T, both bool) *moved {
 	}
 	stop := errors.New("stop")
 	o := on(serverFirst, m.last)
-	o.BeforeMove = func(to string) error { m.to = to; return stop }
+	o.BeforeMove = func(from, to string) error { m.from, m.to = from, to; return stop }
 	if _, err := m.dev.Join(ctx, o); !errors.Is(err, stop) {
 		t.Fatalf("the join was not stopped: %v", err)
 	}
-	m.from = headOf(t, m.dev)
-	if git(t, m.dev.Root(), "status", "--porcelain") != "" || m.to == "" || m.to == m.from {
+	if m.from != headOf(t, m.dev) || git(t, m.dev.Root(), "status", "--porcelain") != "" || m.to == "" || m.to == m.from {
 		t.Fatalf("the stopped join changed something, or was going nowhere (%s)", m.to)
 	}
 	if !both && m.to != f.tip() {
@@ -436,4 +435,37 @@ func TestAnUnknownAttachmentIsNotMissing(t *testing.T) {
 	if _, _, _, err := s.OpenFileTag(context.Background(), "assets/far/a.png"); errors.Is(err, ErrNotFound) || b.asked != 1 {
 		t.Errorf("an unknown file: %v, asked %d", err, b.asked)
 	}
+}
+
+// A device that has exactly what the server has goes on from the server's
+// commit, when it is asked to; with something of its own it stays.
+func TestJoinToTip(t *testing.T) {
+	t.Parallel()
+	f := newSyncFx(t)
+	srv := f.first()
+	p := mustCreate(t, srv, "", meta("title", "Page"), lines)
+	mustSync(t, srv)
+	dev := f.clone("dev")
+	setBody(t, dev, p.ID, func(b string) string { return b + "sent\n" })
+	if err := dev.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	cut := headOf(t, dev)
+	setBody(t, srv, p.ID, func(b string) string { return b + "sent\n" })
+	mustSync(t, srv)
+	mustJoin(t, dev, on(serverFirst, cut))
+	if headOf(t, dev) != cut {
+		t.Fatal("the space moved without being asked to")
+	}
+	o := on(serverFirst, cut)
+	o.ToTip = true
+	if res := mustJoin(t, dev, o); headOf(t, dev) != f.tip() || res.Changed != 0 || res.Head != f.tip() || res.Tip != f.tip() {
+		t.Fatalf("at %s, %+v", headOf(t, dev), res)
+	}
+	setBody(t, dev, p.ID, func(b string) string { return b + "more\n" })
+	o.Base = f.tip()
+	if mustJoin(t, dev, o); len(unsent(t, dev, f.tip())) != 1 {
+		t.Error("what was written since is gone")
+	}
+	consistent(t, dev)
 }

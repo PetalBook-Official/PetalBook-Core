@@ -161,7 +161,8 @@ CREATE TABLE account_credentials (
 -- copy whose changes have all been sent or are held (held, JSON): any other
 -- commit means something is to be sent. unsent counts the files that differ
 -- from shared. move (JSON) is a move of the files that was begun, '' for none.
--- removing says why the copy is being removed, '' when it is not.
+-- removing says why the copy is being removed, '' when it is not, and confirm
+-- whether the server is told once it is.
 CREATE TABLE copies (
   id         TEXT PRIMARY KEY,
   account    TEXT NOT NULL,
@@ -181,6 +182,7 @@ CREATE TABLE copies (
   held       TEXT NOT NULL DEFAULT '[]',
   move       TEXT NOT NULL DEFAULT '',
   removing   TEXT NOT NULL DEFAULT '',
+  confirm    INTEGER NOT NULL DEFAULT 0,
   synced     INTEGER,
   created    INTEGER NOT NULL,
   UNIQUE (account, space)

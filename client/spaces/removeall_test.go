@@ -34,7 +34,7 @@ func TestRemoveAllLeavesTheTargetsOfLinksAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(locked, 0o700) })
-	if err := removeAll(tree); err != nil {
+	if err := RemoveAll(tree); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(tree); !os.IsNotExist(err) {

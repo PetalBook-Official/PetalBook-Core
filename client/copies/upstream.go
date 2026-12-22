@@ -20,8 +20,6 @@ import (
 	"fmt"
 	"io"
 	"time"
-
-	"petalbook.app/core/engine/gitstore"
 )
 
 // Upstream is a server as one credential of an account reaches it. Every error
@@ -39,8 +37,9 @@ type Upstream interface {
 	Unregister(ctx context.Context, space, install string) error
 	// Heads asks where the spaces are, at most MaxHeads of them.
 	Heads(ctx context.Context, ask []Ask) ([]Head, error)
-	// Fetch is where and with what Git fetches a space.
-	Fetch(space string) (url string, cred gitstore.Credential)
+	// Fetch is where Git fetches a space from, with the credential's token as
+	// the password.
+	Fetch(space string) (url string)
 	// Stage sends the bytes of a file that is not a page, before the apply that
 	// names it, unless the server has them already.
 	Stage(ctx context.Context, sha256 string, size int64, open func() (io.ReadCloser, error)) error
@@ -60,9 +59,8 @@ const (
 	MaxFilesBytes = 32 << 20
 )
 
-// Session is who a credential belongs to. Server names the instance, "" when
-// the server does not say.
-type Session struct{ Person, Name, Server string }
+// Session is who a credential belongs to.
+type Session struct{ Person, Name string }
 
 // Info is a space of the server as this person may have it.
 type Info struct {
@@ -143,17 +141,18 @@ func (r *Refusal) Error() string {
 	return fmt.Sprintf("the server refused: %s (%d %s)", r.Msg, r.Status, r.Code)
 }
 
-// The codes of refusals that something is done about.
+// What a Refusal says (its Code) that something is done about. These are the
+// server's words, read here; the engine answers none of them.
 const (
-	CodeBaseUnknown   = "base_unknown"
-	CodeConflict      = "conflict"
-	CodeNoPermission  = "no_permission"
-	CodeSpaceDisabled = "space_disabled"
-	CodeFeatureOff    = "feature_off"
-	CodeCopyRemoved   = "copy_removed"
-	CodeRestoring     = "restoring"
-	CodeStageExpired  = "blob_unknown"
-	CodeTooOld        = "client_too_old"
+	SaysBaseUnknown   = "base_unknown"
+	SaysConflict      = "conflict"
+	SaysNoPermission  = "no_permission"
+	SaysSpaceDisabled = "space_disabled"
+	SaysFeatureOff    = "feature_off"
+	SaysCopyRemoved   = "copy_removed"
+	SaysRestoring     = "restoring"
+	SaysStageExpired  = "blob_unknown"
+	SaysTooOld        = "client_too_old"
 )
 
 // What an ended credential says is to become of the copies.
@@ -180,6 +179,13 @@ type Ended struct {
 
 func (e *Ended) Error() string {
 	return "the server no longer accepts this sign-in: " + e.Msg
+}
+
+// noSignIn is an account that has no credential to ask with: nothing is said of
+// its copies.
+func noSignIn() error {
+	const why = "no_credential"
+	return &Ended{Code: why, Msg: "the account has no sign-in"}
 }
 
 // Unavailable is no answer, or one that says nothing but to come later.

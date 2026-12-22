@@ -442,7 +442,7 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 			io.WriteString(w, `<html><body>Sign in to the network. {"copies":"remove"}</body></html>`)
 			return
 		case f.Status != 0:
-			refuse(w, f.Status, f.Code, f.Path)
+			deny(w, f.Status, f.Code, f.Path)
 			return
 		}
 		if f.Drop != "" || f.Cut {
@@ -467,7 +467,7 @@ func (s *Server) credential(w http.ResponseWriter, r *http.Request, name string)
 		var ok bool
 		if _, tok, ok = r.BasicAuth(); !ok {
 			w.Header().Set("WWW-Authenticate", `Basic realm="PetalBook"`)
-			refuse(w, http.StatusUnauthorized, "unauthorized", "")
+			deny(w, http.StatusUnauthorized, "unauthorized", "")
 			return nil, false
 		}
 	}
@@ -475,7 +475,7 @@ func (s *Server) credential(w http.ResponseWriter, r *http.Request, name string)
 	defer s.mu.Unlock()
 	c := s.creds[tok]
 	if c == nil {
-		refuse(w, http.StatusUnauthorized, "unauthorized", "")
+		deny(w, http.StatusUnauthorized, "unauthorized", "")
 		return nil, false
 	}
 	if c.Ended && name != Removed {
@@ -503,7 +503,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func refuse(w http.ResponseWriter, status int, code, path string) {
+func deny(w http.ResponseWriter, status int, code, path string) {
 	if code == "" {
 		code = "failed"
 	}
@@ -537,18 +537,18 @@ func (s *Server) enter(w http.ResponseWriter, r *http.Request, c *Credential, wr
 	sp, a := s.reach(r.PathValue("space"), c)
 	switch {
 	case a.State == "gone":
-		refuse(w, http.StatusNotFound, "not_found", "")
+		deny(w, http.StatusNotFound, "not_found", "")
 	case a.State == "remove":
-		refuse(w, http.StatusForbidden, "copy_removed", "")
+		deny(w, http.StatusForbidden, "copy_removed", "")
 	case a.State == "disabled":
-		refuse(w, http.StatusForbidden, "space_disabled", "")
+		deny(w, http.StatusForbidden, "space_disabled", "")
 	case a.State == "restoring":
 		w.Header().Set("Retry-After", "30")
-		refuse(w, http.StatusServiceUnavailable, "restoring", "")
+		deny(w, http.StatusServiceUnavailable, "restoring", "")
 	case a.State == "off" && !write:
-		refuse(w, http.StatusForbidden, "feature_off", "")
+		deny(w, http.StatusForbidden, "feature_off", "")
 	case a.State == "readonly" && write:
-		refuse(w, http.StatusForbidden, "no_permission", "")
+		deny(w, http.StatusForbidden, "no_permission", "")
 	default:
 		sp.mu.RLock()
 		return sp, sp.mu.RUnlock, true
@@ -638,7 +638,7 @@ func (s *Server) heads(w http.ResponseWriter, r *http.Request, c *Credential) {
 		}
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.Spaces) > 100 {
-		refuse(w, 400, "invalid", "")
+		deny(w, 400, "invalid", "")
 		return
 	}
 	out := []any{}
@@ -670,7 +670,7 @@ func (s *Server) refs(w http.ResponseWriter, r *http.Request, c *Credential) {
 	defer done()
 	w.Header().Set("Content-Type", "application/x-git-upload-pack-advertisement")
 	if err := sp.sp.ServeRefs(r.Context(), r.Header.Get("Git-Protocol"), w); err != nil {
-		refuse(w, 400, "protocol", "")
+		deny(w, 400, "protocol", "")
 	}
 }
 
@@ -684,7 +684,7 @@ func (s *Server) pack(w http.ResponseWriter, r *http.Request, c *Credential) {
 	if r.Header.Get("Content-Encoding") == "gzip" {
 		z, err := gzip.NewReader(body)
 		if err != nil {
-			refuse(w, 400, "invalid", "")
+			deny(w, 400, "invalid", "")
 			return
 		}
 		body = z
@@ -712,7 +712,7 @@ func (s *Server) stage(w http.ResponseWriter, r *http.Request, _ *Credential) {
 	}
 	sum := sha256.Sum256(b)
 	if hex.EncodeToString(sum[:]) != r.PathValue("sum") {
-		refuse(w, 400, "invalid", "")
+		deny(w, 400, "invalid", "")
 		return
 	}
 	s.mu.Lock()
@@ -735,7 +735,7 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 		}
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		refuse(w, 400, "invalid", "")
+		deny(w, 400, "invalid", "")
 		return
 	}
 	key := sp.ID + "/" + c.Person + "/" + in.Change
@@ -756,12 +756,12 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 			b, ok := s.staged[f.SHA256]
 			s.mu.Unlock()
 			if !ok {
-				refuse(w, 400, "blob_unknown", f.Path)
+				deny(w, 400, "blob_unknown", f.Path)
 				return
 			}
 			a.Data = b
 			if int64(len(b)) > sp.MaxFile {
-				refuse(w, http.StatusRequestEntityTooLarge, "file_too_large", f.Path)
+				deny(w, http.StatusRequestEntityTooLarge, "file_too_large", f.Path)
 				return
 			}
 		}
@@ -775,7 +775,7 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	}
 	if len(assets) > 0 {
 		if err := sp.assets.Put(r.Context(), assets, gitstore.Identity{}, gitstore.Identity{}); err != nil {
-			refuse(w, 409, "conflict", "")
+			deny(w, 409, "conflict", "")
 			return
 		}
 	}
@@ -784,19 +784,19 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	var large *space.FileTooLargeError
 	switch {
 	case errors.Is(err, space.ErrBaseUnknown):
-		refuse(w, 409, "base_unknown", "")
+		deny(w, 409, "base_unknown", "")
 	case errors.Is(err, space.ErrApplyTooLarge):
-		refuse(w, 413, "change_too_large", "")
+		deny(w, 413, "change_too_large", "")
 	case errors.Is(err, space.ErrApplyBaseBlob):
 		errors.As(err, &ae)
-		refuse(w, 409, "conflict", ae.Path)
+		deny(w, 409, "conflict", ae.Path)
 	case errors.As(err, &large):
-		refuse(w, 413, "file_too_large", large.Name)
+		deny(w, 413, "file_too_large", large.Name)
 	case errors.As(err, &ae):
-		refuse(w, 400, "invalid", ae.Path)
+		deny(w, 400, "invalid", ae.Path)
 	case err != nil:
 		s.t.Logf("the server's apply: %v", err)
-		refuse(w, 503, "unavailable", "")
+		deny(w, 503, "unavailable", "")
 	default:
 		conflicts := []any{}
 		for _, x := range res.Conflicts {

@@ -464,7 +464,7 @@ func (s *Space) readBases(ctx context.Context, repo gitstore.Store, ids []string
 	ids = uniq(ids)
 	if r := s.rem.Load(); r != nil && r.partial.Load() {
 		if ps, ok := gitstore.Partial(repo); ok {
-			if err := ps.EnsureBlobs(ctx, ids, s.blobFetcher(r)); err != nil {
+			if err := ps.EnsureBlobs(ctx, ids, s.blobFetcher(&r.pstate)); err != nil {
 				return err
 			}
 		}

@@ -43,6 +43,7 @@ type Store interface {
 	KeepUnpushed(ctx context.Context, commit string, now time.Time) (string, error)
 	LastEdits(ctx context.Context, rng string, want func(path string) bool, enough func(found int) bool) (edits map[string]Edit, tip string, err error)
 	Layout(ctx context.Context) (Layout, error)
+	ListTree(ctx context.Context, commit string) ([]TreeEntry, error)
 	ListTreeUnder(ctx context.Context, commit, dir string) ([]TreeEntry, error)
 	Maintain(ctx context.Context) error
 	MergeBase(ctx context.Context, a, b string) (string, error)

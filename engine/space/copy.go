@@ -69,6 +69,26 @@ func (s *Space) ChangesSince(ctx context.Context, commit string) (head string, c
 	return head, treeChanges(raw), nil
 }
 
+// AllFiles commits what is pending and names every file of the space, each as if
+// it were new.
+func (s *Space) AllFiles(ctx context.Context) ([]TreeChange, error) {
+	if err := s.syncFlush(); err != nil {
+		return nil, err
+	}
+	repo := s.cm.git.r()
+	files, err := repo.ListTree(ctx, repo.Head(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TreeChange, 0, len(files))
+	for _, f := range files {
+		if f.Type == "blob" {
+			out = append(out, TreeChange{Path: f.Path, NewID: f.ID, NewMode: f.Mode})
+		}
+	}
+	return out, nil
+}
+
 // CutCommit makes a commit whose tree is base's with changes made to it, and
 // returns its id. The space does not move and no branch has the commit; it is
 // on the disk when CutCommit returns.
@@ -146,6 +166,25 @@ func (s *Space) KeepHead(ctx context.Context) error {
 	}
 	_, err := repo.KeepUnpushed(ctx, head, s.now())
 	return err
+}
+
+// Readable reports whether the space has commit, its folders, and the contents
+// named by ids: whether a commit made here is still whole after a crash.
+func (s *Space) Readable(ctx context.Context, commit string, ids []string) bool {
+	repo := s.cm.git.r()
+	if !isCommitID(commit) || repo.CommitOf(ctx, commit) == "" {
+		return false
+	}
+	head := repo.Head(ctx)
+	if _, err := repo.DiffRaw(ctx, head, commit); err != nil {
+		return false
+	}
+	ps, ok := gitstore.Partial(repo)
+	if !ok {
+		return true
+	}
+	missing, err := ps.MissingBlobs(ctx, ids)
+	return err == nil && len(missing) == 0
 }
 
 // BlobSizes are the sizes of the contents named by ids.

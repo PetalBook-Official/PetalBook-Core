@@ -194,6 +194,7 @@ type syncer struct {
 	repo        gitstore.Store
 	url, branch string
 	partial     bool
+	pstate      partialState
 	mu          sync.Mutex // one sync at a time
 	// hook, a test's (nil otherwise), is told the stage a round is at
 	// ("fetched", "before push").
@@ -245,9 +246,20 @@ func (s *Space) EnableSync(ctx context.Context, o SyncOptions) error {
 	if prev := s.syn.Load(); prev != nil {
 		y.hook = prev.hook
 	}
+	if gp, ok := gitstore.Partial(s.cm.git.r()); ok && y.partial {
+		// The history fetches the old contents it needs, as that of a space
+		// that follows a remote does. Offline that is found out once a while,
+		// not with every page.
+		y.pstate.repo, y.pstate.failFast = repo, syncFailFast
+		gp.SetEnsure(s.blobFetcher(&y.pstate))
+	}
 	s.syn.Store(y)
 	return nil
 }
+
+// syncFailFast is for how long a failed fetch of old contents answers for the
+// next ones.
+const syncFailFast = 30 * time.Second
 
 // DisableSync makes the space a plain local one again, with everything it has.
 // Nothing is changed in the repository.
@@ -361,11 +373,14 @@ type JoinOptions struct {
 	// need. Links to pages that moved are not repaired. It is so for every join
 	// of a space opened with Options.NoServiceWrites.
 	NoServiceWrites bool
-	// BeforeMove, when set, is told the commit the space is about to move to,
-	// before its first file changes: with it and the commit from before,
+	// ToTip, with a Base, has the space go to the tip's commit also when no file
+	// changes by it: when it holds exactly what the tip has.
+	ToTip bool
+	// BeforeMove, when set, is told the commit the space is at and the one it
+	// is about to move to, before its first file changes: with the two,
 	// FinishMove finishes a move that a crash cut short. An error stops the
 	// join with nothing changed. The space is locked meanwhile.
-	BeforeMove func(to string) error
+	BeforeMove func(from, to string) error
 }
 
 // FetchRemote fetches the branch the space syncs with and returns its commit,
@@ -416,11 +431,11 @@ func (s *Space) Join(ctx context.Context, o JoinOptions) (SyncResult, error) {
 	return res, nil
 }
 
-func (o JoinOptions) moving(to string) error {
+func (o JoinOptions) moving(from, to string) error {
 	if o.BeforeMove == nil {
 		return nil
 	}
-	return o.BeforeMove(to)
+	return o.BeforeMove(from, to)
 }
 
 // isCommitID reports whether s is a whole commit id, and no other name of one.
@@ -638,7 +653,7 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *S
 		if err := s.refuseCaseClash(ctx, y, tip); err != nil {
 			return nil, false, false, err
 		}
-		if err := o.moving(tip); err != nil {
+		if err := o.moving(head, tip); err != nil {
 			return nil, false, false, err
 		}
 		if err := repo.ResetHard(ctx, tip); err != nil {
@@ -718,7 +733,7 @@ func (s *Space) moveToTip(ctx context.Context, y *syncer, o JoinOptions, head, t
 		sort.Strings(mod)
 		return nil, false, dirtyErr(mod, "the space has changes that were not made through it (%s); commit or restore them first")
 	}
-	if err := o.moving(tip); err != nil {
+	if err := o.moving(head, tip); err != nil {
 		return nil, false, err
 	}
 	if err := repo.ResetHard(ctx, tip); err != nil {
@@ -747,12 +762,15 @@ func (s *Space) joinOnBase(ctx context.Context, y *syncer, o JoinOptions, head, 
 	if err != nil {
 		return nil, false, false, err
 	}
-	if len(in) == 0 {
+	if len(in) == 0 && !o.ToTip {
 		return nil, false, false, nil // the tip is the base: nothing comes in
 	}
 	here, err := repo.DiffRaw(ctx, base, head)
 	if err != nil {
 		return nil, false, false, err
+	}
+	if len(in) == 0 && len(here) > 0 {
+		return nil, false, false, nil
 	}
 	if len(here) == 0 {
 		ids, all, err = s.moveToTip(ctx, y, o, head, tip, res)
@@ -1082,7 +1100,7 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 	if n := len(mres.Conflicts) + len(fileConflicts); n > 0 {
 		msg += fmt.Sprintf(" (%d conflict(s) kept as copies)", n)
 	}
-	commit, err := repo.CommitMerge(ctx, tip, put, remove, msg, author, committer, o.BeforeMove)
+	commit, err := repo.CommitMerge(ctx, tip, put, remove, msg, author, committer, func(c string) error { return o.moving(head, c) })
 	if err != nil {
 		return nil, false, false, syncErr(SyncOther, err, "could not make the merge: %s", err.Error())
 	}

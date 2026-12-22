@@ -189,7 +189,7 @@ func (s *Service) create(ctx context.Context, name, inbox string, fill func(ctx 
 	id, root := e.ID, s.opt.Layout.Root(e)
 	undo := func() {
 		os.RemoveAll(s.opt.Layout.StateDir(id))
-		removeAll(root)
+		RemoveAll(root)
 	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		undo()
@@ -472,7 +472,7 @@ func (s *Service) Remove(ctx context.Context, id string, deleteFiles bool) (prom
 		s.log.Warn("removing the state of a removed space", "space", id, "error", err)
 	}
 	if deleteFiles {
-		if err := removeAll(s.opt.Layout.Root(e)); err != nil {
+		if err := RemoveAll(s.opt.Layout.Root(e)); err != nil {
 			return promoted, fmt.Errorf("the space is removed, but its files could not be deleted: %w", err)
 		}
 	}
@@ -504,10 +504,10 @@ func (s *Service) CleanOrphans() (int, error) {
 	return n, nil
 }
 
-// removeAll deletes a folder tree. Git's pack files are read only, and
+// RemoveAll deletes a folder tree. Git's pack files are read only, and
 // Windows refuses to delete a read-only file; a folder without write access
 // refuses on the other systems: the bits are cleared and it is tried again.
-func removeAll(path string) error {
+func RemoveAll(path string) error {
 	err := os.RemoveAll(path)
 	if err == nil {
 		return nil

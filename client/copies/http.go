@@ -215,7 +215,6 @@ func (h *httpUpstream) Session(ctx context.Context) (Session, error) {
 			ID          string `json:"id"`
 			DisplayName string `json:"displayName"`
 		} `json:"user"`
-		Instance string `json:"instance"`
 	}
 	if err := h.call(ctx, answerTimeout, "GET", "/api/session", nil, &a); err != nil {
 		return Session{}, err
@@ -223,7 +222,7 @@ func (h *httpUpstream) Session(ctx context.Context) (Session, error) {
 	if a.User.ID == "" {
 		return Session{}, offline(errors.New("the server does not say whose sign-in this is"))
 	}
-	return Session{Person: a.User.ID, Name: a.User.DisplayName, Server: a.Instance}, nil
+	return Session{Person: a.User.ID, Name: a.User.DisplayName}, nil
 }
 
 type wireCopy struct {
@@ -329,11 +328,8 @@ func (h *httpUpstream) ConfirmRemoved(ctx context.Context, install string, space
 	return h.call(ctx, answerTimeout, "POST", "/api/app/copies/removed", in, nil)
 }
 
-func (h *httpUpstream) Fetch(space string) (string, gitstore.Credential) {
-	u := h.origin + "/api/app/git/" + url.PathEscape(space)
-	return u, gitstore.Token{Username: "petalbook", URL: u, NoRedirects: true, Get: func() (string, error) {
-		return h.cred.Token(h.stop, false)
-	}}
+func (h *httpUpstream) Fetch(space string) string {
+	return h.origin + "/api/app/git/" + url.PathEscape(space)
 }
 
 func (h *httpUpstream) Stage(ctx context.Context, sum string, size int64, open func() (io.ReadCloser, error)) error {

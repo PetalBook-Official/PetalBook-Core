@@ -75,6 +75,9 @@ type slot struct {
 	done chan struct{}
 	// err is why opening failed; set before done is closed.
 	err error
+	// quiet: it was opened by AcquireQuiet and nobody else has asked for it
+	// since.
+	quiet bool
 }
 
 // Manager opens spaces on demand and closes them when they are idle. It is
@@ -181,20 +184,36 @@ func (m *Manager) wake() {
 // ends while the caller waits, the open goes on and the space is kept for the
 // next caller.
 func (m *Manager) Acquire(ctx context.Context, id string) (*space.Space, func(), error) {
+	return m.acquire(ctx, id, false)
+}
+
+// AcquireQuiet is Acquire for work the engine does by itself that needs the
+// space open (a copy of a server's space that has something to send). It does
+// not count as use: it closes no other space to make room, and a space that is
+// open for it alone is closed as soon as it is released.
+func (m *Manager) AcquireQuiet(ctx context.Context, id string) (*space.Space, func(), error) {
+	return m.acquire(ctx, id, true)
+}
+
+func (m *Manager) acquire(ctx context.Context, id string, quiet bool) (*space.Space, func(), error) {
+	release := m.releaser
+	if quiet {
+		release = m.quietReleaser
+	}
 	for {
-		sl, wait, err := m.take(id)
+		sl, wait, err := m.take(id, quiet)
 		if err != nil {
 			return nil, nil, err
 		}
 		if sl != nil && wait == nil {
-			return sl.sp, m.releaser(sl), nil
+			return sl.sp, release(sl), nil
 		}
 		select {
 		case <-wait:
 		case <-ctx.Done():
 			if sl != nil {
 				// We counted ourselves in while it was opening: take it back.
-				m.releaser(sl)()
+				release(sl)()
 			}
 			return nil, nil, ctx.Err()
 		}
@@ -210,7 +229,7 @@ func (m *Manager) Acquire(ctx context.Context, id string) (*space.Space, func(),
 			return nil, nil, err
 		}
 		m.mu.Unlock()
-		return sl.sp, m.releaser(sl), nil
+		return sl.sp, release(sl), nil
 	}
 }
 
@@ -220,7 +239,7 @@ func (m *Manager) Acquire(ctx context.Context, id string) (*space.Space, func(),
 //   - a slot and a channel: the space is opening, a ref is taken, and the
 //     caller waits for the channel (and gives the ref back if it stops waiting);
 //   - no slot and a channel: the space is closing; wait, then ask again.
-func (m *Manager) take(id string) (*slot, <-chan struct{}, error) {
+func (m *Manager) take(id string, quiet bool) (*slot, <-chan struct{}, error) {
 	e, ok := m.reg.Get(id)
 	if !ok {
 		return nil, nil, ErrNotFound
@@ -234,10 +253,15 @@ func (m *Manager) take(id string) (*slot, <-chan struct{}, error) {
 		return nil, nil, ErrNotFound
 	}
 	sl := m.slots[id]
+	if sl != nil && !quiet {
+		sl.quiet = false
+	}
 	switch {
 	case sl == nil:
-		m.makeRoom()
-		sl = &slot{id: id, refs: 1, state: opening, done: make(chan struct{})}
+		if !quiet {
+			m.makeRoom()
+		}
+		sl = &slot{id: id, refs: 1, state: opening, done: make(chan struct{}), quiet: quiet}
 		m.slots[id] = sl
 		m.bg.Add(1)
 		go m.doOpen(sl, e)
@@ -249,7 +273,9 @@ func (m *Manager) take(id string) (*slot, <-chan struct{}, error) {
 		return nil, sl.done, nil
 	}
 	sl.refs++
-	sl.lastUsed = m.now()
+	if !quiet {
+		sl.lastUsed = m.now()
+	}
 	return sl, nil, nil
 }
 
@@ -269,13 +295,17 @@ func (m *Manager) AcquireOpen(id string) (*space.Space, func(), bool) {
 	return sl.sp, m.quietReleaser(sl), true
 }
 
-// quietReleaser is releaser without the mark that the space was used.
+// quietReleaser is releaser without the mark that the space was used. A space
+// that nobody but AcquireQuiet asked for is closed with its last ref.
 func (m *Manager) quietReleaser(sl *slot) func() {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			m.mu.Lock()
 			sl.refs--
+			if sl.quiet && sl.refs == 0 && sl.state == open && !m.shut {
+				m.startClose(sl)
+			}
 			m.wake()
 			m.mu.Unlock()
 		})

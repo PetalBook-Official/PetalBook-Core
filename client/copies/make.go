@@ -1,0 +1,371 @@
+package copies
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"strings"
+	"time"
+
+	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/page"
+)
+
+// The first copy of a space.
+//
+// Nobody can open it before it is whole: the space is registered in the last
+// step, in the transaction that notes the commit it shares with the server. A
+// crash at any point before leaves a row and maybe a folder, and the folder is
+// made again from nothing.
+
+// ErrDiskFull: the device has no room for the copy, or not enough to be left
+// after it.
+var ErrDiskFull = errors.New("there is not enough free space on this device for a copy")
+
+// NamesError refuses a copy of a space with files that some systems cannot
+// store.
+type NamesError struct{ Paths []string }
+
+func (e *NamesError) Error() string {
+	return fmt.Sprintf("%d files have names that cannot be stored on every system; rename them on the web (%s)", len(e.Paths), strings.Join(e.Paths[:min(3, len(e.Paths))], ", "))
+}
+
+// Keep makes a copy of a space of the server and keeps it in step from then on.
+// It answers once the copy is noted; it is made in the background (List says
+// how far it is). A copy that is there already is answered as it is.
+func (s *Service) Keep(ctx context.Context, accountID, spaceID string) (string, error) {
+	s.mu.Lock()
+	a := s.accounts[accountID]
+	var creds []*credential
+	if a != nil {
+		for _, c := range a.creds {
+			if !c.Ended {
+				creds = append(creds, c)
+			}
+		}
+	}
+	s.mu.Unlock()
+	if a == nil {
+		return "", ErrNoAccount
+	}
+	if len(creds) == 0 {
+		return "", noSignIn()
+	}
+	// The way that may write, when there are several.
+	var best *credential
+	var in Info
+	var last error
+	for _, c := range creds {
+		i, err := c.up.Info(ctx, spaceID)
+		if err != nil {
+			last = err
+			continue
+		}
+		if best == nil || i.Write && !in.Write {
+			best, in = c, i
+		}
+	}
+	if best == nil {
+		return "", last
+	}
+	return s.keep(ctx, a, best, in)
+}
+
+func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Info) (string, error) {
+	if id := s.copyOf(a.ID, in.Space); id != "" {
+		s.poke()
+		return id, nil
+	}
+	need := int64(spareDisk)
+	if in.Known {
+		need += in.Text + in.History
+		if in.Assets == AssetsInSpace {
+			need += in.Attachments
+		}
+	}
+	if free, err := s.opt.FreeDisk(s.opt.Layout.Dir); err == nil && free < need {
+		return "", ErrDiskFull
+	}
+	branch := in.Branch
+	if branch == "" {
+		branch = spaces.DefaultBranch
+	}
+	if err := gitstore.ValidBranch(branch); err != nil {
+		return "", err
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		name = in.Space
+	}
+	state := row{ID: s.newID(), Account: a.ID, Space: in.Space, Credential: cred.ID, Name: name, Personal: in.Personal, Role: in.Role, Branch: branch,
+		Assets: in.Assets, MaxFile: in.MaxFile, State: stateMaking, Created: s.now()}
+	if state.Assets == "" {
+		state.Assets = AssetsInSpace
+	}
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	if id := s.copyOf(a.ID, in.Space); id != "" {
+		return id, nil
+	}
+	q := s.opt.DB.Q()
+	if err := putCopy(context.WithoutCancel(ctx), q, state); err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	s.copies[state.ID] = newCopy(state)
+	s.mu.Unlock()
+	s.poke()
+	return state.ID, nil
+}
+
+func (s *Service) copyOf(account, spaceID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, c := range s.copies {
+		if c.Account == account && c.Space == spaceID {
+			return id
+		}
+	}
+	return ""
+}
+
+// keepPersonal keeps the person's own space the first time an account is
+// connected with a credential that reaches it. It is done once for all, so a
+// person who turned it off has it off; when there is no room it is not done and
+// tried again with the next start.
+func (s *Service) keepPersonal(ctx context.Context, a *account, cred *credential) {
+	s.mu.Lock()
+	skip := a.personalDone || a.personalTried || cred.Ended
+	s.mu.Unlock()
+	if skip {
+		return
+	}
+	list, err := cred.up.List(ctx)
+	if err != nil {
+		return // with the next heads
+	}
+	s.mu.Lock()
+	a.personalTried = true
+	s.mu.Unlock()
+	for _, in := range list {
+		if !in.Personal || in.State != "" && in.State != HeadOK {
+			continue
+		}
+		if in, err = cred.up.Info(ctx, in.Space); err == nil {
+			_, err = s.keep(ctx, a, cred, in)
+		}
+		if err != nil {
+			s.log.Warn("the person's own space could not be kept on this device", "account", a.ID, "error", err)
+		}
+		return
+	}
+}
+
+// make makes a noted copy, or goes on where the last run stopped.
+func (s *Service) make(ctx context.Context, id string) error {
+	c, a := s.get(id)
+	if c == nil {
+		return ErrNoCopy
+	}
+	err := s.makeLocked(ctx, id, c, a)
+	if err == nil {
+		return nil
+	}
+	// With the copy let go: what follows may remove it.
+	r, ok := s.row(id)
+	if !ok || r.State != stateMaking || r.Removing != "" {
+		return err
+	}
+	return s.notMade(ctx, r, err)
+}
+
+func (s *Service) makeLocked(ctx context.Context, id string, c *copyState, a *account) error {
+	select {
+	case a.first <- struct{}{}:
+		defer func() { <-a.first }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := c.lock(ctx); err != nil {
+		return err
+	}
+	defer c.unlock()
+	r, ok := s.row(id)
+	if !ok || r.State != stateMaking || r.Removing != "" {
+		return nil
+	}
+	cred := s.credOf(r)
+	if cred == nil || cred.Ended {
+		return noSignIn()
+	}
+	s.at("make:row")
+	if err := cred.up.Register(ctx, r.Space, a.install, s.opt.Device); err != nil {
+		return err
+	}
+	s.at("make:registered")
+	tip, err := s.fill(ctx, r, a)
+	if err != nil {
+		return err
+	}
+	s.at("make:filled")
+	now := s.now()
+	r.State, r.Reason, r.Held, r.Shared, r.Looked, r.Synced = stateOK, "", nil, tip, tip, now
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	_, err = s.opt.Registry.InsertWith(context.WithoutCancel(ctx), spaces.Entry{ID: id, Name: r.Name, Inbox: s.opt.Inbox, Account: a.ID, Created: r.Created, Sync: spaces.SyncOK}, func(q userstate.Q) error {
+		if err := putCopy(ctx, q, r); err != nil || !r.Personal {
+			return err
+		}
+		_, err := q.Exec(ctx, `UPDATE accounts SET personal_done = 1 WHERE id = ?`, a.ID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	c.row = r
+	a.personalDone = a.personalDone || r.Personal
+	s.mu.Unlock()
+	s.at("make:done")
+	s.log.Info("a copy of a server's space was made", "space", id)
+	return nil
+}
+
+// notMade notes why a copy could not be made: what only a person can change
+// ends the tries, and a space that may not be kept leaves no trace.
+func (s *Service) notMade(ctx context.Context, r row, err error) error {
+	var ne *NamesError
+	var re *Refusal
+	var ended *Ended
+	switch {
+	case errors.As(err, &ended):
+		if a, cred := s.accountOf(r), s.credOf(r); a != nil && cred != nil && !cred.Ended {
+			return s.ended(ctx, a, cred, ended)
+		}
+	case errors.As(err, &ne):
+		var held []Held
+		for _, p := range ne.Paths {
+			held = append(held, Held{Path: p, Reason: HeldName})
+		}
+		s.removeFolder(r.ID)
+		if uerr := s.update(ctx, r.ID, func(r *row) { r.Reason, r.Held = ReasonNames, held }, nil); uerr != nil {
+			return uerr
+		}
+	case errors.Is(err, ErrDiskFull):
+		if uerr := s.update(ctx, r.ID, func(r *row) { r.Reason = ReasonSpace }, nil); uerr != nil {
+			return uerr
+		}
+	case errors.As(err, &re) && (re.Status == 403 || re.Status == 404):
+		// Nobody has the copy yet, and there is nothing in it but the server's.
+		if ferr := s.removeFolder(r.ID); ferr != nil {
+			return ferr
+		}
+		if ferr := s.forget(ctx, r); ferr != nil {
+			return ferr
+		}
+	}
+	return err
+}
+
+func (s *Service) accountOf(r row) *account {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.accounts[r.Account]
+}
+
+// fill makes the folder of a copy: every commit and folder of the space, and
+// the contents of its files as they are now. It returns the commit.
+func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
+	if free, err := s.opt.FreeDisk(s.opt.Layout.Dir); err == nil && free < lowDisk {
+		return "", ErrDiskFull
+	}
+	if err := s.removeFolder(r.ID); err != nil {
+		return "", err
+	}
+	root := s.root(r.ID)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return "", err
+	}
+	u := s.dial(a.Origin, nil).Fetch(r.Space)
+	st := gitstore.Open(gitstore.Options{Dir: root, Cred: s.gitToken(r.ID, u), NetTimeout: s.opt.NetTimeout, InitialTimeout: 30 * time.Minute, AllowUnsafe: plain(a.Origin), Stop: s.stop})
+	repo, ok := gitstore.Partial(st)
+	if !ok {
+		return "", errors.New("the repository backend has no partial clones")
+	}
+	if err := repo.Init(ctx, r.Branch); err != nil {
+		return "", err
+	}
+	if err := repo.SetRemote(ctx, u); err != nil {
+		return "", err
+	}
+	s.at("make:init")
+	if err := repo.FetchFiltered(ctx, r.Branch, true); err != nil {
+		return "", s.whyNot(ctx, r, err)
+	}
+	tip := repo.RemoteTip(ctx, r.Branch)
+	if tip == "" {
+		return "", errors.New("the server's space has no commit yet")
+	}
+	s.at("make:fetched")
+	files, err := repo.TrackedFiles(ctx, tip)
+	if err != nil {
+		return "", err
+	}
+	if bad := badNames(files); len(bad) > 0 {
+		return "", &NamesError{Paths: bad}
+	}
+	if err := repo.PrefetchMove(ctx, "", tip); err != nil {
+		return "", s.whyNot(ctx, r, err)
+	}
+	s.at("make:contents")
+	if err := repo.ResetHard(ctx, tip); err != nil {
+		return "", err
+	}
+	return tip, nil
+}
+
+// badNames are the paths that not every system can store, and those that some
+// take for one.
+func badNames(files []string) []string {
+	bad := page.UnportablePaths(files)
+	seen := map[string]string{}
+	for _, p := range files {
+		for q := p; q != "."; q = path.Dir(q) {
+			k := page.NameKey(q)
+			if had, ok := seen[k]; ok && had != q {
+				bad = append(bad, p)
+				break
+			} else if ok {
+				break // and the folders above it
+			}
+			seen[k] = q
+		}
+	}
+	return bad
+}
+
+// removeFolder deletes what a copy that is not whole left behind.
+func (s *Service) removeFolder(id string) error {
+	return errors.Join(spaces.RemoveAll(s.root(id)), os.RemoveAll(s.opt.Layout.StateDir(id)))
+}
+
+// whyNot asks the server, in words this package can read, why Git failed: Git
+// itself does not tell a refusal from a network that is gone. Only that answer
+// is acted on.
+func (s *Service) whyNot(ctx context.Context, r row, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	cred := s.credOf(r)
+	if cred == nil {
+		return err
+	}
+	if _, ierr := cred.up.Info(ctx, r.Space); ierr != nil {
+		return ierr
+	}
+	return &Unavailable{Err: err}
+}
