@@ -519,15 +519,6 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/oauth/consent 200': 'needs an authorization client',
   'POST /api/setup 200': 'needs a server with no account',
   ...ADMIN_UNRECORDED,
-  // The to-do routes are in the contract (docs/api.md) before the server that answers them: its contract suite records
-  // these, and each line goes off this list then (this test says so).
-  'GET /api/todos 200': 'the server half is built after the contract',
-  'GET /api/todos/due 200': 'the server half is built after the contract',
-  'POST /api/todos 201': 'the server half is built after the contract',
-  'POST /api/todos/email 200': 'the server half is built after the contract',
-  'PATCH /api/todos/{} 200': 'the server half is built after the contract',
-  'GET /api/spaces/default/pages/{}/todo 200': 'the server half is built after the contract',
-  'PUT /api/spaces/default/pages/{}/todo 200': 'the server half is built after the contract',
   'PATCH /api/account/passkeys/{} 200': 'needs a passkey',
   'POST /api/account/emails 202': 'needs mail',
   'POST /api/account/emails/verify 200': 'needs mail',
