@@ -62,6 +62,29 @@ func TestASweptDraftIsReportedAsCommittedToItsWriter(t *testing.T) {
 	})
 }
 
+func TestTheCommittedRecordCarriesTheMarkOfTheDraft(t *testing.T) {
+	eachState(t, func(t *testing.T, st DB) {
+		f := newFixture(t, st, Config{})
+		p := f.page("T", "one\n")
+		meta := page.Meta{{Key: "title", Value: "T"}}
+		st1, err := f.svc.PutMarked(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, p.ID, "", p.Rev, "abc-2", meta, "two\n")
+		if err != nil || !strings.HasSuffix(st1.Version, ".abc-2") {
+			t.Fatalf("%+v %v", st1, err)
+		}
+		f.clk.t = f.clk.t.Add(time.Hour)
+		if res := f.svc.Sweep(ctx); res.Applied != 1 {
+			t.Fatalf("%+v", res)
+		}
+		cur, err := f.sp.Get(p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.svc.Committed(userstate.LocalSpaceID, p.ID, userstate.LocalUserID, cur.Rev); got == nil || got.Version != st1.Version {
+			t.Fatalf("%+v, stored %q", got, st1.Version)
+		}
+	})
+}
+
 func TestTheCommittedRecordCarriesTextRevWhenTheSweepRewroteLinks(t *testing.T) {
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
