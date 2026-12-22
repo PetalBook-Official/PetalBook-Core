@@ -106,7 +106,7 @@ function Bar({
               className={`relative flex items-center justify-center transition-transform duration-fast group-active/nav:scale-95 h-[22px] ${id === 'new' ? 'w-[48px] text-primary' : ''}`}
             >
               {id === 'new' && (
-                <span aria-hidden="true" className="absolute inset-x-0 -inset-y-[3px] rounded-full bg-primary/12" />
+                <span aria-hidden="true" className="absolute inset-x-0 -inset-y-[2px] rounded-full bg-primary/12" />
               )}
               <Icon
                 aria-hidden="true"
@@ -122,7 +122,7 @@ function Bar({
           </>
         )
         // The bar has its height in px and gives every entry all of it: no minimum of its own (`data-touch-free`).
-        const look = `group/nav flex min-w-0 flex-col items-center justify-center gap-[2px] outline-none transition-colors duration-fast select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset low:flex-row low:gap-[6px] ${on ? 'font-medium text-brand' : 'text-muted-foreground'}`
+        const look = `group/nav flex min-w-0 flex-col items-center justify-center gap-[5px] outline-none transition-colors duration-fast select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset low:flex-row low:gap-[6px] ${on ? 'font-medium text-brand' : 'text-muted-foreground'}`
         if (id === 'search' || id === 'new')
           return (
             <button
