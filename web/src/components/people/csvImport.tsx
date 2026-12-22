@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { readPeopleCsv } from '@/lib/csv'
+import { usePublicOrigin } from '@/lib/publicAddress'
 import { tp } from '@/i18n/people'
 
 export interface RoleOption {
@@ -137,8 +138,10 @@ function RowStatus({ r, done }: { r: BatchRowOut; done: boolean }) {
 }
 
 function InviteLink({ token }: { token: string }) {
-  const link = `${window.location.origin}/invite#${token}`
+  const origin = usePublicOrigin()
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  if (origin === null) return null
+  const link = `${origin}/invite#${token}`
   return (
     <span className="inline-flex items-center gap-2">
       <Button

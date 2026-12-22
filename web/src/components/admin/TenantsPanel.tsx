@@ -43,6 +43,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { adminPath, adminTenantPath } from '@/lib/urls'
 import { useTablePrefs } from '@/lib/tablePrefs'
+import { usePublicOrigin } from '@/lib/publicAddress'
 import { tc } from '@/i18n/console'
 import { RowActionsMenu } from './RowActionsMenu'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
@@ -331,7 +332,8 @@ function TenantList({ enabled }: { enabled: boolean }) {
 
 function InviteNotice({ tenant, onClose }: { tenant: CreatedTenant; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
-  const link = `${window.location.origin}/invite#${tenant.invite!.token}`
+  const origin = usePublicOrigin()
+  const link = origin === null ? '' : `${origin}/invite#${tenant.invite!.token}`
   return (
     <div className="grid gap-2 rounded-lg border bg-muted/40 px-3 py-3" role="status" data-slot="tenant-invite">
       <p className="text-sm font-medium">{tl.created(tenant.name)}</p>
@@ -344,6 +346,7 @@ function InviteNotice({ tenant, onClose }: { tenant: CreatedTenant; onClose: () 
           type="button"
           size="sm"
           variant="outline"
+          disabled={link === ''}
           onClick={() => {
             void navigator.clipboard?.writeText(link).then(() => setCopied(true))
           }}

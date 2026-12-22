@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { useDebounced } from '@/lib/useDebounced'
+import { usePublicOrigin } from '@/lib/publicAddress'
 import { spaceUrls } from '@/lib/urls'
 import { tp } from '@/i18n/publish'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
@@ -164,7 +165,8 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
   const locked = !manage || put.isPending
   // A target that is off for the layers above cannot be turned on; one that is on can always be turned off.
   const siteOff = !v.targets.site && !site
-  const base = v.url || `${window.location.origin}/p/${slug || 'name'}/`
+  const origin = usePublicOrigin()
+  const base = v.url || `${origin ?? ''}/p/${slug || 'name'}/`
   const name = slug.trim()
   const say = useNameSay(name, s.slug, manage && site)
   const submit = (e?: FormEvent) => {

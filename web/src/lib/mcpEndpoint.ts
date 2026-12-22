@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { pageIsServed, usePublicOrigin } from '@/lib/publicAddress'
 
 // Where an MCP client is pointed, and what this server offers it (docs/api.md, "MCP" and "OAuth for MCP clients").
 //
@@ -6,7 +7,8 @@ import { useQuery } from '@tanstack/react-query'
 // discovery document, `GET /.well-known/oauth-protected-resource/mcp`: `resource` is the configured public address
 // plus `/mcp`, and the document is there exactly when there is an authorization server (accounts mode with a public
 // address, MCP on). Without it the server has no configured address, and the address of this page is the best there is
-// (`configured` is then false, and the page says so).
+// (`configured` is then false, and the page says so). An app's page does not get the document: its address is made from
+// the server's public one (lib/publicAddress).
 //
 // Whether /mcp is served at all is asked of /mcp itself: `GET` is answered 405 (Allow: POST) before any credential is
 // looked at whenever it is served, and 404 when it is switched off or the server (the local engine) has none.
@@ -59,12 +61,13 @@ export function useMcpEndpoint(enabled: boolean): McpEndpoint {
     enabled,
     staleTime: 60_000,
   })
+  const origin = usePublicOrigin()
   const configured = found.data ?? null
   return {
     pending: enabled && (found.isPending || on.isPending),
     served: on.data === true,
-    address: configured ?? `${window.location.origin}/mcp`,
-    configured: configured !== null,
+    address: configured ?? `${origin ?? ''}/mcp`,
+    configured: configured !== null || (!pageIsServed() && origin !== null),
     oauth: configured !== null,
   }
 }
