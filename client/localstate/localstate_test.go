@@ -20,8 +20,8 @@ import (
 var ctx = context.Background()
 
 // The file keeps state as the server's database does: the same suite runs on both.
+// Not beside the other tests: it hooks into every PutDraft of the process.
 func TestConformsToUserstate(t *testing.T) {
-	t.Parallel()
 	userstatetest.Run(t, func(t *testing.T) userstatetest.Backend {
 		s, err := localstate.Open(ctx, filepath.Join(t.TempDir(), "local.db"))
 		if err != nil {

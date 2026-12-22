@@ -158,6 +158,9 @@ func New(t testing.TB) *Server {
 		mux.HandleFunc(pattern, s.route(r.name, r.h))
 	}
 	s.Server = httptest.NewServer(mux)
+	// The test's folder first: it is deleted after the last cleanup that was
+	// added later, and Windows deletes no file that a space still has open.
+	t.TempDir()
 	t.Cleanup(func() {
 		s.Server.CloseClientConnections()
 		s.Server.Close()
