@@ -1,3 +1,4 @@
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 // Every placeholder hands over to what was waited for (docs/design/motion.md). The shapes of components/skeletons and
@@ -81,5 +82,39 @@ describe('placeholders', () => {
       ...Object.entries(TO_DO).flatMap(([file, rules]) => rules.map((r) => [file, r])),
     ].filter(([file, rule]) => !has(file, rule))
     expect(stale).toEqual([])
+  })
+})
+
+// `Reveal` opens the gap of a flex column or of a grid of one column with it. `space-y-*` is a margin of the children, which
+// it does not know: what is below would jump by it, at the start and again at the end.
+describe('what opens', () => {
+  const spaced = (path: string, text: string) => {
+    const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const out: string[] = []
+    const look = (node: ts.Node, stack: boolean) => {
+      if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const tag = ts.isJsxElement(node) ? node.openingElement : node
+        if (stack && /^(?:Reveal|FormNotice)$/.test(tag.tagName.getText()))
+          out.push(`${path}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`)
+        const name = tag.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText() === 'className')
+        stack = /\bspace-y-/.test(name?.getText() ?? '')
+      }
+      ts.forEachChild(node, (c) => look(c, stack))
+    }
+    look(file, false)
+    return out
+  }
+
+  it('is found in a stack, also behind a condition', () => {
+    expect(spaced('a.tsx', `<div className="space-y-2">{on && <Reveal open />}<p><Reveal open /></p></div>`)).toEqual([
+      'a.tsx:1',
+    ])
+  })
+
+  it('is never directly in a stack of margins', () => {
+    const files = Object.entries(SOURCES).filter(
+      ([, x]) => x.includes('space-y-') && /<(?:Reveal|FormNotice)\b/.test(x),
+    )
+    expect(files.flatMap(([path, text]) => spaced(path, text))).toEqual([])
   })
 })

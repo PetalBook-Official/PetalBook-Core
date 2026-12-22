@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useRef } from 'react'
-import { covered } from '@/components/ui/cover'
+import { covered, meetCover, onUncover, uncovering, useHoldCover } from '@/components/ui/cover'
 import { EASE, flow, motionOk, MS, ROOM, ROOM_MAX, typing } from '@/lib/motion'
 
 // From the placeholder to what was waited for (docs/design/motion.md, "What was waited for"). A placeholder says that it
@@ -24,6 +24,17 @@ const since = new WeakMap<Element, number>()
 let gap = { began: 0, at: -Infinity }
 const GAP_MS = 200
 const lateOf = (began: number) => `${Math.round(began + LATE_MS - performance.now())}ms`
+
+// A copy of the page that was left goes off the page (ui/cover) and something under it still waits: it shows at once, so
+// that the copy fades to it and not to bare ground.
+onUncover(() => {
+  const began = performance.now() - LATE_MS
+  for (const el of document.querySelectorAll<HTMLElement>('[data-placeholder]')) {
+    if (!since.has(el)) continue
+    since.set(el, Math.min(since.get(el)!, began))
+    el.style.setProperty('--pb-late', '0ms')
+  }
+})
 
 // The placeholders that left in this commit, each with its way up to the page, and what stood in every element on
 // those ways before.
@@ -158,16 +169,44 @@ export function leaveName(el: HTMLElement) {
   setTimeout(() => (named = { text: '', opacity: 1 }))
 }
 
-// What has begun to fade in and is not seen yet. One surface fades once: where a part of the page and what is in it were
-// both told to in the same frame, the part does.
+// What fades in. One surface fades once: where a part of the page and what is in it were both told to before anything of
+// it was seen, the part does. (By the time of the motion, not the clock's: a slow frame shows nothing either.)
 const UNSEEN_MS = 20
-let begun: { el: Element; motion: Animation; at: number }[] = []
+interface Begun {
+  el: Element
+  motion: Animation
+}
+let begun: Begun[] = []
+function begin(el: Element, at = 0) {
+  const motion = flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' })
+  if (at > 0) motion.currentTime = at
+  begun.push({ el, motion })
+}
 function fade(el: Element) {
-  const now = performance.now()
-  begun = begun.filter((b) => now - b.at < UNSEEN_MS && b.el.isConnected)
-  if (begun.some((b) => b.el.contains(el))) return
+  begun = begun.filter((b) => b.el.isConnected && b.motion.playState === 'running')
+  const around = begun.find((b) => b.el.contains(el))
+  if (around && Number(around.motion.currentTime ?? 0) < UNSEEN_MS) return
+  if (around && around.el !== el) part(around, el)
   for (const b of begun) if (el.contains(b.el)) b.motion.cancel()
-  begun.push({ el, motion: flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' }), at: now })
+  begin(el)
+}
+
+// What comes into a part that is itself still fading in would fade twice over. The rest of the part goes on by itself
+// from where it is, and what comes has a fade of its own. Not where the part has a ground or a line, which would be there
+// at once.
+function part(around: Begun, el: Element) {
+  const way: Element[] = []
+  for (let up = el.parentElement; up && around.el.contains(up); up = up.parentElement) way.push(up)
+  const inked = (e: Element) => {
+    const s = getComputedStyle(e)
+    const clear = s.backgroundColor === '' || s.backgroundColor === 'transparent' || /, 0\)$/.test(s.backgroundColor)
+    return !clear || parseFloat(s.borderTopWidth) > 0 || parseFloat(s.borderBottomWidth) > 0
+  }
+  if (way.some(inked)) return
+  const at = Number(around.motion.currentTime ?? 0)
+  around.motion.cancel()
+  for (const place of way)
+    for (const c of place.children) if (!c.contains(el) && !c.hasAttribute('data-motion-ghost')) begin(c, at)
 }
 
 // The fades of the stylesheet (`pb-fade`) that begin in what comes to light in another way are at their end at once.
@@ -210,7 +249,11 @@ export function arrive(els: Element[], began?: number, moving = true) {
     else parts.push(el)
   }
   els.forEach(look)
-  if (moves) parts.slice(0, MOST).forEach(fade)
+  if (moves && parts.length > 0) {
+    parts.slice(0, MOST).forEach(fade)
+    // What was waited for comes while the copy is still going.
+    if (began !== undefined) meetCover()
+  }
   if (motionOk() && moving) settleFades(moves ? parts : els)
 }
 
@@ -218,6 +261,8 @@ export function arrive(els: Element[], began?: number, moving = true) {
 // has a motion of its own (the steps of the sign-in card), and only the wait goes on.
 export function usePlaceholder(own = false): { ref?: (node: HTMLElement | null) => void; 'data-placeholder'?: '' } {
   const inside = useContext(Waiting)
+  // A copy of the page that was left stays over it, within its longest time: a quick answer goes straight to the finished page.
+  useHoldCover(!inside)
   const held = useRef<HTMLElement | null>(null)
   const ref = useCallback(
     (node: HTMLElement | null) => {
@@ -226,8 +271,9 @@ export function usePlaceholder(own = false): { ref?: (node: HTMLElement | null) 
         if (since.has(node)) return
         const now = performance.now()
         const goesOn = now - gap.at <= GAP_MS
-        since.set(node, goesOn ? gap.began : now)
-        if (goesOn) node.style.setProperty('--pb-late', lateOf(gap.began))
+        const began = Math.min(goesOn ? gap.began : now, uncovering() ? now - LATE_MS : now)
+        since.set(node, began)
+        if (began < now) node.style.setProperty('--pb-late', lateOf(began))
         return
       }
       const gone = held.current

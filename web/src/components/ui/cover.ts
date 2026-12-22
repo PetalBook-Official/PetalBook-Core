@@ -23,14 +23,41 @@ interface Cover {
 let holds = 0
 let asked = false
 let cover: Cover | null = null
-// Copies that are fading, so that a new one does not come to lie among them.
-const fading = new Set<HTMLElement>()
+// Copies that are fading, so that a new one does not come to lie among them, each with its motion.
+const fading = new Map<HTMLElement, { motion: Animation; again: boolean }>()
 // When the last one began to fade.
 let lifted = -Infinity
 const FRAME_MS = 32
 
 // Whether what is put in the page now comes to light as a copy fades off it: nothing else is to bring it in.
 export const covered = () => cover !== null || performance.now() - lifted < FRAME_MS
+// Whether a copy is on its way out.
+export const uncovering = () => fading.size > 0
+
+// Told as a copy begins to fade: what still waits under it is what comes to light (ui/arrive).
+let told = () => {}
+export const onUncover = (f: () => void) => void (told = f)
+
+// Content comes in while a copy is still going: the copy goes on from where it is for as long as the content takes, so
+// that the one is replaced by the other and not by the ground between them. Once for each copy.
+export function meetCover() {
+  for (const [el, was] of fading) {
+    if (was.again) continue
+    const opacity = Number(getComputedStyle(el).opacity)
+    was.motion.onfinish = null
+    was.motion.cancel()
+    out(el, opacity, true)
+  }
+}
+
+function out(el: HTMLElement, opacity: number, again: boolean) {
+  const motion = flow(el, [{ opacity }, { opacity: 0 }], { ms: MS.base, ease: 'ease-out' })
+  fading.set(el, { motion, again })
+  motion.onfinish = () => {
+    fading.delete(el)
+    el.remove()
+  }
+}
 
 function box(z: number): HTMLElement {
   // On the ground of the page, which its own lets through: the next page does not show under it before it fades.
@@ -43,9 +70,13 @@ function box(z: number): HTMLElement {
   return el
 }
 
-function hang(el: HTMLElement, hold: number, leaving?: Cover['leaving']) {
-  fading.forEach((old) => old.remove())
+function clearFading() {
+  fading.forEach((_, old) => old.remove())
   fading.clear()
+}
+
+function hang(el: HTMLElement, hold: number, leaving?: Cover['leaving']) {
+  clearFading()
   cover = { el, leaving, timer: setTimeout(fade, hold) }
 }
 
@@ -138,8 +169,7 @@ export function useHoldCover(on: boolean) {
 
 export function dropCover() {
   lifted = -Infinity
-  fading.forEach((old) => old.remove())
-  fading.clear()
+  clearFading()
   if (!cover) return
   clearTimeout(cover.timer)
   cover.el.remove()
@@ -159,11 +189,8 @@ function fade() {
   clearTimeout(timer)
   cover = null
   lifted = performance.now()
-  fading.add(el)
+  told()
   el.style.opacity = '0'
   leaving?.(el)
-  flow(el, [{ opacity: 1 }, { opacity: 0 }], { ms: MS.base, ease: 'ease-out' }).onfinish = () => {
-    fading.delete(el)
-    el.remove()
-  }
+  out(el, 1, false)
 }

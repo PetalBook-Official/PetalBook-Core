@@ -46,7 +46,7 @@ Fades use `ease-out`. Arriving content travels 8 px, no more. Another duration o
 | Arrive | the shapes of `skeletons.tsx`, `<Skeleton>`, `<Arrive waiting>` | the content fades in where its placeholder was (below) |
 | Open | `useOpening(on)` | a page, a tab or a view that takes the place of another fades in, also when it is there at once |
 | Rows | `<Rows>` | a list whose rows come, go and change places (below) |
-| Reveal | `<Reveal open>` | something that needs room of its own (a message, a section, a banner with `edge`): the room opens and closes, and the gap of a flex column, or of a grid of one column, with it |
+| Reveal | `<Reveal open>` | something that needs room of its own (a message, a section, a banner with `edge`): the room opens and closes, and the gap of a flex column, or of a grid of one column, with it. Never directly in `space-y-*`, whose margins it does not know |
 | Steps | `<Steps step depth>` | one surface with several stages (below) |
 | Theme | `providers/theme.tsx` | the browser fades a picture of the page in its old colors out over the page in the new ones |
 | Placeholder | `[data-placeholder]`, `pb-late` | shows only after 150 ms, so a quick answer never shows it; one wait counts once, however many placeholders it goes through |
@@ -66,8 +66,8 @@ A message about a failed try stays while the next try runs, at 60%, and fades in
 - **What stands.** The top bar, its bell and the button of the sidebar are the same from page to page: `data-stands="frame"` keeps an element and fades what is in it, `data-stands="all"` keeps all of it. `data-stands="name"` is the title in the bar: it stands when the next page has the same words in it, and fades otherwise.
 - **The bar of a page whose code is read.** `RouteWaiting` draws the real top bar with the page's name, and the placeholder below it with what the page has over its list. A bar is never a placeholder.
 - **Code.** `chunk(() => import(…))` with `waiting={…}` instead of `lazy` and `Suspense`: React holds back what follows a fallback for 300 ms, and leaves the old page on screen while the code of the new one is read. `.ahead()` reads it before it is asked for; code that was read is drawn at once.
-- **One surface fades once.** Where a part of the page and what is in it would both fade in, the part does (`arrive`, `settleFades`): two fades over each other are slower than either.
-- **Under a cover** nothing of this plays: the copy that fades off the page is its motion. What comes after the copy has gone fades in as anywhere.
+- **One surface fades once.** Where a part of the page and what is in it would both fade in, the part does (`arrive`, `settleFades`): two fades over each other are slower than either. What comes into a part that is already half seen has a fade of its own, and the rest of the part goes on by itself; a part with a ground or a line of its own keeps its fade.
+- **Under a cover** nothing of this plays while the copy is in full: the copy that fades off the page is its motion. It waits for the placeholders under it, within its longest time. If the wait is longer, the copy fades to the placeholder, which then shows without its delay, never to bare ground; content that comes while the copy is still going fades in as the copy goes on from where it is. What comes after that fades in as anywhere.
 
 ### The theme
 
@@ -124,11 +124,11 @@ The app and the administration have one frame (`layout/AppShell`). The sidebar's
 | Site and organization | fades in 200 ms | nothing travels: they are as deep |
 | Section to section, tab to tab, a person or an organization | no copy | the content fades in, 200 ms; the title and the tabs with it where they are another section's |
 
-- **The cover** (`components/ui/cover.ts`, shared with the sign-in). A copy of the whole page as it is on the screen, scrolled as it is, lies over the finished new one, takes no tap and fades. The bottom bar of a phone is left out, so it answers at once. It stays in full for 250 ms at most while something waits under it (`useHoldCover`: a placeholder, a redirect). A page of more than 2,500 elements is not copied: the new one fades in.
+- **The cover** (`components/ui/cover.ts`, shared with the sign-in). A copy of the whole page as it is on the screen, scrolled as it is, lies over the finished new one, takes no tap and fades. The bottom bar of a phone is left out, so it answers at once. It stays in full for 250 ms at most while something waits under it (`useHoldCover`: every placeholder does, and a redirect). A page of more than 2,500 elements is not copied: the new one fades in.
 - **A drawer** that is open on a phone slides out over the crossing, as it does when a section is chosen: a sheet whose page goes while it closes leaves a copy that goes on from there (`useExitOwner`).
 - **Code is read ahead** (`chunk(…).ahead`, `lib/preload`) when a way in is reached: the menu that holds the entry opens, or a pointer, a finger or the keyboard touches the entry, a section or a tab. Only code: data is never read for a pointer. A page whose code is read is drawn at once, with no placeholder. A read ahead that fails says and does nothing (`readAhead`); only code that was asked for may reload the page after an update.
 - **The way back** leads to the page the administration was entered from, as far down as the person was. It is kept for the tab, the person and the organization. With nothing to return to it leads to the space's home.
-- **Scroll** (`lib/navPlaces`), on every width: a new page opens at the top; Back and Forward put it where it was. The app's sidebar comes back scrolled as it was left.
+- **Scroll** (`lib/navPlaces`), on every width: a new page opens at the top; Back and Forward put it where it was. A strip of tabs that brings its current tab into view scrolls itself, never the page. The app's sidebar comes back scrolled as it was left.
 - **While an answer is read** the frame is drawn with what is known (sections, scope, title, tabs) and only the content waits. An answer that cannot be read is said in the content's place, with a way to try again.
 - **An address that is not the person's** (no administration, no such organization) is an ordinary page beside the app's own sidebar (`useAdminAbsent`).
 - **Focus** that is lost in a crossing goes to the page (`main`) in the first frame; after a change of scope, to the scope control.
@@ -139,4 +139,4 @@ The app and the administration have one frame (`layout/AppShell`). The sidebar's
 
 Unit tests run with motion off (`exitGhostSwitch.off`), so they find the page only once. A test of motion switches it on with a recorded `animate` and checks what moves and which way, that the page is usable in the first frame, that a change cut short leaves nothing, and that less motion records nothing. No test waits for real time or asserts pixels.
 
-`placeholders.test.ts` reads the sources: words, a spinner or nothing in place of content, `Suspense`, a bar drawn by hand and a duration that is not a token fail it, unless the file is on its short list with a reason.
+`placeholders.test.ts` reads the sources: words, a spinner or nothing in place of content, `Suspense`, a bar drawn by hand, a `Reveal` directly in `space-y-*` and a duration that is not a token fail it, unless the file is on its short list with a reason.

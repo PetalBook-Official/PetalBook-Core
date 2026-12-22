@@ -2,7 +2,6 @@ import { createContext, useContext, type ReactNode } from 'react'
 import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sidebarOpenAt } from '@/lib/sidebarMemory'
-import { useHoldCover } from '@/components/ui/cover'
 import { SECTION_SHAPE, type AdminShape } from '@/components/admin/adminShapes'
 import { columns } from '@/components/admin/home/tileColumns'
 import { PANEL } from '@/components/admin/Panel'
@@ -687,8 +686,6 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
   const { start, banner } = useTitleBar()
   const row = useTitleRow(!phone && !banner)
   const wide = row['data-titlebar-row'] === ''
-  // The page that was left stays a moment longer: a code read that is quick goes straight to the finished page.
-  useHoldCover(true)
   return (
     <Busy slot="admin-frame" className="flex min-h-dvh w-full min-w-0 flex-col bg-background">
       {wide && start && (

@@ -253,7 +253,8 @@ function ToLastSpace() {
   const spaces = useSpaces()
   const session = useSession()
   const { search, hash } = useLocation()
-  useHoldCover(spaces.isPending)
+  // Up to the page it leads to: a copy that lies over it does not go in between.
+  useHoldCover(spaces.isPending || !!spaces.data?.spaces.length)
   // It leads to the home of a space: that is what stands here meanwhile.
   if (spaces.isPending) return <RouteWaiting kind="home" />
   if (spaces.isError && !spaces.data)

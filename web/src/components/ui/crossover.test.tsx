@@ -4,6 +4,7 @@ import { act, useEffect, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { installDomShims } from '@/testing/harness'
+import { PanelSkeleton } from '@/components/skeletons'
 import { arrive } from './arrive'
 import { dropCover, useHoldCover } from './cover'
 import { Crossover } from './motion'
@@ -13,6 +14,7 @@ import { Crossover } from './motion'
 interface Run {
   el: Element
   frames: Keyframe[]
+  cut: boolean
   end: () => void
 }
 let runs: Run[] = []
@@ -26,8 +28,14 @@ beforeAll(() => {
   exitGhostSwitch.off = false
   Object.assign(Element.prototype, {
     animate(this: Element, frames: Keyframe[]) {
-      const a = { onfinish: null as (() => void) | null, cancel() {} }
-      runs.push({ el: this, frames, end: () => a.onfinish?.() })
+      const run: Run = { el: this, frames, cut: false, end: () => a.onfinish?.() }
+      const a = {
+        onfinish: null as (() => void) | null,
+        currentTime: 0,
+        playState: 'running',
+        cancel: () => void (run.cut = true),
+      }
+      runs.push(run)
       return a
     },
   })
@@ -55,6 +63,7 @@ afterEach(async () => {
 
 let go: (realm: string) => void
 let hold: (on: boolean) => void
+let read: (on: boolean) => void
 function Wait() {
   useHoldCover(true)
   return null
@@ -62,11 +71,14 @@ function Wait() {
 function Frame({ filler = 0 }: { filler?: number }) {
   const [realm, setRealm] = useState('app')
   const [waiting, setWaiting] = useState(false)
+  // Whether the page's data is being read.
+  const [reading, setReading] = useState(false)
   const [wrapper, setWrapper] = useState<HTMLElement | null>(null)
   const [main, setMain] = useState<HTMLElement | null>(null)
   useEffect(() => {
     go = setRealm
     hold = setWaiting
+    read = setReading
   }, [])
   return (
     <div ref={setWrapper} data-wrapper="">
@@ -78,6 +90,7 @@ function Frame({ filler = 0 }: { filler?: number }) {
             <i key={i} />
           ))}
           {waiting && <Wait />}
+          <div>{reading ? <PanelSkeleton /> : <section data-answer="">{realm}</section>}</div>
         </main>
         <nav data-slot="bottom-bar">bar</nav>
       </Crossover>
@@ -154,6 +167,56 @@ describe('a crossing', () => {
     await pass(100)
     arrive([page])
     expect(runs.map((r) => [r.el, r.frames[0]])).toEqual([[page, { opacity: 0 }]])
+  })
+
+  it('stays in full while the content of the page is still read, and goes once, off the finished page', async () => {
+    await show(<Frame />)
+    await act(async () => {
+      go('admin')
+      read(true)
+    })
+    const c = covers()[0]!
+    await pass(200)
+    expect(c.style.opacity).not.toBe('0')
+    runs = []
+    await act(async () => read(false))
+    expect(c.style.opacity).toBe('0')
+    // The copy (and the page's way in) is all that moves: the content is there under it.
+    expect(runs.filter((r) => 'opacity' in r.frames[0]!).map((r) => r.el)).toEqual([c])
+  })
+
+  it('fades to what waits when that takes longer, and makes way for the content as it comes', async () => {
+    await show(<Frame />)
+    await act(async () => {
+      go('admin')
+      read(true)
+    })
+    const c = covers()[0]!
+    const wait = host.querySelector<HTMLElement>('[data-placeholder]')!
+    expect(wait.style.getPropertyValue('--pb-late')).toBe('')
+    await pass(250)
+    expect(c.style.opacity).toBe('0')
+    // Not bare ground: the placeholder shows without its delay.
+    expect(wait.style.getPropertyValue('--pb-late')).toBe('0ms')
+    await pass(100)
+    const first = runs.find((r) => r.el === c)!
+    c.style.opacity = '0.4'
+    runs = []
+    await act(async () => read(false))
+    // The copy goes on from where it is, for as long as the content comes in.
+    expect(first.cut).toBe(true)
+    const answer = host.querySelector('[data-answer]')!
+    expect(runs.map((r) => [r.el, r.frames[0]])).toEqual([
+      [answer, { opacity: 0 }],
+      [c, { opacity: 0.4 }],
+    ])
+    // Once: the next answer does not hold it up again.
+    await act(async () => read(true))
+    // What waits from now on shows at once too.
+    expect(host.querySelector<HTMLElement>('[data-placeholder]')!.style.getPropertyValue('--pb-late')).toBe('0ms')
+    runs = []
+    await act(async () => read(false))
+    expect(runs.some((r) => r.el === c)).toBe(false)
   })
 
   it('leaves nothing when two changes come at once', async () => {

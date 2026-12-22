@@ -132,9 +132,9 @@ describe('a strip of tabs', () => {
     Object.assign(Element.prototype, { animate: () => ({}) })
     vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)
     const seen: unknown[] = []
-    Element.prototype.scrollIntoView = function (o) {
-      seen.push([this.textContent, (o as ScrollIntoViewOptions).behavior])
-    }
+    Element.prototype.scrollTo = function (this: Element, o?: unknown) {
+      seen.push([this.querySelector('[aria-current]')?.textContent, (o as ScrollToOptions).behavior])
+    } as typeof Element.prototype.scrollTo
     const host = document.body.appendChild(document.createElement('div'))
     const root = createRoot(host)
     await act(async () => root.render(<Strip on={0} />))

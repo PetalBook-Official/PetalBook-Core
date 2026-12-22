@@ -45,14 +45,21 @@ export function useScrollFade(ref: RefObject<HTMLElement | null>) {
 // A strip of tabs: the current one (aria-current) is brought into view when the strip appears and whenever the current
 // one changes, so a tab far along the strip is not left off-screen. While the page loads the strip still changes (an entry
 // before it appears, a font comes), so the current tab is brought back each time, until the person does something of their
-// own or the page has had its time to load. Only the strip itself and its scrolling parents move.
+// own or the page has had its time to load. Only the strip itself moves: `scrollIntoView` would scroll the page to it as
+// well, away from where Back has just put it.
 const OWN_MOVES = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
 const SETTLE_MS = 10_000
 
 // `glide`: another one was chosen in a strip that is looked at, so it goes there; the first one is simply in view.
 function keepInView(strip: HTMLElement, cur: Element, glide: boolean) {
   const behavior = glide && motionOk() ? 'smooth' : 'auto'
-  const show = () => cur.scrollIntoView({ inline: 'center', block: 'nearest', behavior })
+  const show = () => {
+    const [at, box] = [cur.getBoundingClientRect(), strip.getBoundingClientRect()]
+    const left = strip.scrollLeft + (at.left + at.width / 2) - (box.left + box.width / 2)
+    // On a wide screen the strip of the settings is a list, which scrolls down.
+    const down = Math.min(0, at.top - box.top) || Math.max(0, at.bottom - box.bottom)
+    strip.scrollTo?.({ left, top: strip.scrollTop + down, behavior })
+  }
   show()
   if (typeof ResizeObserver === 'undefined') return { watch: () => {}, stop: () => {} }
   const sized = new ResizeObserver(show)

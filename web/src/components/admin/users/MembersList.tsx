@@ -334,7 +334,7 @@ export function MembersList({ tenant }: { tenant: string }) {
       <section
         aria-labelledby="emergency-accounts"
         data-slot="emergency-accounts"
-        className={`min-w-0 space-y-2 rounded-lg border p-3 ${CARD_EDGE}`}
+        className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${CARD_EDGE}`}
       >
         <div className="flex items-center justify-between gap-2">
           <h2 id="emergency-accounts" className="flex flex-wrap items-center gap-2 text-sm font-medium">

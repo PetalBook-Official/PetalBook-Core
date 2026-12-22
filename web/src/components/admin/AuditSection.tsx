@@ -184,7 +184,7 @@ export function AuditSection() {
   }, [filters.category, categoryValue])
 
   return (
-    <div className="min-w-0 space-y-4" data-slot="audit-log">
+    <div className="flex min-w-0 flex-col gap-4" data-slot="audit-log">
       {purging && <AuditPurgeDialog onClose={() => setPurging(false)} />}
       {helping && (
         <AuditHelpDialog

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { installDomShims } from '@/testing/harness'
 import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { chunk } from '@/lib/chunk'
+import { arrive } from './arrive'
 import { exitGhostSwitch } from './exitGhost'
 import { Arrive, Reveal, Rows, Swap, useOpening } from './motion'
 import { Skeleton } from './skeleton'
@@ -15,6 +16,7 @@ import { Skeleton } from './skeleton'
 interface Played {
   el: HTMLElement
   frames: Keyframe[]
+  motion: { currentTime: number; playState: string }
   cut: boolean
   end: () => void
 }
@@ -28,16 +30,18 @@ function fakeAnimate(this: HTMLElement, frames: Keyframe[]) {
   for (const side of ['marginTop', 'marginBottom'] as const)
     if (frames[0][side] !== undefined) this.style[side] = String(frames[0][side])
   const end = () => {
+    motion.playState = 'finished'
     this.style.cssText = own
     over()
   }
-  const p: Played = { el: this, frames, cut: false, end }
+  const motion = { currentTime: 0, playState: 'running' }
+  const p: Played = { el: this, frames, motion, cut: false, end }
   played.push(p)
   const cancel = () => {
     p.cut = true
     end()
   }
-  return { id: '', onfinish: null, effect: null, finished, cancel, finish: end }
+  return Object.assign(motion, { id: '', onfinish: null, effect: null, finished, cancel, finish: end })
 }
 
 let root: Root
@@ -399,6 +403,54 @@ describe('one surface', () => {
     // The next change is another one.
     await show(<Page at="three" />)
     expect(played.filter((p) => !p.cut).map((p) => p.el.id)).toEqual(['two', 'three'])
+  })
+
+  it('fades a row once when it is told to twice before anything was seen, however long the frame takes', async () => {
+    await show(<Page at="one" />)
+    await show(<Page at="two" />)
+    const now = performance.now()
+    vi.spyOn(performance, 'now').mockReturnValue(now + 45)
+    arrive([host.querySelector('#two')!])
+    expect(played.map((p) => p.el.id)).toEqual(['two'])
+  })
+
+  it('gives what comes while the part around it still fades a fade of its own, and the rest goes on', async () => {
+    function List({ at, data }: { at: string; data?: boolean }) {
+      return (
+        <div ref={useOpening<HTMLDivElement>(at)}>
+          <main id={at} key={at}>
+            <h1 id="name">{at}</h1>
+            <div id="list">
+              <p id="bar">bar</p>
+              {data && <section id="answer" />}
+            </div>
+          </main>
+        </div>
+      )
+    }
+    await show(<List at="one" />)
+    await show(<List at="two" />)
+    const page = played[0]!
+    expect(page.el.id).toBe('two')
+    page.motion.currentTime = 80
+    await show(<List at="two" data />)
+    arrive([host.querySelector('#answer')!])
+    expect(page.cut).toBe(true)
+    expect(played.slice(1).map((p) => [p.el.id, p.motion.currentTime])).toEqual([
+      ['bar', 80],
+      ['name', 80],
+      ['answer', 0],
+    ])
+    // One with a ground of its own would be there at once: it keeps its fade.
+    await show(<List at="three" />)
+    const next = played.at(-1)!
+    expect(next.el.id).toBe('three')
+    next.motion.currentTime = 80
+    host.querySelector<HTMLElement>('#list')!.style.backgroundColor = 'white'
+    await show(<List at="three" data />)
+    arrive([host.querySelector('#answer')!])
+    expect(next.cut).toBe(false)
+    expect(played.at(-1)!.el.id).toBe('answer')
   })
 
   it('ends the fade a part of it begins with by itself, and not one that was already running', async () => {
