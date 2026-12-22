@@ -1,54 +1,24 @@
-import { useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { fieldsOf, type ConflictInfo } from '@/editor/saveController'
+import { Swap } from '@/components/ui/motion'
+import type { ConflictInfo } from '@/editor/saveController'
 import { t } from '@/i18n'
 import { absoluteTime } from '@/lib/time'
 import { inPlace } from '@/lib/place'
-
-interface Shown {
-  title: string
-  subtitle: string
-  source?: string[]
-  tags: string[]
-  body: string
-}
-
-const line = (label: string, value: string) => (
-  <div className="grid grid-cols-[3.5rem_1fr] gap-2 text-sm">
-    <span className="text-muted-foreground">{label}</span>
-    <span className="min-w-0 break-words">
-      {value || <span className="text-muted-foreground">{t.conflict.none}</span>}
-    </span>
-  </div>
-)
-
-function Version({ heading, shown }: { heading: string; shown: Shown }) {
-  return (
-    <section className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
-      <h3 className="text-sm font-medium">{heading}</h3>
-      {line(t.conflict.title_, shown.title)}
-      {line(t.conflict.subtitle_, shown.subtitle)}
-      {shown.source?.length ? line(t.conflict.source_, t.fmt.list(shown.source)) : null}
-      {line(t.conflict.tags_, t.fmt.list(shown.tags))}
-      <div className="text-sm text-muted-foreground">{t.conflict.body_}</div>
-      {/* Plain Markdown text: it is the file's content, shown as written. */}
-      <pre className="max-h-72 overflow-auto rounded-md bg-muted p-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words">
-        {shown.body || t.conflict.none}
-      </pre>
-    </section>
-  )
-}
+import { compareFields, compareText, LONG_LINE, rowsOf } from './conflictCompare'
+import { ConflictVersion } from './ConflictVersion'
 
 // Two versions of the person's text, or the text and the page file, side by
-// side. Which two is `info.kind`: against the file (the draft was written on a
+// side: what differs, or everything when asked. Which two is `info.kind`: against the file (the draft was written on a
 // version the file has left) or against another draft (another tab or device).
 export function ConflictDialog({
   open,
@@ -63,20 +33,45 @@ export function ConflictDialog({
   onKeepMine: () => void
   onUseTheirs: () => void
 }) {
-  const theirs = fieldsOf(info.theirs.meta)
   const c = inPlace(t.conflict, { ...t.conflict, ...t.local })
   const draft = info.kind === 'draft'
-  const mine = info.mine
   // Nothing says which text is newer: neither is suggested, since the wrong one would be chosen as easily.
   const unsure = draft || info.unsure === true
   const suggested = unsure ? null : info.older ? 'theirs' : 'mine'
   const header = useRef<HTMLDivElement>(null)
   // An older copy kept in this browser: taking the server's version is the default.
   const when = info.older ? absoluteTime(new Date(info.older.savedAt).toISOString()) : ''
+  // The full text is asked for one conflict at a time: another one starts folded.
+  const [fullFor, setFullFor] = useState<ConflictInfo | null>(null)
+  const full = fullFor === info
+  const fields = useMemo(() => compareFields(info), [info])
+  const ops = useMemo(() => compareText(info), [info])
+  const sameText = ops.every((op) => op.type === 'eq')
+  // The comparison by line passes over a last line break, which is then all that differs.
+  const endOnly = sameText && info.theirs.body !== (info.mine.body ?? '')
+  const sameFields = fields.filter((f) => !f.differs && f.mine)
+  // A source that neither copy has is not a field of this page.
+  const shownFields = fields.filter((f) => (full ? f.key !== 'source' || f.mine || f.theirs : f.differs))
+  const rows = useMemo(
+    () => (sameText && !full ? undefined : { mine: rowsOf(ops, 'mine', full), theirs: rowsOf(ops, 'theirs', full) }),
+    [ops, sameText, full],
+  )
+  const folds =
+    sameFields.length > 0 ||
+    (sameText ? ops.length > 0 : rowsOf(ops, 'mine', false).some((r) => r.kind === 'gap')) ||
+    ops.some((op) => op.type === 'eq' && op.text.length > LONG_LINE)
+  const notes = [
+    !full && sameText && !endOnly && !fields.some((f) => f.differs) && c.nothingDiffers,
+    !full && sameFields.length > 0 && c.sameFields(t.fmt.list(sameFields.map((f) => f.label))),
+    !full && sameText && !endOnly && ops.length > 0 && c.sameText,
+    endOnly && c.endOnly,
+    !sameText && c.marked,
+  ].filter(Boolean)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
+        className="sm:max-w-4xl"
+        scroll
         showCloseButton={false}
         // The dialog itself, not its first button: it opens while somebody types, and Enter must not choose for them.
         initialFocus={() => header.current?.closest<HTMLElement>('[role="dialog"]') ?? true}
@@ -88,22 +83,38 @@ export function ConflictDialog({
             {unsure && <span className="mt-1 block">{c.unsure}</span>}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 md:grid-cols-2">
-          <Version
-            heading={info.older ? c.olderMine(when) : draft ? c.draftMine : c.mine}
-            shown={{
-              title: mine.title,
-              subtitle: mine.subtitle,
-              source: mine.source,
-              tags: mine.tags,
-              body: mine.body ?? '',
-            }}
-          />
-          <Version
-            heading={info.older ? c.olderTheirs : draft ? c.draftTheirs : c.theirs}
-            shown={{ ...theirs, body: info.theirs.body }}
-          />
+        <div className="flex shrink-0 items-center gap-3">
+          <div className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {notes.map((note) => (
+              <p key={String(note)} className="line-clamp-2 break-words">
+                {note}
+              </p>
+            ))}
+          </div>
+          {folds && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setFullFor(full ? null : info)}>
+              {full ? c.showDifferences : c.showAll}
+            </Button>
+          )}
         </div>
+        <DialogBody>
+          <Swap on={full ? 'all' : 'differences'}>
+            <div className="grid gap-3 md:grid-cols-2">
+              <ConflictVersion
+                side="mine"
+                heading={info.older ? c.olderMine(when) : draft ? c.draftMine : c.mine}
+                fields={shownFields}
+                rows={rows?.mine}
+              />
+              <ConflictVersion
+                side="theirs"
+                heading={info.older ? c.olderTheirs : draft ? c.draftTheirs : c.theirs}
+                fields={shownFields}
+                rows={rows?.theirs}
+              />
+            </div>
+          </Swap>
+        </DialogBody>
         <DialogFooter className="gap-2 sm:justify-between">
           <Button
             type="button"

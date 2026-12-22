@@ -129,6 +129,8 @@ export interface ConflictInfo {
   mine: Draft
   // For kind `draft`: the other draft.
   draft?: ServerDraft
+  // For kind `draft`: the header of the file. Its other keys are those of `mine` too, unless it has `others`.
+  fileMeta?: PageMeta
   // The text on the left is an older copy kept in this browser: it had been stored on
   // the server as a draft, which is gone since (committed and superseded, or discarded by
   // another device's save), and the page has moved on. `savedAt` is when it was written.
@@ -1761,6 +1763,7 @@ const draftConflict = (file: Page, other: PageDraft, mine: Draft, afterFile = ot
   theirs: draftAsPage(file, other),
   mine,
   draft: toServerDraft(other),
+  fileMeta: file.meta,
   ...(afterFile ? { after: file } : {}),
 })
 const toServerDraft = (d: PageDraft): ServerDraft => ({

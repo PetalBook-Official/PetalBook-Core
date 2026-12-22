@@ -45,7 +45,7 @@ const open = async (info: ConflictInfo) => {
   )
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
   await settle(() => dialog.contains(document.activeElement), 'the focus is in the dialog')
-  const [useTheirs, keepMine] = [...dialog.querySelectorAll('button')]
+  const [useTheirs, keepMine] = [...dialog.querySelectorAll('[data-slot="dialog-footer"] button')] as HTMLElement[]
   return { dialog, useTheirs, keepMine, onKeepMine, onUseTheirs }
 }
 const isMain = (b: HTMLElement) => b.classList.contains('bg-primary')
