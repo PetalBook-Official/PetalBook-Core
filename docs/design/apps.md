@@ -24,7 +24,9 @@ the milestones) are not in this repository and are named, not linked.
 What the owner decided, stated here as decided:
 
 - **The engine first, the split early, the shell paused.** The order is E1, R,
-  E2, S, then phones (§4), so that the server and the clients can change separately.
+  E2, then offline copies of server spaces (O), sign-in for apps (N), the desktop
+  shell (S) and phones (§4). The early split lets the server and the clients change
+  separately; O before N before S is the owner's order of 2026-12-20.
 - **Five repositories, named alike so that every platform is treated alike**
   (§12): `PetalBook-Server`, `PetalBook-Core` (engine, the whole web app,
   bridge contract; public, AGPL-3.0, the CLA kept), `PetalBook-Desktop`,
@@ -49,9 +51,11 @@ What the owner decided, stated here as decided:
   web. A native editor is decided per platform later, from use.
 - **The official server is the default**, a local mode without sign-in exists,
   and the client is open (PetalBook-Core and the platform repositories).
-- **Offline is for the apps only.** The web keeps no offline copies; its
-  offline store, the service worker plan and the server's sync routes were
-  removed (#176). An app does offline itself, with a local engine and Git sync.
+- **Offline is for the apps, and for the engine run with a personal token**
+  (owner, 2026-12-21; §9.3). The web keeps no offline copies; its offline store,
+  the service worker plan and the server's sync routes were removed (#176). The
+  local engine keeps the copies: it reads a server space by Git and writes to it by
+  sending files.
 - **Apps carry no administration**: no site console, no organization console.
   An app has the person's own management only: account, security, app lock,
   preferences, their spaces. Administration stays on the web.
@@ -196,7 +200,9 @@ The web's seams a shell meets:
 | **E1** | The client-only engine binary, `cmd/petalbook-engine`, in this repository (§5) | Built; see §5 | It serves one local space from engine and client packages only, and the single-user contract run passes against it |
 | **R** | The engine and client packages, the web and the bridge contract move into PetalBook-Core; this repository becomes PetalBook-Server and depends on Core (§12) | Done (2026-12-05) in three steps: R1, Core is a nested module, `core/`, with the engine, the client layer and the web at their final paths (server #187); R2, the server depends on Core v0.1.0 as a module and no longer holds `core/` (server #190); R3, the client-side design documents move to Core, this directory | The server builds and passes `make check` and `make contract` against a pinned Core version; Core builds the engine and passes its own tests and the engine's contract run; nothing in Core imports the server. petalbook.app does not serve Core's `go-import` meta yet, so the `replace` fallback of §12 is in place |
 | **E2** | In Core: the engine serving several local spaces; sync between two devices on one repository (the merge of [storage-and-sync.md §4.7](storage-and-sync.md#47-two-devices-using-the-same-repository-of-their-own-owner-2026-11-23), designed, not built; §9.2) | R done. E2 gets its own short design note (the data directory's layout, the space list routes, the sync states) before code | Several spaces in one process; a space follows a remote later, not at once, with the per-page three-way merge and conflict copies, tested with two clones |
-| **S** | The desktop shell (§6), its milestones S1 to S3, in PetalBook-Desktop | The multi-space part of E2 is in a Core release; sync may still be in progress | §6.7 |
+| **O** | Offline copies of server spaces, for the engine with a personal token (§9.3) | E2 done. The slices after the engine's also wait for the open pull requests | The slices of [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-and-pull-requests) |
+| **N** | Sign-in for apps, the server and web side (§8) | O's server slices are merged | Slices A1 to A7 of [native-sign-in.md §15](milestones/native-sign-in.md#15-milestones-pull-requests-and-parallel-work) |
+| **S** | The desktop shell (§6), its milestones S1 to S3, in PetalBook-Desktop | O and N are in a Core release | §6.7 |
 | **Phones** | PetalBook-iOS and PetalBook-Android (§9.4) | A phone engine is designed (§9.4) | Each platform's own design |
 
 **What the early split costs.** The server's storage rounds still to come
@@ -433,7 +439,8 @@ local engine stopped" view with Restart, and keeps the last lines of its stderr
 affected.
 
 **Where things live.** Under the system's app data directory
-(`%APPDATA%\PetalBook`, `~/Library/Application Support/PetalBook`,
+(`%LOCALAPPDATA%\PetalBook`, never the roaming `%APPDATA%`, which a domain
+would copy at every sign-in; `~/Library/Application Support/PetalBook`,
 `$XDG_DATA_HOME/petalbook`): `spaces/<id>/` (the repositories), `state/<id>/`
 (index and state database, outside the repository, so that a synced folder
 never carries a SQLite file), `app.json` (the shell's own settings). One
@@ -549,7 +556,8 @@ adding any other job is asked first (the project's CI rule).
   bridge's sender and payload checks. The kill tests are a written checklist
   run by hand once per system, recorded in the report.
 
-**S2. Sign-in to a server account.**
+**S2. Sign-in to a server account.** The server and web parts below are built
+first, as step N (§4); the shell's part follows here.
 
 - Server: the app client and the `app` resource on the authorization server,
   the handoff into a web session, revocation, the minimum client version
@@ -560,8 +568,8 @@ adding any other job is asked first (the project's CI rule).
 - Web, in Core: `shell.ts` (§7.1), the hidden administration, `account.*`
   calls instead of the sign-in page.
 - Done looks like: sign in with a password, a passkey in the browser, Google,
-  and an organization's SAML; the app's session appears in the person's list of
-  sessions as "PetalBook for macOS", and ending it there signs the app out; an
+  and an organization's SAML; the app appears in the person's list of devices
+  as "PetalBook for macOS", and signing it out there signs the app out; an
   organization that turns on single sign-on only refuses the app's grant made
   without it, and the app asks to sign in again.
 - Tests: Go tests like `internal/oauth`'s and
@@ -589,7 +597,9 @@ adding any other job is asked first (the project's CI rule).
   manual dispatch publishes to `beta`; the update from the previous beta is
   checked by hand once per system and recorded in the release notes.
 
-After these: offline copies of server spaces (§9.3).
+Offline copies of server spaces (§9.3) are built before the shell, for the
+engine with a personal token; the shell adds the switch between the live space
+and its copy.
 
 ## 7. The contract between a shell and the web content
 
@@ -707,6 +717,10 @@ unlocks it; the web neither knows nor can bypass it.
 
 ## 8. Sign-in for native clients
 
+The build design is
+[milestones/native-sign-in.md](milestones/native-sign-in.md). Where it is more
+exact than this section, it decides.
+
 ### 8.1 The choice
 
 | | Sign-in inside the window, cookies | The system browser, authorization code with PKCE |
@@ -735,16 +749,17 @@ https links or a private-use scheme, decided with the phone shells.
    included; the browser's existing session is reused), then sees a short page:
    "Sign in to PetalBook for macOS on this device?" with the device name the
    app sent and Allow / Cancel. No choice of spaces or access: the app is the
-   person, as a browser is.
+   person, as a browser is. A device the server knows gets a page with one
+   button, unless the person has just signed in again for this flow.
 3. The browser goes to the loopback redirect with `code`, `state` and `iss`;
    the shell checks `state` and `iss`, shows "You can close this tab", and
    trades the code and verifier at `/oauth/token` for an access token and a
    refresh token.
 4. The shell asks the server for a handoff ticket
-   (`POST /api/app/session`, bearer: the access token) and opens the window at
-   `https://<official>/app/enter?ticket=…&to=/s/…`. The server makes an
-   ordinary session cookie for the window and redirects to `to` (a same-origin
-   path only).
+   (`POST /api/app/session`, bearer: the access token, with the path to open)
+   and opens the window by `POST https://<official>/app/enter` with the ticket in
+   the body, so it is in no address and no history. The server makes a session
+   cookie for the window and redirects to that path (same-origin only).
 5. At each later launch, or when the web's session ends, the shell uses the
    refresh token (rotating, as now) and repeats step 4. The person sees no
    sign-in page.
@@ -767,14 +782,17 @@ Missing, all small and each tested in S2:
 3. **The `app` resource and an account-wide grant.** Today a grant has one
    tenant and chosen spaces, which fits an MCP client, not a person's device. An
    `app` grant has no tenant and no space list; it records the proof of the
-   sign-in, as a session does. Its access token is accepted by exactly one
-   route, the handoff; an `/mcp` token is refused there, and an `app` token is
-   refused on `/mcp` (the audience check already does that).
+   sign-in, as a session does, and of each organization the person has verified
+   themselves for. Its access token is accepted by the handoff, the device's own
+   routes and the offline copies' routes (§9.3), and nowhere else; an `/mcp`
+   token is refused there, and an `app` token is refused on `/mcp` (the audience
+   check already does that). It enters spaces only as a member.
 4. **The handoff.** `POST /api/app/session` returns a ticket (random, single
-   use, 60 seconds, kept hashed in memory); `GET /app/enter` trades it for a
+   use, 60 seconds, kept hashed in memory); `POST /app/enter` trades it for a
    session cookie. The session carries the grant's ID: ending the grant ends
-   its sessions; the session is listed as the app ("PetalBook for macOS, this
-   device name"), and ending that session from the list revokes the grant too.
+   its sessions. The app is listed among the person's devices ("PetalBook for
+   macOS, this device name") and is signed out there; its window sessions are not
+   in the list of browser sessions.
    The session is fresh for the step-up only if the sign-in in step 2 was
    within ten minutes, by the existing rule of the proof's time.
 5. **Revocation by the client**: `POST /oauth/revoke` (RFC 7009) for sign-out
@@ -797,17 +815,17 @@ handoff adds one route and keeps one way of being signed in on the web.
   fall back to a fixed key; detection **to verify**) the token is not written
   and the person signs in at each launch. Access tokens and tickets live in
   memory only.
-- **The window's cookie** for an app session has no `Max-Age`; a new one is
-  handed off at each launch. If Electron keeps session cookies across exits
-  (**to verify**), the server's short life for app sessions bounds the
-  exposure.
+- **The window's cookie** for an app session lasts at most 24 hours; a new one
+  is handed off at each launch and whenever it ends.
 - **Sign-out in the app** revokes the refresh token (8.3 item 5), ends the
-  session, deletes the stored token and clears the account place's session
-  data (cookies and storage of its partition).
-- **Revocation elsewhere** (the person ends the session on the web, an
+  session, deletes the stored token, clears the account place's session data
+  (cookies and storage of its partition) and removes the account's offline
+  copies, after asking about unsent changes.
+- **Revocation elsewhere** (the person signs the device out on the web, an
   administrator ends their sessions, the account is disabled): the next refresh
-  fails, the shell shows the place as signed out, and the local spaces are
-  untouched.
+  fails and says why, the shell shows the place as signed out, and the local
+  spaces are untouched. Offline copies stay, read-only, unless their removal was
+  asked for.
 
 ### 8.5 Step-up, single sign-on, app lock
 
@@ -820,8 +838,9 @@ handoff adds one route and keeps one way of being signed in on the web.
   count single sign-on are administration, which is not in the app.
 - **Single-sign-on-only organizations.** The sign-in in step 2 is the
   organization's own, in the browser, so it meets the rule, and the grant
-  records that proof. When the rule is turned on later, `gateGrant` refuses a
-  grant made without it and the shell asks to sign in again.
+  records that proof. When the rule is turned on later, the gate of browser
+  sessions refuses a grant made without it, for that organization only, and the
+  app offers its sign-in.
 - **App lock gates the interface; it is not the credential.** It covers the
   window at launch and after a chosen idle time and unlocks by the system's
   authentication. The server does not know about it; while locked, the shell
@@ -843,7 +862,8 @@ handoff adds one route and keeps one way of being signed in on the web.
   the same merge for drafts on the server (the 4.2 item of its §4.6 that was never
   done).
 - **Partial clone** (`--filter=blob:none`) and the attachment repository with a
-  bounded cache exist on the server (3.1) and are engine code.
+  bounded cache exist on the server (3.1). The clone is engine code; the cache is
+  server code.
 
 Gaps for a desktop client:
 
@@ -853,7 +873,7 @@ Gaps for a desktop client:
 | Several spaces in one engine | One process per space is not a release shape | E2 |
 | Sync for a local space (the mode of storage-and-sync §4.7), with the per-page three-way merge and conflict copies | Own-repository sync, and the base for server spaces offline; without the merge any sync either refuses or loses one side | E2 |
 | Drafts | A draft in the app's engine is local; it becomes a commit locally and syncs as a commit. Server drafts of the same person are not seen offline (correct: they are the other device's typing) | E1 (the draft engine moves down) |
-| Attachments | Offline only what is cached; the bounded cache must be reused in the engine | After E2 |
+| Attachments | Offline only what is cached; the server's bounded cache is server code, so the engine gets its own | With server spaces offline (§9.3) |
 | Notifications | Server-only (`/api/notifications`); a local place has none | Not needed |
 | Search index | Already local per space | Nothing to add |
 
@@ -868,32 +888,42 @@ promises, and the merge it needs is the same merge server spaces offline need.
 The merge lives in the engine packages, as that section says, so the server uses the
 same code for its drafts later.
 
-### 9.3 Then (after S): server spaces offline on desktop
+### 9.3 Then (before the shell): server spaces offline on desktop
 
-The app keeps, for the spaces the person marks "Keep on this computer", a clone
-inside its engine, shown in the local place, with a sync state per space.
-Options for how it talks to the server:
+The build design is
+[milestones/server-spaces-offline.md](milestones/server-spaces-offline.md). It
+keeps choice C and makes two changes, both included below: a write sends files
+instead of a Git bundle, and both sides merge, with the server's version keeping
+the page. It is built for personal tokens first and does not wait for sign-in
+(§8).
+
+The app keeps the person's personal space, and the spaces they mark "Keep on
+this device", as clones inside its engine, shown in the local place, with a sync
+state per space. Options for how it talks to the server:
 
 | | How | For | Against |
 |---|---|---|---|
 | A. Clone the provider's remote directly | The space's GitHub or other remote, with the person's own credentials | No server work | Does not exist for server-local spaces; bypasses the server's permissions, history rules and author attribution |
 | B. Git smart HTTP on the server, both ways | `upload-pack` and `receive-pack` per space | Standard tools | A push would write the repository behind the write path: no journal, no index update, no validation, no quota, no author check, no push on to the provider |
-| C. Fetch by Git, write by an endpoint | `upload-pack` only (read), and `POST /api/app/spaces/{space}/apply` taking a Git bundle of the app's commits on top of a commit the server has | Reads are cheap and standard (partial clone works); every write goes through the same write path as the web (txn, journal, index, validation, quotas, push to the provider), merged per page by the shared merge | Two routes to build and secure |
+| C. Fetch by Git, write by an endpoint | `upload-pack` only (read), and `POST /api/app/spaces/{space}/apply` taking the changed files on top of a commit the server has | Reads are cheap and standard (partial clone works); every write goes through the same write path as the web (txn, journal, index, validation, quotas, push to the provider), merged per page by the shared merge | Two routes to build and secure |
 
-**Proposed: C.** The server checks a bundle before it applies anything: its
-base is a commit of the space, it changes only allowed paths, every page
+**Decided: C.** The server checks the files before it applies anything: their
+base is a commit of the space, they change only allowed paths, every page
 validates, sizes are within the tenant's limits, and the author recorded is the
-signed-in person (`via: app`). It applies the bundle's changes as file writes
-on top of the current tip with the per-page merge; what does not merge becomes
-a conflict copy; the answer lists the new tip and the conflict copies.
+signed-in person (`Changed-via: offline`). It applies them as file writes on top
+of the current tip with the per-page merge; what does not merge becomes a
+conflict copy; the answer lists the new tip and the conflict copies.
 
-**What authorizes it**: the `app` grant. The access token gets a second
-audience for these two routes (the Git read path and `apply`), and each request
-is held to the person's permission in the space (read for fetch, write for
-apply) and to the organization's gates, exactly as a session's request is.
-Removing the person from the space stops the next fetch; the app then keeps
-the local copy read-only, marks it "No longer shared with you", and lets the
-person export unsynced changes before removing it.
+**What authorizes it**: a personal write token, or the `app` grant. The app's
+access token gets a second audience for the offline routes, and each request is
+held to the person's permission in the space as a member of it (read for fetch,
+write for apply) and to the organization's gates, exactly as a session's request
+is. Removing the person from the space stops the next fetch; a copy without
+unsent changes is then deleted, and one with unsent changes stays read-only,
+marked "No longer shared with you", so the person can export them first. What
+every other ending does to the copies is one table in the build design (§3.6
+there), and an organization's administrators can have copies of its spaces
+removed (§3.7 there).
 
 **Conflicts are shown** as on the server: a conflict copy is a page next to the
 original, named so it sorts beside it, with a notice in the space and in the
@@ -901,8 +931,10 @@ app's sync state ("2 pages were changed on both sides; both versions kept").
 Nothing is overwritten and nothing is silently combined, so the rule "never
 implicitly drop a draft" holds offline too.
 
-Offline content is never evicted while it has unsynced changes, whatever the
-cache limit.
+Offline content is never evicted while it has unsent changes, whatever the
+cache limit. Unsent changes are deleted only by a removal that the person or an
+organization's administrator asked for, where the dialog says so, or when the
+account itself is deleted.
 
 ### 9.4 Mobile: what is decided, what is open
 
