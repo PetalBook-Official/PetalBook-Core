@@ -552,6 +552,9 @@ describe('the page menu on a phone with the keyboard up', () => {
       height: 400,
       width: 375,
       offsetTop: 0,
+      get pageTop() {
+        return window.scrollY + this.offsetTop
+      },
       offsetLeft: 0,
       scale: 1,
       addEventListener() {},

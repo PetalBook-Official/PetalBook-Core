@@ -33,6 +33,7 @@ interface FakeViewport {
   height: number
   width: number
   offsetTop: number
+  readonly pageTop: number
   offsetLeft: number
   scale: number
 }
@@ -47,6 +48,9 @@ function viewport(height: number) {
     height,
     width: 375,
     offsetTop: 0,
+    get pageTop() {
+      return window.scrollY + this.offsetTop
+    },
     offsetLeft: 0,
     scale: 1,
     addEventListener: (t, f) => void listeners[t].add(f),
