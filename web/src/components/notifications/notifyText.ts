@@ -252,7 +252,12 @@ export function describeNotification(n: NotificationItem): Described {
       }
     // Reports for the administrators who handle them: `count` is how many opened in the hour the notification stands for.
     case 'report_received':
-      return { title: tmo.notice.received.title(str(p.to) === 'site', Math.max(1, num(p.count))), body: '', to: '' }
+      return {
+        title: tmo.notice.received.title(str(p.to) === 'site', Math.max(1, num(p.count))),
+        body: '',
+        // `ref` is the organization's id, or `site`.
+        to: adminPath('reports', undefined, n.ref === 'site' ? null : n.ref),
+      }
     // A report the person sent was closed: whether anything was done, never what or to whom.
     case 'report_closed': {
       const c = tmo.notice.closed

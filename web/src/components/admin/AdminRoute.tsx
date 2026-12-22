@@ -2,7 +2,7 @@ import { Navigate, useLocation } from 'react-router'
 import { shapeOfPath } from './adminShapes'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import { useSiteSettings, useTenant, useTenantOverview, useUserRow } from '@/api/admin'
+import { useReportsOverdue, useSiteSettings, useTenant, useTenantOverview, useUserRow } from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import { useApprovals } from '@/api/safeguards'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
@@ -20,6 +20,9 @@ import { useConsoleFeature } from './useConsoleFeature'
 import { useRolesAccess } from './roles/useRolesAccess'
 import { useConsoleScopes } from './ScopeSelector'
 import { GROUP_IDS, groupOfCategory } from './settings/categories'
+
+// The server counts overdue reports up to here, which stands for this many or more.
+const OVERDUE_MAX = 100
 
 // The tenant made with the server: its people are no organization's (their spaces are their own).
 const DEFAULT_TENANT_ID = '0000000000'
@@ -146,6 +149,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       // A section whose pages the person holds no key for (the feedback's) is not offered.
       .filter((s) => s.tabs.length > 0),
   )
+  // How many open reports are past their time, at the item of the section (the list's own count, asked with one row).
+  const overdue = useReportsOverdue(sections.some((s) => s.key === 'reports')).data ?? 0
   const person = first === 'user' && second !== undefined
   // The organization picked on the settings stays picked from one group to the next.
   const picked = new URLSearchParams(search).get('tenant')
@@ -205,7 +210,21 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
 
   return (
     <AdminLayout
-      sections={sections}
+      sections={
+        overdue > 0
+          ? sections.map((s) =>
+              s.key === 'reports'
+                ? {
+                    ...s,
+                    badge: {
+                      text: overdue >= OVERDUE_MAX ? `${OVERDUE_MAX - 1}+` : String(overdue),
+                      label: tc.overdueReports(overdue, OVERDUE_MAX),
+                    },
+                  }
+                : s,
+            )
+          : sections
+      }
       active={section.key}
       tab={!person && !ofTenant && tabs.length > 1 ? tab?.label : undefined}
       detail={

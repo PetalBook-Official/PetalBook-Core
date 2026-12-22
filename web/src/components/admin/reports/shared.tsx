@@ -1,0 +1,33 @@
+import { useState } from 'react'
+import type { ReportItem } from '@/api/types'
+import { Badge } from '@/components/ui/badge'
+import { tra } from '@/i18n/reportsAdmin'
+import { StatusBadge } from '../StatusBadge'
+
+// The moment the list or the report was drawn first: what "overdue" is measured against.
+export function useNow(): number {
+  return useState(() => Date.now())[0]
+}
+
+export const isOverdue = (r: ReportItem, now: number) => r.state === 'open' && Date.parse(r.due) <= now
+
+// Where a report stands: open or overdue, or what was done; and whether it is held.
+export function ReportBadges({ report: r, now }: { report: ReportItem; now: number }) {
+  const o = r.outcome
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {r.state === 'open' ? (
+        isOverdue(r, now) ? (
+          <StatusBadge tone="danger">{tra.badge.overdue}</StatusBadge>
+        ) : (
+          <StatusBadge tone="warning">{tra.state.open}</StatusBadge>
+        )
+      ) : o?.overturned ? (
+        <StatusBadge tone="info">{tra.badge.overturned}</StatusBadge>
+      ) : (
+        <StatusBadge tone="neutral">{o && o.actions.length === 0 ? tra.badge.noAction : tra.state.closed}</StatusBadge>
+      )}
+      {r.held && <Badge variant="outline">{tra.badge.held}</Badge>}
+    </span>
+  )
+}
