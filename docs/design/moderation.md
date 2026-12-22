@@ -63,7 +63,7 @@ What the texts leave open, and how it is read here:
   *made public or shown to people who did not choose it*. The invitation of
   section 6.5 is what makes this true of shared spaces: without it a stranger's
   pages reach people who chose nothing. A reviewer may still read it more
-  widely (owner question 2).
+  widely (section 15, 2).
 - **What blocking must do.** Apple writes "the ability to block abusive users
   from the service", which can also mean that the operator removes them. We do
   both: `disable_account`, and a block between two people.
@@ -74,7 +74,7 @@ What the texts leave open, and how it is read here:
   block made there would reveal it: the blocker could try names until one is
   refused as blocked. It would also hide nothing, since anyone can read the
   page signed out and the app lists no public pages of others. People can be
-  blocked everywhere the app names them (owner question 2).
+  blocked everywhere the app names them (section 15, 2).
 - **What the filter must be.** No method is named: no word list, service or
   accuracy.
 - **Whether signed-out visitors must be able to report.** The stores speak of
@@ -497,7 +497,7 @@ No service is used, and none is built in this step.
   supports.
 - **Pictures are not checked before publishing.** Reports cover them. This is
   the weakest point against Apple's text and is stated so that nobody is
-  surprised (owner question 2).
+  surprised (section 15, 2).
 - If a service is added, it will be a site setting, off by default, for public
   pages only, named in the privacy policy, and called by the background
   rendering and never by a save.
@@ -973,24 +973,22 @@ publisher from a public page (section 2), outside services, a form for appeals
 (the contact address serves), mail to visitors who report, automatic action by
 count, statistics, and reports of organizations.
 
-## 15. Owner's decisions, and the open question (2)
+## 15. Owner's decisions
 
 
 1. **Decided (2026-12-21): reports are answered within 72 hours**, on the
    official server and as the default everywhere. The number is shown to
    everyone who reports. Both developers are site administrators and receive the
    mail; there is one shared contact address.
-2. **Do we go into the first review with three known gaps?** The filter is a
-   word list that checks only public text and names: pictures are covered by
-   reports, and pages of shared spaces are not checked. A reviewer who types an
-   offensive word on a shared page sees no filter. And a reader cannot block the
-   publisher of a public page from that page, which Google's text asks for.
-   *Recommended: yes. Nothing leaves the server, private work stays unread, and
-   each gap can be closed later if a reviewer objects.* The alternatives: an
-   outside service for the text and pictures of public pages (a third party in
-   the privacy policy); checking shared pages of the personal home in the
-   background; showing publishers' names on public pages, so that they can be
-   blocked.
+2. **Decided (2026-12-21): the first review goes in with three known gaps.** The
+   filter is a word list that checks only public text and names. Pictures are
+   covered by reports, pages of shared spaces are not checked, and a reader
+   cannot block the publisher of a public page from that page, which Google's
+   text asks for. Nothing leaves the server and private work stays unread. Each
+   gap is closed only if a reviewer objects: an outside service for the text and
+   pictures of public pages (a third party in the privacy policy); checking
+   shared pages of the personal home in the background; showing publishers'
+   names on public pages, so that they can be blocked.
 3. **Decided (2026-12-21): in the personal home, strangers can neither find
    everyone nor add them to a space at once.** Adding becomes an invitation the
    person accepts, and the search finds only people one already shares a space
