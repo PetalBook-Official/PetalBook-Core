@@ -411,17 +411,19 @@ record. When the signed-in person owns that device and it is active:
 
 The audit row is `device_reauthorized`, and the person gets an in-app notice,
 without mail: "NORA-LAPTOP signed in again." This is what
-`account.reauthenticate` and a sign-in after expiry use.
+`account.reauthenticate` uses. A sign-in after the grant expired does not: that
+device has ended, and the paragraph on ended devices below applies.
 
 Why not skip the page: the device's ID is not a secret. Any program on the
 computer could open the address in the browser, and with a signed-in browser it
 would get a lasting credential without anyone seeing a page.
 
 A device ID that is not the person's is treated as absent. For an ID that is the
-person's own but whose device has ended, a new device record is made, with
-consent, and the old record is marked **superseded** by it. In both cases the
-install id of the offline design stays the same, so the copies on the device
-keep their rows (server-spaces-offline.md §5.3).
+person's own but whose device has ended (signed out, revoked or expired), a new
+device record is made, with consent, `device_added` and its mail, and the old
+record is marked **superseded** by it. In both cases the install id of the
+offline design stays the same, so the copies on the device keep their rows
+(server-spaces-offline.md §5.3).
 
 **`prompt=login`.** A signed-in browser that is sent to the sign-in page is sent
 straight back, which would be an endless loop. So `/oauth/authorize` sends the
@@ -538,13 +540,14 @@ the in-process caches. Every trigger uses it.
 | Account disabled | The grant is kept and refused while the account is disabled; window sessions end, `reason: disabled` | `active` | `account_disabled` |
 | Own deletion asked for (7 days) | Ended | `revoked`, by `self` | `device_signed_out` |
 | Account deleted by an administrator, still restorable | Ended | `revoked`, by `admin` | `device_signed_out` |
-| Account gone for good (purged) | Ended; the proofs and the device's name are erased | `revoked`, by `system` | `account_deleted` |
+| Account gone for good (purged) | Ended; the proofs and the device's name are erased | `revoked`, by `system`, `wipe = requested` | `account_deleted`, with a `wipe_receipt` |
 | Not used for `apps.idleDays`, or past the longest age | Ended by the sweep | `expired` | `expired` |
 | Refresh token used twice | Ended | `revoked`, `reuse_detected` | `reuse_detected` |
 | Signed in again on the same device | The old grant ends | `active`, with the new grant | `replaced`, to the old token |
 | Logout sent by the identity provider (SAML) | The sign-in of the device: ended. Another organization's proof: the grant stays without that proof, and its window sessions end | `revoked`, by `system`; or `active` | `device_signed_out`; or none |
 | Sign-in provider deleted, or Apple reports that the person stopped using it (§8.1.1) | Ended when it was the device's sign-in | `revoked`, by `system` | `device_signed_out` |
 | Membership of an organization ends | Both stay, without that organization's proof | `active` | None |
+| Membership of an organization suspended | Both stay; that organization's spaces are closed until the suspension is lifted | `active` | None |
 
 - **A SAML sign-in is recorded on the grant** (provider, `NameID`,
   `SessionIndex`), as it is on a session. The provider's logout ends only
@@ -560,7 +563,10 @@ the in-process caches. Every trigger uses it.
 could be told a reason. An ended app grant stays, with `ended` and
 `end_reason`, for 90 days, and for 400 days when its copies are to be removed or
 a removal is waiting. After that its token is unknown, and an unknown token
-never removes anything.
+never removes anything. While a deleted account can still be restored (up to 365
+days, by `recycle.days`), its ended grants are not swept, so the purge can still
+turn them into a removal. The tombstone of a purged person stays as long as their
+ended grants do (§10).
 
 **Who learns of a removal, and who gets the receipt.**
 
@@ -605,8 +611,10 @@ owns what lives on the device. The same list is in its §5.7.
    the copies read-only.
 4. **Confirmation.** After deleting, the device posts the receipt to
    `POST /oauth/device/wiped` (§9.6). The device becomes `wipe = done`, the
-   audit row `device_wiped` is written, and the person gets a notice. It is the
-   same audit kind for a token's device. A device that never comes back stays
+   audit row `device_wiped` is written, and the person gets a notice, unless the
+   account is gone. The copies of organizations' spaces on it are marked as
+   removed, so their consoles stop waiting. It is the same audit kind for a
+   token's device. A device that never comes back stays
    `requested`. The list says "Waiting for the device to connect", so nobody is
    told data is gone when it is not.
 5. **Unsynced count.** The app reports it through `POST /api/app/device` only:
@@ -1093,8 +1101,9 @@ members, whenever the token is one the server knows:
 - `device_signed_out`;
 - `device_wipe` (always with `copies: "remove"`);
 - `account_disabled`;
-- `account_deleted` (always with `copies: "remove"`, and no receipt: nobody is
-  left to be told);
+- `account_deleted` (always with `copies: "remove"`, and with a receipt like any
+  removal: the person is gone, but an organization may be waiting for the
+  confirmation, server-spaces-offline.md §3.7);
 - `expired`;
 - `reuse_detected`;
 - `replaced`;
@@ -1262,9 +1271,19 @@ CREATE UNIQUE INDEX app_devices_grant ON app_devices(grant_id) WHERE grant_id <>
 CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 ```
 
-`ON DELETE CASCADE` does not run when a person is purged: their row in `users`
-stays as a tombstone. `PurgeUserData` therefore gets its own statements, which
-end the grants with `account_deleted` and erase the proofs and the device names.
+**When a person is purged**, `ON DELETE CASCADE` does not run at once: their row
+in `users` stays as a tombstone. `PurgeUserData` deletes all of the person's
+grants today. It will delete only the MCP ones. The app grants, those that had
+ended before included, get `account_deleted`, the proofs and the device names
+are erased, and the devices get `wipe = requested`.
+
+The cascade would run later. The daily `SweepTombstones` deletes the tombstone
+once nothing names the person, usually when the audit log's 90 days are over,
+and the devices and grants would go with it, long before the 400 days of §6.3.
+So the sweep gets one more condition: a tombstone stays while a row of
+`app_devices`, `oauth_grants` or `offline_copies` names it. Each is one lookup by
+an index that starts with the person. The hourly sweep deletes those rows when
+their time is over, and the next daily sweep the tombstone.
 
 `oauth_grants` gains:
 
@@ -1511,8 +1530,12 @@ the difference from a sign-out made elsewhere, which keeps them, read-only.
     are checked, each event is handled once, and an event can only unlink and
     sign out, never delete data or sign anyone in.
 16. **Privacy.** The device record keeps no IP address and no hardware
-    identifier. The device name is the person's to change. All of it is
-    deleted with the account.
+    identifier. The device name is the person's to change. When the account
+    is deleted for good, the name and the proofs are erased at once. The rest of
+    the record (platform, system, app version, times), under an id that names
+    nobody any more, is kept for up to 400 days so that the device can still be
+    told to remove its data, and is then deleted (§6.3, §10). The privacy statement
+    and the stores' data forms must say so.
 
 ## 14. Tests
 
@@ -1540,6 +1563,8 @@ and the contract run on both):
     each;
   - a known device in a signed-in browser, which always sees the page with one
     button;
+  - a device whose grant expired: consent, a new record, `device_added`, and the
+    old record superseded;
   - `prompt=login` on a known device, which replaces the grant without the page,
     does not loop, and refuses a forged start time.
 - **Rotation and reuse**: for an app grant, a refresh rotates; the last
@@ -1589,6 +1614,12 @@ and the contract run on both):
   - an unknown token gets no `copies`;
   - the 20-device limit and the 10-a-day limit;
   - the 90-day sweep;
+  - an account purged, its audit rows gone after 90 days, the tombstone sweep
+    run: on day 150 the refresh still answers `account_deleted`, `copies: remove`
+    and a receipt, and the receipt confirms; after day 400 the devices, the grants
+    and then the tombstone are gone;
+  - an account restorable for 365 days, purged at the end: a device that was
+    ended on the first day still learns of the removal;
   - a site administrator may, an organization administrator gets
     `account_not_held`.
 - **Policy**:

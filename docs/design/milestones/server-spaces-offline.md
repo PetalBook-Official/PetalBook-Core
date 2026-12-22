@@ -5,7 +5,7 @@ English | [简体中文](server-spaces-offline.zh-CN.md)
 Status: build design, corrected on 2026-12-21 after it was checked against the
 code and against [native-sign-in.md](native-sign-in.md). Nothing here is built.
 This document turns
-[apps.md §9.3](../apps.md#93-then-after-s-server-spaces-offline-on-desktop)
+[apps.md §9.3](../apps.md#93-then-before-the-shell-server-spaces-offline-on-desktop)
 into a buildable plan. It is step 2 of the owner's app order of 2026-12-20:
 (1) merge the open pull requests and cut a Core release, (2) offline copies
 of server spaces, (3) sign-in for native apps, (4) the desktop shell. It
@@ -485,9 +485,13 @@ apply (§1.3), which stores them where the space keeps attachments.
   the copy.
 - **An archived or evicted space** is not lost: fetch answers `503 restoring`
   with `Retry-After`, and the copy stays as it is.
-- **A space an administrator disabled**, or whose organization is disabled:
-  `403 space_disabled`, and heads reports `disabled`. The copy stays,
-  read-only, unsent changes included, until the space is enabled again.
+- **A space an administrator disabled**, or whose organization is disabled, or in
+  whose organization the person's membership is suspended: `403 space_disabled`,
+  and heads reports `disabled`. The copy stays, read-only, unsent changes
+  included, until the space is enabled again or the suspension is lifted. The
+  web answers a suspended member `404`; the device routes must not, because a
+  `404` releases the copy. An organization that does not want to leave the copy
+  there asks for its removal (§3.7).
 - **Made a viewer:** apply answers `403 no_permission`. The copy becomes
   read-only. Unsent changes are kept, with "Export unsent changes", until the
   person exports them or regains `write`.
@@ -535,9 +539,10 @@ in every refusal of a credential it knows:
 | Signed out on the device itself | The device forgets the token | Revoked by the app | `keep`; the device has already asked and removed them (§3.4) |
 | All sessions ended by a site administrator | Goes on | Ended | `keep` |
 | Temporary password set by an administrator | Revoked | Ended | `keep` |
-| Removed from the organization, by its administrator or by SCIM | Revoked, when bound to it | Goes on without that organization's proof; its spaces are `gone` | `release` |
-| Organization deleted | Deleted, when bound to it | Goes on; its spaces are `gone` | `release` |
-| Organization merged into another | Deleted, when bound to the one that went | Goes on; the spaces are in the target | `keep` for a person who is a member of the target, otherwise `release` |
+| Left the organization, or removed from it by its administrator or by SCIM (`DELETE`) | Revoked, when bound to it | Goes on without that organization's proof; its spaces are `gone` | `release` |
+| Membership suspended, by SCIM (`active: false`) or by an administrator | By SCIM: revoked, when bound to it, and not given back when the suspension is lifted. By an administrator: goes on | Goes on; its spaces are `disabled` (§3.4) | `keep` |
+| Organization deleted | Already revoked, when bound to it: an organization is deleted only once its members have left. The row goes with it | Goes on; its spaces are `gone` | `release` |
+| Organization merged into another | Revoked when the person is moved, if bound to the one that went. The row goes later, when that organization leaves the recycle bin | Goes on; the spaces are in the target | `keep` for a person who is a member of the target, otherwise `release` |
 | Logout sent by the identity provider (SAML) | Goes on | Ended when that provider was the sign-in. Otherwise it goes on without that provider's proof | `keep` |
 | Sign-in provider deleted, or Apple reports that the person stopped using it | Goes on | Ended when it was the sign-in | `keep` |
 | Signed in again on the same install | Goes on | Replaced by the new sign-in | `keep` |
@@ -551,13 +556,17 @@ Rules for all rows:
 - **An app's sign-in that goes on** has no ending to report. Its copies of the
   spaces that were lost are released through `gone` in heads, so the outcome is
   the one in the last column.
+- **A merge is not a removal.** The server takes each person out of the merged
+  organization with the same call as an ordinary removal. The merge passes its own
+  value, so that `release` is not written.
 - **The strongest value wins** (`remove`, then `release`, then `keep`). A later
-  ending never weakens an earlier one. The person may still ask for removal
-  after a credential has ended.
+  ending also reaches credentials that have already ended, and only raises their
+  value: someone suspended and then removed gets `release`. The person may still
+  ask for removal after a credential has ended.
 - **Refusals that end nothing** also carry `copies`, always `keep`: a disabled
-  account, an organization that asks for its single sign-on, tokens or apps
-  turned off. The credential works again when the reason is gone. A person
-  changing their own password ends no credential.
+  account, a suspended membership, an organization that asks for its single
+  sign-on, tokens or apps turned off. The credential works again when the reason
+  is gone. A person changing their own password ends no credential.
 - **Single spaces.** The same answers carry `remove: [space ids]`, the copies on
   this install whose removal was asked for and not yet confirmed (§3.7). They
   are removed whatever `copies` says.
@@ -735,11 +744,14 @@ The server's index is never shipped:
   (`SpaceRead` for heads, info, fetch and files; `SpaceWrite` for apply) **as a
   member of it**: an administrator's way into spaces they are not a member of
   does not count. It is also held to the organization's gates (single sign-on,
-  `features.offline`, `features.tokens` for tokens, a disabled account) and the
+  `features.tokens` for tokens, a disabled account) and the
   minimum client version (apps.md §10, `426 client_too_old`). A space the
   credential does not reach answers `404`. The route table in
   `internal/api/routes.go` names the permission of each route, as for every
   other route.
+- **`features.offline` closes only what brings content to a device:** info, fetch,
+  files and new copies. With it off, heads still answers (`off`), and staging and
+  apply are still accepted, so that changes already made reach the server (§3.4).
 
 ### 5.2 Routes
 
@@ -762,7 +774,7 @@ All under `/api/app/`, all needing a credential (§5.1):
 | `ok` | May be read and written | Syncs |
 | `readonly` | May be read, not written | Read-only; still fetches |
 | `off` | `features.offline` is off | Sent, then removed (§3.4) |
-| `disabled` | The space or its organization is disabled | Read-only until it is enabled |
+| `disabled` | The space or its organization is disabled, or the person's membership is suspended | Read-only until that is lifted |
 | `restoring` | Evicted or archived | Stays; fetches when it is back |
 | `gone` | Access lost, or the space deleted | Released (§3.4) |
 | `remove` | An administrator asked for its removal | Deleted and confirmed (§3.7) |
@@ -777,7 +789,7 @@ For the person and for administrators, by session:
 | Route | Purpose |
 |---|---|
 | `GET /api/account/tokens` | Each row gains `copies`: the spaces kept with it, the last sync, the unsent count and when it was reported |
-| `DELETE /api/account/tokens/{id}?copies=remove` | Revokes, and asks for removal. Also accepted for a token that has already ended |
+| `DELETE /api/account/tokens/{id}?copies=remove` | Revokes, and asks for removal. Also accepted for a token that has already ended. With `copies=remove` it answers `reverify_required` unless the session is fresh; a plain revocation asks for nothing, as now |
 | `GET /api/admin/offline-copies` | The organization's list (§3.7), paged, filtered by member and space |
 | `POST /api/admin/offline-copies/remove` | `{"user", "install", "spaces"}` |
 | `POST /api/admin/offline-copies/allow` | The same body: "Allow again" |
@@ -800,16 +812,33 @@ PostgreSQL:
   - The row survives a new token, a new sign-in and a new device record: the
     next `PUT` only changes its credential.
   - It follows a space that moves to another organization.
-  - A pending removal is kept for 400 days, longer than a token's longest life.
-- **`credential_ends`**: `(secret hash, reason, copies, remove, ended)`. Rows of
-  tokens disappear: the 90-day sweep deletes them, and so do an account
-  deletion, an organization deletion and a merge, by cascade. The reason and the
-  value of §3.6 would go with them. So a row is written here, in the same
-  transaction, **before any token row disappears**. It has no foreign keys and
-  no personal data. It keeps the strongest value and any pending removals. It is
-  kept for 90 days, or for 400 when its value is `remove` or a removal is
-  pending. App sign-ins do not use it: their ended rows are kept as long
-  (native-sign-in.md §6.3).
+  - **A removal has no time limit of its own.** It holds until an administrator
+    chooses "Allow again", and stays pending until the device confirms. A token
+    may never expire, and an install may connect again years later with a new one,
+    so any limit would let the copy sync again. Only when the account or the space
+    is gone for good does the row go, 400 days after that.
+  - The space and the organization are not foreign keys, so the row outlives them.
+    A purge of the person erases the device name, and the tombstone stays while a
+    row names it (native-sign-in.md §10).
+- **`api_tokens` gains `end_reason` and `end_copies`**, the reason and the value of
+  §3.6. Today a revoked token has only a time, so a removal from an organization
+  and a temporary password look the same. Every statement that sets `revoked`
+  sets both, and its caller must name the reason. A later ending raises
+  `end_copies` on rows that have already ended. A token that only expired has
+  neither, and is answered `keep`. Pending removals are not copied here while the
+  row exists: they are read from `offline_copies`.
+- **`credential_ends`**: `(secret hash, token id, person id, reason, copies, remove,
+  ended)`. Rows of tokens disappear: the 90-day sweep and the purge of an account
+  delete them, and the end of an organization does so by cascade (for a merged one,
+  when it leaves the recycle bin). The reason and the value would go with them. So
+  a row is copied here, in the same transaction, **before any token row
+  disappears**. It has no foreign keys, and nothing about the person but the id,
+  which names nobody once the account is gone. The person id lets a later purge
+  raise the value; the token id finds the copies that a confirmation is about. It
+  keeps the strongest value and any pending removals. It is kept for 90 days, or
+  for 400 when its value is `remove` or a removal is pending, and in any case while
+  a deleted account can still be restored. App sign-ins do not use it: their ended
+  rows are kept as long (native-sign-in.md §6.3).
 - **`app_applies(space, user, change, state, answer, at)`**, keyed by
   `(space, user, change)`, for idempotency (§1.3). Rows older than 7 days are
   removed by the existing sweeper.
@@ -898,7 +927,10 @@ The same list is in native-sign-in.md §6.4.
   when it last synced and the unsent count it last reported. Native sign-in adds
   Devices to the Security page.
 - **Revoke** has one option: "Also remove the offline copies on this device"
-  (`copies=remove`, §3.6).
+  (`copies=remove`, §3.6). It asks for re-verification, as "Sign out and remove
+  data" does for an app (native-sign-in.md §6.2): someone at an unlocked browser
+  could otherwise destroy unsent work. The dialog first shows the unsent count the
+  device last reported, and when.
 - **Organization administrators** see and remove copies of their organization's
   spaces (§3.7). They still get no list of a person's devices or sign-ins.
 
@@ -985,7 +1017,7 @@ run on SQLite and PostgreSQL. One slice at a time edits the server's schema.
 | **E2a** | Core | `client/copies` without routes: account folders, install id, several credentials, the sync loop, settle, the attachment cache, export, and a test upstream that serves `upload-pack` and runs `Space.Apply` | D0, E1a, E1b |
 | **C1** | Core | The contract: `api.md`, types, fixtures, the notification kinds of both designs, `conflictCopies`, the `conflict_copy` check | The open pull requests, D0, E1b |
 | **E2b** | Core | The local engine's `/api/copies` routes; read-only and `copy_setting` refusals | C1, E2a |
-| **S1** | Server | Reading, access and removal: the device routes except staging and apply, `offline_copies`, `credential_ends`, the organization's list and removal, `features.offline` | C1 |
+| **S1** | Server | Reading, access and removal: the device routes except staging and apply, `offline_copies`, the reason and value on `api_tokens`, `credential_ends`, the organization's list and removal, `features.offline` | C1 |
 | **S2** | Server | Staging, apply and `app_applies` | S1 |
 | **W1** | Core (web) | The conflict interface of §2.3 and the Offline page of the local place | C1; final check after E2b |
 | **W2** | Core (web) | Copies per token, and the organization's Offline copies page | S1, W1 |
@@ -1008,8 +1040,13 @@ run on SQLite and PostgreSQL. One slice at a time edits the server's schema.
 The tests that decide whether this is safe to ship: two devices with crossed
 edits; a kill at every stage of §1.4; a device back after nine days with its
 apply row swept; a rewound server; every row of §3.6 with and without unsent
-changes; the removal of one of two spaces on a credential that has expired, was
-revoked or is refused, and after connecting again with a new one.
+changes, asked while the token's row exists and again after it is gone; a
+suspension that is lifted; a merge, before and after the recycle bin is purged;
+a removal still waiting after 14 months for a token that never expires; an
+organization's removal confirmed after the account was purged; an apply with
+`features.offline` off; the removal of one of two spaces on a credential that
+has expired, was revoked or is refused, and after connecting again with a new
+one.
 
 ## 10. Platform and store requirements
 

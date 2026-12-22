@@ -24,7 +24,9 @@ the milestones) are not in this repository and are named, not linked.
 What the owner decided, stated here as decided:
 
 - **The engine first, the split early, the shell paused.** The order is E1, R,
-  E2, S, then phones (§4), so that the server and the clients can change separately.
+  E2, then offline copies of server spaces (O), sign-in for apps (N), the desktop
+  shell (S) and phones (§4). The early split lets the server and the clients change
+  separately; O before N before S is the owner's order of 2026-12-20.
 - **Five repositories, named alike so that every platform is treated alike**
   (§12): `PetalBook-Server`, `PetalBook-Core` (engine, the whole web app,
   bridge contract; public, AGPL-3.0, the CLA kept), `PetalBook-Desktop`,
@@ -49,9 +51,11 @@ What the owner decided, stated here as decided:
   web. A native editor is decided per platform later, from use.
 - **The official server is the default**, a local mode without sign-in exists,
   and the client is open (PetalBook-Core and the platform repositories).
-- **Offline is for the apps only.** The web keeps no offline copies; its
-  offline store, the service worker plan and the server's sync routes were
-  removed (#176). An app does offline itself, with a local engine and Git sync.
+- **Offline is for the apps, and for the engine run with a personal token**
+  (owner, 2026-12-21; §9.3). The web keeps no offline copies; its offline store,
+  the service worker plan and the server's sync routes were removed (#176). The
+  local engine keeps the copies: it reads a server space by Git and writes to it by
+  sending files.
 - **Apps carry no administration**: no site console, no organization console.
   An app has the person's own management only: account, security, app lock,
   preferences, their spaces. Administration stays on the web.
@@ -196,7 +200,9 @@ The web's seams a shell meets:
 | **E1** | The client-only engine binary, `cmd/petalbook-engine`, in this repository (§5) | Built; see §5 | It serves one local space from engine and client packages only, and the single-user contract run passes against it |
 | **R** | The engine and client packages, the web and the bridge contract move into PetalBook-Core; this repository becomes PetalBook-Server and depends on Core (§12) | Done (2026-12-05) in three steps: R1, Core is a nested module, `core/`, with the engine, the client layer and the web at their final paths (server #187); R2, the server depends on Core v0.1.0 as a module and no longer holds `core/` (server #190); R3, the client-side design documents move to Core, this directory | The server builds and passes `make check` and `make contract` against a pinned Core version; Core builds the engine and passes its own tests and the engine's contract run; nothing in Core imports the server. petalbook.app does not serve Core's `go-import` meta yet, so the `replace` fallback of §12 is in place |
 | **E2** | In Core: the engine serving several local spaces; sync between two devices on one repository (the merge of [storage-and-sync.md §4.7](storage-and-sync.md#47-two-devices-using-the-same-repository-of-their-own-owner-2026-11-23), designed, not built; §9.2) | R done. E2 gets its own short design note (the data directory's layout, the space list routes, the sync states) before code | Several spaces in one process; a space follows a remote later, not at once, with the per-page three-way merge and conflict copies, tested with two clones |
-| **S** | The desktop shell (§6), its milestones S1 to S3, in PetalBook-Desktop | The multi-space part of E2 is in a Core release; sync may still be in progress | §6.7 |
+| **O** | Offline copies of server spaces, for the engine with a personal token (§9.3) | E2 done. The slices after the engine's also wait for the open pull requests | The slices of [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-and-pull-requests) |
+| **N** | Sign-in for apps, the server and web side (§8) | O's server slices are merged | Slices A1 to A7 of [native-sign-in.md §15](milestones/native-sign-in.md#15-milestones-pull-requests-and-parallel-work) |
+| **S** | The desktop shell (§6), its milestones S1 to S3, in PetalBook-Desktop | O and N are in a Core release | §6.7 |
 | **Phones** | PetalBook-iOS and PetalBook-Android (§9.4) | A phone engine is designed (§9.4) | Each platform's own design |
 
 **What the early split costs.** The server's storage rounds still to come
@@ -550,7 +556,8 @@ adding any other job is asked first (the project's CI rule).
   bridge's sender and payload checks. The kill tests are a written checklist
   run by hand once per system, recorded in the report.
 
-**S2. Sign-in to a server account.**
+**S2. Sign-in to a server account.** The server and web parts below are built
+first, as step N (§4); the shell's part follows here.
 
 - Server: the app client and the `app` resource on the authorization server,
   the handoff into a web session, revocation, the minimum client version
@@ -881,7 +888,7 @@ promises, and the merge it needs is the same merge server spaces offline need.
 The merge lives in the engine packages, as that section says, so the server uses the
 same code for its drafts later.
 
-### 9.3 Then (after S): server spaces offline on desktop
+### 9.3 Then (before the shell): server spaces offline on desktop
 
 The build design is
 [milestones/server-spaces-offline.md](milestones/server-spaces-offline.md). It
