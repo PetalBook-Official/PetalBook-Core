@@ -42,7 +42,7 @@ func (h *Handlers) ImportMarkdown(c *Call) {
 		if errors.As(err, &tooBig) {
 			WriteError(c.W, http.StatusRequestEntityTooLarge, "invalid", "The file is larger than "+SizeText(max)+", the most this server imports at once.")
 		} else {
-			WriteError(c.W, http.StatusBadRequest, "invalid", "Could not read the file.")
+			BodyFailed(c.W, err)
 		}
 		return
 	}
