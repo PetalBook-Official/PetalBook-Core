@@ -23,7 +23,7 @@ Paths under `internal/` and `cmd/` are the server's repository; `web/`,
   cannot find the blocker or invite them to a space. Inside an organization a
   block silences notifications and does not change who works with whom.
 - **First contact.** In the personal home, being added to a space becomes an
-  invitation that the person accepts (section 6.5, owner question 3).
+  invitation that the person accepts (section 6.5).
 - **Filtering.** Text is checked only when it becomes public or becomes a name
   others see. Private notes and pages of shared spaces are never checked. The
   check is a short word list on this server; nothing is sent elsewhere.
@@ -57,7 +57,7 @@ The wording below is ours.
 What the texts leave open, and how it is read here:
 
 - **How fast "timely" is.** Apple gives no number in this rule. We show a
-  target of our own from a setting, 24 hours by default (owner question 1).
+  target of our own from a setting, 72 hours by default (section 15, 1).
 - **What counts as posting.** Neither text says whether a private note or a
   document shared with chosen people must be filtered. We read "posted" as
   *made public or shown to people who did not choose it*. The invitation of
@@ -403,7 +403,7 @@ can tag or mention one another:
 
 Today anyone who registers on an open server can list its accounts by typing two
 letters, and can add any of them to a space. Blocking helps only after the first
-unwanted contact. Two changes, both proposed to the owner (question 3).
+unwanted contact. Two changes, both decided by the owner on 2026-12-21.
 Organizations keep today's behavior.
 
 **Being added becomes an invitation.** In a space of the personal home, adding a
@@ -614,7 +614,7 @@ Accounts mode only; single-user mode answers `404` on all of it. A token gets
 | `moderation.filter` | choice `off` < `flag` < `refuse` | S, T | `refuse` | `tighten` |
 | `moderation.words` | document `{"refuse", "flag", "allow"}`, 1,000 entries each; `allow` for the site only | S, T | empty | `allow` |
 | `moderation.publicReports` | boolean | S! (the site handles these reports) | on | – |
-| `moderation.respondHours` | limit, 1 to 720 | S, T | 24 | `allow` |
+| `moderation.respondHours` | limit, 1 to 720 | S, T | 72 | `allow` |
 | `moderation.keepDays` | limit, 30 to 3,650 | S, T | 180 | `allow` |
 | `legal.contact` | text: an address or an `https` page | S, T | empty | `allow` |
 | `people.homeSearch` | choice `all` < `known` | S! (the personal home is the site's own) | `known` | – |
@@ -973,13 +973,13 @@ publisher from a public page (section 2), outside services, a form for appeals
 (the contact address serves), mail to visitors who report, automatic action by
 count, statistics, and reports of organizations.
 
-## 15. Questions for the owner
+## 15. Owner's decisions, and the open question (2)
 
-1. **Who answers reports on the official server, and how fast?** The number is
-   shown to everyone who reports. *Recommended: 24 hours, every day, with both
-   developers as site administrators receiving the mail, and one shared contact
-   address.* A target that cannot be kept at weekends should be 72 hours; a
-   missed promise is worse with a reviewer than a longer one.
+
+1. **Decided (2026-12-21): reports are answered within 72 hours**, on the
+   official server and as the default everywhere. The number is shown to
+   everyone who reports. Both developers are site administrators and receive the
+   mail; there is one shared contact address.
 2. **Do we go into the first review with three known gaps?** The filter is a
    word list that checks only public text and names: pictures are covered by
    reports, and pages of shared spaces are not checked. A reviewer who types an
@@ -991,12 +991,10 @@ count, statistics, and reports of organizations.
    the privacy policy); checking shared pages of the personal home in the
    background; showing publishers' names on public pages, so that they can be
    blocked.
-3. **In the personal home, may strangers still find everyone and add them to a
-   space at once?** *Recommended: no, in both. Adding becomes an invitation the
+3. **Decided (2026-12-21): in the personal home, strangers can neither find
+   everyone nor add them to a space at once.** Adding becomes an invitation the
    person accepts, and the search finds only people one already shares a space
-   with, or a whole username or address. Organizations stay as they are.* It
-   stops unwanted contact before it happens, and our reading of Apple's filter
-   rule for shared spaces rests on the invitation. It costs one table and one
-   more step for families and clubs that use the personal home; they can set the
-   search to `all`. If adding stays immediate, blocks are checked when the
-   member is added, and question 2 should be answered with checking shared pages.
+   with, or a whole username or address. Organizations stay as they are. Our
+   reading of Apple's filter rule for shared spaces rests on the invitation. It
+   costs one table and one more step for families and clubs that use the
+   personal home; they can set the search to `all`.
