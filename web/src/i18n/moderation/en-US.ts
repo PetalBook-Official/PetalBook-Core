@@ -78,9 +78,9 @@ export const moderationEn: ModerationMessages = {
     sentTitle: 'Report sent',
     reviewedTitle: 'Already reviewed',
     sentOrganization: (hours: number) =>
-      `It was sent to the administrators of your organization. Reports are to be reviewed within ${hours} hours.`,
+      `It was sent to the administrators of your organization. It is expected to be reviewed within ${hours} hours.`,
     sentSite: (hours: number) =>
-      `It was sent to the site administrators. Reports are to be reviewed within ${hours} hours.`,
+      `It was sent to the site administrators. It is expected to be reviewed within ${hours} hours.`,
     reviewed:
       'You reported this before, and it was reviewed without action. Your report was counted and nothing new was opened.',
     done: 'Done',

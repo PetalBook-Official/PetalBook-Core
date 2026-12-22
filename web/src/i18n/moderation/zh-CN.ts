@@ -74,8 +74,8 @@ export const moderationZhCN = {
     cancel: '取消',
     sentTitle: '举报已发送',
     reviewedTitle: '此前已处理',
-    sentOrganization: (hours: number) => `举报已发送给你所在组织的管理员，应在 ${hours} 小时内处理。`,
-    sentSite: (hours: number) => `举报已发送给站点管理员，应在 ${hours} 小时内处理。`,
+    sentOrganization: (hours: number) => `举报已发送给你所在组织的管理员，预计在 ${hours} 小时内处理。`,
+    sentSite: (hours: number) => `举报已发送给站点管理员，预计在 ${hours} 小时内处理。`,
     reviewed: '你此前举报过此内容，处理结果为不采取措施。本次举报已计数，未新建记录。',
     done: '完成',
     errors: {

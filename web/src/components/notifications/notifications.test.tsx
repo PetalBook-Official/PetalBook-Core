@@ -10,7 +10,6 @@ import { addNotification, addProblems } from '@/api/fixtures/data/area'
 import { invitedBy, shareSpace } from '@/api/fixtures/data/scenes'
 import type { FixtureServer } from '@/api/fixtures/server'
 import NotificationsPage from './NotificationsPage'
-import { expectCompactHit } from '@/testing/touch'
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -251,30 +250,10 @@ describe('the full page', () => {
   })
 })
 
-describe('reporting the space of an invitation', () => {
-  const report = () => document.querySelector<HTMLElement>('[data-slot="invite-notice"] > button')
-  const dialog = () => document.querySelector<HTMLElement>('[data-slot="report-dialog"]')
-
-  it('opens the dialog from the bell, and it stays open over the panel', async () => {
-    await open((server) => (invited(server), ['/']))
-    await settle(() => dotShown(), 'the dot')
-    await click(bell())
-    await settle(() => report() !== null, 'the button')
-    expect(report()!.textContent).toBe(tmo.report.space)
-    expectCompactHit(report()!)
-    await click(report())
-    await settle(() => dialog() !== null, 'the dialog')
-    await click(dialog()!.querySelector('select'))
-    expect(dialog()).not.toBeNull()
-    expect(dialog()!.textContent).toContain(tmo.report.title.space)
-  })
-
-  it('is on the notifications page too, and going to the space is still the row', async () => {
-    let space = ''
-    await open((server) => ((space = invited(server).space), ['/notifications']))
-    await settle(() => report() !== null, 'the button')
-    await click(rows()[0])
-    await settle(() => locationText() === `/s/${space}/`, 'the space')
-    expect(dialog()).toBeNull()
+describe('the notice of being added to a space', () => {
+  it('is a row like the others: reporting is in the menu of the space', async () => {
+    await open((server) => (invited(server), ['/notifications']))
+    await settle(() => rows().length === 1, 'the item')
+    expect(text()).not.toContain(tmo.report.space)
   })
 })
