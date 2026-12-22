@@ -137,6 +137,9 @@ type Space struct {
 
 	mu     sync.Mutex // serializes every change to files and the index
 	closed bool       // set by Close, under mu: later changes are refused before they write
+	// moving is the move of the files that was cut short and is not put right
+	// yet, else nil (move.go). Under mu.
+	moving *notedMove
 	// late are the changes that were accepted and whose files are not in their
 	// places yet (apply_late.go), in their order, and lateNext is when they are
 	// tried again. Both under mu.
@@ -306,6 +309,22 @@ func Open(opt Options) (*Space, error) {
 		clearStaleLocksIfNoGit(root, dirs, log)
 	}
 
+	// A move of the files that a sync began and that was cut short is put right
+	// before anything looks at the files: settings that git had taken away would
+	// be made anew below, and committed. While that cannot be done yet the space
+	// is only read.
+	var moving *notedMove
+	if opt.Remote == nil {
+		moving = readNotedMove(dirs.git, log)
+		if moving != nil {
+			if _, err := g.finishNoted(context.Background(), dirs.git, *moving, time.Now(), log); err != nil {
+				log.Error("a move of the space's files was cut short, and could not be put right yet; nothing is changed until it is", "error", err)
+			} else {
+				moving = nil
+			}
+		}
+	}
+
 	heal := &healer{root: root, repo: g.r, log: log, gitDir: dirs.git}
 	// A local space writes space.yml at the start when there is none: a link
 	// or a file where .petalbook belongs is put right before (see
@@ -314,7 +333,7 @@ func Open(opt Options) (*Space, error) {
 	// back is committed with the first commit. A space that follows a remote
 	// writes nothing there by itself; the first change that does puts it
 	// right, and pushes that first.
-	mayWrite := !opt.NoServiceWrites && (opt.WriteGate == nil || opt.WriteGate() == nil)
+	mayWrite := moving == nil && !opt.NoServiceWrites && (opt.WriteGate == nil || opt.WriteGate() == nil)
 	var refilled []string
 	if opt.Remote == nil && mayWrite && firstBlockedOwn(root) != "" {
 		b := firstBlockedOwn(root)
@@ -477,7 +496,7 @@ func Open(opt Options) (*Space, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites}
+	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, moving: moving}
 	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A panic from here on leaves nothing open: the caller may recover it and

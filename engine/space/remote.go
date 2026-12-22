@@ -1317,6 +1317,9 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 			return zero, err
 		}
 	}
+	if err := s.mayChangeLocked(); err != nil {
+		return zero, err
+	}
 	// A change may make or take away a folder at the root.
 	defer s.forgetAssetsDir()
 	defer s.forgetUnreferenced()

@@ -14,12 +14,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"petalbook.app/core/engine/gitstore"
 )
@@ -400,20 +402,21 @@ func (s *Space) CommitOutside(ctx context.Context, paths []string) error {
 	}
 	s.cm.runMu.Lock()
 	defer s.cm.runMu.Unlock()
-	return s.commitOutsideLocked(ctx, paths)
+	return s.cm.git.commitOutside(ctx, paths, s.log)
 }
 
-func (s *Space) commitOutsideLocked(ctx context.Context, paths []string) error {
+// commitOutside is CommitOutside with the locks held, or before there are any.
+func (g *gitRepo) commitOutside(ctx context.Context, paths []string, log *slog.Logger) error {
 	if len(paths) == 0 {
 		return nil
 	}
-	author, committer := s.cm.git.identities(Author{})
-	made, err := s.cm.git.r().CommitPaths(ctx, paths, commitMessage, author, committer)
+	author, committer := g.identities(Author{})
+	made, err := g.r().CommitPaths(ctx, paths, commitMessage, author, committer)
 	if err != nil {
 		return syncErr(SyncOther, err, "could not commit files changed outside PetalBook: %s", err.Error())
 	}
 	if made {
-		s.log.Info("committed files changed outside PetalBook", "files", len(paths))
+		log.Info("committed files changed outside PetalBook", "files", len(paths))
 	}
 	return nil
 }
@@ -431,7 +434,8 @@ func (s *Space) commitOutsideLocked(ctx context.Context, paths []string) error {
 // the beginning of what it has at from or to was being written by git when the
 // disk was full or the process ended, and is no change (writtenInPart). Nor is
 // one that is not there, of those the move writes: git takes the old file away
-// first.
+// first. When to is lost it cannot be said which those are, and no file that is
+// not there is taken for deleted.
 func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err error) {
 	y, ctx, end, err := s.syncStart(ctx)
 	if err != nil {
@@ -441,13 +445,10 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 	repo := y.repo
 	// With the run lock no git of this space is at work.
 	s.cm.runMu.Lock()
-	left, err := repo.StaleGitLocks(ctx, s.now())
+	err = noGitLocks(ctx, repo, s.now())
 	s.cm.runMu.Unlock()
 	if err != nil {
 		return false, err
-	}
-	if len(left) > 0 {
-		return false, syncErr(SyncBusy, nil, "another git may still be at work in the repository (%s)", left[0])
 	}
 	if err := s.syncFlush(); err != nil {
 		return false, err
@@ -462,61 +463,95 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 	}
 	s.cm.runMu.Lock()
 	defer s.cm.runMu.Unlock()
+	done, touched, err := s.cm.git.finishMove(ctx, repo, from, to, s.log)
+	if touched {
+		s.filesMoved()
+	}
+	return done, err
+}
 
+// filesMoved brings what is known of the files in line with them after a move
+// that was cut short has been put right. Hold mu.
+func (s *Space) filesMoved() {
+	if _, err := s.idx.Sync(s.src, false); err != nil {
+		s.log.Error("could not update the index after finishing a move", "error", err)
+	}
+	s.syncTypes()
+	s.fillEditors()
+	s.forgetAssetsDir()
+}
+
+// noGitLocks removes the locks a git that is gone left, and fails while there
+// is one that may be of a git at work.
+func noGitLocks(ctx context.Context, repo gitstore.Store, now time.Time) error {
+	left, err := repo.StaleGitLocks(ctx, now)
+	if err == nil && len(left) > 0 {
+		err = syncErr(SyncBusy, nil, "another git may still be at work in the repository (%s)", left[0])
+	}
+	return err
+}
+
+// finishMove is FinishMove for one that has made sure that nothing else is at
+// work on the files, and that nothing is pending. touched says whether files
+// may have changed.
+func (g *gitRepo) finishMove(ctx context.Context, repo gitstore.Store, from, to string, log *slog.Logger) (done, touched bool, err error) {
 	head, err := repo.FindCommit(ctx, "HEAD")
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if err := needCommit(ctx, repo, from); err != nil {
-		return false, err
+		return false, false, err
 	}
 	if head == "" {
-		return false, ErrBaseUnknown
+		return false, false, ErrBaseUnknown
 	}
 	known := false
 	if err := needCommit(ctx, repo, to); err == nil {
 		known = true
 	} else if !errors.Is(err, ErrBaseUnknown) {
-		return false, err
+		return false, false, err
 	}
 	if known && head != from {
 		at, err := repo.IsAncestor(ctx, to, head)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		if at {
 			// to is behind the space. The space went there, unless to was
 			// behind from already and the space went on from from.
 			ahead, err := repo.IsAncestor(ctx, from, to)
 			if err != nil {
-				return false, err
+				return false, false, err
 			}
 			on, err := repo.IsAncestor(ctx, from, head)
 			if err != nil {
-				return false, err
+				return false, false, err
 			}
 			if ahead || !on {
-				return true, nil
+				return true, false, nil
 			}
 		}
 	}
 
 	files, err := repo.ModifiedTracked(ctx)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	ids := &knownIDs{Store: repo, at: map[string]map[string]string{from: {}, head: {}}}
 	ours := changeContent{commits: []string{from}, written: map[string][]string{}}
 	seen := map[string]bool{}
 	for _, p := range files {
 		seen[p] = true
+		if !known {
+			ours.written[p] = []string{""}
+		}
 	}
 	if known && to != from {
 		ids.at[to] = map[string]string{}
 		ours.commits = append(ours.commits, to)
 		raw, err := repo.DiffRaw(ctx, from, to)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		for _, c := range treeChanges(raw) {
 			for commit := range ids.at {
@@ -533,7 +568,7 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 	if head != from {
 		raw, err := repo.DiffRaw(ctx, from, head)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		for _, c := range treeChanges(raw) {
 			if _, ok := ids.at[from][c.Path]; !ok {
@@ -555,33 +590,25 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 		}
 		return out
 	}
-	restore, keep, err := splitForRecovery(ctx, ids, s.root, head, ours, files, partOf, s.log)
+	restore, keep, err := splitForRecovery(ctx, ids, g.dir, head, ours, files, partOf, log)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if len(restore) == 0 && len(keep) == 0 {
-		return false, nil
+		return false, false, nil
 	}
-	defer func() {
-		if _, serr := s.idx.Sync(s.src, false); serr != nil {
-			s.log.Error("could not update the index after finishing a move", "error", serr)
-		}
-		s.syncTypes()
-		s.fillEditors()
-		s.forgetAssetsDir()
-	}()
 	if known && head == from && len(keep) == 0 {
 		if err := repo.ResetHard(ctx, to); err != nil {
-			return false, syncErr(SyncOther, err, "could not finish moving the space's files: %s", err.Error())
+			return false, true, syncErr(SyncOther, err, "could not finish moving the space's files: %s", err.Error())
 		}
-		s.log.Info("finished a move of the space's files that was cut short", "files", len(restore))
-		return true, nil
+		log.Info("finished a move of the space's files that was cut short", "files", len(restore))
+		return true, true, nil
 	}
 	if err := repo.Discard(ctx, head, restore); err != nil {
-		return false, syncErr(SyncOther, err, "could not put the space's files back: %s", err.Error())
+		return false, true, syncErr(SyncOther, err, "could not put the space's files back: %s", err.Error())
 	}
-	s.log.Info("took back a move of the space's files that was cut short", "files", len(restore), "kept as changed outside", len(keep))
-	return false, s.commitOutsideLocked(ctx, keep)
+	log.Info("took back a move of the space's files that was cut short", "files", len(restore), "kept as changed outside", len(keep))
+	return false, true, g.commitOutside(ctx, keep, log)
 }
 
 // knownIDs is a Store that knows the blob ids of some paths at some commits, so

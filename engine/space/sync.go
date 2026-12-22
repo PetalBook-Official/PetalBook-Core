@@ -33,8 +33,9 @@ package space
 // Deciding what to do
 // and changing the work tree, the index and the history happen under s.mu and
 // the run lock, after what is pending was committed: nothing writes then, so
-// a merge never sees a half-made change. The lock order is s.mu, then the
-// committer's run lock, as everywhere.
+// a merge never sees a half-made change. A move of the files that is cut short
+// all the same is put right before anything else (move.go). The lock order is
+// s.mu, then the committer's run lock, as everywhere.
 
 import (
 	"context"
@@ -315,6 +316,9 @@ func (s *Space) Sync(ctx context.Context) (SyncResult, error) {
 
 	pushed, merged := false, false
 	done := false
+	if err := s.finishNoted(); err != nil {
+		return res, err
+	}
 	for attempt := 1; attempt <= maxAttempts && !done; attempt++ {
 		res.Attempts = attempt
 		if err := s.syncFlush(); err != nil {
@@ -324,7 +328,7 @@ func (s *Space) Sync(ctx context.Context) (SyncResult, error) {
 			return res, s.syncStopped(err)
 		}
 		y.at("fetched")
-		joined, err := s.syncJoin(ctx, y, JoinOptions{}, &res)
+		joined, err := s.syncJoin(ctx, y, JoinOptions{BeforeMove: s.noteMove}, &res)
 		if err != nil {
 			return res, s.syncStopped(err)
 		}
@@ -679,6 +683,11 @@ func (s *Space) syncJoin(ctx context.Context, y *syncer, o JoinOptions, res *Syn
 	s.cm.runMu.Lock()
 	ids, all, merged, err := s.joinLocked(ctx, y, o, res)
 	s.cm.runMu.Unlock()
+	if err == nil {
+		s.moveEnded()
+	} else if ferr := s.finishNotedLocked(); ferr != nil { // at once, or before the next change
+		s.log.Error("a move of the space's files was cut short, and could not be put right yet", "error", ferr)
+	}
 	s.mu.Unlock()
 	if err != nil {
 		return false, err
@@ -743,7 +752,7 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *S
 		if err := o.moving(ctx, repo, head, tip); err != nil {
 			return nil, false, false, err
 		}
-		if err := repo.ResetHard(ctx, tip); err != nil {
+		if err := repo.ResetHard(context.WithoutCancel(ctx), tip); err != nil {
 			return nil, false, false, syncErr(SyncOther, err, "could not take the repository's files: %s", err.Error())
 		}
 		res.Pulled++
@@ -823,7 +832,9 @@ func (s *Space) moveToTip(ctx context.Context, y *syncer, o JoinOptions, head, t
 	if err := o.moving(ctx, repo, head, tip); err != nil {
 		return nil, false, err
 	}
-	if err := repo.ResetHard(ctx, tip); err != nil {
+	// A move that has begun ends by itself: neither a cancel nor the end of the
+	// caller's time stops git between two files.
+	if err := repo.ResetHard(context.WithoutCancel(ctx), tip); err != nil {
 		return nil, false, syncErr(SyncDirty, err, "the space's files could not be moved to the repository's: %s", err.Error())
 	}
 	res.State = SyncPulled
