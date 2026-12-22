@@ -23,6 +23,7 @@ import type {
   StorageMoveAnswer,
   Job,
   SignInAnswer,
+  EmailCodeRouted,
   EmailCodeSent,
   EmailCodeFinishAnswer,
   EmailSignupInput,
@@ -1195,8 +1196,15 @@ export const api = {
   },
   // Signing in with a mailed code (docs/api.md, "Signing in with a mailed code"). `begin` answers the same for every
   // address; `finish` signs in, or answers the sign-up an address no account has may go on to; `signup` makes it.
-  emailCodeBegin: (input: { email: string; tenant?: string; lang?: string; captcha?: CaptchaAnswer }) =>
-    request<EmailCodeSent>('/auth/email/begin', { method: 'POST', body: input }),
+  // With `route` (the page's Continue), an address whose domain routes to a single sign-on is answered with where, and
+  // no code goes out: one request for the step after the address.
+  emailCodeBegin: (input: {
+    email: string
+    tenant?: string
+    lang?: string
+    captcha?: CaptchaAnswer
+    route?: boolean
+  }) => request<EmailCodeSent | EmailCodeRouted>('/auth/email/begin', { method: 'POST', body: input }),
   emailCodeFinish: async (input: { email: string; code: string; tenant?: string }) => {
     const r = await request<EmailCodeFinishAnswer>('/auth/email/finish', { method: 'POST', body: input })
     if (!r.signup) {

@@ -172,6 +172,8 @@ export interface AuthData {
   register: boolean
   // Signing in with a mailed code is offered (signin.emailCode, mail on); the code mailed is always EMAIL_CODE.
   emailCode: boolean
+  // The page asks for the address first (signin.emailFirst, on by default), whatever domains route.
+  emailFirst: boolean
   // The code each address was sent last (by its lower case), with its wrong tries and the address as it was asked
   // for; and the sign-ups right codes opened, by ticket.
   emailCodes: Record<string, { tries: number; expires: number; asked: string }>
@@ -295,6 +297,8 @@ export interface FixtureOptions {
   passkeys?: boolean
   invite?: AuthData['invite']
   ssoDomains?: AuthData['ssoDomains']
+  // signin.emailFirst: false for the form with the username and the password together.
+  emailFirst?: boolean
   // Change what was built, before the server starts.
   data?: (d: FixtureData) => void
 }
@@ -447,6 +451,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
       passkeys: options.passkeys ?? true,
       register: false,
       emailCode: true,
+      emailFirst: options.emailFirst ?? true,
       emailCodes: {},
       emailSignups: {},
       registerMode: 'invite',

@@ -186,7 +186,7 @@ export const authRoutes: Route[] = [
         register: a.register,
         forgot: a.forgot,
         orgCreation: a.orgCreation,
-        identifierFirst: routed && (a.loginMode === 'dual' || a.loginMode === 'sso_first'),
+        identifierFirst: a.emailFirst || (routed && (a.loginMode === 'dual' || a.loginMode === 'sso_first')),
         ssoEntry: routed && a.loginMode !== 'local_only',
         emailCode: a.emailCode,
       }
@@ -353,6 +353,9 @@ export const authRoutes: Route[] = [
     (c) => {
       const a = c.data.auth
       const email = codeAddress(c)
+      // The page's Continue: a domain routed to a single sign-on is answered with where, and no code goes out.
+      const routed = c.body.route === true ? c.data.auth.ssoDomains[domainOf(email)] : undefined
+      if (routed) return { sso: routed }
       const expires = c.now() + 10 * 60_000
       // The answer is the same for every address; the message goes only where the server would send one.
       const holder = holderOf(a, email)

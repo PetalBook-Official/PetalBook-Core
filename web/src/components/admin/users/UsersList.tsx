@@ -37,6 +37,7 @@ import { AdminPageActions } from '../AdminPageHeader'
 import { Avatar } from '@/components/people/Avatar'
 import { StatusDot } from '../StatusDot'
 import { CreateAccountDialog } from './CreateAccountDialog'
+import { DeletionDueMark } from './DeletionDueMark'
 import { MembersList } from './MembersList'
 import { useUserChange } from './useUserChange'
 
@@ -164,9 +165,12 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         min: 80,
         priority: 2,
         cell: (u) => (
-          <StatusDot tone={u.disabled ? 'warning' : 'success'}>
-            {u.disabled ? tc.users.stateDisabled : tc.users.stateEnabled}
-          </StatusDot>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <StatusDot tone={u.disabled ? 'warning' : 'success'}>
+              {u.disabled ? tc.users.stateDisabled : tc.users.stateEnabled}
+            </StatusDot>
+            <DeletionDueMark due={u.deletionDue} />
+          </span>
         ),
       },
       {
@@ -343,6 +347,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 <StatusDot tone={u.disabled ? 'warning' : 'success'}>
                   {u.disabled ? tc.users.stateDisabled : tc.users.stateEnabled}
                 </StatusDot>
+                <DeletionDueMark due={u.deletionDue} />
                 <span aria-hidden="true">·</span>
                 <span>{t.roles[u.role]}</span>
                 <span aria-hidden="true">·</span>

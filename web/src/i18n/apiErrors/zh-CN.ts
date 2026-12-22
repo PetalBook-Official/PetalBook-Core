@@ -118,6 +118,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   device_flow_expired: '验证码已过期，或没有等待中的登录。请重新开始。',
   confirm_stale: '确认之后情况已发生变化，请重新确认。',
   confirm_required: '这个功能正在使用中。请先查看将停止的内容，再确认。',
+  confirm_mismatch: '输入的用户名与账号不一致。',
+  deletion_blocked: '账号暂时无法删除，请先处理页面上列出的事项。',
 
   // Settings.
   setting_locked: '这项设置已被上一级锁定，不能修改。',

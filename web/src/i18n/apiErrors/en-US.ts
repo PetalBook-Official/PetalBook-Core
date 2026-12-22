@@ -140,6 +140,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   device_flow_expired: 'The code ran out, or there is no sign-in waiting. Start again.',
   confirm_stale: 'Things changed after the confirmation. Confirm again.',
   confirm_required: 'This feature is in use. Look at what would stop, then confirm.',
+  confirm_mismatch: 'The username you typed does not match the account.',
+  deletion_blocked: 'The account cannot be deleted yet. Resolve the items listed on the page first.',
 
   // Settings.
   setting_locked: 'This setting is locked by the level above and cannot be changed.',

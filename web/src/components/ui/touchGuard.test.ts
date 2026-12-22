@@ -61,6 +61,10 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 2,
     why: 'the label row of the email checkbox, and the rows of the quick picks',
   },
+  'pages/auth/LoginPage.tsx': {
+    max: 1,
+    why: 'the row that shows the address in place of its field: as tall as the fields of the same card',
+  },
   'lib/touch.ts': { max: 1, why: 'the helper itself: a segment 44 px wide' },
 }
 

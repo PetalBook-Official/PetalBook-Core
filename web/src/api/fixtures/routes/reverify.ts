@@ -51,6 +51,7 @@ const HIGH_RISK: [string, RegExp, Ask][] = [
   ['POST', /^\/api\/account\/emails(\/primary)?$/, always],
   ['DELETE', /^\/api\/account\/emails\/[^/]+$/, always],
   ['POST', /^\/api\/account\/tokens$/, always],
+  ['POST', /^\/api\/account\/deletion$/, always],
   ['PATCH', /^\/api\/account$/, (b) => typeof b?.email === 'string'],
   ['POST', /^\/api\/account\/links\/[^/]+\/start$/, (b) => b?.purpose === 'signin' || b?.purpose === undefined],
   ['DELETE', /^\/api\/account\/links\/[^/]+$/, always],

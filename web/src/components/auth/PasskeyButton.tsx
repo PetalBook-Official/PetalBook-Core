@@ -3,7 +3,7 @@ import { KeyRound } from 'lucide-react'
 import { api, ApiError } from '@/api/client'
 import type { SignInAnswer } from '@/api/types'
 import { Button } from '@/components/ui/button'
-import { TILE } from './ProviderButtons'
+import { TILE, TILE_MARK } from './ProviderButtons'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure } from '@/lib/webauthn'
 import { t } from '@/i18n'
@@ -71,13 +71,12 @@ export function PasskeyButton({
       <button
         type="button"
         className={TILE}
-        aria-label={full}
         aria-busy={busy || undefined}
         disabled={busy || disabled}
         onClick={() => void go()}
       >
-        <KeyRound aria-hidden="true" className="size-6" />
-        <span className="w-full min-w-0 truncate text-center">{ts.login.passkeyTile}</span>
+        <KeyRound aria-hidden="true" className={TILE_MARK} />
+        <span className="min-w-0 truncate">{busy ? ts.login.passkeyWorking : full}</span>
       </button>
     )
   return (

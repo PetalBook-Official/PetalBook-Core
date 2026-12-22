@@ -12,7 +12,8 @@ import SsoEntryPage from './SsoEntryPage'
 import { RegisterPage } from './MailPages'
 
 // Identifier-first sign-in and the SSO entry (3.6 d4): the address (or username) first; a domain the server routes to
-// an organization's single sign-on goes there, with the address as the hint; anything else goes on to the password.
+// an organization's single sign-on goes there, with the address as the hint; anything else goes on to the password
+// (here, where mailed codes are off; emailFirst.test.tsx has the page with them).
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -56,7 +57,18 @@ const beta: DiscoveredSSO = { ...acme, slug: 'beta-sso', name: 'Beta', icon: '',
 const routed: FixtureOptions = { ssoDomains: { 'acme.example': acme, 'beta.example': beta } }
 
 async function open(path: string, fixtures: FixtureOptions = routed) {
-  m = await mount(routes, { entries: [path], fixtures: { mode: 'accounts', ...fixtures } })
+  m = await mount(routes, {
+    entries: [path],
+    fixtures: {
+      mode: 'accounts',
+      emailFirst: false,
+      ...fixtures,
+      data: (d) => {
+        d.auth.emailCode = false
+        fixtures.data?.(d)
+      },
+    },
+  })
   await settle(() => document.querySelector('main') !== null, 'the page')
 }
 
@@ -107,13 +119,18 @@ describe('identifier-first sign-in', () => {
     await settle(() => passwordInput() !== null, 'the password step')
   })
 
-  it('an address whose organization offers SSO without requiring it gets the button above the password', async () => {
+  it('an address whose organization offers SSO without requiring it goes there too, with the password a link away', async () => {
     await open('/login')
     await identify('ann@beta.example')
-    await settle(() => passwordInput() !== null, 'the password step')
+    await settle(() => linkWith(ts.ended.continueWith('Beta')) !== undefined, 'the SSO step')
+    expect(text()).not.toContain(ts.login.ssoRequired('Beta'))
     expect(linkWith(ts.ended.continueWith('Beta'))!.getAttribute('href')).toBe(
       '/api/auth/oidc/beta-sso/start?return=%2F&login_hint=ann%40beta.example',
     )
+    // Codes are off here: no way to one.
+    expect(buttonWith(ts.emailCode.useCode)).toBeUndefined()
+    await click(buttonWith(ts.login.usePassword))
+    await settle(() => passwordInput() !== null, 'the password step')
   })
 
   it('an address of another domain goes to the password step; "Change" goes back to the first', async () => {
