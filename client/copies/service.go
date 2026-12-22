@@ -681,7 +681,6 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 	}
 	s.mu.Lock()
 	left := s.left[id]
-	delete(s.left, id)
 	s.mu.Unlock()
 	if left {
 		// Signed out a moment ago, and something of that is still in use: the
@@ -708,6 +707,11 @@ func (s *Service) Connect(ctx context.Context, origin, token string) (Account, e
 	})
 	if err != nil && again == nil {
 		err = errors.Join(err, os.Remove(p))
+	}
+	if err == nil {
+		s.mu.Lock()
+		delete(s.left, id) // the folder is one of an account again
+		s.mu.Unlock()
 	}
 	s.wmu.Unlock()
 	if err != nil {
@@ -865,6 +869,9 @@ func (s *Service) MayWrite(id string) error {
 	case c == nil:
 	case s.accounts[c.Account] != nil && s.accounts[c.Account].leaving:
 		return &ReadOnlyError{Reason: ReasonSignedOut}
+	case c.Removing != "":
+		// Its space may be open still, when somebody had it for too long.
+		return &ReadOnlyError{Reason: c.Removing}
 	case c.State == stateReadOnly:
 		return &ReadOnlyError{Reason: c.Reason}
 	case c.halfway:

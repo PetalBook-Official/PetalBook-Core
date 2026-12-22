@@ -163,8 +163,10 @@ func (c *cache) flush(ctx context.Context) {
 	})
 }
 
-// put keeps a file, whose content has size bytes.
-func (c *cache) put(ctx context.Context, space, path string, size int64, r io.Reader) error {
+// put keeps a file, whose content has size bytes. When going, if not nil, says
+// at the end that its copy is on its way out, it is not kept: a removal notes
+// that before it calls forget, so one of the two sees the other.
+func (c *cache) put(ctx context.Context, space, path string, size int64, r io.Reader, going func() bool) error {
 	if size > c.limit {
 		return errTooLargeToKeep
 	}
@@ -175,7 +177,7 @@ func (c *cache) put(ctx context.Context, space, path string, size int64, r io.Re
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer c.remove(tmp.Name())
 	h := sha1.New() // the id Git gives the content, which is the file's tag
 	fmt.Fprintf(h, "blob %d\x00", size)
 	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(r, size+1))
@@ -198,6 +200,9 @@ func (c *cache) put(ctx context.Context, space, path string, size int64, r io.Re
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if going != nil && going() {
+		return ErrNoCopy
+	}
 	if _, serr := os.Stat(to); serr != nil {
 		if err := osfile.Rename(tmp.Name(), to); err != nil {
 			return err
@@ -465,9 +470,10 @@ func (b *backend) get(batch map[string][]chan error) {
 			if b.going() {
 				return ErrNoCopy // turned off meanwhile
 			}
-			err := b.a.cache.put(ctx, b.space, rel, size, r)
-			if b.going() { // it may have come after the rest of the copy went
-				return errors.Join(ErrNoCopy, b.a.cache.forget(ctx, b.space))
+			b.s.at("attachment coming")
+			err := b.a.cache.put(ctx, b.space, rel, size, r, b.going)
+			if errors.Is(err, ErrNoCopy) {
+				return err
 			}
 			tell(rel, err)
 			return nil
@@ -510,7 +516,7 @@ func (p *pass) keepSent(ctx context.Context, snd *sendRow) {
 			continue
 		}
 		rc := p.blob(ctx, f.Blob)
-		if err := p.a.cache.put(ctx, p.r.Space, rel, f.Size, rc); err != nil {
+		if err := p.a.cache.put(ctx, p.r.Space, rel, f.Size, rc, nil); err != nil {
 			p.s.log.Warn("an attachment that was sent is not kept on this device", "error", err)
 		}
 		rc.Close()

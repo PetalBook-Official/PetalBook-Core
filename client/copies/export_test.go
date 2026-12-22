@@ -53,6 +53,10 @@ func (o *Options) SetInUse(open func() []string) {
 	}
 	real := disk{rename: osfile.Rename, remove: spaces.RemoveAll}
 	o.disk.rename = func(from, to string) error {
+		if filepath.Dir(from) != filepath.Dir(to) {
+			// The spaces may be on another disk, behind a link.
+			return errors.New("the folders are not on the same disk")
+		}
 		if len(under(from)) > 0 {
 			return errInUse
 		}
@@ -72,6 +76,14 @@ func (o *Options) SetInUse(open func() []string) {
 		})
 		return errInUse
 	}
+}
+
+// Waiting is how many removals wait for the work on a copy to be over.
+func (s *Service) Waiting(id string) int {
+	c, _ := s.get(id)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return c.stopping
 }
 
 // SetRoomLeft takes n bytes from what a join is told is free.

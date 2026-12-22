@@ -412,6 +412,9 @@ func (s *Service) where(ctx context.Context, r row, up Upstream, cause error) er
 // settled by it, nil for none.
 func (p *pass) join(ctx context.Context, base string, settle *sendRow) error {
 	tip := p.tip
+	if err := p.names(ctx, tip, false); err != nil {
+		return err
+	}
 	if ok, err := p.sp.HasInHistory(ctx, p.r.Shared, tip); err != nil {
 		return err
 	} else if !ok {
@@ -420,9 +423,6 @@ func (p *pass) join(ctx context.Context, base string, settle *sendRow) error {
 		if err := p.sp.KeepHead(ctx); err != nil {
 			return err
 		}
-	}
-	if err := p.names(ctx, tip, false); err != nil {
-		return err
 	}
 	o := space.JoinOptions{RemoteIsOurs: true, Base: base, NoServiceWrites: true, ToTip: true, Room: p.s.room, BeforeMove: func(from, to string) error {
 		err := p.update(ctx, func(r *row) { r.Move = &move{Base: base, Tip: tip, From: from, To: to, Settle: settle != nil} }, nil)

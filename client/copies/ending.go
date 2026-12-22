@@ -430,6 +430,11 @@ func (s *Service) remove(ctx context.Context, id, reason string, confirm bool) e
 			return s.setAccess(ctx, id, stateReadOnly, reason)
 		}
 	}
+	if forced(r.Removing) && !forced(reason) {
+		// It goes already with all that is in it, and a part of it may be deleted:
+		// looked at now, what is left would be kept.
+		reason = r.Removing
+	}
 	if err := s.update(ctx, id, func(r *row) { r.Removing, r.Confirm = reason, r.Confirm || confirm }, nil); err != nil {
 		return err
 	}
@@ -506,7 +511,8 @@ func (s *Service) removeNoted(ctx context.Context, id string) error {
 			}, nil)
 		}
 	}
-	aside := filepath.Join(s.accountDir(r.Account), "removed-"+id)
+	// Beside it: another folder may be on another disk, where it cannot be moved.
+	aside := filepath.Join(filepath.Dir(s.root(id)), "removed-"+id)
 	if there {
 		if err := s.disk.remove(aside); err != nil { // of a try before
 			return err
