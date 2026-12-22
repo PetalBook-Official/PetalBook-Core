@@ -123,6 +123,49 @@ command line, in the remote address, in `.git/config` or in logs.
   10 minutes have passed since the last commit.
 - The commit's author is the editor, and the committer is the service.
 
+**How much typing can be lost.** The page writes to two places, each after a
+short pause and, when no pause comes, after a longest wait counted from the
+first edit that is not there yet:
+
+| Where | Pause | Longest wait |
+|---|---|---|
+| The draft on the server | 1.5 s | 5 s; 20 times the page's work for the last store when that is more; never over 30 s |
+| The copy in the browser's storage | 0.7 s | 2 s |
+
+A pause alone is not enough: somebody who types steadily would store nothing.
+When the browser or the whole app is killed, what is lost is the typing since
+the last store, about 5 seconds, and the request that was out. The browser's
+copy does not help there: a browser writes its storage to disk some seconds
+late. It covers a page that crashed (about 2 seconds are lost), a closed tab, a
+network that is down and a session that ended. The cost for a server is one
+store per 5 seconds for each person who types without a pause, fewer than
+somebody who pauses often already makes. The factor of 20 keeps the conversion
+to Markdown, half a second for 200,000 characters, under a twentieth of the
+page's time.
+
+**Which of two texts is newer.** On opening a page there may be the file, the
+draft on the server and the copy in the browser, and after a crash the copy may
+be from before stores the server has. Clocks do not decide it, since they differ
+between machines; nor does one text beginning with the other, since the shorter
+one may be the result of a deletion; nor that one draft replaced another, since
+the copy may hold words that were never sent. Every text carries a mark of the
+edits it contains instead (`mark`, in the "Drafts" section of `docs/api.md`):
+
+| The browser's copy | The server | What is shown |
+|---|---|---|
+| is contained in the draft | a draft on the current file | the draft; the copy goes |
+| is contained in the draft | a draft the file has moved on from | the draft beside the file, as without a copy |
+| is contained in the draft the file was made of | no draft | the file; the copy goes |
+| was typed on top of the draft or the file there | the file has not moved on | the copy, stored next |
+| has edits the draft lacks, and is not typed on top of it | any draft | both, neither suggested |
+| was once stored, and its draft is gone | the file has moved on | both, the file suggested |
+| was never stored | the file has moved on | both, neither suggested |
+
+The proof through the file is kept in the server's memory (`committed`), so an
+engine that has restarted asks in the cases of the last two rows. Text undone
+back to the file's just before a crash can come back: its draft was deleted,
+and nothing on the server remembers it. Nothing is lost by that.
+
 ### 4.5 When local space is not enough: partial cache
 
 What takes up space is mainly attachments and Git history, not text: the text of

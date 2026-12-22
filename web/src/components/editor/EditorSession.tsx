@@ -956,8 +956,7 @@ export function EditorSession({
   const useTheirs = () => {
     setConflictOpen(false)
     setConflict(null)
-    const shown = controller.useTheirs()
-    showContent(fieldsOf(shown.meta, controller.page.meta), shown.body, true)
+    controller.useTheirs((shown) => showContent(fieldsOf(shown.meta, controller.page.meta), shown.body, true))
   }
 
   // Another tab or device changed what the server has, and this one has nothing

@@ -1483,9 +1483,10 @@ first start works without a network. Newer ones arrive in the background, from t
 first version on every platform (owner, 2026-12-21).
 
 1. After the first screen, and then every 6 hours, the app's own process asks the
-   official server for `/app/ui/<platform>.json`: version, size, hash, the oldest
-   app version and engine API it needs, and a signature.
-2. It checks the signature with a public key inside the app, then the hash, and
+   official server for `/app/ui/<platform>.json`: the interfaces on offer, each with
+   the app versions it is for ("An interface for each app version", below).
+2. It checks the list's signature with a public key inside the app, takes the newest
+   interface that is for its own version, checks the hash, and
    unpacks into a new folder. The private key never lies on the server, so a
    broken-into server cannot send code to apps.
 3. **It is used at the next start**, never under an open page. A desktop app left
@@ -1507,6 +1508,43 @@ first version on every platform (owner, 2026-12-21).
   offered there. Some review risk remains even for corrections. The app also works
   fully without updates, so turning them off for iOS is one setting on our side.
 - An update that needs a newer app or engine waits for that app's own update.
+
+**An interface for each app version** (owner, 2026-12-22). With one newest interface
+for all, an app too old for it would get nothing more, not even a correction, and one
+that got it anyway would show parts that its native half does not have. So the list
+holds one interface for each line of app versions that is still supported:
+
+```json
+{
+  "platform": "ios",
+  "serial": 42,
+  "interfaces": [
+    { "version": "1.3.1", "app": { "from": "1.3.0" }, "engine": 2,
+      "url": "/app/ui/ios/1.3.1.zip", "size": 5242880, "sha256": "…" },
+    { "version": "1.2.6", "app": { "from": "1.2.0", "before": "1.3.0" }, "engine": 1,
+      "url": "/app/ui/ios/1.2.6.zip", "size": 5120000, "sha256": "…" }
+  ]
+}
+```
+
+- `/app/ui/<platform>.json.sig` is an Ed25519 signature of the list's exact bytes. An
+  app refuses a list with a lower `serial` than the last one it accepted, and one for
+  another platform.
+- **The app chooses, not the server.** The list is one file for everybody and can be
+  cached; a mistake or a break-in at the server cannot give an app an interface that is
+  not signed for its version.
+- An interface is offered only to versions it was tested with. `before` is left out for
+  the newest line only.
+- **A new feature with a native part comes with the app's release**, which carries its
+  interface. Updates between releases stay inside what that release can do.
+- **The parts that meet are drawn from one source.** The names, order and icons of the
+  native navigation, its colors and the length of its transitions come from the
+  interface that is running, so a changed look reaches both halves at once. Slice A1
+  gives this a call. Until the interface has answered, the shell shows what it had last.
+- **What a shell lacks is not shown.** The web asks `has(name)` (§7.1) and leaves the
+  entry out, or uses the browser's way. There is no button that does nothing.
+- An older line gets corrections of data loss, security and faults that stop work, not
+  every change. It ends when the lowest app version is raised.
 
 **Versions:**
 

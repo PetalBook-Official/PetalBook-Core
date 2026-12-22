@@ -1,7 +1,14 @@
 // Deciding what to do when a page is opened and there may be two drafts besides
 // the file: the server's (`page.draft`) and this browser's (local).
 //
-// Nothing is decided by clocks on two machines. A local draft records the rev its
+// Nothing is decided by clocks on two machines. The first question is whether the
+// server's text (its draft, or the file it made of one) is known to come after the
+// local copy: both carry a mark of the edits they contain (editMark.ts). If so the
+// copy has no say, whatever it holds: a browser writes its storage to disk seconds
+// late, so after a crash the copy may be from before text the server has, and what
+// the server's text lacks was deleted on purpose.
+//
+// Otherwise a local draft records the rev its
 // text was typed on and digests of what had been sent from it; those go to
 // `reconcile` (reconcile.ts, the one decision) together with what the server shows
 // now. A file or draft that is exactly something this editor sent is its own text
@@ -13,6 +20,7 @@
 import type { Page } from '@/api/types'
 import type { DocJSON } from '@/markdown'
 import type { StoredDraft } from './draftStore'
+import { contains, markOfVersion, mergeMarks, parseMark, type Mark } from './editMark'
 import { contentDigest, oursOf, reconcile, type Ours } from './reconcile'
 import { buildSave, draftAsPage, fieldsOf, type ConflictInfo, type Draft, type Fields } from './saveController'
 
@@ -36,6 +44,8 @@ export interface Seed {
   // The text is on a commit's `textRev` while the file is at its rewritten `rev`
   // (see SaveController.textBase).
   textBase?: { rev: string; base: string }
+  // Which edits the text on screen contains. In a conflict those of that side alone: the choice adds the other's.
+  marks: Mark
 }
 
 export type RestorePlan =
@@ -81,12 +91,20 @@ export function planRestore(
     updated: server!.updated,
   })
 
+  const draftMark = markOfVersion(server?.version)
+  const committedMark = markOfVersion(page.committed?.version)
+  const localMark = parseMark(local?.mark)
+  // What the server's side contains, and what the text does that goes on from both.
+  const serverMarks = server ? draftMark : committedMark
+  const bothMarks = mergeMarks(localMark, serverMarks)
+
   // A copy the server had confirmed as its draft decides nothing: that draft is
   // still there (the plan is the server's, and the copy stays with it), or it was
   // committed, or replaced or deleted by a request that named it, and then what
   // the server shows now succeeds it and the copy goes.
   if (local?.confirmed !== undefined) {
-    const plan = planRestore(page, null, toMarkdown, normalizeBody)
+    const bare = planRestore(page, null, toMarkdown, normalizeBody)
+    const plan = { ...bare, seed: { ...bare.seed, marks: mergeMarks(bare.seed.marks, localMark) } }
     const same = server?.version === local.confirmed
     if (plan.kind === 'local') return plan
     return same && plan.kind !== 'file'
@@ -95,11 +113,11 @@ export function planRestore(
   }
 
   if (!local) {
-    if (!server) return { kind: 'file', dropLocal: false, seed: { lineage: page.rev, ours: [] } }
+    if (!server) return { kind: 'file', dropLocal: false, seed: { lineage: page.rev, ours: [], marks: serverMarks } }
     // A draft the file has moved on from: the draft is "mine", the file "theirs"
     // (unless the draft says what the file says: a leftover, nothing to choose).
     if (server.stale && buildSave(page, serverAsDraft(), norm(page.body)) === null)
-      return { kind: 'file', dropLocal: false, seed: { lineage: page.rev, ours: held() } }
+      return { kind: 'file', dropLocal: false, seed: { lineage: page.rev, ours: held(), marks: serverMarks } }
     if (server.stale)
       return {
         kind: 'conflict',
@@ -107,15 +125,23 @@ export function planRestore(
         content: serverContent(),
         unsaved: false,
         dropLocal: false,
-        seed: { lineage: server.baseRev, ours: held() },
+        seed: { lineage: server.baseRev, ours: held(), marks: serverMarks },
       }
     return {
       kind: 'server',
       content: serverContent(),
       dropLocal: false,
-      seed: { lineage: server.baseRev, ours: held() },
+      seed: { lineage: server.baseRev, ours: held(), marks: serverMarks },
     }
   }
+
+  // The server's text comes after the copy: as if there were no copy, which goes. (A copy that says the very same as
+  // the draft is kept with it, below.)
+  const outdated = (): RestorePlan => {
+    const plan = planRestore(page, null, toMarkdown, normalizeBody)
+    return plan.kind === 'local' ? plan : { ...plan, dropLocal: true }
+  }
+  if (!server && contains(committedMark, localMark)) return outdated()
 
   // The local text as a draft, its body filled in from what it was typed on.
   const typed: Draft = {
@@ -144,19 +170,26 @@ export function planRestore(
         kind: 'local',
         content: localContent(page.body),
         token: local.token,
-        seed: { lineage: local.baseRev, ours: known.ours, textBase: { rev: page.rev, base: local.baseRev } },
+        seed: {
+          lineage: local.baseRev,
+          ours: known.ours,
+          textBase: { rev: page.rev, base: local.baseRev },
+          marks: bothMarks,
+        },
       }
     const mine: Draft = { ...typed, body: typed.body ?? page.body }
     // Same as the file (a commit landed after the draft was taken, or the edit
     // was undone): the file, as just observed, is the text. Nothing to restore.
     const equalsFile = buildSave(page, mine, norm(page.body)) === null
-    if (equalsFile) return { kind: 'file', dropLocal: true, seed: { lineage: page.rev, ours: [] } }
+    if (equalsFile) return { kind: 'file', dropLocal: true, seed: { lineage: page.rev, ours: [], marks: bothMarks } }
     const d = reconcile(known, { file: page, draft: null }, { equalsFile, equalsDraft: false })
     // Typed on a file that has since changed and is not our own text: both sides.
     if (d.kind === 'conflict-file') {
       // A text that was stored on the server as a draft (it has sent digests) whose draft
       // is gone, with the page moved on, is an older copy: say so, and when it was written.
-      const older = local.sent && local.sent.length > 0 ? { older: { savedAt: local.savedAt } } : {}
+      // Of any other nothing says which is newer.
+      const older =
+        local.sent && local.sent.length > 0 ? { older: { savedAt: local.savedAt } } : { unsure: true as const }
       return {
         kind: 'conflict',
         info: { kind: 'file', theirs: page, mine, ...older },
@@ -164,7 +197,7 @@ export function planRestore(
         unsaved: true,
         token: local.token,
         dropLocal: false,
-        seed: { lineage: local.baseRev, ours: [] },
+        seed: { lineage: local.baseRev, ours: [], marks: localMark },
       }
     }
     // Our own text was committed and the file moved to it: build on that file, as adopting it does.
@@ -173,7 +206,9 @@ export function planRestore(
       kind: 'local',
       content: localContent(page.body),
       token: local.token,
-      seed: adopted ? { lineage: page.rev, ours: [] } : { lineage: local.baseRev, ours: known.ours },
+      seed: adopted
+        ? { lineage: page.rev, ours: [], marks: bothMarks }
+        : { lineage: local.baseRev, ours: known.ours, marks: bothMarks },
     }
   }
 
@@ -187,11 +222,12 @@ export function planRestore(
       content: serverContent(),
       dropLocal: false,
       token: local.token,
-      seed: { lineage: server.baseRev, ours: held() },
+      seed: { lineage: server.baseRev, ours: held(), marks: bothMarks },
     }
+  if (contains(draftMark, localMark)) return outdated()
   // A stale draft that says what the file says is a leftover, nothing to choose.
   if (equalsDraft && buildSave(page, serverAsDraft(), norm(page.body)) === null)
-    return { kind: 'file', dropLocal: true, seed: { lineage: page.rev, ours: held() } }
+    return { kind: 'file', dropLocal: true, seed: { lineage: page.rev, ours: held(), marks: bothMarks } }
   const equalsFile = buildSave(page, mine, norm(page.body)) === null
   const d = reconcile(known, { file: page, draft: server }, { equalsFile, equalsDraft })
   if (d.kind === 'conflict-draft') {
@@ -210,7 +246,7 @@ export function planRestore(
       unsaved: true,
       token: local.token,
       dropLocal: false,
-      seed: { lineage: local.baseRev, ours: [] },
+      seed: { lineage: local.baseRev, ours: [], marks: localMark },
     }
   }
   if (d.kind === 'conflict-file')
@@ -221,7 +257,7 @@ export function planRestore(
       unsaved: true,
       token: local.token,
       dropLocal: false,
-      seed: { lineage: local.baseRev, ours: [] },
+      seed: { lineage: local.baseRev, ours: [], marks: bothMarks },
     }
   // Typed on top of the server draft that is there: newer, so it goes up.
   const adopted = d.kind === 'proceed' && d.adoptFile
@@ -229,6 +265,8 @@ export function planRestore(
     kind: 'local',
     content: localContent(server.body),
     token: local.token,
-    seed: adopted ? { lineage: page.rev, ours: [] } : { lineage: local.baseRev, ours: known.ours },
+    seed: adopted
+      ? { lineage: page.rev, ours: [], marks: bothMarks }
+      : { lineage: local.baseRev, ours: known.ours, marks: bothMarks },
   }
 }
