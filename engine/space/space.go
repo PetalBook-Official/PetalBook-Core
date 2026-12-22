@@ -275,7 +275,7 @@ func Open(opt Options) (*Space, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &gitRepo{dir: root, name: author, email: email}
+	g := &gitRepo{dir: root, alone: opt.ClearStaleGitLocks, name: author, email: email}
 	if opt.Author != "" {
 		an, ae, err := ParseCommitter(opt.Author)
 		if err != nil {

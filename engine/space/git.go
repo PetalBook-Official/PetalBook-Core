@@ -174,6 +174,7 @@ func (g *gitRepo) groupByAuthor(pending map[string]Author) []authorGroup {
 type gitRepo struct {
 	dir         string
 	dirs        gitDirs // where the Git directory is, once the space is opened
+	alone       bool    // no other process uses the repository (Options.ClearStaleGitLocks)
 	name, email string  // the committer: the service
 	// author is who commits are made for when a change names nobody (the
 	// space's owner); empty means the
