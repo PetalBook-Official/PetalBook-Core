@@ -1031,8 +1031,7 @@ run on SQLite and PostgreSQL. One slice at a time edits the server's schema.
   `net.changed` and the window switch of §4.3.
 - **The branches that share files with C1, W1, W2, S1 and S2 are merged**:
   deletion of one's own account and the address-first sign-in (Core #206, Server
-  #331), and the to-do reminders (Core #207). The server's half of the reminders
-  is Server #333; S1 and S2 come after it.
+  #331), and the to-do reminders (Core #207, Server #333).
 - **Lists both repositories compare.** C1 adds setting names and notification
   kinds. The registries, the error codes and their texts change in a small Core
   change paired with each server slice and merged just before it.

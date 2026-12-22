@@ -1696,8 +1696,7 @@ Each slice is reviewed before merge. State tests run on SQLite and PostgreSQL.
   then A1; its web slices W2, then A6.
 - **The pull requests this waited for are merged**: the address-first sign-in
   and own account deletion (Core #206, Server #331) and the to-do reminders
-  (Core #207). The server's half of the reminders is Server #333; it touches the
-  schema, so the slices that do come after it.
+  (Core #207, Server #333).
 - **Lists both repositories compare** (registries, error codes and their texts)
   change in a small Core change paired with each server slice and merged just
   before it.
