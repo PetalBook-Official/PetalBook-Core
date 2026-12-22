@@ -61,8 +61,7 @@ func (h *Handlers) GetPage(c *Call) {
 	}
 	h.host.Opened(c, Read{Kind: ReadPage, Subject: id})
 	out := pageWithDraft{PageResp: h.withPublic(c, ToPage(p)), Pinned: c.Space.Space.IsPinned(p.Folder, id)}
-	if c.ViewAs {
-		// A view as a person never reads the person's draft.
+	if !c.OwnDrafts {
 		WriteJSON(c.W, http.StatusOK, out)
 		return
 	}
@@ -291,8 +290,22 @@ func (h *Handlers) DeleteFolder(c *Call) {
 	c.W.WriteHeader(http.StatusNoContent)
 }
 
+// ownDraft says whether the call may use the routes of the caller's draft,
+// which answer with the draft when it is not the one named; it answers the
+// request when not. The hosts' route tables already refuse tokens and views,
+// so this holds for a call a host made wrong.
+func (h *Handlers) ownDraft(c *Call) bool {
+	if !c.OwnDrafts {
+		WriteError(c.W, http.StatusForbidden, "no_permission", "Drafts are for the person who wrote them.")
+	}
+	return c.OwnDrafts
+}
+
 // PutDraft is PUT …/pages/{id}/draft: it stores the caller's draft of a page.
 func (h *Handlers) PutDraft(c *Call) {
+	if !h.ownDraft(c) {
+		return
+	}
 	id, ok := h.pageID(c)
 	if !ok {
 		return
@@ -320,6 +333,9 @@ func (h *Handlers) PutDraft(c *Call) {
 
 // DeleteDraft is DELETE …/pages/{id}/draft: it discards the caller's draft.
 func (h *Handlers) DeleteDraft(c *Call) {
+	if !h.ownDraft(c) {
+		return
+	}
 	id, ok := h.pageID(c)
 	if !ok {
 		return
@@ -334,6 +350,9 @@ func (h *Handlers) DeleteDraft(c *Call) {
 
 // CommitDraft is POST …/pages/{id}/commit: the caller's draft becomes the file.
 func (h *Handlers) CommitDraft(c *Call) {
+	if !h.ownDraft(c) {
+		return
+	}
 	id, ok := h.pageID(c)
 	if !ok {
 		return
