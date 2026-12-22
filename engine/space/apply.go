@@ -39,6 +39,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -933,6 +935,49 @@ func (pl *applyPlan) relink(involved map[string]bool) error {
 // staged is a file put beside its place under a hidden name.
 type staged struct{ tmp, target string }
 
+// stageApply puts the new files beside their places, synced, a few at a time:
+// the syncs of files written together cost little more than one.
+func stageApply(ws []applyWrite, targets []string) ([]staged, error) {
+	out := make([]staged, len(ws))
+	errs := make([]error, len(ws))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(8, len(ws)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := int(next.Add(1)) - 1; i < len(ws); i = int(next.Add(1)) - 1 {
+				data, err := ws[i].content()
+				if err == nil && gitstore.BlobID(data) != ws[i].blob {
+					err = fmt.Errorf("the content of %s changed while it was applied", ws[i].rel)
+				}
+				mode := os.FileMode(0o644)
+				if fi, serr := os.Lstat(targets[i]); serr == nil && ws[i].old != "" {
+					mode = fi.Mode().Perm()
+				}
+				if err == nil {
+					out[i].target = targets[i]
+					out[i].tmp, err = newTempIn(filepath.Dir(targets[i]), data, mode)
+				}
+				if err != nil {
+					errs[i] = err
+					next.Store(int64(len(ws))) // no use in the rest
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		for _, f := range out {
+			if f.tmp != "" {
+				os.Remove(f.tmp)
+			}
+		}
+		return nil, err
+	}
+	return out, nil
+}
+
 // writeApply makes the plan. It returns the commit made ("" in a space that
 // follows a remote, whose change the caller commits).
 func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Store, pl *applyPlan, message string) (commit string, err error) {
@@ -953,6 +998,7 @@ func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Store, pl
 			s.dropCreated(tx)
 		}
 	}()
+	targets := make([]string, len(pl.writes))
 	for i := range pl.writes {
 		w := &pl.writes[i]
 		dir, abs := path.Dir(w.rel), ""
@@ -967,23 +1013,30 @@ func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Store, pl
 		if err != nil {
 			return "", err
 		}
-		data, err := w.content()
+		targets[i] = filepath.Join(abs, path.Base(w.rel))
+	}
+	if ready, err = stageApply(pl.writes, targets); err != nil {
+		return "", err
+	}
+	// Their contents go to the object store in one process, not one for each.
+	stored := false
+	if h, ok := repo.(interface {
+		HashFiles(ctx context.Context, files []string) ([]string, error)
+	}); ok && !tx.remote && len(ready) > 0 {
+		tmps := make([]string, len(ready))
+		for i, f := range ready {
+			tmps[i] = f.tmp
+		}
+		ids, err := h.HashFiles(ctx, tmps)
 		if err != nil {
 			return "", err
 		}
-		if gitstore.BlobID(data) != w.blob {
-			return "", fmt.Errorf("the content of %s changed while it was applied", w.rel)
+		for i, id := range ids {
+			if id != pl.writes[i].blob {
+				return "", fmt.Errorf("the content of %s changed while it was applied", pl.writes[i].rel)
+			}
 		}
-		mode := os.FileMode(0o644)
-		target := filepath.Join(abs, path.Base(w.rel))
-		if fi, err := os.Lstat(target); err == nil && w.old != "" {
-			mode = fi.Mode().Perm()
-		}
-		tmp, err := newTempIn(abs, data, mode)
-		if err != nil {
-			return "", err
-		}
-		ready = append(ready, staged{tmp, target})
+		stored = true
 	}
 
 	// One transaction, with the message of its commit: the next start makes
@@ -998,7 +1051,7 @@ func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Store, pl
 	}
 	add := func(w *applyWrite) error {
 		paths = append(paths, w.rel)
-		known[w.rel] = gitstore.Blob{ID: w.blob, Data: w.content}
+		known[w.rel] = gitstore.Blob{ID: w.blob, Data: w.content, Stored: stored && w.blob != ""}
 		if build == nil {
 			return nil
 		}

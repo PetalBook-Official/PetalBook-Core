@@ -462,10 +462,12 @@ func (r *Repo) CommitPaths(ctx context.Context, paths []string, message func([]C
 
 // Blob is the content a path is committed with, whatever the work tree has
 // there now: ID is its blob id, and Data gives the content, asked for only
-// when the work tree does not have it.
+// when the work tree does not have it. Stored says the repository has the
+// content already (HashFiles), so that it is not looked for anywhere.
 type Blob struct {
-	ID   string
-	Data func() ([]byte, error)
+	ID     string
+	Data   func() ([]byte, error)
+	Stored bool
 }
 
 // CommitPathsAs is CommitPaths, but the paths in known are committed with the
@@ -819,6 +821,10 @@ func (r *Repo) writeBlobs(ctx context.Context, paths []string, known map[string]
 	for _, p := range paths {
 		b, ok := known[p]
 		if !ok || b.ID == "" {
+			continue
+		}
+		if b.Stored {
+			out[p] = b.ID
 			continue
 		}
 		abs := filepath.Join(r.opt.Dir, filepath.FromSlash(p))
