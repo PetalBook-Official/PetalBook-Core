@@ -9,8 +9,9 @@
 //     server confirms the text as its draft the copy is marked `confirmed` and
 //     decides nothing any more; it is removed when the text is in the file. A
 //     refused store (below) confirms nothing, so the copy stays as it is.
-//   - the server draft (`PUT .../draft`): stored after a pause in typing, and
-//     when the tab is hidden. The page file stays as it is.
+//   - the server draft (`PUT .../draft`): stored after a pause in typing, at the
+//     latest some seconds after the first edit it lacks, and when the tab is
+//     hidden. The page file stays as it is.
 //   - the page file: rewritten only by `commit`, which this controller asks for
 //     when the editor is left after typing and when the person chooses "save
 //     version"; the server also does it by itself once the draft has been quiet.
@@ -25,7 +26,13 @@
 //  - Edits only mark the page dirty. The expensive work (turning the editor
 //    document into Markdown) happens when a request actually runs, through
 //    `read()`, never per keystroke.
-//  - A draft is stored 1.5 s after the last edit; further edits restart the wait.
+//  - A draft is stored 1.5 s after the last edit. Further edits restart that
+//    wait, but not for ever: the text is stored 5 s after the first edit the last
+//    store did not have, so somebody who types without a pause loses seconds, not
+//    everything, when the browser or the machine stops. (Longer on a page so large
+//    that turning it into Markdown takes long: see MAX_WAIT_WORK.) The browser's
+//    copy has the same rule with 0.7 s and 2 s. The copy alone would not do: a
+//    browser writes its storage to disk seconds late, and a killed one not at all.
 //  - Never two requests in flight for one page. Whatever happens while one is
 //    out is picked up by the loop when it returns: it stores again, then
 //    commits if a commit was asked for.
@@ -155,11 +162,15 @@ export interface SaveControllerOptions {
   // file was written in another style (`*` bullets, say).
   normalizeBody?: (markdown: string) => string
   debounceMs?: number
+  // The longest an edit waits for its store while further edits keep coming.
+  maxWaitMs?: number
   // Local draft. `readDraft` must be cheap and synchronous (no Markdown
   // conversion); it returns nothing for the body unless the body was edited.
   drafts?: DraftStore
   readDraft?: () => { fields: Fields; bodyJson?: DocJSON; bodyText?: string }
   draftDebounceMs?: number
+  // The same for the local draft.
+  draftMaxWaitMs?: number
   // The token of a draft this page was opened with (restored from an earlier
   // visit), so that storing it can remove it.
   draftToken?: string
@@ -180,6 +191,19 @@ export interface SaveControllerOptions {
 export const DEFAULT_DEBOUNCE_MS = 1500
 // The local draft is written sooner than the server draft is stored.
 export const DEFAULT_DRAFT_DEBOUNCE_MS = 700
+// The longest waits, however steadily somebody types.
+export const DEFAULT_MAX_WAIT_MS = 5000
+export const DEFAULT_DRAFT_MAX_WAIT_MS = 2000
+// A store turns the whole document into Markdown, on the thread that also takes the keystrokes: half a second for
+// 200,000 characters. The longest wait is this many times what the last store took, so that the work stays under a
+// twentieth of the time, up to a limit.
+const MAX_WAIT_WORK = 20
+const MAX_WAIT_LIMIT_MS = 30_000
+
+// How long the next write waits after an edit at `now`: the pause, but no longer than until `longest` after `since`,
+// the first edit that is still to be written. Never outside 0 to `pause`, whatever the clock did in between.
+const waitFor = (pause: number, longest: number, since: number, now: number) =>
+  Math.max(0, Math.min(pause, since + longest - now))
 
 const FIELD_KEYS = ['title', 'subtitle', 'source', 'tags'] as const
 type FieldKey = (typeof FIELD_KEYS)[number]
@@ -438,6 +462,11 @@ export class SaveController {
   private snapshot: SaveSnapshot
   private timer: ReturnType<typeof setTimeout> | undefined
   private draftTimer: ReturnType<typeof setTimeout> | undefined
+  // When the first edit was made that no store has read yet, and the first that the local draft does not have.
+  private unsentSince: number | undefined
+  private unkeptSince: number | undefined
+  // What the last store took of the page's own time, in ms (see MAX_WAIT_WORK).
+  private pageWork = 0
   private running = false
   private inflight: Promise<void> | null = null
   // Saves of the header alone being made beside this editor (see hold): nothing is sent while there are any.
@@ -586,9 +615,19 @@ export class SaveController {
     this.retryCommit = false
     if (this.state !== 'storing' && this.state !== 'committing') this.set('dirty')
     this.clearTimer()
+    const now = this.clock()
+    // (A clock set back since: counted from now.)
+    if (this.unsentSince === undefined || this.unsentSince > now) this.unsentSince = now
+    const longest = Math.max(
+      this.opts.maxWaitMs ?? DEFAULT_MAX_WAIT_MS,
+      Math.min(MAX_WAIT_WORK * this.pageWork, MAX_WAIT_LIMIT_MS),
+    )
     // After failures the next attempt waits (1 s, 2 s, 4 s … up to 30 s), so a long
     // offline stretch is not a request per typing pause; going online resets it.
-    const wait = Math.max(this.opts.debounceMs ?? DEFAULT_DEBOUNCE_MS, this.backoffUntil - this.clock())
+    const wait = Math.max(
+      waitFor(this.opts.debounceMs ?? DEFAULT_DEBOUNCE_MS, longest, this.unsentSince, now),
+      this.backoffUntil - now,
+    )
     this.timer = setTimeout(() => void this.flush(), wait)
   }
 
@@ -601,7 +640,21 @@ export class SaveController {
   private scheduleLocal() {
     if (!this.opts.drafts) return
     if (this.draftTimer !== undefined) clearTimeout(this.draftTimer)
-    this.draftTimer = setTimeout(() => this.persistNow(), this.opts.draftDebounceMs ?? DEFAULT_DRAFT_DEBOUNCE_MS)
+    const now = this.clock()
+    if (this.unkeptSince === undefined || this.unkeptSince > now) this.unkeptSince = now
+    const wait = waitFor(
+      this.opts.draftDebounceMs ?? DEFAULT_DRAFT_DEBOUNCE_MS,
+      this.opts.draftMaxWaitMs ?? DEFAULT_DRAFT_MAX_WAIT_MS,
+      this.unkeptSince,
+      now,
+    )
+    this.draftTimer = setTimeout(() => this.persistNow(), wait)
+  }
+
+  private clearDraftTimer() {
+    if (this.draftTimer !== undefined) clearTimeout(this.draftTimer)
+    this.draftTimer = undefined
+    this.unkeptSince = undefined
   }
 
   // The rev of the file the text was typed on.
@@ -616,8 +669,7 @@ export class SaveController {
   // Says whether a draft is kept for what is unsaved: false when the browser could not store it (or there is no
   // store to try), true when it is stored, null when there was nothing to keep.
   persistNow(force = false): boolean | null {
-    if (this.draftTimer !== undefined) clearTimeout(this.draftTimer)
-    this.draftTimer = undefined
+    this.clearDraftTimer()
     const { drafts, readDraft } = this.opts
     if (this.discarded || (!force && !this.hasUnsaved())) return null
     if (!drafts || !readDraft) return false
@@ -651,8 +703,7 @@ export class SaveController {
   }
 
   private clearLocal() {
-    if (this.draftTimer !== undefined) clearTimeout(this.draftTimer)
-    this.draftTimer = undefined
+    this.clearDraftTimer()
     // Only a draft this tab wrote (or opened with) is this tab's to remove.
     if (this.draftToken === undefined) return
     try {
@@ -664,8 +715,7 @@ export class SaveController {
 
   // Unconditionally: the page is gone, or the person chose another version.
   private forgetLocal() {
-    if (this.draftTimer !== undefined) clearTimeout(this.draftTimer)
-    this.draftTimer = undefined
+    this.clearDraftTimer()
     // Only a draft this controller wrote or adopted: another tab on the same page
     // shares the key and may hold text of its own.
     if (this.draftToken === undefined) return
@@ -1030,6 +1080,7 @@ export class SaveController {
     const info = this.conflict
     this.conflict = null
     this.clearTimer()
+    this.unsentSince = undefined
     this.frozen = undefined
     this.editSeq = 0
     this.storedSeq = 0
@@ -1192,6 +1243,7 @@ export class SaveController {
     this.setOurs([])
     this.uncertain = false
     this.clearTimer()
+    this.unsentSince = undefined
     this.frozen = undefined
     // Replaces the editor's text with this page, so what is adopted is what is shown.
     this.file = page
@@ -1272,15 +1324,20 @@ export class SaveController {
     let v = this.normalized.get(body)
     if (v === undefined) {
       v = this.opts.normalizeBody ? this.opts.normalizeBody(body) : body
-      if (this.normalized.size >= 4) this.normalized.clear()
-      this.normalized.set(body, v)
+      this.keepNormal(body, v)
     }
     return v
+  }
+  private keepNormal(body: string, normal: string) {
+    if (this.normalized.size >= 4) this.normalized.clear()
+    this.normalized.set(body, normal)
   }
 
   // The typed content, with an unedited body filled in.
   private readContent(): Draft {
-    const d = this.frozen ?? this.opts.read()
+    return this.filled(this.frozen ?? this.opts.read())
+  }
+  private filled(d: Draft): Draft {
     return d.body === undefined ? { ...d, body: this.openBody } : d
   }
 
@@ -1462,6 +1519,9 @@ export class SaveController {
   private async storeStep(): Promise<StepResult> {
     this.activity++
     const seq = this.editSeq
+    // What is typed from here on waits for the next store. (Whatever becomes of this one: one that fails is tried
+    // again after a pause or the longest wait, not at the next keystroke.)
+    this.unsentSince = undefined
     const keepalive = this.keepaliveOnce
     this.keepaliveOnce = false
     let content: Draft
@@ -1471,8 +1531,13 @@ export class SaveController {
     // the server holds. (Offline the question fails too, so nothing new is sent.)
     if (this.uncertain) return this.observe(seq)
     const prev = this.serverDraft?.version ?? ''
+    const started = this.clock()
+    // The body is the editor's own writing: not one nobody edited, nor one typed as Markdown.
+    let written = false
     try {
-      content = this.readContent()
+      const typed = this.frozen ?? this.opts.read()
+      written = !this.frozen && typed.body !== undefined && !typed.bodyTyped
+      content = this.filled(typed)
       // What the server shows: its draft when it has a usable one, else the file.
       const shown = this.serverDraft && !this.stale ? draftAsPage(this.file, this.serverDraft) : this.file
       input = buildSave(shown, content, () => this.normalize(shown.body))
@@ -1527,6 +1592,7 @@ export class SaveController {
     if (!this.detached) this.persistNow()
     this.syncSent()
     this.uncertain = true
+    this.pageWork = this.clock() - started
     try {
       receipt = await this.opts.api.putDraft(this.file.id, { ...input, prev }, { keepalive })
     } catch (e) {
@@ -1536,6 +1602,7 @@ export class SaveController {
       return 'stop'
     }
     this.uncertain = false
+    const answered = this.clock()
     this.opts.onStored?.(this.file.id, { meta: sent.meta, body: sent.body })
     const stored: ServerDraft = { version: receipt.version, ...sent, updated: receipt.updated }
     if (!receipt.stale) {
@@ -1546,7 +1613,11 @@ export class SaveController {
       // this one can still be committed behind our back. The list stays short.
       this.setOurs([oursOf(sent.baseRev, sent)])
       this.syncSent()
+      // The next text is compared with this one: what the editor wrote is what it would write for it, so the draft is
+      // not read in and written out again for that. (Were it ever not so, the cost is one store too many.)
+      if (written) this.keepNormal(sent.body, sent.body)
       this.markStored(seq, 'draft')
+      this.pageWork += this.clock() - answered
       this.announce(this.file.rev, stored.version)
       this.settle()
       return 'ok'

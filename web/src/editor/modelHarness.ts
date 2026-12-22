@@ -387,7 +387,9 @@ export async function runSequence(
       drafts: draftStoreFor(ref, storage),
       readDraft,
       debounceMs: 1e9,
+      maxWaitMs: 1e9,
       draftDebounceMs: 1e9,
+      draftMaxWaitMs: 1e9,
       onConflict: (info) => {
         if (TRACE)
           log.push(

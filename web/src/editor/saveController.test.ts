@@ -208,6 +208,166 @@ describe('autosave stores a draft, never the file', () => {
   })
 })
 
+describe('typing without a pause', () => {
+  // One edit every 300 ms for `ms`: the pause of 1.5 s never comes.
+  const typeFor = async (t: ReturnType<typeof setup>, ms: number, each?: () => Promise<void> | void) => {
+    for (let at = 0; at < ms; at += 300) {
+      t.edit({ body: `正文 ${++typedCount}\n` })
+      await vi.advanceTimersByTimeAsync(300)
+      await each?.()
+    }
+  }
+  let typedCount = 0
+  beforeEach(() => void (typedCount = 0))
+
+  it('is stored every 5 s at the latest, with what is typed by then', async () => {
+    const t = setup()
+    await typeFor(t, 4800)
+    expect(t.puts()).toHaveLength(0)
+    await typeFor(t, 300)
+    expect(t.puts()).toHaveLength(1)
+    expect(t.puts()[0].input.body).toBe('正文 17\n')
+    await t.answerPut()
+    await typeFor(t, 10_200, () => (t.c.state === 'storing' ? t.answerPut() : undefined))
+    // 5 s after the first edit that followed each store, not at every pause that did not come.
+    expect(t.puts().length).toBeGreaterThanOrEqual(2)
+    expect(t.puts().length).toBeLessThanOrEqual(4)
+  })
+
+  it('never has two requests out; what the longest wait has passed for follows the answer directly', async () => {
+    const t = setup()
+    await typeFor(t, 5100)
+    expect(t.puts()).toHaveLength(1)
+    await typeFor(t, 9000)
+    expect(t.puts()).toHaveLength(1)
+    await t.answerPut()
+    expect(t.puts()).toHaveLength(2)
+    expect(t.puts()[1].input.body).toBe(`正文 ${typedCount}\n`)
+  })
+
+  it('goes on trying while offline, no more often than the back-off allows', async () => {
+    const t = setup()
+    let asked = 0
+    await typeFor(t, 60_000, async () => {
+      const open = t.calls.filter((x) => x.kind === 'put' || x.kind === 'get')
+      for (const call of open.slice(asked)) {
+        asked++
+        call.reject(new ApiError(0, 'network', ''))
+      }
+      await t.settle()
+    })
+    // The waits: 5 s, then 5, 5, 5, 8, 16 … as the back-off grows past the longest wait.
+    expect(asked).toBeGreaterThanOrEqual(5)
+    expect(asked).toBeLessThanOrEqual(9)
+  })
+
+  it('a server that refuses is not asked at every keystroke', async () => {
+    const t = setup()
+    let asked = 0
+    await typeFor(t, 21_000, async () => {
+      const open = t.calls.filter((x) => x.kind === 'put' || x.kind === 'get')
+      for (const call of open.slice(asked)) {
+        asked++
+        call.reject(new ApiError(500, 'internal', ''))
+      }
+      await t.settle()
+    })
+    expect(asked).toBeGreaterThanOrEqual(3)
+    expect(asked).toBeLessThanOrEqual(4)
+  })
+
+  it("survives the server's own commit in between: based on the new file, with no question", async () => {
+    const t = setup()
+    await typeFor(t, 5100)
+    await t.answerPut({ version: 'verA' })
+    const sent = t.puts()[0].input
+    await typeFor(t, 5100)
+    expect(t.puts()).toHaveLength(2)
+    const file = page({ rev: 'rev2', meta: sent.meta, body: sent.body })
+    t.last('put').reject(
+      new ApiError(
+        409,
+        'conflict',
+        '',
+        { ...file, committed: { version: 'verA', rev: 'rev2', textRev: 'rev2' } },
+        undefined,
+        null,
+      ),
+    )
+    await t.settle()
+    expect(t.onConflict).not.toHaveBeenCalled()
+    await typeFor(t, 5400)
+    expect(t.puts().at(-1)!.input.baseRev).toBe('rev2')
+    expect(t.puts().at(-1)!.input.prev).toBe('')
+  })
+
+  it('a very large page, slow to turn into Markdown, waits longer: 20 times the work, 30 s at most', async () => {
+    const t = setup()
+    let work = 500
+    const plain = t.read.getMockImplementation()!
+    t.read.mockImplementation(() => {
+      vi.setSystemTime(Date.now() + work)
+      return plain()
+    })
+    await typeFor(t, 5100)
+    expect(t.puts()).toHaveLength(1)
+    await t.answerPut()
+    // 20 × 500 ms: nothing at 5 s, stored at 10 s.
+    await typeFor(t, 9000)
+    expect(t.puts()).toHaveLength(1)
+    work = 5000
+    await typeFor(t, 1500)
+    expect(t.puts()).toHaveLength(2)
+    await t.answerPut()
+    await typeFor(t, 29_100)
+    expect(t.puts()).toHaveLength(2)
+    await typeFor(t, 1500)
+    expect(t.puts()).toHaveLength(3)
+  })
+
+  it('a clock set back does not stop it', async () => {
+    const t = setup()
+    await typeFor(t, 1200)
+    vi.setSystemTime(Date.now() - 3_600_000)
+    await typeFor(t, 5400)
+    expect(t.puts()).toHaveLength(1)
+  })
+})
+
+describe('the work of a store', () => {
+  it('does not turn the draft just stored into Markdown again to compare the next text with it', async () => {
+    const normalizeBody = vi.fn((s: string) => s)
+    const t = setup({ normalizeBody })
+    t.edit({ body: '第一次\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut()
+    normalizeBody.mockClear()
+    t.edit({ body: '第二次\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()).toHaveLength(2)
+    expect(normalizeBody.mock.calls.map((c) => c[0])).not.toContain('第一次\n')
+  })
+
+  it("a body that is not the editor's own writing is still compared by what the editor makes of it", async () => {
+    // Only the title was edited: the body sent is the file's, in its own style.
+    const t = setup({ normalizeBody: (s) => s.replaceAll('* ', '- ') })
+    t.edit({ title: '新' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut()
+    // The body is touched and put back: what the editor writes for it, which is no change.
+    t.edit({ body: '- 一\n- 二\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()).toHaveLength(1)
+    // The same for a body typed as Markdown in the source view.
+    t.edit({ body: '* 三\n', bodyTyped: true })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut()
+    t.edit({ body: '- 三\n', bodyTyped: undefined })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()).toHaveLength(2)
+  })
+})
+
 describe('no overlapping requests', () => {
   it('stores an edit made while a store is out only after it, and only when the person pauses', async () => {
     const t = setup()
