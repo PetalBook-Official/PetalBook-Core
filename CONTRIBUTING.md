@@ -182,6 +182,51 @@ SemVer tags: `vX.Y.Z`, and `vX.Y.Z-rc.N` for pre-releases. The project is
 A tag is a version of the Go module, which the checksum database records, so
 a tag is never moved or deleted; a mistake gets a new version.
 
+## Updates of the apps' interface
+
+`scripts/interface` packs a built web app for the apps, writes the signed list
+of what is on offer and checks both (`docs/design/apps.md` §10). Run it from
+the repository root; `ios` below can be `android` or `desktop`.
+
+Three things are kept, none of them in a repository or on the server:
+
+- The **private key**, a file with mode 0600 that the maintainer names with
+  `-key`. `go run ./scripts/interface key -out <new file>` makes one and prints
+  the public half, which goes into the app's build settings. The reserve key is
+  made the same way and kept apart from the first.
+- The **record** (`-record`), a small JSON file of every version and the highest
+  serial ever published. It holds no secret; it is kept outside the public
+  folder, with a copy elsewhere. Only the very first use takes `-new-record`.
+  A lost record is restored from the copy, never made again. A restored copy
+  may be behind: compare it with the `<platform>.list` on the server, give
+  `list` a `-serial` above that list's, and add the versions it is missing,
+  each with its `sha256`.
+- The **public folder** (`-dir`), whose content the server serves as `/app/ui/`.
+
+An update:
+
+1. Find the Core commit that the released app was built from. Commit the
+   correction on a branch from that commit, not on what `main` has since.
+   Then go back to an up-to-date `main` and run every command from there;
+   only `-commit` names the correction.
+2. Build exactly that commit (this needs a full clone):
+   `go run ./scripts/interface build -commit <rev> -out <built>`
+3. `go run ./scripts/interface pack -platform ios -dir <public> -record <record> <built>`
+   prints the archive's name, which holds the new version.
+4. Sign the list. It holds only the offers given here, so give every offer that
+   is to stand, one for each line of app versions:
+   `go run ./scripts/interface list -platform ios -dir <public> -record <record> -key <key> -offer <version>:<from>[:<before>]`
+5. `go run ./scripts/interface check -platform ios -key <public key> <public>`,
+   and again with `-app <version>` to see what an app of that version takes.
+6. Upload the archive first and `ios.list` after it.
+
+A withdrawal is a new list: run step 4 with the offers that are left, or with no
+`-offer` to withdraw everything, then check and upload `ios.list`. Never put an
+older list file back, and never reuse or remove a line of the record. The one
+way out is for a version that was never in a signed list (a `pack` that went
+wrong, or a clock that was ahead): take its line out of the record and delete
+its archive.
+
 ## Contributor license agreement
 
 Contributions from anyone other than the maintainers need a signed
