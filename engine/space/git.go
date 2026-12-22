@@ -55,6 +55,10 @@ const ViaToken = "API token"
 // ViaMCP is the Via of a change made through MCP.
 const ViaMCP = "MCP"
 
+// ViaOffline is the Via of a change made on a device that was offline, and
+// applied to the space later (Space.Apply).
+const ViaOffline = "offline"
+
 type viaKey struct{}
 
 // ContextWithVia carries a Via down to the code that learns the author of a

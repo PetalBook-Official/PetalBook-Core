@@ -455,8 +455,8 @@ func TestKeyKinds(t *testing.T) {
 			t.Errorf("%q is not built in", k)
 		}
 	}
-	if !IsReservedKey("publish") || !IsReservedKey("slug") || !IsReservedKey("cover_position") || IsReservedKey("status") || IsReservedKey("cover") {
-		t.Error("publish, slug and cover_position are reserved, nothing else")
+	if !IsReservedKey("publish") || !IsReservedKey("slug") || !IsReservedKey("cover_position") || !IsReservedKey("conflict_of") || IsReservedKey("status") || IsReservedKey("cover") {
+		t.Error("publish, slug, cover_position and conflict_of are reserved, nothing else")
 	}
 	if IsBuiltinKey("cover_position") {
 		t.Error("cover_position is kept back, not a field with a meaning yet")

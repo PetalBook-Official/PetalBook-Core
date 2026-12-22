@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -54,7 +55,9 @@ import (
 //	   is left alone: nothing is planned again
 //	m  the commit of transaction To (a number, as text) is to have the message
 //	   Text: a change that is one commit of its own (a cleanup of attachments)
-//	   journals it, so a commit made after a crash has it too
+//	   journals it, so a commit made after a crash has it too. Without To it is
+//	   a record of the transaction Tx itself, in the same append, and holds only
+//	   for all of it: a transaction the replay could not finish loses it
 //	a  transaction Tx is applied (not synced: the replay does not need it)
 //	k  transaction Tx was given up before it was applied: it is not replayed
 //
@@ -724,6 +727,14 @@ func (r jrec) content() ([]byte, error) {
 		return nil, fmt.Errorf("the staged content of %s cannot be read: %w", r.Path, err)
 	}
 	return b, nil
+}
+
+// has reports whether the frame numbered seq is in the journal.
+func (j *journal) has(seq uint64) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	_, ok := j.at[seq]
+	return ok
 }
 
 // lastSeq is the number of the last frame appended.
@@ -1416,13 +1427,21 @@ func finishRespell(root, mid, to string) {
 
 // recoverMessages gives, for the paths of the transactions that have a
 // message journaled ("m") and were not given up, that message: what a commit
-// made after a crash is to say.
-func recoverMessages(recs []jrec) map[string]string {
+// made after a crash is to say. gaveUp are the transactions the replay could
+// not finish: what is left of one whose message says that all of it was made
+// (an "m" without a To) is committed without it.
+func recoverMessages(recs []jrec, gaveUp ...uint64) map[string]string {
 	msg := map[uint64]string{}
 	given := map[uint64]bool{}
 	for _, r := range recs {
 		switch r.Op {
 		case "m":
+			if r.To == "" {
+				if !slices.Contains(gaveUp, r.Tx) {
+					msg[r.Tx] = r.Text
+				}
+				continue
+			}
 			if tx, err := strconv.ParseUint(r.To, 10, 64); err == nil {
 				msg[tx] = r.Text
 			}

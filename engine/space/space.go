@@ -68,6 +68,9 @@ type Options struct {
 	// WriteGate, when set, is asked before every change to the files: an error
 	// it returns refuses the change (the storage policy's deadline, see
 	// internal/spaces). Drafts are not files of the space and never ask it.
+	// Open asks it too: while it refuses, Open writes and commits nothing of
+	// its own (space.yml, the repair of links); it only finishes what an
+	// earlier run was making.
 	WriteGate func() error
 	// OnRebuild, when set, is told the phases of a big sync of the index that
 	// Open makes (index.PhaseWaiting while it waits for one of the server's
@@ -294,8 +297,9 @@ func Open(opt Options) (*Space, error) {
 	// back is committed with the first commit. A space that follows a remote
 	// writes nothing there by itself; the first change that does puts it
 	// right, and pushes that first.
+	mayWrite := opt.WriteGate == nil || opt.WriteGate() == nil
 	var refilled []string
-	if opt.Remote == nil && firstBlockedOwn(root) != "" {
+	if opt.Remote == nil && mayWrite && firstBlockedOwn(root) != "" {
 		b := firstBlockedOwn(root)
 		w := wayWriter{
 			record: func(rel string, deleted bool, _ []byte) (func(), error) {
@@ -328,10 +332,10 @@ func Open(opt Options) (*Space, error) {
 	}
 	ours := refilled // files under .petalbook the server made, for the first commit
 	var name string
-	if opt.Remote != nil {
+	if opt.Remote != nil || !mayWrite {
 		// A space that follows a remote never makes tracked files of its own
 		// here: they would be commits nobody pushes. Its name is read, not
-		// written.
+		// written. The same for one that must not be written to now.
 		name = readSpaceName(root, opt.Name)
 	} else {
 		d, err := mkdirIn(root, ".petalbook")
@@ -404,6 +408,7 @@ func Open(opt Options) (*Space, error) {
 	var recovered map[string]Author
 	var recoveredRevs map[string]gitstore.Blob
 	var giveUp []uint64
+	var late []lateApply
 	rolledBack := "" // what stops the clone from being put back, if anything
 	if opt.Remote != nil {
 		// A space that follows a remote answers a change only after its
@@ -421,6 +426,7 @@ func Open(opt Options) (*Space, error) {
 			recovered[p] = Author{}
 		}
 	} else {
+		late, recs = lateApplies(context.Background(), g.r(), root, recs, log)
 		recovered, recoveredRevs, giveUp = recoverJournal(heal, root, recs)
 	}
 	if len(giveUp) > 0 {
@@ -531,7 +537,7 @@ func Open(opt Options) (*Space, error) {
 		s.fillEditors()
 		return s, nil
 	}
-	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs))
+	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs, giveUp...))
 	s.cm.setOnCommit(func(paths []string) {
 		heal.committed(paths)
 		if f := s.committed.Load(); f != nil && len(paths) > 0 {
@@ -543,6 +549,12 @@ func Open(opt Options) (*Space, error) {
 	// threshold, the packing starts now, in the background.
 	s.cm.sinceMaintain.Store(s.cm.openCount(stateDir))
 	s.cm.maintain()
+	for _, l := range late {
+		if err := s.finishApply(l); err != nil {
+			log.Error("a change that was accepted could not be finished; its text is in the history",
+				"change", l.change, "commit", l.commit, "error", err)
+		}
+	}
 	// Pages renamed or moved outside PetalBook since it last ran: the links
 	// that carry their ids follow them.
 	if n, err := s.RepairLinks(); err != nil {
