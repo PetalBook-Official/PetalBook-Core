@@ -7,7 +7,7 @@
 The conditions:
 
 1. **The app must draw behind the system bars and pass the keyboard on to the WebView**, and the WebView must be version 139 or later for the page to notice the keyboard by itself. Older ones need the event `keyboard.frame`, which Core does not listen to yet.
-2. **The app must ask the page before it goes back.** Going through the history alone leaves the page, or the app, while a menu, the sidebar or the search is still open. This needs an addition to the contract.
+2. **The app must ask the page before it goes back.** Going through the history alone leaves the page under an open menu, dialog or sidebar, and sometimes keeps the dialog. This needs an addition to the contract.
 3. **The app cannot stop redirects of what the page fetches.** The WebView follows them by itself and does not ask. What protects here is the page's own security policy, which must stay as strict in the package as it is on the server.
 4. **The app downloads the server's files itself, and refuses every answer of `/api` as a page or a frame.**
 5. **Passkeys need the app.** This WebView has no `PublicKeyCredential`, yet Core shows the button.
@@ -34,14 +34,14 @@ The conditions:
 | 14 | The bar above the keyboard | Works from WebView 139 on; does not work before | WebView 149: the visual viewport shrinks from 890 to 610 px and the bar appears. WebView 133: the page is not told, and no bar appears. The version is [Google's statement](https://developer.android.com/develop/ui/views/layout/webapps/understand-window-insets), only 133 and 149 were tried |
 | 15 | The page stays where it is when the keyboard opens | Does not work; fixed in [PR 232](https://github.com/PetalBook-Official/PetalBook-Core/pull/232) | The page was panned by 210 to 280 px. It is the same in Chrome. With the fix: 0 |
 | 16 | Writing Chinese | Works | A small Pinyin keyboard of the test app composed and committed 你好，世界 in WebView 133 and 149. Gboard and Samsung's keyboard: not tested |
-| 17 | The system's back, by the gesture | Does not work with the history alone | Below |
+| 17 | The system's back, by the gesture | Does not work with the history alone, nor in Chrome except for the search | Below |
 | 18 | Drawing behind the bars, camera cutout | Works | `env(safe-area-inset-*)` gave 52 and 24 px upright, and 52 px at the side in landscape. The app has to choose dark icons for the status bar on a light page |
 | 19 | Large system text (200 %) | Works | The text doubles and wraps, and nothing overflows sideways. In the bottom bar "Notifications" is cut to "Notific…" |
 | 20 | Turning the phone | Works, with little room | In landscape 107 px of the page are left above a keyboard of 280 dp in the app, and 51 px in Chrome, where the cursor is out of view after typing. That was so before PR 232 too |
 | 21 | Phone, tablet and the widths while unfolding | Works | Below |
 | 22 | Older WebViews | Partly tested | WebView 133: opening, signing in, editing, Chinese and row 14. The oldest version that works: not tested |
 | 23 | New windows (`target="_blank"`) | Works, by the app | The app is told and learns the address: other sites go to the browser |
-| 24 | First start without a network | Not tested | |
+| 24 | First start without a network | Works | Installed anew, airplane mode on, no way to the server. Within 5 s: "Could not read the sign-in state: PetalBook cannot be reached…" with "Try again", and 3 s later "Not connected". With the network back the page recovered by itself: the first change after 1.5 s, home after 4.8 s. `navigator.onLine` said `true` all the time. A network that swallows requests instead of refusing them: not tested |
 | 25 | Printing | Not tested | |
 | 26 | A real phone | Not tested | |
 
@@ -78,16 +78,23 @@ Before and after [PR 232](https://github.com/PetalBook-Official/PetalBook-Core/p
 
 ### Back
 
-The gesture was a swipe from the left edge. The app did one of two things with it:
+The gesture was a swipe from the left edge, on a page opened from home. In Chrome the browser answers it. In the app there were two ways: the app goes back in the WebView's history, or it hands the page an Escape key. "Page stays" and "page left" are about the page underneath.
 
-| Open at the time | The app goes back in the history | The app gives the page an Escape key |
-|---|---|---|
-| Nothing, on a page opened from home | Home is shown | Nothing happens |
-| Search, with the keyboard | First the keyboard closes, then **the app is left** with the search open | First the keyboard closes, then the search |
-| The page's menu | **The page is left** together with the menu | The menu closes, the page stays |
-| The sidebar | **The app is left** | The sidebar closes |
+| Open at the time | Chrome | App, history | App, Escape key |
+|---|---|---|---|
+| Nothing | Home is shown | Home is shown | Nothing happens |
+| Search | Closes, page stays | **Stays open, page left** | Closes, page stays |
+| Quick note | **Stays open, page left** | **Stays open, page left** | Closes, page stays |
+| Settings (an address of its own) | Closes, back to "Me" | Closes, back to "Me" | Closes, back to "Me" |
+| Version history | **Closes, page left** | **Closes, page left** | Closes, page stays |
+| "Delete this page?" | **Closes, page left** (nothing deleted) | **Closes, page left** (nothing deleted) | Closes, page stays |
+| Sidebar | **Closes, page left** | **Closes, page left** | Closes, page stays |
 
-Neither is enough alone. The Escape key closes the right thing, but the app does not learn whether there was anything to close.
+- With the keyboard up, the first swipe only puts the keyboard away, in every case.
+- On home, with no history left, going by the history leaves the app even with the sidebar or the search open.
+- `CloseWatcher` exists in the WebView but never hears the system's back, also not when the app hands on the back key itself (`dispatchKeyEvent` returns false). It does hear the Escape key. In Chrome it hears back, and Core's search is the only one that uses it.
+- The Escape key does the right thing with every layer, but the app does not learn whether there was anything to close.
+- The system's preview: with the finger held during the swipe, only the arrow at the edge was seen, in Chrome between two views of the page as well as in the app. The test app answers back itself and draws no preview; one left to the system is not tested.
 
 ### Widths while unfolding
 
@@ -118,7 +125,7 @@ Without the page's policy, a fetch to another site was followed too, and a heade
 
 1. **Listen to `keyboard.frame`** ([apps.md §7.2](apps.md#72-calls-and-events-version-1)) if WebViews before 139 are to be supported. The event is in the contract, and nothing in Core receives it.
 2. **Hide passkeys, or take them through `passkey.get` and `passkey.create`,** where the browser has no `PublicKeyCredential`.
-3. **Say whether there was something to close** when the system's back comes. Core closes only the search by `CloseWatcher` today.
+3. **Say whether there was something to close** when the system's back comes. Core closes only the search by `CloseWatcher` today, which Chrome answers and the WebView does not.
 4. **Keep the security policy in the packaged page**, `connect-src 'self'` above all.
 
 ### In the contract
