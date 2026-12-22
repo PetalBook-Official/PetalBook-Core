@@ -71,11 +71,21 @@ export function scopedClient(
   const prev = made.get(main)
   if (prev && prev.tenant === tenant && prev.who === who) return prev.client
   const refreshMain = () => void main.invalidateQueries({ queryKey: invalidateInMain })
-  const client = new QueryClient({
+  // The tenant may have been left and entered again while a write was out: the client it has now reads anew.
+  const refreshSuccessor = () => {
+    const now = made.get(main)
+    if (now && now.client !== client && now.tenant === tenant && now.who === who) void now.client.invalidateQueries()
+  }
+  const client: QueryClient = new QueryClient({
     defaultOptions: main.getDefaultOptions(),
     // A feature switched off while the console is open is noticed from a refusal, as in the site's client.
     queryCache: new QueryCache({ onError: (e) => refreshFeaturesOnRefusal(main, e) }),
-    mutationCache: new MutationCache({ onSuccess: refreshMain, onError: (e) => refreshFeaturesOnRefusal(main, e) }),
+    mutationCache: new MutationCache({
+      onSuccess: refreshMain,
+      onError: (e) => refreshFeaturesOnRefusal(main, e),
+      // A refused write of several steps may have changed some of it.
+      onSettled: refreshSuccessor,
+    }),
   })
   watchQueries(client)
   tenantOf.set(client, tenant)
@@ -114,6 +124,8 @@ export function scopedClient(
   const invalidate = client.invalidateQueries.bind(client)
   client.invalidateQueries = ((...args: Parameters<typeof invalidate>) => {
     refreshMain()
+    // A write made outside a mutation (useInScope) says so here.
+    refreshSuccessor()
     return invalidate(...args)
   }) as typeof client.invalidateQueries
 

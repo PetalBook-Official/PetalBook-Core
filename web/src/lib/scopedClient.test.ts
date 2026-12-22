@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MutationObserver, QueryClient } from '@tanstack/react-query'
 import { request } from '@/api/client'
 import { keys } from '@/api/hooks'
-import { adminApi } from '@/api/admin'
+import { adminApi, findByUsername } from '@/api/admin'
+import { adoptCurrentTenantId } from '@/lib/currentTenant'
+import { runInScope } from './adminScope'
 import { scopeOfClient, scopedClient } from './scopedClient'
 
 // A request's scope is decided by the cache it belongs to: the tenant's client sends the header from its queries and
@@ -78,6 +80,44 @@ describe('scopedClient', () => {
     expect(main.getQueryState([...keys.tenants, 'overview', 'T3'])?.isInvalidated).toBe(true)
   })
 
+  it("has a tenant entered again read what a write still out in it changed, and no other tenant's", async () => {
+    const main = fresh()
+    const first = scopedClient(main, 'T7', 'u1', keys.tenants)
+    let release!: () => void
+    hold = new Promise((r) => (release = r))
+    const m = new MutationObserver(first, { mutationFn: () => request('/users/x', { method: 'PATCH' }) })
+    const written = m.mutate()
+    const other = scopedClient(main, 'T8', 'u1', keys.tenants)
+    other.setQueryData(['users'], 'theirs')
+    const again = scopedClient(main, 'T7', 'u1', keys.tenants)
+    expect(again).not.toBe(first)
+    again.setQueryData(['users'], 'old')
+    release()
+    await written
+    expect(again.getQueryState(['users'])?.isInvalidated).toBe(true)
+    expect(other.getQueryState(['users'])?.isInvalidated).toBe(false)
+  })
+
+  it('has the client entered again read anew after a refused write, and after what else invalidates', async () => {
+    const main = fresh()
+    const first = scopedClient(main, 'T11', 'u1', keys.tenants)
+    scopedClient(main, 'T12', 'u1', keys.tenants)
+    const again = scopedClient(main, 'T11', 'u1', keys.tenants)
+    again.setQueryData(['users'], 'old')
+    globalThis.fetch = async () =>
+      ours('{"error":"conflict"}', { status: 409, headers: { 'Content-Type': 'application/json' } })
+    const m = new MutationObserver(first, {
+      mutationFn: () => request('/users/x', { method: 'PATCH' }),
+      retry: false,
+    })
+    await expect(m.mutate()).rejects.toThrow()
+    expect(again.getQueryState(['users'])?.isInvalidated).toBe(true)
+    // A write made outside a mutation (useInScope) says so by invalidating in the client it was made under.
+    again.setQueryData(['users'], 'old')
+    await first.invalidateQueries({ queryKey: ['users'] })
+    expect(again.getQueryState(['users'])?.isInvalidated).toBe(true)
+  })
+
   it('is one client for a tenant and a person, and another for another', () => {
     const main = fresh()
     const a = scopedClient(main, 'T4', 'u1', keys.tenants)
@@ -93,5 +133,31 @@ describe('the audit download', () => {
       '/api/admin/audit/download?kind=login&scope=tenant%3AT6',
     )
     expect(adminApi.auditDownloadUrl({ kind: 'login' })).toBe('/api/admin/audit/download?kind=login')
+  })
+})
+
+describe('the search for a person', () => {
+  it('asks every page for the organization and the scope it began in', async () => {
+    const asked: (string | null)[][] = []
+    globalThis.fetch = async (_input, init) => {
+      const h = new Headers(init?.headers)
+      asked.push([h.get('x-petalbook-tenant'), h.get('petalbook-scope')])
+      // The tab moves to another organization while the first page is on its way.
+      adoptCurrentTenantId('T10')
+      return ours(JSON.stringify({ members: [], next: asked.length < 2 ? 'c' : null }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    adoptCurrentTenantId('T9')
+    try {
+      await runInScope('T9', () => findByUsername('ines', 'T9'))
+    } finally {
+      adoptCurrentTenantId(null)
+    }
+    expect(asked).toEqual([
+      ['T9', 'tenant:T9'],
+      ['T9', 'tenant:T9'],
+    ])
   })
 })
