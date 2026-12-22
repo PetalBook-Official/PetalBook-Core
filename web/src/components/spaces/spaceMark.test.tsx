@@ -49,7 +49,7 @@ describe('the mark of a space', () => {
     const img = at('c').querySelector('img')!
     expect(img.getAttribute('src')).toBe('/api/avatars/spaces/s1?v=abc')
     expect(img.getAttribute('alt')).toBe('')
-    expect(img.className).toContain('rounded-md')
+    expect(img.className).toContain('rounded-[22%]')
     expect(img.className).toContain('size-4')
     expect(at('d').children).toHaveLength(0)
   })
@@ -142,7 +142,9 @@ describe('the icon in the sidebar', () => {
     })
     const trigger = () => document.querySelector<HTMLElement>('[data-slot="sidebar"] button[aria-label]')
     await settle(() => (trigger()?.querySelector('[data-slot="space-icon"]') ?? null) !== null, 'the trigger icon')
-    expect(trigger()!.querySelector('svg[data-icon="book-open"]')).not.toBeNull()
+    const mark = trigger()!.querySelector('svg[data-icon="book-open"]')!
+    // As large as in the list, and as a folder's icon: no larger than the name beside it.
+    expect([...mark.classList]).toContain('size-4')
     await click(trigger())
     await settle(() => document.querySelector('[role="menu"]') !== null, 'the list')
     const rows = [...document.querySelectorAll('[role="menuitemradio"]')]
