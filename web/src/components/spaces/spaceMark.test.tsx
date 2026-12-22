@@ -49,7 +49,7 @@ describe('the mark of a space', () => {
     const img = at('c').querySelector('img')!
     expect(img.getAttribute('src')).toBe('/api/avatars/spaces/s1?v=abc')
     expect(img.getAttribute('alt')).toBe('')
-    expect(img.className).toContain('rounded-md')
+    expect(img.className).toContain('rounded-[22%]')
     expect(img.className).toContain('size-4')
     expect(at('d').children).toHaveLength(0)
   })
