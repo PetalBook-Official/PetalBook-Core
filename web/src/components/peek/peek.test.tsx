@@ -960,9 +960,7 @@ describe('the click', () => {
     expect(panel()).toBeNull()
     expect(rowOf(first).querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true)
     await rowClick(linkOf(last), { shiftKey: true })
-    expect(rows().every((r) => r.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked)).toBe(
-      true,
-    )
+    expect(rows().every((r) => r.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked)).toBe(true)
     expect(locationText()).toBe('/s/default/f/Peek')
     await rowClick(linkOf(ids.b))
     await settle(() => locationText() === `/s/default/f/Peek?peek=${ids.b}`, 'the peek')
