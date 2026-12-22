@@ -2,7 +2,7 @@
 
 [English](native-sign-in.md) | 简体中文
 
-状态：构建设计，2026-12-21 对照代码和 [server-spaces-offline.zh-CN.md](server-spaces-offline.zh-CN.md) 核对后修正。以下内容均未实现。本文是所有者 2026-12-20 定下的应用准备顺序中的第 3 步（1：合并未合并的 PR 队列并发布 Core 版本；2：服务器空间的离线副本；3：原生应用登录；4：桌面外壳）。本文把 [apps.md §8](../apps.md#8-sign-in-for-native-clients) 细化为可以直接构建的方案，并取代 §8 中被本文修改的部分。§6（桌面外壳）、§7（桥接）和 §11（安全要点）继续有效。先做桌面端；手机端沿用同一套服务器约定，只是回调形式不同（§4.3），具体在设计手机外壳时确定。
+状态：构建设计，2026-12-22 对照代码和 [server-spaces-offline.zh-CN.md](server-spaces-offline.zh-CN.md) 核对后，按所有者“应用在自己的窗口内登录”的决定修订。以下内容均未实现。本文把 [apps.md §8](../apps.md#8-sign-in-for-native-clients) 细化为可以直接构建的方案，本文更具体之处以本文为准。§6（桌面外壳）、§7（桥接）和 §11（安全要点）继续有效。先做桌面端；手机端使用同一个页面和同一套服务器约定，只是从浏览器返回的方式不同（§4.3）。工作顺序见 §15。
 
 配合阅读：[apps.md](../apps.md) §6–§8 和 §11；`docs/api.md` 的以下章节：“Session”“Signing in”“Re-verification for high-risk actions”“API tokens”“OAuth for MCP clients”“An organization's own address”“Security rules per organization”“Deleting your own account”“The sign-in page: the address first”；以及离线副本设计 [server-spaces-offline.zh-CN.md](server-spaces-offline.zh-CN.md)（两份设计的约定见 §6.4）。
 
@@ -29,11 +29,11 @@
 
 | # | 决定 | 未采用的做法 |
 |---|---|---|
-| 1 | 由系统浏览器完成登录：OAuth 2.1 授权码 + PKCE（S256），遵循 RFC 8252。桌面端回调到环回地址；手机端回调到官方主机上的、已声明归属的 `https` 链接。 | 在应用窗口内显示登录页 |
+| 1 | 应用自己显示登录页。只有第三方提供方或单点登录才打开系统浏览器：授权码 + PKCE，桌面端用环回地址，手机端用已声明归属的 `https` 链接。 | 每次登录都用浏览器 |
 | 2 | 复用现有的授权服务器（MCP 用的那一个），新增第二个资源 `app`，以及由服务器自己定义的三个第一方客户端。无论 MCP 是否开启，它都为应用运行。 | 另建一个授权服务器 |
 | 3 | 应用客户端只能是服务器自己的。动态注册的客户端和外部的客户端元数据文档永远拿不到 `app` 授权。 | 开放注册 |
 | 4 | 凭据是一份设备授权：一个轮换的刷新令牌存放在系统凭据库中，10 分钟有效的访问令牌只在内存中。 | 存在磁盘上的长期会话 Cookie |
-| 5 | 窗口不使用持有者令牌。外壳用访问令牌换取一个短期的应用会话 Cookie（交接），所以每个 Web 接口仍只有一种登录状态。 | 在每个 `/api` 接口上接受持有者令牌 |
+| 5 | 页面不使用持有者令牌。外壳用访问令牌换取一个短期会话 Cookie，只有它自己的进程能看到。 | 在每个 `/api` 接口上接受持有者令牌 |
 | 6 | 每个已安装的应用对应一条设备记录，列在个人的安全设置中。记录显示名称、平台、版本、最近活动，并提供“退出登录”（以及“退出登录并删除数据”）。 | 把授权列在开发者列表中 |
 | 7 | 应用会话永远进不了管理功能。服务器拒绝（`403 app_session_scope`），外壳也会隐藏入口。 | 只在 Web 中隐藏 |
 | 8 | 组织与全站规则都是分层设置：`apps.access`、`apps.platforms`、`apps.idleDays` 和 `apps.maxDays`。组织的单点登录要求对应用会话和应用令牌，与对浏览器会话完全一样。 | 只有全站规则 |
@@ -46,12 +46,12 @@
 
 - **官方构建连接什么。** 官方构建（应用商店、安装程序、更新源）只登录官方服务器并与之同步（计划为 `https://app.petalbook.app`）。它没有任何设置、输入框、环境变量、命令行参数、深层链接或隐藏开关可以指向别处。深层链接只能打开一个路径（apps.md §11）。
 - **如何使用其他服务器。** 想用自己服务器的人，需要克隆开源客户端、修改构建配置后自行编译。官方构建不为此提供帮助。这是所有者提到的 RustDesk 的模式。
-- **官方服务器上的登录方式。** 发送到邮箱的验证码、密码、通行密钥、Google、Apple 和 GitHub。组织还可以加上自己的单点登录。这些全部在浏览器中进行（§4.2）。
-- **本地免登录模式在官方构建中保留。** 本地空间和个人自己的仓库不需要账户，也不需要服务器（apps.md §9.2）。登录只是附加功能，从不是使用应用的前提。
+- **官方服务器上的登录方式。** 发送到邮箱的验证码、密码、通行密钥、Google、Apple 和 GitHub。组织还可以加上自己的单点登录。验证码、密码和通行密钥在应用中进行，其他方式在浏览器中进行（§4）。
+- **本地免登录模式在官方构建中保留。** 本地空间和个人自己的仓库不需要账户，也不需要服务器（apps.md §9.2）。首次启动时显示登录，并在旁边以较小的方式提供“不使用账号”（apps.md §6.8）。登录从不是使用应用的前提。
 
 ### 2.1 一个源，其余全部由它推导
 
-服务器源是每个外壳仓库中的一个构建时常量：`build/server.json`，内容为 `{"origin": "https://app.petalbook.app"}`。它在构建时读取并编译进主进程，运行时从不从磁盘读取。其他所有值都由它推导，不单独配置：
+服务器源是每个外壳仓库中的一个构建时常量：`build/server.json`，内容为 `{"origin": "https://app.petalbook.app"}`。它在构建时读取并编译进主进程，运行时从不从磁盘读取，任何设置、参数或链接都不能改变它。其他所有值都由它推导，不单独配置：
 
 | 推导出的值 | 形式 |
 |---|---|
@@ -61,14 +61,17 @@
 | 资源（RFC 8707） | `<origin>/api/app` |
 | 桌面端回调 | `http://127.0.0.1:<临时端口>/callback`（其中不含源） |
 | 手机端回调 | `<origin>/app/callback/ios`、`<origin>/app/callback/android`（已声明归属的链接） |
-| 交接与窗口 | `<origin>/api/app/session`、`<origin>/app/enter`、窗口允许的源（apps.md §7.3） |
+| 登录与窗口会话 | `<origin>/api/app/signin`、`<origin>/api/app/session`、窗口允许的源（apps.md §7.3） |
+| 界面更新 | `<origin>/app/ui/`（apps.md §10） |
 | 引擎同步 | 外壳在 `--app-launch` 的握手行中把源交给引擎。引擎不与其他源同步，自己也没有设置源的参数。目前引擎只接受单独一行 43 个字符的密钥；带源的 JSON 握手属于桌面那一步（§12.5）。 |
+
+**在官方服务器上线之前**，官方构建不显示登录，直接打开本机页面。**开发构建**是单独的安装包，有自己的名称（“PetalBook Dev”）、图标标记、标识和数据文件夹；它的地址同样在构建时固定，并且只有它可以使用明文 http。发布工作流拒绝开发构建、官方地址以外的任何地址，以及明文 http。测试服务器的地址绝不提交到仓库。
 
 服务器一侧同样由它自己的 `--public-url` 推导。它的三个第一方客户端 ID 是 `<public-url>/oauth/clients/{platform}`，由代码直接识别，不需要抓取。因此任何服务器，无论是官方的还是自建的，都自带可用的应用客户端，不需要注册步骤。
 
 **应用的身份归属于官方域名。** OAuth 客户端 ID 和声明链接归属的关联文件都属于官方源，由官方服务器提供：
 
-- `/.well-known/apple-app-site-association` 列出 iOS 应用的 `TEAMID.bundle`，对应 `/app/callback/ios` 和深层链接的路径。
+- `/.well-known/apple-app-site-association` 列出 iOS 应用的 `TEAMID.bundle`，对应 `/app/callback/ios` 和深层链接的路径；并在 `webcredentials` 下列出它，供应用使用通行密钥和已保存的密码。
 - `/.well-known/assetlinks.json` 列出 Android 包名及其签名证书的 SHA-256。
 
 两者都来自服务器参数（`--apple-app-id`、`--android-app package:sha256,…`）。没有这些参数时，两个文件返回 `404`，也就不提供手机客户端。
@@ -79,13 +82,13 @@
 2. 自己服务器的 `--public-url` 必须等于这个源。客户端 ID、资源和签发者随之自动确定。
 3. 仅手机端：自己的 Bundle ID 和 Team ID，自己的 Android 包名和签名密钥。这些写入外壳的构建配置，以及自己服务器的 `--apple-app-id` 和 `--android-app` 参数。
 4. 在自己的服务器上配置自己的登录提供方（自己的 Apple Services ID、Google 客户端和 GitHub App）。官方的这些都绑定官方域名，在别处无法使用。
-5. 自己的更新源和崩溃报告地址，以及自己的应用名称和图标。PetalBook 的名称和图标属于官方构建。
+5. 自己的更新源、自己的界面更新签名密钥（apps.md §10）和崩溃报告地址，以及自己的应用名称和图标。PetalBook 的名称和图标属于官方构建。
 
 自行构建者能否获得服务器，取决于服务器的许可证，那是另一项决定（apps.md §13）。本设计只保证客户端中除这一个常量外不硬编码任何服务器信息。
 
 ### 2.3 服务器拒绝不是它自己定义的应用客户端
 
-`app` 资源只授予服务器自己的三个客户端 ID，且只接受 §4.3 中的回调形式。通过 `POST /oauth/register` 注册的客户端，或任何其他客户端元数据文档，如果请求 `resource=<origin>/api/app`，都会看到授权错误页 `invalid_target`，并且不会被重定向到其回调。MCP 的动态注册不受影响，继续为 MCP 服务。自行构建的客户端若想连接官方服务器，就必须冒用官方客户端 ID，并在同一台机器上（桌面端）或通过官方的应用关联（手机端）接收回调。在手机上，应用关联使这无法做到。在桌面上，运行在本人机器上的程序不在威胁模型之内（apps.md §11）。防止这样的程序在无人察觉时利用浏览器会话的，是那个页面：应用的每次授权都会显示一个页面，服务器已知的设备也不例外（§5.5）。唯一的例外是本人刚刚在同一流程中重新登录过（`prompt=login`）。
+`app` 资源只授予服务器自己的三个客户端 ID，且只接受 §4.3 中的回调形式。通过 `POST /oauth/register` 注册的客户端，或任何其他客户端元数据文档，如果请求 `resource=<origin>/api/app`，都会看到授权错误页 `invalid_target`，并且不会被重定向到其回调。MCP 的动态注册不受影响，继续为 MCP 服务。自行构建的客户端若想连接官方服务器，就必须冒用官方客户端 ID，并在同一台机器上（桌面端）或通过官方的应用关联（手机端）接收回调。在手机上，应用关联使这无法做到。在桌面上，运行在本人机器上的程序不在威胁模型之内（apps.md §11）。应用的登录从不使用浏览器自己的会话，所以这样的程序无法在本人不登录的情况下借用它。
 
 ## 3. 服务器现有的能力
 
@@ -112,19 +115,64 @@
 - MCP 关闭时的授权服务器；
 - 第一方客户端；
 - RFC 7009 撤销；
-- 从令牌到会话的交接；
+- 由应用发起并完成的登录（§4.2）；
+- 用访问令牌创建的会话；
 - 设备；
 - 本人查看自己在哪些地方登录（目前只有全站管理员能看到某人的会话）；
 - 对应用会话拒绝管理功能；
-- 让已登录的浏览器重新登录的办法（`prompt=login`）；
-- 把所请求的组织从 `/oauth/authorize` 带到登录页（目前只传 `return`）；
+- 经由提供方登录、但既不使用也不改变浏览器自身会话的途径；
+- 能证明响应确实来自我们的接口（`GET /api/ping`）；
 - Apple 的服务器到服务器事件。
 
 ## 4. 流程
 
-### 4.1 桌面端，逐步说明
+### 4.1 由谁显示登录页
 
-1. 用户在应用中点击 **登录**（或 Web 内容调用 `account.signIn`）。外壳生成 PKCE 验证码（32 个随机字节）和 `state`（32 个随机字节），并在 `127.0.0.1` 的端口 0（由系统分配）上建立环回监听，然后用系统浏览器打开：
+**在所有应用中都是 Core 的 Web 页面。** 人机验证、受限待办会话、条款、注册和等待批准在那里都已经可用；原生页面意味着同样的东西做三遍。原生的部分是通行密钥面板、Apple 的面板、系统的登录面板和窗口外框。该页面属于设备上的界面（apps.md §6.1），其文案见 apps.md §6.8。
+
+**放弃了什么。** [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) 建议使用浏览器。在应用中，用户无法核对地址栏，也用不上桌面浏览器中保存的密码；邮件验证码两者都不需要。应用从不显示其他公司的密码输入框。
+
+| 部分 | 在应用中 |
+|---|---|
+| 先填地址（`signin.emailFirst`）、验证码、密码、用验证码注册 | 与现在的 Web 相同 |
+| 失败次数上限、锁定 | 与 Web 相同。应用的请求头不换来任何放宽，因为任何人都能发送它 |
+| 要求的通行密钥或临时密码（受限待办会话，`hold: "passkey"` 或 `"password"`）、变更后的条款 | 使用现有页面，在 `finish` 之前完成（§4.2）。限制解除之前不创建设备 |
+| 人机验证 | 使用服务器自己的图片。**服务于应用的站点在自己的登录页上使用它**；应用窗口不加载其他公司的人机验证 |
+| 忘记密码 | 先用邮件验证码登录，再在设置中设新密码。关闭验证码的地方，邮件中的链接在浏览器中打开 |
+| 条款、隐私 | 在应用之外打开 |
+| 等待批准 | 页面会说明，不创建设备 |
+| Google、GitHub、Apple、组织的 OIDC 或 SAML | 在浏览器中（§4.3） |
+| 已停用的账户 | 不创建设备：显示“此账号已停用”，并说明如何在网页上获取自己的数据。设备的所有者之后被停用时，刷新返回 `invalid_grant` 和 `petalbook_reason: account_disabled`（§9.3）；账户重新启用后恢复可用 |
+| 组织自己的主机（`docs.acme.com`、`acme.<base>`） | 应用从不加载它；为该组织登录在官方主机上进行（§4.4）。指向这类主机的链接在系统浏览器中打开 |
+| 二次验证 | 密码、通行密钥和邮件验证码通过现有的 `/api/session/reverify/*` 接口在窗口内完成。应用不支持通行密钥时，页面隐藏该选项。“通过组织的登录方式验证”调用 `account.reauthenticate`，即运行 §4.3 |
+
+| 通行密钥 | 方式 |
+|---|---|
+| macOS | 在应用中（Electron `platformPasskeys`）；需要已签名的构建和官方域名 |
+| Windows | 在应用中（**待验证**） |
+| iPhone、iPad | 系统面板，需要 `webcredentials` 关联 |
+| Android | Credential Manager；服务器也接受应用自己的来源 |
+| Linux、未签名的构建 | **浏览器。** 必须使用通行密钥的人不会收到验证码，否则将无法登录 |
+
+### 4.2 设备如何取得凭据
+
+1. **开始。** 应用的进程发送 `POST /api/app/signin`，附客户端、设备名称、系统，以及已有的设备 ID。它得到一个机密 `pbs_…`，30 分钟有效，从不交给页面。
+2. **登录。** 页面使用 Web 的接口，应用把该机密作为请求头加上。
+3. **未完成的会话。** 成功后创建 `client = 'signin'` 的会话。它只能访问登录仍需要的部分：会话、人机验证、设置通行密钥、新密码、条款、达到上限时结束一台设备、退出登录。
+4. **完成。** 用该机密和该会话调用 `POST /api/app/signin/finish`，返回设备及其令牌，未完成的会话随之结束。60 秒内重复调用得到相同的响应。
+5. **打开。** `POST /api/app/session` 给出 24 小时的会话 Cookie。页面从不看到令牌。
+
+之后每次启动，以及每当窗口的会话结束时，外壳都会刷新令牌并重复第 5 步。用户不会看到登录页。
+
+- 普通的浏览器会话不能调用 `finish`，所以浏览器页面中的脚本无法把会话变成长期凭据。
+- 公开发布的应用无法证明自己的身份，能证明的是应用商店和签名。验证码邮件写明何时、从哪个网络地址请求了验证码，以及所用的平台。新设备邮件（§6.5）保留。
+- 只有当登录的本人拥有该设备时，已有的设备 ID 才被接受（§5.5）。
+
+### 4.3 经由浏览器再返回
+
+这条途径用于第三方提供方、组织的单点登录，以及系统不向应用提供通行密钥时的通行密钥。
+
+1. 应用以 PKCE 打开浏览器或系统的登录面板。地址中写明这次登录、提供方和用户填写的地址：
 
    ```
    <origin>/oauth/authorize?response_type=code
@@ -132,54 +180,62 @@
      &redirect_uri=http://127.0.0.1:<port>/callback
      &code_challenge=<S256>&code_challenge_method=S256
      &resource=<origin>/api/app&state=<state>
-     &device=<设备 ID，如已有>
-     &device_name=<计算机名称，最多 80 个字符>
-     &device_os=windows|macos|linux
-     [&tenant=<slug>] [&prompt=login]
+     &attempt=<这次登录的 id>&provider=<提供方>&login_hint=<地址>
    ```
 
-2. 浏览器没有会话时，显示普通登录页；给出 `tenant` 时，显示该组织的登录页。登录页先只问地址，之后的步骤取决于这个地址：组织的单点登录、发到邮箱的验证码，或密码；通行密钥和各登录提供方仍在下方。用户也可以在这里用验证码注册。所有方式都会回到 `/oauth/authorize`（§4.2）。
-3. **同意页，在设备首次登录时出现**：“在 NORA-LAPTOP 上登录 PetalBook for Windows？”，按钮为“允许”和“取消”。不需要选择空间或访问级别，因为应用代表本人，和浏览器一样。批准需要一个“新近验证”的会话。这是批准授权时已有的二次验证规则（`reverify_required`）；刚登录的会话本身就是新近验证的，所以没有额外成本。同一个人的已知设备再次登录时，看到的是只有一个按钮的简短页面（§5.5）。
-4. 浏览器跳转到 `http://127.0.0.1:<port>/callback?code=…&state=…&iss=…`。外壳检查该请求（§12.2），返回一个静态页面：“已登录。您可以关闭此标签页并返回 PetalBook。”，然后把窗口置于前台并关闭监听。
-5. 外壳在 `/oauth/token` 用授权码（附 `code_verifier`、`redirect_uri` 和 `resource`）换取访问令牌、刷新令牌和设备 ID（§9.3）。
-6. 外壳用访问令牌（持有者令牌）请求 `POST /api/app/session`，获得交接票据，然后以 `POST <origin>/app/enter` 加载窗口，票据放在请求体中。服务器设置应用会话 Cookie，并重定向到所请求的路径（§9.5）。
-7. 之后每次启动，以及每当窗口的会话结束时，外壳都会刷新令牌并重复第 6 步。用户不会看到登录页。
+   登录的 id 不是它的机密；机密从不出现在地址中。服务器直接转到提供方。使用通行密钥时，则显示服务器自己的通行密钥页面。
+2. 浏览器自己的 PetalBook 会话既不使用，也不改变。
+3. 返回方式：
 
-### 4.2 所有 Web 登录方式均无需改动
+   | | 打开 | 返回方式 | 最后一页 |
+   |---|---|---|---|
+   | 桌面 | 默认浏览器 | `http://127.0.0.1:<port>/callback` | “继续”，写明账户和设备 |
+   | iOS | `ASWebAuthenticationSession` | `<origin>/app/callback/ios`，https 回调（iOS 17.4 及以上；最低版本为 18） | 无 |
+   | Android | Auth Tab，否则 Custom Tabs | `<origin>/app/callback/android`，已验证的 https 链接 | 无 |
 
-第 2、3 步就是 Web 自己的页面，在用户自己的浏览器中运行，所以登录的任何部分都不必重新实现。地址、`return` 和 `tenant` 在页面的每一步都会保留：
+4. 应用用授权码**连同这次登录的机密**（`POST /api/app/signin/code`，§9.5）换取 §4.2 中的未完成会话。条款等步骤随后在应用中进行，然后是 `finish`。因此所有登录方式都在同一处结束。
 
-| 方式或状态 | 在应用登录流程中的表现 |
+采用这些形式的原因：在桌面系统上，任何程序都能注册私有 URL 方案，AppImage 被移动后也会丢失方案注册，所以桌面端使用 IPv4 环回字面地址（RFC 8252 §7.3 与 §8.3；服务器接受任意端口，也接受 `[::1]`）。https 回调无法被其他应用抢占。Auth Tab（Chrome 137 及以上）通过 Digital Asset Links 验证它。若将来发布 Mac App Store 版本，环回监听需要 `com.apple.security.network.server` 权限（**待验证**），否则通过一个小的原生模块使用 `ASWebAuthenticationSession`。
+
+**为组织验证**走同一条途径，以应用的令牌发起。凭证加到已有的登录上（§5.5）。
+
+**关联提供方或仓库**起初在浏览器中打开设置。它自己的切片（LK1）排在离线使用之后。届时只有发起请求的应用出示授权码，关联才会完成；否则陌生人的链接可能把某人的 Google 账户关联到陌生人的账户上。
+
+**Google** 禁止在内嵌窗口中登录，这条途径符合要求（§8.2）。**Apple** 见 §8.1.1 第 5 条。
+
+### 4.4 所属组织提供单点登录的地址
+
+应用和浏览器显示同样的步骤（所有者，2026-12-21 和 2026-12-22）。
+
+1. “继续”仅凭域名就得知这一点，所以不会透露任何账户的信息。因此第一步没有单点登录按钮，原来的入口 `/login/sso` 转到 `/login`。
+2. **单点登录为可选时**，这一步显示地址和“更改”、主按钮“通过{组织} SSO 登录”、分隔线，以及一个列出其他方式的列表，样式与第一步相同：邮件验证码、密码、Google、GitHub、Apple、通行密钥，各项只在启用时出现。
+3. **要求单点登录时**，过渡立即开始。取消、超时或提供方出错之后，这一步显示原因、同样的主按钮，以及一个不显眼的按钮“使用密码登录”。它是身份提供方故障时应急账户的入口。该按钮不附说明，服务器在收到密码之后才检查该账户能否使用密码；否则任何人都能凭地址得知哪些是应急账户。拒绝时说明原因，并引导回主按钮。
+4. 响应增加 `organization: {name}`（§9.5）。任何填写该域名地址的人都能看到这个名称。
+5. **通过域名规则关联的已有个人账户**只登录到该组织，与浏览器中相同。个人空间和账户设置保持关闭，并有一条提示栏提供对整个账户的登录。服务器以同样的方式限制设备的凭据（§5.4），所以管理身份提供方的人得不到更多东西。
+
+### 4.5 过渡
+
+- PetalBook 的标志、目的地的标志，以及在两者之间移动的一条短线。组织使用中性的建筑图标，因为只知道它的名称。
+- **至少 1.2 秒**，以便看清名称。连接检查在此期间进行。
+- **最多 5 秒。** 检查仍未成功时，不打开浏览器，页面说明原因。
+- 随后同一张卡片变为“请在浏览器中继续”，最多 10 分钟。在手机上，系统面板会盖住它。
+- 启用“减弱动态效果”时，一切静止。“取消”始终存在并持有焦点。文字只朗读一次。
+
+### 4.6 取消与失败
+
+| 情形 | 结果 |
 |---|---|
-| 先填地址（`signin.emailFirst`） | 与 Web 相同：先只填地址，然后是该组织的单点登录、发到邮箱的验证码，或密码。关闭该设置时，用户名和密码在同一步。 |
-| 邮件验证码登录、用验证码注册 | 与 Web 相同，注册也在同一流程中完成。要求单点登录的地方不提供验证码。 |
-| 密码、人机验证、失败次数上限、锁定 | 与 Web 相同。由浏览器的密码管理器填写。 |
-| 通行密钥 | 使用浏览器自己的 WebAuthn，在官方主机上进行，那里是通行密钥创建的地方。应用窗口从不进行登录仪式。 |
-| Google、GitHub、Apple、组织的 OIDC 或 SAML | 与 Web 相同。Google 允许这样做，因为这是系统浏览器（§8.2）。会复用浏览器中身份提供方已有的会话。 |
-| `sso_redirect` 和 `sso_first` 登录模式、`login_hint` | 与 Web 相同。`tenant` 选择组织的登录页，与 `?tenant=` 相同。 |
-| 受限待办会话（`hold: "passkey"` 或 `"password"`） | 带受限会话访问 `/oauth/authorize` 时，先进入待办页（现有行为），再进入同意页。受限会话不能批准（`403 passkey_required`），所以在限制解除前不会创建设备。 |
-| 已停用账户的受限会话 | 由 `/oauth/authorize` 自己拒绝，不进入同意页。其页面显示“此账户已停用。您仍可以在网页上获取自己的数据。”并附链接，应用保持未登录。若授权的所有者之后被停用，刷新返回 `invalid_grant` 和 `petalbook_reason: account_disabled`（§9.3）。账户重新启用后恢复可用。 |
-| 只能用于一个组织的会话（由该组织的单点登录按域名规则创建） | 不能批准设备：`/oauth/authorize` 显示“请用您自己的账户登录后再使用应用。”并附链接。管理某组织身份提供方的人，不应因此获得此人整个账户的长期登录。 |
-| 组织自己的主机（`docs.acme.com`、`acme.<base>`） | 应用从不加载组织的主机，窗口只显示官方源。为该组织登录，就是在官方主机上带 `tenant=acme`。这与组织主机上显示的页面相同，包括其登录提供方、人机验证和品牌。指向组织主机的链接在系统浏览器中打开。 |
-| 要求单点登录的组织 | 给出 `tenant` 时，已登录的浏览器也会按该组织的关卡检查，同意页提供它的验证，也可以不验证而继续。授权会按租户记录批准时那个会话的凭证（§5.4）。从应用进入该组织，由与浏览器会话相同的关卡判断（§7.3）。 |
-| 二次验证 | 密码、通行密钥和邮件验证码通过现有的 `/api/session/reverify/*` 接口，在窗口内即可完成。窗口不支持 WebAuthn 时，Web 会像现在一样隐藏通行密钥选项。“通过组织的登录方式验证”会调用 `account.reauthenticate`：以 `prompt=login` 重新运行整个流程（§5.5）。 |
-| 需要同意的条款、加入审批 | 与 Web 相同，在同意页之前完成。 |
+| 取消，或关闭了面板 | 回到上一步，保留地址，不显示错误。要求单点登录时：显示 §4.4 第 3 条的步骤 |
+| 浏览器被关闭或遗忘 | 应用继续等待；10 分钟后显示“未在限定时间内完成” |
+| 提供方拒绝 | 显示 Web 对该代码的说明 |
+| 应用中途关闭 | 重新开始；没有创建任何东西 |
+| 已有 20 台设备 | 列出这些设备，每台旁边都有“退出登录” |
 
-### 4.3 回调形式及原因
+### 4.7 考虑过的其他方案
 
-| 平台 | 回调 | 原因 |
-|---|---|---|
-| 桌面 | `http://127.0.0.1:<port>/callback`，IPv4 字面地址。服务器也接受 `[::1]`，外壳使用 IPv4。 | RFC 8252 §7.3 与 §8.3（不建议使用 `localhost`）。在桌面系统上，任何程序都能注册私有 URL 方案；AppImage 被移动后也会丢失方案注册。服务器已接受任意端口的环回回调。 |
-| iOS | `ASWebAuthenticationSession`，使用 `https` 回调 `<origin>/app/callback/ios`，由 apple-app-site-association 文件验证。回退（系统不支持 `https` 回调时）：私有方案 `app.petalbook.ios:/callback`。 | 该会话与 Safari 共享 Cookie，通行密钥和身份提供方已有的会话都能用。`https` 回调无法被其他应用抢占（**待验证**：支持 `https` 回调的最低 iOS 版本，它决定是否还需要回退）。 |
-| Android | Auth Tab（Chrome 137 及以上），`https` 回调 `<origin>/app/callback/android`，由 Digital Asset Links 验证。回退：Custom Tabs 加已验证的 App Link。 | Chrome 文档说明 Auth Tab 的 `https` 回调必须经过 Digital Asset Links 验证。Custom Tabs 在 Google 的定义中属于系统浏览器（§8.2）。 |
-| 若将来上架 Mac App Store 的 macOS 版本 | 同桌面端。沙盒需要 `com.apple.security.network.server` 权限才能建立环回监听（**待验证**），否则通过一个小的原生模块使用 `ASWebAuthenticationSession`。 | 仅在决定发布 Mac App Store 版本时需要。商店外经过公证的 `.dmg` 没有沙盒要求。 |
-
-在所有平台上，浏览器都是系统自己的浏览器或系统的认证会话。登录页从不出现在内嵌的网页视图中。
-
-### 4.4 考虑过的其他方案
-
-- **在窗口内用 Cookie 登录**（apps.md §8.1）。Google 拒绝内嵌网页视图，用户无法核对地址，也用不上自己浏览器中保存的密码和通行密钥。不采用。
-- **为应用单独建授权服务器。** 这会重复 PKCE、轮换、重复使用检测、`iss`、同意记录及其测试，而差别只有两点（不绑定租户、有设备）。不采用：这两点差别只是几个列（§10）。
+- **各平台分别做原生登录页。** 不采用，理由见 §4.1。
+- **每次登录都用浏览器**（2026-12-21 之前的设计）。它提供地址栏和浏览器保存的密码，但即使只用邮件验证码，也要离开应用。已由所有者的决定取代。
+- **为应用单独建授权服务器。** 这会重复 PKCE、轮换、重复使用检测、`iss` 及其测试，而差别只有两点（不绑定租户、有设备）。不采用：这两点差别只是几个列（§10）。
 - **设备授权许可（RFC 8628，“输入此代码”）。** 它不需要回调，但针对它的钓鱼手法已有充分记录（攻击者发起流程，把代码发给受害者）。仅作为将来没有浏览器的设备的备选，目前没有这类设备的计划。
 - **把用户浏览器中已有的会话复制到应用中。** 没有安全的方法读取另一个程序的 Cookie。不采用。
 
@@ -190,11 +246,11 @@
 | 凭据 | 存放位置 | 有效期 | 用途 |
 |---|---|---|---|
 | 刷新令牌（`pbr_…`，现有格式） | 系统凭据库，经由外壳（§12.3） | 每次使用都轮换。连续 `apps.idleDays` 天（默认且最长 90）没有刷新，或登录后满 `apps.maxDays`（默认不限）时，授权结束。全站明确设置的会话时长可以缩短这两者（§7.3）。 | 获取访问令牌。只有外壳的主进程持有它。 |
-| 访问令牌（ES256 JWT，现有） | 外壳主进程的内存，以及用于同步的引擎内存 | 10 分钟 | 交接（`POST /api/app/session`）、设备接口、离线副本的同步接口、`/oauth/revoke` |
-| 应用会话（Cookie，`client = 'app'`） | 窗口中账户区域的独立分区 | 最长 **24 小时**，随授权结束 | Web 的一切操作 |
-| 交接票据 | 内存，60 秒，一次性 | | 一次 `POST /app/enter` |
+| 访问令牌（ES256 JWT，现有） | 外壳主进程的内存，以及用于同步的引擎内存 | 10 分钟 | 窗口的会话（`POST /api/app/session`）、设备接口、离线副本的同步接口、`/oauth/revoke` |
+| 应用会话（Cookie，`client = 'app'`） | 该账户的分区；在 iOS 上由原生部分保存 | 最长 **24 小时**，随授权结束 | Web 的一切操作 |
+| 登录机密（`pbs_…`） | 外壳进程的内存 | 30 分钟 | 一次登录 |
 
-为什么用刷新令牌，而不用长期的应用会话：磁盘上的 Cookie 存储属于浏览器引擎，任何能读取配置目录的程序都能读到，而且会被自动发送。刷新令牌由系统凭据库加密保存，只由外壳发往一个端点，并且通过轮换能发现被复制。窗口会话 24 小时的上限，限制了被复制的 Cookie 存储的价值。代价是每天一次刷新和一次交接，外壳会在用户不察觉的情况下完成。
+为什么用刷新令牌，而不用长期的应用会话：磁盘上的 Cookie 存储属于浏览器引擎，任何能读取配置目录的程序都能读到，而且会被自动发送。刷新令牌由系统凭据库加密保存，只由外壳发往一个端点，并且通过轮换能发现被复制。窗口会话 24 小时的上限，限制了被复制的 Cookie 存储的价值。代价是每天一次刷新和一个新会话，外壳会在用户不察觉的情况下完成。
 
 ### 5.2 轮换与重复使用检测
 
@@ -223,7 +279,7 @@
 
 应用访问令牌（受众为 `<origin>/api/app`）只在以下接口上被接受：
 
-- `POST /api/app/session`（交接）；
+- `POST /api/app/session`（窗口的会话），以及发起对某组织的验证（`POST /api/app/signin`，§9.5）；
 - `GET /api/app/device` 和 `POST /api/app/device`（§9.6）；
 - 离线设计的离线副本接口，位于 `/api/app/copies`、`/api/app/git`、`/api/app/blobs` 和 `/api/app/spaces` 之下；每个请求都受本人在该空间的权限及组织关卡约束，与会话相同。那里也接受个人写令牌；
 - `POST /oauth/revoke`。
@@ -244,24 +300,15 @@
 - **成员关系结束时，其凭证从本人的应用授权中删除**，与从会话中删除一样。之后重新加入的人不会得到旧凭证。
 - **应急账户的凭证绝不复制**到授权中。
 - **凭证可以有多旧**，见 §7.3。
+- **只限一个组织。** 由某组织的单点登录按域名规则创建的授权，带有该组织的 id。它只能打开该组织，与浏览器会话相同。
 
 ### 5.5 已知设备再次登录
 
-授权请求中的 `device=<id>` 指明应用已有的设备记录。当已登录的本人拥有该设备且设备处于有效状态时：
+应用发起登录时发送自己已有的设备 ID。如果登录的本人拥有该设备且设备处于有效状态，`finish` 会创建新授权，把设备改为指向它，并以原因 `replaced` 结束旧授权；每个组织保留较新的凭证，应急凭证除外。为组织验证（`account.reauthenticate`）则把凭证加到现有授权上。
 
-- **总会显示一个页面**，只有一个按钮：“以 Nora 的身份在 NORA-LAPTOP 上继续”，不再询问别的内容。会话不是新近验证的，或所请求组织的关卡关闭时，页面先要求相应的验证，与同意页相同；
-- **唯一的例外**是请求带 `prompt=login`，并且本人在这一流程中刚刚登录或再次验证过。那已经是确认，所以不再显示页面；
-- 授权码兑换时创建一份**新的**授权；
-- 设备的 `grant_id` 改为指向新授权。每个组织保留两份授权中较新的凭证，应急凭证除外；
-- 旧授权以原因 `replaced` 结束，其会话随之结束（窗口反正马上会获得新会话）。
+审计记录为 `device_reauthorized`；重新登录后，本人会收到站内通知，不发邮件：“NORA-LAPTOP 已重新登录。”授权过期之后的重新登录是另一种情形：那台设备已经结束，适用下一段。
 
-审计记录为 `device_reauthorized`，本人会收到站内通知，不发邮件：“NORA-LAPTOP 已重新登录。”`account.reauthenticate` 走这条路径。授权过期之后的重新登录则不走：那台设备已经结束，适用下面关于已结束设备的一段。
-
-为什么不跳过页面：设备 ID 不是机密。电脑上的任何程序都可以在浏览器中打开这个地址；浏览器若已登录，它就会在没有人看到任何页面的情况下得到长期凭据。
-
-设备 ID 不属于本人时，视为没有提供。属于本人、但设备已结束（已退出、被撤销或已过期）时，会新建设备记录并要求同意，写入 `device_added` 并发送其邮件，旧记录标为已被它**取代**。两种情况下，离线设计的安装 id 都不变，所以设备上的副本仍保有各自的行（server-spaces-offline.zh-CN.md §5.3）。
-
-**`prompt=login`。** 已登录的浏览器被带到登录页后会立即被送回，造成无限循环。所以 `/oauth/authorize` 把浏览器带到 `/login?reauth=1`，并附上由服务器签名的流程开始时间。带 `reauth=1` 时，登录页对已登录的人也显示登录表单。只有当会话的登录时间或再次验证时间晚于该时间时，`/oauth/authorize` 才继续；签名错误的时间会被拒绝。带 `tenant` 时，还会检查该组织的关卡。
+设备 ID 不属于本人时，视为没有提供。属于本人、但设备已结束（已退出、被撤销或已过期）时，会新建设备记录，写入 `device_added` 并发送其邮件，旧记录标为已被它**取代**。两种情况下，离线设计的安装 id 都不变，所以设备上的副本仍保有各自的行（server-spaces-offline.zh-CN.md §5.3）。
 
 ### 5.6 各平台的存储
 
@@ -273,7 +320,7 @@
 | iOS | 钥匙串，`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`（不进入备份，不同步） | 无 |
 | Android | 用不可导出的 Android Keystore 密钥加密 | 无 |
 
-在任何平台上，访问令牌和票据都不写入磁盘。
+在任何平台上，访问令牌和登录机密都不写入磁盘。
 
 **预留：持有证明。** `app_devices.key_thumbprint` 预留给 DPoP（RFC 9449），密钥放在安全隔区、Android Keystore 或 TPM 中。届时被复制的刷新令牌没有密钥就无用。本里程碑不实现：各桌面系统的密钥存储各不相同，而轮换加重复使用检测已能在两份令牌都被使用后发现复制（§5.2）。
 
@@ -288,7 +335,7 @@
 - `name`：来自应用，最多 80 个字符，本人可以重命名；
 - `appVersion`：来自 `PetalBook-Client`，最多每小时更新一次；
 - `created`；
-- `lastSeen`：在刷新和交接时更新，最多每小时写入一次；
+- `lastSeen`：在刷新和创建新会话时更新，最多每小时写入一次；
 - `state`：`active`、`signed_out`（本人在设备上退出登录）、`revoked`（从别处结束）或 `expired`（授权因闲置过期）；
 - `ended` 和 `endedBy`；
 - `supersededBy`：同一个已安装应用在此记录结束后重新登录时，指向较新的那条记录（§5.5）；
@@ -341,7 +388,7 @@
 | 某组织的成员关系被暂停 | 两者都保留；在暂停解除之前，该组织的空间关闭 | `active` | 无 |
 
 - **SAML 登录会记录在授权上**（提供方、`NameID`、`SessionIndex`），与记录在会话上一样。目前提供方的登出只结束会话，应用片刻之后就会让自己重新登录。
-- **已申请的账户删除**只能由真正的登录取消。刷新和交接从不算作登录。
+- **已申请的账户删除**只能由真正的登录取消。刷新和创建新会话从不算作登录。
 - **修改密码不会结束应用授权**，理由与现有令牌和授权相同：修改密码的人通常正在使用其中一台设备。通知会写明“您的设备仍保持登录；可在‘设备’中查看。”并附链接。
 
 **已结束的授权会保留。** 目前撤销会删除授权行，所以无法告诉任何人原因。应用授权结束后仍保留，带 `ended` 和 `end_reason`，保留 90 天；其副本需要删除、或有等待执行的删除时，保留 400 天。之后它的令牌就是未知令牌，而未知令牌绝不会删除任何东西。账户被删除但仍可恢复期间（依 `recycle.days`，最长 365 天），其已结束的授权不会被清理，所以彻底清除时仍能把它们变成删除要求。被彻底清除的人，其墓碑与已结束的授权保留同样长的时间（§10）。
@@ -352,22 +399,22 @@
 - **回执**只给最后一个有效令牌；如果它从未被出示（§5.2：响应丢失），则也给它之前的那个。只有回执的持有者能确认。更早令牌的陈旧副本无法让服务器宣称数据已删除。
 - **从别处被退出登录后，应用保留已失效的令牌**，只为这一件事：几天之后仍可能要求“删除数据”。应用在启动时、“立即同步”时以及最多每小时一次询问，直到该令牌变为未知，或本人重新登录。
 
-**被取代的设备。** 设备结束之后应用重新登录时，旧记录不再接受删除：返回 `409 conflict`，它在“设备”中的那一行指向新记录。否则点一下旧的那一行，就会删除一台正在使用的设备的数据。那一刻**已在等待**的删除，会在兑换响应中送达（§9.3），所以即使应用已丢失旧令牌也有效。应用先删除旧数据并确认，然后才使用新的登录。单个空间的删除以安装为键，因此直接在新记录上继续。
+**被取代的设备。** 设备结束之后应用重新登录时，旧记录不再接受删除：返回 `409 conflict`，它在“设备”中的那一行指向新记录。否则点一下旧的那一行，就会删除一台正在使用的设备的数据。那一刻**已在等待**的删除，会在 `finish` 的响应中送达（§9.3），所以即使应用已丢失旧令牌也有效。应用先删除旧数据并确认，然后才使用新的登录。单个空间的删除以安装为键，因此直接在新记录上继续。
 
 ### 6.4 在设备上删除数据，以及两份设计的约定
 
 设备上保存什么，由离线副本设计（[server-spaces-offline.zh-CN.md](server-spaces-offline.zh-CN.md)）决定。同一份列表也在其 §5.7 中。
 
 1. **删除范围。** 删除此账户的服务器空间的离线副本、账户区域的窗口数据（其分区的 Cookie、存储和缓存）以及保存的刷新令牌。从不触及本地空间或本人自己仓库的空间：那些是本人电脑上的文件，不属于账户。
-2. **一个信号。** 应用只在通过 TLS、由固定源返回的、被拒绝的刷新响应中得知（另有一次是在兑换响应中，§6.3）：`copies`，取 `keep`、`release` 或 `remove`；以及 `remove`，单个空间的列表。这与个人令牌在设备接口上得到的是同样的两个成员。其他任何东西（推送、深层链接、页面）都不能触发删除。单个空间也可以在同步的响应中指明（heads 中的 `remove`）。
+2. **一个信号。** 应用只在通过 TLS、由固定源返回的、被拒绝的刷新响应中得知（另有一次是在 `finish` 的响应中，§6.3）：`copies`，取 `keep`、`release` 或 `remove`；以及 `remove`，单个空间的列表。这与个人令牌在设备接口上得到的是同样的两个成员。其他任何东西（推送、深层链接、页面）都不能触发删除。单个空间也可以在同步的响应中指明（heads 中的 `remove`）。
 3. **不带 `copies` 的响应绝不删除任何东西。** 未知令牌只会让副本变为只读。
 4. **确认。** 删除完成后，设备把回执提交到 `POST /oauth/device/wiped`（§9.6）。设备状态变为 `wipe = done`，写入审计记录 `device_wiped`，并通知本人（账户已不存在时除外）。其中属于各组织空间的副本标为已删除，组织的控制台不再等待。使用令牌的设备也用同一个审计类型。设备若一直不联网，状态保持 `requested`，列表显示“等待设备联网”，不会在数据未删除时告诉用户已删除。
-5. **未同步数量。** 应用只通过 `POST /api/app/device` 报告：数量变化时，以及交接时。提交请求不带它。它始终是设备最近一次的报告，针对整台设备。离线设计中显示的每个空间的数量，随 heads 调用报告。
+5. **未同步数量。** 应用只通过 `POST /api/app/device` 报告：数量变化时，以及创建新会话时。提交请求不带它。它始终是设备最近一次的报告，针对整台设备。离线设计中显示的每个空间的数量，随 heads 调用报告。
 6. **副本以人、安装和空间为键**，而不是授权或设备，因为本人重新登录时后两者都会改变。
 7. **令牌中的设备 ID。** 应用访问令牌带有 `did`（设备 ID），同步接口无需查询即可按设备记录和限流。
 8. **已退出登录的设备不能写入。** 撤销会立即使访问令牌失效（授权缓存），撤销之后发起的同步会被拒绝。未同步的更改以只读方式留在设备上，直到本人在那里重新登录（届时会同步），或要求删除数据。
 9. **组织管理员**可以看到并删除本组织空间的副本（server-spaces-offline.zh-CN.md §3.7）。他们仍然看不到某人的设备列表。
-10. **离线工作不等待本工作。** 它建立在个人令牌上；切片 A3 把应用的登录加入其凭据接口。
+10. **离线工作的设备一侧不等待本工作。** 它建立在个人令牌上。其服务器部分（S1、S2）排在 A4 之后，从一开始就接受应用的登录。
 
 ### 6.5 审计记录与通知
 
@@ -375,14 +422,14 @@
 
 | 类型 | 类别 | 时机 |
 |---|---|---|
-| `device_added` | signins | 新设备的授权已创建。记录带登录的 `method` 和 `provider`，并像所有登录记录一样带浏览器的地址。 |
-| `device_reauthorized` | signins | 已知设备再次登录（§5.5） |
+| `device_added` | signins | 新设备的授权已创建。记录带登录的 `method` 和 `provider`，并像所有登录记录一样带网络地址。 |
+| `device_reauthorized` | signins | 已知设备再次登录，或为某组织验证（§5.5） |
 | `device_signed_out` | security | 从“设备”或因账户事件结束（`by: self`、`admin` 或 `system`），或由应用自己结束（`by: device`） |
 | `device_wipe_requested` | security | 有人要求“删除数据”（§6.3） |
 | `device_wiped` | security | 设备确认已删除数据（§6.4）。离线设计对使用个人令牌的设备也用同一类型。 |
 | `device_expired` | security | 定时清理结束了闲置授权（每台设备一次） |
 | `app_token_reuse` | security | §5.2 |
-| `app_access_refused` | signins | `apps.access` 或 `apps.platforms` 拒绝了一次授权或进入组织（§7） |
+| `app_access_refused` | signins | `apps.access` 或 `apps.platforms` 拒绝了一次登录或进入组织（§7） |
 
 应用授权不写现有的 `grant_created` 和 `grant_revoked`。设备记录取代它们，所以一次操作不会产生两条记录。
 
@@ -403,7 +450,7 @@
 
 九十天既是 `apps.idleDays` 的默认值，也是最大值：所有者的规则是 90 天未使用即退出，全站和组织只能缩短。
 
-**全站值的作用。** 它管辖一切：全站设为 `apps.access: refuse` 时，针对 `app` 资源的 `/oauth/authorize` 显示“此服务器已关闭应用。”，不签发授权。全站（即个人主页层）的 `apps.idleDays` 和 `apps.maxDays` 就是授权的有效期。
+**全站值的作用。** 它管辖一切：全站设为 `apps.access: refuse` 时，`POST /api/app/signin` 返回 `403 app_refused`，页面显示“此服务器已关闭应用。”，不签发授权。全站（即个人主页层）的 `apps.idleDays` 和 `apps.maxDays` 就是授权的有效期。
 
 **组织值的作用。** 它管辖从应用进入该组织，从不管辖本人自己的登录（所有者 2026-11-29；api.md 的 “Security rules per organization”）。应用会话的请求作用于某组织时，如果该组织：
 
@@ -412,7 +459,7 @@
 
 全站管理员可以像对所有键一样锁定其中任何一个。与所有登录相关的键一样，它们从设置缓存中读取，每个请求不需要查询。
 
-**没有关于同意或二次验证的设置项。** 除了刚完成 `prompt=login` 之后（§5.5），每次授权都会显示页面；按批准授权的现有规则，批准总是需要新近验证的会话。没有可以关闭的东西，所以不设键。
+**没有关于同意的设置项。** 本人就在应用中登录，所以没有同意页。桌面端的浏览器途径总是以一个写明账户和设备的页面结束（§4.3）。没有可以关闭的东西，所以不设键。
 
 离线副本在离线设计中有自己的键 `features.offline`，此处不重复。
 
@@ -421,13 +468,13 @@
 规则与浏览器会话相同，由同一个关卡作用于授权按租户记录的凭证（§5.4）。api.md 中的授权规则（“Tokens and grants under an organization's single sign-on”）不够用：它只认识一个凭证，既不看 `passkeyRoles`，也不看年龄。
 
 - 本人登录应用遵循全站规则，与 Web 相同。
-- 进入设了 `signin.ssoOnly` 的组织，需要授权凭证中有该组织的单点登录。缺少时返回 `403 tenant_sso_required` 并带 `start`，Web 提供带 `tenant` 的 `account.reauthenticate`。浏览器转到该组织的单点登录，设备的新授权会带上这一凭证。
+- 进入设了 `signin.ssoOnly` 的组织，需要授权凭证中有该组织的单点登录。缺少时返回 `403 tenant_sso_required` 并带 `start`，Web 提供带 `tenant` 的 `account.reauthenticate`。浏览器转到该组织的单点登录，凭证加到设备的授权上。
 - 离线同步同样如此，它使用访问令牌，不需要窗口。
 - 之后开启 `ssoOnly`，在下一个请求即生效，无需查询；关闭后同一授权恢复可用。不撤销任何东西。
 
 **Apple 按钮与组织。** Apple 与 Google、GitHub 一样是全站社交登录方式，所以由已有的 `signin.social`（`subset`）决定在哪里显示：
 
-- 全站自己的登录页（应用未给出 `tenant` 时打开的页面）把 Apple 与 Google、GitHub 并列（§8.1.1）。
+- 应用的登录页列出的方式与全站自己的登录页相同：Apple 与 Google、GitHub 并列（§8.1.1）。
 - 组织的登录页只列出其 `signin.social` 保留的方式。设了 `signin.ssoOnly` 的组织一个也不列，与现在相同。
 - 组织若在自己的页面上保留 Google 或 GitHub 却去掉 Apple，其设置页会显示提示：“应用商店要求在提供其他社交登录的地方同时提供‘通过 Apple 登录’。”不拒绝保存，因为这项要求针对整个应用，而应用的入口是全站的登录页。全站可以锁定 `signin.social`，以确保 Apple 处处可用。
 
@@ -480,7 +527,7 @@
 
    Apple 自己的技术说明中，事件名称写法不一致（`account-delete` 和 `account-deleted` 都出现过），处理程序两者都接受，并记录未知类型而不采取动作（[Processing changes for Sign in with Apple accounts](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts)、[TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)）。
 4. **保存 Apple 的刷新令牌。** 每次通过 Apple 登录时获得的刷新令牌，像其他提供方密钥一样密封保存在身份关联现有的 `refresh_enc` 列中（`linked_accounts`）。续期仓库令牌的循环必须跳过这些行。删除 PetalBook 账户时，以及本人解除 Apple 关联时，服务器通过可重试的任务调用 Apple 的 `/auth/revoke`，所以删除从不等待 Apple。TN3194 要求在删除账户时这样做。
-5. **iOS 首个版本不用原生 Apple 按钮。** Apple 的网页流程与其他提供方一样在 `ASWebAuthenticationSession` 中运行。如果审核要求原生面板，iOS 应用以后可以把 Apple 的身份令牌和授权码发给我们的令牌交换许可。这一项只预留，不设计。
+5. **Apple 的原生面板随商店版本提供。** `POST /api/app/signin/apple` 按应用自己的标识和 nonce 检查 Apple 签名的响应。测试构建在系统面板中使用 Apple 的网页。
 
 #### 8.1.2 审核指南 5.1.1(v)：在应用内删除账户
 
@@ -493,13 +540,13 @@
 
 （[审核指南 5.1.1(v)](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage)、[Offering account deletion in your app](https://developer.apple.com/support/offering-account-deletion-in-your-app/)。）
 
-**删除自己的账户满足此条**（Core #206、Server #331；api.md 的 “Deleting your own account”）。它属于本人自己的管理，不是管理功能，所以应用中也有：设置 → 账户 → 删除账户，就是窗口中的同一个 Web 页面。它在 7 天后生效，本人也可以选择立即生效；7 天内重新登录即取消。这正是 Apple 的要求：延后的日期与“立即删除”并存，并告知所需时长。
+**删除自己的账户满足此条**（Core #206、Server #331；api.md 的 “Deleting your own account”）。它属于本人自己的管理，不是管理功能，所以应用中也有：设置 → 账户 → 删除账户，与网页上是同一个页面。它在 7 天后生效，本人也可以选择立即生效；7 天内重新登录即取消。这正是 Apple 的要求：延后的日期与“立即删除”并存，并告知所需时长。
 
-它对设备意味着什么，见 §6.3：申请删除会结束所有设备；刷新和交接从不取消删除；账户彻底不存在之后，设备删除其副本。唯一仍需实现的是调用 Apple 的撤销（见上文）。
+它对设备意味着什么，见 §6.3：申请删除会结束所有设备；刷新和创建新会话从不取消删除；账户彻底不存在之后，设备删除其副本。唯一仍需实现的是调用 Apple 的撤销（见上文）。
 
 #### 8.1.3 系统浏览器还是 `ASWebAuthenticationSession`
 
-审核指南没有指定登录用的 API。5.1.1(vii) 要求使用 `SFSafariViewController` 时它必须可见，2.5.6 要求浏览网页使用 WebKit。在 iOS 上我们使用 `ASWebAuthenticationSession`：它是系统的登录会话（Safari 的 Cookie、通行密钥和密码管理器），不是内嵌的网页视图，Google 也接受它。在 macOS 上，桌面应用使用默认浏览器（RFC 8252）。只有当沙盒化的 Mac App Store 版本无法在环回地址监听时，才需要 `ASWebAuthenticationSession`（§4.3）。
+审核指南没有指定登录用的 API。5.1.1(vii) 要求使用 `SFSafariViewController` 时它必须可见，2.5.6 要求浏览网页使用 WebKit。应用自己的登录页在应用中运行（§4.1）。对提供方和单点登录，我们在 iOS 上使用 `ASWebAuthenticationSession`：它是系统的登录会话（Safari 的 Cookie、通行密钥和密码管理器），不是内嵌的网页视图，Google 也接受它。在 macOS 上，桌面应用为它们使用默认浏览器（RFC 8252）。只有当沙盒化的 Mac App Store 版本无法在环回地址监听时，才需要 `ASWebAuthenticationSession`（§4.3）。
 
 #### 8.1.4 审核用演示账户（2.1(a)）
 
@@ -523,7 +570,7 @@
   - 崩溃报告，仅在用户点击“发送报告”时（apps.md §13）。
 
   不用于广告，也不共享。表单依据这份清单填写；设备记录或审计字段发生变化时同步更新表单。
-- **Google 禁止在内嵌网页视图中登录**（[Google Developers Blog，2021](https://developers.googleblog.com/2021/06/upcoming-security-changes-to-googles-oauth-2.0-authorization-endpoint.html)，错误为 `disallowed_useragent`）。我们的 Google 登录是我们自己的网页上的一个步骤，运行在系统浏览器中：Android 上是 Auth Tab 或 Custom Tabs，桌面上是默认浏览器，iOS 上是 `ASWebAuthenticationSession`。它从不在网页视图中，因此不受影响。我们不使用 Credential Manager 的原生“使用 Google 账号登录”，因为账户是我们自己的，Google 只是若干登录方式之一。以后若需要，可以在 Android 上通过与 Apple 原生面板相同的令牌交换预留加入。
+- **Google 禁止在内嵌网页视图中登录**（[Google Developers Blog，2021](https://developers.googleblog.com/2021/06/upcoming-security-changes-to-googles-oauth-2.0-authorization-endpoint.html)，错误为 `disallowed_useragent`）。我们的 Google 登录运行在系统浏览器中（§4.3）：Android 上是 Auth Tab 或 Custom Tabs，桌面上是默认浏览器，iOS 上是 `ASWebAuthenticationSession`。它从不在网页视图中，因此不受影响。我们不使用 Credential Manager 的原生“使用 Google 账号登录”，因为账户是我们自己的，Google 只是若干登录方式之一。以后若需要，可以在 Android 上用与 Apple 原生面板类似的接口加入（§8.1.1）。
 - **App Links。** Android 回调需要官方主机上的 `assetlinks.json`（§2.1），Auth Tab 还需要对其进行验证（[Auth Tab 指南](https://developer.chrome.com/docs/android/custom-tabs/guide-auth-tab)）。
 
 ### 8.3 Microsoft Store、macOS 公证、Linux
@@ -559,47 +606,39 @@
    "response_types": ["code"], "token_endpoint_auth_method": "none"}
   ```
 
-  本里程碑只提供 `desktop`。`ios` 和 `android` 在其关联参数设置之前返回 `404` 并被拒绝（§2.1）。设置之后，`ios` 列出 `<origin>/app/callback/ios` 和 `app.petalbook.ios:/callback`；`android` 列出 `<origin>/app/callback/android`。提供这些文档是为了透明，服务器从不抓取自己的文档。
+  在没有设置关联参数的服务器上，`ios` 和 `android` 返回 `404` 并被拒绝（§2.1）。这些参数在 A2 中实现（§15），所以应用有了自己的标识后，服务器就可以提供 `ios`。设置之后，`ios` 只列出 `<origin>/app/callback/ios`；`android` 列出 `<origin>/app/callback/android`。提供这些文档是为了透明，服务器从不抓取自己的文档。
 - `GET /.well-known/apple-app-site-association` 和 `GET /.well-known/assetlinks.json`：来自 `--apple-app-id` 和 `--android-app`，否则返回 `404`。
-- `GET /app/callback/{ios|android}`：系统没有把链接交给应用时，显示“请打开 PetalBook 完成登录。”的页面，不含脚本。地址中的授权码没有应用的验证码就无用。
+- `GET /app/callback/{ios|android}`：系统没有把链接交给应用时，显示“请打开 PetalBook 完成登录。”的页面，不含脚本。没有应用的 PKCE 校验值（verifier）和机密，地址中的授权码就无用。
 
 ### 9.2 应用的 `GET /oauth/authorize`
 
-参数见 §4.1。在现有检查之外增加：
+参数见 §4.3。在现有检查之外增加：
 
 - `client_id` 必须是三个第一方 ID 之一，`redirect_uri` 必须是该客户端的回调形式之一（桌面端为任意端口的环回地址）。否则错误页显示 `invalid_request`，不进行任何重定向。
 - 其他客户端请求 `resource=<origin>/api/app`：错误页显示 `invalid_target`（§2.3）。
 - 对应用忽略 `scope`，授权代表本人。
-- `device_name`：去除首尾空白后 1–80 个字符，删除控制字符。缺失时页面使用平台名（“Windows 计算机”）。`device_os` 必须是该客户端的系统之一。
-- `tenant`：一个 slug。它选择组织的登录页，以及检查哪个组织的关卡以取得其凭证。已登录的浏览器同样按该关卡检查，由同意页提供其验证（§9.3）。未知的 slug 被忽略，与登录页的 `?tenant=` 相同。
-- `prompt=login`：浏览器已有的会话不够。浏览器会被带到 `/login?reauth=1&since=<签名的开始时间>&return=…`，只有在更新的登录或再次验证之后流程才继续（§5.5）。
-- 受限会话和只能用于一个组织的会话在这里被拒绝，各有自己的页面（§4.2）。
-- 全站设为 `apps.access: refuse`，或客户端平台不在全站的 `apps.platforms` 中：错误页显示“此服务器已关闭应用”（`access_denied`，只显示，不重定向），并写入记录 `app_access_refused`。
-- 现有上限照旧：每人最多 20 个待决请求，每台服务器最多 1000 个。没有会话的授权会把浏览器带到 `/login?return=…&tenant=…`。目前只传 `return`，`tenant` 是新增的。
+- `attempt`：由同一客户端通过 `POST /api/app/signin` 发起、且仍未结束的登录的 id。否则错误页显示 `invalid_request`。
+- `provider`：必须是全站提供的，或该地址所属组织的提供方；浏览器直接转到那里。`login_hint` 是地址。
+- 不读取浏览器的 PetalBook 会话，也不在浏览器中创建会话。
+- 在桌面端，最后一页询问“继续登录 PetalBook 桌面版？”，写明账户和设备；“取消”向回调返回 `error=access_denied`。该页面属于等待中的请求，不属于浏览器会话。它的接口随 A1 确定。
+- 已停用的账户在这里被拒绝，有自己的页面（§4.1）。只登录到一个组织的情形可以通过，但受限制（§5.4）。
+- `apps.access: refuse` 和 `apps.platforms` 在发起登录时判断（§9.5）。
+- 每台服务器最多 1000 个等待中请求的现有上限照旧。
 
-### 9.3 同意页与令牌响应
+### 9.3 令牌响应
 
-对应用请求，`GET /api/oauth/consent?req=…` 返回：
+页面 `/oauth/consent` 及其接口保持不变，只供 MCP 客户端使用。
 
-```json
-{"kind": "app", "client": {"name": "PetalBook for Windows", "id": "https://app.petalbook.app/oauth/clients/desktop"},
- "device": {"name": "NORA-LAPTOP", "platform": "desktop", "os": "windows", "known": false},
- "tenant": {"slug": "acme", "name": "Acme", "code": "tenant_sso_required", "start": "…"},
- "redirectHost": "127.0.0.1", "user": {"id": "01JD3K7A2M", "name": "Nora"}}
-```
-
-已知设备的 `device.known` 为 true（§5.5），显示只有一个按钮的页面。请求指明组织时才有 `tenant`；该组织的关卡关闭时带有 `code` 和 `start`，页面随即提供该验证，也可以不验证而继续。
-
-不含 `spaces`、`tenants` 或 `scopes`。`POST /api/oauth/consent` 接受 `{"req", "approve"}`，还可以带 `"deviceName"`，让用户在此处重命名设备。规则沿用现有的：需要会话，不接受令牌，遵守跨站规则，会话不是新近验证时返回 `reverify_required`，受限待办会话返回 `403 passkey_required`，`/oauth/authorize` 不放行的会话同样被拒绝（§4.2）。另外，本人已有 20 台有效设备时返回 `409 device_limit`，页面列出这些设备，每台旁边都有“退出登录”。
-
-`POST /oauth/token` 形式不变。对应用授权，`200` 响应增加：
+`POST /oauth/token` 刷新应用授权的方式与其他授权相同。应用的授权码不在那里兑换，而是在 `POST /api/app/signin/code`（§9.5）。最初的令牌由 `finish` 给出：
 
 ```json
-{"access_token": "…", "token_type": "Bearer", "expires_in": 600, "refresh_token": "pbr_…",
- "petalbook_device": "01JF0D3V1C"}
+{"device": {"id": "01JF0D3V1C", "name": "NORA-LAPTOP"},
+ "access_token": "…", "token_type": "Bearer", "expires_in": 600, "refresh_token": "pbr_…"}
 ```
 
-如果兑换时带的设备 ID 所属设备已经结束，而且当时有等待执行的删除，响应还会像被拒绝的刷新那样带上它：`"copies": "remove"` 或 `"remove": […]`，以及 `wipe_receipt`。它针对的是应用在这次登录之前保存的内容。应用先删除并确认，然后才做其他事（§6.3）。
+本人已有 20 台有效设备时，`finish` 返回 `409 device_limit`；页面列出这些设备，每台旁边都有“退出登录”。
+
+如果登录时带的设备 ID 所属设备已经结束，而且当时有等待执行的删除，`finish` 的响应还会像被拒绝的刷新那样带上它：`"copies": "remove"` 或 `"remove": […]`，以及 `wipe_receipt`。它针对的是应用在这次登录之前保存的内容。应用先删除并确认，然后才做其他事（§6.3）。
 
 应用授权的刷新被拒绝时，只要服务器认识该令牌，`400 invalid_grant` 就会附带额外成员：
 
@@ -623,6 +662,8 @@
 - `replaced`；
 - `app_refused`（全站关闭了应用）。
 
+`petalbook_idle_days` 随 `expired` 一起返回，是当时适用的天数上限。
+
 对未知或格式错误的令牌，以上成员都不出现，应用也就不删除任何东西。把一个曾经有效的刷新令牌为何失效告诉其持有者，并不会透露它本来试不出来的信息。
 
 访问令牌的声明增加 `did`（设备 ID）和 `kind: "app"`。
@@ -631,28 +672,24 @@
 
 请求体为 `application/x-www-form-urlencoded`，包含 `token`（刷新令牌或访问令牌）、可选的 `token_type_hint` 以及 `client_id`。无论令牌是什么，都按 RFC 7009 返回 `200` 和空响应体。对应用授权，它结束授权及其会话，并把设备标为 `signed_out`，由 `device`。MCP 客户端也可以使用。它与 `/oauth/token` 一样不接受 Cookie，并响应所有来源。
 
-### 9.5 交接
+### 9.5 登录与窗口的会话
 
-**`POST /api/app/session`** 以应用访问令牌为持有者令牌，请求体为 `{"to": "/s/01JD3K8Q7Z", "tenant": "acme"}`（均可选）。返回 `200 {"ticket": "pbt_…", "expires": "…"}`，带 `Cache-Control: no-store`。
-
-- 票据为 32 个随机字节，以 SHA-256 哈希在内存中保存 60 秒，只能使用一次，绑定授权和 `to`。
-- `to` 必须是本地路径（以 `/` 开头而非 `//`，不含方案），否则返回 `400 invalid`。
-- `PetalBook-Client` 低于最低版本时返回 `426 client_too_old`（带 `download`，apps.md §10）。
-- 令牌问题照常返回 `401 token_*`。
-
-**`POST /app/enter`** 接受 `application/x-www-form-urlencoded` 的 `ticket=pbt_…`。
-
-- **请求来自哪里，首先看 `Sec-Fetch-Site`。** `none`（手动输入，或由程序自己打开）和 `same-origin` 被接受；`same-site` 和 `cross-site` 返回 `403 forbidden`，不论 `Origin` 是什么。外壳带请求体的 `loadURL` 发送 `none`，可能同时带 `Origin: null`，后者只有与 `none` 一起出现时才被接受。没有 `Sec-Fetch-Site` 时（例如外壳一侧的 fetch），带有不是服务器自身的 `Origin` 的请求被拒绝。其他网站上的页面提交表单会发送 `cross-site`。这阻止了让受害者浏览器登录攻击者账户的登录 CSRF。Electron 实际发送哪些头，在 A3 固定此接口之前用一个小程序核对（**待验证**）。
-- 票据有效时，创建会话（`client = 'app'`，`grant_id`、`device_id`、授权的凭证），设置会话 Cookie，`Max-Age` 为 24 小时，并以 `303` 重定向到 `to`。若带 `Accept: application/json`，则返回 `204` 和 Cookie，外壳用这种方式在不重新加载的情况下续期（§12.4）。
-- **新近验证。** 只有距凭证中的登录时间或再次验证时间不超过 10 分钟，新会话对二次验证才算新近验证的。交接本身从不使它变为新近验证。
-- 一份授权最多保留两个窗口会话，创建第三个时结束最旧的。
-- 票据无效（未知、已用、超时、授权已结束）时，以 `303` 重定向到 `/app/signed-out`（该页面调用 `account.changed` 并显示“正在重新登录…”）。JSON 形式返回 `401 ticket_invalid`。
-- 窗口中已有另一个账户的会话时，将其替换。窗口使用应用自己的分区，所以不会影响本人浏览器中的任何会话。
+- `POST /api/app/signin`：`{client, deviceName, os, device?}`；返回 `200 {secret, attempt, expires}`。`attempt` 是在浏览器中指明这次登录的 id（§4.3），不是机密。
+  - `deviceName`：去除首尾空白后 1–80 个字符，删除控制字符。缺失时使用平台名（“Windows 计算机”）。`os` 必须是该客户端的系统之一。
+  - 带应用访问令牌时，它改为发起对一个组织（`tenant`）的验证（§5.5）。
+  - 全站的 `apps.access` 或 `apps.platforms` 不允许时返回 `403 app_refused`，并写入审计记录 `app_access_refused`。`PetalBook-Client` 低于最低版本时返回 `426 client_too_old`（带 `download`，apps.md §10）。
+- `POST /api/app/signin/code`：机密、授权码和 PKCE 校验值（verifier）；创建未完成的会话。
+- `POST /api/app/signin/finish`：机密和未完成的会话；返回 `200`，带设备和令牌。60 秒内重复调用得到相同的响应。`409 signin_unfinished` 指明还需要什么。
+- `POST /api/app/signin/apple`（A8）：见 §8.1.1 第 5 条。
+- `POST /api/app/session`（应用访问令牌）：返回 `204` 和会话 Cookie，`Max-Age` 为 24 小时。会话带 `client = 'app'`、`grant_id`、`device_id` 和授权的凭证。一份授权最多保留两个，创建第三个时结束最旧的。只有距凭证中的登录时间不超过 10 分钟，会话对二次验证才算新近验证的。`Origin` 或 `Sec-Fetch-Site` 表明来自其他网站的请求返回 `403`。令牌问题照常返回 `401 token_*`，`426 client_too_old` 同上。
+- `GET /api/ping?n=…`：不需要会话；返回 `204`，带 `PetalBook-API: 1` 和 `PetalBook-Ping: n`。每个 `/api` 响应都带前一个响应头。
+- `GET /api/meta` 增加 `publicUrl`、`api`、`clients` 和最低界面版本。
+- `POST /api/auth/discover` 以及 `email/begin` 转到组织时的响应增加 `organization: {name}`。
 
 ### 9.6 从应用看设备
 
 - `GET /api/app/device`（应用令牌）：`{"id", "name", "state", "platform", "os", "user": {"id", "name", "avatar"}}`，供外壳在不加载 Web 的情况下显示账户菜单。
-- `POST /api/app/device`（应用令牌）：`{"name"?, "unsynced"?}`。用于重命名设备或报告未同步数量，返回 `204`。这是报告该数量的唯一途径：数量变化时，以及交接时。限流见 §11。
+- `POST /api/app/device`（应用令牌）：`{"name"?, "unsynced"?}`。用于重命名设备或报告未同步数量，返回 `204`。这是报告该数量的唯一途径：数量变化时，以及创建新会话时。限流见 §11。
 - `POST /oauth/device/wiped`：表单 `receipt=pbw_…`。不需要令牌（授权已不存在），回执本身就是证明。它确认的是带来该回执的响应所要求的全部内容，包括单个空间。返回 `200`，回执已使用过也返回 `200`。
   - 回执不存储。它由设备 ID、最近一次删除要求的时间，以及用服务器密钥对两者计算的 HMAC 组成。再次发出同样的刷新会得到相同的回执。
   - 由于其中含有时间，回执无法确认在它给出之后才提出的删除。
@@ -682,7 +719,7 @@
 | `app_session_scope` | 403 | 应用会话请求了管理功能 |
 | `app_refused` | 403 | 组织（带 `tenant`）或全站不允许应用，或不允许此平台 |
 | `device_limit` | 409 | 已有 20 台有效设备，响应中列出它们 |
-| `ticket_invalid` | 401 | 交接票据无效（`/app/enter` 的 JSON 形式） |
+| `signin_unfinished` | 409 | 登录还差一步，响应指明是哪一步 |
 | `client_too_old` | 426 | 应用低于最低版本（apps.md §10） |
 
 ## 10. 数据表与索引
@@ -736,7 +773,9 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 
 索引：`oauth_grants_user_kind ON oauth_grants(user_id, kind, created)` 取代 `oauth_grants_user`，使 `GET /api/account/grants`（仅 MCP）和设备清理共用一个索引。应用授权的闲置清理读取 `oauth_grants_used`。
 
-`sessions` 新增 `grant_id TEXT COLLATE "C" NOT NULL DEFAULT ''` 和 `device_id TEXT COLLATE "C" NOT NULL DEFAULT ''`，并建索引 `CREATE INDEX sessions_grant ON sessions(grant_id) WHERE grant_id <> ''`。结束授权时，在同一事务中通过此索引结束其会话。交接产生的会话，其现有的 `client` 列为 `app`。
+`sessions` 新增 `grant_id TEXT COLLATE "C" NOT NULL DEFAULT ''` 和 `device_id TEXT COLLATE "C" NOT NULL DEFAULT ''`，并建索引 `CREATE INDEX sessions_grant ON sessions(grant_id) WHERE grant_id <> ''`。结束授权时，在同一事务中通过此索引结束其会话。现有的 `client` 列，窗口的会话为 `app`，未完成的会话为 `signin`。
+
+有两点由 A2 决定：进行中的登录保存在哪里（像现在等待中的授权那样放在内存中，或放在表中；无论哪种，机密都只存哈希），以及 `oauth_grants` 的哪一列保存只限一个组织的授权所属的组织（§5.4）。
 
 新增 `oauth_grant_saml`：列与 `saml_sessions` 相同，以授权和提供方为键，并在 `(provider_id, name_id)` 上建索引。提供方的登出通过它找到由其登录的设备（§6.3）。
 
@@ -749,10 +788,10 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 - 结束授权、设备和会话在同一事务中完成；
 - `kind = 'app'` 的刷新路径与 MCP 路径一样获取授权行锁（`refreshlock_test.go` 覆盖两种类型）；
 - 每小时的清理按有限批次删除；
-- 兑换时锁定本人的行，使两个同时进行的兑换不能越过 20 台设备的上限；
+- `finish` 锁定本人的行，使两个同时进行的登录不能越过 20 台设备的上限；
 - 没有依赖区域设置的 `LIKE` 或文本比较。
 
-**每个请求的开销。** 应用访问令牌的检查方式与现在的 MCP 令牌相同：先验签名，再查授权缓存（30 秒；进程内撤销立即生效），无查询。交接产生的会话是普通会话。`last_seen` 和 `app_version` 在刷新或交接时最多每小时写入一次，从不按请求写入。
+**每个请求的开销。** 应用访问令牌的检查方式与现在的 MCP 令牌相同：先验签名，再查授权缓存（30 秒；进程内撤销立即生效），无查询。窗口的会话是普通会话。`last_seen` 和 `app_version` 在刷新或创建新会话时最多每小时写入一次，从不按请求写入。
 
 ## 11. 频率限制
 
@@ -762,24 +801,26 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 |---|---|---|
 | `POST /oauth/token`，应用授权 | 每个授权每分钟 10 次成功的刷新。失败的授权码和未知的刷新令牌计入令牌失败表（与 API 令牌相同，每个地址每分钟 10 次）。带原因被拒绝的刷新不算失败。按地址不限制成功次数：否则同一地址后面有几百台设备的办公室会被锁在外面。 | `429 temporarily_unavailable`，带 `Retry-After` |
 | `POST /oauth/revoke`、`POST /oauth/device/wiped` | 每个地址每分钟 30 次 | `429` |
-| `GET /oauth/authorize`（应用） | 现有的待决上限（每人 20 个，每台服务器 1000 个） | 错误页 |
+| `GET /oauth/authorize`（应用） | 现有的待决上限（每台服务器 1000 个） | 错误页 |
+| `POST /api/app/signin` | 每个地址每分钟 30 次 | `429 rate_limited` |
+| `POST /api/app/signin/finish` | 每个机密 10 次 | `429 rate_limited` |
 | `POST /api/app/session` | 每个授权每分钟 30 次 | `429 rate_limited` |
-| `POST /app/enter` | 每个地址每分钟 30 次。无效票据计为令牌失败。 | `429` |
+| `GET /api/ping` | 每个地址每分钟 120 次 | `429` |
 | `POST /api/app/device` | 每台设备每分钟 6 次 | `429` |
 | `POST /api/auth/apple/{slug}/events` | 总计每分钟 600 次。签名错误的请求在第一次密钥检查后即丢弃，不做后续处理。 | `429` |
-| 新设备 | 每人最多 20 台有效设备，每人每天最多新增 10 台 | `409 device_limit`；每日上限显示在同意页上 |
+| 新设备 | 每人最多 20 台有效设备，每人每天最多新增 10 台 | `409 device_limit`；页面说明是哪一个上限 |
 
 ## 12. 桌面外壳一侧
 
-这是 PetalBook-Desktop 的里程碑 S2（apps.md §6.7），细节在此确定。
+这是 PetalBook-Desktop 的切片 DS2，以及浏览器途径的 B1（apps.md §6.7 与本文 §15），细节在此确定。
 
 ### 12.1 打开浏览器
 
-`shell.openExternal(authorizeURL)` 只用主进程根据常量源（§2.1）构造的地址调用。授权地址从不来自 Web 内容。`account.signIn` 只接受 `{tenant?}`，`tenant` 按 slug 校验（`[a-z0-9-]{1,63}`）。同一时间只有一个流程：再次调用 `account.signIn` 会取消前一个并关闭其监听。浏览器打开期间，应用显示“请在浏览器中继续”，并提供“取消”和“重新打开浏览器”。
+`shell.openExternal(authorizeURL)` 只用主进程根据常量源（§2.1）构造的地址调用。授权地址从不来自页面：`signin.external` 接受提供方和地址，`account.reauthenticate` 接受 `tenant`，按 slug 校验（`[a-z0-9-]{1,63}`）。同一时间只有一个流程：第二个会取消前一个并关闭其监听。打开浏览器之前显示过渡并检查连接（§4.5）。浏览器打开期间，卡片显示“请在浏览器中继续”，并提供“取消”和“重新打开浏览器”。
 
 ### 12.2 环回监听
 
-- 在打开浏览器之前绑定 `127.0.0.1` 的端口 0，最多监听 **5 分钟**。超时后关闭，应用显示“登录已超时，请重试。”
+- 在打开浏览器之前绑定 `127.0.0.1` 的端口 0，最多监听 **10 分钟**，即一次经由提供方的登录的有效期。超时后关闭，应用显示“登录未在限定时间内完成。请重试。”
 - 只响应 `GET /callback`。其他请求（网站图标、探测）返回 `404`，不结束流程。
 - 检查：
   - `Host` 头为 `127.0.0.1:<port>`；
@@ -787,30 +828,35 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
   - `iss` 等于源（RFC 9207，防混淆攻击）；
   - 存在 `code`，或存在 `error`（此时显示错误并结束）。
 - `state` 或 `iss` 错误的请求得到“此登录不是由本应用发起的”页面，并且**不**结束流程，这样本机其他进程无法靠抢先猜测来取消用户的登录。只有正确的请求才会结束流程。
-- 响应是静态页面，不含脚本，也不从别处加载任何内容，并带以下响应头：`Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`Content-Security-Policy: default-src 'none'`。随后关闭监听。授权码会立即兑换，所以浏览器历史中留下的地址是无用的（一次性，60 秒，PKCE）。
-- 验证码和 `state` 只在内存中，流程结束即丢弃。
+- 响应是静态页面“已登录。你可以关闭此标签页并返回 PetalBook。”，不含脚本，也不从别处加载任何内容，并带以下响应头：`Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`Content-Security-Policy: default-src 'none'`。随后关闭监听，应用窗口置于前台。授权码会立即兑换，所以浏览器历史中留下的地址是无用的（一次性，60 秒，PKCE，还需要这次登录的机密）。
+- PKCE 校验值（verifier）和 `state` 只在内存中，流程结束即丢弃。
 
 ### 12.3 保存凭据
 
 应用数据目录中的 `account.json` 内容为：
 
 ```json
-{"version": 1, "deviceId": "01JF0D3V1C", "refresh": "<safeStorage-encrypted, base64>",
- "user": {"id": "…", "name": "…", "avatar": "…"}}
+{"version": 1, "active": "<user id or null>", "accounts": [
+  {"user": {"id": "…", "name": "…", "email": "…", "avatar": "…"},
+   "deviceId": "…", "refresh": "<encrypted>", "tenant": null,
+   "state": "active | ended | revoking", "reason": "…",
+   "lastPath": "/s/…", "unsent": 0, "copyAsked": false}]}
 ```
 
+- 同一时间只有一个账户处于使用中。已结束的账户仍列出，所以之后的“删除数据”仍能到达它们。
+- 登录只限一个组织时设置 `tenant`（§5.4）。
+- 登录后的第一个页面带有是否复制本机页面的问题；离开该页面时，`copyAsked` 变为 `true`（apps.md §6.8）。
+- 每个账户有自己的浏览器存储 `persist:account-<user id>`。登录过程使用临时存储。
 - `user` 用于在网络响应之前显示账户菜单，不是机密。
 - 每次轮换后、使用新令牌之前，以原子方式写入文件（先写临时文件，再重命名）。如果应用恰好在收到响应和写入之间被终止，下次启动时会发送旧令牌。它的后继令牌从未被出示，所以它仍然有效，并得到新的后继令牌（§5.2）。没有人会因此被退出登录。
 - Linux 的回退见 §5.6。
-- 设备从别处被退出登录之后，文件保留并标记为已退出。失效的令牌留下来，用于得知之后的“删除数据”（§6.3）。
-- 目前只支持一个账户。文件的第 2 版可按用户 ID 保存多个账户（预留）。
+- 设备从别处被退出登录之后，该条目保留，状态为 `ended`。失效的令牌留下来，用于得知之后的“删除数据”（§6.3）。
 
-### 12.4 把会话交给窗口
+### 12.4 窗口的会话
 
-账户区域有自己的分区（`persist:account`），所以它的 Cookie 和存储与本地区域分开，可以单独清除。
+每个账户有自己的分区。启动时和登录后，外壳在需要时先刷新，用该分区自己的 `fetch` 请求会话 Cookie，然后从设备打开界面。收到 `401` 时，页面调用 `account.renew` 并重试请求。
 
-- **启动时和登录后**：如果访问令牌不存在或已超过 8 分钟，先刷新；然后带 `to` 调用 `POST /api/app/session`；再调用 `win.loadURL(origin + '/app/enter', {postData: [{type: 'rawData', bytes: 'ticket=…'}], extraHeaders: 'Content-Type: application/x-www-form-urlencoded'})`。票据从不出现在地址或历史中。
-- **不重新加载的续期**：当 Web 从 `client` 为 `app` 的会话收到 `401` 时，调用 `account.renew`。外壳获取新票据，用该分区自己的 `session.fetch` 带 `Accept: application/json` 请求 `/app/enter`，从而在窗口的 Cookie 存储中设置 Cookie。Web 随后重试请求，编辑器中正在输入的内容不会丢失。
+- 续期不重新加载页面，所以编辑器中正在输入的内容不会丢失。
 - **页面永远看不到令牌。** Cookie 为 HttpOnly。桥接的 `account.*` 调用只返回 `{ok}`。预加载脚本不暴露任何与凭据相关的内容。访问令牌只存在于主进程和引擎中。
 - `account.changed` 在账户登录、续期失败或退出登录时通知 Web。
 
@@ -825,28 +871,32 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 
 ### 12.6 在应用中退出登录
 
-如果副本有未同步的更改，应用首先询问：“发送并退出”“导出并退出”“退出并丢弃”“取消”（server-spaces-offline.zh-CN.md §3.4）。在这里退出登录会删除副本。这正是它与从别处退出登录的区别：后者把副本保留为只读。
+首先处理未发送的内容。应用最多等待 5 秒，让各页面完成保存。如果窗口的存储或副本中仍有未发送的内容（server-spaces-offline.zh-CN.md §3.4），则询问：“发送并退出登录”“保存为文件…”“放弃并退出登录”“取消”。之后才执行下列步骤。在这里退出登录会删除副本。这正是它与从别处退出登录的区别：后者把副本保留为只读。
 
 1. 用刷新令牌调用 `POST /oauth/revoke`。如果没有网络，下次启动时重试；在此之前令牌继续加密保存并标记为待撤销，不作他用。
 2. 在该分区中调用 `POST /api/logout`，结束窗口的会话。
 3. 对该分区调用 `session.clearStorageData()`。
 4. 通知引擎 `signed_out`，引擎删除该账户的副本。
-5. 删除 `account.json`，待撤销的令牌除外。
+5. 删除 `account.json` 中该账户的条目，待撤销的（`revoking`）除外。
+
+### 12.7 登录结束后的未发送内容
+
+登录从别处结束时，只存在于该账户存储中的文字仍留在那里，并且不会过期。“请重新登录”页面提供“查看未发送的内容”，它打开 `/app/unsent`：该页面在设备上，不需要会话，也不需要网络；“保存为文件…”生成 Markdown 的 zip 文件。重新登录之后，这些文字按平常的途径发送。只有删除数据（§6.4）才会删除它们。
 
 ## 13. 安全审查要点
 
-1. **回调被截获。** PKCE S256 把授权码绑定到发起流程的应用。本机其他用户可以访问环回地址，但没有验证码，偷到的授权码也无用。在系统允许的地方，手机端使用已声明归属的 `https` 链接，而不是 URL 方案。
+1. **回调被截获。** PKCE S256 把授权码绑定到发起流程的应用，兑换时还需要这次登录的机密。本机其他用户可以访问环回地址，但仅凭偷到的授权码毫无用处。手机端使用已声明归属的 `https` 链接，从不使用 URL 方案。
 2. **回调处的混淆攻击与 CSRF。** `state` 以常量时间比较，`iss` 必须等于固定源。`state` 错误不会结束流程（§12.2）。
-3. **窗口的登录 CSRF。** `/app/enter` 只接受 POST，票据绑定授权、一次性、60 秒有效，并拒绝跨站请求，首先依据 `Sec-Fetch-Site` 判断（§9.5）。
-4. **开放重定向。** `to` 只能是本地路径。同意之前的授权错误从不重定向（现有行为，RFC 9700 §4.11.2）。
-5. **冒充客户端。** 应用资源只给服务器自己的三个 ID 及其回调形式，不接受动态注册，也不接受外部元数据文档（§2.3）。
+3. **会话固定。** 未完成的会话只能与其应用自己持有的机密一起使用。浏览器会话不能调用 `finish`。
+4. **开放重定向。** 浏览器途径只返回到 §4.3 的回调形式。外壳不跟随 `/api` 的任何重定向。
+5. **冒充客户端。** 应用资源只给服务器自己的三个 ID 及其回调形式，不接受动态注册，也不接受外部元数据文档（§2.3）。服务器无法识别模仿应用的程序；验证码邮件和新设备邮件会写明是什么提出了请求（§4.2）。
 6. **静态存储中的令牌被盗。** 只保存刷新令牌，且只通过系统凭据库保存。Linux 上没有明文回退。轮换加重复使用检测会在两份令牌都被使用后结束其授权（§5.2；这条规则需要最仔细的审查）。持有证明已预留（§5.6）。
 7. **传输中的令牌被盗。** 只通过 TLS 连接固定源。令牌从不出现在地址、命令行参数、环境变量或日志中。引擎只通过 stdin 管道获得令牌。
 8. **页面 JavaScript。** 它接触不到任何令牌：HttpOnly Cookie、不含机密的桥接调用、发送方检查（apps.md §7.3）。
-9. **权限。** 服务器本身拒绝应用会话使用管理功能。应用令牌只能访问交接、设备和同步接口，在其他所有接口上被拒绝。两者都只能以成员身份进入空间（§5.3）。在普通接口内部检查管理员身份的处理函数，路由表发现不了；A3 的审查要专门查找。
-10. **组织关卡。** 应用会话和应用令牌都使用浏览器会话自己的关卡 `GateOf`，凭证按租户记录。应用会话的任何部分都不能绕过组织的 `ssoOnly`、`passkeyRoles` 或其设置的会话时长。只能用于一个组织的会话不能创建设备，应急凭证绝不复制。
+9. **权限。** 服务器本身拒绝应用会话使用管理功能。应用令牌只能访问会话、设备和同步接口，在其他所有接口上被拒绝。两者都只能以成员身份进入空间（§5.3）。在普通接口内部检查管理员身份的处理函数，路由表发现不了；A3 的审查要专门查找。
+10. **组织关卡。** 应用会话和应用令牌都使用浏览器会话自己的关卡 `GateOf`，凭证按租户记录。应用会话的任何部分都不能绕过组织的 `ssoOnly`、`passkeyRoles` 或其设置的会话时长。只限一个组织的登录所创建的授权打不开其他任何东西（§5.4），应急凭证绝不复制。
 11. **撤销的影响范围。** 结束授权会立即使其访问令牌在进程内失效（其他进程 30 秒内），在同一事务中结束其会话，下一次刷新时得知原因。
-12. **删除的完整性。** 只能由服务器通过 TLS 对该设备刷新或兑换请求的响应触发，未知令牌绝不触发。从不触及本地空间。只有最后一个有效令牌的持有者能确认。它只是一项要求：一直离线的设备会保留其数据。
+12. **删除的完整性。** 只能由服务器通过 TLS 对该设备的刷新或 `finish` 的响应触发，未知令牌绝不触发。从不触及本地空间。只有最后一个有效令牌的持有者能确认。它只是一项要求：一直离线的设备会保留其数据。
 13. **枚举。** 只有曾经有效的令牌的持有者才会得到 `petalbook_reason`。未知和格式错误的令牌只得到基本错误。
 14. **滥用通知。** 新设备邮件是安全邮件，不受每小时额度限制。它受每日设备上限（10 台）约束，所以无法靠反复登录塞满某人的收件箱。已知设备重新登录只产生站内通知，不发邮件。
 15. **Apple 事件。** 用 Apple 的公钥验证 JWS，检查 `aud` 和 `iss`，每个事件只处理一次；事件只能解除关联和退出登录，从不删除数据，也不让任何人登录。
@@ -856,21 +906,21 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 
 服务器，在 `internal/api`、`internal/oauth` 和 `internal/store` 中。所有涉及存储的测试都在 SQLite 和 PostgreSQL 上运行（`make test-postgres`，以及在两种数据库上的契约测试）：
 
-- **模拟外壳的端到端测试**（`app_signin_flow_test.go`）：
-  - 一个在 `127.0.0.1:0` 上的测试 HTTP 监听器扮演外壳的环回；
-  - 一个带 Cookie 存储的客户端扮演浏览器：用密码登录，跟随 `/oauth/authorize`，批准同意，跟随重定向到监听器；
-  - 外壳部分检查 `state` 和 `iss`，兑换授权码，调用 `/api/app/session`，用第二个 Cookie 存储（窗口）提交 `/app/enter`，再读取 `GET /api/session`（`client: app`，设备已列出）。
+- **模拟外壳的端到端测试**（`app_signin_flow_test.go`），由一个客户端扮演外壳和页面：
+  - 发起登录，以请求头带上机密、用密码登录，调用 `finish`，再调用 `/api/app/session`，并读取 `GET /api/session`（`client: app`，设备已列出）；
+  - 对浏览器途径，一个在 `127.0.0.1:0` 上的测试 HTTP 监听器扮演环回，另一个客户端扮演浏览器：它跟随 `/oauth/authorize` 到提供方再返回；外壳部分检查 `state` 和 `iss`，并用机密兑换授权码。
 
   变体：
   - 通行密钥（使用现有的 WebAuthn 测试辅助）；
-  - 通过 `internal/auth/testidp` 的 OIDC 和 SAML；
-  - 受限待办会话：在注册通行密钥之前不创建设备；
-  - 停用账户的受限会话：不能批准；
-  - 带 `tenant=` 的组织登录页；
-  - 先填地址的登录页开启和关闭：由地址找到的单点登录、邮件验证码、用验证码注册、密码；`return` 和 `tenant` 在每种方式中都保留；
-  - 已登录浏览器中的已知设备：总会看到只有一个按钮的页面；
-  - 授权已过期的设备：要求同意、新建记录、写入 `device_added`，旧记录被取代；
-  - 已知设备上的 `prompt=login`：不显示页面即替换授权，不会循环，并拒绝伪造的开始时间。
+  - 通过 `internal/auth/testidp` 的 OIDC 和 SAML；提供方出错；在最后一页取消；
+  - 受限待办会话、变更后的条款、等待批准：`finish` 返回 `signin_unfinished`，该步骤完成之前不创建设备；
+  - 已停用的账户：得不到设备；
+  - 先填地址的登录页开启和关闭：由地址找到的单点登录、邮件验证码、用验证码注册、密码；
+  - 通过组织的域名规则登录的个人账户：该组织可以打开，个人空间和账户设置不能；
+  - 浏览器已登录另一个账户：其会话既不使用也不改变；
+  - 已知设备：创建新授权，旧授权为 `replaced`；他人设备的 id：忽略；授权已过期的设备：新建记录、写入 `device_added`，旧记录被取代；
+  - 为组织验证：加入凭证，授权保留。
+- **未完成的会话与 `finish`**：其列表之外的每个接口都被拒绝；浏览器会话、没有机密、另一次登录的机密或过期的机密：拒绝；60 秒内重复调用得到相同响应，不创建第二台设备；机密不出现在任何日志中。
 - **轮换与重复使用**：对应用授权，刷新会轮换；最近被替换的令牌在 60 秒内得到相同响应；同一令牌在 10 分钟和一次重启之后、其后继令牌从未被出示时，得到一对新令牌，此后先前的后继令牌会结束授权；更早的令牌结束授权、撤销设备（`reuse_detected`）、结束会话，并写入审计记录和通知。两个并发刷新只有一个成功（把 `refreshlock_test.go` 扩展到 `kind = 'app'`）。
 - **权限范围**：
   - 应用令牌访问 `/api/spaces/…` → `403 token_scope`；
@@ -878,14 +928,12 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
   - MCP 令牌和 API 令牌访问 `/api/app/session` → 拒绝；
   - 应用会话访问每个 `/api/admin/*` 接口和“以他人身份查看” → `403 app_session_scope`。这是一个遍历 `Routes()` 的表驱动测试，新增的管理接口会自动被覆盖；
   - 不是空间成员的管理员，用应用会话和应用令牌访问每个空间接口 → `404`。
-- **客户端限制**：动态注册的客户端和外部元数据文档请求 `app` 资源 → `invalid_target`，不重定向。第一方客户端使用非环回回调 → 拒绝。
-- **交接**：
-  - 票据使用两次、超时的票据、授权结束后的票据；
-  - `/app/enter` 带 `Sec-Fetch-Site: cross-site` 或外部 `Origin` → `403`；
-  - `to=//evil` 和 `to=https://…` → `400`；
-  - `Origin: null` 与 `Sec-Fetch-Site: none` 一起时接受，与其他值一起时拒绝；
-  - Cookie 的 `Max-Age` 上限为 24 小时；交接不会使会话变为新近验证的；
+- **客户端限制**，针对 `/oauth/authorize`：动态注册的客户端和外部元数据文档请求 `app` 资源 → `invalid_target`，不重定向。第一方客户端使用非环回回调 → 拒绝。
+- **窗口的会话**：
+  - `Sec-Fetch-Site: cross-site` 或外部 `Origin` → `403`；
+  - Cookie 的 `Max-Age` 上限为 24 小时；新会话本身不算新近验证的；
   - 多台设备各续期 60 天：所有浏览器会话都还在。
+- **Ping**：返回所发送的值，不做任何查询；每个 `/api` 响应（包括错误）都带 `PetalBook-API: 1`。
 - **设备**：
   - 列表、重命名、退出登录；
   - 退出登录并删除数据，会话不是新近验证时 → `reverify_required`；
@@ -894,7 +942,7 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
   - 回执使用一次 → `done`；再次使用 → `200`；
   - 刷新响应丢失之后要求删除：之前的令牌得知并确认；更早的令牌得知，但得不到回执；
   - 第 1 天退出登录的设备，第 5 天要求“删除数据”；离开 80 天的设备；
-  - 退出登录后重新登录：对旧记录的删除被拒绝，新设备不受影响；已在等待的删除在兑换响应中送达；
+  - 退出登录后重新登录：对旧记录的删除被拒绝，新设备不受影响；已在等待的删除在 `finish` 的响应中送达；
   - 未知令牌得不到 `copies`；
   - 20 台设备上限和每天 10 台上限；
   - 90 天清理；
@@ -902,7 +950,7 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
   - 账户可恢复 365 天，到期后被彻底清除：第一天就已结束的设备仍会得知删除；
   - 全站管理员可以操作，组织管理员得到 `account_not_held`。
 - **策略**：
-  - 全站 `apps.access: refuse` → 错误页，不签发授权；
+  - 全站 `apps.access: refuse` → 发起登录时返回 `403 app_refused`，不签发授权；
   - 组织设为 refuse → 仅在该组织内返回 `403 app_refused`；
   - `apps.platforms` 不含 `desktop`；
   - 组织的 `apps.maxDays` 短于凭证年龄 → `tenant_sso_required` 或需要再次验证；
@@ -913,47 +961,65 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
   - 设备创建后开启 `signin.ssoOnly` → 在该组织内被拒绝，关闭后恢复。
 - **撤销**：用刷新令牌和访问令牌调用 `/oauth/revoke`；未知令牌 → `200`；会话在同一事务中结束。
 - **Apple 事件**（切片 A8）：每种类型一个签名的 JWS 样例；签名错误；`aud` 错误；重复事件；未知类型只记录不处理。
-- **基准测试**（效率优先）：应用令牌检查命中缓存，无查询；一次交接只有一次插入。像 `db_explain_test.go` 那样，为新索引编写执行计划测试。
+- **基准测试**（效率优先）：应用令牌检查命中缓存，无查询；创建一个窗口会话只有一次插入。像 `db_explain_test.go` 那样，为新索引编写执行计划测试。
 
 Core（Web），使用模拟桥接：
 
 - 收到 401 时 `account.renew` 重试请求一次；
 - 在外壳中隐藏管理功能，并显示“管理功能在网页上”页面；
 - “设备”一节（列表、当前设备、重命名、退出登录、删除对话框（未同步数量为未知、零、三，以及过时的数量）、再次验证；已被取代的行没有删除操作），在 375 px 和 768 px 下检查；
-- 同意页的应用形式，以及只有一个按钮的页面；
-- `app_refused` 和 `client_too_old` 的两种语言文案。
+- 应用中的登录页：每一步、单点登录步骤在可选和要求两种情况下的样子（§4.4）、过渡及其两个时间限制、减弱动态效果、取消、超时；每个启动提供方的地方都调用 `signin.external`；不加载其他公司的人机验证；
+- `firstView` 的表驱动测试（apps.md §6.8），以及没有会话时的 `/app/unsent`；
+- `app_refused`、`signin_unfinished` 和 `client_too_old` 的两种语言文案。
 
-PetalBook-Desktop（S2），TypeScript：
+PetalBook-Desktop（DS2、B1），TypeScript：
 
-- 环回监听：错误的 `state` 继续监听，错误的 `iss`，`Host` 检查，5 分钟超时，其他路径返回 `404`，响应头；
+- 环回监听：错误的 `state` 继续监听，错误的 `iss`，`Host` 检查，10 分钟超时，其他路径返回 `404`，响应头；
 - 两个调用方与引擎同时请求时的单飞刷新；
 - `account.json` 先写入后使用；
+- 传送请求的部分不跟随重定向：使用一个重定向到别处的提供方（apps.md §6.9）；
+- 停止服务器、输入文字、退出登录：未经回答不丢失任何内容；
 - `basic_text` 回退时不写入；
 - 引擎协议行（`token`、`need_token`、`signed_out`、`ended`、`removed`）。
 
-针对真实服务器和真实浏览器的端到端运行，作为每个系统的书面检查清单写入 S2 报告，与 S1 的强制终止测试相同。
+针对真实服务器和真实浏览器的端到端运行，作为每个系统的书面检查清单写入 DS2 和 B1 的报告，与桌面 S1 的强制终止测试相同。
 
 ## 15. 里程碑、拉取请求与并行工作
 
+离线副本的切片（C1、W1、W2、E2b、E2c、S1、S2、X1）见 [server-spaces-offline.zh-CN.md §9](server-spaces-offline.zh-CN.md#9-切片与拉取请求)。这里只在互相等待时提到它们。
+
 | 切片 | 位置 | 内容 | 等待 |
 |---|---|---|---|
-| **D0** | Core | 本设计与 server-spaces-offline.zh-CN.md，一起修正 | |
-| **A1** | Core | 契约：api.md、类型和模拟；应用对每种拒绝的处理；带有删除要求的兑换响应 | 离线工作的 C1（两者都修改 api.md 和类型） |
-| **A2** | Server | 应用授权：三个客户端、授权、同意、兑换、刷新、撤销、只有一个按钮的页面、结束设备的共用函数，以及 §10 的全部内容（A8 所需的除外） | A1，以及离线工作的 S2 |
-| **A3** | Server | 应用令牌与窗口会话：一个认证器、票据和 `/app/enter`、只能以成员身份进入空间、应用使用 `GateOf`、明确设置的 `sessions.*`、会话分开计数。把应用的登录加入离线接口的凭据接口 | A2 |
-| **A4** | Server | 结束设备：§6.3 的每种触发、接口、回执、通知和邮件、SAML 登出、定时清理 | A3 |
-| **A5** | Core（Web） | 为应用登录：`reauth=1`、同意表单、设备上限、各拒绝页面 | A1 |
-| **A6** | Core（Web） | 设备、浏览器会话、`apps.*` 设置，以及应用会话中的 Web（401 时续期、隐藏管理功能） | A5，以及离线工作的 W2 |
-| **A7** | 两者 | 针对真实服务器的完整流程、录制的响应结构、测量、演示 | A2 至 A6 |
-| **A8** | 两者 | 应用商店准备：启用 Apple、中转邮箱、事件与撤销、`undeliverable`、关联参数、公开的删除页面、审核账户脚本 | A7；首次应用商店提交之前需要，桌面测试版不需要 |
-| **Desktop S2** | Desktop | §12 | A7 已进入 Core 版本；S1 完成 |
+| **D1** | Core | 本设计、server-spaces-offline.zh-CN.md 和 apps.md，一起修订 | |
+| **F1** | Desktop | apps.md §6.7 | 标题栏的工作 |
+| **A1** | Core | 契约：api.md 中的 §9、类型和模拟；apps.md §7.2 的桥接调用；ping 及其响应头；应用对每种拒绝的处理 | D1、内容审核、丢失输入的修复 |
+| **V1** | Core（Web） | apps.md §6.8 的各页面（登录后第一个页面的开关只画出来）、`firstView`、作为文件的文案与外观、启动提供方的唯一函数、`/app/unsent`。浏览器同样适用：第一步没有单点登录按钮，`/login/sso` 转到 `/login`，§4.4 的单点登录步骤 | D1、内容审核、标题栏的工作；A1 之后做最终检查 |
+| **N1** | Core（Web） | apps.md §9.6 的连接规则（含“离线使用”）、时间限制、故意出错的服务器；浏览器也使用 | 丢失输入的修复；ping 等待 A1 |
+| | Core | **发布一个 Core 版本** | A1、V1、N1 |
+| **A2** | Server | 应用授权：三个客户端、关联参数和文件（§2.1）、发起登录、未完成的会话、`finish`、刷新、撤销、只限一个组织的授权、结束设备的共用函数，以及 §10 的全部内容（A8 所需的除外）。MCP 关闭时也能工作 | A1、服务器的内容审核 |
+| **DS2** | Desktop | §12，浏览器途径除外 | F1、上述 Core 版本；针对模拟服务器构建 |
+| **A3** | Server | 应用令牌与窗口的会话（`POST /api/app/session`）：一个认证器、没有管理功能、只能以成员身份进入空间、应用使用 `GateOf`、明确设置的 `sessions.*`、会话分开计数 | A2 |
+| **B1** | Server，然后 Core 和 Desktop | 浏览器途径：登录与验证（§4.3 至 §4.6） | A3、DS2 |
+| **U1** | Core、Desktop；B1 之后有一个服务器接口 | 已签名的界面更新（apps.md §10） | DS2 |
+| **DS3** | Desktop | apps.md §6.7 | DS2 |
+| **A4** | Server | 结束设备：§6.3 的每种触发、接口、回执、通知和邮件、SAML 登出、定时清理。只针对整台设备；单个空间的删除随 S1 到来 | B1 的服务器部分 |
+| **A6b** | Core（Web） | 设备、浏览器会话、`apps.*` 设置 | B1 的服务器部分；与 A4 并行 |
+| **SN1** | Core | 先显示，再更新（apps.md §9.5） | N1、C1 |
+| **DS4** | Desktop、Core | apps.md §6.7 | S2、E2b、E2c、N1、W1、DS3 |
+| **A7** | 两者 | 针对真实服务器的完整流程、录制的响应结构、测量、演示 | 以上全部，以及 X1 |
+| **LK1** | 全部 | 在应用中关联提供方和仓库（§4.3） | DS4 |
+| **A8** | 全部 | 应用商店准备：启用 Apple 及其原生面板、中转邮箱、事件与撤销、`undeliverable`、公开的删除页面、审核账户脚本 | A7；首次应用商店提交之前需要，桌面测试版不需要 |
+
+原来的 A5 和 A6a 并入 V1 和 B1。iOS 可以立即开始做它的方案处理器（apps.md §6.9），并从 Core 版本取得 V1 的页面。它在 A3 之后加入登录，单点登录和第三方提供方随 B1 加入，并在首个商店版本之前完成 U1 中自己的部分。用一个旧的应用版本做测试，从第 1 版开始（apps.md §10）。
 
 每个切片合并前都要审查。状态测试在 SQLite 和 PostgreSQL 上都要运行。
 
 ### 15.1 与离线副本和待办提醒并行
 
-- **离线副本不等待本工作，而且先做。** 它们建立在个人令牌上。只有应用自己对它们的使用需要等待：A3 和桌面外壳。
-- **同一时间只有一个切片修改服务器的 schema**、路由、设置注册表和类型。顺序为 S1、S2、A2、A3、A4、A8。Core 的契约切片先 C1 后 A1；Web 切片先 W2 后 A6。
+- **登录排在离线副本的服务器部分之前。** 单个空间的删除随 S1 到来；在那之前从不发送 `remove`。
+- **同一时间只有一个切片修改服务器的 schema**、路由、设置注册表和类型：A2、A3、B1、A4、S1、S2、LK1、A8。
+- **其他依次进行的工作：** Core 的契约 A1、C1；Core 的 Web V1、N1、B1、A6b、W1、SN1、W2；桌面 F1、DS2、B1、U1、DS3、DS4。
+- **演示环境的数据**在 A2 之后重建，在 S1 和 S2 之后再次重建。
 - **本工作等待的拉取请求已经合并**：先填地址的登录和删除自己的账户（Core #206、Server #331），以及待办提醒（Core #207、Server #333）。
 - **两个仓库互相比对的列表**（注册表、错误码及其文案）在一个小的 Core 改动中修改，与每个服务器切片配对，在它之前合并。
 - **手机推送。** 提醒功能预留了它，本设计为此预留 `app_devices.push_token`，所以提醒的推送设计不需要自己的设备表。
@@ -966,3 +1032,4 @@ PetalBook-Desktop（S2），TypeScript：
 2. **应用保持登录，直到 90 天未使用**，没有固定期限。全站和组织只能缩短（§7）。在后台运行并同步的应用算作正在使用。
 3. **删除自己的账户**在 7 天后生效，本人也可以选择立即生效；7 天内重新登录即取消。它就是这样实现的（§8.1.2）。
 4. **要求自己单点登录的组织，默认每 90 天在应用中再次要求该单点登录**，组织可以设得更短。在公司身份提供方被停用的人，会在这段时间内失去该组织的空间，即使没有人在这里移除他。只有该组织要求验证，应用仍保持登录（§7.3）。
+5. **应用在自己的窗口内登录。** 只有第三方提供方或组织的单点登录才打开浏览器，之前有一个写明目的地的短暂过渡（§4）。

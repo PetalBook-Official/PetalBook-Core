@@ -1,14 +1,16 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { topBarFrame, topBarPanelFrame } from './topBarStyles'
-import { SidebarToggle } from './SidebarToggle'
+import { WindowButtons } from './WindowButtons'
+import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { FOLD_MAX, pickFold } from './topBarFold'
 
 // The step the bar is on (topBarFold), for the menus that are drawn outside it: what the bar has folded away is in them.
 const FoldContext = createContext(0)
 export const useBarFold = () => useContext(FoldContext)
 
-// The strip above every page: sidebar toggle on the left (only while the sidebar is hidden), the page's own
+// The strip above every page: sidebar toggle on the left (only while the sidebar is hidden; in a window without a title
+// bar, the group it belongs to, see WindowButtons), the page's own
 // title and actions beside it, and the bell of the notification center at the end. The bar never runs over: it
 // measures itself and folds its controls step by step (see topBarFold) until they fit, whatever the width of the page
 // beside the sidebar and whatever the words in it.
@@ -28,6 +30,14 @@ export function TopBar({
   const end = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLDivElement>(null)
   const [fold, setFold] = useState(0)
+  // In a window without a title bar the bar is the window's top row, and leaves room for the controls at its end. The
+  // room is a child of its own, so that the bar's fit counts it: padding at the end is not part of what overflows.
+  const row = useTitleRow(!panel)
+  const room = useRef<HTMLDivElement>(null)
+  const titleBar = useTitleBar()
+  const controlsAtEnd = titleBar.end && !panel
+  // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
+  const grab = titleBar.on && !titleBar.banner && !panel
 
   useLayoutEffect(() => {
     const el = bar.current
@@ -59,6 +69,7 @@ export function TopBar({
     const watch = new ResizeObserver(refit)
     watch.observe(el)
     if (end.current) watch.observe(end.current)
+    if (room.current) watch.observe(room.current)
     const head = title.current
     const watchTitle = () => {
       if (!head) return
@@ -80,24 +91,37 @@ export function TopBar({
       watch.disconnect()
       parts?.disconnect()
     }
-  }, [])
+  }, [controlsAtEnd, grab])
 
   return (
-    <header ref={bar} data-fold="0" className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}>
-      {!panel && <SidebarToggle where="topbar" />}
+    <header ref={bar} data-fold="0" className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`} {...row}>
+      {!panel && <WindowButtons where="topbar" />}
       {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
       <div
         ref={title}
+        data-slot="bar-title"
         className={
           panel ? 'flex shrink-0 items-center gap-2' : 'flex min-w-28 flex-1 items-center gap-2 fold-4:min-w-16'
         }
       >
         {children}
       </div>
+      {/* The bar folds to keep it; on the last step, where nothing is left to fold, it gives way. */}
+      {grab && <div aria-hidden="true" data-slot="grab-room" className="w-20 shrink-0 self-stretch fold-4:shrink" />}
       <div ref={end} className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}>
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && <NotificationBell />}
       </div>
+      {controlsAtEnd && (
+        <div
+          ref={room}
+          aria-hidden="true"
+          data-slot="controls-room"
+          // It has a height: an empty box without one is not counted in what overflows. It reaches over the bar's own
+          // padding to the window's edge: short of it, the bell could come that much under the controls and still fit.
+          className="-mr-3 w-(--row-r) shrink-0 self-stretch"
+        />
+      )}
     </header>
   )
 }
