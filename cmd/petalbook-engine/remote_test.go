@@ -543,6 +543,9 @@ func TestRemoteClosingDoesALastPush(t *testing.T) {
 			clock.Store(time.Now().UnixNano())
 			e := remoteEngine(t, dataDir(t), nil, func(c *serveConfig) {
 				c.syncEvery = 0 // the timer would do it, so it is off
+				// What is asked is that it pushes, not how fast: with the usual five
+				// seconds a slow runner leaves the push to the next open, as it should.
+				c.syncFinal = time.Minute
 				if how == "idle" {
 					c.spaceIdle, c.spaceTick = idle, 20*time.Millisecond
 					c.now = func() time.Time { return time.Unix(0, clock.Load()) }
@@ -602,6 +605,7 @@ func TestStoppingWhileFilesAreMoved(t *testing.T) {
 			dir := dataDir(t)
 			e := remoteEngine(t, dir, nil, func(c *serveConfig) {
 				c.syncEvery = 0
+				c.syncFinal = time.Minute // as in TestRemoteClosingDoesALastPush
 				if by == "the timer" {
 					c.syncEvery, c.syncTick = 150*time.Millisecond, 20*time.Millisecond
 				}
