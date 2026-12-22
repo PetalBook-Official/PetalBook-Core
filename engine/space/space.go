@@ -79,6 +79,9 @@ type Options struct {
 	// changed. For a copy of a space whose own commits go nowhere
 	// (docs/design/milestones/server-spaces-offline.md, 3.5).
 	NoServiceWrites bool
+	// Assets is what SetAssets gives the space, known from the start: Open
+	// judges which attachments are missing.
+	Assets AssetBackend
 	// OnRebuild, when set, is told the phases of a big sync of the index that
 	// Open makes (index.PhaseWaiting while it waits for one of the server's
 	// slots, then index.PhaseRebuilding), while Open runs.
@@ -475,6 +478,7 @@ func Open(opt Options) (*Space, error) {
 		return nil, err
 	}
 	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites}
+	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A panic from here on leaves nothing open: the caller may recover it and
 	// open the space again, which must not find this index and committer running.

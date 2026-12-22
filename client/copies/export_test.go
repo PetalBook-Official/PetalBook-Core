@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"os"
 	"path/filepath"
 	"time"
 )
@@ -61,3 +62,25 @@ func (s *Service) SetShared(id, commit string) {
 
 // SetPartFiles changes how many files go in one change.
 func (s *Service) SetPartFiles(n int) { s.partFiles = n }
+
+// SetCacheLimit bounds the attachments kept of every account.
+func (s *Service) SetCacheLimit(n int64) {
+	for _, a := range s.accounts {
+		a.cache.limit = n
+	}
+}
+
+// Cached says how many bytes of attachments an account keeps, and in how many
+// files on the disk.
+func (s *Service) Cached(account string) (bytes int64, files int) {
+	c := s.accounts[account].cache
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	filepath.WalkDir(c.dir, func(_ string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files++
+		}
+		return nil
+	})
+	return c.total, files
+}

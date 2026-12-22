@@ -650,6 +650,11 @@ func (s *Service) OpenOptions(e spaces.Entry, o *space.Options) {
 	o.NoServiceWrites = true
 	id := e.ID
 	o.WriteGate = func() error { return s.MayWrite(id) }
+	if c, a := s.get(id); c != nil && a != nil {
+		if r, _ := s.row(id); r.Assets != AssetsInSpace {
+			o.Assets = &backend{s: s, a: a, id: id, space: r.Space}
+		}
+	}
 }
 
 // MayWrite is nil when a person may change the space now, and a *ReadOnlyError
@@ -678,9 +683,6 @@ func (s *Service) Attach(ctx context.Context, e spaces.Entry, sp *space.Space) {
 	r, _ := s.row(e.ID)
 	id := e.ID
 	sp.OnCommitted(func([]string) { s.committed(id) })
-	if r.Assets != AssetsInSpace {
-		sp.SetAssets(&backend{s: s, a: a, id: id, space: r.Space})
-	}
 	u := s.dial(a.Origin, nil).Fetch(r.Space)
 	if err := sp.EnableSync(ctx, space.SyncOptions{URL: u, Branch: r.Branch, Partial: true, NetTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Cred: s.gitToken(id, u)}); err != nil {
 		s.log.Warn("a copy cannot sync", "space", id, "error", gitstore.Scrub(err.Error()))
