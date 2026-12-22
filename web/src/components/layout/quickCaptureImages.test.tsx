@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ours } from '@/testing/ours'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { QuickCaptureProvider, useQuickCapture } from '@/components/layout/QuickCapture'
@@ -132,7 +133,7 @@ describe('images in the quick note', () => {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
       if (url.includes('/assets?') && url.includes('bad.png'))
-        return new Response(JSON.stringify({ code: 'internal', message: 'disk full' }), {
+        return ours(JSON.stringify({ code: 'internal', message: 'disk full' }), {
           status: 500,
           headers: { 'content-type': 'application/json' },
         })

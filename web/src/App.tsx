@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import {
   ApiError,
   getTermsNeeded,
+  onAlreadyDone,
   onForbidden,
   onHold,
   onTermsNeeded,
@@ -153,8 +154,8 @@ export const queryClient: QueryClient = new QueryClient({
       // error, which the page shows.
       networkMode: 'always',
       refetchOnWindowFocus: false,
-      // A 4xx will not get better by asking again.
-      retry: (count, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 2,
+      // What gets no answer is asked for once more by the request itself (api/client), and by nothing else.
+      retry: false,
     },
   },
 })
@@ -348,6 +349,8 @@ export default function App() {
   // A refused origin makes every request fail the same way; one notice that
   // stays until the page is reloaded says why.
   useEffect(() => onForbidden((message) => void toast.error(message, { id: 'forbidden', duration: Infinity })), [])
+  // A write that was made before, whose answer is not given again: what is on screen shows it once it is read again.
+  useEffect(() => onAlreadyDone(() => void (activeTenantClient() ?? queryClient).invalidateQueries()), [])
   // The first 401 (the client reports it once) marks the session as gone.
   useEffect(
     () =>

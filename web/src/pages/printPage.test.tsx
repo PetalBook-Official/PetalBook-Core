@@ -2,6 +2,7 @@
 // Node's own module: the web app has no Node typings, and the test runs in Node.
 // @ts-expect-error TS2591
 import { readFileSync } from 'node:fs'
+import { ours } from '@/testing/ours'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -85,7 +86,7 @@ async function openPrint(options: Open = {}) {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
       if (url.includes(`/pages/${id}`) && (init?.method ?? 'GET') === 'GET')
         return Promise.resolve(
-          new Response(JSON.stringify({ error: 'x', message: 'no' }), {
+          ours(JSON.stringify({ error: 'x', message: 'no' }), {
             status,
             headers: { 'Content-Type': 'application/json' },
           }),

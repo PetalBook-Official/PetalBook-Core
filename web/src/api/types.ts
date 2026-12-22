@@ -1612,6 +1612,8 @@ export type ErrorCode =
   | 'unavailable'
   | 'internal'
   | 'network'
+  // The write was made before; its answer is not given again.
+  | 'already_done'
   // No answer in the time given (the request was called off; what it did on the server is not known).
   | 'timeout'
   | 'unknown'

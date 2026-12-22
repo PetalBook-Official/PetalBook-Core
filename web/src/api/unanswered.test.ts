@@ -1,0 +1,284 @@
+// Requests that get no answer of the server's, or one that is not its own (docs/design/connection.md), over a network
+// that misbehaves and a false clock.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { badWire } from '@/testing/badWire'
+import { ours } from '@/testing/ours'
+import {
+  api as accountApi,
+  ApiError,
+  isSignedOut,
+  markSignedIn,
+  onAlreadyDone,
+  onSignedOut,
+  setReverifyHost,
+  spaceApi,
+} from './client'
+import { MOCK_ADMIN } from './fixtures/data/people'
+import { fixtureFetch } from './fixtures/fetch'
+import { createFixtureServer, type FixtureServer } from './fixtures/server'
+
+const api = { ...accountApi, ...spaceApi('default') }
+const real = globalThis.fetch
+const PAGES = /\/pages$/
+let fx: FixtureServer
+let net: ReturnType<typeof badWire>
+
+beforeEach(async () => {
+  vi.useFakeTimers()
+  markSignedIn()
+  fx = createFixtureServer({ mode: 'single' })
+  net = badWire(fixtureFetch(fx))
+  globalThis.fetch = net.wire
+  // The running server is known from its first answer, as in the app.
+  await api.meta()
+  net.asked.length = 0
+})
+afterEach(() => {
+  vi.useRealTimers()
+  globalThis.fetch = real
+  markSignedIn()
+})
+
+// What became of a promise, looked at without waiting for it.
+function watch<T>(p: Promise<T>) {
+  const out: { done: boolean; value?: T; error?: ApiError } = { done: false }
+  p.then(
+    (value) => Object.assign(out, { done: true, value }),
+    (error: ApiError) => Object.assign(out, { done: true, error }),
+  )
+  return out
+}
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+const pages = () => api.listPages({ limit: 200 }).then((l) => l.items.length)
+
+describe('what counts as an answer', () => {
+  it.each([
+    [200, '{}'],
+    [200, ''],
+    [204, undefined],
+    [200, '<html>Welcome</html>'],
+  ])('a foreign %i with %j to a save is not "saved"', async (status, body) => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    const page = await api.getPage(id)
+    net.fault(/\/draft$/, { kind: 'answer', status, body })
+    const save = watch(api.putDraft(id, { baseRev: page.rev, prev: '', meta: page.meta, body: 'typed\n' }))
+    await pass(60_000)
+    expect(save.error).toMatchObject({ code: 'network', status: 0 })
+  })
+
+  it.each([401, 403])('a foreign %i, empty or not, signs nobody out', async (status) => {
+    const told = vi.fn()
+    const off = onSignedOut(told)
+    net.fault(/tree/, { kind: 'answer', status }, { times: 1 })
+    net.fault(/tree/, { kind: 'answer', status, body: '{"error":"unauthenticated"}' })
+    const read = watch(api.tree())
+    await pass(60_000)
+    off()
+    expect(read.error).toMatchObject({ code: 'network', status: 0 })
+    expect(told).not.toHaveBeenCalled()
+    expect(isSignedOut()).toBe(false)
+  })
+
+  it('a 401 of the server signs out as before', async () => {
+    fx.fail('GET', '/api/spaces/default/tree', 401, { code: 'unauthenticated' })
+    await expect(api.tree()).rejects.toMatchObject({ status: 401 })
+    expect(isSignedOut()).toBe(true)
+  })
+
+  it('a foreign 413 names no cause while the server answers its ping: it can be a proxy that refused this one', async () => {
+    net.fault(PAGES, { kind: 'answer', status: 413, body: 'Too large' }, { method: 'POST' })
+    const made = watch(api.createPage({ body: 'x' }))
+    await pass(60_000)
+    expect(made.error).toMatchObject({ code: 'network', status: 0, lost: 'unknown' })
+    expect(made.error!.message).not.toMatch(/网络/)
+  })
+
+  it('an answer that is cut off, or cannot be read, never came', async () => {
+    net.fault(/tree/, { kind: 'cut', bytes: 5 })
+    const read = watch(api.tree())
+    await pass(60_000)
+    expect(read.error).toMatchObject({ code: 'network', status: 0, lost: 'read' })
+    net.clear()
+    globalThis.fetch = ((input, init) =>
+      String(input).includes('tree') ? Promise.resolve(ours('{"folders": [')) : net.wire(input, init)) as typeof fetch
+    const half = watch(api.tree())
+    await pass(60_000)
+    expect(half.error).toMatchObject({ code: 'network', status: 0, lost: 'read' })
+  })
+})
+
+describe('how long it is waited for', () => {
+  it('a read that hangs is asked for once more, with a minute, and then ends', async () => {
+    net.fault(/tree/, { kind: 'hang' })
+    const read = watch(api.tree())
+    await pass(14_900)
+    expect(net.asked.filter((a) => a.path.includes('tree'))).toHaveLength(1)
+    await pass(5_000)
+    expect(net.asked.filter((a) => a.path.includes('tree'))).toHaveLength(2)
+    await pass(54_000)
+    expect(read.done).toBe(false)
+    await pass(10_000)
+    expect(read.error).toMatchObject({ code: 'network', lost: 'read' })
+    expect(net.asked.filter((a) => a.path.includes('tree'))).toHaveLength(2)
+  })
+
+  it('a server that needs 20 seconds is waited for', async () => {
+    net.fault(/tree/, { kind: 'late', ms: 20_000 })
+    const read = watch(api.tree())
+    await pass(40_000)
+    expect(read.value).toBeDefined()
+  })
+
+  it('an answer of one byte a second ends after about ten seconds, one of 2 KB a second gets through', async () => {
+    net.fault(/tree/, { kind: 'trickle', bytes: 1, everyMs: 1000, size: 1000 }, { times: 1 })
+    const slow = watch(api.tree())
+    await pass(9_000)
+    expect(net.asked.filter((a) => a.path.includes('tree'))).toHaveLength(1)
+    await pass(3_000)
+    expect(net.asked.filter((a) => a.path.includes('tree'))).toHaveLength(2)
+    expect(slow.value).toBeDefined()
+    net.fault(/tags/, { kind: 'trickle', bytes: 2048, everyMs: 1000, size: 120 * 1024 })
+    const steady = watch(api.tags())
+    await pass(62_000)
+    expect(steady.done && steady.error).toBeUndefined()
+    expect(net.asked.filter((a) => a.path.includes('tags'))).toHaveLength(1)
+  })
+
+  it('an answer that stops halfway ends', async () => {
+    net.fault(/tree/, { kind: 'stall', bytes: 5 })
+    const read = watch(api.tree())
+    await pass(11_000)
+    expect(net.asked.filter((a) => a.path.includes('tree'))).toHaveLength(2)
+    await pass(12_000)
+    expect(read.error).toMatchObject({ code: 'network', lost: 'read' })
+  })
+
+  it('a sign-in that hangs ends after 30 seconds, is not repeated, and says what to do', async () => {
+    net.fault(/login|email\/finish/, { kind: 'hang' })
+    const password = watch(api.login({ identifier: MOCK_ADMIN.username, password: 'x' }))
+    const code = watch(api.emailCodeFinish({ email: 'a@b.example', code: '123456' } as never))
+    await pass(31_000)
+    expect(password.error?.message).toBe('登录未完成，请重试。')
+    expect(code.error?.message).toBe('登录未完成，请重新获取验证码。')
+    expect(net.writes()).toHaveLength(2)
+  })
+})
+
+describe('a write is made once', () => {
+  it('carries an id of its own; a lost answer is asked for with the same one, once', async () => {
+    const before = await pages()
+    net.fault(PAGES, { kind: 'reset', deliver: true }, { method: 'POST', times: 1 })
+    const page = watch(api.createPage({ body: 'One' }))
+    await pass(20_000)
+    expect(page.value).toMatchObject({ id: expect.any(String) })
+    const ids = net.writes().map((w) => w.id)
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).toMatch(/^[0-9a-f]{32}$/)
+    expect(ids[1]).toBe(ids[0])
+    expect(await pages()).toBe(before + 1)
+  })
+
+  it('when the repeat is lost too, pressing again is the same write; the one after it is another', async () => {
+    const before = await pages()
+    net.fault(PAGES, { kind: 'reset', deliver: true }, { method: 'POST', times: 2 })
+    const first = watch(api.createPage({}))
+    await pass(20_000)
+    expect(first.error).toMatchObject({ lost: 'unknown', message: '无法确认更改是否已生效。请重试。' })
+    await api.createPage({})
+    expect(await pages()).toBe(before + 1)
+    await api.createPage({})
+    expect(await pages()).toBe(before + 2)
+    const ids = net.writes().map((w) => w.id)
+    expect(new Set(ids).size).toBe(2)
+    expect(ids.slice(0, 3)).toEqual([ids[0], ids[0], ids[0]])
+  })
+
+  it('two empty pages made on purpose are two', async () => {
+    const before = await pages()
+    await Promise.all([api.createPage({}), api.createPage({})])
+    expect(await pages()).toBe(before + 2)
+  })
+
+  it('is not repeated by itself on a server that was started again, nor after ten minutes', async () => {
+    const other = createFixtureServer({ mode: 'single' })
+    const elsewhere = fixtureFetch(other)
+    net.fault(PAGES, { kind: 'reset', deliver: true }, { method: 'POST' })
+    globalThis.fetch = ((input, init) =>
+      String(input).startsWith('/api/ping') ? elsewhere(input, init) : net.wire(input, init)) as typeof fetch
+    const lost = watch(api.createPage({}))
+    await pass(20_000)
+    expect(net.writes()).toHaveLength(1)
+    expect(lost.error).toMatchObject({ lost: 'unknown', message: '无法确认更改是否已生效。重试前请先查看结果。' })
+    net.clear()
+    globalThis.fetch = net.wire
+    await api.meta()
+    net.asked.length = 0
+    net.fault(PAGES, { kind: 'reset', deliver: true }, { method: 'POST', times: 2 })
+    const again = watch(api.createPage({}))
+    await pass(20_000)
+    expect(again.error).toMatchObject({ lost: 'unknown' })
+    await pass(10 * 60_000)
+    await api.createPage({})
+    const ids = net.writes().map((w) => w.id)
+    expect(ids).toHaveLength(3)
+    expect(ids[2]).not.toBe(ids[0])
+  })
+
+  it('a refusal by the checks on a repeat does not say that it was not made', async () => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    net.fault(new RegExp(`/pages/${id}$`), { kind: 'reset', deliver: true }, { method: 'DELETE', times: 1 })
+    fx.fail('DELETE', '/api/spaces/default/pages/:id', 404, { code: 'not_found' })
+    const gone = watch(api.deletePage(id))
+    await pass(20_000)
+    expect(gone.error).toMatchObject({ lost: 'unknown' })
+  })
+
+  it('409 already_done is a success: the thing made is read, or what is on screen is read again', async () => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    const told = vi.fn()
+    const off = onAlreadyDone(told)
+    const answer = (location?: string) =>
+      ((input, init) =>
+        init?.method === 'POST' || init?.method === 'DELETE'
+          ? Promise.resolve(
+              ours('{"error":"already_done"}', { status: 409, headers: location ? { Location: location } : {} }),
+            )
+          : net.wire(input, init)) as typeof fetch
+    globalThis.fetch = answer(`/api/spaces/default/pages/${id}`)
+    expect(await api.createPage({})).toMatchObject({ id })
+    globalThis.fetch = answer()
+    expect(await api.deletePage(id)).toBeUndefined()
+    await expect(api.createPage({})).rejects.toMatchObject({ code: 'already_done' })
+    off()
+    expect(told).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps its id through a verification', async () => {
+    const off = setReverifyHost(() => Promise.resolve(true))
+    fx.fail(
+      'POST',
+      '/api/spaces/default/pages',
+      403,
+      { code: 'reverify_required', methods: ['password'] },
+      { times: 1 },
+    )
+    await api.createPage({})
+    off()
+    const ids = net.writes().map((w) => w.id)
+    expect(ids).toHaveLength(2)
+    expect(ids[1]).toBe(ids[0])
+  })
+
+  it('a draft is left to whoever holds the text, and a sign-out is not repeated', async () => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    const page = await api.getPage(id)
+    net.fault(/draft|logout/, { kind: 'reset' })
+    const save = watch(api.putDraft(id, { baseRev: page.rev, prev: '', meta: page.meta, body: 'typed\n' }))
+    const out = watch(api.logout())
+    await pass(20_000)
+    expect(save.error).toMatchObject({ code: 'network' })
+    expect(out.error).toMatchObject({ code: 'network' })
+    expect(net.writes()).toHaveLength(2)
+  })
+})

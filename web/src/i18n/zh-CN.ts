@@ -699,13 +699,11 @@ export const zhCN = {
     none: '（空）',
   },
   errors: {
-    network: '无法连接到服务器',
     timeout: '服务器响应超时',
     unknown: '发生错误',
     updated: '页面已更新，请刷新',
     reloadPage: '刷新页面',
     signedOut: '登录已失效，请重新登录',
-    badResponse: '服务器返回了无法识别的内容',
     requestFailed: (status: number) => `请求失败（${status}）`,
     forbidden: (origin: string) =>
       `服务器拒绝了此页面的地址（${origin}）：它不在服务器允许的来源中。请将 ${origin} 加入服务器允许的来源（启动时添加 --allow-origin ${origin}），然后刷新本页。`,

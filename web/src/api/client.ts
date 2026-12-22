@@ -9,6 +9,11 @@ import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { noteRestoring } from '@/lib/restoring'
 import { keepMadeFor, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
+import { tcn } from '@/i18n/connection'
+
+import { connection, exchange, Lost, type Answer } from './exchange'
+import { kindOf, limits, sentAgain, type Kind, type Method } from './limits'
+import { REQUEST_HEADER, writeIds } from './writeIds'
 
 import { ENDED_REASONS } from './types'
 import type {
@@ -205,6 +210,13 @@ export class ApiError extends Error {
   // The organization the request that failed was made for (lib/currentTenant), null for none: what a refusal says is
   // about that organization only. Set by request().
   madeFor?: string | null
+  // No answer of the server's came (code `network`, status 0): a `read`; a write that was `notSent`, so nothing was
+  // changed; or one of which it is `unknown` whether it was made.
+  lost?: 'read' | 'notSent' | 'unknown'
+  // The seconds of the answer's Retry-After, whatever its status.
+  waits?: number
+  // Where what a write made is (the Location of the answer).
+  location?: string
   // The stable reason a daily-text refusal carries next to `error`, with what it is about; absent otherwise.
   readonly reason?: ReasonCode
   // The parsed answer, when it had a body: some refusals carry more than a code (the daily trial's `result`).
@@ -474,7 +486,7 @@ const KEEPALIVE_LIMIT = 60_000
 const byteLength = (s: string) => new TextEncoder().encode(s).length
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  method?: Method
   body?: unknown
   keepalive?: boolean
   signal?: AbortSignal
@@ -487,50 +499,9 @@ interface RequestOptions {
   onProgress?: (loaded: number, total: number) => void
 }
 
-// One request over XMLHttpRequest, answered as a Response so the rest of send() reads it as it reads fetch. Calling it off
-// (the signal) ends it as fetch does: with an AbortError, and the signal's reason says if it was a timeout.
-function xhrFetch(
-  url: string,
-  init: { method: string; headers: Record<string, string>; body?: ArrayBuffer | string; signal?: AbortSignal },
-  onProgress: (loaded: number, total: number) => void,
-): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest()
-    const abort = () => xhr.abort()
-    const done = () => init.signal?.removeEventListener('abort', abort)
-    if (init.signal?.aborted) return reject(new DOMException('The operation was aborted.', 'AbortError'))
-    xhr.open(init.method, url)
-    xhr.withCredentials = false
-    for (const [k, v] of Object.entries(init.headers)) xhr.setRequestHeader(k, v)
-    xhr.upload.onprogress = (ev) => {
-      if (ev.lengthComputable) onProgress(ev.loaded, ev.total)
-    }
-    xhr.onload = () => {
-      done()
-      const headers = new Headers()
-      const retry = xhr.getResponseHeader('Retry-After')
-      if (retry) headers.set('Retry-After', retry)
-      const noBody = xhr.status === 204 || xhr.status === 205 || xhr.status === 304
-      resolve(new Response(noBody ? null : xhr.responseText, { status: xhr.status, headers }))
-    }
-    xhr.onerror = () => {
-      done()
-      reject(new TypeError('Failed to fetch'))
-    }
-    xhr.onabort = () => {
-      done()
-      reject(new DOMException('The operation was aborted.', 'AbortError'))
-    }
-    init.signal?.addEventListener('abort', abort)
-    xhr.send(init.body)
-  })
-}
-
 // Called off for taking too long (AbortSignal.timeout), as opposed to called off on purpose.
 const isTimeout = (e: unknown) =>
   typeof e === 'object' && e !== null && (e as { name?: unknown }).name === 'TimeoutError'
-const timedOut = (e: unknown, signal: AbortSignal | undefined) =>
-  isTimeout(e) || (signal?.aborted === true && isTimeout(signal.reason))
 
 // --- verifying again before a high-risk action ---------------------------------------------------------------------
 //
@@ -578,17 +549,111 @@ export async function ensureFresh(): Promise<boolean> {
   return reverifyHost({ methods: state.methods, signin: state.signin })
 }
 
+// What is said when no answer of the server's came. The cause is the last ping's alone (lib/connection): one foreign
+// answer can as well be a proxy that refused this one request.
+function lostText(kind: Kind, path: string, lost: NonNullable<ApiError['lost']>, again: boolean): string {
+  const cause = connection.cause()
+  // The text of a page is not lost with its request: only why it does not get through is said.
+  if (cause && (kind === 'read' || kind === 'text')) return tcn.whole(tcn.reach[cause].title, tcn.reach[cause].body)
+  if (kind === 'read') return tcn.part
+  if (lost === 'notSent') return tcn.write.notSent
+  if (/^\/(login|auth\/passkey\/.+|session\/verify\/.+)$/.test(path)) return tcn.signIn.again
+  if (/^\/auth\/email\/finish$/.test(path)) return tcn.signIn.code
+  return again ? tcn.write.unknown : tcn.write.unknownCheck
+}
+
+// The checks of a request come before the write is looked up by its id, so on a repeat these say nothing about the
+// first time: it may have been made (docs/api.md, "Answers that never came").
+const CHECKS_FIRST = [401, 403, 404, 507]
+
+const aborted = () => new DOMException('The operation was aborted.', 'AbortError')
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+type AlreadyDoneListener = () => void
+const alreadyDoneListeners = new Set<AlreadyDoneListener>()
+// A write turned out to have been made before, and its answer is not given again: what is on screen is read again.
+export function onAlreadyDone(fn: AlreadyDoneListener): () => void {
+  alreadyDoneListeners.add(fn)
+  return () => void alreadyDoneListeners.delete(fn)
+}
+
+// A request, and what follows when it gets no answer. This is the one place that repeats anything by itself: a read
+// once, and a write once, with its id, when the server answers a ping (a write only while it is the same server, which
+// alone remembers it).
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  // The organization the request is made for, decided now, before the first await (lib/currentTenant): its header and what its
-  // refusal is about.
+  // The organization the request is made for, and the scope, decided now, before the first await (lib/currentTenant,
+  // lib/adminScope): its headers and what its refusal is about, however often it is sent.
   const tenant = tenantOfRequest(opts.signal)
+  const scope = scopeOfRequest(opts.signal)
+  const method = opts.method ?? 'GET'
+  const barePath = path.split('?')[0]
+  const kind = kindOf(method, barePath, opts.blob !== undefined, opts.body)
+  const write = method !== 'GET'
+  const body = opts.blob ?? (opts.body === undefined ? (write ? '{}' : undefined) : JSON.stringify(opts.body))
+  const place = [method, path, tenant ?? '', scope ?? ''].join('\n')
+  const id = write ? writeIds.take(place, body, connection.instance()) : null
+  let again = false
+  let verified = false
+  const once = (over: Partial<Sending> = {}) =>
+    send<T>({ path, method, barePath, kind, body, opts, tenant, scope, id: id?.id, again, ...over })
+  const noAnswer = (lost: NonNullable<ApiError['lost']>, retry = false) => {
+    const err = new ApiError(0, 'network', lostText(kind, barePath, lost, retry))
+    err.lost = lost
+    return err
+  }
   try {
-    try {
-      return await send<T>(path, opts, tenant)
-    } catch (e) {
-      if (!(e instanceof ApiError) || e.code !== 'reverify_required' || !reverifyHost || opts.signal?.aborted) throw e
-      if (!(await reverifyHost(reverifyOfferOf(e.body)))) throw e
-      return await send<T>(path, opts, tenant)
+    for (;;) {
+      const instance = connection.instance()
+      try {
+        return await once()
+      } catch (e) {
+        if (opts.signal?.aborted) throw e instanceof Lost ? aborted() : e
+        if (e instanceof Lost) {
+          if (!again && sentAgain(kind, barePath)) {
+            const reached = await connection.reach()
+            if (opts.signal?.aborted) throw aborted()
+            const same = instance !== null && connection.instance() === instance
+            if (reached && (!id || (same && writeIds.remembered(id)))) {
+              again = true
+              continue
+            }
+          }
+          if (!id) throw noAnswer('read')
+          const kept = sentAgain(kind, barePath) && writeIds.keep(place, body, id, instance)
+          throw noAnswer('unknown', kept && connection.instance() === instance)
+        }
+        if (!(e instanceof ApiError)) throw e
+        if (e.code === 'reverify_required' && !verified && reverifyHost) {
+          verified = true
+          if (!(await reverifyHost(reverifyOfferOf(e.body)))) throw e
+          continue
+        }
+        if (e.code === 'already_done') {
+          alreadyDoneListeners.forEach((fn) => fn())
+          // Only the address of the thing itself: it answers what the write would have.
+          const made = e.location?.startsWith(`${API_BASE}${barePath}/`) ? e.location.slice(API_BASE.length) : null
+          if (made)
+            return await once({
+              path: made,
+              barePath: made,
+              method: 'GET',
+              kind: 'read',
+              body: undefined,
+              id: undefined,
+            })
+          if (method === 'DELETE') return undefined as T
+          throw e
+        }
+        if (id && (again || id.reused) && CHECKS_FIRST.includes(e.status)) throw noAnswer('unknown')
+        // A fault of the server's own: asked for once more, unless it said when.
+        if (!write && !again && e.status >= 500 && !e.waits && limits.serverError !== null) {
+          await pause(limits.serverError)
+          if (opts.signal?.aborted) throw aborted()
+          again = true
+          continue
+        }
+        throw e
+      }
     }
   } catch (e) {
     if (e instanceof ApiError) e.madeFor = tenant
@@ -596,83 +661,76 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   }
 }
 
-async function send<T>(
-  path: string,
-  { method = 'GET', body, keepalive, signal, blob, contentType, onProgress }: RequestOptions,
-  tenant: string | null,
-): Promise<T> {
-  // The scope is the caller's, decided now, before the first await (lib/adminScope).
-  const scope = scopeOfRequest(signal)
-  const barePath = path.split('?')[0]
+interface Sending {
+  path: string
+  method: Method
+  barePath: string
+  kind: Kind
+  body: string | Blob | undefined
+  opts: RequestOptions
+  tenant: string | null
+  scope: string | null
+  id: string | undefined
+  again: boolean
+}
+
+// Sends it once. A `Lost` when no answer of the server's came.
+async function send<T>(s: Sending): Promise<T> {
+  const { path, method, barePath, opts, tenant } = s
+  const { signal, contentType } = opts
   const isSignIn = SIGN_IN_PATHS.test(barePath)
   if (signedOut && !isSignIn) throw new ApiError(401, 'unauthenticated', t.errors.signedOut)
-  // Every write carries a JSON content type, even with nothing to say: the
-  // server refuses writes without one (it is what keeps other sites from
-  // posting to it from a browser form).
-  const isWrite = method !== 'GET'
   // A file goes out as its bytes: every fetch implementation sends those the
   // same way, which cannot be said of a Blob made by another library.
-  const payload: string | ArrayBuffer | undefined = blob
-    ? await blob.arrayBuffer()
-    : body === undefined
-      ? isWrite
-        ? '{}'
-        : undefined
-      : JSON.stringify(body)
-  let res: Response
+  const blob = typeof s.body === 'object'
+  const payload = typeof s.body === 'object' ? await s.body.arrayBuffer() : s.body
+  let res: Answer
   try {
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-      // The person's language on every request, so what the server says (an error, a mail, the words it keeps itself)
-      // is the interface's.
-      'Accept-Language': lang,
-      // The console in a tenant's scope names it on every administration call (the one place that does), and a tab
-      // that views the app as a person names its view on every call (lib/viewAs).
-      ...scopeHeaderFor(path, scope),
-      // The organization the request was made for (lib/currentTenant), on every call.
-      ...tenantHeaderFor(tenant),
-      ...viewAsHeaders(),
-      ...(payload === undefined
-        ? {}
-        : { 'Content-Type': blob ? contentType || 'application/octet-stream' : 'application/json' }),
-    }
-    res =
-      onProgress && blob && typeof XMLHttpRequest !== 'undefined'
-        ? await xhrFetch(API_BASE + path, { method, headers, body: payload, signal }, onProgress)
-        : await fetch(API_BASE + path, {
-            method,
-            signal,
-            // The session is a same-origin cookie.
-            credentials: 'same-origin',
-            headers,
-            body: payload,
-            keepalive:
-              keepalive && typeof payload === 'string' && byteLength(payload) < KEEPALIVE_LIMIT ? true : undefined,
-          })
+    res = await exchange(API_BASE + path, {
+      method,
+      kind: s.kind,
+      again: s.again,
+      signal,
+      body: payload,
+      onProgress: blob ? opts.onProgress : undefined,
+      keepalive: opts.keepalive && typeof payload === 'string' && byteLength(payload) < KEEPALIVE_LIMIT,
+      headers: {
+        Accept: 'application/json',
+        // The person's language on every request, so what the server says (an error, a mail, the words it keeps itself)
+        // is the interface's.
+        'Accept-Language': lang,
+        // The console in a tenant's scope names it on every administration call (the one place that does), and a tab
+        // that views the app as a person names its view on every call (lib/viewAs).
+        ...scopeHeaderFor(path, s.scope),
+        // The organization the request was made for (lib/currentTenant), on every call.
+        ...tenantHeaderFor(tenant),
+        ...viewAsHeaders(),
+        ...(s.id === undefined ? {} : { [REQUEST_HEADER]: s.id }),
+        // Every write carries a JSON content type, even with nothing to say: the
+        // server refuses writes without one (it is what keeps other sites from
+        // posting to it from a browser form).
+        ...(payload === undefined
+          ? {}
+          : { 'Content-Type': blob ? contentType || 'application/octet-stream' : 'application/json' }),
+      },
+    })
   } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError' && !timedOut(e, signal)) throw e
-    if (timedOut(e, signal)) throw new ApiError(0, 'timeout', t.errors.timeout)
-    throw new ApiError(0, 'network', t.errors.network)
-  }
-  if (res.status === 204) return undefined as T
-  let text: string
-  try {
-    text = await res.text()
-  } catch (e) {
-    // The time ran out while the body was on its way.
-    if (timedOut(e, signal)) throw new ApiError(0, 'timeout', t.errors.timeout)
+    if (isTimeout(e)) throw new ApiError(0, 'timeout', t.errors.timeout)
     throw e
   }
+  if (res.status === 204) return undefined as T
+  const { text } = res
+  const ok = res.status >= 200 && res.status < 300
   let json: unknown = null
   if (text) {
     try {
       json = JSON.parse(text)
     } catch {
-      // A proxy answering with HTML when the server is down.
-      throw new ApiError(res.status, 'network', res.ok ? t.errors.badResponse : t.errors.network)
+      // The server's, but not whole: as if it had not come.
+      throw new Lost('cut')
     }
   }
-  if (!res.ok) {
+  if (!ok) {
     const err = (json ?? {}) as {
       error?: string
       message?: string
@@ -716,7 +774,7 @@ async function send<T>(
     }
     // The text for people is by code; only a code the client has no text for shows what the server said.
     const text = err.error ? apiErrorText(err.error, errorParams(err.error, json, wait), err.message) : undefined
-    throw new ApiError(
+    const refusal = new ApiError(
       res.status,
       (err.error as ErrorCode) || 'unknown',
       text || err.message || t.errors.requestFailed(res.status),
@@ -730,6 +788,9 @@ async function send<T>(
       json ?? undefined,
       err.message,
     )
+    refusal.waits = wait
+    refusal.location = res.headers.get('Location') ?? undefined
+    throw refusal
   }
   return json as T
 }

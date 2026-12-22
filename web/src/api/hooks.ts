@@ -775,7 +775,6 @@ export function usePage(space: string, id: string) {
     gcTime: 0,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
-    retry: (count, e) => !(e as { status?: number }).status && count < 2,
   })
 }
 

@@ -698,13 +698,11 @@ export const en: Messages = {
     none: '(empty)',
   },
   errors: {
-    network: 'Cannot reach the server',
     timeout: 'The server did not answer in time',
     unknown: 'An error occurred',
     updated: 'PetalBook was updated — reload',
     reloadPage: 'Reload',
     signedOut: 'You have been signed out. Sign in again.',
-    badResponse: 'The server sent something that could not be read',
     requestFailed: (status) => `Request failed (${status})`,
     forbidden: (origin) =>
       `The server refused this page’s address (${origin}): it is not among the origins the server allows. Ask for ${origin} to be allowed (start the server with --allow-origin ${origin}), then reload this page.`,
