@@ -49,6 +49,7 @@ import {
   ROW_TITLE,
   ROW_TWO,
   ROW_UNTITLED,
+  ROW_UNTITLED_TWO,
 } from '@/lib/listRow'
 import { tagDot } from '@/lib/tagColors'
 import { absoluteTime, relativeTime } from '@/lib/time'
@@ -138,7 +139,8 @@ export function FoundText({ page, query, marks }: { page: PageSummary; query: st
     <>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className={page.untitled ? ROW_UNTITLED : ROW_TITLE}>
+          {/* A thought of one line is its own title and has no text under it: it takes the room of the two. */}
+          <span className={!page.untitled ? ROW_TITLE : text ? ROW_UNTITLED : ROW_UNTITLED_TWO}>
             <Highlighted text={page.label || t.list.blankPage} query={query} />
           </span>
           {marks}

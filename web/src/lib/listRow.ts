@@ -25,6 +25,9 @@ export const ROW_ICON = 'flex size-6 shrink-0 items-center justify-center text-m
 export const ROW_TITLE = 'min-w-0 truncate text-sm/5 font-medium pointer-coarse:text-[0.9375rem]/5'
 // A page without a title shows its first line, lighter.
 export const ROW_UNTITLED = 'min-w-0 truncate text-sm/5 text-muted-foreground pointer-coarse:text-[0.9375rem]/5'
+// The same on two lines, in a row that a search found.
+export const ROW_UNTITLED_TWO =
+  'min-w-0 line-clamp-2 break-words text-sm/5 text-muted-foreground pointer-coarse:text-[0.9375rem]/5'
 export const ROW_SECOND = 'min-w-0 truncate text-xs/4 text-muted-foreground'
 // It gives way to the title where the text is so large that a line holds a few words (the width counts in rem).
 export const ROW_DATE = 'shrink-0 text-xs/4 text-muted-foreground tabular-nums @max-[16rem]:hidden'
