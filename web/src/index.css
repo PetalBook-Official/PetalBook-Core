@@ -3,6 +3,7 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+@import "./motion.css";
 @import "./titlebar.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -19,7 +20,16 @@
 @custom-variant calm-3 (&:where(:is([data-fold="0"], [data-fold="1"], [data-fold="2"]) *));
 @custom-variant calm-4 (&:where(:is([data-fold="0"], [data-fold="1"], [data-fold="2"], [data-fold="3"]) *));
 
+/* A phone: a touch screen under the width of a tablet. Its frames are denser (lib/density); rows are denser on every touch
+   screen (`pointer-coarse:`). A mouse matches neither. */
+@custom-variant phone (@media (pointer: coarse) and (width < 48rem));
+
 @theme inline {
+    /* The scale of a touch screen: a row, its padding, the gap between sections and above a page. */
+    --spacing-row: 2.75rem;
+    --spacing-row-y: 0.375rem;
+    --spacing-section: 1.5rem;
+    --spacing-page-y: 0.75rem;
     --font-heading: var(--font-sans);
     --font-sans:
         "Geist Variable", ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
@@ -193,6 +203,14 @@
         @apply font-sans;
     }
 }
+/* A row that is 44 px tall to the finger and 36 to the eye: 4 px of the box, above and below, are not painted. For a
+   row that cuts its overflow, where the box of touch-hit would be cut. */
+@utility row-inset {
+    @media (pointer: coarse) {
+        border-block: 4px solid transparent;
+        background-clip: padding-box;
+    }
+}
 /* The tap area of a small control on a touch screen. A control keeps its compact look (the size it has for a mouse, at most
    a step more); a transparent box around it (its ::after) makes the area to hit at least 44 px in each direction, and
    it grows only as much as the control is short of 44 (a control that is already 44 or wider gets none). Only a coarse
@@ -235,6 +253,94 @@
         }
     }
 }
+/* A checkbox (components/ui/checkbox, and the task lists of a page): a rounded square of 16 px, 18 on a touch screen, in
+   the colors of the theme. The tick and the bar of "some of them" are its ::before; ::after stays free for touch-hit. The
+   line is the muted text's color: `--input` is too pale to be the only sign of a control. No margin is set here, so a
+   class can. */
+@utility pb-check {
+    @apply pb-choice;
+    border-radius: 5px;
+    &::before {
+        clip-path: polygon(13% 47%, 1% 60%, 39% 94%, 99% 22%, 86% 11%, 38% 69%);
+    }
+    &:indeterminate::before {
+        clip-path: inset(calc(50% - 1px) 10% round 1px);
+    }
+}
+/* A radio button (components/ui/radio): the same, round, with a dot. */
+@utility pb-radio {
+    @apply pb-choice;
+    border-radius: 50%;
+    &::before {
+        clip-path: circle(27%);
+    }
+}
+/* What the two share. (A radio button is `:indeterminate` too, while none of its group is chosen.) */
+@utility pb-choice {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    border: 1.5px solid var(--muted-foreground);
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+    transition:
+        background-color 150ms ease-out,
+        border-color 150ms ease-out,
+        box-shadow 150ms ease-out;
+    @media (pointer: coarse) {
+        inline-size: 1.125rem;
+        block-size: 1.125rem;
+    }
+    &::before {
+        content: "";
+        inline-size: 0.75rem;
+        block-size: 0.75rem;
+        background: var(--primary-foreground);
+        opacity: 0;
+        scale: 0.6;
+        transition:
+            opacity 150ms ease-out,
+            scale 150ms ease-out;
+    }
+    &:hover:enabled {
+        border-color: var(--foreground);
+    }
+    &:is(:checked, [type="checkbox"]:indeterminate),
+    &:is(:checked, [type="checkbox"]:indeterminate):hover:enabled {
+        background: var(--primary);
+        border-color: var(--primary);
+    }
+    &:is(:checked, [type="checkbox"]:indeterminate)::before {
+        opacity: 1;
+        scale: 1;
+    }
+    &:focus-visible {
+        box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+    }
+    &[aria-invalid="true"] {
+        border-color: var(--destructive);
+    }
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        &,
+        &::before {
+            transition: none;
+        }
+    }
+    @media (forced-colors: active) {
+        appearance: auto;
+        &::before {
+            content: none;
+        }
+    }
+}
 @layer base {
     /* A safety net for controls that are not built on the shared primitives, on a touch screen (a mouse is not affected):
        - a row (a button, tab, link, menu row or option that is not icon-only) is at least 44 px tall, and a field (a select,
@@ -261,6 +367,8 @@
             :is(button, [role="button"], a[href])[aria-label]:has(> svg:only-child)
         ) {
             min-height: 2.75rem !important;
+            /* What is only text stands in the middle of that height; a flex row says so itself. */
+            align-content: center;
         }
         /* A field is 36 px, like the default button, chip and select beside it. An input or a select is a replaced element
            and cannot carry an ::after, so its tap area is the field itself. */
@@ -306,21 +414,6 @@
     ::selection {
         background: color-mix(in oklch, var(--ring) 35%, transparent);
     }
-}
-
-/* ---- page motion (CSS only; disabled under prefers-reduced-motion) ---- */
-@keyframes pb-page-in {
-    from {
-        opacity: 0;
-        transform: translateY(6px);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
-.pb-page {
-    animation: pb-page-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* A floating bar (ui/floating-bar) fades in with a slight rise and fades out again; only opacity and transform move.
@@ -460,22 +553,23 @@
     align-items: flex-start;
 }
 .pb-prose ul[data-type="taskList"] li > label {
+    /* As tall as a line of the text, so the box is in the middle of the first one. */
+    display: flex;
     flex: none;
-    margin-top: 0.5em;
+    align-items: center;
+    height: 1lh;
     user-select: none;
 }
 .pb-prose ul[data-type="taskList"] li > label input {
-    accent-color: var(--brand);
-    width: 1em;
-    height: 1em;
-    cursor: pointer;
+    @apply pb-check;
 }
 /* On a touch screen the box of a task item is tapped through a 14 px frame around it; the negative margin takes the
    frame out of the layout again, so the rows keep their height. */
 @media (pointer: coarse) {
     .pb-prose ul[data-type="taskList"] li > label {
+        box-sizing: content-box;
         padding: 14px;
-        margin: calc(0.5em - 14px) -14px -14px;
+        margin: -14px;
     }
 }
 .pb-prose ul[data-type="taskList"] li > div {
@@ -2008,6 +2102,25 @@ html[data-floating-bar] [data-sonner-toaster] {
     --offset-bottom: 6rem !important;
     --mobile-offset-bottom: 6rem !important;
 }
+/* On a phone it stands above what is at the bottom of the screen (--bottom-inset: the bar, the home indicator). */
+@media (width < 48rem) {
+    [data-sonner-toaster] {
+        --offset-bottom: calc(var(--bottom-inset) + 1rem) !important;
+        --mobile-offset-bottom: calc(var(--bottom-inset) + 1rem) !important;
+    }
+    html[data-floating-bar] [data-sonner-toaster] {
+        --offset-bottom: calc(var(--bottom-inset) + 6rem) !important;
+        --mobile-offset-bottom: calc(var(--bottom-inset) + 6rem) !important;
+    }
+}
+
+/* What is said about the connection (components/ConnectionLabel): above what else stands at the bottom. */
+.pb-connection {
+    bottom: calc(1rem + var(--bottom-inset, env(safe-area-inset-bottom, 0px)));
+}
+html[data-floating-bar] .pb-connection {
+    bottom: calc(5.5rem + var(--bottom-inset, env(safe-area-inset-bottom, 0px)));
+}
 
 /* ==== Printing: the print view of a page (pages/PrintPage) and Ctrl/Cmd+P on a page of the app ====
    Everything for paper is in this one block. Always light colors, whatever the theme (the page also takes its `dark`
@@ -2016,6 +2129,10 @@ html[data-floating-bar] [data-sonner-toaster] {
 @media print {
     @page {
         margin: 18mm;
+    }
+    /* Nothing is kept free for the bar of a phone. */
+    :root {
+        --bottom-inset: 0px !important;
     }
     html,
     html.dark,
@@ -2219,4 +2336,31 @@ html[data-floating-bar] [data-sonner-toaster] {
     --split: 0.5;
     --split-at: clamp(min(280px, 50%), calc(var(--split) * 100%), calc(100% - min(280px, 50%)));
     grid-template-columns: minmax(0, var(--split-at)) minmax(0, 1fr);
+}
+
+/* ---- the bottom of the screen ----
+   --bottom-inset is what the page keeps free there, and the one place that says it: the safe area, and on a phone the bar
+   (components/layout/BottomBar) while it is shown. With the keyboard up both are under it. A shell may say the room
+   itself (its event `insets`, App.tsx), its own bar included. */
+:root {
+    --safe-bottom: var(--shell-bottom, env(safe-area-inset-bottom, 0px));
+    --bar-h: 56px;
+    --bottom-inset: var(--safe-bottom);
+}
+/* What the focus moves to, or a script brings into view, stops above it too. */
+html {
+    scroll-padding-bottom: calc(var(--bottom-inset) + 0.5rem);
+}
+html[data-bottom-bar="shown"] {
+    --bottom-inset: calc(var(--bar-h) + var(--safe-bottom));
+}
+html[data-bottom-bar="away"] {
+    --bottom-inset: 0px;
+}
+/* A phone on its side that is narrower than a tablet: a lower bar, the words beside the icons. */
+@custom-variant low (@media (height < 30rem));
+@media (height < 30rem) {
+    :root {
+        --bar-h: 48px;
+    }
 }

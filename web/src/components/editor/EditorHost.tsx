@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
+import { usePlaceGone } from '@/lib/navPlaces'
 import type { Page } from '@/api/types'
 import {
   invalidateListings,
@@ -28,6 +29,7 @@ import { failureText } from '@/lib/failure'
 import { useDefaultWidth, widthOfPage } from '@/lib/pageWidth'
 import { loadMode } from '@/source/useSourceView'
 import { t } from '@/i18n'
+import { inPlace } from '@/lib/place'
 
 // The editor's loader: reads the page, shows its state while it loads or when it cannot be read, and opens one
 // editor session per page, in the full page or in a side peek (`frame`).
@@ -148,6 +150,8 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
   const [ref] = useState(() => draftRefFor(userId, space, id))
   // Putting text back makes a page: only for someone who may.
   const [draft] = useState(() => (write ? loadDraft(ref) : null))
+  // Come back to by the phone's bar, it gives way to Home; not with text to put back.
+  usePlaceGone(frame.kind !== 'peek' && !draft)
   const [busy, setBusy] = useState(false)
   const preview = (() => {
     if (draft?.bodyText !== undefined) return draft.bodyText.slice(0, 400)
@@ -185,7 +189,7 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
         {draft && (
           <section className="w-full rounded-lg border p-4 text-left">
             <h2 className="text-sm font-medium">{t.editor.recoverTitle}</h2>
-            <p className="mt-1 text-xs text-muted-foreground">{t.editor.recoverHelp}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{inPlace(t.editor.recoverHelp, t.local.recoverHelp)}</p>
             {(draft.fields.title || preview) && (
               <div className="mt-3 rounded-md bg-muted p-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words">
                 {draft.fields.title && <div className="mb-1 font-medium">{draft.fields.title}</div>}

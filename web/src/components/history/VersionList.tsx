@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/common'
 import { absoluteTime, clockTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
+import { inPlace } from '@/lib/place'
 
 const dirOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
@@ -112,7 +113,13 @@ export function VersionList({
     <div className="flex flex-col">
       <div className="flex items-center justify-between gap-2 px-3 py-2">
         {showTitle ? <h2 className="text-sm font-medium">{t.history.list}</h2> : <span />}
-        <Button variant="ghost" size="xs" onClick={onRefresh} disabled={refreshing} title={t.history.refreshHint}>
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={onRefresh}
+          disabled={refreshing}
+          title={inPlace(t.history.refreshHint, t.local.refreshHint)}
+        >
           {refreshing ? <Spinner className="size-3" /> : null}
           {t.history.refresh}
         </Button>

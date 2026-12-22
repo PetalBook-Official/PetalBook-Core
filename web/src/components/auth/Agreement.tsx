@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { rulesHref } from '@/lib/rulesHref'
 import { useAuthTenant } from '@/pages/auth/authTenant'
 import { tm } from '@/i18n/mail'
@@ -27,10 +29,9 @@ export function Agreement({
   )
   return (
     <div className="grid gap-1" data-slot="agreement">
-      <label className="flex min-h-11 items-start gap-3 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5 size-5 shrink-0"
+      <label className={`${CHECK_LABEL} min-h-11 gap-x-3 text-sm`}>
+        <Checkbox
+          className={CHECK_LINE}
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           aria-invalid={error ? true : undefined}

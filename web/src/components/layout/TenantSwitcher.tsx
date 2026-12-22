@@ -67,7 +67,7 @@ export function OrgSection({ row }: { row: string }) {
           placeholder={t.tenantSwitcher.search}
           aria-label={t.tenantSwitcher.search}
           data-slot="place-search"
-          className="mb-1 h-9 w-full rounded-md border border-input bg-background px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:h-11 pointer-coarse:h-11 md:text-sm"
+          className="mb-1 h-9 w-full rounded-md border border-input bg-background px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:pointer-fine:h-11 md:text-sm"
         />
       )}
       <div className="max-h-[min(14rem,35dvh)] overflow-y-auto">

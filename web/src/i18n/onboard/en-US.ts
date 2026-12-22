@@ -14,15 +14,15 @@ export const onboardEn: OnboardMessages = {
     back: 'Back',
     skip: 'Skip',
     finish: 'Start using it',
-    skipHelp: 'You can skip it at any time, and open it again from Help at the bottom left.',
+    skipHelp: 'You can skip it at any time, and open it again from Help.',
     steps: {
       welcome: {
         title: 'Welcome to PetalBook',
-        body: 'A minute to see how to write your first page and find it again. Press Skip if you would rather not; Help at the bottom left opens this again.',
+        body: 'A minute to see how to write your first page and find it again. Press Skip if you would rather not; Help opens this again.',
       },
       page: {
         title: 'Create a page',
-        body: 'Press Quick note in the sidebar to jot something down, or press New inside a folder. Every page is a plain Markdown file in the space’s repository: nothing is locked inside the app.',
+        body: 'Press Quick note in the sidebar, or New at the bottom of a phone’s screen, to jot something down; inside a folder, press New to add a page to it. Every page is a plain Markdown file in the space’s repository: nothing is locked inside the app.',
         action: 'Open quick note',
       },
       editor: {
@@ -35,7 +35,7 @@ export const onboardEn: OnboardMessages = {
       },
       search: {
         title: 'Search',
-        body: 'Press Ctrl+K (⌘K on a Mac), or the search box at the top of the sidebar. Search by title, text, tag and source, and narrow by date.',
+        body: 'Press Ctrl+K (⌘K on a Mac), the search box at the top of the sidebar, or Search at the bottom of a phone’s screen. Search by title, text, tag and source, and narrow by date.',
         action: 'Open search',
       },
       repo: {
@@ -53,7 +53,7 @@ export const onboardEn: OnboardMessages = {
       },
       done: {
         title: 'That is all',
-        body: 'To see it again, press Help at the bottom of the sidebar. Happy writing.',
+        body: 'To see it again, open Help: at the bottom of the sidebar, or under Me on a phone. Happy writing.',
       },
     },
   },

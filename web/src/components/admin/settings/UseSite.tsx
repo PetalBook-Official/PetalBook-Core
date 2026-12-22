@@ -5,6 +5,7 @@ import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Switch } from '@/components/ui/switch'
 import { ChangedMark } from './Changed'
 import { useDraftRow, useRowEdit } from './draft'
+import { CHECK_LABEL } from '@/lib/listRow'
 
 // The words a switch for borrowing the site's feature is shown with.
 export interface UseSiteWords {
@@ -58,7 +59,7 @@ export function UseSite({
         data-changed={dirty ? '' : undefined}
         tabIndex={-1}
       >
-        <label className="flex items-start gap-3 text-sm">
+        <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
           <Switch
             checked={on}
             onCheckedChange={(next) => update(() => (next === server ? {} : { value: next }))}

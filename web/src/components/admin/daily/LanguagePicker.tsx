@@ -63,7 +63,7 @@ export function LanguagePicker({
         id={`${id}-list`}
         role="listbox"
         aria-label={d.languagesTitle}
-        className="grid max-h-44 max-w-sm min-w-0 grid-cols-1 overflow-y-auto rounded-lg border"
+        className="max-h-44 max-w-sm min-w-0 overflow-y-auto rounded-lg border"
       >
         {extra !== null && (
           <li role="option" aria-selected="false">
@@ -72,7 +72,7 @@ export function LanguagePicker({
               data-tag={extra}
               disabled={disabled}
               onClick={() => pick(extra)}
-              className="flex w-full min-w-0 items-center justify-between gap-2 px-3 py-1.5 text-left text-sm break-words outline-none hover:bg-muted focus-visible:bg-muted"
+              className="flex w-full min-w-0 items-center justify-between gap-2 px-3 py-1.5 max-md:px-4 text-left text-sm break-words outline-none hover:bg-muted focus-visible:bg-muted"
             >
               {d.languageTyped(extra)}
             </button>
@@ -85,7 +85,7 @@ export function LanguagePicker({
               data-tag={k.tag}
               disabled={disabled}
               onClick={() => pick(k.tag)}
-              className="flex w-full min-w-0 items-center justify-between gap-3 px-3 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted"
+              className="flex w-full min-w-0 items-center justify-between gap-3 px-3 py-1.5 max-md:px-4 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted"
             >
               <span className="min-w-0 break-words">
                 {k.name}
@@ -96,7 +96,7 @@ export function LanguagePicker({
           </li>
         ))}
         {matches.length === 0 && extra === null && (
-          <li className="px-3 py-2 text-xs break-words text-muted-foreground" data-slot="language-none">
+          <li className="px-3 py-2 text-xs max-md:px-4 break-words text-muted-foreground" data-slot="language-none">
             {q !== '' && typed === null ? d.languageBad : d.languageNone}
           </li>
         )}

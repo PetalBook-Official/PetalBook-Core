@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { t } from '@/i18n'
 import { tss } from '@/i18n/siteStorage'
 import { fitScreen } from './manage/shared'
+import { CARD_EDGE } from '@/lib/density'
 
 const active = (j: Job) => j.state === 'queued' || j.state === 'running'
 
@@ -138,7 +139,7 @@ function Ask({
           </p>
         ) : plan ? (
           <div className="grid gap-4">
-            <ul className="grid gap-1.5 rounded-lg border p-3 text-sm" data-slot="plan">
+            <ul className={`grid gap-1.5 rounded-lg border p-3 text-sm ${CARD_EDGE}`} data-slot="plan">
               {lines.map((l, i) => (
                 <li key={i} data-slot="plan-line">
                   {tss.rebuild.planLine(l.owner || target.owner, l.installation ?? target.installation)}
@@ -148,7 +149,7 @@ function Ask({
             {stale && (
               <div
                 role="alert"
-                className="grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+                className={`grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
                 data-slot="stale"
               >
                 <p>{tss.rebuild.stale}</p>
@@ -231,7 +232,11 @@ function RebuildJob({ job }: { job: Job }) {
               <p className="text-xs text-muted-foreground">{tss.rebuild.madeHelp}</p>
               <ul className="grid grid-cols-1 gap-2" data-slot="rebuild-made">
                 {made.map((m) => (
-                  <li key={m.space} className="min-w-0 rounded-md border p-3 text-sm" data-space={m.space}>
+                  <li
+                    key={m.space}
+                    className={`min-w-0 rounded-md border p-3 text-sm ${CARD_EDGE}`}
+                    data-space={m.space}
+                  >
                     <div className="min-w-0 font-medium break-words">{m.name}</div>
                     <dl className="mt-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                       <dt>{tss.rebuild.space}</dt>
@@ -267,7 +272,7 @@ function RebuildJob({ job }: { job: Job }) {
       {!running && job.failed.length > 0 && (
         <div
           role="alert"
-          className="grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+          className={`grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
           data-slot="rebuild-failed"
         >
           <p className="font-medium">{tss.rebuild.failedTitle}</p>

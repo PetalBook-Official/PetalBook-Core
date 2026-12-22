@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ours } from '@/testing/ours'
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
@@ -321,7 +322,7 @@ describe('the Home section, accounts mode', () => {
     const real = globalThis.fetch
     globalThis.fetch = async (input, init) => {
       if (init?.method === 'PUT' && String(input instanceof Request ? input.url : input).includes('/daily/prefs')) {
-        return new Response(JSON.stringify({ error: { code: 'internal', message: 'boom' } }), {
+        return ours(JSON.stringify({ error: { code: 'internal', message: 'boom' } }), {
           status: 500,
           headers: { 'content-type': 'application/json' },
         })

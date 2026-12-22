@@ -58,7 +58,7 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
   const daysLocked = v.daysLocked || !manage
   return (
     <SettingsRows>
-      <SettingsRow title={a.enabled} help={enabledHelp} controlId="auto-cleanup-on">
+      <SettingsRow inline title={a.enabled} help={enabledHelp} controlId="auto-cleanup-on">
         <div className="flex flex-wrap items-center gap-3">
           <Switch
             id="auto-cleanup-on"

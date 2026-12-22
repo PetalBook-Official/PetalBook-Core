@@ -7,6 +7,7 @@ import { settingsPath } from '@/components/settings/sections'
 import type { SettingsState } from '@/components/settings/useSettings'
 import { t } from '@/i18n'
 import { settingsPreload } from '@/lib/preload'
+import { inPlace } from '@/lib/place'
 
 // A line above the pages of a space, for those who manage it, while a settings file of the space cannot be read or
 // lost entries: the details are in the settings (Types). It can be put away; a notice that says something new shows it
@@ -60,7 +61,9 @@ export function SettingsNoticeBanner() {
     >
       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
       <p className="min-w-0 flex-1">
-        {list.some((n) => n.unreadable) ? t.settingsNotice.unreadable : t.settingsNotice.lost}{' '}
+        {list.some((n) => n.unreadable)
+          ? inPlace(t.settingsNotice.unreadable, t.local.settingsUnreadable)
+          : t.settingsNotice.lost}{' '}
         <Link
           to={settingsPath('types')}
           {...settingsPreload}

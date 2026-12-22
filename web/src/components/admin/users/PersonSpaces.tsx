@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { PersonCardsSkeleton } from '@/components/skeletons'
+import { CARD_EDGE } from '@/lib/density'
 
 // Where a person belongs: the spaces they are a member of with their role there, and the groups they are in.
 export function PersonSpaces({ u }: { u: User }) {
@@ -28,11 +29,11 @@ export function PersonSpaces({ u }: { u: User }) {
             <p className="text-sm text-muted-foreground">{tc.person.memberships.noSpaces}</p>
           </CardBody>
         ) : (
-          <ul className="divide-y">
+          <ul className="divide-y divide-border/60">
             {spaces.map((s) => (
               <li
                 key={s.id}
-                className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2"
+                className={`flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ${CARD_EDGE}`}
                 data-space={s.id}
               >
                 <span className="min-w-0 flex-1 basis-40 truncate text-sm font-medium">{s.name}</span>
@@ -51,11 +52,11 @@ export function PersonSpaces({ u }: { u: User }) {
             <p className="text-sm text-muted-foreground">{tc.person.memberships.noGroups}</p>
           </CardBody>
         ) : (
-          <ul className="divide-y">
+          <ul className="divide-y divide-border/60">
             {groups.map((g) => (
               <li
                 key={g.id}
-                className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2"
+                className={`flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ${CARD_EDGE}`}
                 data-group={g.id}
               >
                 <Link

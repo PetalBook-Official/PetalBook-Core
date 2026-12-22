@@ -6,6 +6,7 @@ import { AppSidebar } from '@/components/layout/AppSidebar'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { ROW_FOUND, ROW_ONE } from '@/lib/listRow'
 import { t } from '@/i18n'
 import {
   byLabel,
@@ -47,6 +48,10 @@ const app = (
 
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="search-dialog"]')
 const input = () => dialog()!.querySelector<HTMLInputElement>('input[role="combobox"]')!
+// The heights that the results have, by their classes.
+const rowHeights = () => [
+  ...new Set(options().map((o) => [ROW_ONE, ROW_FOUND].find((h) => o.className.includes(h)) ?? o.className)),
+]
 const options = () => [...(dialog()?.querySelectorAll<HTMLElement>('[role="option"][id^="search-option-"]') ?? [])]
 const optionText = () => options().map((o) => o.querySelector('span.truncate')?.textContent)
 const chip = (label: string) =>
@@ -91,7 +96,9 @@ describe('the search dialog', () => {
       [...headings.map((h) => order.indexOf(h!))].sort((a, b) => a - b),
     )
     expect(headings.every((h) => order.includes(h!))).toBe(true)
-    // Each row has a label, a folder path and a snippet.
+    // Nothing was searched yet: a row is a title and a date, every row of one height.
+    expect(dialog()!.querySelector('[data-slot="row-found"]')).toBeNull()
+    expect(rowHeights()).toEqual([ROW_ONE])
     const row = options()[0]
     expect(row.textContent).toBeTruthy()
     expect(row.querySelector('svg')).not.toBeNull()
@@ -123,6 +130,10 @@ describe('the search dialog', () => {
   it('searches as you type, by relevance, with the matches marked', async () => {
     await openSearch()
     await search('慢')
+    await settle(() => rowHeights()[0] === ROW_FOUND, 'the rows of a search')
+    expect(rowHeights()).toEqual([ROW_FOUND])
+    expect(dialog()!.querySelector('[data-slot="row-found"]')).not.toBeNull()
+    expect(dialog()!.querySelector('[role="option"] [data-box]')).toBeNull()
     expect(lastList().get('q')).toBe('慢')
     expect(lastList().has('sort')).toBe(false)
     expect(optionText()).toContain('关于慢')

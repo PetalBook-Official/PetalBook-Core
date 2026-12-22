@@ -29,6 +29,7 @@ import { RuleDialog, nameOf } from './RuleDialog'
 import { settingError } from './SettingsPanel'
 import { needsCapabilityConfirm, refusedFeature, useCapabilityConfirm } from './CapabilityConfirm'
 import { lowerText, showValue } from './TenantRules'
+import { SECTION_STACK } from '@/lib/density'
 
 const tp = tt.plans
 
@@ -386,7 +387,7 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
   )
   const editRow = editing ? rows.find((r) => r.key === editing.key) : undefined
   return (
-    <div className="grid min-w-0 gap-8" data-slot="plan-detail" data-plan={plan.slug}>
+    <div className={`grid min-w-0 ${SECTION_STACK}`} data-slot="plan-detail" data-plan={plan.slug}>
       {capability.dialog}
       <div>
         <Button type="button" variant="ghost" size="sm" onClick={onBack}>

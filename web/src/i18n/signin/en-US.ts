@@ -19,7 +19,11 @@ export const signinEn: SigninMessages = {
     withProvider: (name: string) => `Sign in with ${name}`,
     // The wording the brands ask for on their own button.
     withBrand: { google: 'Sign in with Google', microsoft: 'Sign in with Microsoft', apple: 'Sign in with Apple' },
-    goingTo: (name: string) => `Going to ${name}…`,
+    // On the way to another site: the heading, and the line under it for an organization's single sign-on or a provider.
+    goingTo: (name: string) => `Going to the sign-in page of ${name}`,
+    goingToSso: 'Your organization uses single sign-on.',
+    goingToProvider: (app: string) => `You come back to ${app} once you are signed in.`,
+    goingCancel: 'Cancel',
     usePassword: 'Use a password instead',
     passkeyButton: 'Sign in with a passkey',
     // On an organization's own address passkeys are used on the app's: the button goes there.

@@ -56,6 +56,8 @@ import type { TenantContents } from '@/i18n/tenants/zh-CN'
 import { tu } from '@/i18n/usage'
 import { formatUsed } from '@/lib/usage'
 import { joinList } from '@/lib/list'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
+import { CHECK_LABEL } from '@/lib/listRow'
 
 const tl = tt.list
 
@@ -96,7 +98,7 @@ export function TenantsPanel() {
   if (tenancy.isError) return <ErrorState message={tt.tenancy.loadFailed} onRetry={() => void tenancy.refetch()} />
   const { enabled, tenants } = tenancy.data
   return (
-    <SettingsDraft className="grid gap-8">
+    <SettingsDraft className={`grid ${SECTION_STACK}`}>
       <SettingsSection
         title={tt.tenancy.title}
         id="tenancy-heading"
@@ -141,7 +143,7 @@ function TenancySwitch({ enabled, tenants }: { enabled: boolean; tenants: number
     <BlockPart id={TENANCY_PART}>
       <div className="grid gap-2">
         <Changed on={form.changed.length > 0}>
-          <label className="flex items-start gap-3 rounded-lg border px-3 py-3">
+          <label className={`${CHECK_LABEL} gap-x-3 rounded-lg border px-3 py-3 ${CARD_EDGE}`}>
             <Switch
               disabled={saving}
               checked={on}
@@ -221,7 +223,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
             <Link
               data-row-link=""
               to={adminTenantPath(tn.id)}
-              className="-my-2.5 block truncate rounded-sm py-2.5 font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="-my-2.5 block truncate rounded-sm py-2.5 pointer-coarse:-my-3 pointer-coarse:py-3 font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               {tn.name}
             </Link>
@@ -289,7 +291,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
               <div className="flex min-w-0 items-center gap-3">
                 <OrgLogo logo={tn.logo} name={tn.name} size={32} letter />
                 <div className="min-w-0">
-                  <div className="truncate font-medium">{tn.name}</div>
+                  <div className="truncate font-medium pointer-coarse:leading-5">{tn.name}</div>
                   <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                     {state(tn)}
                     <span aria-hidden="true">·</span>
@@ -333,7 +335,11 @@ function InviteNotice({ tenant, onClose }: { tenant: CreatedTenant; onClose: () 
   const [copied, setCopied] = useState(false)
   const link = `${window.location.origin}/invite#${tenant.invite!.token}`
   return (
-    <div className="grid gap-2 rounded-lg border bg-muted/40 px-3 py-3" role="status" data-slot="tenant-invite">
+    <div
+      className={`grid gap-2 rounded-lg border bg-muted/40 px-3 py-3 ${CARD_EDGE}`}
+      role="status"
+      data-slot="tenant-invite"
+    >
       <p className="text-sm font-medium">{tl.created(tenant.name)}</p>
       <p className="text-xs text-muted-foreground">
         {tl.inviteTitle}. {tl.inviteHelp}
@@ -673,9 +679,9 @@ export function TenantPlanBlock({ tenant }: { tenant: Tenant }) {
             ) : (
               <div className="grid gap-1.5" data-slot="to-clear">
                 <p className="text-sm font-medium">{tp.willClear}</p>
-                <ul className="max-h-56 divide-y overflow-y-auto rounded-lg border text-sm">
+                <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto rounded-lg border text-sm">
                   {manual.map(({ s, rule }) => (
-                    <li key={s.key} className="grid gap-0.5 px-3 py-2" data-key={s.key}>
+                    <li key={s.key} className={`grid gap-0.5 px-3 py-2 ${CARD_EDGE}`} data-key={s.key}>
                       <span className="[overflow-wrap:anywhere]">{nameOf(s.key)}</span>
                       <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                         {[

@@ -15,6 +15,7 @@ import { BlockError, BlockPart, ChangedMark } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
+import { SECTION_STACK } from '@/lib/density'
 
 const MIB = 1024 ** 2
 
@@ -25,7 +26,7 @@ const MIB = 1024 ** 2
 export function StorageRules() {
   const storage = useStoragePolicy()
   return (
-    <SettingsDraft className="grid gap-8">
+    <SettingsDraft className={`grid ${SECTION_STACK}`}>
       {storage.isPending ? (
         <StackSkeleton>
           <ParagraphSkeleton lines={1} />
@@ -75,7 +76,7 @@ function OwnExemptRow() {
   if (!s) return null
   const a = ts.admin.assets
   return (
-    <ul className="divide-y overflow-hidden rounded-lg border">
+    <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border">
       <SiteRow
         key={JSON.stringify(s.site)}
         s={s}
@@ -177,7 +178,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
 
   const aff = data.affected
   return (
-    <div className="grid gap-8" data-slot="storage-rules">
+    <div className={`grid ${SECTION_STACK}`} data-slot="storage-rules">
       <p className="text-sm text-muted-foreground">{a.intro}</p>
       <p className="text-xs text-muted-foreground">{a.git(data.git.version ?? '', data.git.partialClone)}</p>
 

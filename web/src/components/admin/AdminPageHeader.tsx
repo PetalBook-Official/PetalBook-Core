@@ -20,6 +20,7 @@ export function AdminPageHeader({
   actions,
   leading,
   meta,
+  tabbed = false,
   children,
 }: {
   title: string
@@ -29,12 +30,14 @@ export function AdminPageHeader({
   leading?: ReactNode
   // After the title (a badge).
   meta?: ReactNode
+  // Tabs stand under the header: a phone keeps the description's two lines, so the tabs do not move between pages.
+  tabbed?: boolean
   children?: ReactNode
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const detail = leading !== undefined
-  // A button in the slot is its own size on a desktop (32 px, centered in the 40 px title row) and 40 px on a touch screen,
-  // whichever page put it there; the height is the coarse pointer's alone, never a page's own class.
+  // A button in the slot is its own size on a desktop (32 px, centered in the 40 px title row), 40 px on a tablet and 36 px on a
+  // phone (the height of the title's row there), whichever page put it there; the height is the coarse pointer's alone, never a page's own class.
   // On a page of a person or an organization the actions sit beside the picture and the title on a desktop, and on a
   // phone take a row of their own under them, the whole width, where they wrap: beside a 64 px picture a long action
   // ("Manage as organization administrator") would run past a 375 px screen.
@@ -45,7 +48,7 @@ export function AdminPageHeader({
       className={
         detail
           ? 'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 max-sm:ml-0 max-sm:basis-full max-sm:justify-start sm:min-h-10'
-          : 'ml-auto flex shrink-0 items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10'
+          : 'ml-auto flex shrink-0 items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 phone:*:data-[slot=button]:h-9'
       }
     >
       {actions}
@@ -53,7 +56,7 @@ export function AdminPageHeader({
   )
   return (
     <ActionsSlot.Provider value={slot}>
-      <div data-slot="admin-page" className="min-w-0 space-y-5">
+      <div data-slot="admin-page" className="min-w-0 space-y-5 phone:space-y-page-y">
         <header
           data-slot="admin-page-header"
           className={`flex min-w-0 items-start gap-3 ${detail ? 'flex-wrap sm:flex-nowrap' : ''}`}
@@ -67,7 +70,7 @@ export function AdminPageHeader({
               <div className="flex min-w-0 flex-1 items-center gap-x-2 max-sm:basis-40">
                 <h1
                   title={title}
-                  className={`min-w-0 text-xl font-semibold tracking-tight ${detail ? '[overflow-wrap:anywhere]' : 'truncate'}`}
+                  className={`min-w-0 text-xl font-semibold tracking-tight phone:text-lg phone:leading-6 ${detail ? '[overflow-wrap:anywhere]' : 'truncate'}`}
                 >
                   {title}
                 </h1>
@@ -78,7 +81,7 @@ export function AdminPageHeader({
             <p
               data-slot="page-description"
               title={description}
-              className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate`}
+              className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate phone:text-xs phone:leading-4 ${tabbed ? '' : 'phone:h-auto phone:empty:hidden'}`}
             >
               {description}
             </p>

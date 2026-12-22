@@ -403,7 +403,7 @@ function Column({
         </span>
       </header>
       <div
-        className="max-h-[calc(100dvh-17rem)] min-h-16 space-y-2 overflow-y-auto px-2 pb-2"
+        className="max-h-[calc(100dvh-17rem-var(--bottom-inset))] min-h-16 space-y-2 overflow-y-auto px-2 pb-2"
         onScroll={(e) => {
           const el = e.currentTarget
           if (
@@ -563,7 +563,7 @@ function Card({
           checked={bulk.selected.has(row.id)}
           label={t.manage.selectRow(name)}
           onPick={(mods) => bulk.pick(row.id, mods)}
-          className="float-left -mt-2 -ml-2.5"
+          className="float-left -my-2 -ml-2.5 pointer-coarse:-my-3"
         />
       )}
       {sorting && (
@@ -604,7 +604,7 @@ function Card({
         to={urls.page(row.id)}
         draggable={false}
         onClick={(e) => peekClick(e, peek)}
-        className="block outline-none focus-visible:underline"
+        className="flex min-w-0 flex-col justify-center outline-none focus-visible:underline"
       >
         {line ? (
           <>

@@ -6,6 +6,7 @@ import { tsec } from '@/i18n/security'
 import { relativeTime } from '@/lib/time'
 import { useAdminPaths } from '../TenantScope'
 import { cardLinkClass, HomeCard } from './HomeCard'
+import { CARD_EDGE } from '@/lib/density'
 
 const td = tc.dashboard.sensitive
 
@@ -37,9 +38,9 @@ export function Sensitive({ data }: { data: Dashboard }) {
           {td.empty}
         </p>
       ) : (
-        <ul className="-mx-4 -my-4 grid min-w-0 divide-y" data-slot="sensitive-list">
+        <ul className="-mx-4 -my-4 grid min-w-0 divide-y divide-border/60" data-slot="sensitive-list">
           {s.items.map((r) => (
-            <li key={r.id} className="grid min-w-0 gap-0.5 px-4 py-2.5" data-kind={r.kind}>
+            <li key={r.id} className={`grid min-w-0 gap-0.5 px-4 py-2.5 ${CARD_EDGE}`} data-kind={r.kind}>
               <span className="min-w-0 text-sm font-medium break-words">{kindName(r.kind)}</span>
               <span className="min-w-0 text-xs break-words text-muted-foreground">
                 {[

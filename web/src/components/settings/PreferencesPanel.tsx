@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Monitor, Moon, Sun } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { NativeSelect } from '@/components/ui/native-select'
 import { getEditMode, setEditMode, EDIT_MODES, type DefaultEditMode } from '@/lib/editPrefs'
@@ -8,43 +7,17 @@ import { getVariety, setVariety } from '@/lib/homePrefs'
 import { isPageWidth, PAGE_WIDTHS, setDefaultWidth, useDefaultWidth, widthName } from '@/lib/pageWidth'
 import { getUploadOriginal, setUploadOriginal } from '@/lib/uploadPrefs'
 import { getPeekClick, setPeekClick, type PeekClick } from '@/components/peek/usePeek'
-import { useTheme, type Theme } from '@/providers/theme'
+import { useTheme } from '@/providers/theme'
 import { saveAccountLanguage } from '@/api/client'
 import { content, isLang, lang, languages, setLanguage, t } from '@/i18n'
 import { BrowserNotifySetting } from '@/components/notifications/BrowserNotifySetting'
 import { tn } from '@/i18n/notify'
+import { ModeControl } from '@/components/layout/ModeControl'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // Per-browser preferences: how the app looks, the language, and two choices
 // the editor reads. Nothing here goes to the server.
-
-const MODES: { value: Theme; label: string; Icon: typeof Sun }[] = [
-  { value: 'light', label: t.theme.light, Icon: Sun },
-  { value: 'dark', label: t.theme.dark, Icon: Moon },
-  { value: 'system', label: t.theme.system, Icon: Monitor },
-]
-
-// A row of buttons of which exactly one is chosen (light, dark, system).
-function ModeControl() {
-  const { theme, setTheme } = useTheme()
-  return (
-    <div role="radiogroup" aria-label={t.prefs.mode} className="inline-flex rounded-lg border p-0.5">
-      {MODES.map(({ value, label, Icon }) => (
-        <button
-          key={value}
-          type="button"
-          role="radio"
-          aria-checked={theme === value}
-          onClick={() => setTheme(value)}
-          className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${theme === value ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-        >
-          <Icon className="size-3.5" />
-          {label}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 const paletteName = (p: Palette) => (p.id === 'default' ? t.prefs.paletteDefault : p.name)
 
@@ -101,7 +74,7 @@ export function PreferencesPanel() {
   // Kept with the person's other preferences, so it follows them to their other devices (docs/api.md, "Page width").
   const pageWidth = useDefaultWidth()
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <SettingsSection title={t.prefs.appearance}>
         <SettingsRows>
           <SettingsRow title={t.prefs.mode} help={t.prefs.modeHelp}>
@@ -138,7 +111,12 @@ export function PreferencesPanel() {
 
       <SettingsSection title={t.prefs.editorTitle}>
         <SettingsRows>
-          <SettingsRow title={t.prefs.uploadOriginal} help={t.prefs.uploadOriginalHelp} controlId="pref-original">
+          <SettingsRow
+            inline
+            title={t.prefs.uploadOriginal}
+            help={t.prefs.uploadOriginalHelp}
+            controlId="pref-original"
+          >
             <Switch
               id="pref-original"
               checked={original}
@@ -209,7 +187,7 @@ export function PreferencesPanel() {
 
       <SettingsSection title={t.prefs.homeTitle}>
         <SettingsRows>
-          <SettingsRow title={t.prefs.variety} help={t.prefs.varietyHelp} controlId="pref-variety">
+          <SettingsRow inline title={t.prefs.variety} help={t.prefs.varietyHelp} controlId="pref-variety">
             <Switch
               id="pref-variety"
               checked={variety}

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ours } from '@/testing/ours'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -94,7 +95,7 @@ const typeInEditor = (text: string, bold = '') =>
 // Every request now fails the way a request does once the session has ended.
 async function sessionEnds() {
   globalThis.fetch = async () =>
-    new Response(JSON.stringify({ error: { code: 'unauthenticated', message: 'signed out' } }), {
+    ours(JSON.stringify({ error: { code: 'unauthenticated', message: 'signed out' } }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
     })

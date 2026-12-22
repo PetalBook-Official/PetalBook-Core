@@ -19,6 +19,7 @@ import { hasValue, showValue } from '@/lib/pageTypes'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tp } from '@/i18n/props'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // The table view of a folder that has a type: a row per page, the type's fields
 // as columns, with sorting and filtering done by the server and a hundred rows
@@ -174,7 +175,7 @@ export default function TableView({
           <div
             ref={scroller}
             aria-busy={query.isPlaceholderData || undefined}
-            className={`relative max-h-[calc(100dvh-14rem)] min-h-64 overflow-auto rounded-lg border transition-opacity ${query.isPlaceholderData ? 'opacity-60' : ''}`}
+            className={`relative max-h-[calc(100dvh-14rem-var(--bottom-inset))] min-h-64 overflow-auto rounded-lg border transition-opacity ${query.isPlaceholderData ? 'opacity-60' : ''}`}
             data-slot="table-scroller"
           >
             <div
@@ -503,7 +504,7 @@ function MultiCell({
       <PopoverContent align="start" className="w-56 gap-1">
         {options.map((o) => (
           <label key={o} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-muted">
-            <input type="checkbox" checked={list.includes(o)} onChange={() => toggle(o)} className="size-4" />
+            <Checkbox checked={list.includes(o)} onChange={() => toggle(o)} />
             {o}
           </label>
         ))}
@@ -515,11 +516,9 @@ function MultiCell({
               data-wrong="true"
               className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm text-destructive hover:bg-muted"
             >
-              <input
-                type="checkbox"
+              <Checkbox
                 checked
                 onChange={() => onChange(list.filter((y) => y !== x).length ? list.filter((y) => y !== x) : undefined)}
-                className="size-4"
               />
               {showValue(x)}
             </label>

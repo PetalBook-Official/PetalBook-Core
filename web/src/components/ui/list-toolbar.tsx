@@ -1,9 +1,14 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useRef, type ReactNode } from 'react'
 import { CircleHelp, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useScrollFade } from '@/components/ui/scroll-fade'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { tc } from '@/i18n/console'
+
+// scrollFadeClass, on a phone only.
+const PHONE_STRIP =
+  'phone:overflow-x-auto phone:[scrollbar-width:none] phone:[&::-webkit-scrollbar]:hidden phone:[mask-image:linear-gradient(to_right,transparent,#000_var(--fade-left,0px),#000_calc(100%-var(--fade-right,0px)),transparent)]'
 
 // What the table puts at the toolbar's right end: its columns menu. A table given a `toolbar` draws its menu here, not
 // in the last cell of its header.
@@ -49,6 +54,8 @@ export function ListToolbar({
   onClear?: () => void
 }) {
   const settings = useContext(ToolbarSlot)
+  const chips = useRef<HTMLDivElement>(null)
+  useScrollFade(chips)
   return (
     <div role="search" data-slot="list-toolbar" className="flex min-w-0 flex-wrap items-center gap-2">
       {search && (
@@ -68,8 +75,14 @@ export function ListToolbar({
           />
         </div>
       )}
+      {/* A phone: one line that scrolls sideways, the tools at its end. (A scroller cuts the tap boxes: it keeps 4 px
+          for them above and below.) */}
       {children && (
-        <div data-slot="filter-chips" className="flex min-w-0 flex-wrap items-center gap-2">
+        <div
+          ref={chips}
+          data-slot="filter-chips"
+          className={`flex min-w-0 flex-wrap items-center gap-2 phone:-my-1 phone:min-w-40 phone:flex-1 phone:basis-0 phone:flex-nowrap phone:py-1 phone:*:shrink-0 ${PHONE_STRIP}`}
+        >
           {children}
           {active && onClear && (
             <Button type="button" variant="ghost" className="text-muted-foreground" onClick={onClear}>

@@ -33,6 +33,9 @@ import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { UseSite } from './settings/UseSite'
 import { ownTenantOf } from '@/lib/access'
+import { SECTION_STACK } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL } from '@/lib/listRow'
 
 const to = tm.org
 const OWN_SENDER = 'mail.ownSender'
@@ -61,7 +64,7 @@ export function TenantMail({ tenant }: { tenant: string }) {
   if (settings.isPending) return <SectionSkeleton />
   if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
-    <SettingsDraft key={tenant} className="grid w-full min-w-0 grid-cols-1 gap-8" slot="tenant-mail">
+    <SettingsDraft key={tenant} className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`} slot="tenant-mail">
       {off ? (
         <SettingsSection title={to.title}>
           <p className="text-sm text-muted-foreground" data-slot="org-mail-off">
@@ -243,7 +246,7 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
       <BlockPart id={part}>
         <div className="grid gap-4" data-slot="org-mail-form">
           <Changed on={changed('enabled')}>
-            <label className="flex items-start gap-3 text-sm">
+            <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
               <Switch
                 disabled={saving}
                 checked={enabled}
@@ -326,9 +329,8 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
           </div>
           {mail.hasPassword && (
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <input
+              <Checkbox
                 disabled={saving}
-                type="checkbox"
                 checked={clear}
                 onChange={(e) => set(e.target.checked ? { clear: true, password: '' } : { clear: false })}
               />

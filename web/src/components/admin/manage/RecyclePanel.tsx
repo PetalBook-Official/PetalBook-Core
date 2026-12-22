@@ -33,6 +33,7 @@ import { BulkDialog } from './BulkDialog'
 import { ExportDialog } from './ExportDialog'
 import { JobWatch } from './JobProgress'
 import { daysLeft, ListFooter, manageError, UserPicker, useIsSite, fitScreen } from './shared'
+import { CARD_EDGE } from '@/lib/density'
 
 const nameOf = (i: RecycleItem) =>
   i.kind === 'user' ? (i.user?.username ?? '') : i.kind === 'tenant' ? (i.name ?? '') : (i.space?.name ?? '')
@@ -301,7 +302,7 @@ function RestoreDialog({ item, onClose }: { item: RecycleItem; onClose: () => vo
             {done.skipped.length > 0 && (
               <section
                 role="alert"
-                className="grid gap-1 rounded-lg border border-warning/50 bg-warning-soft p-3 text-sm"
+                className={`grid gap-1 rounded-lg border border-warning/50 bg-warning-soft p-3 text-sm ${CARD_EDGE}`}
                 data-slot="restore-skipped"
               >
                 <h4 className="font-medium">{tg.recycle.restoreSkipped}</h4>

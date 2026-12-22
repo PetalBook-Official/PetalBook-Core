@@ -15,7 +15,8 @@ import { useDropTarget } from './useDropTarget'
 import { ExcerptText } from './ExcerptText'
 import { MoreButton } from './FileContextMenu'
 import { OpenBesideButton, peekClick, useEntryPeek } from '@/components/peek/PeekProvider'
-import { NarrowList } from './NarrowRows'
+import { EntryRows } from './EntryRows'
+import { useListDetails } from '@/lib/listDetails'
 import { ENTRY_ATTR } from './FileContextMenu'
 import { useFileOps } from './FileOps'
 import { PinMark } from './PinMark'
@@ -95,9 +96,9 @@ function TableOpenBeside({ id, label }: { id: string; label: string }) {
   return <OpenBesideButton id={id} label={label} hit={false} className="size-8 pointer-coarse:size-9 touch-hit" />
 }
 
-// The title cell: the icon, the title in bold, and under it the first line of the text, muted. Dragging it moves the
+// The title cell: the icon and the title, with the number of pages of a folder beside its name, muted. Dragging it moves the
 // item; a folder takes what is dropped on it.
-function TitleCell({ row, state, mobile = false }: { row: TableRow; state: EntryState; mobile?: boolean }) {
+function TitleCell({ row, state }: { row: TableRow; state: EntryState }) {
   const urls = useUrls()
   const ops = useFileOps()
   const folderStyle = useFolderStyle()
@@ -115,7 +116,10 @@ function TitleCell({ row, state, mobile = false }: { row: TableRow; state: Entry
   // A plain click on a page opens it in the side peek when the reader chose so (see entryClick); everything else
   // here is the browser's, as it was.
   const peek = useEntryPeek(row.kind === 'page' ? row.page.id : undefined)
-  const sub = row.kind === 'page' ? (row.page.untitled ? '' : row.page.excerpt) : t.ftable.pages(row.folder.total)
+  // The start of the text is there when the person asked for it (lib/listDetails), so the rows are one line otherwise.
+  const [details] = useListDetails()
+  const sub =
+    details.has('text') && row.kind === 'page' && !row.page.untitled ? row.page.subtitle || row.page.excerpt : ''
   return (
     <Link
       to={to}
@@ -138,14 +142,19 @@ function TitleCell({ row, state, mobile = false }: { row: TableRow; state: Entry
       />
       <span className="min-w-0 flex-1">
         <span
-          className={`flex items-center gap-1.5 text-[0.95rem] ${row.kind === 'page' && row.page.untitled ? 'text-muted-foreground' : 'font-semibold'}`}
+          className={`flex items-center gap-1.5 text-sm/5 ${row.kind === 'page' && row.page.untitled ? 'text-muted-foreground' : 'font-medium'}`}
         >
           <span className="truncate">{name}</span>
+          {row.kind === 'folder' && (
+            <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+              {t.ftable.pages(row.folder.total)}
+            </span>
+          )}
           {row.kind === 'page' && row.page.pinned && <PinMark />}
           {row.kind === 'page' && row.page.public && <PublicMark />}
         </span>
-        {!mobile && sub && (
-          <span className="block truncate text-xs text-muted-foreground">
+        {sub && (
+          <span className="block truncate text-xs/4 text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none starting:opacity-0">
             <ExcerptText text={sub} />
           </span>
         )}
@@ -176,7 +185,7 @@ export interface FolderTableProps {
 }
 
 // The folder as a table, like the list view of a file manager: a row for each subfolder and page with its title, a
-// line of its text, the subtitle, tags, sources and dates, and the columns of its type's fields. What shows, in which
+// line of its text if asked for, the subtitle, tags, sources and dates, and the columns of its type's fields. What shows, in which
 // order and how wide is the person's own, kept in this browser (see prefsStore); a click on a header sorts.
 export function FolderTable(props: FolderTableProps) {
   const prefs = useTablePrefs(`files:${props.folderPath}`)
@@ -295,7 +304,7 @@ function PropValue({ page, k }: { page: PageSummary; k: string }) {
   return <span>{String(v)}</span>
 }
 
-// On a phone there is no room for columns: a row is the narrow row every list of pages has (NarrowRows). Sort and filter
+// On a phone there is no room for columns: a row is the one every list of pages has (EntryRows). Sort and filter
 // are behind one button above (see FilterBar).
 export function PhoneRows({
   rows,
@@ -312,7 +321,7 @@ export function PhoneRows({
 }) {
   return (
     <>
-      <NarrowList rows={rows} spansFolders={false} stateOf={stateOf} />
+      <EntryRows rows={rows} spansFolders={false} stateOf={stateOf} tapPicks />
       {hasNext && (
         <div className="flex justify-center py-4">
           <button

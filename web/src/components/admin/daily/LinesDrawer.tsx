@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Textarea } from '@/components/ui/textarea'
 import { LangTabs } from './LangTabs'
 import { d, message } from './words'
+import { CARD_EDGE } from '@/lib/density'
 
 // The tabs of the lines: "all languages", the server's languages, then any language that already has lines.
 export const lineTabs = (data: Pick<AdminDaily, 'languages' | 'lines'>) => [
@@ -146,11 +147,15 @@ export function LinesDrawer({
             </Button>
           </div>
           {rows && (
-            <div className="grid min-w-0 gap-2 rounded-lg border p-3" data-slot="lines-preview">
+            <div className={`grid min-w-0 gap-2 rounded-lg border p-3 ${CARD_EDGE}`} data-slot="lines-preview">
               <p className="text-xs break-words text-muted-foreground">{d.linesPreviewHelp(rows.length)}</p>
               <ol className="grid gap-2">
                 {rows.slice(0, 200).map((r, i) => (
-                  <li key={i} className="grid min-w-0 gap-1.5 rounded-md border p-2" data-slot="lines-row">
+                  <li
+                    key={i}
+                    className={`grid min-w-0 gap-1.5 rounded-md border p-2 ${CARD_EDGE}`}
+                    data-slot="lines-row"
+                  >
                     <Textarea
                       value={r.text}
                       onChange={(e) => setRow(i, { text: e.target.value })}

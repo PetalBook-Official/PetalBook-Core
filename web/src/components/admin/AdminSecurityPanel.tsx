@@ -41,6 +41,7 @@ import {
   type Part,
   type RoleChoice,
 } from './securityDraft'
+import { CARD_EDGE, CAPTCHA_PLACE, CAPTCHA_PLACE_FIELD, CAPTCHA_PLACE_NAME, SECTION_STACK_Y } from '@/lib/density'
 
 const MODES: readonly LoginMode[] = ['dual', 'sso_first', 'sso_redirect', 'local_only']
 const CAPTCHAS: readonly CaptchaProvider[] = ['image', 'turnstile', 'recaptcha', 'hcaptcha']
@@ -85,7 +86,11 @@ const partId = (part: Part) => `security:${part}`
 function Notices({ settings }: { settings: SecuritySettings }) {
   if (settings.notices.length === 0) return null
   return (
-    <div role="status" data-slot="security-notices" className="min-w-0 space-y-2 rounded-md border p-4 text-sm">
+    <div
+      role="status"
+      data-slot="security-notices"
+      className={`min-w-0 space-y-2 rounded-md border p-4 text-sm ${CARD_EDGE}`}
+    >
       <h3 className="font-medium">{tsec.notices.title}</h3>
       <ul className="list-disc space-y-1 pl-5 break-words">
         {settings.notices.map((n, i) => (
@@ -178,7 +183,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
   )
 
   return (
-    <div className="min-w-0 space-y-8" data-slot="security-form">
+    <div className={`min-w-0 ${SECTION_STACK_Y}`} data-slot="security-form">
       <Notices settings={settings} />
 
       <BlockPart id={partId('login')}>
@@ -207,6 +212,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
               </div>
             </SettingsRow>
             <SettingsRow
+              inline
               title={tsec.login.ssoOnly}
               help={tsec.login.ssoOnlyHelp}
               controlId="security-ssoonly"
@@ -223,7 +229,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
           {noProvider && (
             <p
               role="status"
-              className="rounded-md border bg-muted/40 px-3 py-2 text-xs break-words text-muted-foreground"
+              className={`rounded-md border bg-muted/40 px-3 py-2 text-xs break-words text-muted-foreground ${CARD_EDGE}`}
               data-slot="no-provider"
             >
               {tsec.login.noProvider(tsec.login.modes[settings.login.effectiveMode].name)}
@@ -242,12 +248,15 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
         <SettingsSection title={tsec.passkeys.title} description={tsec.passkeys.help} id="security-passkeys">
           {err('passkeys')}
           {!settings.passkeys.available && (
-            <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs break-words text-muted-foreground">
+            <p
+              className={`rounded-md border bg-muted/40 px-3 py-2 text-xs break-words text-muted-foreground ${CARD_EDGE}`}
+            >
               {tsec.passkeys.unavailable}
             </p>
           )}
           <SettingsRows>
             <SettingsRow
+              inline
               title={tsec.passkeys.enabled}
               help={tsec.passkeys.enabledHelp}
               controlId="security-pk-enabled"
@@ -399,16 +408,16 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
           </SettingsRows>
           <div className="min-w-0 overflow-x-auto" data-slot="captcha-contexts">
             <h4 className="pb-1 text-xs font-medium text-muted-foreground">{tsec.captcha.contexts}</h4>
-            <ul className="divide-y rounded-lg border">
+            <ul className="divide-y divide-border/60 rounded-lg border">
               {CONTEXTS.map((c) => {
                 const x = draft.contexts[c]
                 return (
                   <li
                     key={c}
-                    className="grid grid-cols-1 gap-3 px-3 py-3 @xl:grid-cols-[minmax(0,1fr)_auto_auto] @xl:items-center"
+                    className={`grid grid-cols-1 gap-3 px-3 py-3 @xl:grid-cols-[minmax(0,1fr)_auto_auto] @xl:items-center ${CAPTCHA_PLACE} ${CARD_EDGE}`}
                     data-context={c}
                   >
-                    <label className="flex items-center gap-2 text-sm font-medium">
+                    <label className={`flex items-center gap-2 text-sm font-medium ${CAPTCHA_PLACE_NAME}`}>
                       <Switch
                         disabled={saving}
                         checked={x.on}
@@ -417,8 +426,10 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                       />
                       {tsec.captcha.context[c]}
                     </label>
+                    {/* A phone leaves out the fields of a place that asks nothing: they are not to be changed. */}
                     <NativeSelect
                       className="w-full @xl:w-44"
+                      wrapperClassName={x.on ? CAPTCHA_PLACE_FIELD : 'phone:hidden'}
                       aria-label={`${tsec.captcha.context[c]}: ${tsec.captcha.when}`}
                       value={x.when}
                       disabled={!x.on || saving}
@@ -429,7 +440,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                     </NativeSelect>
                     {x.when === 'after_failures' ? (
                       <Input
-                        className="w-full @xl:w-24"
+                        className={`w-full @xl:w-24 ${x.on ? CAPTCHA_PLACE_FIELD : 'phone:hidden'}`}
                         type="number"
                         inputMode="numeric"
                         aria-label={`${tsec.captcha.context[c]}: ${tsec.captcha.failures}`}
@@ -454,6 +465,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
           {err('lockout')}
           <SettingsRows>
             <SettingsRow
+              inline
               title={tsec.lockout.enabled}
               controlId="security-lock-enabled"
               changed={differs(draft.lockEnabled, base.lockEnabled)}
@@ -501,7 +513,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
           {draft.scope === 'account' && (
             <p
               role="alert"
-              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs break-words text-destructive"
+              className={`rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs break-words text-destructive ${CARD_EDGE}`}
               data-slot="scope-warning"
             >
               {tsec.lockout.accountWarning}

@@ -27,6 +27,7 @@ import { useAdminPaths } from '../TenantScope'
 import { ApiDrawer, formOf, payloadOf } from './ApiDrawer'
 import { LinesDrawer } from './LinesDrawer'
 import { d, message } from './words'
+import { CARD_EDGE } from '@/lib/density'
 
 // What the list needs of the daily text: the site's has the lines and what spaces may do; an organization's has neither.
 export type SourceData = DailyScopeData & { lines?: AdminDaily['lines']; allow?: AdminDaily['allow'] }
@@ -233,10 +234,10 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
         <p
           role="note"
           data-slot="daily-api-locked"
-          className="rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground"
+          className={`rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground ${CARD_EDGE}`}
         >
           {d.list.apiLocked}{' '}
-          <Link to={path('daily', 'settings')} className="underline">
+          <Link to={path('daily', 'settings')} className="touch-hit-y underline">
             {d.list.apiLockedLink}
           </Link>
         </p>
@@ -412,7 +413,7 @@ function ProviderAbout({ provider }: { provider: DailyProvider }) {
         href={provider.site}
         target="_blank"
         rel="noreferrer noopener"
-        className="block text-xs break-all text-muted-foreground underline"
+        className="block text-xs break-all text-muted-foreground underline touch-hit-y"
       >
         {d.builtinSite}: {provider.site}
       </a>

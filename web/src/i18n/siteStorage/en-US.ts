@@ -51,7 +51,7 @@ export const siteStorageEn: SiteStorageMessages = {
     typeCount: (n: number) => `Type ${n} to confirm`,
     typeCountHelp: (n: number) => `Type ${n}, then press Start.`,
     cancel: 'Cancel',
-    retry: 'Retry',
+    retry: 'Try again',
     start: 'Start rebuilding',
     starting: 'Starting…',
     stale: 'The site storage organization changed since you were asked. Review it again, then confirm.',

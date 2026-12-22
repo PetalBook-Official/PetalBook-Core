@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { absoluteTime } from '@/lib/time'
 import { tk } from '@/i18n/tokens'
 import { oa } from '@/i18n/oauth'
+import { CARD_EDGE } from '@/lib/density'
 
 // One connected app as the lists show it: who it is, what it may do, where, and
 // the action. Like a token's row, everything that can be long wraps: a name is
@@ -11,7 +12,7 @@ import { oa } from '@/i18n/oauth'
 export function GrantItem({ grant, owner, action }: { grant: Grant; owner?: string; action?: ReactNode }) {
   return (
     <li
-      className="grid w-full min-w-0 grid-cols-1 gap-2 px-3 py-3 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-start @xl:gap-4"
+      className={`grid w-full min-w-0 grid-cols-1 gap-2 px-3 py-3 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-start @xl:gap-4 ${CARD_EDGE}`}
       data-slot="grant-item"
     >
       <div className="grid min-w-0 gap-1.5">

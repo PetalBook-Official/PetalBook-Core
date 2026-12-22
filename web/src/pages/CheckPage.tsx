@@ -10,6 +10,7 @@ import { ApiError } from '@/api/client'
 import { errorMessage, useActiveSpace, useChecks, useFixCheck, useSpacePermissions, useUrls } from '@/api/hooks'
 import { fileUrl } from '@/api/client'
 import { formatBytes } from '@/lib/bytes'
+import { linkOpening } from '@/lib/fileAddress'
 import { daysSince } from '@/lib/time'
 import type { Problem, ProblemKind } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
@@ -30,6 +31,7 @@ import { Button } from '@/components/ui/button'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { ct } from '@/i18n/checks'
 import { t } from '@/i18n'
+import { CARD_EDGE, PILL, PILL_GROUP, TEXT_LINK } from '@/lib/density'
 
 // In the order the server lists them.
 const KINDS: readonly ProblemKind[] = [
@@ -132,7 +134,11 @@ export default function CheckPage() {
       ) : (
         <>
           <p className="text-sm text-muted-foreground">{ct.intro}</p>
-          <nav aria-label={ct.filterLabel} className="flex flex-wrap gap-1.5" data-testid="check-summary">
+          <nav
+            aria-label={ct.filterLabel}
+            className={`flex flex-wrap gap-1.5 ${PILL_GROUP}`}
+            data-testid="check-summary"
+          >
             <Chip active={kind === ''} onClick={() => pick('')} label={ct.all} count={total} kind="all" />
             {KINDS.filter((k) => (counts[k] ?? 0) > 0 || k === kind).map((k) => (
               <Chip
@@ -146,7 +152,7 @@ export default function CheckPage() {
             ))}
           </nav>
           {!write && fixable > 0 && (
-            <p className="rounded-lg border p-3 text-xs text-muted-foreground">{ct.fix.readOnly}</p>
+            <p className={`rounded-lg border p-3 text-xs text-muted-foreground ${CARD_EDGE}`}>{ct.fix.readOnly}</p>
           )}
           {shown === 0 && kind !== '' && (
             <div className="flex flex-col items-center gap-3 py-10 text-center">
@@ -286,7 +292,7 @@ function Chip({
       aria-pressed={active}
       data-chip={kind}
       onClick={onClick}
-      className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${active ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted/50'}`}
+      className={`${PILL} inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${active ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted/50'}`}
     >
       <span className="truncate">{label}</span>
       <span className="tabular-nums text-muted-foreground">{count}</span>
@@ -350,15 +356,15 @@ function Row({
   const to = isPage ? pageUrl(p.id!) : folderUrl(folderOf(p.path))
   const d = p.detail ?? {}
   return (
-    <li data-problem={p.kind} data-path={p.path} className="grid min-w-0 gap-1.5 px-3 py-2.5">
+    <li data-problem={p.kind} data-path={p.path} className={`grid min-w-0 gap-1.5 px-3 py-2.5 ${CARD_EDGE}`}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
         {p.kind === 'unreferenced_attachment' ? (
           // A file, not a page or a folder of pages: it opens as the file, to be looked at before it goes.
           <a
             href={fileUrl(space, p.path)}
-            target="_blank"
+            {...linkOpening(fileUrl(space, p.path))}
             rel="noreferrer"
-            className={`min-w-0 text-sm font-medium ${linkClass}`}
+            className={`min-w-0 text-sm font-medium ${TEXT_LINK} ${linkClass}`}
           >
             {p.path}
           </a>
@@ -366,7 +372,7 @@ function Row({
           <Link
             to={to}
             title={isPage ? ct.openPage : ct.openFolder}
-            className={`min-w-0 text-sm font-medium ${linkClass}`}
+            className={`min-w-0 text-sm font-medium ${TEXT_LINK} ${linkClass}`}
           >
             {p.path}
           </Link>

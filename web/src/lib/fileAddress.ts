@@ -9,7 +9,7 @@
 // of the page keeps the address as written (`/assets/<id>/x.jpg`, which stays
 // right when the page moves); only what the browser is asked to load is mapped.
 
-import { fileUrl } from '@/api/client'
+import { API_BASE, fileUrl } from '@/api/client'
 
 export type Resolved = { kind: 'external'; url: string } | { kind: 'file'; path: string; suffix: string }
 
@@ -50,4 +50,16 @@ export function resolveAddress(address: string, folder: string): Resolved {
 export function addressToUrl(space: string, folder: string, address: string): string {
   const r = resolveAddress(address, folder)
   return r.kind === 'external' ? r.url : fileUrl(space, r.path) + r.suffix
+}
+
+// The extensions the files endpoint sends to be shown (`inlineTypes` in client/localapi/files.go). Everything else it
+// sends to be saved.
+const SHOWN = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|mp3|m4a|ogg|wav|mp4|webm|mov|pdf|txt)$/i
+
+// How a link to `url` opens. A file of the space that can only be saved is saved from the page the person is on (a new
+// window for it would open empty and close again), under the name the server sends; anything else opens a new window.
+export function linkOpening(url: string): { download: '' } | { target: '_blank' } {
+  const path = url.split(/[?#]/, 1)[0]!
+  const saved = path.startsWith(`${API_BASE}/spaces/`) && path.includes('/files/') && !SHOWN.test(path)
+  return saved ? { download: '' } : { target: '_blank' }
 }

@@ -129,6 +129,7 @@ export const securityZhCN = {
       slugHelp:
         '以本组织的标识加连字符开头，例如 acme-okta；其余部分为小写字母、数字和连字符，最多 32 个字符。它包含在回调地址中，创建后不能修改。',
       domains: (list: string) => `路由域名：${list}`,
+      domainsLabel: '路由域名',
     },
     empty: '尚无提供方。',
     add: '添加提供方',
@@ -139,6 +140,7 @@ export const securityZhCN = {
     statusOk: '可连接',
     statusBad: '无法连接',
     checked: (when: string) => `检查于 ${when}`,
+    lastChecked: '上次检查',
     people: (n: number) => `${n} 人`,
     refresh: '重新获取',
     refreshing: '正在获取……',

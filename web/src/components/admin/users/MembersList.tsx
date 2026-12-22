@@ -53,6 +53,7 @@ import { EmergencyDialog } from './EmergencyDialog'
 import { PersonRolesDialog } from '../roles/SubjectRoles'
 import { useRolesAccess } from '../roles/useRolesAccess'
 import { tr } from '@/i18n/roles'
+import { CARD_EDGE } from '@/lib/density'
 
 // An organization's members (3.7). An organization manages memberships only: the role, the suspension and the removal
 // of a person's place in it. The account itself (its name, address, password, sign-in methods, tokens) is the person's,
@@ -316,7 +317,7 @@ export function MembersList({ tenant }: { tenant: string }) {
       {waitingCount > 0 && (
         <p
           data-slot="members-waiting"
-          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/40 p-3 text-sm"
+          className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/40 p-3 text-sm ${CARD_EDGE}`}
         >
           <span className="min-w-0">{tm.waiting(waitingCount, waitingMore)}</span>
           <Link
@@ -330,7 +331,7 @@ export function MembersList({ tenant }: { tenant: string }) {
       <section
         aria-labelledby="emergency-accounts"
         data-slot="emergency-accounts"
-        className="min-w-0 space-y-2 rounded-lg border p-3"
+        className={`min-w-0 space-y-2 rounded-lg border p-3 ${CARD_EDGE}`}
       >
         <div className="flex items-center justify-between gap-2">
           <h2 id="emergency-accounts" className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -414,13 +415,13 @@ export function MembersList({ tenant }: { tenant: string }) {
                 <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? me?.avatar : undefined} />
                 <div className="min-w-0">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate font-medium">{m.name}</span>
+                    <span className="truncate font-medium pointer-coarse:leading-5">{m.name}</span>
                     {m.you && <span className="shrink-0 text-xs text-muted-foreground">{tm.you}</span>}
                   </div>
                   <div className="truncate text-xs text-muted-foreground">{m.username}</div>
                 </div>
               </div>
-              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-11 text-xs text-muted-foreground">
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pointer-coarse:mt-0.5 pl-11 text-xs text-muted-foreground">
                 <StatusDot tone={m.state === 'suspended' ? 'warning' : 'success'}>
                   {m.state === 'suspended' ? tm.stateSuspended : tm.stateActive}
                 </StatusDot>

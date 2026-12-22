@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
 import { ts } from '@/i18n/signin'
 
 // How many digits a mailed code has, and how long it works (docs/api.md, "Signing in with a mailed code"): fixed by
@@ -9,7 +10,8 @@ export const CODE_LENGTH = 6
 export const CODE_MINUTES = 10
 
 // A text link or button of the step: 44px high at least, for a finger.
-const LINK = 'inline-flex min-h-11 items-center justify-center text-sm text-brand underline underline-offset-4'
+const LINK =
+  'inline-flex min-h-11 items-center justify-center text-sm text-brand underline underline-offset-4 pb-press active:opacity-60'
 
 // The step after the address when a person signs in with a code sent to their email: "a code was sent to x@y, enter
 // it". It only shows the step and hands the code to `onSubmit`; sending and checking the code are the page's. The
@@ -24,6 +26,8 @@ export function EmailCodeStep({
   onPassword,
   busy,
   error,
+  attempt = 0,
+  stale,
   info,
   captcha,
   captchaMissing,
@@ -40,6 +44,9 @@ export function EmailCodeStep({
   onPassword?: () => void
   busy?: boolean
   error?: string
+  // Which refusal it is (the same words again are another one), and whether another code is being checked.
+  attempt?: number
+  stale?: boolean
   // A line that is not an error ("a new code was sent").
   info?: string
   // The captcha the server asks for before another code (wrong codes counted against the address, or the site's
@@ -56,14 +63,14 @@ export function EmailCodeStep({
   const [code, setCode] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   // A wrong code is cleared, for the next one, and the field takes focus again.
-  const [seenError, setSeenError] = useState(error)
-  if (error !== seenError) {
-    setSeenError(error)
-    if (error) setCode('')
+  const [seen, setSeen] = useState(attempt)
+  if (attempt !== seen) {
+    setSeen(attempt)
+    setCode('')
   }
   useEffect(() => {
-    if (error) inputRef.current?.focus()
-  }, [error])
+    if (attempt > 0) inputRef.current?.focus()
+  }, [attempt])
   // The code last handed over: a whole code goes once, whether it was typed, pasted or submitted.
   const handed = useRef('')
   const hand = (c: string) => {
@@ -84,10 +91,14 @@ export function EmailCodeStep({
   }
   return (
     <>
-      <form className="grid gap-4" onSubmit={submit} data-slot="email-code-step">
+      <form className="flex flex-col gap-4" onSubmit={submit} data-slot="email-code-step">
         <p className="text-center text-sm text-muted-foreground">{ts.emailCode.sent(address)}</p>
-        <FormMessage>{error}</FormMessage>
-        {info && !error && <FormMessage tone="info">{info}</FormMessage>}
+        <FormNotice attempt={attempt} stale={stale}>
+          {error}
+        </FormNotice>
+        <Reveal open={!!info && !error}>
+          <FormMessage tone="info">{info}</FormMessage>
+        </Reveal>
         <Field
           label={ts.emailCode.code}
           help={ts.emailCode.hint(CODE_MINUTES)}
@@ -95,6 +106,7 @@ export function EmailCodeStep({
           onChange={(e) => change(e.target.value)}
           inputRef={inputRef}
           name="code"
+          data-ghost-text=""
           autoComplete="one-time-code"
           inputMode="numeric"
           pattern="[0-9]*"
@@ -103,7 +115,7 @@ export function EmailCodeStep({
           autoFocus
           required
         />
-        <Button type="submit" className="h-10" disabled={busy || code.length !== CODE_LENGTH}>
+        <Button type="submit" data-carry="submit" className="h-10" busy={busy} disabled={code.length !== CODE_LENGTH}>
           {busy ? ts.emailCode.submitting : ts.emailCode.submit}
         </Button>
         {resendIn === 0 && captcha}
@@ -138,7 +150,9 @@ export function EmailCodeStep({
           )}
         </div>
       </form>
-      {showOthers && others}
+      <Reveal open={showOthers && !!others}>
+        <div className="grid gap-5">{others}</div>
+      </Reveal>
     </>
   )
 }

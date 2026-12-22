@@ -5,14 +5,19 @@ import { readsOnly } from '@/lib/access'
 import { useSearchParams } from 'react-router'
 import { api, ApiError } from '@/api/client'
 import type { ConsentInfo, TokenAccess } from '@/api/types'
+import { AuthBars } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
-import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { FormNotice } from '@/components/auth/Field'
+import { ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
+import { useNotice } from '@/lib/useNotice'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { t } from '@/i18n'
 import { oa } from '@/i18n/oauth'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // Where the browser goes when the person has decided: the client's own address
 // (a code, or an error), which the server built.
@@ -37,14 +42,14 @@ export default function ConsentPage({ leave = leaveTo }: { leave?: (url: string)
   if (gone) {
     return (
       <AuthLayout title={oa.consent.title}>
-        <FormMessage>{oa.consent.expired}</FormMessage>
+        <FormNotice>{oa.consent.expired}</FormNotice>
       </AuthLayout>
     )
   }
   if (info.isPending) {
     return (
-      <AuthLayout title={oa.consent.title} intro={oa.consent.loading}>
-        <PageFallback />
+      <AuthLayout title={oa.consent.title} intro={oa.consent.loading} step="loading">
+        <AuthBars />
       </AuthLayout>
     )
   }
@@ -74,7 +79,7 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
   const chosen = picked ?? new Set(offered.filter((s) => s.personal).map((s) => s.id))
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null)
   const [left, setLeft] = useState(false)
-  const [error, setError] = useState('')
+  const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
   const [problem, setProblem] = useState('')
   const messageRef = useRef<HTMLParagraphElement>(null)
 
@@ -87,12 +92,13 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
 
   const decide = async (approve: boolean) => {
     if (busy) return
-    setError('')
     setProblem('')
     if (approve && chosen.size === 0) {
+      setError('')
       setProblem(oa.consent.spaceRequired)
       return
     }
+    hold()
     setBusy(approve ? 'allow' : 'deny')
     try {
       const { redirect } = await api.decideConsent(
@@ -106,6 +112,7 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
             }
           : { req, approve: false },
       )
+      settle()
       setLeft(true)
       leave(redirect)
       return
@@ -120,7 +127,7 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
   return (
     <AuthLayout title={oa.consent.titleFor(info.client.name)} intro={oa.consent.intro}>
       <form
-        className="grid w-full min-w-0 grid-cols-1 gap-4"
+        className="flex w-full min-w-0 flex-col gap-4"
         aria-label={oa.consent.title}
         onSubmit={(e) => {
           e.preventDefault()
@@ -213,13 +220,8 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
             <ul className="grid min-w-0 gap-1.5">
               {offered.map((s) => (
                 <li key={s.id} className="min-w-0">
-                  <label className="flex min-w-0 items-start gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-4 shrink-0 accent-[var(--color-primary)]"
-                      checked={chosen.has(s.id)}
-                      onChange={() => toggle(s.id)}
-                    />
+                  <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
+                    <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
                     <span className="min-w-0 break-words">{s.name}</span>
                   </label>
                 </li>
@@ -229,27 +231,35 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
           <p id="consent-spaces-help" className="text-xs text-muted-foreground">
             {oa.consent.spacesHelp}
           </p>
-          {problem && (
+          <Reveal open={problem !== ''}>
             <p className="text-xs text-destructive" role="alert">
               {problem}
             </p>
-          )}
+          </Reveal>
         </fieldset>
 
-        <FormMessage focusRef={messageRef}>{error}</FormMessage>
-        {left && <FormMessage tone="info">{oa.consent.going}</FormMessage>}
+        <FormNotice focusRef={messageRef} attempt={attempt} stale={stale}>
+          {error}
+        </FormNotice>
+        <FormNotice tone="info">{left ? oa.consent.going : ''}</FormNotice>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={busy !== null || left || offered.length === 0} className="max-sm:w-full">
-            {busy === 'allow' ? oa.consent.allowing : oa.consent.allow}
+          <Button
+            type="submit"
+            busy={busy === 'allow' && oa.consent.allowing}
+            disabled={busy !== null || left || offered.length === 0}
+            className="max-sm:w-full"
+          >
+            {oa.consent.allow}
           </Button>
           <Button
             type="button"
             variant="outline"
+            busy={busy === 'deny' && oa.consent.denying}
             disabled={busy !== null || left}
             onClick={() => void decide(false)}
             className="max-sm:w-full"
           >
-            {busy === 'deny' ? oa.consent.denying : oa.consent.deny}
+            {oa.consent.deny}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">{oa.consent.signedInAs(info.user.name)}</p>

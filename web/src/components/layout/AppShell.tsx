@@ -7,6 +7,7 @@ import { SearchDialogProvider } from '@/components/search/SearchDialog'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
 import { BrowserNotifier } from '@/components/notifications/BrowserNotifier'
 import { AppSidebar } from './AppSidebar'
+import { BottomBar } from './BottomBar'
 import { QuickCaptureProvider } from './QuickCapture'
 import { DropShortcut } from '@/components/drop/DropShortcut'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -70,7 +71,7 @@ export function AppShell() {
             <SidebarInset
               ref={setMain}
               // Beside an open sidebar the page does not reach the window's left edge (titlebar.css).
-              className="@container/main min-w-0 md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)]"
+              className="@container/main min-w-0 max-md:pb-[calc(var(--bottom-inset)+1rem)] max-md:has-data-[full-height]:pb-(--bottom-inset) md:peer-data-[state=expanded]:[--bar-l:var(--sidebar-width)] print:pb-0"
             >
               <MainWidthProvider el={main}>
                 <ErrorBoundary>
@@ -79,6 +80,8 @@ export function AppShell() {
                 </ErrorBoundary>
               </MainWidthProvider>
             </SidebarInset>
+            {/* On a phone: the way around the app. (An emergency proof opens the administration, and nothing else.) */}
+            {!emergency && <BottomBar main={main} />}
           </FileOpsProvider>
         </SearchDialogProvider>
       </QuickCaptureProvider>

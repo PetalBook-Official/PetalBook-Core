@@ -44,6 +44,7 @@ import { reportableSpace, useReportAvailable } from '@/components/moderation/use
 import { tmo } from '@/i18n/moderation'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { SettingsNote, SettingsSection } from './SettingsParts'
+import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 
 // What a refusal means, in plain words.
 export function memberError(e: unknown): string {
@@ -93,7 +94,7 @@ export function MembersPanel({ space }: { space: string }) {
     )
   const manage = can(current, 'members')
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <MemberList space={current} members={members.data.members} manage={manage} />
       {current.personal ? (
         <SettingsNote>{t.members.personalNote}</SettingsNote>
@@ -208,9 +209,9 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
         </div>
       )}
       <FormMessage>{error}</FormMessage>
-      <ul className="divide-y rounded-lg border">
+      <ul className="divide-y divide-border/60 rounded-lg border">
         {members.map((m) => (
-          <li key={m.userId} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
+          <li key={m.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}>
             <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
               <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? mine : undefined} />
               <div className="min-w-0 flex-1">

@@ -46,6 +46,7 @@ import {
 import { templateMessage } from '@/lib/templateErrors'
 import { tt } from '@/i18n/templates'
 import { SettingsNote, SettingsSection } from './SettingsParts'
+import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 
 // The templates of the space: pages that new pages start from, and the default template of folders and of quick
 // notes. Everyone who can read the space sees them; making, changing and deleting them and setting the defaults is
@@ -62,7 +63,7 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
   const names = list.map((x) => x.name)
 
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <SettingsSection title={tt.settings.title} description={canManage ? tt.settings.help : tt.settings.helpReadOnly}>
         {canManage && <p className="text-xs text-muted-foreground">{tt.settings.variablesHelp}</p>}
         {list.length === 0 && open !== 'new' && <SettingsNote>{tt.settings.none}</SettingsNote>}
@@ -104,7 +105,7 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
             )
           })}
           {open === 'new' && (
-            <li className="rounded-lg border p-3" data-template="new">
+            <li className={`rounded-lg border p-3 ${CARD_EDGE}`} data-template="new">
               <TemplateEditor
                 template={null}
                 body=""
@@ -577,7 +578,7 @@ function ConflictPanel({
       role="region"
       aria-label={c.title}
       data-conflict
-      className="grid gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3"
+      className={`grid gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 ${CARD_EDGE}`}
     >
       <div className="grid gap-1">
         <h4 className="text-sm font-medium text-destructive">{c.title}</h4>
@@ -586,7 +587,7 @@ function ConflictPanel({
       {theirs === null ? (
         <p className="text-xs text-muted-foreground">{c.reading}</p>
       ) : (
-        <div className="grid min-w-0 gap-2 rounded-md border bg-background p-2.5 text-sm">
+        <div className={`grid min-w-0 gap-2 rounded-md border bg-background p-2.5 text-sm ${CARD_EDGE}`}>
           <h5 className="text-xs font-medium text-muted-foreground">{c.theirs}</h5>
           <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
             {rows.map(([k, v, changed]) => (
@@ -695,9 +696,13 @@ function DefaultsSection({
       {folders.length === 0 ? (
         <SettingsNote>{tt.defaults.noFolders}</SettingsNote>
       ) : (
-        <ul className="divide-y divide-border/70 rounded-lg border">
+        <ul className="divide-y divide-border/60 rounded-lg border">
           {folders.map(([path, name]) => (
-            <li key={path} data-default={path} className="flex items-center justify-between gap-3 px-3 py-2">
+            <li
+              key={path}
+              data-default={path}
+              className={`flex items-center justify-between gap-3 px-3 py-2 ${CARD_EDGE}`}
+            >
               <span className="min-w-0 truncate text-sm">
                 <span className="font-mono">{path}</span>
                 <span className="mx-2 text-muted-foreground">→</span>

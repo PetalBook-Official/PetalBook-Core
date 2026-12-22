@@ -14,6 +14,7 @@ import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { torg } from '@/i18n/orgs'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // The organizations of the account (docs/api.md, "Joining, leaving, and creating organizations"): those the person is in,
 // with leaving; those their verified addresses let them join; and making one of their own. All of it is about the
@@ -35,7 +36,7 @@ export function OrganizationsPanel() {
     )
   const mine = session.data?.user?.tenants ?? []
   return (
-    <div className="space-y-8" data-slot="organizations">
+    <div className={SECTION_STACK_Y} data-slot="organizations">
       <p className="text-sm text-muted-foreground">{torg.intro}</p>
       <SettingsSection title={torg.mine} id="my-organizations-heading">
         {mine.length === 0 ? (
@@ -43,7 +44,7 @@ export function OrganizationsPanel() {
         ) : (
           <SettingsRows>
             {mine.map((o) => (
-              <SettingsRow key={o.id} title={o.name} help={t.roles[o.role]}>
+              <SettingsRow inline key={o.id} title={o.name} help={t.roles[o.role]}>
                 <div className="flex flex-wrap items-center gap-2">
                   {o.state === 'suspended' && <Badge variant="outline">{torg.suspended}</Badge>}
                   <Button type="button" variant="outline" onClick={() => setLeaving(o)}>
@@ -88,6 +89,7 @@ function JoinRow({ org }: { org: JoinableOrg }) {
   const pending = org.request?.state === 'pending' ? org.request : null
   return (
     <SettingsRow
+      inline
       title={org.tenant.name}
       help={pending ? torg.asked(absoluteTime(pending.expires)) : torg.via[org.join]}
     >

@@ -147,14 +147,11 @@ describe('the bell', () => {
     expect(panel()!.textContent).toContain(tn.emptyHelp)
   })
 
-  it('on a phone goes straight to the full page, with no popover', async () => {
+  it('is not there on a phone, where the bar at the bottom has the count', async () => {
     phone(true)
-    await open((server) => (invited(server), ['/']))
-    expect(bell()!.tagName).toBe('A')
-    expect(bell()!.getAttribute('href')).toBe('/notifications')
-    await click(bell())
-    await settle(() => locationText() === '/notifications', 'the page')
-    expect(panel()).toBeNull()
+    m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/'] })
+    await settle(() => document.querySelector('[data-testid="home"]') !== null, 'the page')
+    expect(bell()).toBeNull()
   })
 
   it('is not there for someone who is not signed in', async () => {
@@ -230,11 +227,15 @@ describe('the full page', () => {
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === tn.more)).toBe(false)
   })
 
-  it('has a way back on a phone, and the filters scroll sideways in their own row', async () => {
+  it('is a page of its own on a phone, with no arrow back, and the filters scroll sideways in their own row', async () => {
     phone(true)
-    await open((server) => (invited(server), ['/notifications']))
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      entries: (server) => (invited(server), ['/notifications']),
+    })
     await settle(() => rows().length === 1, 'the item')
-    expect(document.querySelector('a[aria-label="' + tn.back + '"]')!.getAttribute('href')).toBe('/')
+    expect(document.querySelector('header a[href="/"]')).toBeNull()
     const group = document.querySelector<HTMLElement>('[role="group"]')!
     expect(group.className).toContain('overflow-x-auto')
     for (const f of document.querySelectorAll<HTMLElement>('[data-filter]'))

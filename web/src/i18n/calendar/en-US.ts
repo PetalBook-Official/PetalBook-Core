@@ -31,7 +31,7 @@ export const calendarEn: CalendarMessages = {
     loading: 'Loading…',
     loadFailed: 'Could not read the pages of this time.',
     capped: (n) => `Too many pages in this time: showing the first ${n}.`,
-    retry: 'Retry',
+    retry: 'Try again',
     close: 'Close',
   },
   timeline: {
@@ -52,7 +52,7 @@ export const calendarEn: CalendarMessages = {
     loading: 'Loading…',
     loadFailed: 'Could not read the pages of this time.',
     capped: (n) => `Too many pages in this time: showing the first ${n}.`,
-    retry: 'Retry',
+    retry: 'Try again',
     todayLine: 'Today',
     area: 'Timeline, scrolls sideways',
   },

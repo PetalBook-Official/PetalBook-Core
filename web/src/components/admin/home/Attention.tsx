@@ -13,6 +13,7 @@ import { absoluteDay, countText } from './format'
 import { HomeCard } from './HomeCard'
 import { rowPath, viewAllKey, viewAllPath } from './kindLinks'
 import { bySeverity, SEVERITIES, SEVERITY, SEVERITY_UI, type Severity } from './severity'
+import { PILL, PILL_GROUP } from '@/lib/density'
 
 const td = tc.dashboard.attention
 const detailOf = (d: string): string => (td.detail as Record<string, string>)[d] ?? d
@@ -124,7 +125,7 @@ function Row({
       ) : (
         <span className="size-4 shrink-0" aria-hidden="true" />
       )}
-      <span className="grid min-w-0 justify-items-start gap-1 @min-[36rem]/body:flex @min-[36rem]/body:items-center @min-[36rem]/body:gap-x-2">
+      <span className="grid min-w-0 justify-items-start gap-1 @min-[36rem]/body:flex @min-[36rem]/body:items-center @min-[36rem]/body:gap-x-2 pointer-coarse:flex pointer-coarse:flex-wrap pointer-coarse:items-center pointer-coarse:gap-x-2">
         <StatusBadge tone={ui.tone} icon={ui.icon} data-slot="severity">
           {td.severity[sev]}
         </StatusBadge>
@@ -139,13 +140,14 @@ function Row({
       </span>
     </>
   )
-  const headCls = 'grid min-h-11 min-w-0 grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2 py-1.5 text-left md:min-h-9'
+  const headCls =
+    'grid min-h-11 min-w-0 grid-cols-[1rem_minmax(0,1fr)] content-center items-start gap-x-2 py-2.5 text-left md:min-h-9 md:@min-[36rem]/body:py-1.5'
   return (
     <li
       data-kind={it.kind}
       data-severity={sev}
       data-slot="attention-item"
-      className={`min-w-0 border-l-4 ${ui.bar} px-3 py-1 forced-colors:border-l-[CanvasText]`}
+      className={`min-w-0 border-l-4 ${ui.bar} px-3 pt-1 pb-1.5 max-md:px-4 forced-colors:border-l-[CanvasText]`}
     >
       <div className="grid min-w-0 grid-cols-1 gap-x-2 @min-[32rem]/body:grid-cols-[minmax(0,1fr)_auto]">
         {expandable ? (
@@ -163,7 +165,10 @@ function Row({
           <div className={headCls}>{head}</div>
         )}
         {line && !open && (
-          <p className="min-w-0 pb-1 pl-6 text-xs break-words text-muted-foreground" data-slot="attention-line">
+          <p
+            className="min-w-0 pb-1 pl-6 text-xs break-words text-muted-foreground @min-[32rem]/body:pb-2"
+            data-slot="attention-line"
+          >
             {line}
           </p>
         )}
@@ -171,7 +176,7 @@ function Row({
           // Under the muted line where the card is narrow, at the right of the title where it is wide.
           <Link
             to={all}
-            className="ml-4 inline-flex min-h-11 w-fit items-center gap-1 rounded-md px-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 md:min-h-9 @min-[32rem]/body:col-start-2 @min-[32rem]/body:row-start-1 @min-[32rem]/body:ml-0 @min-[32rem]/body:self-start"
+            className="ml-4 touch-hit-y inline-flex w-fit pointer-fine:min-h-11 pointer-fine:md:min-h-9 pointer-coarse:mt-1 pointer-coarse:h-9 items-center gap-1 rounded-md px-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 @min-[32rem]/body:col-start-2 @min-[32rem]/body:row-start-1 @min-[32rem]/body:ml-0 @min-[32rem]/body:self-start"
             data-slot="view-all"
           >
             {it.count > it.sample.length ? td.viewAll : td.review}
@@ -208,7 +213,7 @@ function Chip({
       aria-pressed={on}
       onClick={onClick}
       data-filter={filter}
-      className={`inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50 md:min-h-8 ${on ? 'border-foreground/40 bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60'}`}
+      className={`${PILL} inline-flex items-center rounded-full border px-3 text-xs font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-fine:min-h-11 pointer-fine:md:min-h-8 ${on ? 'border-foreground/40 bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60'}`}
     >
       {children}
     </button>
@@ -251,7 +256,7 @@ export function Attention({ data }: { data: Dashboard }) {
               <div
                 role="group"
                 aria-label={td.filterLabel}
-                className="flex min-w-0 flex-wrap gap-2"
+                className={`flex min-w-0 flex-wrap gap-2 ${PILL_GROUP}`}
                 data-slot="attention-filter"
               >
                 <Chip on={shown === sorted} filter="all" onClick={() => setFilter('all')}>
@@ -266,7 +271,10 @@ export function Attention({ data }: { data: Dashboard }) {
             </div>
           )}
           {/* The list runs edge to edge: under the chips it has a rule over it, and without them it is the card's first block. */}
-          <ul className={`grid min-w-0 divide-y ${chips ? 'border-t' : ''}`} data-slot="attention-list">
+          <ul
+            className={`grid min-w-0 divide-y divide-border/60 ${chips ? 'border-t' : ''}`}
+            data-slot="attention-list"
+          >
             {shown.map((it) => (
               // The list is linked only for whom may open it.
               <Row

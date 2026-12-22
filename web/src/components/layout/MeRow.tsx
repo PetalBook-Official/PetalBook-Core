@@ -1,0 +1,68 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import type { LucideIcon } from 'lucide-react'
+import { ROW, ROW_ONE, ROW_SECOND, ROW_TWO } from '@/lib/listRow'
+
+// A row of "Me": an icon (or a picture), its words, and what stands at its end. It leads to an address, or does something.
+const FACE = `${ROW} w-full py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50`
+
+export function MeRow({
+  Icon,
+  mark,
+  label,
+  note,
+  end,
+  strong,
+  current,
+  to,
+  href,
+  onClick,
+  ...props
+}: {
+  Icon?: LucideIcon
+  mark?: ReactNode
+  label: string
+  // A second, smaller line.
+  note?: string
+  end?: ReactNode
+  strong?: boolean
+  // The one of its group that is in use.
+  current?: boolean
+  to?: string
+  // An address outside the app, opened in a new tab.
+  href?: string
+  onClick?: () => void
+  onFocus?: () => void
+  onPointerEnter?: () => void
+}) {
+  const face = `${FACE} ${note ? ROW_TWO : ROW_ONE}`
+  const inner = (
+    <>
+      {(mark || Icon) && (
+        <span className="flex min-w-6 shrink-0 items-center justify-center text-muted-foreground">
+          {mark ?? (Icon && <Icon aria-hidden="true" className="size-[1.125rem]" />)}
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-[0.9375rem]/5 ${current || strong ? 'font-medium' : ''}`}>{label}</span>
+        {note && <span className={`block ${ROW_SECOND}`}>{note}</span>}
+      </span>
+      {end}
+    </>
+  )
+  if (href !== undefined)
+    return (
+      <a href={href} target="_blank" rel="noreferrer" className={face}>
+        {inner}
+      </a>
+    )
+  return to !== undefined ? (
+    <Link to={to} onClick={onClick} aria-current={current ? 'true' : undefined} className={face} {...props}>
+      {inner}
+    </Link>
+  ) : (
+    <button type="button" onClick={onClick} aria-current={current ? 'true' : undefined} className={face} {...props}>
+      {inner}
+    </button>
+  )
+}

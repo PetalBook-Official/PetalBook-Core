@@ -5,6 +5,7 @@ import type { SpaceItem } from '@/lib/dailySettings'
 import { emptyDraft } from '@/lib/dailySettings'
 import { ListButtons, moved, OptionChoices } from './DailyChoices'
 import { SourceFields, type SourceChoices } from './SourceFields'
+import { CARD_EDGE } from '@/lib/density'
 
 // The ordered list of sources of one language of a space: interfaces the administrators set up (with the options of a
 // built-in one), their lines, and pages of this space. With more than one they take turns by day; one that gives
@@ -58,7 +59,7 @@ export function SourceList({
               key={it.kind === 'api' ? it.id : `${it.kind}-${i}`}
               data-api-item={it.kind === 'api' ? it.id : undefined}
               data-source-kind={it.kind}
-              className={`grid min-w-0 gap-1.5 rounded-lg border p-2 ${it.kind === 'api' && unavailable?.[it.id] ? 'opacity-60' : ''}`}
+              className={`grid min-w-0 gap-1.5 rounded-lg border p-2 ${it.kind === 'api' && unavailable?.[it.id] ? 'opacity-60' : ''} ${CARD_EDGE}`}
               data-unavailable={it.kind === 'api' ? (unavailable?.[it.id] ?? undefined) : undefined}
             >
               <div className="flex min-w-0 items-center justify-between gap-2">

@@ -65,7 +65,7 @@ export const setupEn: SetupMessages = {
     },
     token: {
       title: 'Create an access token',
-      body: 'On your host create an access token that can read and write only this repository (permission: contents write, or “repo”), and write it below with the user name. The token is kept on the server and never shown again.',
+      body: 'On your host create an access token that can read and write only this repository (permission: contents write, or “repo”), and write it below with the user name.',
       needed: 'Fill in the token first.',
     },
     github: {

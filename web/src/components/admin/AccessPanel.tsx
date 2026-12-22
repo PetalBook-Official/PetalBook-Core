@@ -29,13 +29,14 @@ import { tk } from '@/i18n/tokens'
 import { SiteRow } from './SettingsPanel'
 import { SettingsDraft } from './settings/draft'
 import { useInScope } from '@/lib/scopedClient'
+import { SECTION_STACK } from '@/lib/density'
 
 // What machines may do on this server: whether API tokens are accepted, and
 // everyone's tokens, which an administrator may revoke. The two switches are settings, saved with the page's bar; the
 // lists are not.
 export function AccessPanel() {
   return (
-    <SettingsDraft className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <SettingsDraft className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
       <TokenSwitch />
       <McpSwitch />
       <AllTokens />
@@ -62,7 +63,7 @@ function FeatureRow({
   const s = q.data?.settings.find((x) => x.key === settingKey)
   if (!s) return null
   return (
-    <ul className="divide-y overflow-hidden rounded-lg border">
+    <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border">
       <SiteRow key={JSON.stringify(s.site)} s={s} title={title} help={help} label={label} lockWhenOff />
     </ul>
   )
@@ -120,7 +121,7 @@ function AllTokens() {
         <p className="text-sm text-muted-foreground">{tk.admin.empty}</p>
       ) : (
         <>
-          <ul className="w-full min-w-0 divide-y rounded-lg border">
+          <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
             {items.map((token) => (
               <TokenItem
                 key={token.id}
@@ -238,7 +239,7 @@ function AllGrants() {
         <p className="text-sm text-muted-foreground">{oa.admin.empty}</p>
       ) : (
         <>
-          <ul className="w-full min-w-0 divide-y rounded-lg border">
+          <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
             {items.map((g) => (
               <GrantItem
                 key={g.id}

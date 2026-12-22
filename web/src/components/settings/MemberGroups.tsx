@@ -34,6 +34,7 @@ import { spaceRoleName } from '@/lib/roleNames'
 import { tr } from '@/i18n/roles'
 import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import type { RoleOption } from '@/components/people/csvImport'
+import { CARD_EDGE } from '@/lib/density'
 
 const tgs = tg.space
 
@@ -109,11 +110,11 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
       {groups.length === 0 ? (
         <p className="text-sm text-muted-foreground">{tgs.none}</p>
       ) : (
-        <ul className="divide-y rounded-lg border" data-slot="space-groups">
+        <ul className="divide-y divide-border/60 rounded-lg border" data-slot="space-groups">
           {groups.map((g) => (
             <li
               key={g.groupId}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5"
+              className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
               data-group={g.groupId}
             >
               <div className="min-w-0 flex-1 basis-48">
@@ -260,11 +261,11 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
           ) : items.length === 0 ? (
             <p className="text-sm text-muted-foreground">{q ? tgs.effectiveNoMatch(q) : tgs.effectiveNone}</p>
           ) : (
-            <ul className="divide-y rounded-lg border" data-slot="effective-members">
+            <ul className="divide-y divide-border/60 rounded-lg border" data-slot="effective-members">
               {items.map((m) => (
                 <li
                   key={m.userId}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2"
+                  className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 ${CARD_EDGE}`}
                   data-user={m.userId}
                 >
                   <div className="min-w-0 flex-1 basis-48">

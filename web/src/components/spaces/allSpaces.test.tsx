@@ -43,7 +43,7 @@ async function boot(scene: (d: FixtureData) => void) {
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="all-spaces-row"]')]
-const names = () => rows().map((r) => r.querySelector('a span')?.textContent ?? '')
+const names = () => rows().map((r) => r.querySelector('a > span:nth-child(2)')?.textContent ?? '')
 const search = () => document.querySelector<HTMLInputElement>(`input[aria-label="${t.spaces.searchSpaces}"]`)
 const pin = (name: string) =>
   document.querySelector<HTMLElement>(`button[aria-label$="“${name}”"], button[aria-label$="「${name}」"]`)
@@ -90,6 +90,15 @@ describe('the page of all spaces', () => {
     expect(fx.data.spaces.find((s) => s.info.name === 'Space 21')!.info.pinned).toBe(false)
     await click(pin('Space 20'))
     await settle(() => fx.data.spaces.find((s) => s.info.name === 'Space 20')!.info.pinned === false, 'the unpin')
+  })
+
+  it('has an icon before every name, also of a space that was given none', async () => {
+    await boot((d) => {
+      addSpaces(d, 3)
+      d.spaces[1].info.icon = { emoji: '🌿' }
+    })
+    await settle(() => rows().length > 0, 'the list')
+    for (const r of rows()) expect(r.querySelector('a > span:first-child')!.childElementCount).toBe(1)
   })
 
   it('has a link to each space', async () => {

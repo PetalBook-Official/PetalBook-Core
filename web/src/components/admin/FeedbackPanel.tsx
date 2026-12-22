@@ -30,6 +30,7 @@ import { useTablePrefs } from '@/lib/tablePrefs'
 import { StatusBadge } from './StatusBadge'
 import { StatusDot } from './StatusDot'
 import { useScope } from './TenantScope'
+import { CARD_EDGE } from '@/lib/density'
 
 // What people sent from the app's "Send feedback" (docs/api.md, "Feedback"), in the console that reads it: the site's
 // console reads what was sent to the site (`to=site`), an organization's console what was sent to the organization. A
@@ -301,7 +302,7 @@ function Body({ f }: { f: FeedbackDetail }) {
 function Closed({ f }: { f: FeedbackDetail }) {
   const d = tfba.detail
   return (
-    <div className="grid min-w-0 gap-2 rounded-lg border p-3" data-slot="feedback-closed">
+    <div className={`grid min-w-0 gap-2 rounded-lg border p-3 ${CARD_EDGE}`} data-slot="feedback-closed">
       {f.closed && (
         <p className="text-xs text-muted-foreground">{d.closedBy(f.closed.by.name, absoluteTime(f.closed.at))}</p>
       )}

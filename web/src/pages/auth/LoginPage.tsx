@@ -1,21 +1,34 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { Building2 } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, providerStartUrl } from '@/api/client'
 import { applySignIn, useAuthProviders, useSession } from '@/api/hooks'
-import type { AuthProviders, DiscoveredSSO, EmailCodeSignup, EndedReason, JoinStatus, SignInAnswer } from '@/api/types'
+import type {
+  AuthProviders,
+  DiscoveredSSO,
+  EmailCodeSignup,
+  EndedReason,
+  JoinStatus,
+  PublicProvider,
+  SignInAnswer,
+} from '@/api/types'
 import { AccountCard } from '@/components/auth/AccountCard'
 import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
 import { Agreement } from '@/components/auth/Agreement'
+import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
+import { goingFrame, useGoing } from '@/components/auth/going'
+import { GoingCancel } from '@/components/auth/GoingTo'
 import { PasskeyButton } from '@/components/auth/PasskeyButton'
 import { ProviderLinks, TILE, TILE_MARK, TileGrid, providerButtonClass } from '@/components/auth/ProviderButtons'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
-import { PageFallback, ErrorState } from '@/components/common'
+import { ErrorState, Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
+import { useNotice } from '@/lib/useNotice'
 import { safeReturn } from '@/lib/auth'
 import { hostReturn, useTenantHost } from '@/lib/orgHost'
 import { HostReturn } from './hostReturn'
@@ -38,7 +51,8 @@ export const ssoErrorMessage = (code: string | null): string =>
   code ? (Object.hasOwn(ts.ssoErrors, code) ? ts.ssoErrors[code] : ts.ssoErrors.unknown) : ''
 
 // A text link or button of this page: 40px high at least, for a finger on a phone or tablet.
-const LINK = 'inline-flex min-h-11 items-center self-start text-sm text-brand underline underline-offset-4'
+const LINK =
+  'inline-flex min-h-11 items-center self-start text-sm text-brand underline underline-offset-4 pb-press active:opacity-60'
 
 // The sign-in page's own address with `return`, and `other=1` while the person chose another account.
 function loginHref(ret: string, other: boolean, extra?: Record<string, string>): string {
@@ -56,6 +70,21 @@ function usable(m: LastMethod, p: AuthProviders): boolean {
   if (m.type === 'passkey') return p.passkey
   if (m.type === 'email') return !!p.emailCode
   return p.sso && p.providers.some((x) => x.kind === m.kind && x.slug === m.slug)
+}
+
+// How deep each step of the page is: the card moves on to a deeper one and back to a shallower one.
+const DEPTH = { identify: 0, password: 1, code: 1, sso: 1, signup: 2, requested: 3 } as const
+
+// The pages a person goes on to from here are read ahead once this one is at rest, so going there shows no wait.
+function useReadAhead() {
+  useEffect(() => {
+    const read = () => {
+      void import('./MailPages')
+      void import('./SsoEntryPage')
+    }
+    const timer = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(read) : read()), 1500)
+    return () => clearTimeout(timer)
+  }, [])
 }
 
 export default function LoginPage() {
@@ -82,7 +111,7 @@ export default function LoginPage() {
   const tenant = useAuthTenant()
   const providers = useAuthProviders(needsProviders, tenant)
 
-  if (session.isPending) return <PageFallback />
+  if (session.isPending) return <AuthFallback />
   if (session.isError)
     return (
       <ErrorState
@@ -104,7 +133,7 @@ export default function LoginPage() {
   const reason = other ? null : (s.endedReason ?? null)
   // A disabled account is told so, and nothing about it is offered: no name, no form.
   if (reason === 'disabled') return <DisabledNotice ret={ret} />
-  if (providers.isPending) return <PageFallback />
+  if (providers.isPending) return <AuthFallback />
   if (providers.isError)
     return (
       <ErrorState
@@ -181,6 +210,13 @@ function LoginForm({
   const showButtons = list.length > 0 && providers.sso && mode !== 'local_only'
   // A page that sends people on to the provider never does it for someone who asked for the form, or who just came back from a failure.
   const redirecting = mode === 'sso_redirect' && list.length === 1 && !local && !ssoError && !returning
+  const toLocal = useCallback(
+    () => void navigate(loginHref(ret, other, { local: '1' }), { replace: true }),
+    [navigate, ret, other],
+  )
+  // On the way to a provider. A page that sent the person on by itself shows its form when they come back to it.
+  const going = useGoing(redirecting ? toLocal : undefined)
+  useReadAhead()
   // `sso_first` folds the form behind a link; `sso_redirect` has it only on `?local=1`.
   const formByDefault = mode === 'dual' || mode === 'local_only' || (mode === 'sso_redirect' && local) || local
   // Derived, not stored: the same form stays mounted when `?local=1` is added to the address.
@@ -197,7 +233,9 @@ function LoginForm({
   const [username, setUsername] = useState(returning?.username ?? '')
   const [pass, setPass] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(ssoErrorMessage(ssoError))
+  // What the page says; while another try is on its way the last message stays, dimmed (`hold`), until the answer.
+  const notice = useNotice(ssoErrorMessage(ssoError))
+  const { text: error, attempt, say: setError, hold, settle } = notice
   // Set when the password was right and the account must use a passkey.
   const [passkeyOnly, setPasskeyOnly] = useState(false)
   // When the server says to wait, until when (ms since the epoch), and what time it is now.
@@ -216,7 +254,8 @@ function LoginForm({
   )
   // The code step: what is being checked, its message, a line about a new code, and when another may be sent.
   const [codeBusy, setCodeBusy] = useState(false)
-  const [codeError, setCodeError] = useState('')
+  const codeNotice = useNotice()
+  const { say: setCodeError, hold: holdCode, settle: settleCode } = codeNotice
   const [codeInfo, setCodeInfo] = useState('')
   const [resendUntil, setResendUntil] = useState(0)
   // A right code for an address with no account: the sign-up it may go on to; and the request to join it became.
@@ -263,7 +302,7 @@ function LoginForm({
   // A new message takes focus, so it is read out and keyboard users are where it is.
   useEffect(() => {
     if (error) messageRef.current?.focus()
-  }, [error])
+  }, [error, attempt])
 
   // The captcha depends on the username (failures are counted per name): ask again when the field is left with another one.
   const usernameLeft = () => {
@@ -344,10 +383,11 @@ function LoginForm({
     e.preventDefault()
     const id = username.trim()
     if (!id || finding || remaining > 0 || captcha.missing) return
-    setError('')
+    hold()
     setFound(null)
     setCodeInfo('')
     if (!id.includes('@')) {
+      setError('')
       toPassword()
       return
     }
@@ -377,6 +417,7 @@ function LoginForm({
     } catch (err) {
       if (!refusedAddress(err, id)) setError(err instanceof ApiError ? err.message : t.login.failed)
     } finally {
+      settle()
       setFinding(false)
     }
   }
@@ -385,7 +426,7 @@ function LoginForm({
   // back whose last way in was a code: a code instead.
   const codeInstead = async (address = username.trim()) => {
     const id = address
-    setError('')
+    hold()
     setFinding(true)
     try {
       await sendCode(id)
@@ -393,13 +434,14 @@ function LoginForm({
     } catch (err) {
       if (!refusedAddress(err, id)) setError(err instanceof ApiError ? err.message : t.login.failed)
     } finally {
+      settle()
       setFinding(false)
     }
   }
 
   const resend = async () => {
     const id = username.trim()
-    setCodeError('')
+    holdCode()
     setCodeInfo('')
     try {
       await sendCode(id)
@@ -412,13 +454,14 @@ function LoginForm({
       } else if (!refusedAddress(err, id, setCodeError))
         setCodeError(err instanceof ApiError ? err.message : t.login.failed)
     }
+    settleCode()
   }
 
   // The code: a session, or the sign-up of an address no account has.
   const finishCode = async (code: string) => {
     if (codeBusy) return
     setCodeBusy(true)
-    setCodeError('')
+    holdCode()
     setCodeInfo('')
     try {
       const r = await api.emailCodeFinish({ email: username.trim(), code, ...(tenant ? { tenant } : {}) })
@@ -432,6 +475,7 @@ function LoginForm({
     } catch (err) {
       setCodeBusy(false)
       if (err instanceof ApiError && err.code === 'passkey_required') {
+        setCodeError('')
         setPasskeyOnly(true)
         setStep('password')
       } else if (err instanceof ApiError && err.code === 'local_login_refused') setCodeError(ts.login.localRefused)
@@ -470,7 +514,7 @@ function LoginForm({
     e.preventDefault()
     if (busy || remaining > 0) return
     setBusy(true)
-    setError('')
+    hold()
     setPasskeyOnly(false)
     const sent = captcha.value()
     try {
@@ -495,6 +539,7 @@ function LoginForm({
       } else if (err instanceof ApiError && err.code === 'local_login_refused') setError(ts.login.localRefused)
       else if (err instanceof ApiError && err.code === 'passkey_required') setPasskeyOnly(true)
       else setError(err instanceof ApiError ? err.message : t.login.failed)
+      settle()
       setPass('')
     }
   }
@@ -511,29 +556,36 @@ function LoginForm({
 
   if (redirecting) {
     return (
-      <AuthLayout title={t.login.title}>
-        <p role="status" className="text-sm text-muted-foreground">
-          {ts.login.goingTo(list[0].name)}
-        </p>
+      <AuthLayout title={t.login.title} {...goingFrame(list[0])}>
+        <GoingCancel
+          onCancel={() => {
+            going.cancel()
+            toLocal()
+          }}
+        />
+      </AuthLayout>
+    )
+  }
+  if (going.to) {
+    return (
+      <AuthLayout title={t.login.title} {...goingFrame(going.to)}>
+        <GoingCancel onCancel={going.cancel} />
       </AuthLayout>
     )
   }
 
   const waiting = remaining > 0
+  // Also called with nothing as another try begins.
+  const passkeyFailed = (m: string) => {
+    if (!m) return hold()
+    setError(m)
+    setPasskeyOnly(false)
+  }
   // On an organization's own host the server says no passkeys: they are the app host's, and the button goes there.
   const canPasskey = providers.passkey || tenantHost !== undefined
   const passkey = (tile: boolean) =>
     canPasskey && (
-      <PasskeyButton
-        username={username}
-        ret={ret}
-        tile={tile}
-        onDone={passkeyDone}
-        onError={(m) => {
-          setError(m)
-          setPasskeyOnly(false)
-        }}
-      />
+      <PasskeyButton username={username} ret={ret} tile={tile} onDone={passkeyDone} onError={passkeyFailed} />
     )
   // The way in through an organization's single sign-on, by its work address.
   const ssoTile = providers.ssoEntry && (
@@ -545,7 +597,11 @@ function LoginForm({
   const hasTiles = showButtons || canPasskey || !!ssoTile
   const note = (p: { kind: Parameters<typeof providerStartUrl>[0]; slug: string; name: string }) =>
     setPendingMethod({ type: 'sso', kind: p.kind, slug: p.slug, name: p.name })
-  const sso = showButtons && <ProviderLinks providers={list} ret={ret} onPick={note} />
+  const pick = (p: PublicProvider, e: MouseEvent, key: string) => {
+    note(p)
+    going.follow(e, key, p)
+  }
+  const sso = showButtons && <ProviderLinks providers={list} ret={ret} onPick={pick} pressed={going.pressed} />
   // The other ways in, under the address and the password, and behind a link on the code step.
   const otherWays = (
     <>
@@ -571,15 +627,21 @@ function LoginForm({
     const m = returning.method
     const provider = m.type === 'sso' ? list.find((x) => x.kind === m.kind && x.slug === m.slug) : undefined
     return (
-      <AuthLayout title={t.login.title} heading={ts.login.heading(t.appName)} tagline={ts.login.tagline}>
+      <AuthLayout
+        title={t.login.title}
+        heading={ts.login.heading(t.appName)}
+        tagline={ts.login.tagline}
+        step="returning"
+        depth={0}
+      >
         {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
-        <FormMessage focusRef={messageRef}>
+        <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
           {waiting ? ts.login.rateLimited(t.auth.wait(remaining)) : error}
-        </FormMessage>
+        </FormNotice>
         <AccountCard account={returning} />
         {m.type === 'password' && (
           <>
-            <form className="grid gap-4" onSubmit={(e) => void submit(e)}>
+            <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
               {/* For the browser's password manager: whose password this is. */}
               <input
                 type="text"
@@ -602,7 +664,7 @@ function LoginForm({
                 required
               />
               <CaptchaField captcha={captcha} disabled={busy} />
-              <Button type="submit" className="h-10" disabled={busy || waiting || !pass || captcha.missing}>
+              <Button type="submit" className="h-10" busy={busy} disabled={waiting || !pass || captcha.missing}>
                 {busy ? t.login.submitting : t.login.submit}
               </Button>
             </form>
@@ -614,21 +676,14 @@ function LoginForm({
           </>
         )}
         {m.type === 'passkey' && (
-          <PasskeyButton
-            username={returning.username}
-            ret={ret}
-            onDone={passkeyDone}
-            onError={(msg) => {
-              setError(msg)
-              setPasskeyOnly(false)
-            }}
-          />
+          <PasskeyButton username={returning.username} ret={ret} onDone={passkeyDone} onError={passkeyFailed} />
         )}
         {m.type === 'email' && (
           <Button
             type="button"
             className="h-10"
-            disabled={finding || waiting}
+            busy={finding}
+            disabled={waiting}
             onClick={() => {
               setUsername(returning.email)
               setLeftReturning(true)
@@ -642,10 +697,10 @@ function LoginForm({
         {m.type === 'sso' && provider && (
           <a
             href={providerStartUrl(provider.kind, provider.slug, ret, returning.email)}
-            onClick={() => note(provider)}
+            onClick={(e) => pick(provider, e, 'returning')}
             className={providerButtonClass(provider.icon)}
           >
-            <ProviderIcon icon={provider.icon} color />
+            {going.pressed ? <Spinner /> : <ProviderIcon icon={provider.icon} color />}
             <span className="min-w-0 truncate">{ts.ended.continueWith(provider.name)}</span>
           </a>
         )}
@@ -657,20 +712,28 @@ function LoginForm({
   }
 
   return (
-    <AuthLayout title={t.login.title} heading={ts.login.heading(t.appName)} tagline={ts.login.tagline}>
+    <AuthLayout
+      title={t.login.title}
+      heading={ts.login.heading(t.appName)}
+      tagline={ts.login.tagline}
+      step={formOpen ? step : 'tiles'}
+      depth={formOpen ? DEPTH[step] : 0}
+    >
       {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
-      <FormMessage focusRef={messageRef}>{waiting ? ts.login.rateLimited(t.auth.wait(remaining)) : error}</FormMessage>
-      {ssoError && error && showButtons && (
-        <Button type="button" variant="outline" className="h-10 self-start" onClick={retry}>
+      <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
+        {waiting ? ts.login.rateLimited(t.auth.wait(remaining)) : error}
+      </FormNotice>
+      <Reveal open={!!(ssoError && error && showButtons)} className="self-start">
+        <Button type="button" variant="outline" className="h-10" onClick={retry}>
           {ts.login.ssoRetry}
         </Button>
-      )}
-      {passkeyOnly && (
+      </Reveal>
+      <Reveal open={passkeyOnly}>
         <div className="grid gap-2 rounded-md border bg-muted/40 p-3" role="status">
           <p className="text-sm font-medium">{ts.login.passkeyRequired}</p>
           <p className="text-xs text-muted-foreground">{ts.login.passkeyRequiredHelp}</p>
         </div>
-      )}
+      </Reveal>
       {mode === 'sso_first' && !formOpen && (
         <>
           <TileGrid>
@@ -697,9 +760,9 @@ function LoginForm({
       )}
       {formOpen && (
         <>
-          {passkeyOnly && passkey(false)}
+          <Reveal open={passkeyOnly && !!canPasskey}>{passkey(false)}</Reveal>
           {step === 'identify' && (
-            <form className="grid gap-4" onSubmit={(e) => void identify(e)}>
+            <form className="flex flex-col gap-4" onSubmit={(e) => void identify(e)}>
               <Field
                 label={ts.login.identifier}
                 value={username}
@@ -712,12 +775,16 @@ function LoginForm({
                 className="h-10"
                 autoFocus
                 required
+                data-carry="address"
+                data-ghost-text=""
               />
               <CaptchaField captcha={captcha} disabled={finding} />
               <Button
                 type="submit"
+                data-carry="submit"
                 className="h-10"
-                disabled={finding || waiting || !username.trim() || captcha.missing}
+                busy={finding}
+                disabled={waiting || !username.trim() || captcha.missing}
               >
                 {finding ? ts.login.finding : ts.login.next}
               </Button>
@@ -731,11 +798,15 @@ function LoginForm({
               {found.enforced && <p className="text-sm text-muted-foreground">{ts.login.ssoRequired(found.name)}</p>}
               <a
                 href={providerStartUrl(found.kind, found.slug, ret, username.trim())}
-                onClick={() => note(found)}
+                onClick={(e) => {
+                  note(found)
+                  going.follow(e, 'found', { ...found, org: true })
+                }}
+                data-carry={step === 'sso' ? 'submit' : undefined}
                 className={providerButtonClass(found.icon, step === 'sso' ? 'default' : 'outline')}
                 ref={ssoLinkRef}
               >
-                <ProviderIcon icon={found.icon} color />
+                {going.pressed === 'found' ? <Spinner /> : <ProviderIcon icon={found.icon} color />}
                 <span className="min-w-0 truncate">{ts.ended.continueWith(found.name)}</span>
               </a>
             </div>
@@ -761,7 +832,9 @@ function LoginForm({
               resendIn={resendIn}
               onPassword={providers.local ? toPassword : undefined}
               busy={codeBusy}
-              error={codeError}
+              error={codeNotice.text}
+              attempt={codeNotice.attempt}
+              stale={codeNotice.stale}
               info={codeInfo}
               captcha={<CaptchaField captcha={captcha} disabled={codeBusy} />}
               captchaMissing={captcha.missing}
@@ -795,7 +868,7 @@ function LoginForm({
           )}
           {step === 'password' && found && !found.enforced && <OrDivider />}
           {step === 'password' && (
-            <form className="grid gap-4" onSubmit={(e) => void submit(e)}>
+            <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
               {identifierFirst ? (
                 // For the browser's password manager: whose password this is.
                 <input
@@ -836,8 +909,10 @@ function LoginForm({
               <CaptchaField captcha={captcha} disabled={busy} />
               <Button
                 type="submit"
+                data-carry="submit"
                 className="h-10"
-                disabled={busy || waiting || !username || !pass || captcha.missing}
+                busy={busy}
+                disabled={waiting || !username || !pass || captcha.missing}
               >
                 {busy ? t.login.submitting : t.login.submit}
               </Button>
@@ -870,7 +945,7 @@ function LoginForm({
                   {ts.login.noAccount}
                   <Link
                     to="/register"
-                    className="inline-flex min-h-11 items-center text-brand underline underline-offset-4"
+                    className="inline-flex min-h-11 items-center text-brand underline underline-offset-4 pb-press active:opacity-60"
                   >
                     {tm.links.register}
                   </Link>
@@ -907,7 +982,8 @@ function SignupStep({
   const [username, setUsername] = useState('')
   const [accept, setAccept] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const notice = useNotice()
+  const setError = notice.say
   const [usernameError, setUsernameError] = useState('')
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -917,7 +993,7 @@ function SignupStep({
       return
     }
     setBusy(true)
-    setError('')
+    notice.hold()
     setUsernameError('')
     try {
       const r = await api.emailSignup({
@@ -934,17 +1010,20 @@ function SignupStep({
       if (err instanceof ApiError && err.code === 'exists') setUsernameError(tm.register.taken)
       else if (err instanceof ApiError && err.code === 'signup_expired') onExpired(err.message)
       else setError(err instanceof ApiError ? err.message : t.login.failed)
+      notice.settle()
     }
   }
   const s = ts.emailSignup
   return (
-    <form className="grid gap-4" onSubmit={(e) => void submit(e)} data-slot="email-signup-step">
+    <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} data-slot="email-signup-step">
       <h2 className="text-base font-semibold">{s.title}</h2>
       <p className="text-sm text-muted-foreground">
         {s.intro(signup.email)}
         {signup.org && ` ${s.joins(signup.org)}`}
       </p>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice attempt={notice.attempt} stale={notice.stale}>
+        {notice.text}
+      </FormNotice>
       <Field
         label={s.name}
         value={name}
@@ -971,7 +1050,7 @@ function SignupStep({
         checked={accept}
         onChange={setAccept}
       />
-      <Button type="submit" className="h-10" disabled={busy}>
+      <Button type="submit" data-carry="submit" className="h-10" busy={busy}>
         {busy ? s.submitting : s.submit}
       </Button>
     </form>
@@ -979,19 +1058,21 @@ function SignupStep({
 }
 
 // The address or username of the first step, with the way back to change it. As high as the fields under it (40px, 44px
-// on touch): the link takes no height of its own, only a larger area to tap.
+// on touch), with the words where they stand in the field, whose place it takes: the link takes no height of its own,
+// only a larger area to tap.
 function IdentifierRow({ value, onChange }: { value: string; onChange: () => void }) {
   return (
     <div
       data-slot="identifier-row"
-      className="flex h-10 min-w-0 items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 pointer-coarse:h-11"
+      data-carry="address"
+      className="flex h-10 min-w-0 items-center justify-between gap-3 rounded-lg border bg-muted/40 pr-3 pl-2.5 pointer-coarse:h-11"
     >
-      <span className="min-w-0 truncate text-sm" title={value}>
+      <span className="min-w-0 truncate text-sm pointer-coarse:text-base" title={value}>
         {value}
       </span>
       <button
         type="button"
-        className="shrink-0 text-sm text-brand underline underline-offset-4 touch-hit"
+        className="shrink-0 pb-fade text-sm text-brand underline underline-offset-4 touch-hit pb-press active:opacity-60"
         onClick={onChange}
         aria-label={`${ts.login.change}: ${value}`}
       >
@@ -1011,7 +1092,6 @@ function TermsNote({ tenant }: { tenant?: string }) {
   })
   const terms = info.data?.termsUrl ?? ''
   const privacy = info.data?.privacyUrl ?? ''
-  if (!terms && !privacy) return null
   const n = ts.login.termsNote
   const link = (href: string, label: string) => (
     <>
@@ -1023,12 +1103,14 @@ function TermsNote({ tenant }: { tenant?: string }) {
     </>
   )
   return (
-    <p className="text-center text-xs text-balance text-muted-foreground" data-slot="auth-terms">
-      {n.lead}
-      {terms && link(terms, n.terms)}
-      {terms && privacy && n.and}
-      {privacy && link(privacy, n.privacy)}
-      {n.end}
-    </p>
+    <Reveal open={!!(terms || privacy)}>
+      <p className="text-center text-xs text-balance text-muted-foreground" data-slot="auth-terms">
+        {n.lead}
+        {terms && link(terms, n.terms)}
+        {terms && privacy && n.and}
+        {privacy && link(privacy, n.privacy)}
+        {n.end}
+      </p>
+    </Reveal>
   )
 }

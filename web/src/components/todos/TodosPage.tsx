@@ -22,6 +22,7 @@ import { groupTodos, whenText } from '@/lib/todoTime'
 import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
 import { TodoRow, type RowActions } from './TodoRow'
 import { useTodosAvailable } from './useTodosAvailable'
+import { ROW_LIST, ROW_LIST_OUT } from '@/lib/listRow'
 
 const MAX_TITLE = 200
 
@@ -141,12 +142,12 @@ export default function TodosPage() {
 
   const section = (key: 'overdue' | 'today' | 'upcoming' | 'none', list: Todo[]) =>
     list.length > 0 && (
-      <section key={key} data-group={key} aria-label={ttd.groups[key]} className="mb-5">
-        <h2 className="mb-1.5 flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+      <section key={key} data-group={key} aria-label={ttd.groups[key]} className="mb-6">
+        <h2 className="mb-1 flex items-baseline gap-2 text-xs/4 font-medium text-muted-foreground">
           <span className={key === 'overdue' ? 'text-destructive' : ''}>{ttd.groups[key]}</span>
           <span className="tabular-nums">{list.length}</span>
         </h2>
-        <ul className="space-y-1.5">
+        <ul className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
           {list.map((t) => (
             <TodoRow key={t.id} todo={t} now={now} actions={actions} />
           ))}
@@ -213,9 +214,14 @@ export default function TodosPage() {
         )}
 
         {filtered && (
-          <label className="mt-3 mb-4 flex max-w-64 flex-col gap-1 text-xs text-muted-foreground">
-            <span>{ttd.filter.label}</span>
-            <NativeSelect value={tenant} onChange={(e) => setParams(e.target.value ? { org: e.target.value } : {})}>
+          <label className="mt-3 mb-4 flex max-w-64 flex-col gap-1 text-xs text-muted-foreground pointer-coarse:mt-2 pointer-coarse:mb-0 pointer-coarse:max-w-80 pointer-coarse:flex-row pointer-coarse:flex-wrap pointer-coarse:items-center pointer-coarse:gap-x-2 phone:max-w-none">
+            <span className="pointer-coarse:shrink-0">{ttd.filter.label}</span>
+            {/* The label goes over the select where the text is too large for both on a line. */}
+            <NativeSelect
+              value={tenant}
+              wrapperClassName="pointer-coarse:w-auto pointer-coarse:min-w-0 pointer-coarse:flex-1 pointer-coarse:basis-40"
+              onChange={(e) => setParams(e.target.value ? { org: e.target.value } : {})}
+            >
               <option value="">{ttd.filter.all}</option>
               <option value={HOME_TENANT}>{ttd.filter.home}</option>
               {orgs.map((o) => (
@@ -227,7 +233,7 @@ export default function TodosPage() {
           </label>
         )}
 
-        <div className="mt-4">
+        <div className="mt-4 pointer-coarse:mt-3">
           {open.isPending && <ListSkeleton toolbar={false} />}
           {open.isError && !open.data && <ErrorState message={ttd.list.failed} onRetry={() => void open.refetch()} />}
           {empty && <p className="py-6 text-center text-sm text-muted-foreground">{ttd.list.empty}</p>}
@@ -247,7 +253,7 @@ export default function TodosPage() {
           )}
 
           {open.isSuccess && (
-            <section data-group="done" aria-label={ttd.groups.done} className="mb-5">
+            <section data-group="done" aria-label={ttd.groups.done} className="mb-6">
               <h2 className="text-xs font-medium text-muted-foreground">
                 <button
                   type="button"
@@ -263,7 +269,7 @@ export default function TodosPage() {
                 </button>
               </h2>
               {doneOpen && (
-                <div className="mt-1.5">
+                <div className="mt-1">
                   {done.isPending && <ListSkeleton toolbar={false} rows={2} />}
                   {done.isError && !done.data && (
                     <ErrorState message={ttd.list.failed} onRetry={() => void done.refetch()} />
@@ -272,7 +278,7 @@ export default function TodosPage() {
                     <p className="text-sm text-muted-foreground">{ttd.list.doneEmpty}</p>
                   )}
                   {doneItems.length > 0 && (
-                    <ul className="space-y-1.5">
+                    <ul className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
                       {doneItems.map((t) => (
                         <TodoRow key={t.id} todo={t} now={now} actions={actions} />
                       ))}

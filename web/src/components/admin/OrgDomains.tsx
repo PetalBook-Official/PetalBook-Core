@@ -8,6 +8,7 @@ import { JoinRequests } from './JoinRequests'
 import { ProvidersSection } from './ProvidersSection'
 import { useScope } from './TenantScope'
 import { ownTenantOf } from '@/lib/access'
+import { SECTION_STACK } from '@/lib/density'
 
 // The organization's sign-in, in its console (Settings, Sign-in): its own single sign-on (3.6 d3) and its email
 // domains (d2), for the tenant whose scope the console is in, or the administrator's own.
@@ -45,7 +46,7 @@ export function TenantSignin({ tenant }: { tenant: string }) {
     (domains.data?.domains.some((d) => d.join === 'request' && d.state !== 'unverified' && d.state !== 'lapsed') ??
       false)
   return (
-    <div className="grid min-w-0 gap-8" data-slot="tenant-signin">
+    <div className={`grid min-w-0 ${SECTION_STACK}`} data-slot="tenant-signin">
       {settings.isPending ? (
         <PanelSkeleton />
       ) : (

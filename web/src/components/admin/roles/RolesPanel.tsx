@@ -15,6 +15,7 @@ import { BuiltInRoleDialog } from './BuiltInRoleDialog'
 import { DeleteRoleDialog } from './DeleteRoleDialog'
 import { RoleEditor, type EditorTab, type EditorTarget } from './RoleEditor'
 import { useRolesAccess } from './useRolesAccess'
+import { CARD_EDGE } from '@/lib/density'
 
 // The organization's roles, in plain words: one sentence on what roles are for, then two tabs for the two levels (the
 // organization's own roles, and the roles chosen for a member or a group of a space; the tab is in the address, as
@@ -104,12 +105,12 @@ function Level({
         <h3 className="text-sm font-medium" id={`${id}-builtin-heading`}>
           {tr.builtInHeading}
         </h3>
-        <ul className="divide-y rounded-lg border" data-slot={`${id}-builtin`}>
+        <ul className="divide-y divide-border/60 rounded-lg border" data-slot={`${id}-builtin`}>
           {builtIn.map((r) => (
             <li key={r.name} className="min-w-0" data-builtin={r.name}>
               <button
                 type="button"
-                className="flex min-h-11 w-full min-w-0 items-center gap-3 px-3 py-2 text-left outline-none hover:bg-muted/50 focus-visible:bg-muted/50"
+                className={`flex min-h-11 w-full min-w-0 items-center gap-3 px-3 py-2 text-left outline-none hover:bg-muted/50 focus-visible:bg-muted/50 ${CARD_EDGE}`}
                 onClick={() => onOpenBuiltIn(r)}
               >
                 <span className="min-w-0 flex-1">
@@ -138,13 +139,20 @@ function Level({
           )}
         </div>
         {roles.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground" data-slot={`${id}-none`}>
+          <p
+            className={`rounded-lg border border-dashed p-4 text-sm text-muted-foreground ${CARD_EDGE}`}
+            data-slot={`${id}-none`}
+          >
             {org ? tr.noneExample.tenant : tr.noneExample.space}
           </p>
         ) : (
-          <ul className="divide-y rounded-lg border" data-slot={`${id}-custom`}>
+          <ul className="divide-y divide-border/60 rounded-lg border" data-slot={`${id}-custom`}>
             {roles.map((r) => (
-              <li key={r.id} data-role={r.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+              <li
+                key={r.id}
+                data-role={r.id}
+                className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${CARD_EDGE}`}
+              >
                 <div className="min-w-0 flex-1 basis-48">
                   <div className="truncate text-sm font-medium" title={r.name}>
                     {r.name}

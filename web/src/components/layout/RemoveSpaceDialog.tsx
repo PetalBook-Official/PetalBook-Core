@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/dialog'
 import { isEngineManaged } from '@/lib/localSpaces'
 import { t } from '@/i18n'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // Takes a space out of PetalBook (the engine of several spaces). The files stay where they are; only a space the
 // engine made in its own folder may have them deleted too, and then only after its name is typed.
@@ -88,10 +90,9 @@ function RemoveForm({
         </DialogHeader>
         {managed && (
           <>
-            <label className="flex min-h-10 cursor-pointer items-start gap-2 text-sm pointer-coarse:min-h-11">
-              <input
-                type="checkbox"
-                className="mt-1 size-4 accent-[var(--brand)]"
+            <label className={`${CHECK_LABEL} min-h-10 cursor-pointer gap-x-2 text-sm pointer-coarse:min-h-11`}>
+              <Checkbox
+                className={CHECK_LINE}
                 checked={deleteFiles}
                 onChange={(e) => {
                   setDeleteFiles(e.target.checked)

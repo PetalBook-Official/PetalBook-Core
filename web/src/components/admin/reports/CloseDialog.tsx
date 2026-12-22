@@ -30,6 +30,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useInScope } from '@/lib/scopedClient'
 import { apiErrorText } from '@/i18n/apiErrors'
+import { Checkbox } from '@/components/ui/checkbox'
 import { tra } from '@/i18n/reportsAdmin'
 
 // Closing one report or several with the same actions and note (docs/api.md, "POST /api/admin/reports/close"). What may
@@ -255,9 +256,7 @@ function Form({
           <legend className="mb-1 text-sm font-medium">{t.actionsLabel}</legend>
           {actions.map((a) => (
             <label key={a} className="flex min-h-9 pointer-coarse:min-h-11 items-center gap-3 text-sm">
-              <input
-                type="checkbox"
-                className="size-5 shrink-0"
+              <Checkbox
                 checked={chosen.has(a)}
                 data-action={a}
                 onChange={(e) => {

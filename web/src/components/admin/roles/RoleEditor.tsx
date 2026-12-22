@@ -13,6 +13,9 @@ import { tr } from '@/i18n/roles'
 import { DeleteRoleDialog } from './DeleteRoleDialog'
 import { RoleHolders } from './RoleHolders'
 import { roleError, useRolesAccess } from './useRolesAccess'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { CARD_EDGE } from '@/lib/density'
 
 export type EditorTarget = { mode: 'create'; level: RoleLevel } | { mode: 'edit'; role: CustomRole }
 
@@ -252,7 +255,7 @@ export function RoleEditor({
               </form>
               {role && !readOnly && (
                 <section
-                  className="flex min-w-0 flex-col gap-3 rounded-lg border border-destructive/30 p-3 @lg/dialog:flex-row @lg/dialog:items-center @lg/dialog:justify-between"
+                  className={`flex min-w-0 flex-col gap-3 rounded-lg border border-destructive/30 p-3 @lg/dialog:flex-row @lg/dialog:items-center @lg/dialog:justify-between ${CARD_EDGE}`}
                   data-slot="role-delete"
                 >
                   <p className="min-w-0 text-sm text-muted-foreground">{tr.editor.deleteHelp}</p>
@@ -337,11 +340,10 @@ function KeyChecklist({
               return (
                 <li key={k.name} className="min-w-0 rounded-lg border">
                   <label
-                    className={`flex min-h-11 min-w-0 items-start gap-3 px-3 py-2 text-sm ${disabled ? 'opacity-60' : 'cursor-pointer hover:bg-muted/50'}`}
+                    className={`${CHECK_LABEL} min-h-11 min-w-0 gap-x-3 px-3 py-2 text-sm ${CARD_EDGE} ${disabled ? 'opacity-60' : 'cursor-pointer hover:bg-muted/50'}`}
                   >
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]"
+                    <Checkbox
+                      className={CHECK_LINE}
                       checked={on}
                       disabled={disabled}
                       data-key={k.name}
@@ -382,17 +384,16 @@ function SpacePermissions({
     <fieldset className="grid min-w-0 grid-cols-1 gap-1" data-slot="role-permissions">
       <legend className="mb-0.5 text-sm font-medium">{tr.editor.keys}</legend>
       <p className="mb-1 text-xs text-muted-foreground">{tr.editor.spaceKeysHelp}</p>
-      <ul className="grid min-w-0 grid-cols-1 divide-y rounded-lg border">
+      <ul className="grid min-w-0 grid-cols-1 divide-y divide-border/60 rounded-lg border">
         {SPACE_KEYS.map(({ key, permission }) => {
           const always = permission === 'read'
           return (
             <li key={key} className="min-w-0">
               <label
-                className={`flex min-h-11 min-w-0 items-start gap-3 px-3 py-2 text-sm ${always || readOnly ? 'opacity-60' : 'cursor-pointer hover:bg-muted/50'}`}
+                className={`${CHECK_LABEL} min-h-11 min-w-0 gap-x-3 px-3 py-2 text-sm ${CARD_EDGE} ${always || readOnly ? 'opacity-60' : 'cursor-pointer hover:bg-muted/50'}`}
               >
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]"
+                <Checkbox
+                  className={CHECK_LINE}
                   checked={always || keys.has(key)}
                   disabled={always || readOnly}
                   data-key={key}
@@ -442,7 +443,7 @@ function TemplatePicker({
         <div
           role="alert"
           data-slot="template-confirm"
-          className="mb-1 grid min-w-0 gap-2 rounded-lg border border-amber-600/40 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+          className={`mb-1 grid min-w-0 gap-2 rounded-lg border border-amber-600/40 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 ${CARD_EDGE}`}
         >
           <p>{tr.editor.replaceAsk}</p>
           <div className="flex flex-wrap gap-2">
@@ -463,7 +464,7 @@ function TemplatePicker({
               data-template={o.id}
               aria-pressed={value === o.id}
               onClick={() => onPick(o.id)}
-              className={`flex min-h-11 w-full min-w-0 flex-col items-start rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 ${value === o.id ? 'border-brand bg-muted/40' : ''}`}
+              className={`flex min-h-11 w-full min-w-0 flex-col items-start rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 ${value === o.id ? 'border-brand bg-muted/40' : ''} ${CARD_EDGE}`}
             >
               <span className="font-medium">{o.name}</span>
               <span className="break-words text-xs text-muted-foreground">{o.description}</span>

@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient, type QueryFunctionContext } from '@tanstack/react-query'
 import { bindTenant, runInTenant } from './currentTenant'
+import { watchQueries } from './connectionWatch'
 import { refreshFeaturesOnRefusal } from './features'
 
 // One QueryClient for each organization the person acts in (docs/api.md, "The current organization"): what the app has
@@ -112,6 +113,7 @@ export function tenantClient(main: QueryClient, who: string | null, tenant: stri
     queryCache: new QueryCache({ onError: (e) => refreshFeaturesOnRefusal(client, e) }),
     mutationCache: new MutationCache({ onError: (e) => refreshFeaturesOnRefusal(client, e) }),
   })
+  watchQueries(client)
   mainOf.set(client, main)
   tenantOf.set(client, tenant)
   forTenant(client, tenant)

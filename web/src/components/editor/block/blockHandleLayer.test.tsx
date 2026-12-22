@@ -77,6 +77,27 @@ describe('the handle', () => {
     await view.unmount()
   })
 
+  it('stays when the pointer jumps from the text straight onto it', async () => {
+    const { editor, view } = await page('甲\n\n乙\n')
+    await hover(editor, '乙')
+    const handle = grip()!.closest<HTMLElement>('[role="group"]')!
+    // The order a browser has: `mouseout` (where React gets its enter from) comes before `mouseleave`.
+    await act(async () => {
+      editor.view.dom.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: handle }))
+      editor.view.dom.dispatchEvent(new MouseEvent('mouseleave', { relatedTarget: grip() }))
+    })
+    await act(() => new Promise((r) => setTimeout(r, 350)))
+    expect(grip()).not.toBeNull()
+    // It still goes when the pointer leaves it for somewhere else.
+    await act(
+      async () =>
+        void handle.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })),
+    )
+    await act(() => new Promise((r) => setTimeout(r, 350)))
+    expect(grip()).toBeNull()
+    await view.unmount()
+  })
+
   it('is placed by the toolbar of its own editor, not by another toolbar on the page', async () => {
     // Another toolbar, as low as the whole page: by it, every block would be hidden under it.
     const other = document.createElement('div')

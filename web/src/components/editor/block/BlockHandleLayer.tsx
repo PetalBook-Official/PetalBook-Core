@@ -94,6 +94,7 @@ export function BlockHandleLayer({ editor, bar = false }: { editor: Editor; bar?
 function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys: boolean }) {
   const hovered = useRef<HTMLElement | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const groupRef = useRef<HTMLDivElement>(null)
   const frame = useRef(0)
   const dragging = useRef(false)
   // What is drawn: the element of the block the handle is for, and where the handle goes.
@@ -146,6 +147,12 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
         refresh()
       }, 300)
     }
+    // A pointer that goes straight from the text onto the handle has not left. The browser sends this `mouseleave`
+    // after the `mouseout` that React makes its enter from, so the handle's own enter cannot take the timer back.
+    const onLeave = (e: MouseEvent) => {
+      if (e.relatedTarget instanceof Node && groupRef.current?.contains(e.relatedTarget)) cancelHide()
+      else scheduleHide()
+    }
     const onMove = (e: MouseEvent) => {
       if (menuRef.current || dragging.current || !editor.isEditable) return
       cancelHide()
@@ -160,7 +167,7 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
     }
     if (hover) {
       root.addEventListener('mousemove', onMove)
-      root.addEventListener('mouseleave', scheduleHide)
+      root.addEventListener('mouseleave', onLeave)
     } else {
       hovered.current = null
       refresh()
@@ -171,7 +178,7 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
     window.addEventListener('resize', refresh)
     return () => {
       root.removeEventListener('mousemove', onMove)
-      root.removeEventListener('mouseleave', scheduleHide)
+      root.removeEventListener('mouseleave', onLeave)
       editor.off('transaction', refresh)
       editor.off('update', refresh)
       window.removeEventListener('scroll', refresh, { capture: true })
@@ -254,6 +261,7 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
   return (
     <div className="pointer-events-none fixed inset-0 z-10" onMouseEnter={() => clearTimeout(hideTimer.current)}>
       <div
+        ref={groupRef}
         role="group"
         className="pointer-events-auto absolute flex items-center"
         style={{ left: layout.left, top: layout.top, width: WIDTH, height: HEIGHT }}

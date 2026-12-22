@@ -111,7 +111,7 @@ export const homeEn: HomeMessages = {
   },
   title: 'Home',
   loadFailed: 'Could not load the home page.',
-  retry: 'Retry',
+  retry: 'Try again',
   daily: {
     label: 'Text of the day',
     another: 'Another',

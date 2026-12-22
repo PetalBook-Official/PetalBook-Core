@@ -11,7 +11,7 @@ export function PinMark({ className = '' }: { className?: string }) {
       title={t.pins.mark}
       className={`inline-flex shrink-0 ${className}`}
     >
-      <Pin aria-hidden="true" className="size-3 fill-current/20 text-muted-foreground" />
+      <Pin aria-hidden="true" className="size-3.5 fill-current/20 text-muted-foreground" />
     </span>
   )
 }

@@ -32,6 +32,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { absoluteTime } from '@/lib/time'
 import { tt } from '@/i18n/tenants'
+import { CARD_EDGE } from '@/lib/density'
 
 const ts = tt.secrets
 
@@ -73,7 +74,7 @@ export function SecretsSection({ tenant, name }: { tenant?: string; name?: strin
       description={tenant ? ts.tenantHelp : ts.help}
       id={tenant ? 'secrets-tenant-heading' : 'secrets-site-heading'}
     >
-      <ul className="w-full min-w-0 divide-y rounded-lg border" data-slot="secrets">
+      <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border" data-slot="secrets">
         {q.data.map((s) => {
           const gated = off(s.name)
           const managed = tenant ? undefined : MANAGED[s.name]
@@ -82,7 +83,7 @@ export function SecretsSection({ tenant, name }: { tenant?: string; name?: strin
               key={s.name}
               data-slot="secret"
               data-name={s.name}
-              className="grid min-w-0 gap-3 px-4 py-3 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-center"
+              className={`grid min-w-0 gap-3 px-4 py-3 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-center ${CARD_EDGE}`}
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">

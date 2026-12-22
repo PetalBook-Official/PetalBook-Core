@@ -21,6 +21,7 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import { tdr } from '@/i18n/drop'
 import { copyText, selectContents } from './clipboard'
 import { isShown, safeHref } from './helpers'
+import { CARD_EDGE } from '@/lib/density'
 
 // A text is shown in full to copy; a long one is folded to a few lines until asked.
 const FOLD_LINES = 6
@@ -83,7 +84,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       data-drop-item={item.id}
       data-kind={item.kind}
       data-pinned={item.pinned ? 'true' : 'false'}
-      className="rounded-xl border bg-card p-3 text-card-foreground"
+      className={`rounded-xl border bg-card p-3 text-card-foreground ${CARD_EDGE}`}
     >
       <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <KindIcon kind={item.kind} picture={item.kind === 'file' && isShown(item.type)} />
@@ -157,7 +158,12 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label={kindLabel}>
+      {/* On a touch screen the buttons are big and drawn by their icons alone: their room is taken back, so an icon stands where the text does. */}
+      <div
+        className="mt-2 flex flex-wrap pointer-coarse:-mx-2 pointer-coarse:mt-1 pointer-coarse:-mb-2 items-center gap-1"
+        role="group"
+        aria-label={kindLabel}
+      >
         {copyable !== undefined && (
           <Button
             variant="ghost"
@@ -204,7 +210,15 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
         >
           <Inbox aria-hidden="true" />
         </Button>
-        <span className="min-w-0 flex-1" />
+        <span className="min-w-0 flex-1 pointer-coarse:hidden" />
+        {/* A line of its own for a mouse; on a touch screen it stands between the actions and Delete, while it has
+            room there. */}
+        <p
+          className="min-w-0 flex-1 basis-24 px-1 text-xs [overflow-wrap:anywhere] text-muted-foreground pointer-fine:order-last pointer-fine:basis-full pointer-fine:px-0"
+          data-slot="expires"
+        >
+          {item.expires ? tdr.item.expires(relativeTime(item.expires)) : tdr.item.keeps}
+        </p>
         {sure ? (
           <Button
             variant="destructive"
@@ -229,9 +243,6 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           </Button>
         )}
       </div>
-      <p className="mt-1 text-xs text-muted-foreground" data-slot="expires">
-        {item.expires ? tdr.item.expires(relativeTime(item.expires)) : tdr.item.keeps}
-      </p>
     </li>
   )
 }
