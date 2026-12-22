@@ -403,11 +403,11 @@ the server. The apply refuses these paths too (§1.3).
 - **It is not shown** where offline copies are forbidden (§3.4).
 - **Every other space is off** until the person turns it on, with its size
   shown first.
-- With a personal token and no app there is no such view. The switch is on the
-  Offline page of the local place, and is on from the first time the account is
-  connected, when the disk has room. This works only when the token is bound to the
-  personal home and names the personal space. Otherwise nothing is kept by default,
-  and the page says why.
+- With a personal token and no app there is no such view. The Offline page of the
+  local place has the same switch, already on, with the size. Nothing is copied
+  before the person confirms it there, nor when the disk is nearly full. This
+  works only when the token is bound to the personal home and names the personal
+  space. Otherwise nothing is kept by default, and the page says why.
 - A copy of the server's personal space never becomes the local engine's own
   "Personal" space.
 - For the other spaces the switch is in the space's menu, inside the app only

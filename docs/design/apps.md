@@ -215,7 +215,7 @@ The web's seams a shell meets:
 | **N** | Sign-in for apps, server and web (§8) | Now | [native-sign-in.md §15](milestones/native-sign-in.md#15-milestones-pull-requests-and-parallel-work) |
 | **S** | The desktop shell (§6). Its local mode is built; next F1, DS2, DS3 and DS4 | F1 now | §6.7 |
 | **O** | Offline copies (§9.3) | The device side now; the server side after A4 of N | [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-and-pull-requests) |
-| **Phones** | PetalBook-iOS and PetalBook-Android (§9.4) | A phone engine is designed (§9.4) | Each platform's own design |
+| **Phones** | PetalBook-iOS and PetalBook-Android (§9.4) | Now for iOS: the interface carried by the app (§6.9), then the native navigation. It joins sign-in after A3 of N; an engine on the phone has its own design (§9.4) | Each platform's own design |
 
 **What the early split costs.** The server's storage rounds still to come
 (partial-sync detection, archive and restore, storage pressure, attachment
@@ -365,8 +365,8 @@ and `/device/api` to the engine (§6.9). The page decides which of the two it
 asks. Connected, a space is served by the server; not connected, by its copy. The
 engine does not proxy the server's API; it answers for kept spaces only. The
 price is that a new feature needs an update of the interface, which §10
-describes. The server must keep serving every interface version at or above the
-minimum.
+describes. From version 1 on, the server must keep serving every interface version
+at or above the minimum (§10).
 
 ### 6.2 Framework
 
@@ -656,6 +656,21 @@ table test. The shell only reports the facts.
    light or dark.
 5. The small link stands only on the first step, and only where the app has an
    engine. Phones show it once they have one.
+6. On phones these views have no card frame; the page itself is the card. Frames are
+   for wide windows (owner, 2026-12-22).
+
+**The sign-in views, the same in the apps and in the browser** (owner, 2026-12-21
+and 2026-12-22).
+
+- **No single sign-on button on the first step.** Continue already recognizes the
+  organization by the domain of the address. The old entry `/login/sso` leads to
+  `/login`. The passkey has a whole row, so the short desktop labels go.
+- **The step after an address whose organization has single sign-on** has one main
+  button, "Sign in with {organization} SSO", and no loose links under it. What else
+  it shows is in
+  [native-sign-in.md §4.4](milestones/native-sign-in.md#44-an-address-whose-organization-has-single-sign-on).
+- **The other choices of the code step** (a password, another address, other ways to
+  sign in) stand in one quiet row.
 
 **The first view after sign-in** (owner, 2026-12-21) is shown once per account and
 device.
@@ -702,8 +717,8 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
 
 **Texts.** They are written once, in Core (`app-strings.json`, native menus
 included), and follow [copy.md](copy.md). On phones "this computer" reads "this
-device", and 本机 reads 此设备. The code step and the single sign-on step keep the
-words of the web's sign-in page.
+device", and 本机 reads 此设备. The code step keeps the words of the web's sign-in
+page.
 
 *Welcome and sign-in*
 
@@ -712,7 +727,8 @@ words of the web's sign-in page.
 | Heading | Welcome to PetalBook | 欢迎使用 PetalBook |
 | Line | Sign in or create an account | 登录或创建账号 |
 | Line without registration | Sign in | 登录 |
-| Short labels, desktop | Passkey / Single sign-on (SSO) | 通行密钥 / 单点登录（SSO） |
+| Single sign-on step, main button | Sign in with {organization} SSO | 通过{组织} SSO 登录 |
+| The same step, where it is required | Sign in with a password | 使用密码登录 |
 | Small link | Use on this computer without an account | 不使用账号，仅在本机使用 |
 | After it | Pages stay on this computer | 页面仅保存在本机 |
 | | They are not backed up or available on other devices. You can sign in at any time. | 页面不会备份，也无法在其他设备上查看。你可以随时登录。 |
@@ -1002,13 +1018,13 @@ unlocks it; the web neither knows nor can bypass it.
 ### 7.4 Versions of the contract
 
 - `bridge` is a major version. A call is never changed in place: a new shape is
-  a new name (`notify.show2`), and the old name stays while any supported shell
-  may lack the new one.
+  a new name (`notify.show2`). From version 1 on, the old name stays while any
+  supported shell may lack the new one (§10).
 - Adding a call or an event does not change `bridge`; the web finds it in
   `calls` and `events`.
 - `bridge` changes only when the envelope itself changes (how `call` and `on`
-  work). Then the interface keeps both majors until the minimum client version
-  (§10) has passed every shell of the old one.
+  work). From version 1 on, the interface then keeps both majors until the minimum
+  client version (§10) has passed every shell of the old one.
 - An interface names the oldest shell it works with. A shell never loads one that
   needs more than it has.
 
@@ -1180,10 +1196,10 @@ account itself is deleted.
 replaces the wider native part of 2026-12-03 (page lists, search and settings
 were to be native too).
 
-- **Native** in PetalBook-iOS and PetalBook-Android: the bottom navigation,
-  notifications, share, quick capture, the app lock, the back button and the top
-  bar. For sign-in the native part only opens the system's sheets: the browser
-  sheet, the passkey sheet and Apple's.
+- **Native** in PetalBook-iOS and PetalBook-Android: the bottom navigation (in a wide
+  window a sidebar in its place), notifications, share, quick capture, the app lock,
+  the back button and the top bar. For sign-in the native part only opens the
+  system's sheets: the browser sheet, the passkey sheet and Apple's.
 - **The web app does everything else**: Core's bundle in a native webview, the
   sign-in page, the page lists, search, settings and the editor included. The web's phone editor
   (the keyboard shell, the bar, the sheets; §3) carries over, the native shell
@@ -1192,7 +1208,10 @@ were to be native too).
   later only if it is not good enough on a phone.
 - **The iPad is laid out by the width of the window**, not by the device: a
   narrow window beside another app gets the phone's layout, a wide one the
-  desktop's.
+  desktop's. In a wide window the shell draws the sidebar, in place of the bottom
+  navigation, and the web hides its own navigation, so there is only one. How the
+  list of spaces and pages, today in the web's own sidebar, is reached there is
+  open.
 - **Official store builds connect only to the official server**
   ([native-sign-in.md §2](milestones/native-sign-in.md#2-official-builds-connect-to-the-official-server-only)).
 - **Both store reviews must pass**, Apple's and Google's: what the shell does
@@ -1343,13 +1362,20 @@ at the limit there is a result or a reason with Try Again.
 
 ## 10. Updates and compatibility
 
+**Compatibility starts with version 1** (owner, 2026-12-22). Before it nothing is
+official in any repository, and the schema, the API, the bridge and stored formats
+may change or be thrown away. Until then only the fields are reserved (version,
+`api`, the lowest versions); no compatibility is built or tested. An app and a server
+that do not fit say "Update PetalBook to continue", and test data is made again. Rules
+marked "from version 1 on" wait for it.
+
 The parts and their update paths:
 
 | Part | Updated by | Must match |
 |---|---|---|
 | The shell, the engine and the interface in the package | An app release | Each other: one Core release |
 | A newer interface | A signed update, used at the next start | The shell and engine versions it names |
-| The server | A deploy | Every interface at or above the minimum |
+| The server | A deploy | From version 1 on, every interface at or above the minimum |
 
 **Updates of the interface.** Every app contains a complete interface, so the
 first start works without a network. Newer ones arrive in the background, from the
@@ -1365,8 +1391,8 @@ first version on every platform (owner, 2026-12-21).
    running offers "Restart to Update".
 4. If the new version does not report `app.ready` within 20 seconds, the app
    returns to the last good one and does not try that version again.
-5. An older version is refused. Text stored on the device stays readable by the
-   version before.
+5. An older version is refused. From version 1 on, text stored on the device stays
+   readable by the version before.
 6. For a serious flaw the server names a lowest interface version. The app then
    updates before it opens the account.
 
@@ -1390,9 +1416,9 @@ first version on every platform (owner, 2026-12-21).
   `{"desktop": {"min": "0.4.0", "latest": "0.5.2"}}`, read from the site's
   settings, so raising the minimum needs no deploy. It also gains the lowest
   interface version.
-- **The server only adds to its API** for apps at or above the minimum. Core's
-  contract tests run from the oldest supported version before a release; this is
-  not a new CI job.
+- **From version 1 on, the server only adds to its API** for apps at or above the
+  minimum. Core's contract tests then run from the oldest supported version before a
+  release; this is not a new CI job.
 - **An app below the minimum** gets `426 client_too_old` (and the download
   address), when it asks for a session and when it syncs. The app shows "Update
   PetalBook to continue", and the account stays closed until updated. The
@@ -1477,7 +1503,8 @@ first version on every platform (owner, 2026-12-21).
 | `PetalBook-Server` | The server-only code: accounts, organizations, the administration's server logic, providers, quotas, mail, the authorization server, the state database, `cmd/petalbook` | Separate repository, not public |
 | `PetalBook-Core` | The engine and client packages, `cmd/petalbook-engine`, the whole web app (the administration screens too, for now), the bridge contract (§7) | Public, AGPL-3.0, the CLA kept |
 | `PetalBook-Desktop` | The Electron shell only: main process, preload, packaging, build script | Open, like the rest of the client |
-| `PetalBook-iOS`, `PetalBook-Android` | The native apps (§9.4) | Created when that work starts |
+| `PetalBook-iOS` | The native app for iPhone and iPad (§9.4) | Public |
+| `PetalBook-Android` | The native app for Android (§9.4) | Created when that work starts |
 
 **A Core release** is a tag `vX.Y.Z` with: the engine with the web embedded
 (`CGO_ENABLED=0`; Windows, macOS, Linux; amd64 and arm64); the web bundle on

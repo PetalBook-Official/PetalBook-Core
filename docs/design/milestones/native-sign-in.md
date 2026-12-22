@@ -2,7 +2,7 @@
 
 English | [简体中文](native-sign-in.zh-CN.md)
 
-Status: build design, revised on 2026-12-21, after it was checked against the
+Status: build design, revised on 2026-12-22, after it was checked against the
 code and against [server-spaces-offline.md](server-spaces-offline.md), for the
 owner's decision that an app signs in inside its own window. Nothing here is
 built. It turns
@@ -304,15 +304,24 @@ Google account to the stranger's account.
 **Google** forbids embedded windows for its sign-in; this path complies (§8.2).
 **Apple:** §8.1.1, item 5.
 
-### 4.4 An address whose organization requires single sign-on
+### 4.4 An address whose organization has single sign-on
+
+The apps and the browser show the same step (owner, 2026-12-21 and 2026-12-22).
 
 1. Continue learns this from the domain alone, so nothing about an account is
-   revealed. The transition starts at once.
-2. **After Cancel, a timeout or a provider error, the web's single sign-on step
-   appears** with the address kept: "Continue with {provider}" and "Use a password
-   instead". The second is the administrators' way in while the identity provider
-   fails.
-3. Where single sign-on is optional, that step comes first and also offers a code.
+   revealed. The first step therefore has no single sign-on button, and the old
+   entry `/login/sso` leads to `/login`.
+2. **Where it is optional,** the step shows the address with Change, the main button
+   "Sign in with {organization} SSO", a divider, and one list of the other ways, in
+   the style of the first step: mailed code, password, Google, GitHub, Apple,
+   passkey, each only where it is on.
+3. **Where it is required,** the transition starts at once. After Cancel, a timeout
+   or a provider error the step shows the reason, the same main button, and one quiet
+   button, "Sign in with a password". That is the way in for emergency accounts while
+   the identity provider fails. The button carries no remark, and the server checks
+   only after the password is sent whether the account may use it; otherwise anyone
+   could learn from an address which accounts are emergency accounts. A refusal names
+   the reason and leads back to the main button.
 4. The answer gains `organization: {name}` (§9.5). Anyone who types an address of
    that domain can see this name.
 5. **An existing personal account linked by the domain rule** is signed in for that
@@ -338,7 +347,7 @@ Google account to the stranger's account.
 
 | Case | Result |
 |---|---|
-| Canceled, or the sheet closed | Back to the step before, address kept, no error |
+| Canceled, or the sheet closed | Back to the step before, address kept, no error. Where single sign-on is required: the step of §4.4, item 3 |
 | Browser closed or forgotten | The app keeps waiting; after 10 minutes "not completed in time" |
 | Provider refuses | The web's sentence for that code |
 | App closed midway | Start again; nothing was made |
@@ -1064,8 +1073,9 @@ clients" section, renamed "OAuth: MCP clients and apps", and a new section,
    "response_types": ["code"], "token_endpoint_auth_method": "none"}
   ```
 
-  In this milestone only `desktop` is offered. `ios` and `android` answer `404`
-  and are refused until their association flags are set (§2.1). Then `ios` lists
+  `ios` and `android` answer `404` and are refused on a server whose association
+  flags are not set (§2.1). The flags are built in A2 (§15), so a server can offer
+  `ios` as soon as the app has its identifier. Then `ios` lists
   only `<origin>/app/callback/ios`, and `android` only
   `<origin>/app/callback/android`. The documents are served for transparency; the server never fetches its own.
 - `GET /.well-known/apple-app-site-association` and
@@ -1713,7 +1723,8 @@ Core (web), with the fake bridge:
 - the Devices section (list, current, rename, sign out, the removal dialog with
   the unsynced count unknown, zero, three and old, reverify; no removal on a
   superseded row), checked at 375 px and 768 px;
-- the sign-in page in an app: each step, the transition and its two time limits,
+- the sign-in page in an app: each step, the single sign-on step where it is optional
+  and where it is required (§4.4), the transition and its two time limits,
   reduced motion, cancel, a timeout; every place that starts a provider calls
   `signin.external`; no other company's captcha is loaded;
 - `firstView` as a table test (apps.md §6.8), and `/app/unsent` without a session;
@@ -1748,10 +1759,10 @@ They are named here where one waits for the other.
 | **D1** | Core | This design, server-spaces-offline.md and apps.md, revised together | |
 | **F1** | Desktop | apps.md §6.7 | The title bar work |
 | **A1** | Core | The contract: §9 in api.md, types and mock; the bridge calls of apps.md §7.2; ping and its header; what an app does on each refusal | D1, moderation, the fix for lost typing |
-| **V1** | Core (web) | The views of apps.md §6.8 (the switch of the first view is only drawn), `firstView`, words and looks as files, the one function that starts a provider, `/app/unsent` | D1, moderation, the title bar work; final check after A1 |
+| **V1** | Core (web) | The views of apps.md §6.8 (the switch of the first view is only drawn), `firstView`, words and looks as files, the one function that starts a provider, `/app/unsent`. For the browser too: no single sign-on button on the first step, `/login/sso` leads to `/login`, the single sign-on step of §4.4 | D1, moderation, the title bar work; final check after A1 |
 | **N1** | Core (web) | The connection rules of apps.md §9.6 with "Use Offline", the time limits, the misbehaving server; browsers too | The fix for lost typing; A1 for the ping |
 | | Core | **A Core release** | A1, V1, N1 |
-| **A2** | Server | App grants: the three clients, sign-in start, unfinished session, `finish`, refresh, revoke, grants for one organization only, the shared function that ends a device, all of §10 except what A8 needs. Works with MCP off | A1, moderation in the server |
+| **A2** | Server | App grants: the three clients, the association flags and files (§2.1), sign-in start, unfinished session, `finish`, refresh, revoke, grants for one organization only, the shared function that ends a device, all of §10 except what A8 needs. Works with MCP off | A1, moderation in the server |
 | **DS2** | Desktop | §12 without the browser path | F1, the Core release; built against a fake server |
 | **A3** | Server | App tokens and the window's session (`POST /api/app/session`): one authenticator, no administration, spaces only as a member, `GateOf` for apps, `sessions.*` when set explicitly, sessions counted apart | A2 |
 | **B1** | Server, then Core and Desktop | The browser path: sign in and verify (§4.3 to §4.6) | A3, DS2 |
@@ -1761,13 +1772,15 @@ They are named here where one waits for the other.
 | **A6b** | Core (web) | Devices, browser sessions, the `apps.*` settings | The server part of B1; beside A4 |
 | **SN1** | Core | Show, then renew (apps.md §9.5) | N1, C1 |
 | **DS4** | Desktop, Core | apps.md §6.7 | S2, E2b, E2c, N1, W1, DS3 |
-| **A7** | both | The whole flow against the real server, one old app version included, recorded shapes, measurements, the demo | All above, and X1 |
+| **A7** | both | The whole flow against the real server, recorded shapes, measurements, the demo | All above, and X1 |
 | **LK1** | all | Linking providers and repositories in the app (§4.3) | DS4 |
-| **A8** | all | Store readiness: Apple on, its native sheet, relay, events and revoke, `undeliverable`, the association flags, the public deletion page, the review account script | A7; needed before the first store submission, not for the desktop beta |
+| **A8** | all | Store readiness: Apple on, its native sheet, relay, events and revoke, `undeliverable`, the public deletion page, the review account script | A7; needed before the first store submission, not for the desktop beta |
 
 The former A5 and A6a are part of V1 and B1. iOS can start its scheme handler
 (apps.md §6.9) at once and takes V1's views from the Core release. It joins sign-in
-after A3 and has its own part of U1 before its first store version.
+after A3, and single sign-on and providers with B1, and has its own part of U1 before
+its first store version. Testing with one old app version starts with version 1
+(apps.md §10).
 
 Each slice is reviewed before merge. State tests run on SQLite and PostgreSQL.
 
