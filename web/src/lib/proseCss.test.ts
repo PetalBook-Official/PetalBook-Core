@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Node's own module: the web app has no Node typings, and the test runs in Node.
 // @ts-expect-error TS2591
 import { readFileSync } from 'node:fs'
@@ -22,5 +23,24 @@ describe('the lines of the text', () => {
     expect(phone![2]).toContain('--prose-line: 1.6;')
     const queries = phone![1].split(',').map((q) => q.trim())
     expect(queries).toEqual(['(pointer: coarse) and (width < 48rem)', '(pointer: coarse) and (height < 28rem)'])
+  })
+})
+
+describe('the paragraphs of the text', () => {
+  const phone = css.match(/@media \(pointer: coarse\) and \(width < 48rem\)[^{]*\{\n([\s\S]*?)\n\}/)![1]
+
+  // With the closer lines, the end of one and the start of the next would read as one block.
+  it('have a space before them on a phone, but for the one a heading stands over', () => {
+    const rule = phone.match(/([^{}]*)\{\s*margin-top: 0\.6em;\s*\}/)
+    expect(rule).not.toBeNull()
+    const style = document.createElement('style')
+    style.textContent = `${css.match(/^\.pb-prose p \{[^}]*\}/m)![0]} ${rule![0]}`
+    document.head.append(style)
+    document.body.innerHTML =
+      '<div class="pb-prose"><p>1</p><p>2</p><h2>3</h2><p>4</p><ul><li><p>5</p></li></ul><p>6</p>' +
+      '<blockquote><p>7</p><p>8</p></blockquote></div>'
+    const spaced = [...document.querySelectorAll('p')].filter((p) => getComputedStyle(p).marginTop !== '0px')
+    expect(spaced.map((p) => p.textContent)).toEqual(['2', '6', '8'])
+    style.remove()
   })
 })
