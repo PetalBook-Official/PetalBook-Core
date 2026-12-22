@@ -23,7 +23,9 @@ package gitstore
 // it. Some arguments of a fetch take a revision ("HEAD:a.md") or the name of a
 // ref, which git resolves whatever is hidden, and the answer tells what is
 // there. So only the arguments that a copy needs are taken, and in those only
-// ids and numbers (fetchArgument).
+// ids and numbers (fetchArgument). One that git sends with every fetch,
+// include-tag, is taken and not passed on: it would bring tags that are hidden
+// (parseFetchRequest).
 //
 // Nothing here goes to the network: what a partial clone lacks is an error
 // for the client (GIT_NO_LAZY_FETCH, see baseEnv).
@@ -144,7 +146,7 @@ func (r *Repo) ServeFetch(ctx context.Context, req []byte, w io.Writer, tip func
 	if err := r.servable(ctx); err != nil {
 		return err
 	}
-	command, args, err := parseFetchRequest(req)
+	command, args, req, err := parseFetchRequest(req)
 	if err != nil {
 		return err
 	}
@@ -170,13 +172,21 @@ func (r *Repo) ServeFetch(ctx context.Context, req []byte, w io.Writer, tip func
 // then, after a delimiter (0001), the arguments, and a flush (0000) at the
 // end. It is exactly one request. The command is "" for a lone flush. The
 // arguments of a fetch are checked, those of ls-refs returned.
-func parseFetchRequest(b []byte) (command string, args []string, err error) {
-	bad := func(why string) (string, []string, error) {
-		return "", nil, fmt.Errorf("%w: %s", ErrFetchRequest, why)
+//
+// forGit is the request as git is given it: without the argument include-tag,
+// which every git sends. It asks for the tags of the commits that are sent,
+// and git takes those from refs/tags whatever is hidden (hideRefs), so a client
+// would get tags it was never shown. Without it a client gets no tag it does
+// not name, as from a server that does not know the argument.
+func parseFetchRequest(req []byte) (command string, args []string, forGit []byte, err error) {
+	bad := func(why string) (string, []string, []byte, error) {
+		return "", nil, nil, fmt.Errorf("%w: %s", ErrFetchRequest, why)
 	}
-	if string(b) == "0000" {
-		return "", nil, nil
+	if string(req) == "0000" {
+		return "", nil, req, nil
 	}
+	b := req
+	cut := false // whether forGit is a copy already, of all before b that stays
 	inArgs := false
 	for {
 		if len(b) < 4 {
@@ -194,20 +204,33 @@ func parseFetchRequest(b []byte) (command string, args []string, err error) {
 			if command == "" {
 				return bad("it has no command")
 			}
-			return command, args, nil
+			if !cut {
+				return command, args, req, nil
+			}
+			return command, args, append(forGit, b...), nil
 		case n == 1:
 			if inArgs {
 				return bad("a second delimiter")
 			}
-			inArgs, b = true, b[4:]
+			inArgs, b = true, b[4:] // the first, so nothing is cut yet
 			continue
 		case n < 4 || int(n) > len(b):
 			return bad("a line has a wrong length")
 		}
+		at := len(req) - len(b)
 		line := b[4:n]
 		b = b[n:]
 		if inArgs {
 			arg := string(bytes.TrimSuffix(line, []byte("\n")))
+			if command == "fetch" && arg == "include-tag" {
+				if !cut {
+					forGit, cut = append(make([]byte, 0, len(req)), req[:at]...), true
+				}
+				continue
+			}
+			if cut {
+				forGit = append(forGit, req[at:at+int(n)]...)
+			}
 			switch {
 			case command == "ls-refs":
 				args = append(args, arg)
@@ -233,7 +256,7 @@ func parseFetchRequest(b []byte) (command string, args []string, err error) {
 // filter sparse:oid, deepen-not, want-ref), and other filters.
 func fetchArgument(a string) bool {
 	switch a {
-	case "done", "thin-pack", "no-progress", "include-tag", "ofs-delta", "deepen-relative", "wait-for-done":
+	case "done", "thin-pack", "no-progress", "ofs-delta", "deepen-relative", "wait-for-done":
 		return true
 	}
 	name, value, _ := strings.Cut(a, " ")

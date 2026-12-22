@@ -591,6 +591,58 @@ func TestServeFetchTakesNoRevisions(t *testing.T) {
 	}
 }
 
+// A tag is not shown, so it is not sent either: git asks for the tags of what it
+// fetches (include-tag), and would be given the hidden ones.
+func TestServeSendsNoHiddenTag(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	r := servedRepo(t)
+	shown := r.Head(ctx)
+	objects := func(args ...string) int {
+		t.Helper()
+		var b bytes.Buffer
+		req := pkt(append([]string{"command=fetch", "|", "want " + shown, "no-progress"}, args...)...)
+		if err := r.ServeFetch(ctx, []byte(req), &b, nil); err != nil {
+			t.Fatal(err)
+		}
+		i := bytes.Index(b.Bytes(), []byte("PACK"))
+		if i < 0 || b.Len() < i+12 {
+			t.Fatalf("no pack: %.80q", b.String())
+		}
+		return int(b.Bytes()[i+11])
+	}
+	sh(t, r.Dir(), "tag", "-a", "-m", "PRIVATE", "hidden", "HEAD")
+	if without, with := objects("done"), objects("include-tag", "done"); with != without {
+		t.Errorf("include-tag sends %d objects more: the tag of a hidden ref", with-without)
+	}
+	req := pkt("command=fetch", "|", "want "+shown, "include-tag", "done")
+	if err := refuseStdin(uploadPackArgs(false), []byte(req)); !errors.Is(err, errDestructive) {
+		t.Errorf("include-tag as git's input: %v", err)
+	}
+
+	url, dir := serveHTTP(t, r, nil), t.TempDir()
+	if out, err := plainGit(dir, "clone", "-q", url, "c"); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	write(t, r.Dir(), "a.md", "new\n")
+	if _, err := r.CommitPaths(ctx, []string{"a.md"}, msg, person, svc); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, r.Dir(), "tag", "-a", "-m", "PRIVATE2", "hidden2", "HEAD")
+	id := sh(t, r.Dir(), "rev-parse", "refs/tags/hidden2")
+	c := filepath.Join(dir, "c")
+	if out, err := plainGit(c, "fetch", "-q"); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if got, want := sh(t, c, "rev-parse", "origin/HEAD"), r.Head(ctx); got != want {
+		t.Errorf("fetched %s, not %s", got, want)
+	}
+	if out, err := plainGit(c, "cat-file", "-p", id); err == nil {
+		t.Errorf("a fetch brought the hidden tag:\n%s", out)
+	}
+}
+
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
