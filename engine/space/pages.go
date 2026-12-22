@@ -207,7 +207,8 @@ func newMeta(in page.Meta) page.Meta {
 	for _, f := range in {
 		// Making a page public is its own call (SetPublic), never a field of a page being made. (A slug is
 		// harmless until then: it is the address the page asks for once it is public.)
-		if cleared(f) || f.Key == "publish" {
+		// And no page is made as the conflict copy of another: a duplicate or an import of a copy is a page of its own.
+		if cleared(f) || f.Key == "publish" || f.Key == page.ConflictOfKey {
 			continue
 		}
 		switch v := f.Value.(type) {

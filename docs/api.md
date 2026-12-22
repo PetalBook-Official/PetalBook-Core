@@ -34,7 +34,8 @@ The web app talks to the server only through this API.
   "Features"), `rate_limited` (429, with a
   `Retry-After` header in seconds), `unavailable` (503: the space follows a
   remote repository that cannot be reached or is paused, see "Remote
-  repository"; nothing was changed), `internal` (500). Signing in has codes
+  repository"; nothing was changed), `timeout` (408) and `already_done` (409;
+  both see "Answers that never came"), `internal` (500). Signing in has codes
   of its own (see "Sign-in error codes"), as do some sections; a section's own
   code takes the place of the general one in `error`, with the status given.
   Server storage (milestone 3.1, see "Server storage") adds
@@ -97,6 +98,74 @@ The web app talks to the server only through this API.
 - A **language** is a full BCP 47 tag of the registry, such as `en-US` or
   `zh-CN` (see "Languages"). Every language the API returns or the server
   stores is one; loose forms (`en`, `zh`, `zh-Hans`, `zh_CN`) are only read.
+
+## Answers that never came
+
+A connection can break after a request has arrived and before its answer has:
+the client then does not know whether the change was made. What comes back can
+also be no answer of the server's at all, but the page of a network that wants a
+sign-in, or of a proxy. The API gives a client three means against this.
+
+**Every answer says whose it is.** Every answer under `/api/`, whatever its
+status, a refused host and a crash included, carries
+
+- `PetalBook-API: 1`. An answer without it was given by something else on the
+  way, and says nothing about the request.
+- `PetalBook-Instance: <random>`, which the running server draws when it starts.
+  Another value means that the server was started again, and remembers no write
+  from before (below).
+
+**`GET /api/ping?n=<random>`** answers `204` with `PetalBook-Ping: <the value of
+n>` and `Cache-Control: no-store`. It needs no session, takes no API token, and
+reads nothing. `n` is 1 to 64 letters, digits, or any of `-._~`; otherwise `400
+invalid`. A client that sends a new value each time knows that the answer is new
+and that it is the server's. At most 120 a minute per address, `429
+rate_limited` with `Retry-After` after that (the engine has no such limit).
+
+**A write can be sent again.** A `POST`, `PUT`, `PATCH` or `DELETE` may carry
+`PetalBook-Request: <id>`: 1 to 64 letters, digits, or any of `-._~`, random, a
+new one for each thing the person does and the same one each time that request is
+sent. (A browser sends a request again on its own, several times, when its
+connection is reset; it repeats the header with it.) The server makes the write
+once:
+
+- A request with the id of a write that is still running waits for it and gets
+  its answer, whatever that is.
+- After a write that succeeded, a request with its id gets the same answer
+  again, for 10 minutes. Nothing is done a second time.
+- A write that failed is not remembered: the same id tries again.
+- Such a write runs on when the caller's connection is lost. It ends early only
+  when the server stops.
+
+An id belongs to the person, the organization, the method and the address with
+its query. The checks of a request (the session, the terms, the permission) come
+first each time, so that whoever has signed out or lost the permission meanwhile
+gets that refusal and not the answer. The same id with another body is `400
+invalid`.
+
+`409 already_done` says that the write was made and that its answer is not given
+again; `Location` is there if the answer had one. It is the answer
+
+- when the first answer was longer than 1 MiB;
+- when another session, or another token, of the same person sends the id: an
+  answer can hold what is shown only once, such as a new token;
+- to a request that waited for an answer that sets a cookie.
+
+The answers are in memory only: at most 4 MiB of one person's and 16 MiB of all,
+the oldest going first, and none after a restart. So after a lost answer a client
+sends the request again soon, with its id, and does not count on it later or when
+`PetalBook-Instance` has changed.
+
+The header does nothing on routes that need no session, on saving a draft (which
+names the revision it follows), on an import, on a JSON body larger than the
+server takes, and at `/mcp`. An uploaded file is remembered as the rest is; one
+that is sent again while the first request is still waiting for bytes takes its
+place, and the first ends with `408 timeout`.
+
+**Slow bodies.** The JSON body of a signed-in caller may take 2 minutes in all,
+with no more than 30 seconds between two bytes. Where no session is needed, a
+request has 30 seconds in all. A body that takes longer is refused with `408
+timeout`: nothing was changed, and the request can be sent again.
 
 ## Languages
 
@@ -335,6 +404,7 @@ their code. Differences from `petalbook serve --space`:
   engine does not have. A request with an `Authorization` header is refused as
   the server refuses a token it does not know (`401 token_invalid`, or `403
   token_scope` on a route that takes no token).
+- `GET /api/ping` has no limit per address.
 - `GET /api/settings` answers `404` as in single-user mode: the engine has no
   site settings, so the web app shows every feature.
 - Its state (drafts, favorites, folder moves, the marks of notifications) is
@@ -8211,7 +8281,8 @@ The template with its body. `404 not_found`.
 
 `{"baseRev": "…" | "", "meta": {…}, "body": "…"}`. `baseRev` `""` creates;
 otherwise it must match (`409 conflict` with `current`). Needs `manage`.
-Names follow page-name rules; at most 200 templates, 256 KiB each
+Names follow page-name rules, so a name Windows keeps for a device (`CON`,
+`aux.notes`) is refused, and a file with such a name is not listed; at most 200 templates, 256 KiB each
 (`400 invalid` with `error: "template_limit"` / `"template_too_large"`).
 
 ### `DELETE /api/spaces/{space}/templates/{name}?baseRev=…`
@@ -8519,7 +8590,8 @@ the same machine; the local engine has no drop area).
   asks again, too, whenever the stream connects), `event: evicted` `data: {}`
   as the last thing a stream says when the person's ninth stream pushes it out
   (the client then stays without a stream until its tab is shown again or gets
-  focus, and polls meanwhile), and a comment line every 25 seconds. It is in-memory: nothing is stored per stream (see "Data directory":
+  focus, and polls meanwhile), and `event: alive` `data: {}` every 25 seconds, by which a
+  client knows that the connection still works. It is in-memory: nothing is stored per stream (see "Data directory":
   one process), at most 8 streams a person (the oldest closes), and a stream ends
   by itself after 10 minutes, and its session and person are checked every 60
   seconds, so that a sign-out or a disabled account takes effect within a minute

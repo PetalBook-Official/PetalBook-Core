@@ -261,15 +261,16 @@ func (c *committer) Prepare(by Author, files []txFile) (uint64, error) {
 }
 
 // PrepareBuild is Prepare for a transaction put together file by file
-// (journal.newTx).
-func (c *committer) PrepareBuild(by Author, b *txBuild) (uint64, error) {
+// (journal.newTx). extra are records journaled with it, as part of it: an "m"
+// without a To is the message of its commit.
+func (c *committer) PrepareBuild(by Author, b *txBuild, extra ...jrec) (uint64, error) {
 	if c == nil || c.j == nil {
 		b.discard()
 		return 0, nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	tx, err := b.commit(by, nil)
+	tx, err := b.commit(by, extra)
 	if err != nil {
 		var u *uncertainAppend
 		if errors.As(err, &u) && tx != 0 {
@@ -340,6 +341,29 @@ func (c *committer) Applied(tx uint64) {
 	}
 	if err := c.j.appendNoSync([]jrec{{Op: "a", Tx: tx}}); err != nil {
 		c.log.Warn("could not journal that a change was written", "error", err)
+	}
+}
+
+// finished drops the transaction tx, which the journal held: its files are in
+// their places, or what became of them is.
+func (c *committer) finished(tx uint64) {
+	if c == nil || c.j == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.j.release(tx)
+	if !c.j.has(tx) {
+		return
+	}
+	var err error
+	if len(c.paths)+len(c.heldPaths)+len(c.txs) == 0 {
+		err = c.j.trim(c.j.lastSeq(), nil)
+	} else {
+		err = c.j.append([]jrec{{Op: "k", Tx: tx}})
+	}
+	if err != nil {
+		c.log.Error("could not journal that a change was finished; the next start looks at it again", "error", err)
 	}
 }
 

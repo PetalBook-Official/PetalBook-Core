@@ -12,6 +12,7 @@
 // and asserts what the page sent with `fx.requests`. The one place the fixture keeps a protocol is a page's
 // revision and draft (routes/drafts.ts), because the editor's save controller is correct only against it.
 
+import { createAnswers } from './answers.ts'
 import type { ErrorCode } from '../types.ts'
 import { createData, type FixtureData, type FixtureOptions } from './data/model.ts'
 import { isReply, match, Refusal, type Route } from './kit.ts'
@@ -77,6 +78,8 @@ export interface FixtureServer {
   sent: FixtureData['sent']
   routes: Route[]
   handle(method: string, target: string, body?: string, headers?: Headers | null, raw?: Uint8Array): Reply
+  // An answer given before `handle`, with the headers every answer carries.
+  mark(target: string, answer: Reply): Reply
   fail(
     method: string,
     path: string,
@@ -126,7 +129,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...safeguardRoutes,
   ]
 
-  function handle(
+  function answer(
     method: string,
     target: string,
     body?: string,
@@ -155,6 +158,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
       if (--o.times <= 0) overrides.splice(at, 1)
       return o.answer
     }
+    if (method === 'GET' && path === '/api/ping') return answers.ping(search)
     // An organization the session has not proved itself to answers its own refusal, whatever the route.
     const gate = gateOfRequest(data, path, headers?.get('x-petalbook-tenant'))
     if (gate) return fail(gate.status, gate.code, gate.message, gate.extra)
@@ -164,6 +168,27 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     // A space that is archived is restored when someone asks for it, and answers restoring until it is back.
     const away = restoreGate(data, path, now())
     if (away) return { status: away.status, body: away.body, headers: away.headers }
+    return answers.once(
+      {
+        person: data.auth.signedIn,
+        tenant: headers?.get('x-petalbook-tenant') ?? '',
+        method,
+        target,
+        id: headers?.get('petalbook-request') ?? null,
+        body: body ?? String(raw?.length ?? 0),
+      },
+      () => route(method, path, search, body, headers, raw),
+    )
+  }
+
+  function route(
+    method: string,
+    path: string,
+    search: string,
+    body: string | undefined,
+    headers: Headers | null,
+    raw: Uint8Array | undefined,
+  ): Reply {
     for (const [m, pattern, handler] of routes) {
       if (m !== method) continue
       const params = match(pattern, path)
@@ -205,6 +230,10 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     return fail(404, 'not_found', `the fixture has no route for ${method} ${path}`)
   }
 
+  const answers = createAnswers(now)
+  const handle: FixtureServer['handle'] = (method, target, body, headers, raw) =>
+    answers.mark(target, answer(method, target, body, headers, raw))
+
   const fail = (status: number, code: string, message = '', extra: Record<string, unknown> = {}): Reply => ({
     status,
     body: { error: code, message: message || code, ...extra },
@@ -215,6 +244,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     requests,
     sent: data.sent,
     handle,
+    mark: answers.mark,
     // Make the next `times` matching requests (all of them by default) answer a refusal.
     fail(
       method: string,

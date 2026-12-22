@@ -58,6 +58,10 @@ var (
 	// ErrSyncMode: the space syncs with a repository of its own, which is the
 	// other mode, so it cannot follow a remote.
 	ErrSyncMode = errors.New("the space syncs with a repository of its own; disconnect it first")
+	// ErrBaseUnknown: the commit a change or a join says it started from is
+	// not in the history it has to be in (Join: the space's repository; Apply
+	// and FindApplied: the history of the current tip). Nothing was changed.
+	ErrBaseUnknown = errors.New("the space does not have the commit this started from")
 )
 
 // Codes of a SyncError.
@@ -268,21 +272,11 @@ func (s *Space) Syncs() bool { return s.syn.Load() != nil }
 // top of this file for the locking and for what a conflict is.
 func (s *Space) Sync(ctx context.Context) (SyncResult, error) {
 	var res SyncResult
-	y := s.syn.Load()
-	if y == nil {
-		if s.rem.Load() != nil {
-			return res, ErrRemoteMode
-		}
-		return res, ErrNoRemote
+	y, ctx, stop, err := s.syncStart(ctx)
+	if err != nil {
+		return res, err
 	}
-	y.mu.Lock()
-	defer y.mu.Unlock()
-	if s.syn.Load() != y {
-		return res, ErrNoRemote
-	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	defer context.AfterFunc(s.ctx, cancel)()
+	defer stop()
 
 	pushed, merged := false, false
 	done := false
@@ -295,7 +289,7 @@ func (s *Space) Sync(ctx context.Context) (SyncResult, error) {
 			return res, s.syncStopped(err)
 		}
 		y.at("fetched")
-		joined, err := s.syncJoin(ctx, y, &res)
+		joined, err := s.syncJoin(ctx, y, JoinOptions{}, &res)
 		if err != nil {
 			return res, s.syncStopped(err)
 		}
@@ -336,6 +330,133 @@ func (s *Space) Sync(ctx context.Context) (SyncResult, error) {
 	}
 	res.ConflictPages = conflictPages(res)
 	return res, nil
+}
+
+// JoinOptions say how Join combines the two copies.
+type JoinOptions struct {
+	// RemoteIsOurs: where the two cannot be combined the repository's version
+	// stays and the space's is kept as the conflict copy. Without it the
+	// space's stays, as Sync does it.
+	RemoteIsOurs bool
+	// Base is the commit both copies are taken to have started from ("" is
+	// their merge base). With it nothing is decided by which commits the two
+	// have in common: a repository that was set back to an earlier commit
+	// takes back here what it dropped.
+	Base string
+	// NoServiceWrites: nothing is committed that the join itself does not
+	// need. Links to pages that moved are not repaired.
+	NoServiceWrites bool
+}
+
+// FetchRemote fetches the branch the space syncs with and returns its commit,
+// "" when the repository has no such branch yet. Nothing of the space changes.
+func (s *Space) FetchRemote(ctx context.Context) (string, error) {
+	y, ctx, done, err := s.syncStart(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer done()
+	if err := s.syncFetch(ctx, y); err != nil {
+		return "", s.syncStopped(err)
+	}
+	return y.repo.RemoteTip(ctx, y.branch), nil
+}
+
+// Join takes in what the last fetch brought and pushes nothing. In the result
+// Pulled counts commits only when no base was given. The error is
+// ErrBaseUnknown when the space does not have the base.
+func (s *Space) Join(ctx context.Context, o JoinOptions) (SyncResult, error) {
+	res := SyncResult{State: SyncEqual, Attempts: 1}
+	y, ctx, done, err := s.syncStart(ctx)
+	if err != nil {
+		return res, err
+	}
+	defer done()
+	if err := s.syncFlush(); err != nil {
+		return res, err
+	}
+	if err := s.joinPrefetch(ctx, y, o); err != nil {
+		return res, s.syncStopped(err)
+	}
+	merged, err := s.syncJoin(ctx, y, o, &res)
+	if err != nil {
+		return res, s.syncStopped(err)
+	}
+	if merged {
+		res.State = SyncMerged
+	}
+	if !o.NoServiceWrites {
+		if err := s.syncFlush(); err != nil { // the repair of links after a join
+			return res, err
+		}
+	}
+	res.ConflictPages = conflictPages(res)
+	return res, nil
+}
+
+// isCommitID reports whether s is a whole commit id, and no other name of one.
+func isCommitID(s string) bool {
+	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
+}
+
+// joinPrefetch gets, for a clone that holds only some file contents, the ones
+// the join reads, before anything is locked. A full clone needs none.
+func (s *Space) joinPrefetch(ctx context.Context, y *syncer, o JoinOptions) error {
+	ps, ok := gitstore.Partial(y.repo)
+	if !ok || !ps.IsPartial(ctx) {
+		return nil
+	}
+	head, tip, base := y.repo.Head(ctx), y.repo.RemoteTip(ctx, y.branch), o.Base
+	if head == "" || tip == "" || head == tip {
+		return nil
+	}
+	if base == "" {
+		var err error
+		if base, err = y.repo.MergeBase(ctx, head, tip); err != nil || base == "" {
+			return err // unrelated: the join says so
+		}
+	}
+	if !isCommitID(base) || y.repo.CommitOf(ctx, base) == "" {
+		return nil // the join says so
+	}
+	var ids []string
+	for _, to := range []string{head, tip} {
+		raw, err := y.repo.DiffRaw(ctx, base, to)
+		if err != nil {
+			return err
+		}
+		for _, c := range raw {
+			ids = append(ids, c.OldID, c.NewID)
+		}
+	}
+	s.cm.runMu.Lock()
+	defer s.cm.runMu.Unlock()
+	if err := ps.EnsureBlobs(ctx, ids, nil); err != nil {
+		return syncNetError(err)
+	}
+	return nil
+}
+
+// syncStart begins a sync, a fetch or a join: one at a time. done ends it.
+func (s *Space) syncStart(ctx context.Context) (y *syncer, c context.Context, done func(), err error) {
+	if y = s.syn.Load(); y == nil {
+		if s.rem.Load() != nil {
+			return nil, nil, nil, ErrRemoteMode
+		}
+		return nil, nil, nil, ErrNoRemote
+	}
+	y.mu.Lock()
+	if s.syn.Load() != y {
+		y.mu.Unlock()
+		return nil, nil, nil, ErrNoRemote
+	}
+	if s.evicted || s.cm == nil {
+		y.mu.Unlock()
+		return nil, nil, nil, errors.New("the space is evicted")
+	}
+	c, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(s.ctx, cancel)
+	return y, c, func() { stop(); cancel(); y.mu.Unlock() }, nil
 }
 
 // syncStopped is err, or ErrClosed when the space was closed under it.
@@ -404,7 +525,7 @@ func (s *Space) syncAhead(ctx context.Context, y *syncer) (ahead int, need bool,
 // syncJoin takes in what the fetch brought: nothing to do when the space is
 // ahead or equal, a fast-forward when it is behind, a merge when both moved.
 // It reports whether a merge commit was made.
-func (s *Space) syncJoin(ctx context.Context, y *syncer, res *SyncResult) (merged bool, err error) {
+func (s *Space) syncJoin(ctx context.Context, y *syncer, o JoinOptions, res *SyncResult) (merged bool, err error) {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -420,13 +541,13 @@ func (s *Space) syncJoin(ctx context.Context, y *syncer, res *SyncResult) (merge
 		return false, err
 	}
 	s.cm.runMu.Lock()
-	ids, all, merged, err := s.joinLocked(ctx, y, res)
+	ids, all, merged, err := s.joinLocked(ctx, y, o, res)
 	s.cm.runMu.Unlock()
 	s.mu.Unlock()
 	if err != nil {
 		return false, err
 	}
-	if len(ids) > 0 || all {
+	if !o.NoServiceWrites && (len(ids) > 0 || all) {
 		s.repairLinksAfterSync(ids, all)
 	}
 	return merged, nil
@@ -448,7 +569,7 @@ func (s *Space) repairLinksAfterSync(ids []string, all bool) {
 }
 
 // joinLocked runs under s.mu and the committer's run lock.
-func (s *Space) joinLocked(ctx context.Context, y *syncer, res *SyncResult) (ids []string, all, merged bool, err error) {
+func (s *Space) joinLocked(ctx context.Context, y *syncer, o JoinOptions, res *SyncResult) (ids []string, all, merged bool, err error) {
 	repo := y.repo
 	if what, berr := repo.Busy(ctx); berr == nil && what != "" {
 		return nil, false, false, syncErr(SyncBusy, nil, "the repository is in the middle of a %s", what)
@@ -484,6 +605,7 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, res *SyncResult) (ids
 			return nil, false, false, syncErr(SyncOther, err, "could not take the repository's files: %s", err.Error())
 		}
 		res.Pulled++
+		res.State = SyncPulled
 		if _, err := s.idx.Sync(s.src, false); err != nil {
 			s.log.Error("could not update the index after a sync", "error", err)
 		}
@@ -491,6 +613,9 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, res *SyncResult) (ids
 		s.fillEditors()
 		s.forgetAssetsDir()
 		return nil, true, false, nil
+	}
+	if o.Base != "" {
+		return s.joinOnBase(ctx, y, o, head, tip, res)
 	}
 	ahead, behind, err := repo.AheadBehind(ctx, y.branch)
 	if err != nil {
@@ -500,46 +625,98 @@ func (s *Space) joinLocked(ctx context.Context, y *syncer, res *SyncResult) (ids
 	case behind == 0:
 		return nil, false, false, nil // ahead or equal: nothing comes in
 	case ahead == 0:
-		raw, derr := repo.DiffRaw(ctx, head, tip)
-		var changes []gitstore.Change
-		in := map[string]incomingFile{}
-		for _, c := range raw {
-			changes = append(changes, gitstore.Change{Status: c.Status, Old: c.Old, New: c.New})
-			if !zeroID(c.NewID) {
-				in[c.New] = incomingFile{id: c.NewID, mode: c.NewMode}
-			}
-		}
-		if derr == nil {
-			if err := s.refuseUntracked(ctx, repo, head, in); err != nil {
-				return nil, false, false, err
-			}
-			if err := s.refuseCaseClash(ctx, y, tip); err != nil {
-				return nil, false, false, err
-			}
-		}
-		// The fast-forward is a reset, which (unlike merge --ff-only) takes an
-		// untracked file that is already what comes in; so that no change that
-		// was not made through the space is lost, none may be there.
-		if mod, merr := repo.ModifiedTracked(ctx); merr != nil {
-			return nil, false, false, merr
-		} else if len(mod) > 0 {
-			sort.Strings(mod)
-			return nil, false, false, syncErr(SyncDirty, nil, "the space has changes that were not made through it (%s); commit or restore them first", strings.Join(firstN(mod, 3), ", "))
-		}
-		if err := repo.ResetHard(ctx, tip); err != nil {
-			return nil, false, false, syncErr(SyncDirty, err, "the space's files could not be moved to the repository's: %s", err.Error())
+		ids, all, err := s.moveToTip(ctx, y, head, tip, res)
+		if err != nil {
+			return nil, false, false, err
 		}
 		res.Pulled += behind
-		res.Changed += len(changes)
-		ids, all = s.applyChanges(ctx, changes, derr)
 		return ids, all, false, nil
 	}
-	ids, all, err = s.mergeLocked(ctx, y, head, tip, res)
+	base, err := repo.MergeBase(ctx, head, tip)
+	if err != nil {
+		return nil, false, false, err
+	}
+	if base == "" {
+		return nil, false, false, syncErr(SyncUnrelated, nil, "the repository and the space have no history in common")
+	}
+	ids, all, _, err = s.mergeLocked(ctx, y, o, base, head, tip, res)
 	if err != nil {
 		return nil, false, false, err
 	}
 	res.Pulled += behind
 	return ids, all, true, nil
+}
+
+// moveToTip moves the space from head to the fetched tip, whose files become
+// the space's: nothing the space has beyond it is kept, so the caller has made
+// sure there is nothing.
+func (s *Space) moveToTip(ctx context.Context, y *syncer, head, tip string, res *SyncResult) (ids []string, all bool, err error) {
+	repo := y.repo
+	raw, derr := repo.DiffRaw(ctx, head, tip)
+	var changes []gitstore.Change
+	in := map[string]incomingFile{}
+	for _, c := range raw {
+		changes = append(changes, gitstore.Change{Status: c.Status, Old: c.Old, New: c.New})
+		if !zeroID(c.NewID) {
+			in[c.New] = incomingFile{id: c.NewID, mode: c.NewMode}
+		}
+	}
+	if derr == nil {
+		if err := s.refuseUntracked(ctx, repo, head, in); err != nil {
+			return nil, false, err
+		}
+		if err := s.refuseCaseClash(ctx, y, tip); err != nil {
+			return nil, false, err
+		}
+	}
+	// The fast-forward is a reset, which (unlike merge --ff-only) takes an
+	// untracked file that is already what comes in; so that no change that
+	// was not made through the space is lost, none may be there.
+	if mod, merr := repo.ModifiedTracked(ctx); merr != nil {
+		return nil, false, merr
+	} else if len(mod) > 0 {
+		sort.Strings(mod)
+		return nil, false, syncErr(SyncDirty, nil, "the space has changes that were not made through it (%s); commit or restore them first", strings.Join(firstN(mod, 3), ", "))
+	}
+	if err := repo.ResetHard(ctx, tip); err != nil {
+		return nil, false, syncErr(SyncDirty, err, "the space's files could not be moved to the repository's: %s", err.Error())
+	}
+	res.State = SyncPulled
+	res.Changed += len(changes)
+	ids, all = s.applyChanges(ctx, changes, derr)
+	return ids, all, nil
+}
+
+// joinOnBase joins the tip and the space as two edits of an explicit base. How
+// the commits of the two are related is never looked at: a repository that was
+// set back to an earlier commit is an ancestor of what the space has, and still
+// what it dropped has to go here too.
+func (s *Space) joinOnBase(ctx context.Context, y *syncer, o JoinOptions, head, tip string, res *SyncResult) (ids []string, all, merged bool, err error) {
+	repo := y.repo
+	base := ""
+	if isCommitID(o.Base) {
+		base = repo.CommitOf(ctx, o.Base)
+	}
+	if base == "" {
+		return nil, false, false, fmt.Errorf("%w: %s", ErrBaseUnknown, o.Base)
+	}
+	in, err := repo.DiffRaw(ctx, base, tip)
+	if err != nil {
+		return nil, false, false, err
+	}
+	if len(in) == 0 {
+		return nil, false, false, nil // the tip is the base: nothing comes in
+	}
+	here, err := repo.DiffRaw(ctx, base, head)
+	if err != nil {
+		return nil, false, false, err
+	}
+	if len(here) == 0 {
+		ids, all, err = s.moveToTip(ctx, y, head, tip, res)
+		return ids, all, false, err
+	}
+	ids, all, merged, err = s.mergeLocked(ctx, y, o, base, head, tip, res)
+	return ids, all, merged, err
 }
 
 // fstate is a path's blob and mode in one commit; id "" is no file.
@@ -565,38 +742,37 @@ func deltasOf(cs []gitstore.RawChange) map[string]pathDelta {
 	return m
 }
 
-// mergeLocked merges the fetched tip into HEAD: three trees (the merge base,
-// ours, theirs), of which only the files that differ are looked at, and no
-// file of the work tree is read. The merge is one commit with two parents; the
-// work tree and the index follow it for the files it changed.
-func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, res *SyncResult) (ids []string, all bool, err error) {
+// mergeLocked merges the fetched tip into HEAD: three trees (base, ours,
+// theirs), of which only the files that differ are looked at, and no file of
+// the work tree is read. Ours is the space and theirs the repository, or with
+// o.RemoteIsOurs the other way round. The merge is one commit with two
+// parents; the work tree and the index follow it for the files it changed. A
+// merge on an explicit base that comes to exactly what the tip has makes no
+// commit: the space moves to the tip (merged is false).
+func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base, head, tip string, res *SyncResult) (ids []string, all, merged bool, err error) {
 	repo := y.repo
-	base, err := repo.MergeBase(ctx, head, tip)
-	if err != nil {
-		return nil, false, err
-	}
-	if base == "" {
-		return nil, false, syncErr(SyncUnrelated, nil, "the repository and the space have no history in common")
-	}
 	// The files of the work tree change by the merge; changes that were not
 	// made through the space would be lost.
 	mod, err := repo.ModifiedTracked(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	if len(mod) > 0 {
 		sort.Strings(mod)
-		return nil, false, syncErr(SyncDirty, nil, "the space has changes that were not made through it (%s); commit or restore them first", strings.Join(firstN(mod, 3), ", "))
+		return nil, false, false, syncErr(SyncDirty, nil, "the space has changes that were not made through it (%s); commit or restore them first", strings.Join(firstN(mod, 3), ", "))
 	}
 	oc, err := repo.DiffRaw(ctx, base, head)
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	tc, err := repo.DiffRaw(ctx, base, tip)
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	ours, theirs := deltasOf(oc), deltasOf(tc)
+	if o.RemoteIsOurs {
+		ours, theirs = theirs, ours
+	}
 	paths := make([]string, 0, len(ours)+len(theirs))
 	for p := range ours {
 		paths = append(paths, p)
@@ -628,31 +804,76 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, re
 		return
 	}
 
+	// here is what the space has at a path now: the side the merge is made on.
+	here := func(p string) fstate {
+		_, o1, t1 := states(p)
+		if o.RemoteIsOurs {
+			return t1
+		}
+		return o1
+	}
+
 	put := map[string]gitstore.MergePut{}
 	var remove []string
 	var fileConflicts []FileConflict
 	var pagePaths []string
+	final := map[string]fstate{} // the files that are not pages, as merged
+	copies := map[string]fstate{}
+	keep := func(p string, at string, t fstate) {
+		cp := conflictFilePath(p, t.id)
+		copies[cp] = t
+		fileConflicts = append(fileConflicts, FileConflict{Path: at, CopyPath: cp})
+	}
 	for _, p := range paths {
-		_, o, t := states(p)
 		if isPagePath(p) {
 			pagePaths = append(pagePaths, p)
 			continue
 		}
+		_, o, t := states(p)
 		_, ho := ours[p]
 		_, ht := theirs[p]
 		switch {
 		case o == t || !ht:
-			// the same, or only ours changed: ours stays
+			final[p] = o // the same, or only ours changed: ours stays
 		case !ho:
-			take(put, &remove, p, t)
+			final[p] = t
 		case t.id == "":
-			// theirs deleted what ours changed: ours stays (a change beats a deletion)
+			final[p] = o // theirs deleted what ours changed: ours stays (a change beats a deletion)
 		case o.id == "":
-			take(put, &remove, p, t) // ours deleted what theirs changed
+			final[p] = t // ours deleted what theirs changed
 		default:
-			cp := conflictFilePath(p, t.id)
-			take(put, &remove, cp, t)
-			fileConflicts = append(fileConflicts, FileConflict{Path: p, CopyPath: cp})
+			final[p] = o
+			keep(p, p, t)
+		}
+	}
+	if o.RemoteIsOurs {
+		// A file only theirs has at a name that differs only in case from one
+		// ours has: ours keeps the name.
+		byKey := map[string]string{}
+		for p, f := range final {
+			if _, o, _ := states(p); o.id != "" && f.id != "" {
+				byKey[page.NameKey(p)] = p
+			}
+		}
+		for _, p := range paths {
+			f, ok := final[p]
+			if _, o, _ := states(p); !ok || f.id == "" || o.id != "" {
+				continue
+			}
+			if at := byKey[page.NameKey(p)]; at != "" {
+				final[p] = fstate{}
+				keep(p, at, f)
+			}
+		}
+	}
+	for _, p := range paths {
+		if f, ok := final[p]; ok && f != here(p) {
+			take(put, &remove, p, f)
+		}
+	}
+	for cp, f := range copies {
+		if f != here(cp) {
+			take(put, &remove, cp, f)
 		}
 	}
 
@@ -673,7 +894,7 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, re
 	sort.Strings(idList)
 	blobs, err := repo.ReadBlobsByID(ctx, idList)
 	if err != nil {
-		return nil, false, fmt.Errorf("could not read the pages that differ: %w", err)
+		return nil, false, false, fmt.Errorf("could not read the pages that differ: %w", err)
 	}
 	var bp, op, tp []merge.Page
 	for _, p := range pagePaths {
@@ -688,7 +909,10 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, re
 			tp = append(tp, merge.Page{Path: p, Data: blobs[t.id]})
 		}
 	}
-	mres := merge.Merge(bp, op, tp)
+	mres := merge.MergeWith(bp, op, tp, merge.Options{OursFirst: o.RemoteIsOurs, Used: func(id string) bool {
+		// Of the pages the merge does not look at, which the space has too.
+		return s.idx.HasID(id)
+	}})
 
 	// A path the merge made up (a conflict copy, a numbered name) may be one
 	// a page has that the merge did not look at.
@@ -713,11 +937,11 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, re
 		for n := 2; ; n++ {
 			ex1, err := repo.ExistingPaths(ctx, head, []string{q})
 			if err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			ex2, err := repo.ExistingPaths(ctx, tip, []string{q})
 			if err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			if !ex1[q] && !ex2[q] {
 				break
@@ -747,7 +971,7 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, re
 		}
 	}
 
-	// What the merged pages are, against what ours has.
+	// What the merged pages are, against what the space has.
 	atPath := map[string]merge.Page{}
 	for _, pg := range mres.Pages {
 		atPath[pg.Path] = pg
@@ -758,23 +982,23 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, re
 			o, t = fstate{}, fstate{}
 		}
 		sum := gitstore.BlobID(pg.Data)
-		if o.id != "" && sum == o.id {
-			continue // ours has it as it is
-		}
 		mode := o.mode
 		if mode == "" {
 			mode = t.mode
 		}
+		if h := here(pg.Path); affected[pg.Path] && h.id != "" && sum == h.id && validMode(mode) == validMode(h.mode) {
+			continue // the space has it as it is
+		}
 		f := gitstore.MergePut{Mode: validMode(mode)}
 		if want[sum] {
-			f.ID = sum // theirs, as it is: the blob is in the repository
+			f.ID = sum // one side's, as it is: the blob is in the repository
 		} else {
 			f.Data = pg.Data
 		}
 		put[pg.Path] = f
 	}
 	for _, p := range pagePaths {
-		if _, o, _ := states(p); o.id != "" {
+		if here(p).id != "" {
 			if _, ok := atPath[p]; !ok {
 				remove = append(remove, p)
 			}
@@ -788,7 +1012,23 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, re
 		in[p] = incomingFile{id: f.ID, data: f.Data, mode: f.Mode}
 	}
 	if err := s.refuseUntracked(ctx, repo, head, in); err != nil {
-		return nil, false, err
+		return nil, false, false, err
+	}
+
+	if o.Base != "" {
+		same, err := s.mergesToTip(ctx, repo, head, tip, put, remove)
+		if err != nil {
+			return nil, false, false, err
+		}
+		if same {
+			ids, all, err := s.moveToTip(ctx, y, head, tip, res)
+			if err == nil {
+				// What ours decided is told, though theirs left nothing.
+				res.Conflicts = append(res.Conflicts, mres.Conflicts...)
+				res.FileConflicts = append(res.FileConflicts, fileConflicts...)
+			}
+			return ids, all, false, err
+		}
 	}
 
 	// A merge that changes nothing here (theirs made what ours has) is still a
@@ -801,17 +1041,50 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, head, tip string, re
 	}
 	commit, err := repo.CommitMerge(ctx, tip, put, remove, msg, author, committer)
 	if err != nil {
-		return nil, false, syncErr(SyncOther, err, "could not make the merge: %s", err.Error())
+		return nil, false, false, syncErr(SyncOther, err, "could not make the merge: %s", err.Error())
 	}
 	res.Changed += pages
 	res.Conflicts = append(res.Conflicts, mres.Conflicts...)
 	res.FileConflicts = append(res.FileConflicts, fileConflicts...)
 	ids, all = s.applyDelta(ctx, repo, head, commit)
 	s.log.Info("merged the repository's changes", "pages", pages, "conflicts", len(mres.Conflicts)+len(fileConflicts))
-	return ids, all, nil
+	return ids, all, true, nil
 }
 
-// take applies theirs state of a path: put it, or take it out.
+// mergesToTip reports whether head with put and remove applied is, file for
+// file, what the tip has.
+func (s *Space) mergesToTip(ctx context.Context, repo gitstore.Store, head, tip string, put map[string]gitstore.MergePut, remove []string) (bool, error) {
+	raw, err := repo.DiffRaw(ctx, head, tip)
+	if err != nil {
+		return false, err
+	}
+	want := deltasOf(raw)
+	after := make(map[string]fstate, len(put)+len(remove))
+	for _, p := range remove {
+		after[p] = fstate{}
+	}
+	for p, f := range put {
+		id, mode := f.ID, f.Mode
+		if id == "" {
+			id = gitstore.BlobID(f.Data)
+		}
+		if mode == "" {
+			mode = "100644"
+		}
+		after[p] = fstate{id, mode}
+	}
+	if len(after) != len(want) {
+		return false, nil
+	}
+	for p, d := range want {
+		if f, ok := after[p]; !ok || f != d.now {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// take makes a path what t is: put it, or take it out.
 func take(put map[string]gitstore.MergePut, remove *[]string, p string, t fstate) {
 	if t.id == "" {
 		*remove = append(*remove, p)
