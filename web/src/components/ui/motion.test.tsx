@@ -23,6 +23,8 @@ interface Played {
 }
 let played: Played[] = []
 let less = false
+// How far the page is scrolled down.
+let scrolled = 0
 
 function fakeAnimate(this: HTMLElement, frames: Keyframe[]) {
   let over: () => void
@@ -68,13 +70,15 @@ afterAll(() => {
 beforeEach(() => {
   played = []
   less = false
+  scrolled = 0
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (media: string) => ({ matches: less && media.includes('reduced-motion'), media }) as MediaQueryList,
   )
   // An element has the place its `data-box` gives it, "top height", as the page stands at that moment.
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const [y, h] = (this.getAttribute('data-box') ?? '0 40').split(' ').map(Number)
-    return { left: 0, top: y, width: 300, height: h, right: 300, bottom: y + h, x: 0, y } as DOMRect
+    const top = y - scrolled
+    return { left: 0, top, width: 300, height: h, right: 300, bottom: top + h, x: 0, y: top } as DOMRect
   })
   host = document.createElement('div')
   document.body.append(host)
@@ -182,6 +186,88 @@ describe('a step', () => {
     expect(document.querySelector<HTMLElement>('[data-at="card"]')!.style.overflow).toBe('')
   })
 
+  it('a message that opens while the height moves has its room: the height is not held to one number', async () => {
+    const At = ({ step, open }: { step: string; open: boolean }) => (
+      <Steps step={step} data-at="card" data-box={step === 'a' ? '0 400' : '0 300'} className="flex flex-col">
+        <p key={step}>{step}</p>
+        <Reveal open={open}>
+          <p>Wrong code</p>
+        </Reveal>
+      </Steps>
+    )
+    await show(<At step="a" open={false} />)
+    await show(<At step="b" open={false} />)
+    // The card itself keeps its own height. What moves is the room after its content, from the difference to nothing.
+    expect(of('card')).toHaveLength(0)
+    const room = document.querySelector<HTMLElement>('[data-motion-room]')!
+    expect(played.find((p) => p.el === room)!.frames).toEqual([{ marginTop: '100px' }, { marginTop: '0px' }])
+    await show(<At step="b" open />)
+    expect(played.find((p) => p.el.dataset.slot === 'reveal')!.cut).toBe(false)
+    // It is the last thing in the card, wherever React puts what comes later.
+    expect(Number(room.style.order)).toBeGreaterThan(0)
+    await act(async () => played.forEach((p) => p.end()))
+    expect(document.querySelector('[data-motion-room]')).toBeNull()
+  })
+
+  it('cuts nothing off at the sides: a field as wide as the card keeps its focus ring', async () => {
+    const At = ({ step }: { step: string }) => (
+      <Steps step={step} data-at="card" data-box={step === 'a' ? '0 400' : '0 300'}>
+        <p key={step}>{step}</p>
+      </Steps>
+    )
+    await show(<At step="a" />)
+    await show(<At step="b" />)
+    const { style } = document.querySelector<HTMLElement>('[data-at="card"]')!
+    expect(style.overflowY).toBe('clip')
+    expect(style.overflowX).not.toBe('clip')
+  })
+
+  describe('on a page that is scrolled', () => {
+    const page = document.documentElement
+    const At = ({ step }: { step: string }) => (
+      <Steps step={step} data-at="card" data-box={step === 'a' ? '0 600' : '0 300'}>
+        {/* As the browser does while it lays out the new step. */}
+        <p key={step} ref={(el) => void (el && step === 'b' && (page.scrollTop = scrolled = after))}>
+          {step}
+        </p>
+      </Steps>
+    )
+    let after = 0
+    const go = async (max: number) => {
+      Object.defineProperty(page, 'scrollHeight', { configurable: true, value: 500 + max })
+      Object.defineProperty(page, 'clientHeight', { configurable: true, value: 500 })
+      await show(<At step="a" />)
+      page.scrollTop = scrolled = 170
+      // Scrolling moves what is on the page.
+      let at = 170
+      Object.defineProperty(page, 'scrollTop', {
+        configurable: true,
+        get: () => at,
+        set: (v: number) => void (at = scrolled = v),
+      })
+      await show(<At step="b" />)
+    }
+    afterEach(() => {
+      for (const k of ['scrollHeight', 'clientHeight', 'scrollTop'])
+        delete (page as unknown as Record<string, unknown>)[k]
+      page.scrollTop = 0
+    })
+
+    it('that gets too short, it starts from where it was and follows the height', async () => {
+      after = 142
+      await go(142)
+      expect(page.scrollTop).toBe(170)
+      expect(of('card')).toHaveLength(0)
+    })
+
+    it('that the new field scrolled, it goes there from where it was', async () => {
+      after = 100
+      await go(142)
+      expect(page.scrollTop).toBe(100)
+      expect(of('card')[0].frames[0]).toEqual({ transform: 'translateY(-70px)' })
+    })
+  })
+
   it('measures nothing while the step is the same', async () => {
     await show(<Card step="address" depth={0} />)
     vi.mocked(Element.prototype.getBoundingClientRect).mockClear()
@@ -213,7 +299,8 @@ describe('from one page to the next', () => {
     await show(<Page key="a" name="login" height={400} />)
     played = []
     await show(<Page key="b" name="register" height={600} />)
-    expect(of('register-card')[0].frames).toEqual([{ height: '400px' }, { height: '600px' }])
+    const room = document.querySelector('[data-motion-room]')
+    expect(played.find((p) => p.el === room)!.frames).toEqual([{ marginTop: '-200px' }, { marginTop: '0px' }])
     expect(of('register')[0].frames[0]).toMatchObject({ opacity: 0, transform: 'translateX(0px)' })
     expect(of('login')).toHaveLength(1)
     expect(of('mark')).toHaveLength(0)
@@ -303,6 +390,18 @@ describe('a waiting button', () => {
     expect(b.disabled).toBe(true)
     expect(b.textContent).toBe('Sending…')
   })
+
+  it('as wide as its words keeps them and its width: what the wait is called is only said', async () => {
+    await show(<Button busy={false}>Agree</Button>)
+    await show(<Button busy="Saving…">Agree</Button>)
+    const b = host.querySelector('button')!
+    expect(b.getAttribute('aria-busy')).toBe('true')
+    expect(b.disabled).toBe(true)
+    // In the room they had, seen but not read out; the other way round for the wait.
+    expect(b.querySelector('[data-slot="button-words"][aria-hidden="true"]')!.textContent).toBe('Agree')
+    expect(b.querySelector('.sr-only')!.textContent).toBe('Saving…')
+    expect(b.querySelector('[data-slot="button-spinner"]')!.classList).toContain('absolute')
+  })
 })
 
 describe('the tokens', () => {
@@ -313,6 +412,11 @@ describe('the tokens', () => {
   it('are the same in the stylesheet and in the script', () => {
     expect(tokens).toEqual(MS)
     for (const [name, curve] of Object.entries(EASE)) expect(css).toContain(`--ease-${name}: ${curve};`)
+  })
+  it('less motion takes the movement away, not the wait before a spinner or a placeholder', () => {
+    const calm = css.slice(css.indexOf('prefers-reduced-motion'))
+    expect(calm).toMatch(/\.pb-spinner[^}]*animation-delay: var\(--pb-wait\) !important/)
+    expect(calm).toMatch(/\.pb-late[^}]*animation-delay: var\(--pb-late, 150ms\) !important/)
   })
   it('lie between 150 and 250 ms, but for the release of a press', () => {
     for (const [name, ms] of Object.entries(tokens)) {

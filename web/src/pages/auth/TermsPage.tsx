@@ -165,13 +165,18 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
         {error}
       </FormNotice>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" busy={busy && asked === 'agree'} disabled={busy} onClick={() => void agree()}>
-          {busy && asked === 'agree' ? ts.terms.agreeing : ts.terms.agree}
+        <Button
+          type="button"
+          busy={busy && asked === 'agree' && ts.terms.agreeing}
+          disabled={busy}
+          onClick={() => void agree()}
+        >
+          {ts.terms.agree}
         </Button>
         <Button
           type="button"
           variant="outline"
-          busy={busy && asked === 'leave'}
+          busy={busy && asked === 'leave' && ts.held.signingOut}
           disabled={busy}
           onClick={() => void signOut()}
         >

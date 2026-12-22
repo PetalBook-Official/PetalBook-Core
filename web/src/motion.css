@@ -42,7 +42,20 @@
 }
 /* The mark of a request that runs, in a button: a quick answer never shows it. */
 .pb-spinner {
-    animation: pb-fade var(--transition-duration-fast) ease-out 300ms backwards;
+    animation: pb-fade var(--transition-duration-fast) ease-out var(--pb-wait) backwards;
+}
+/* The words such a mark takes the place of. */
+@keyframes pb-words-wait {
+    to {
+        opacity: 0;
+    }
+}
+.pb-words-wait {
+    animation: pb-words-wait var(--transition-duration-fast) ease-out var(--pb-wait) forwards;
+}
+.pb-spinner,
+.pb-words-wait {
+    --pb-wait: 300ms;
 }
 
 /* On the way to another site: a short run along a line, from one mark to the other. */
@@ -66,6 +79,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    /* What waits before it shows still waits (index.css takes every delay away): else it flashes on a quick answer. */
+    .pb-spinner,
+    .pb-words-wait {
+        animation-delay: var(--pb-wait) !important;
+    }
+    .pb-late {
+        animation-delay: var(--pb-late, 150ms) !important;
+    }
     /* The line stands still, with its run in the middle. */
     .pb-going {
         animation: none;

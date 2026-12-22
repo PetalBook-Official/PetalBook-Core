@@ -588,8 +588,13 @@ export function RegisterWaitingPage() {
           <p className="text-sm font-medium">{tm.waiting.withdrawTitle}</p>
           <p className="text-sm text-muted-foreground">{tm.waiting.withdrawBody}</p>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button type="button" variant="destructive" busy={withdraw.isPending} onClick={() => withdraw.mutate()}>
-              {withdraw.isPending ? tm.waiting.withdrawing : tm.waiting.withdraw}
+            <Button
+              type="button"
+              variant="destructive"
+              busy={withdraw.isPending && tm.waiting.withdrawing}
+              onClick={() => withdraw.mutate()}
+            >
+              {tm.waiting.withdraw}
             </Button>
             <Button type="button" variant="outline" onClick={() => setAsking(false)}>
               {tm.waiting.cancel}

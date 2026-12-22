@@ -110,7 +110,10 @@ interface Part {
 }
 interface Shot {
   root: HTMLElement
+  top: number
   height: number
+  // What around it is scrolled, and how far.
+  scrolled: [Element, number][]
   depth: number
   at: number
   parts: Part[]
@@ -125,7 +128,7 @@ const carryOf = (el: HTMLElement) => el.dataset.carry
 
 // What moves on its own: each child, or, where something in it is carried from step to step, its children in turn.
 function split(el: Element): HTMLElement[] {
-  if (!(el instanceof HTMLElement) || el.dataset.motionGhost !== undefined) return []
+  if (!(el instanceof HTMLElement) || 'motionGhost' in el.dataset || 'motionRoom' in el.dataset) return []
   if (carryOf(el) === undefined && el.querySelector('[data-carry]')) return [...el.children].flatMap(split)
   return [el]
 }
@@ -143,19 +146,32 @@ function look(root: HTMLElement, depth: number): Shot {
       spinner: spinnerShown(node),
     }
   })
+  const scrolled: [Element, number][] = []
+  for (let el = root.parentElement; el; el = el.parentElement) if (el.scrollTop > 0) scrolled.push([el, el.scrollTop])
   // What is there for the browser alone (a password manager's field) has no look.
-  return { root, height: r.height, depth, at: performance.now(), parts: parts.filter((p) => p.box.w > 1) }
+  return {
+    root,
+    top: r.top,
+    height: r.height,
+    scrolled,
+    depth,
+    at: performance.now(),
+    parts: parts.filter((p) => p.box.w > 1),
+  }
 }
 
 // One surface with several stages. When `step` changes, what is on both steps moves to its new place, what is new comes
 // in and what is gone goes out, the way the depth says (deeper comes from the right), and the surface's height follows.
 // Two different elements with one `data-carry` name count as one that moved. Nothing is measured unless the step
 // changes, so typing costs nothing. A surface that takes over from one that has just left (another page of the
-// same kind, which `join` names) goes on from its height.
+// same kind, which `join` names) goes on from its height. It is a flex column: the height is moved by an empty last item
+// that shrinks to nothing (or grows from less than nothing), so the surface always has the height of its content, and
+// a message or a captcha that opens meanwhile has its room.
 export class Steps extends Component<{ step?: string; depth?: number; join?: string } & ComponentProps<'div'>> {
   private root = createRef<HTMLDivElement>()
   private running: Animation[] = []
   private ghosts: HTMLElement | null = null
+  private room: HTMLElement | null = null
 
   private get depth() {
     return this.props.depth ?? 0
@@ -196,9 +212,13 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
   private play(before: Shot, dir: number) {
     const root = this.root.current!
     this.rest()
-    // One owner of the height at a time: what is still opening or closing inside is done at once.
+    // What is still opening or closing inside is done at once, so that the new step is measured as it will be.
     for (const a of root.getAnimations?.({ subtree: true }) ?? []) if (a.id === REVEAL) a.finish()
     const after = look(root, this.depth)
+    // The new step is shorter, and the page could not stay scrolled as far as it was.
+    const pulled = before.scrolled.filter(
+      ([el, top]) => el.scrollTop < top && el.scrollTop >= el.scrollHeight - el.clientHeight - 1,
+    )
     const old = new Set(before.parts)
     const layer = document.createElement('div')
     layer.dataset.motionGhost = ''
@@ -279,12 +299,27 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
       this.ghosts = layer
     }
     for (const start of starts) start()
-    if (Math.abs(before.height - after.height) > 0.5) {
-      root.style.overflow = 'clip'
+    const more = before.height - after.height
+    if (Math.abs(more) > 0.5) {
+      // Only what is below is cut off: at the sides a focus ring may reach over the edge.
+      root.style.overflowY = 'clip'
+      const gap = parseFloat(getComputedStyle(root).rowGap) || 0
+      const room = document.createElement('div')
+      room.dataset.motionRoom = ''
+      room.setAttribute('aria-hidden', 'true')
+      room.style.cssText = `order:9999;pointer-events:none;margin-top:${-gap}px`
+      root.append(room)
+      this.room = room
       this.running.push(
-        flow(root, [{ height: `${before.height}px` }, { height: `${after.height}px` }], { ease: EASE.move }),
+        flow(room, [{ marginTop: `${more - gap}px` }, { marginTop: `${0 - gap}px` }], { ease: EASE.move }),
       )
     }
+    // At its old height again, the page is scrolled as it was, and the browser takes that back as the height goes.
+    for (const [el, top] of pulled) el.scrollTop = top
+    // Scrolled for another reason (to the new field): the surface goes there from where it was.
+    const jumped = before.root === root ? before.top - root.getBoundingClientRect().top : 0
+    if (Math.abs(jumped) > 0.5)
+      this.running.push(flow(root, { transform: `translateY(${jumped}px)` }, { ease: EASE.move }))
     const mine = this.running
     void Promise.allSettled(mine.map((a) => a.finished)).then(() => this.running === mine && this.rest())
   }
@@ -296,7 +331,9 @@ export class Steps extends Component<{ step?: string; depth?: number; join?: str
     for (const a of was) a.cancel()
     this.ghosts?.remove()
     this.ghosts = null
-    if (this.root.current) this.root.current.style.overflow = ''
+    this.room?.remove()
+    this.room = null
+    if (this.root.current) this.root.current.style.overflowY = ''
   }
 
   render() {

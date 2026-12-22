@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { cn } from 'cn'
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate,transform,opacity] duration-press active:duration-0 [-webkit-tap-highlight-color:transparent] outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:not-data-busy:opacity-50 data-busy:px-7 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate,transform,opacity] duration-press active:duration-0 [-webkit-tap-highlight-color:transparent] outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:not-data-busy:opacity-50 data-[busy=beside]:px-7 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -53,25 +53,48 @@ function Button({
 }: ButtonPrimitive.Props &
   VariantProps<typeof buttonVariants> & {
     // The request this button made is running: it takes no other press and keeps its full color, and after a moment a
-    // spinner shows beside its words (which the caller changes: "Signing in…").
-    busy?: boolean
+    // spinner shows beside its words (which the caller changes: "Signing in…"). That needs room: a button as wide as its
+    // words is given what the wait is called instead. It keeps its words and its width, the spinner takes their place,
+    // and the name is said, not shown.
+    busy?: boolean | string
   }) {
+  const over = typeof busy === 'string' && busy !== ''
   const waiting = busy && {
     disabled: true,
     'aria-busy': true,
-    'data-busy': '',
-    children: [
-      // No width of its own (the negative margin gives back the gap), so the words stay where they are.
-      <span
-        key="spinner"
-        aria-hidden="true"
-        data-slot="button-spinner"
-        className="pb-spinner relative -mr-1.5 flex h-4 w-0 items-center"
-      >
-        <Loader2 className="absolute right-1.5 animate-spin" />
-      </span>,
-      <Fragment key="words">{props.children}</Fragment>,
-    ],
+    'data-busy': over ? 'over' : 'beside',
+    children: over ? (
+      <span className="relative inline-flex min-w-0 items-center justify-center">
+        <span className="sr-only">{busy}</span>
+        <span
+          aria-hidden="true"
+          data-slot="button-words"
+          className="pb-words-wait inline-flex min-w-0 items-center gap-1.5"
+        >
+          {props.children}
+        </span>
+        <span
+          aria-hidden="true"
+          data-slot="button-spinner"
+          className="pb-spinner absolute inset-0 flex items-center justify-center"
+        >
+          <Loader2 className="animate-spin" />
+        </span>
+      </span>
+    ) : (
+      [
+        // No width of its own (the negative margin gives back the gap), so the words stay where they are.
+        <span
+          key="spinner"
+          aria-hidden="true"
+          data-slot="button-spinner"
+          className="pb-spinner relative -mr-1.5 flex h-4 w-0 items-center"
+        >
+          <Loader2 className="absolute right-1.5 animate-spin" />
+        </span>,
+        <Fragment key="words">{props.children}</Fragment>,
+      ]
+    ),
   }
   return (
     <ButtonPrimitive

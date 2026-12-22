@@ -18,10 +18,18 @@ export function raiseCover(screen: HTMLElement | null) {
   if (!screen?.isConnected || !motionOk()) return
   const at = screen.getBoundingClientRect()
   const wait = spinnerShown(screen)
-  const el = makeGhost(screen)
+  const copy = makeGhost(screen)
+  copy.style.height = '100%'
+  // On the ground of the page, which its own lets through: the app does not show under it before it fades.
+  const el = document.createElement('div')
+  el.className = 'bg-background'
   el.dataset.motionGhost = ''
+  el.setAttribute('inert', '')
+  el.setAttribute('aria-hidden', 'true')
+  el.append(copy)
   Object.assign(el.style, {
     position: 'fixed',
+    pointerEvents: 'none',
     zIndex: '60',
     left: `${at.left}px`,
     top: `${at.top}px`,
@@ -31,10 +39,10 @@ export function raiseCover(screen: HTMLElement | null) {
   showSpinner(el, wait)
   // The dots of a password stay, over letters that mean nothing: the field would seem to be cleared as it is accepted.
   const typed = screen.querySelectorAll('input')
-  el.querySelectorAll('input').forEach((copy, i) => {
+  el.querySelectorAll('input').forEach((field, i) => {
     if (typed[i]?.type !== 'password') return
-    copy.style.setProperty('-webkit-text-security', 'disc')
-    copy.value = 'x'.repeat(typed[i].value.length)
+    field.style.setProperty('-webkit-text-security', 'disc')
+    field.value = 'x'.repeat(typed[i].value.length)
   })
   document.body.append(el)
   cover = { el, timer: setTimeout(fade, HOLD_MS) }

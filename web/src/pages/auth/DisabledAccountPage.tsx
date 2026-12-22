@@ -51,10 +51,10 @@ export default function DisabledAccountPage() {
           type="button"
           variant="outline"
           className="justify-self-start"
-          busy={busy}
+          busy={busy && ts.disabled.signingOut}
           onClick={() => void signOut()}
         >
-          {busy ? ts.disabled.signingOut : ts.disabled.signOut}
+          {ts.disabled.signOut}
         </Button>
       </div>
     </AuthLayout>

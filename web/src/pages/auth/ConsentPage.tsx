@@ -248,21 +248,21 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="submit"
-            busy={busy === 'allow'}
+            busy={busy === 'allow' && oa.consent.allowing}
             disabled={busy !== null || left || offered.length === 0}
             className="max-sm:w-full"
           >
-            {busy === 'allow' ? oa.consent.allowing : oa.consent.allow}
+            {oa.consent.allow}
           </Button>
           <Button
             type="button"
             variant="outline"
-            busy={busy === 'deny'}
+            busy={busy === 'deny' && oa.consent.denying}
             disabled={busy !== null || left}
             onClick={() => void decide(false)}
             className="max-sm:w-full"
           >
-            {busy === 'deny' ? oa.consent.denying : oa.consent.deny}
+            {oa.consent.deny}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">{oa.consent.signedInAs(info.user.name)}</p>

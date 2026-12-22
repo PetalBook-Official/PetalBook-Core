@@ -67,6 +67,12 @@ describe('the cover from the sign-in to the app', () => {
     expect(cover()!.querySelector('input')!.value).toBe('xxxxxxx')
   })
 
+  it('has a solid ground of its own: a page whose own ground lets light through does not show the app', async () => {
+    await raise()
+    expect(cover()!.classList).toContain('bg-background')
+    expect(cover()!.firstElementChild!.tagName).toBe('FORM')
+  })
+
   it('fades when the app is there, and is gone at the end', async () => {
     await raise()
     expect(fading()).toBe(false)

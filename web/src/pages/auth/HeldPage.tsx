@@ -54,8 +54,14 @@ export default function HeldPage() {
       <FormNotice attempt={attempt} stale={stale}>
         {error}
       </FormNotice>
-      <Button type="button" variant="outline" className="self-start" busy={busy} onClick={() => void signOut()}>
-        {busy ? ts.held.signingOut : ts.held.signOut}
+      <Button
+        type="button"
+        variant="outline"
+        className="self-start"
+        busy={busy && ts.held.signingOut}
+        onClick={() => void signOut()}
+      >
+        {ts.held.signOut}
       </Button>
     </AuthLayout>
   )

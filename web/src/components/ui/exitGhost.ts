@@ -64,6 +64,9 @@ export function spinnerShown(from: Element): string {
 export function showSpinner(ghost: Element, opacity: string) {
   const el = ghost.querySelector<HTMLElement>(SPINNER)
   if (el) el.style.opacity = opacity
+  // The words it lies over fade as it comes.
+  const words = ghost.querySelector<HTMLElement>('[data-slot="button-words"]')
+  if (words && opacity) words.style.opacity = `${1 - Number(opacity)}`
 }
 
 export function useExitGhost() {
