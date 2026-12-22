@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { tt } from '@/i18n/templates'
@@ -406,6 +407,27 @@ describe('the templates section: someone who manages the space', () => {
     await settle(() => dialog().querySelector('li[data-default]') === null, 'the folder default gone')
     expect(field('template-quick').value).toBe('')
     expect(listed().defaults).toEqual({ folders: {}, quickNote: '' })
+  })
+
+  it('leaves what is being typed on another template when a deletion closed early is done', async () => {
+    await openSingle()
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    hold = (method) => (method === 'DELETE' ? held : 0)
+    const ask = (label: string) => [...alertDialog()!.querySelectorAll('button')].find((b) => b.textContent === label)
+    await click(row('日记')!.querySelector('button'))
+    await settle(() => button(tt.settings.delete) !== undefined, 'the editor')
+    await click(button(tt.settings.delete))
+    await settle(() => alertDialog() !== null, 'the question')
+    await click(ask(tt.settings.deleteConfirm))
+    if (alertDialog()) await click(ask(tt.cancel))
+    await settle(() => alertDialog() === null, 'the question closed')
+    await click(row('会议')!.querySelector('button'))
+    await settle(() => field('template-title')?.value === '会议', 'the other editor')
+    await type(field('template-title'), 'my long typed text')
+    await act(async () => letGo())
+    await settle(() => row('日记') === null, 'the deletion')
+    expect(field('template-title')?.value).toBe('my long typed text')
   })
 
   it('does not delete what someone else changed meanwhile, and says so', async () => {

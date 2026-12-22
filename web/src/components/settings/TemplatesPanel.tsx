@@ -33,6 +33,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { useRefusal } from '@/components/layout/useSpaceState'
 import {
   draftOf,
   FORM_KEYS,
@@ -97,7 +98,8 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
                       others={names}
                       defaults={defaults}
                       canManage={canManage}
-                      onClose={() => setOpen(null)}
+                      // Only itself: a deletion answered late leaves what has been opened since.
+                      onClose={() => setOpen((now) => (now === tpl.name ? null : now))}
                     />
                   </div>
                 )}
@@ -227,20 +229,17 @@ function DeleteTemplate({
               variant="destructive"
               disabled={del.isPending}
               onClick={() =>
-                del.mutate(
-                  { name: template.name, baseRev: template.rev },
-                  {
-                    onSuccess: () => {
-                      toast.success(tt.settings.deleted)
-                      onGone()
-                    },
-                    onError: (e) =>
-                      toast.error(
-                        e instanceof ApiError && e.code === 'conflict'
-                          ? tt.settings.deleteChanged
-                          : templateMessage(e, errorMessage(e, tt.settings.deleteFailed)),
-                      ),
+                void del.mutateAsync({ name: template.name, baseRev: template.rev }).then(
+                  () => {
+                    toast.success(tt.settings.deleted)
+                    onGone()
                   },
+                  (e) =>
+                    toast.error(
+                      e instanceof ApiError && e.code === 'conflict'
+                        ? tt.settings.deleteChanged
+                        : templateMessage(e, errorMessage(e, tt.settings.deleteFailed)),
+                    ),
                 )
               }
             >
@@ -342,7 +341,7 @@ function TemplateEditor({
   )
   const [header, setHeader] = useState<HeaderDraft>(() => kept?.header ?? draftOf(template?.meta))
   const [body, setBody] = useState(kept?.body ?? savedBody)
-  const [error, setError] = useState('')
+  const [error, setError, told] = useRefusal()
   // A save was refused because the template changed meanwhile (or the text comes back from such a refusal).
   const [conflict, setConflict] = useState(kept !== null && template !== null && template.rev !== kept.base.rev)
 
@@ -388,6 +387,8 @@ function TemplateEditor({
       if (isNew) onCreated?.(saved.name)
       else adopt(saved)
     } catch (e) {
+      // A conflict sets no words in the form, so it is told of here.
+      if (told(e)) return
       if (e instanceof ApiError && e.code === 'conflict') {
         // The template is read again by the hook; the form keeps what was typed, and shows their version beside it.
         if (isNew) setError(tt.settings.nameExists)
@@ -678,10 +679,9 @@ function DefaultsSection({
           disabled={!canManage || setQuick.isPending}
           onChange={(e) => {
             const to = e.target.value
-            setQuick.mutate(to, {
-              onSuccess: () => toast.success(to === '' ? tt.defaults.removed : tt.defaults.saved),
-              onError: fail,
-            })
+            void setQuick
+              .mutateAsync(to)
+              .then(() => toast.success(to === '' ? tt.defaults.removed : tt.defaults.saved), fail)
           }}
         >
           <option value="">{tt.defaults.none}</option>
@@ -714,7 +714,7 @@ function DefaultsSection({
                   size="sm"
                   disabled={setFolder.isPending}
                   aria-label={tt.defaults.removeOf(path)}
-                  onClick={() => setFolder.mutate({ folder: path, template: '' }, { onError: fail })}
+                  onClick={() => void setFolder.mutateAsync({ folder: path, template: '' }).catch(fail)}
                 >
                   <Trash2 aria-hidden="true" />
                   {tt.defaults.remove}
@@ -730,17 +730,11 @@ function DefaultsSection({
           onSubmit={(e) => {
             e.preventDefault()
             if (folder === '' || template === '') return
-            setFolder.mutate(
-              { folder, template },
-              {
-                onSuccess: () => {
-                  toast.success(tt.defaults.saved)
-                  setPickedFolder('')
-                  setPickedTemplate('')
-                },
-                onError: fail,
-              },
-            )
+            void setFolder.mutateAsync({ folder, template }).then(() => {
+              toast.success(tt.defaults.saved)
+              setPickedFolder('')
+              setPickedTemplate('')
+            }, fail)
           }}
         >
           <NativeSelect

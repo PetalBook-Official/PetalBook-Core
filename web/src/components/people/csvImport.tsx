@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { readPeopleCsv } from '@/lib/csv'
 import { useServerOrigin } from '@/lib/publicAddress'
 import { t } from '@/i18n'
@@ -44,7 +45,12 @@ export interface CsvImport {
 
 // The state of one CSV import: the text, its rows checked by the server without writing (a dry run), then the
 // same rows applied. The roles a file may name are those of the dialog (by key or by label).
-export function useCsvImport(run: BatchRunner, roles: RoleOption[] | undefined, defaultRole: string): CsvImport {
+export function useCsvImport(
+  run: BatchRunner,
+  roles: RoleOption[] | undefined,
+  defaultRole: string,
+  lost?: string,
+): CsvImport {
   const [text, setText] = useState('')
   const [fileName, setFileName] = useState('')
   const [role, setRole] = useState(defaultRole)
@@ -52,6 +58,7 @@ export function useCsvImport(run: BatchRunner, roles: RoleOption[] | undefined, 
   const [answer, setAnswer] = useState<BatchAnswer | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const { told } = useToldByToast()
 
   const normalize = (r: BatchRowIn): BatchRowIn => {
     if (!roles) {
@@ -90,6 +97,8 @@ export function useCsvImport(run: BatchRunner, roles: RoleOption[] | undefined, 
       setBusy(false)
       return a
     } catch (e) {
+      // Only what writes is told of: a check that failed changed nothing.
+      if (told(e, lost ?? tp.csv.apply(rows.length))) return null
       fail(e)
     }
     setBusy(false)

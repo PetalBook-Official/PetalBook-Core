@@ -85,6 +85,7 @@ import { BrandIcon } from '@/components/brand/BrandIcon'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { Radio } from '@/components/ui/radio'
+import { useRefusal } from '@/components/layout/useSpaceState'
 import { inPlace } from '@/lib/place'
 
 // What a space owner sees under Sync: the remote repository, connected,
@@ -125,7 +126,7 @@ export function ImportSection({ space }: { space: string }) {
 export function InboxSection({ space, readOnly = false, why }: { space: SpaceInfo; readOnly?: boolean; why?: string }) {
   const update = useUpdateSpace()
   const [value, setValue] = useState(space.inbox)
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -191,7 +192,7 @@ function MoveOffer({ space }: { space: string }) {
   const effective = useEffectiveStorageMode()
   const move = useMoveStorage(space)
   const [job, setJob] = useState<Job | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
   const [connect, setConnect] = useState(false)
   // The space's own view of its move (its owners cannot read the administration's jobs): how far it came, and why it
   // failed when it did.
@@ -210,13 +211,13 @@ function MoveOffer({ space }: { space: string }) {
   const running = shown !== null && (shown.state === 'queued' || shown.state === 'running')
   const go = () => {
     setError('')
-    move.mutate(to, {
-      onSuccess: (r) => {
+    void move.mutateAsync(to).then(
+      (r) => {
         if ('job' in r) setJob(r.job)
         else setConnect(true)
       },
-      onError: (e) => setError(moveError(e)),
-    })
+      (e) => setError(moveError(e)),
+    )
   }
   return (
     <SettingsSection title={tm.offer.title} id="move-title">
@@ -871,7 +872,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       : null,
   )
   const [keyBusy, setKeyBusy] = useState(false)
-  const [keyError, setKeyError] = useState('')
+  const [keyError, setKeyError, told] = useRefusal()
   const [rotateOpen, setRotateOpen] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [fieldError, setFieldError] = useState<{ url?: string; token?: string; key?: string }>({})
@@ -932,6 +933,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       toast.success(existing ? t.remote.updated : t.remote.connected)
       onDone?.()
     } catch (err) {
+      if (told(err)) return
       setError(err)
     } finally {
       // The mutation holds the request, token included: let go of it at once.

@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { useRefusal } from '@/components/layout/useSpaceState'
 import { FIELD_KINDS, fieldKeyProblem, typeNameProblem } from '@/lib/pageTypes'
 import { absoluteTime } from '@/lib/time'
 import { tp } from '@/i18n/props'
@@ -57,41 +58,45 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
           </SettingsNote>
         )}
         <ul className="grid gap-2">
-          {list.map((type) => (
-            <li key={type.name} data-type={type.name} className="rounded-lg border">
-              <button
-                type="button"
-                aria-expanded={open === type.name}
-                onClick={() => setOpen(open === type.name ? null : type.name)}
-                className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 ${CARD_EDGE}`}
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{type.title || type.name}</span>
-                  <span className="block truncate font-mono text-xs text-muted-foreground">{type.name}</span>
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {type.error ? tp.types.broken : tp.types.fieldCount(type.fields.length)}
-                </span>
-              </button>
-              {open === type.name && (
-                <div className={`border-t p-3 ${CARD_EDGE}`}>
-                  {type.error ? (
-                    <BrokenType type={type} canManage={canManage} bindings={bindings} onGone={() => setOpen(null)} />
-                  ) : (
-                    <TypeEditor
-                      key={JSON.stringify(type)}
-                      type={type}
-                      others={list.map((x) => x.name)}
-                      bindings={bindings}
-                      canManage={canManage}
-                      onClose={() => setOpen(null)}
-                      onGone={() => setOpen(null)}
-                    />
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
+          {list.map((type) => {
+            // Only itself: a deletion answered late leaves what has been opened since.
+            const close = () => setOpen((now) => (now === type.name ? null : now))
+            return (
+              <li key={type.name} data-type={type.name} className="rounded-lg border">
+                <button
+                  type="button"
+                  aria-expanded={open === type.name}
+                  onClick={() => setOpen(open === type.name ? null : type.name)}
+                  className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 ${CARD_EDGE}`}
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{type.title || type.name}</span>
+                    <span className="block truncate font-mono text-xs text-muted-foreground">{type.name}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {type.error ? tp.types.broken : tp.types.fieldCount(type.fields.length)}
+                  </span>
+                </button>
+                {open === type.name && (
+                  <div className={`border-t p-3 ${CARD_EDGE}`}>
+                    {type.error ? (
+                      <BrokenType type={type} canManage={canManage} bindings={bindings} onGone={close} />
+                    ) : (
+                      <TypeEditor
+                        key={JSON.stringify(type)}
+                        type={type}
+                        others={list.map((x) => x.name)}
+                        bindings={bindings}
+                        canManage={canManage}
+                        onClose={close}
+                        onGone={close}
+                      />
+                    )}
+                  </div>
+                )}
+              </li>
+            )
+          })}
           {open === 'new' && (
             <li className={`rounded-lg border p-3 ${CARD_EDGE}`} data-type="new">
               <TypeEditor
@@ -200,10 +205,9 @@ function BindingsSection({
                   disabled={bind.isPending}
                   aria-label={tp.bindings.unbindOf(b.folder === '' ? tp.bindings.root : b.folder)}
                   onClick={() =>
-                    bind.mutate(
-                      { folder: b.folder, type: '' },
-                      { onError: (e) => toast.error(errorMessage(e, tp.bindings.failed)) },
-                    )
+                    void bind
+                      .mutateAsync({ folder: b.folder, type: '' })
+                      .catch((e) => toast.error(errorMessage(e, tp.bindings.failed)))
                   }
                 >
                   {tp.bindings.unbind}
@@ -265,20 +269,17 @@ function DeleteType({ type, bindings, onGone }: { type: PageType; bindings: Fold
               variant="destructive"
               disabled={del.isPending}
               onClick={() =>
-                del.mutate(
-                  { name: type.name, baseRev: type.rev },
-                  {
-                    onSuccess: () => {
-                      toast.success(tp.types.deleted)
-                      onGone()
-                    },
-                    onError: (e) =>
-                      toast.error(
-                        e instanceof ApiError && e.code === 'conflict'
-                          ? tp.types.deleteChanged
-                          : errorMessage(e, tp.types.deleteFailed),
-                      ),
+                void del.mutateAsync({ name: type.name, baseRev: type.rev }).then(
+                  () => {
+                    toast.success(tp.types.deleted)
+                    onGone()
                   },
+                  (e) =>
+                    toast.error(
+                      e instanceof ApiError && e.code === 'conflict'
+                        ? tp.types.deleteChanged
+                        : errorMessage(e, tp.types.deleteFailed),
+                    ),
                 )
               }
             >
@@ -357,7 +358,7 @@ function TypeEditor({
   const [name, setName] = useState('')
   const [title, setTitle] = useState(type?.title ?? '')
   const [fields, setFields] = useState<FieldDraft[]>(() => draftsOf(type))
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
   const isNew = type === null
 
   const before = useMemo(() => JSON.stringify(inputOf(type?.title ?? '', draftsOf(type))), [type])

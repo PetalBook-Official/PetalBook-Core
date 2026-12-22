@@ -20,6 +20,7 @@ import { tp } from '@/i18n/people'
 import { CsvBody, useCsvImport, type RoleOption } from './csvImport'
 import { DialogTabs, ResponsiveDialog } from './ResponsiveDialog'
 import { Checkbox } from '@/components/ui/checkbox'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 
 // Something to pick: a person (by username, which is what a batch names) or a group (by id).
 export interface Pick {
@@ -161,6 +162,8 @@ interface AddPeopleProps {
   csvRun?: BatchRunner
   csvHelp?: string
   mailPage?: string
+  // What heads a refusal that comes after the dialog is gone (what was being done, without it).
+  lost?: string
   // A tab of its own after the others (the invitation link of a tenant).
   extra?: { label: string; body: ReactNode }
   // The tab it opens on (the first it has by default).
@@ -183,17 +186,20 @@ function AddPeopleInner({
   mailPage,
   extra,
   startOn,
+  lost,
 }: AddPeopleProps) {
   const [tab, setTab] = useState<Tab>(startOn ?? (pick ? 'pick' : csvRun ? 'csv' : 'extra'))
   const [selected, setSelected] = useState<Map<string, Pick>>(new Map())
   const [role, setRole] = useState(defaultRole)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const { told } = useToldByToast()
   const run = useBatchRunner(csvRun ?? (() => Promise.reject(new Error('no batch'))))
   const csv = useCsvImport(
     (rows, dryRun) => run.mutateAsync({ rows, dryRun }) as Promise<BatchAnswer>,
     roles,
     defaultRole,
+    lost,
   )
 
   const tabs: { id: Tab; label: string }[] = []
@@ -210,6 +216,7 @@ function AddPeopleInner({
       toast.success(tp.addedN(selected.size))
       onOpenChange(false)
     } catch (e) {
+      if (told(e, lost ?? title)) return
       setError(e instanceof Error ? e.message : tp.failed)
     }
     setBusy(false)

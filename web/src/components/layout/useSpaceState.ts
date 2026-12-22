@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useSpaceId } from '@/api/hooks'
+import { useActiveSpace, useSpaceId } from '@/api/hooks'
 import { t } from '@/i18n'
 
 // State of what is open over the shell (a dialog, a menu), which belongs to the space it was opened in: it names a
@@ -32,4 +32,28 @@ export function useToldByToast() {
     return gone.current
   }, [])
   return { gone, told }
+}
+
+// What heads a refusal that comes after the form is gone: it names the space, as the render that sent the save had it.
+export function useNotSaved(): string {
+  const { id, spaces } = useActiveSpace()
+  return t.settingsUi.notSaved(spaces.find((s) => s.id === id)?.name ?? '')
+}
+
+// The refusal a form of the settings shows in itself: what is set once the form is gone (its space was left, or the
+// settings were closed) is said by a toast that names the space. `told` is for a form that keeps more than the words:
+// it says a refusal that way and answers true.
+export function useRefusal(): [string, (error: string) => void, (e: unknown) => boolean] {
+  const [error, setError] = useState('')
+  const { gone, told } = useToldByToast()
+  const failed = useNotSaved()
+  const say = useCallback(
+    (text: string) => {
+      if (!gone.current) setError(text)
+      else if (text) toast.error(t.fmt.labeled(failed, text))
+    },
+    [gone, failed],
+  )
+  const tell = useCallback((e: unknown) => told(e, failed), [told, failed])
+  return [error, say, tell]
 }

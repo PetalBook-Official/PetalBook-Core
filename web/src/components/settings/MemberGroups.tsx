@@ -34,6 +34,7 @@ import { spaceRoleName } from '@/lib/roleNames'
 import { tr } from '@/i18n/roles'
 import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import type { RoleOption } from '@/components/people/csvImport'
+import { useNotSaved, useRefusal } from '@/components/layout/useSpaceState'
 import { CARD_EDGE } from '@/lib/density'
 
 const tgs = tg.space
@@ -69,7 +70,7 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
   const picker = useSpaceRoleChoices(space.id, manage && !space.personal)
   const setRole = useSetGroupRole(space.id)
   const remove = useRemoveGroup(space.id)
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
   const [asking, setAsking] = useState<GroupMember | null>(null)
   const [adding, setAdding] = useState(false)
 
@@ -199,11 +200,13 @@ function AddGroupDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const add = useAddGroup(space)
+  const lost = useNotSaved()
   return (
     <AddPeopleDialog
       open={open}
       onOpenChange={onOpenChange}
       title={tgs.addTitle}
+      lost={lost}
       description={tp.addGroupsHelp}
       kind="groups"
       roles={options}

@@ -86,7 +86,7 @@ export function DailyBlock({ now }: { now: Date }) {
           {th.daily.noMatch}{' '}
           <button
             type="button"
-            onClick={() => openSettings('home')}
+            onClick={() => openSettings('home', space)}
             {...settingsPreload}
             className="text-brand underline underline-offset-4"
           >

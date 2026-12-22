@@ -23,7 +23,7 @@ import { useOtherTenantOfSpace } from './useSpaceTenant'
 export function SpaceGate() {
   const { space = '' } = useParams()
   const spaces = useSpaces()
-  const { spaces: all, resolving } = useActiveSpace()
+  const { spaces: all, resolving, failed } = useActiveSpace()
   const current = all.find((s) => s.id === space)
   const { pathname } = useLocation()
   // A space the current organization's list does not have may be one of another organization of the person's, or of
@@ -52,8 +52,7 @@ export function SpaceGate() {
   // move to the other place (adopt) is made at once, and a question about where the space is that failed says so.
   if (other.failed) return <ErrorState message={other.failed.message} onRetry={other.retry} />
   if (spaces.isPending || other.pending || other.tenant || resolving) return <PageFallback />
-  if (spaces.isError && !spaces.data)
-    return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+  if (failed) return <ErrorState message={failed.message} onRetry={failed.retry} />
   if (!current) return <NotFoundPage message={t.editor.spaceMissing} />
   if (current.disabled) return <SpaceDisabled space={current} />
   // An administrator who is not a member manages the space but reads it only in an audited view. The settings are the

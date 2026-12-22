@@ -1,11 +1,12 @@
-import { type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { matchPath, useNavigate } from 'react-router'
 import { useActiveSpace, useRenameSpace, useSession } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { settingsPath } from '@/components/settings/sections'
 import { useOpenSettings, type SettingsState } from '@/components/settings/useSettings'
 import { can as canDo } from '@/lib/access'
 import { isLocalMulti } from '@/lib/localSpaces'
+import { parseAddress } from '@/lib/orgAddress'
 import { can } from '@/lib/permissions'
 import { spaceUrls } from '@/lib/urls'
 import { viewAsId } from '@/lib/viewAs'
@@ -38,6 +39,13 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
   const local = isLocalMulti(session)
   const [dialog, setDialog, close] = useSpaceState<'new' | 'rename' | 'remove' | 'report'>()
   const reportable = useReportAvailable() && reportableSpace(current)
+  // For an answer that comes late, on a page with no space in its address: the space shown here, none once what offered
+  // the actions has left the screen.
+  const shown = useRef<string | null>(null)
+  useEffect(() => {
+    shown.current = id
+    return () => void (shown.current = null)
+  }, [id])
   // A view as a person makes nothing, and its settings are not the person's to show (lib/viewAs).
   if (viewAsId() !== null) return { actions: [], dialogs: null }
 
@@ -57,7 +65,7 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
       ? [{ key: 'remove' as const, label: t.spaces.removeFromApp, disabled: !current, run: () => setDialog('remove') }]
       : []),
     // Everyone sees the settings (the members, at least); what they may change there depends on the permissions.
-    { key: 'settings', label: t.spaces.settings, disabled: !current, run: () => id && openSettings('general') },
+    { key: 'settings', label: t.spaces.settings, disabled: !current, run: () => id && openSettings('general', id) },
     ...(reportable ? [{ key: 'report' as const, label: tmo.report.space, run: () => setDialog('report') }] : []),
   ]
   const dialogs = (
@@ -87,8 +95,11 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
         space={dialog === 'remove' && current ? current : null}
         onOpenChange={(o) => !o && close()}
         onRemoved={(gone: SpaceInfo) => {
-          // The space in use is gone: `/` goes to the one left, or to the page that asks for a first one.
-          if (gone.id === id) navigate('/', { replace: true })
+          // The space in use is gone: `/` goes to the one left, or to the page that asks for a first one. A person who
+          // has gone to another space meanwhile stays there.
+          // The address is read at the time of the answer: what offered the actions may be gone by then ("Me").
+          const at = matchPath({ path: '/s/:space', end: false }, parseAddress(window.location.pathname).path)
+          if (gone.id === (at?.params.space ?? shown.current)) navigate('/', { replace: true })
         }}
       />
       <NameDialog

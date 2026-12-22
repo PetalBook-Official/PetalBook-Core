@@ -1056,6 +1056,7 @@ export const en: Messages = {
   // be in the user menu, the sidebar footer and three separate pages.
   settingsUi: {
     title: 'Settings',
+    notSaved: (space: string) => `Changes to “${space}” were not saved`,
     close: 'Close settings',
     back: 'Back',
     nav: 'Settings sections',

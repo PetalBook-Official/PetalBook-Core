@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { tp } from '@/i18n/props'
@@ -17,7 +18,13 @@ vi.mock('./TypesPanel', async (importOriginal) => {
 })
 
 beforeAll(installDomShims)
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  hold = () => 0
+})
+
+// Which requests are held back, and until when; a test sets it while the section is open.
+let hold: (method: string, url: string) => number | Promise<unknown> = () => 0
 
 let m: FxMounted | undefined
 afterEach(async () => {
@@ -53,7 +60,11 @@ const TASK = {
 }
 
 async function openSingle(seed: (server: FixtureServer) => void = (s) => void send(s, 'PUT', '/types/task', TASK)) {
-  m = await mount(routes, { entries: (server) => (seed(server), ['/settings/types']), fixtures: { mode: 'single' } })
+  m = await mount(routes, {
+    entries: (server) => (seed(server), ['/settings/types']),
+    fixtures: { mode: 'single' },
+    delay: (method, url) => hold(method, url),
+  })
   await settle(() => dialog() !== null && panelText().includes(tp.types.title), 'the section')
 }
 
@@ -229,6 +240,30 @@ describe('the types section: someone who manages the space', () => {
     await settle(() => dialog().querySelector('li[data-binding]') === null, 'the binding gone')
     expect(panelText()).toContain(tp.types.none)
     expect(panelText()).toContain(tp.types.noneExample)
+  })
+
+  it('leaves what is being typed on another type when a deletion closed early is done', async () => {
+    await openSingle((s) => {
+      send(s, 'PUT', '/types/task', TASK)
+      send(s, 'PUT', '/types/note', { title: 'Note', fields: [] })
+    })
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    hold = (method) => (method === 'DELETE' ? held : 0)
+    const question = () => document.querySelector('[role="alertdialog"]')
+    const ask = (label: string) => [...question()!.querySelectorAll('button')].find((b) => b.textContent === label)
+    const title = () => dialog().querySelector<HTMLInputElement>('#type-title')
+    await click(typeRow('task')!.querySelector('button'))
+    await click(button(tp.types.delete))
+    await settle(() => question() !== null, 'the question')
+    await click(ask(tp.types.deleteConfirm))
+    if (question()) await click(ask(tp.cancel))
+    await settle(() => question() === null, 'the question closed')
+    await click(typeRow('note')!.querySelector('button'))
+    await type(title()!, 'my long typed text')
+    await act(async () => letGo())
+    await settle(() => typeRow('task') === null, 'the deletion')
+    expect(title()?.value).toBe('my long typed text')
   })
 
   it('does not save over a change someone else made meanwhile: it says so, and the type is read again', async () => {

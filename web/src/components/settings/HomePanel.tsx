@@ -36,6 +36,7 @@ import { SourceFields, type SourceChoices } from './SourceFields'
 import { SourceList } from './SourceList'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 import { Radio } from '@/components/ui/radio'
+import { useRefusal } from '@/components/layout/useSpaceState'
 
 // The "Home" section: where the text of the day at the top of the space's home page comes from, one page per
 // language (the first is "all languages", which every language without a page of its own falls back to). For each:
@@ -102,7 +103,7 @@ function Editor({
   })
   const [inherit, setInherit] = useState(prefs?.inherit ?? true)
   const [tab, setTab] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
   const busy = saveSettings.isPending || savePrefs.isPending
   const draft: LangDraft = drafts[tab] ?? emptyDraft()
   const set = (patch: Partial<LangDraft>) =>
