@@ -3,11 +3,11 @@ import { Download, FileArchive } from 'lucide-react'
 import { toast } from 'sonner'
 import { myExportUrl } from '@/api/client'
 import { exportActive, useMyExports, useStartAccountExport } from '@/api/myExports'
-import type { MyExport, MyExportList } from '@/api/types'
-import type { UseQueryResult } from '@tanstack/react-query'
+import type { MyExport } from '@/api/types'
 import { StatusDot } from '@/components/admin/StatusDot'
 import type { StatusTone } from '@/components/admin/StatusBadge'
-import { daysUntil } from '@/components/export/MyExportRow'
+import { daysUntil, MyExportRow } from '@/components/export/MyExportRow'
+import { useRemoveExport } from '@/components/export/useRemoveExport'
 import { fitScreen } from '@/components/admin/manage/shared'
 import { Button } from '@/components/ui/button'
 import {
@@ -32,25 +32,20 @@ const TONE: Record<MyExport['state'], StatusTone> = {
 
 // Download my account data (docs/api.md, "Download my account data"): what the zip holds, one button that asks for it
 // (the client asks the person to verify themselves again by itself when the server wants it), and where the last
-// request stands. It is a part of the My data section, beside the person's exports. Accounts mode only.
+// request stands. It is a part of Profile, above Delete account, and the one place the copy is shown: its state, its
+// download and its delete. Accounts mode only.
 // `restricted` is the page of a disabled account (pages/auth/DisabledAccountPage): its session reaches nothing but this,
-// so there is no list of exports beside it, no verifying again to promise, and no spaces to export.
-export function AccountDataSection({
-  restricted = false,
-  shared,
-}: {
-  restricted?: boolean
-  // The list of exports when the page that holds the section reads it already (one reader, one poll).
-  shared?: UseQueryResult<MyExportList>
-}) {
+// so there is no verifying again to promise and no spaces to export.
+export function AccountDataSection({ restricted = false }: { restricted?: boolean }) {
   const a = tmx.account
-  const own = useMyExports(shared === undefined)
-  const list = shared ?? own
+  const list = useMyExports()
+  const { busy: removing, remove } = useRemoveExport()
   const start = useStartAccountExport()
   // The newest account data is the first of the person's exports that is one: the list is newest first.
   const last = useMemo(() => list.data?.items.find((e) => e.kind === 'account'), [list.data])
   // One at a time, and one that is ready is kept until it is deleted: asking again only after one failed or expired.
-  const waiting = last !== undefined && (exportActive(last) || last.state === 'ready')
+  const active = last !== undefined && exportActive(last)
+  const waiting = active || last?.state === 'ready'
   // The day's limit: the server says when it ends. The time left is shown in hours and minutes, and read again each
   // half minute while it holds, so the button comes back by itself.
   const nextAt = Date.parse(list.data?.limits.accountNextAllowed ?? '')
@@ -106,20 +101,15 @@ export function AccountDataSection({
   )
   const notes = (
     <>
-      {held && !waiting && (
+      {/* Also beside a ready copy: deleting it does not end the day's limit, so that is not advised before then. */}
+      {held && !(restricted ? waiting : active) && (
         <p className="text-xs text-muted-foreground" data-slot="account-data-wait">
           {a.again(Math.max(1, Math.ceil((nextAt - now) / 60_000)))}
         </p>
       )}
       {list.isError && !list.data && <p className="text-xs text-destructive">{a.loadFailed}</p>}
-      {!restricted && last?.state === 'ready' && (
-        <p className="text-xs text-muted-foreground" data-slot="account-data-ready-note">
-          {a.readyInList}
-        </p>
-      )}
-      {/* A ready one is in the list of exports, with its download: the line is for what the list does not say. The
-          page of a disabled account has no list. */}
-      {last && (restricted || last.state !== 'ready') && (
+      {/* The page of a disabled account says where the request stands in a line; the settings have a row for it. */}
+      {restricted && last && (
         <p
           className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border p-3 text-xs"
           data-slot="account-data-status"
@@ -159,29 +149,35 @@ export function AccountDataSection({
       </SettingsSection>
     )
 
-  // In the settings it is one quiet row: a copy is asked for on purpose, in a dialog that says what it holds.
+  // In the settings a copy is asked for on purpose, in a dialog that says what it holds.
   return (
-    <section aria-labelledby="account-data-heading" className="grid gap-3 text-sm" data-slot="account-data">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border p-3">
-        <div className="min-w-0 flex-1 basis-56">
-          <h3 id="account-data-heading" className="text-sm font-medium">
-            {a.copyTitle}
-          </h3>
-          <p className="text-xs text-muted-foreground">{a.copyHelp}</p>
+    <div data-slot="account-data">
+      <SettingsSection title={a.copyTitle} id="account-data-heading" description={a.copyHelp}>
+        <div className="grid gap-3 text-sm">
+          {last && (
+            <ul className="@container" aria-label={tmx.accountData}>
+              <MyExportRow item={last} busy={removing} onRemove={remove} />
+            </ul>
+          )}
+          {last?.state === 'ready' && !held && (
+            <p className="text-xs text-muted-foreground" data-slot="account-data-ready-note">
+              {a.readyNote}
+            </p>
+          )}
+          {notes}
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setAsking(true)}
+              data-account-data-open
+            >
+              {start.isPending ? a.starting : a.open}
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => setAsking(true)}
-            data-account-data-open
-          >
-            {start.isPending ? a.starting : a.open}
-          </Button>
-        </div>
-      </div>
-      {notes}
+      </SettingsSection>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent className={`${fitScreen} sm:max-w-md`} data-slot="account-data-dialog">
           <DialogHeader>
@@ -200,6 +196,6 @@ export function AccountDataSection({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </div>
   )
 }

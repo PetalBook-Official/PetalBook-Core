@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { exportLimits, setExportBusy, setExportRoom } from '@/api/fixtures/routes/exports'
+import { EXPORT_DAYS, exportLimits, setExportBusy, setExportRoom } from '@/api/fixtures/routes/exports'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { ExportDialog } from '@/components/editor/ExportDialog'
 import { FileOpsProvider } from '@/components/files/FileOps'
@@ -55,15 +55,13 @@ const rec = (owner: string, state: MyExport['state']): MyExport & { owner: strin
   warnings: [],
 })
 const background = () => q<HTMLButtonElement>('[data-export-background]')
-// The button asks first: the job is made by the answer.
-async function startBackground() {
-  await click(background())
-  await settle(() => q('[role="alertdialog"]') !== null, 'the question')
-  await click(
-    [...q('[role="alertdialog"]')!.querySelectorAll<HTMLElement>('button')].find(
-      (b) => b.textContent?.trim() === tmx.job.button,
-    ),
-  )
+// The one button that makes the job: there is no second question.
+const startBackground = () => click(background())
+// The formats are in the dialog that the section's button opens.
+async function openSpaceExport() {
+  await settle(() => q('[data-export-space]') !== null, 'the export section')
+  await click(q('[data-export-space]'))
+  await settle(() => q('[data-slot="export-folder-dialog"]') !== null, 'the dialog')
 }
 
 describe('the export of the space, in its settings', () => {
@@ -86,7 +84,7 @@ describe('the export of the space, in its settings', () => {
 
   it('asks for the plan, then offers a plain download link and never fetches the file itself', async () => {
     await open()
-    await settle(() => choice(t.exporting.folderMarkdown) !== null, 'the export section')
+    await openSpaceExport()
     await click(choice(t.exporting.folderMarkdown))
     await settle(() => link() !== null, 'the download link')
     expect(plans().map((r) => r.url)).toEqual(['/api/spaces/default/export/plan?folder=&format=md'])
@@ -103,7 +101,7 @@ describe('the export of the space, in its settings', () => {
 
   it('offers to prepare a too large export in the background, and makes the job only when asked', async () => {
     await open()
-    await settle(() => choice(t.exporting.folderMarkdown) !== null, 'the export section')
+    await openSpaceExport()
     exportLimits.files = 1
     await click(choice(t.exporting.folderMarkdown))
     await settle(() => background() !== null, 'the background button')
@@ -111,23 +109,16 @@ describe('the export of the space, in its settings', () => {
     expect(background()!.textContent).toBe(tmx.job.button)
     expect(status()).toContain(String(m!.fx.data.spaces[0].pages.length))
     expect(jobsMade()).toEqual([])
+    // Said before the button: made in the background, and where it will be.
+    expect(status()).toContain(tmx.job.where(EXPORT_DAYS))
     await click(background())
-    // It asks first, naming the format and where the file will be.
-    await settle(() => q('[role="alertdialog"]') !== null, 'the question')
-    expect(q('[role="alertdialog"]')!.textContent).toContain(tmx.job.confirmTitle(t.exporting.folderMarkdown))
-    expect(q('[role="alertdialog"]')!.textContent).toContain(tmx.job.confirmBody)
-    expect(jobsMade()).toEqual([])
-    await click(
-      [...q('[role="alertdialog"]')!.querySelectorAll<HTMLElement>('button')].find(
-        (b) => b.textContent?.trim() === tmx.job.button,
-      ),
-    )
+    expect(q('[role="alertdialog"]')).toBeNull()
     await settle(() => q('[data-slot="export-started"]') !== null, 'the status')
     expect(jobsMade()).toHaveLength(1)
     expect(JSON.parse(jobsMade()[0].body!)).toEqual({ folder: '', format: 'md' })
     expect(status()).toContain(tmx.job.started)
     const to = q<HTMLAnchorElement>('[data-slot="export-started"] a')!
-    expect(to.getAttribute('href')).toBe('/settings/data')
+    expect(to.getAttribute('href')).toBe('/settings/import#my-exports-heading')
     expect(to.textContent).toBe(tmx.job.open)
     expect(m!.fx.data.myExports).toHaveLength(1)
     expect(m!.fx.data.myExports[0]).toMatchObject({ state: 'queued', format: 'md', folder: '' })
@@ -135,7 +126,7 @@ describe('the export of the space, in its settings', () => {
 
   it('asks for the folder and the format that were chosen', async () => {
     await open()
-    await settle(() => choice(t.exporting.folderSite) !== null, 'the export section')
+    await openSpaceExport()
     exportLimits.files = 1
     await click(choice(t.exporting.folderSite))
     await settle(() => background() !== null, 'the background button')
@@ -146,7 +137,7 @@ describe('the export of the space, in its settings', () => {
 
   it('says what is wrong when the job cannot be made: too many being made, too many kept, no room, not allowed', async () => {
     await open()
-    await settle(() => choice(t.exporting.folderMarkdown) !== null, 'the export section')
+    await openSpaceExport()
     exportLimits.files = 1
     const tryIt = async (code: string, http: number, text: string, mine: boolean) => {
       m!.fx.fail('POST', '/api/spaces/default/exports', http, { code }, { times: 1 })
@@ -155,7 +146,7 @@ describe('the export of the space, in its settings', () => {
       await startBackground()
       await settle(() => q('[data-slot="export-status"] [role="alert"]') !== null, `the message for ${code}`)
       expect(status()).toContain(text)
-      expect(q('[data-slot="export-status"] a[href="/settings/data"]') !== null).toBe(mine)
+      expect(q('[data-slot="export-status"] a[href="/settings/import#my-exports-heading"]') !== null).toBe(mine)
     }
     await tryIt('export_pending', 409, apiText('export_pending'), true)
     await tryIt('export_limit', 409, apiText('export_limit'), true)
@@ -169,7 +160,7 @@ describe('the export of the space, in its settings', () => {
       const me = fx.data.auth.users[0].id
       for (const state of ['queued', 'running'] as const) fx.data.myExports.push(rec(me, state))
     })
-    await settle(() => choice(t.exporting.folderMarkdown) !== null, 'the export section')
+    await openSpaceExport()
     exportLimits.files = 1
     await click(choice(t.exporting.folderMarkdown))
     await settle(() => background() !== null, 'the background button')
@@ -180,7 +171,7 @@ describe('the export of the space, in its settings', () => {
 
   it('says there is no room on the server, not retrying by itself', async () => {
     await open()
-    await settle(() => choice(t.exporting.folderMarkdown) !== null, 'the export section')
+    await openSpaceExport()
     exportLimits.files = 1
     setExportRoom(false)
     await click(choice(t.exporting.folderMarkdown))
@@ -192,7 +183,7 @@ describe('the export of the space, in its settings', () => {
 
   it('says it is busy, and that it is not allowed', async () => {
     await open()
-    await settle(() => choice(t.exporting.folderSite) !== null, 'the export section')
+    await openSpaceExport()
     setExportBusy(true)
     await click(choice(t.exporting.folderSite))
     await settle(() => status() === t.exporting.busy, 'the busy message')
@@ -229,6 +220,7 @@ describe('the export of the space, in its settings', () => {
     })
     await settle(() => q('#space-export-title') !== null, 'the export section')
     expect(q('#import-title')).toBeNull()
+    await openSpaceExport()
     expect(choice(t.exporting.folderMarkdown)).not.toBeNull()
   })
 })

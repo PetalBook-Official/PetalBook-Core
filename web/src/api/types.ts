@@ -4556,6 +4556,9 @@ export interface ExportPlan {
   bytes: number
   // The media type of the download: text/markdown, text/html or application/zip.
   type: string
+  // How many days the file is kept once made (`job` only): the value of the organization the space is in. Absent from a
+  // server that does not say.
+  days?: number
 }
 
 // An export made in the background, kept to download (docs/api.md, "Large exports as jobs"). `error` says why a failed one

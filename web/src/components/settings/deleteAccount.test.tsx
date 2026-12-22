@@ -68,7 +68,7 @@ describe('the section', () => {
     const text = section()!.textContent!
     expect(text).toContain(tda.intro)
     expect(text).toContain(tda.grace(7))
-    expect(exporter().getAttribute('href')).toBe('/settings/data')
+    expect(exporter().getAttribute('href')).toBe('/settings/profile#account-data-heading')
     expect(blockers()).toBeNull()
     expect(opener().disabled).toBe(false)
   })

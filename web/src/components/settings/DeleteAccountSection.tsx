@@ -34,7 +34,8 @@ import { adminPath } from '@/lib/urls'
 import { t } from '@/i18n'
 import { tda } from '@/i18n/deleteAccount'
 import { SettingsSection } from './SettingsParts'
-import { settingsPath } from './sections'
+import { ACCOUNT_DATA_PATH, settingsPath } from './sections'
+import { useSettingsLink } from './useSettings'
 
 // Delete account (docs/api.md, "Deleting your own account"), at the bottom of the profile: what deleting does, what
 // keeps it from being done now (each with where to fix it), a way to export one's data first, and a dialog that shows
@@ -44,6 +45,7 @@ import { settingsPath } from './sections'
 export function DeleteAccountSection({ username }: { username: string }) {
   const plan = useAccountDeletionPlan()
   const [open, setOpen] = useState(false)
+  const toData = useSettingsLink()
   const p = plan.data
   const blocked = (p?.blockers.length ?? 0) > 0
   return (
@@ -63,7 +65,7 @@ export function DeleteAccountSection({ username }: { username: string }) {
           <Button
             type="button"
             variant="outline"
-            render={<Link to={settingsPath('data')} />}
+            render={<Link to={ACCOUNT_DATA_PATH} {...toData} />}
             data-delete-account-export
           >
             <Download aria-hidden="true" />

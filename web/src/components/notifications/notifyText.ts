@@ -1,5 +1,5 @@
 import type { NotificationItem } from '@/api/types'
-import { settingsPath } from '@/components/settings/sections'
+import { ACCOUNT_DATA_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, shortDate } from '@/lib/time'
 import { adminPath, spaceUrls } from '@/lib/urls'
@@ -35,6 +35,10 @@ const PROBLEM_ORDER = [
   'duplicate_title',
   'icon_invalid',
 ] as const
+
+// Where a notice of an export made in the background leads.
+const exportTarget = (p: { admin?: unknown; format?: unknown }): string =>
+  p.admin === true ? adminPath('exports') : p.format === 'account' ? ACCOUNT_DATA_PATH : MY_EXPORTS_PATH
 
 export function describeNotification(n: NotificationItem): Described {
   const p = n.payload
@@ -231,19 +235,19 @@ export function describeNotification(n: NotificationItem): Described {
         to: '',
       }
     }
-    // An export made in the background is ready to download, or could not be made: both lead to the person's My data (the
-    // administration's, to the console's Exports).
+    // An export made in the background is ready to download, or could not be made: both lead to the person's My exports,
+    // one about account data to that part of Profile, and the administration's to the console's Exports.
     case 'export_ready':
       return {
         title: p.format === 'account' ? p2.accountDataReady.title : p2.exportReady.title(str(p.name)),
         body: p2.exportReady.body(formatBytes(num(p.bytes)), str(p.expires) ? shortDate(new Date(str(p.expires))) : ''),
-        to: p.admin === true ? adminPath('exports') : settingsPath('data'),
+        to: exportTarget(p),
       }
     case 'export_failed':
       return {
         title: p.format === 'account' ? p2.accountDataFailed.title : p2.exportFailed.title(str(p.name)),
         body: str(p.error),
-        to: p.admin === true ? adminPath('exports') : settingsPath('data'),
+        to: exportTarget(p),
       }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
