@@ -1,10 +1,11 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useState, type MouseEvent, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { providerStartUrl } from '@/api/client'
 import type { PublicProvider } from '@/api/types'
 import { cn } from 'cn'
 import { buttonVariants } from '@/components/ui/button'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
 import { ts } from '@/i18n/signin'
 import { ProviderIcon, presetOf } from './ProviderIcon'
 
@@ -108,6 +109,60 @@ export function ProviderLinks({
         </a>
       ))}
     </>
+  )
+}
+
+// How many ways in the first step lists before the rest wait behind a button.
+const SHOWN = 3
+
+// Which providers a short list shows. Google and Apple are always among them: Apple asks that its button is prominent
+// and needs no scrolling, Google that its own is as prominent as any other provider's. The order stays.
+export function splitWays(providers: PublicProvider[], passkey: boolean) {
+  if (providers.length + (passkey ? 1 : 0) <= SHOWN) return { shown: providers, rest: [], passkeyShown: passkey }
+  const always = (p: PublicProvider) => ['google', 'apple'].includes(brandOf(p.icon))
+  let free = SHOWN - providers.filter(always).length
+  const shown = providers.filter((p) => always(p) || free-- > 0)
+  return { shown, rest: providers.filter((p) => !shown.includes(p)), passkeyShown: false }
+}
+
+// The other ways in under a step's own: a short list, and a button that opens the rest.
+export function WaysIn({
+  lead,
+  passkey,
+  providers,
+  ...links
+}: {
+  // A row before the providers, always there and not counted.
+  lead?: ReactNode
+  passkey: ReactNode
+} & Parameters<typeof ProviderLinks>[0]) {
+  const [open, setOpen] = useState(false)
+  const { shown, rest, passkeyShown } = splitWays(providers, !!passkey)
+  const folded = rest.length > 0 || (!!passkey && !passkeyShown)
+  return (
+    <div>
+      <TileGrid>
+        {lead}
+        <ProviderLinks providers={shown} {...links} />
+        {passkeyShown && passkey}
+      </TileGrid>
+      {folded && (
+        <>
+          {/* Before what it opens: the next Tab goes there, and nothing moves under the pointer. */}
+          <button type="button" className={`${QUIET} mt-1 w-full`} aria-expanded={open} onClick={() => setOpen(!open)}>
+            {ts.login.moreWays}
+          </button>
+          <Reveal open={open}>
+            <div className="pt-1">
+              <TileGrid>
+                <ProviderLinks providers={rest} {...links} />
+                {passkey}
+              </TileGrid>
+            </div>
+          </Reveal>
+        </>
+      )}
+    </div>
   )
 }
 

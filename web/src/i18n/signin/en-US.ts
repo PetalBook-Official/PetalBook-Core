@@ -25,6 +25,10 @@ export const signinEn: SigninMessages = {
     goingToProvider: (app: string) => `You come back to ${app} once you are signed in.`,
     goingCancel: 'Cancel',
     usePassword: 'Use a password instead',
+    // In its place where an address may lead to an organization's single sign-on.
+    useAddress: 'Continue with your email or username',
+    // Where the first step has more ways in than it lists: opens the rest.
+    moreWays: 'More ways to sign in',
     passkeyButton: 'Sign in with a passkey',
     // On an organization's own address passkeys are used on the app's: the button goes there.
     passkeyOnApp: (app: string) => `Sign in with a passkey on ${app}`,

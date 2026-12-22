@@ -57,6 +57,10 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 2,
     why: 'the card of the sign-in and sibling pages: its fields and buttons are 44 px on a touch screen, as the sign-in brief asks',
   },
+  'components/auth/ProviderButtons.tsx': {
+    max: 1,
+    why: "the wide sign-in buttons: 44 px for a mouse too, as the brands' guidelines ask, and not less on a touch screen",
+  },
   'components/todos/ReminderPicker.tsx': {
     max: 2,
     why: 'the label row of the email checkbox, and the rows of the quick picks',

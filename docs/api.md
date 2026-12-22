@@ -866,7 +866,10 @@ What the page draws comes only from the answer above:
    it "or sign in with" and one "Sign in with {name}" button per provider; the
    passkey button when `passkey`.
 2. `sso_first`: the provider buttons first; the password form is folded into a
-   link "Use a password instead" and opens when it is clicked.
+   link "Use a password instead" and opens when it is clicked. Where
+   `ssoEntry` is true the link says "Continue with your email or username",
+   here and in `sso_redirect`: it is also the way to an organization's single
+   sign-on.
 3. `sso_redirect`: with exactly one provider the page goes straight to its
    `start` and shows "Going to {name}…"; with several it does not go anywhere
    and lists the buttons. Either way there is a link "Use a password instead"
@@ -875,9 +878,17 @@ What the page draws comes only from the answer above:
    sign-in does not bounce back and forth.
 4. `local_only`: the form only.
 
+With more than three ways in (the providers and the passkey) the page lists
+three and "More ways to sign in" opens the rest, in every mode. Google and Apple
+are always among those that show, as large as the others: Apple asks for a
+prominent button that needs no scrolling, Google for one as prominent as the
+other providers'. An organization's own row under the password comes on top of
+the three, and what "Other ways" opens on a later step is whole.
+
 A button is a full-page navigation to `GET /api/auth/{kind}/{slug}/start`.
 In every mode the form, when shown, is the address step below while
-`identifierFirst` is true, and the username and password together otherwise.
+`identifierFirst` or `ssoEntry` is true, and the username and password together
+otherwise.
 
 #### The sign-in page: the address first
 
@@ -902,9 +913,9 @@ whether an account has the address, so the page shows nothing that tells:
    requires it, the browser leaves at once; after Cancel or a failure
    (`?sso_error=`) the page shows why, the main button "Sign in with
    {organization} SSO" and a quiet "Sign in with a password". Where it is
-   optional, the step has the same main button and, below it, one list of the
-   other ways that are on: a mailed code, the password, the providers, the
-   passkey. Otherwise a code is sent where one would be (the answer is
+   optional, the step has the same main button and, below it, "Other ways",
+   which opens one list of the other ways that are on: a mailed code, the
+   password, the providers, the passkey. Otherwise a code is sent where one would be (the answer is
    the same for every address), and the code step is shown: "A code was sent to
    {address}", the code field (`autocomplete="one-time-code"`, numeric, no
    length limit: the digits of what is typed or pasted are taken, so "Code:
@@ -913,8 +924,8 @@ whether an account has the address, so the page shows nothing that tells:
    only "you can send the code again" is read out), "Use a password" (the
    password step for the same address), "Another address" and "Other ways" (the
    providers and the passkey), these three in one quiet row. `400 captcha_failed` shows the
-   captcha on the step that asked (the address step, or the code step for
-   another code; the `login` context, the address as its account);
+   captcha on the step that asked (the address step, the single sign-on step's
+   other ways, or the code step for another code; the `login` context, the address as its account);
    `403 email_code_off` and `409 mail_not_configured` (codes went off since the
    page was read) go on as in 3.
 3. Otherwise, only where `ssoEntry` is true, `POST /api/auth/discover`, about
@@ -16511,7 +16522,7 @@ fields:
 
 - `identifierFirst`: `signin.emailFirst` is on for the page's tenant, or a
   routed domain exists and the stored `signin.mode` is `dual` or `sso_first`
-  (a mode of `sso_redirect` does not ask first). The
+  (in `sso_redirect` this field is not set by a routed domain; `ssoEntry` is). The
   stored mode counts, not the effective one: a server whose only single
   sign-on is an organization's own has no site provider, so its effective mode
   is `local_only`, and its page still asks for the address first.
@@ -16532,7 +16543,10 @@ Public. `{"email": "tang@acme.example"}`.
          "start": "/api/auth/oidc/acme-entra/start", "enforced": true}}
 ```
 
-or `{"sso": null}`.
+or `{"sso": null}`. `sso` may also have `organization: {"name"}`, the
+organization that the domain belongs to: the page's button is then "Sign in
+with {organization} SSO". Without it the button has the provider's `name`,
+less an "SSO" at its end.
 
 - It looks only at the **domain** of a value that contains `@`: whether a
   verified claim routes it to a provider that can sign in now. It never looks
@@ -16559,7 +16573,10 @@ or `{"sso": null}`.
   the server refuses everyone it does not let in this way only after the
   password (`403 local_login_refused`), and the page then says so and goes back
   to the button. Where the browser left for is kept in `sessionStorage` with the
-  address, for at most 15 minutes, so that a failure comes back to this step.
+  address, so that a failure, or the browser's Back, comes back to this step.
+  The page's `return`, `tenant` and `other` are kept with it, and for a site's
+  own provider too, and put back after a failure. It is used for at most 15 minutes,
+  and removed when the page next reads it after that.
 - The start carries the address as the hint: the page adds `login_hint` to
   `start` (`GET …/start?login_hint=`; a hint over 254 bytes or with a control
   character is dropped, for both kinds). An OpenID
@@ -16577,7 +16594,8 @@ or `{"sso": null}`.
   settings' cache; no query.
 
 There is no entry of its own for single sign-on: the old address `/login/sso`
-leads to `/login`, with its `return`.
+leads to `/login?local=1`, with its `return`: the address is asked for in every
+mode.
 
 **Usernames still sign in with a password** as before, in every mode.
 

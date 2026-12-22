@@ -310,10 +310,12 @@ The apps and the browser show the same step (owner, 2026-12-21 and 2026-12-22).
 
 1. Continue learns this from the domain alone, so nothing about an account is
    revealed. The first step therefore has no single sign-on button, and the old
-   entry `/login/sso` leads to `/login`.
+   entry `/login/sso` leads to `/login`. With more than three other ways in, the first
+   step shows three and "More ways to sign in" opens the rest. Google and Apple always
+   show where they are on, as large as the others, as both companies ask.
 2. **Where it is optional,** the step shows the address with Change, the main button
-   "Sign in with {organization} SSO", a divider, and one list of the other ways, in
-   the style of the first step: mailed code, password, Google, GitHub, Apple,
+   "Sign in with {organization} SSO", and a quiet button "Other ways". That opens one
+   list of the other ways, in the style of the first step: mailed code, password, Google, GitHub, Apple,
    passkey, each only where it is on.
 3. **Where it is required,** the transition starts at once. After Cancel, a timeout
    or a provider error the step shows the reason, the same main button, and one quiet

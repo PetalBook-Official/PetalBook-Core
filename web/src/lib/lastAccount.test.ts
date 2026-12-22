@@ -41,7 +41,7 @@ describe('the last account of this browser', () => {
     const method = { type: 'sso', kind: 'oidc', slug: 'acme', name: 'Acme' } as const
     const sso = { slug: 'acme', kind: 'oidc', name: 'Acme', icon: '', start: '/x', enforced: true } as const
     const route = { address: 'tang@acme.example', sso }
-    setPendingMethod(method, route)
+    setPendingMethod(method, {}, route)
     // Read again as often as the page is loaded, for as long as it is recent.
     expect(pendingRoute()).toEqual(route)
     expect(pendingRoute()).toEqual(route)
@@ -49,7 +49,7 @@ describe('the last account of this browser', () => {
     // Leaving for another provider, or being back with a session, ends it.
     setPendingMethod({ ...method, slug: 'google' })
     expect(pendingRoute()).toBeNull()
-    setPendingMethod(method, route)
+    setPendingMethod(method, {}, route)
     expect(takePendingMethod()).toEqual(method)
     expect(pendingRoute()).toBeNull()
     for (const bad of [{ ...route, address: 1 }, { ...route, sso: { ...sso, kind: 'x' } }, { address: 'a@b' }, 'x']) {
@@ -82,6 +82,17 @@ describe('the last account of this browser', () => {
     noteSession(user)
     expect(lastAccount()).toMatchObject({ method: { type: 'password' } })
     expect(takePendingMethod()).toBeNull()
+  })
+
+  it('what was pending is gone from the browser once it is too old, or not readable', () => {
+    const key = 'petalbook.signinMethod'
+    setPendingMethod({ type: 'sso', kind: 'oidc', slug: 'company', name: 'Company SSO' })
+    expect(sessionStorage.getItem(key)).not.toBeNull()
+    pendingRoute(Date.now() + 16 * 60_000)
+    expect(sessionStorage.getItem(key)).toBeNull()
+    sessionStorage.setItem(key, '{')
+    expect(pendingRoute()).toBeNull()
+    expect(sessionStorage.getItem(key)).toBeNull()
   })
 
   it('storage that throws is not an error', () => {

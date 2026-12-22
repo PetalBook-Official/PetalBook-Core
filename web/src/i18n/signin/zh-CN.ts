@@ -28,6 +28,10 @@ export const signinZhCN = {
     goingToProvider: (app: string) => `登录完成后会返回${named(app)}。`,
     goingCancel: '取消',
     usePassword: '改用密码登录',
+    // 地址可能属于使用单点登录的组织时，代替上一条。
+    useAddress: '使用邮箱或用户名继续',
+    // Where the first step has more ways in than it lists: opens the rest.
+    moreWays: '更多登录方式',
     passkeyButton: '使用通行密钥登录',
     passkeyOnApp: (app: string) => `在 ${app} 上使用通行密钥登录`,
     passkeyWorking: '请在浏览器的提示里确认……',

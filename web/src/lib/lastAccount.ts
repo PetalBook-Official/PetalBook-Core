@@ -102,11 +102,21 @@ export interface PendingRoute {
   sso: DiscoveredSSO
 }
 
-// Before the browser leaves for a provider's page: how this sign-in is going to happen, and, for an organization's
-// single sign-on, the address that led there, so that a failure comes back to that step.
-export function setPendingMethod(m: LastMethod, route?: PendingRoute) {
+// What the sign-in page's own address said when the browser left it (as it was, not checked). A failure comes back
+// without it.
+const PAGE = ['return', 'tenant', 'other'] as const
+export type PendingPage = Partial<Record<(typeof PAGE)[number], string>>
+export const pageOf = (params: URLSearchParams): PendingPage =>
+  Object.fromEntries(PAGE.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : [])))
+
+// Before the browser leaves for a provider's page: how this sign-in is going to happen, what the page's address said,
+// and, for an organization's single sign-on, the address that led there, so that a failure comes back to that step.
+export function setPendingMethod(m: LastMethod, page: PendingPage = {}, route?: PendingRoute) {
   try {
-    sessionStorage.setItem(PENDING, JSON.stringify({ method: m, at: Date.now(), ...(route ? { route } : {}) }))
+    sessionStorage.setItem(
+      PENDING,
+      JSON.stringify({ method: m, at: Date.now(), doc: performance.timeOrigin, page, ...(route ? { route } : {}) }),
+    )
   } catch {
     // As above.
   }
@@ -134,10 +144,18 @@ function parseRoute(v: unknown): PendingRoute | null {
   }
 }
 
-// What is pending, while it is recent.
+// What is pending, while it is recent. What is too old, or cannot be read, is removed: it may hold an address.
 function readPending(now: number): Record<string, unknown> | null {
-  const v = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null') as Record<string, unknown> | null
-  return typeof v?.at === 'number' && now - v.at <= PENDING_MS && now >= v.at ? v : null
+  const raw = sessionStorage.getItem(PENDING)
+  if (raw === null) return null
+  try {
+    const v = JSON.parse(raw) as Record<string, unknown> | null
+    if (typeof v?.at === 'number' && now - v.at <= PENDING_MS && now >= v.at) return v
+  } catch {
+    // Not what this page wrote.
+  }
+  sessionStorage.removeItem(PENDING)
+  return null
 }
 
 // When the person is back without a session: the organization's single sign-on they had left for. It stays, for a
@@ -147,6 +165,37 @@ export function pendingRoute(now = Date.now()): PendingRoute | null {
     return parseRoute(readPending(now)?.route)
   } catch {
     return null
+  }
+}
+
+export function pendingPage(now = Date.now()): PendingPage {
+  try {
+    const page = (readPending(now)?.page ?? {}) as Record<string, unknown>
+    return Object.fromEntries(PAGE.flatMap((k) => (str(page[k], 4000) && page[k] ? [[k, page[k]]] : [])))
+  } catch {
+    return {}
+  }
+}
+
+// Whether the browser's Back or Forward loaded this document after another one left for a provider. How a document was
+// loaded stays true while the app goes from page to page, so this holds once: until `backWasShown`.
+export function cameBack(): boolean {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    return nav?.type === 'back_forward' && readPending(Date.now())?.doc !== performance.timeOrigin
+  } catch {
+    return false
+  }
+}
+
+// The step was shown again after Back: in this document a later visit to the page is a new one. What is pending stays,
+// for someone who goes Forward again.
+export function backWasShown() {
+  try {
+    const v = readPending(Date.now())
+    if (v) sessionStorage.setItem(PENDING, JSON.stringify({ ...v, doc: performance.timeOrigin }))
+  } catch {
+    // As above.
   }
 }
 

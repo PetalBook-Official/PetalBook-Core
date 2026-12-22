@@ -384,7 +384,7 @@ describe('an address whose domain routes to a single sign-on', () => {
     expect(m!.fx.sent.mail).toHaveLength(0)
   })
 
-  it('goes to one that offers it in one request, with a code a click away', async () => {
+  it('goes to one that offers it in one request, with a code behind the other ways', async () => {
     await open(routed)
     await continueWith('ann@beta.example')
     await settle(() => linkWith(ts.login.ssoSignIn('Beta')) !== undefined, 'the SSO step')
@@ -392,6 +392,7 @@ describe('an address whose domain routes to a single sign-on', () => {
     expect(sentTo('/api/auth/discover')).toHaveLength(0)
     expect(sentTo('/api/auth/email/begin').map((r) => JSON.parse(r.body!).route)).toEqual([true])
     expect(m!.fx.sent.mail).toHaveLength(0)
+    await click(buttonWith(ts.emailCode.otherWays))
     expect([...document.querySelectorAll('[data-slot="tiles"] > *')].map((r) => r.textContent)).toEqual([
       ts.login.codeSignIn,
       ts.login.passwordSignIn,
