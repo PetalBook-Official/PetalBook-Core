@@ -18,22 +18,17 @@ export const todosEn: TodosMessages = {
     tooLong: 'A title is at most 200 characters.',
   },
   groups: {
-    label: 'To-dos',
     overdue: 'Overdue',
     today: 'Today',
     upcoming: 'Upcoming',
     none: 'No time',
     done: 'Done',
-    count: (name: string, n: number) => `${name}, ${n}`,
   },
   list: {
     empty: 'No to-dos yet. Add one above, or choose “Remind me…” in the menu of a page.',
-    loading: 'Loading…',
     failed: 'Could not load the to-dos.',
-    retry: 'Try again',
     more: 'Show more',
     doneEmpty: 'Nothing is done yet.',
-    doneKept: (n: number) => `The ${n} most recent done to-dos are kept.`,
   },
   filter: {
     label: 'Organization',
@@ -53,7 +48,6 @@ export const todosEn: TodosMessages = {
     late: 'Sent late',
     failed: 'Could not change the to-do.',
     changed: 'This to-do was changed elsewhere. The latest version is shown.',
-    noPage: 'No page',
   },
   picker: {
     title: 'Remind me',
@@ -70,7 +64,6 @@ export const todosEn: TodosMessages = {
     emailSetting: 'Change this in Settings.',
     set: 'Set reminder',
     cancel: 'Cancel',
-    clear: 'Remove the time',
     pastTime: 'Choose a time that has not passed yet.',
     needTime: 'Choose a date and a time.',
     failed: 'Could not save the reminder.',
@@ -86,6 +79,5 @@ export const todosEn: TodosMessages = {
     remove: 'Remove',
     removed: 'Reminder removed',
     failed: 'Could not remove the reminder.',
-    label: 'Reminder',
   },
 }

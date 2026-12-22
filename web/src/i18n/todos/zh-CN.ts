@@ -16,22 +16,17 @@ export const todosZhCN = {
     tooLong: '标题最多 200 个字符。',
   },
   groups: {
-    label: '待办',
     overdue: '已逾期',
     today: '今天',
     upcoming: '即将到来',
     none: '未设时间',
     done: '已完成',
-    count: (name: string, n: number) => `${name}，${n} 项`,
   },
   list: {
     empty: '还没有待办。可以在上方添加，也可以在页面的菜单中选择“提醒我…”。',
-    loading: '正在加载…',
     failed: '无法加载待办。',
-    retry: '重试',
     more: '显示更多',
     doneEmpty: '还没有已完成的待办。',
-    doneKept: (n: number) => `仅保留最近完成的 ${n} 项。`,
   },
   filter: {
     label: '组织',
@@ -51,7 +46,6 @@ export const todosZhCN = {
     late: '延后发送',
     failed: '无法修改待办。',
     changed: '这条待办已在别处被修改。页面已显示最新版本。',
-    noPage: '无页面',
   },
   picker: {
     title: '提醒我',
@@ -68,7 +62,6 @@ export const todosZhCN = {
     emailSetting: '可在“设置”中更改。',
     set: '设置提醒',
     cancel: '取消',
-    clear: '清除时间',
     pastTime: '请选择尚未过去的时间。',
     needTime: '请选择日期和时间。',
     failed: '无法保存提醒。',
@@ -84,6 +77,5 @@ export const todosZhCN = {
     remove: '删除',
     removed: '已删除提醒',
     failed: '无法删除提醒。',
-    label: '提醒',
   },
 }

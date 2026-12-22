@@ -41,7 +41,7 @@ function useNow() {
 // What is being changed in the picker: a new to-do's time (the quick add), or the time of a row.
 type Editing = { kind: 'new' } | { kind: 'row'; todo: Todo }
 
-// The list of the person's to-dos (docs/api.md, "To-dos"): every organization's together, each row labelled with its space,
+// The list of the person's to-dos (docs/api.md, "To-dos"): every organization's together, each row labeled with its space,
 // in the groups Overdue, Today, Upcoming and No time by the browser's day, and the done ones in a group that is read only
 // when it is opened. At the top an input makes a to-do with no page, with a button for its time.
 export default function TodosPage() {
