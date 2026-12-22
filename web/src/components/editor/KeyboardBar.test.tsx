@@ -163,8 +163,7 @@ describe('when the bar is up', () => {
     await resize({ height: 300 })
     expect(root.style.getPropertyValue('--vvh')).toBe('300px')
     await resize({ height: 800 })
-    await tick()
-    expect(bar()).toBeNull()
+    await settle(() => bar() === null, 'the bar gone')
     expect(shell()).toBeNull()
     expect(root.hasAttribute(SHELL_ATTR)).toBe(false)
     expect(root.style.getPropertyValue('--vvh')).toBe('')
@@ -216,8 +215,7 @@ describe('when the bar is up', () => {
     // Scrolled on in the shell, then the keyboard goes: the document is scrolled to the same place.
     top = 700
     await v.resize({ height: 800 })
-    await tick()
-    expect(shell()).toBeNull()
+    await settle(() => shell() === null, 'the shell gone')
     expect(scrollTo).toHaveBeenLastCalledWith(0, 700)
   })
 
@@ -237,18 +235,47 @@ describe('when the bar is up', () => {
   })
 
   // At any width: a tablet or a phone on its side has too little height left for two rows of tools.
-  it('takes the toolbar off the top of the page while it is there, and gives it back', async () => {
+  // Out of sight, and not out of the flow: the text under it would jump as the keyboard comes and goes.
+  it('takes the toolbar at the top of the page out of sight while it is there, but not its room', async () => {
     const { resize } = viewport(400)
     await openEditorPage('正文')
     const wrapper = () => topToolbar()!.closest('.sticky')!
-    const hidden = () => wrapper().className.split(' ').includes('hidden')
-    expect(hidden()).toBe(false)
+    const has = (c: string) => wrapper().className.split(' ').includes(c)
+    expect(has('invisible')).toBe(false)
     await focusEditor()
     await settle(() => bar() !== null, 'the bar')
-    expect(hidden()).toBe(true)
+    expect(has('invisible')).toBe(true)
+    expect(has('hidden')).toBe(false)
+    await resize({ height: 800 })
+    await settle(() => !has('invisible'), 'the toolbar again')
+    expect(bar()).toBeNull()
+  })
+
+  it('stays, with the page as it is laid out, while the phone is turned', async () => {
+    const { resize } = await up('正文')
+    const first = bar()
+    const changes: boolean[] = []
+    const watch = new MutationObserver(() => changes.push(root.hasAttribute(SHELL_ATTR)))
+    watch.observe(root, { attributes: true, attributeFilter: [SHELL_ATTR] })
     await resize({ height: 800 })
     await tick()
-    expect(hidden()).toBe(false)
+    await resize({ width: 800, height: 375 })
+    await tick()
+    expect(root.style.getPropertyValue('--vvh')).toBe('375px')
+    await resize({ height: 180 })
+    await tick()
+    watch.disconnect()
+    expect(changes).toEqual([])
+    expect(bar()).toBe(first)
+    expect(root.style.getPropertyValue('--vvh')).toBe('180px')
+  })
+
+  it('keeps out of the strips a phone on its side has at its left and right, the sheet too', async () => {
+    await up('正文')
+    for (const el of [bar()!, list()!]) {
+      expect(el.className).toContain('safe-area-inset-left')
+      expect(el.className).toContain('safe-area-inset-right')
+    }
   })
 
   it('has targets of 44px, and presses on it do not take the focus from the text', async () => {
@@ -258,6 +285,8 @@ describe('when the bar is up', () => {
       '插入',
       '粗体',
       '斜体',
+      '删除线',
+      '行内代码',
       '链接',
       '上移',
       '下移',
@@ -276,6 +305,20 @@ describe('when the bar is up', () => {
       b.dispatchEvent(down)
       expect(down.defaultPrevented, b.getAttribute('aria-label')!).toBe(true)
     }
+  })
+
+  it('strikes text through and sets it as code, which nothing else does with the keyboard up', async () => {
+    await up('正文')
+    await act(async () => void editorOf().commands.selectAll())
+    await tick()
+    await click(byLabel('删除线'))
+    expect(markdown()).toBe('~~正文~~')
+    expect(byLabel('删除线').getAttribute('aria-pressed')).toBe('true')
+    await click(byLabel('删除线'))
+    await click(byLabel('行内代码'))
+    expect(markdown()).toBe('`正文`')
+    await click(byLabel('行内代码'))
+    expect(markdown()).toBe('正文')
   })
 
   it('bold, italic, undo and redo work from it, and Done puts the keyboard away', async () => {
@@ -306,6 +349,42 @@ describe('when the bar is up', () => {
     } finally {
       now.mockRestore()
     }
+  })
+})
+
+describe('the bubble over a selection', () => {
+  // The bubble's own button, not the one of a toolbar.
+  const bubble = () =>
+    [...document.querySelectorAll('[aria-label="删除线"]')].find((b) => !b.closest('[role="toolbar"]')) ?? null
+  const selectAll = () => act(async () => void editorOf().commands.selectAll())
+  const soon = () => act(() => new Promise<void>((r) => setTimeout(r, 400)))
+
+  it('is not there while the bar is, and is when the keyboard goes with the text still selected', async () => {
+    const { resize } = await up('正文')
+    await selectAll()
+    await soon()
+    expect(bubble()).toBeNull()
+    await resize({ height: 800 })
+    await settle(() => bubble() !== null, 'the bubble')
+    expect(bar()).toBeNull()
+    // And goes when the keyboard comes.
+    await resize({ height: 400 })
+    await settle(() => bar() !== null, 'the bar')
+    expect(bubble()).toBeNull()
+  })
+
+  it('is there with a hardware keyboard on a touch screen, and scrolls with the text', async () => {
+    viewport(745)
+    await openEditorPage('正文')
+    await focusEditor()
+    await selectAll()
+    await settle(() => bubble() !== null, 'the bubble')
+    expect(bar()).toBeNull()
+    // It is placed in the box of the text, so nothing has to move it while the page scrolls, whatever scrolls.
+    let el = bubble()!.parentElement!
+    while (el.style.position !== 'absolute') el = el.parentElement!
+    expect(el.parentElement).toBe(editorOf().view.dom.parentElement)
+    expect(el.parentElement!.className.split(' ')).toContain('relative')
   })
 })
 
@@ -519,8 +598,7 @@ describe("the block's actions", () => {
 
     await open()
     await resize({ height: 800 })
-    await tick()
-    expect(bar()).toBeNull()
+    await settle(() => bar() === null, 'the bar gone')
     expect(blockHandleOf(editorOf()).state.menu).toBeNull()
     expect(outlined()).toBeNull()
   })

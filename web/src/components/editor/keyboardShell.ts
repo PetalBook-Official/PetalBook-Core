@@ -63,7 +63,9 @@ export function useKeyboardShell(
       if (r.left !== left) shell.style.setProperty('--kb-left', `${(left = r.left)}px`)
       if (r.width !== width) shell.style.setProperty('--kb-width', `${(width = r.width)}px`)
     }
-    let height = vv.height
+    // (In the page's own pixels: a browser may zoom the page out for a moment while the phone turns.)
+    const inView = () => (vv.scale === 1 ? vv.height : vv.height * vv.scale)
+    let height = inView()
     const writeHeight = () => root.style.setProperty('--vvh', `${height}px`)
 
     // What is on the screen stays where it is: the top of the page, seen at `seen` (where the scroller's content
@@ -77,14 +79,17 @@ export function useKeyboardShell(
     scroller.scrollTop = Math.max(0, scroller.getBoundingClientRect().top - seen)
 
     const onResize = () => {
-      if (vv.height !== height) {
-        height = vv.height
+      const now = inView()
+      if (now !== height) {
+        height = now
         writeHeight()
       }
       place()
     }
-    // The only thing done while scrolling, and only when the document was moved after all.
+    // The only thing done while scrolling, and only when the document was moved after all. (Zoomed in with two
+    // fingers, the person moves about in it.)
     const onScroll = () => {
+      if (vv.scale > 1.01) return
       if (vv.offsetTop !== 0 || window.scrollY !== 0) window.scrollTo(0, 0)
     }
     // The page's place can change with no resize of the window (a sidebar opening beside it).

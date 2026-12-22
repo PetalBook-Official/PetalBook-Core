@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
@@ -94,9 +94,25 @@ export function UrlInput({
 // range gets the formatting bubble.
 const isTextRange = (sel: { empty: boolean }) => !sel.empty && !('node' in sel) && !('$anchorCell' in sel)
 
-// Appears over selected text: bold, italic, strike, inline code, link.
-export function SelectionBubble({ editor }: { editor: Editor }) {
+const selectionShown = (e: Editor) => e.isEditable && isTextRange(e.state.selection) && !e.isActive('codeBlock')
+const SELECTION_BUBBLE = 'selectionBubble'
+
+// Appears over selected text: bold, italic, strike, inline code, link. Not while the bar above a phone's keyboard is
+// up (`bar`): the bar has all of them, and the system's own menu (cut, copy, paste) comes up in the same place.
+export function SelectionBubble({ editor, bar }: { editor: Editor; bar: boolean }) {
   const [linkMode, setLinkMode] = useState(false)
+  // The bar can come and go with the selection left as it is, which the menu does not look at by itself.
+  const had = useRef(bar)
+  useEffect(() => {
+    if (had.current === bar || editor.isDestroyed) return
+    had.current = bar
+    const tell = (what: string) => editor.view.dispatch(editor.state.tr.setMeta(SELECTION_BUBBLE, what))
+    if (bar) tell('hide')
+    else if (editor.isFocused && selectionShown(editor)) {
+      tell('show')
+      tell('updatePosition')
+    }
+  }, [editor, bar])
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -119,9 +135,9 @@ export function SelectionBubble({ editor }: { editor: Editor }) {
   return (
     <BubbleMenu
       editor={editor}
-      pluginKey="selectionBubble"
+      pluginKey={SELECTION_BUBBLE}
       options={{ placement: 'top', offset: 8, shift: { padding: 8 } }}
-      shouldShow={({ editor: e, state }) => e.isEditable && isTextRange(state.selection) && !e.isActive('codeBlock')}
+      shouldShow={({ editor: e }) => !bar && selectionShown(e)}
     >
       <div className={panel}>
         {linkMode ? (
