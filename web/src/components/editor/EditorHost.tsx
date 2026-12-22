@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
+import { usePlaceGone } from '@/lib/navPlaces'
 import type { Page } from '@/api/types'
 import {
   invalidateListings,
@@ -148,6 +149,8 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
   const [ref] = useState(() => draftRefFor(userId, space, id))
   // Putting text back makes a page: only for someone who may.
   const [draft] = useState(() => (write ? loadDraft(ref) : null))
+  // Come back to by the phone's bar, it gives way to Home; not with text to put back.
+  usePlaceGone(frame.kind !== 'peek' && !draft)
   const [busy, setBusy] = useState(false)
   const preview = (() => {
     if (draft?.bodyText !== undefined) return draft.bodyText.slice(0, 400)
