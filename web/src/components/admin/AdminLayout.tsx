@@ -312,23 +312,7 @@ function Nav({
         >
           <Icon aria-hidden="true" className={`size-4 shrink-0 ${on ? 'text-brand' : ''}`} strokeWidth={1.75} />
           {!collapsed && <span className="truncate">{label}</span>}
-          {badge &&
-            (collapsed ? (
-              <span
-                aria-hidden="true"
-                data-slot="nav-badge"
-                className="pb-fade absolute top-1 right-1 size-2 rounded-full bg-danger"
-              />
-            ) : (
-              <span
-                data-slot="nav-badge"
-                title={badge.label}
-                className="pb-fade ml-auto shrink-0 rounded-full bg-danger-soft px-1.5 text-xs leading-5 font-medium text-danger-text tabular-nums"
-              >
-                <span aria-hidden="true">{badge.text}</span>
-                <span className="sr-only">{badge.label}</span>
-              </span>
-            ))}
+          <Badge badge={badge} collapsed={collapsed} />
         </Link>
       </li>
     )
@@ -485,4 +469,30 @@ function Crumbs({
 // A part of the trail: another name in its place fades in.
 function Crumb({ name, ...li }: { name: string } & ComponentProps<'li'>) {
   return <li ref={useChanging<HTMLLIElement>(name)} {...li} />
+}
+
+// What waits in a section: it fades in where it comes to a list that is there already, or says something else.
+function Badge({ badge, collapsed }: { badge: NavSection['badge']; collapsed: boolean }) {
+  const el = useChanging<HTMLSpanElement>(badge?.text ?? '')
+  if (!badge) return null
+  if (collapsed)
+    return (
+      <span
+        ref={el}
+        aria-hidden="true"
+        data-slot="nav-badge"
+        className="absolute top-1 right-1 size-2 rounded-full bg-danger"
+      />
+    )
+  return (
+    <span
+      ref={el}
+      data-slot="nav-badge"
+      title={badge.label}
+      className="ml-auto shrink-0 rounded-full bg-danger-soft px-1.5 text-xs leading-5 font-medium text-danger-text tabular-nums"
+    >
+      <span aria-hidden="true">{badge.text}</span>
+      <span className="sr-only">{badge.label}</span>
+    </span>
+  )
 }

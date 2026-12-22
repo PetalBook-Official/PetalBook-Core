@@ -845,7 +845,8 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   const current = spaces.find((s) => s.id === id)
   const spaceName = current?.name
   // Another space's folders and tags fade in, also when they are at hand.
-  const content = useOpening<HTMLDivElement>(id ?? '')
+  const content = useRef<HTMLDivElement>(null)
+  useOpening(id ?? '', content)
   useLayoutEffect(() => {
     const el = content.current
     if (el && id && left.current.space === id) el.scrollTop = left.current.y

@@ -41,7 +41,7 @@ function Gone() {
 }
 function Shell() {
   const [space, setSpace] = useState('a')
-  const press = useNavPlaces({ places: narrow, person: 'u1', tenant: 't1', space, main: null })
+  const press = useNavPlaces({ places: narrow, person: 'u1', tenant: 't1', space })
   useEffect(() => void Object.assign(now, { press, setSpace }), [press])
   const { pathname } = useLocation()
   return pathname.endsWith('/gone') ? <Gone /> : <Outlet />

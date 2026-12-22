@@ -211,7 +211,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const failed = scope !== null && scopes.failed
   const reading =
     failed ||
-    (scope !== null && tenant.isPending) ||
+    // (An answer that failed is one too: it is asked for again beside the page, not in place of it.)
+    (scope !== null && !tenant.isFetched) ||
     (!section && first === 'roles' && roles.pending) ||
     (!section && first === 'audit' && auditFeature === undefined) ||
     (site && first === 'users' && second === 'requests' && siteSettings.isPending)
@@ -263,6 +264,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     if (!person && !ofTenant && third !== undefined) return <Redirect to={path(section.key, tab?.key)} replace />
   }
 
+  const help = pageHelp(`${named?.key}/${tab?.key}`, site, scope !== null ? tenant.data?.name : ownTenantName)
   return (
     <AdminLayout
       sections={
@@ -306,11 +308,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
         ) : (
           <AdminPage
             title={named?.label ?? tc.title}
-            description={
-              reading
-                ? undefined
-                : pageHelp(`${named?.key}/${tab?.key}`, site, scope !== null ? tenant.data?.name : ownTenantName)
-            }
+            // While something is read its line is kept free.
+            description={reading && help ? '\u00a0' : help}
             tabs={tabs.map((x) => ({
               key: x.key,
               label: x.label,

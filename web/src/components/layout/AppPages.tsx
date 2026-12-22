@@ -10,6 +10,7 @@ import {
 } from 'react-router'
 import { useActiveSpace } from '@/api/hooks'
 import { useOpening } from '@/components/ui/motion'
+import { isAdminPath } from '@/lib/realm'
 import { isSettingsPath, useSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
 
 type Held = React.ContextType<typeof LocationContext>
@@ -66,8 +67,10 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
   }, [open, live, held, target])
 
   // A page that is opened fades in, also one that is there at once; a change of what is asked of it (a sort, a filter,
-  // the words of a search) is the same page.
-  const opening = useOpening<HTMLDivElement>(behind?.location.pathname ?? '')
+  // the words of a search) is the same page. Inside the administration the frame stands, and its page does this
+  // (admin/AdminPage).
+  const path = behind?.location.pathname ?? ''
+  const opening = useOpening<HTMLDivElement>(isAdminPath(path) ? 'admin' : path)
 
   return (
     <>

@@ -13,7 +13,7 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { isSettingsPath } from '@/components/settings/useSettings'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
 import { activeEntry, type NavPlace } from './navEntries'
-import { isAdminPath, realmOf } from './realm'
+import { isAdminPath } from './realm'
 
 interface Kept {
   to: string
@@ -125,20 +125,18 @@ export function usePlaceGone(gone = true) {
 }
 
 // What the bar does with its places, and the history's scrolls with them. `person`, `tenant` and `space` say whose they
-// are; `main` is the page, which fades in.
+// are.
 export function useNavPlaces({
   places,
   person,
   tenant,
   space,
-  main,
 }: {
   // Only where there is a bar: elsewhere no place is kept.
   places: boolean
   person: string
   tenant: string
   space: string
-  main: HTMLElement | null
 }) {
   const location = useLocation()
   const type = useNavigationType()
@@ -198,19 +196,7 @@ export function useNavPlaces({
           ? 0
           : undefined
     if (y !== undefined) stop.current = restoreScroll(y)
-    // A crossing into the administration or out of it has a motion of its own.
-    const crossed = !!before && realmOf(before.pathname) !== realmOf(pathname)
-    if (
-      places &&
-      !crossed &&
-      (want || type === 'POP') &&
-      moved &&
-      main &&
-      typeof main.animate === 'function' &&
-      !still()
-    )
-      main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
-  }, [places, person, tenant, space, addr, key, pathname, location.hash, active, type, main])
+  }, [places, person, tenant, space, addr, key, pathname, location.hash, active, type])
 
   useEffect(() => {
     // The browser would scroll the page that is still on the screen; it does so again for a reload.

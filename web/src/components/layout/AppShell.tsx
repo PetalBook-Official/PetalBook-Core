@@ -110,7 +110,7 @@ export function AppShell() {
                 </SideHost>
               </SidebarInset>
               {/* On a phone: the way around the app. (An emergency proof opens the administration, and nothing else.) */}
-              {!emergency && <BottomBar main={main} />}
+              {!emergency && <BottomBar />}
             </Crossover>
           </FileOpsProvider>
         </SearchDialogProvider>

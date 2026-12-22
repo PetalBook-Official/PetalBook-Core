@@ -1,6 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { arrive } from '@/components/ui/arrive'
+import { useChanging } from '@/components/ui/motion'
 import { ADMIN_HEADER_LINE, ADMIN_HEADER_ROW } from '@/components/layout/frames'
 
 // The slot a page's primary action goes in. The header owns it; the page's own component fills it with
@@ -37,6 +38,7 @@ export function AdminPageHeader({
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const detail = leading !== undefined
+  const line = useChanging<HTMLParagraphElement>(description ?? '')
   // A button in the slot is its own size on a desktop (32 px, centered in the 40 px title row), 40 px on a tablet and 36 px on a
   // phone (the height of the title's row there), whichever page put it there; the height is the coarse pointer's alone, never a page's own class.
   // On a page of a person or an organization the actions sit beside the picture and the title on a desktop, and on a
@@ -80,8 +82,9 @@ export function AdminPageHeader({
               {!detail && actionSlot}
             </div>
             <p
+              ref={line}
               data-slot="page-description"
-              title={description}
+              title={description?.trim() || undefined}
               className={`${ADMIN_HEADER_LINE} line-clamp-2 overflow-hidden text-sm leading-5 text-muted-foreground md:truncate phone:text-xs phone:leading-4 ${tabbed ? '' : 'phone:h-auto phone:empty:hidden'}`}
             >
               {description}

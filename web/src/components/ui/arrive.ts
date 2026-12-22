@@ -158,14 +158,16 @@ export function leaveName(el: HTMLElement) {
   setTimeout(() => (named = { text: '', opacity: 1 }))
 }
 
-// What has begun to fade in for the change that is being made. One surface fades once: where a part of the page and what is
-// in it were both told to, the part does.
-let begun: { el: Element; motion: Animation }[] = []
+// What has begun to fade in and is not seen yet. One surface fades once: where a part of the page and what is in it were
+// both told to in the same frame, the part does.
+const UNSEEN_MS = 20
+let begun: { el: Element; motion: Animation; at: number }[] = []
 function fade(el: Element) {
+  const now = performance.now()
+  begun = begun.filter((b) => now - b.at < UNSEEN_MS && b.el.isConnected)
   if (begun.some((b) => b.el.contains(el))) return
   for (const b of begun) if (el.contains(b.el)) b.motion.cancel()
-  if (begun.length === 0) queueMicrotask(() => (begun = []))
-  begun.push({ el, motion: flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' }) })
+  begun.push({ el, motion: flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' }), at: now })
 }
 
 // The fades of the stylesheet (`pb-fade`) that begin in what comes to light in another way are at their end at once.
@@ -173,7 +175,7 @@ export function settleFades(within: Element[]) {
   for (const a of document.getAnimations?.() ?? []) {
     const el = (a.effect as KeyframeEffect | null)?.target
     if ((a as CSSAnimation).animationName !== 'pb-fade' || !el?.classList.contains('pb-fade')) continue
-    if (Number(a.currentTime ?? 0) < 20 && within.some((w) => w.contains(el))) a.finish()
+    if (Number(a.currentTime ?? 0) < UNSEEN_MS && within.some((w) => w.contains(el))) a.finish()
   }
 }
 
