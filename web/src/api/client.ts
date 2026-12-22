@@ -497,6 +497,8 @@ interface RequestOptions {
   // Called with the bytes sent so far and the total while a file goes out. fetch cannot say this, so a request that asks
   // for it is made with XMLHttpRequest (same headers, same answers).
   onProgress?: (loaded: number, total: number) => void
+  // Nobody waits for it (a poll): it is not made while PetalBook is away.
+  background?: boolean
 }
 
 // Called off for taking too long (AbortSignal.timeout), as opposed to called off on purpose.
@@ -602,6 +604,15 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     return err
   }
   try {
+    if (connection.state() === 'away' && !opts.keepalive) {
+      if (opts.background) throw noAnswer('read')
+      // What changes something goes out only once the server answers, so that it is certain that it was not made. What
+      // is asked goes out at once.
+      if (id && !(await connection.knock())) {
+        const before = id.reused && writeIds.keep(place, body, id, connection.instance())
+        throw before ? noAnswer('unknown', true) : noAnswer('notSent')
+      }
+    }
     for (;;) {
       const instance = connection.instance()
       try {
@@ -610,7 +621,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
         if (opts.signal?.aborted) throw e instanceof Lost ? aborted() : e
         if (e instanceof Lost) {
           if (!again && sentAgain(kind, barePath)) {
-            const reached = await connection.reach()
+            const reached = await connection.decided()
             if (opts.signal?.aborted) throw aborted()
             const same = instance !== null && connection.instance() === instance
             if (reached && (!id || (same && writeIds.remembered(id)))) {
@@ -691,6 +702,7 @@ async function send<T>(s: Sending): Promise<T> {
       kind: s.kind,
       again: s.again,
       signal,
+      background: opts.background,
       body: payload,
       onProgress: blob ? opts.onProgress : undefined,
       keepalive: opts.keepalive && typeof payload === 'string' && byteLength(payload) < KEEPALIVE_LIMIT,
@@ -1411,7 +1423,8 @@ export const api = {
     const qs = q.toString()
     return request<NotificationList>(`/notifications${qs ? `?${qs}` : ''}`, { signal })
   },
-  unreadNotifications: (signal?: AbortSignal) => request<{ count: number }>('/notifications/unread', { signal }),
+  unreadNotifications: (signal?: AbortSignal) =>
+    request<{ count: number }>('/notifications/unread', { signal, background: true }),
   markNotificationsRead: (ids: string[]) =>
     request<{ unread: number }>('/notifications/read', { method: 'POST', body: { ids } }),
   markAllNotificationsRead: (kind?: string) =>

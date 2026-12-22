@@ -211,7 +211,7 @@ export const en: Messages = {
     emptySearchHint: 'Try another word, or check the spelling.',
     emptyFiltered: 'No pages match.',
     loadFailed: 'Could not load the list',
-    retry: 'Retry',
+    retry: 'Try again',
     createFailed: 'Could not create the page',
     untitledHint: 'Untitled',
     blankPage: 'Blank page',
@@ -305,7 +305,7 @@ export const en: Messages = {
       error: 'Could not save',
       offline: 'Offline, not saved',
       signedOut: 'Sign in again',
-      retry: 'Retry',
+      retry: 'Try again',
       conflict: 'Conflict, not saved',
       draftedHint:
         'The draft is on the server; the page file has not changed yet. The server writes it to the file when you leave this page, choose “Save version”, or after a short wait.',

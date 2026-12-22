@@ -41,6 +41,9 @@ import { loadSettings, settingsReady } from '@/lib/preload'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { activeTenantClient } from '@/lib/tenantClient'
+import { ConnectionLabel } from '@/components/ConnectionLabel'
+import { anyUnsaved } from '@/editor/saveController'
+import { watchConnection, watchQueries } from '@/lib/connectionWatch'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
 import { t } from '@/i18n'
@@ -157,8 +160,12 @@ export const queryClient: QueryClient = new QueryClient({
       // What gets no answer is asked for once more by the request itself (api/client), and by nothing else.
       retry: false,
     },
+    // Nor is a change: it would be made later, unannounced.
+    mutations: { networkMode: 'always' },
   },
 })
+watchQueries(queryClient)
+watchConnection(anyUnsaved)
 
 // In accounts mode nothing but the sign-in pages is shown without a session:
 // the first run goes to setup, everyone else to sign in, with the path to come
@@ -399,6 +406,7 @@ export default function App() {
           {viewEnded ? <ViewAsEnded /> : <RouterProvider router={router} />}
           <TitleStrip />
           <RescuedTexts />
+          <ConnectionLabel />
           <Toaster position="bottom-right" />
         </TooltipProvider>
       </QueryClientProvider>

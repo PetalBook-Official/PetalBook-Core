@@ -3,7 +3,7 @@
 // the server's is a `Lost`, whatever its status: a network's sign-in page, a proxy's error, a connection that broke, a
 // silence.
 
-import { Connection, type Pinged } from '@/lib/connection'
+import { Connection, pace, type Pinged } from '@/lib/connection'
 import { firstByte, LARGE, limits, type Kind, type Method } from './limits'
 import { randomId } from './writeIds'
 
@@ -14,8 +14,9 @@ export interface Answer {
 }
 
 // broken: the connection failed, or never was. silent: a limit passed. foreign: something else answered. cut: the
-// server's answer began, and its body did not arrive.
-export type LostHow = 'broken' | 'silent' | 'foreign' | 'cut'
+// server's answer began, and its body did not arrive. away: ended because nothing can be reached. asleep: the computer
+// slept meanwhile. yielded: a silent read that made room for another one.
+export type LostHow = 'broken' | 'silent' | 'foreign' | 'cut' | 'away' | 'asleep' | 'yielded'
 export class Lost extends Error {
   readonly how: LostHow
   constructor(how: LostHow) {
@@ -34,6 +35,8 @@ export interface Outgoing {
   kind: Kind
   // The one repeat of this request.
   again?: boolean
+  // Nobody waits for it (a poll).
+  background?: boolean
   onProgress?: (loaded: number, total: number) => void
 }
 
@@ -43,25 +46,53 @@ const PASSED_ON = [API_HEADER, INSTANCE_HEADER, 'Retry-After', 'Location']
 
 const now = () => performance.now()
 
+// Every request on its way.
+const running = new Set<Run>()
+
 // A request on its way: its timers, and the one place where it is ended.
 class Run {
-  readonly started = now()
+  readonly kind: Kind
+  readonly again: boolean
+  started = now()
+  // When a byte last moved, in either direction.
+  moved = this.started
   // Ends the request itself; `over` is what whoever waits for it is told.
   readonly ctl = new AbortController()
   readonly over: Promise<never>
+  answered = false
   private fail!: (e: unknown) => void
   private timer: ReturnType<typeof setTimeout> | undefined
+  private hush: ReturnType<typeof setTimeout> | undefined
   private filled = 0
   private reserve = limits.reserve
-
   private readonly signal: AbortSignal | undefined
+  private readonly person: boolean
 
-  constructor(signal: AbortSignal | undefined) {
-    this.signal = signal
+  constructor(o: Outgoing) {
+    this.kind = o.kind
+    this.again = o.again === true
+    this.signal = o.signal
+    this.person = !o.background
     this.over = new Promise((_, no) => (this.fail = no))
     this.over.catch(() => undefined)
-    signal?.addEventListener('abort', this.calledOff)
-    if (signal?.aborted) this.calledOff()
+    this.signal?.addEventListener('abort', this.calledOff)
+    if (this.signal?.aborted) this.calledOff()
+  }
+
+  // It goes out now.
+  start() {
+    this.started = this.moved = now()
+    running.add(this)
+    this.listen()
+  }
+
+  // Silence is a reason to ask whether the server is there, well before the request is given up.
+  private listen() {
+    this.hush = connection.later(() => {
+      if (this.answered) return
+      if (now() - this.moved >= limits.silence) connection.silent(this.person, this.started)
+      this.listen()
+    }, limits.silence)
   }
 
   // Called off by whoever asked: with the reason it gave when it ran out of time, as fetch does.
@@ -78,18 +109,27 @@ class Run {
   }
 
   done() {
+    running.delete(this)
     clearTimeout(this.timer)
+    clearTimeout(this.hush)
     this.signal?.removeEventListener('abort', this.calledOff)
   }
 
   within(ms: number) {
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.end(new Lost('silent')), ms)
+    this.timer = connection.later(() => this.end(new Lost('silent')), ms)
+  }
+
+  // Bytes moved.
+  sent() {
+    this.moved = now()
+    connection.progress()
   }
 
   // Bytes of the body, on their way in: the reserve runs down with the time, and is filled by what arrives.
   received(bytes: number) {
     const t = now()
+    if (bytes) this.sent()
     if (this.filled) this.reserve -= t - this.filled
     this.filled = t
     this.reserve = Math.min(limits.reserve, this.reserve + (bytes / 1024) * 1000)
@@ -99,9 +139,72 @@ class Run {
 
 // Whether the server gave this answer. A redirect is not followed, and never its own: the ones it sends are opened by
 // the browser as pages.
-function prove(header: (name: string) => string | null, opaque = false) {
+function prove(run: Run, header: (name: string) => string | null, opaque = false) {
   if (opaque || header(API_HEADER) !== '1') throw new Lost('foreign')
-  connection.heard(header(INSTANCE_HEADER))
+  // How long it took is counted from the last byte that went out.
+  const ms = now() - run.moved
+  run.answered = true
+  run.moved = now()
+  connection.heard(header(INSTANCE_HEADER), ms)
+}
+
+// Over HTTP/1.1 a browser opens 6 connections to a server and no more, so six requests that hang would hold up a click.
+// At most 4 reads run at once there: one connection is left for an event stream, and one for pings and changes.
+// Where the protocol is not known there is no limit.
+export const wire = {
+  readsAtOnce(): number {
+    if (globalThis.location?.protocol === 'http:') return 4
+    const [page] = performance.getEntriesByType?.('navigation') ?? []
+    return (page as { nextHopProtocol?: string } | undefined)?.nextHopProtocol?.startsWith('http/1') ? 4 : Infinity
+  },
+}
+interface Waiting {
+  run: Run
+  since: number
+  go: () => void
+}
+const queue: Waiting[] = []
+let looking: ReturnType<typeof setTimeout> | undefined
+const reads = () => [...running].filter((r) => r.kind === 'read')
+
+// Who may go now: the newest first, which is what the person asked for last. The repeats, which wait a minute, hold at
+// most half of the room.
+function admit() {
+  const most = wire.readsAtOnce()
+  while (queue.length && reads().length < most) {
+    const full = reads().filter((r) => r.again).length >= most / 2
+    const at = queue.findLastIndex((w) => !w.run.again || !full)
+    if (at < 0) break
+    const [w] = queue.splice(at, 1)
+    w.run.start()
+    w.go()
+  }
+  clearTimeout(looking)
+  looking = queue.length ? setTimeout(makeRoom, 1_000) : undefined
+}
+// A read that waits takes the place of one that has been silent for long, which is asked for again after it.
+function makeRoom() {
+  const t = now()
+  const first = queue.some((w) => t - w.since >= 1_000)
+  const [stuck] = reads()
+    .filter((r) => !r.answered && t - r.moved >= limits.reserve)
+    .sort((a, b) => a.moved - b.moved)
+  if (first && stuck) stuck.end(new Lost('yielded'))
+  admit()
+}
+async function turn(run: Run) {
+  if (reads().length < wire.readsAtOnce() && !queue.length) return run.start()
+  const w: Waiting = { run, since: now(), go: () => undefined }
+  const mine = new Promise<void>((r) => (w.go = r))
+  queue.push(w)
+  admit()
+  try {
+    await Promise.race([mine, run.over])
+  } catch (e) {
+    const at = queue.indexOf(w)
+    if (at >= 0) queue.splice(at, 1)
+    throw e
+  }
 }
 
 async function overFetch(url: string, o: Outgoing, run: Run): Promise<Answer> {
@@ -115,7 +218,7 @@ async function overFetch(url: string, o: Outgoing, run: Run): Promise<Answer> {
     body: o.body,
     keepalive: o.keepalive || undefined,
   })
-  prove((h) => res.headers.get(h), res.type === 'opaqueredirect')
+  prove(run, (h) => res.headers.get(h), res.type === 'opaqueredirect')
   const answer = { status: res.status, headers: res.headers }
   if (res.status === 204 || !res.body) return { ...answer, text: '' }
   run.received(0)
@@ -151,7 +254,7 @@ function overXhr(url: string, o: Outgoing, run: Run): Promise<Answer> {
     }
     const proof = () => {
       if (proved) return
-      prove((h) => xhr.getResponseHeader(h))
+      prove(run, (h) => xhr.getResponseHeader(h))
       proved = true
     }
     run.ctl.signal.addEventListener('abort', () => xhr.abort())
@@ -162,6 +265,7 @@ function overXhr(url: string, o: Outgoing, run: Run): Promise<Answer> {
     run.within(limits.sending)
     xhr.upload.onprogress = (ev) => {
       if (proved) return
+      run.sent()
       run.within(ev.lengthComputable && ev.loaded === ev.total ? out : limits.sending)
       if (ev.lengthComputable) o.onProgress?.(ev.loaded, ev.total)
     }
@@ -195,25 +299,30 @@ const sizeOf = (body: string | ArrayBuffer | undefined) =>
 
 // Sends the request and gives the server's answer, or throws: a Lost, or what `signal` was called off with.
 export async function exchange(url: string, o: Outgoing): Promise<Answer> {
-  const run = new Run(o.signal)
+  const run = new Run(o)
   if (o.signal?.aborted) return run.over
   const bytes = sizeOf(o.body)
   const large = !o.keepalive && (o.onProgress !== undefined || bytes > LARGE) && typeof XMLHttpRequest !== 'undefined'
   let whole: ReturnType<typeof setTimeout> | undefined
   try {
-    const limit = firstByte(o.kind, bytes, o.again === true, false)
+    if (o.kind === 'read' && wire.readsAtOnce() !== Infinity) await turn(run)
+    else run.start()
+    const limit = firstByte(o.kind, bytes, run.again, connection.state() === 'away')
     if (!large) run.within(limit)
-    else if (o.kind === 'text') whole = setTimeout(() => run.end(new Lost('silent')), limit)
+    else if (o.kind === 'text') whole = connection.later(() => run.end(new Lost('silent')), limit)
     const sent = (large ? overXhr : overFetch)(url, o, run)
     sent.catch(() => undefined)
     return await Promise.race([sent, run.over])
   } catch (e) {
-    // Ended here: `over` was told why before the request was called off, and is first.
-    if (e instanceof Lost || o.signal?.aborted) throw e
-    throw new Lost('broken')
+    // Called off by whoever asked. (What is ended here is told by `over` before the request itself is, and is first.)
+    if (o.signal?.aborted) throw e
+    const lost = e instanceof Lost ? e : new Lost('broken')
+    if (lost.how !== 'away' && lost.how !== 'asleep') connection.failedOne(!o.background)
+    throw lost
   } finally {
     clearTimeout(whole)
     run.done()
+    admit()
   }
 }
 
@@ -252,4 +361,20 @@ export async function ping(limitMs: number): Promise<Pinged> {
   }
 }
 
-export const connection = new Connection({ ping })
+// Whether text is waiting to be sent, for a window nobody looks at (lib/connectionWatch sets it).
+export const holding = { text: () => false }
+
+export const connection = new Connection({
+  ping,
+  now,
+  random: Math.random,
+  visible: () => globalThis.document?.visibilityState !== 'hidden',
+  systemOffline: () => globalThis.navigator?.onLine === false,
+  waiting: () => holding.text(),
+})
+// Nothing can be reached: what has been silent for long is over, what still moves is left alone.
+connection.subscribe(() => {
+  if (connection.state() !== 'away') return
+  for (const run of [...running]) if (now() - run.moved >= pace.proof) run.end(new Lost('away'))
+})
+connection.onSleep(() => [...running].forEach((run) => run.end(new Lost('asleep'))))

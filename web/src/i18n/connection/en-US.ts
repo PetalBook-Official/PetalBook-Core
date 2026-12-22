@@ -15,6 +15,13 @@ export const connectionEn: ConnectionMessages = {
       body: 'It reconnects automatically.',
     },
   },
+  label: {
+    away: 'Not connected',
+    unstable: 'The connection is unstable.',
+    slow: 'Slow connection',
+    loading: 'Loading is taking longer than usual.',
+  },
+  tryAgain: 'Try again',
   // The title and the sentence after it, as one text.
   whole: (title, body) => `${title} ${body}`,
   part: 'This part could not be loaded.',

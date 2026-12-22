@@ -392,6 +392,7 @@ const live = new Set<SaveController>()
 // While a header-only save holds an editor this waits for it (bounded by HOLD_LIMIT_MS, and every caller races it
 // against a short timeout of its own): a store sent at once would cross that save, come back stale and end in a
 // conflict the person never caused. The local draft holds the text meanwhile, whatever happens to the tab.
+export const anyUnsaved = (): boolean => [...live].some((c) => c.hasUnsaved())
 export function flushAllSaves(): Promise<void> {
   return Promise.all([...live].map((c) => (c.hasUnsaved() ? c.flush() : undefined))).then(() => undefined)
 }

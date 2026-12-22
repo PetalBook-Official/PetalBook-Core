@@ -7,6 +7,7 @@ import {
   type QueryFunctionContext,
 } from '@tanstack/react-query'
 import { noteSignal, runInScope } from './adminScope'
+import { watchQueries } from './connectionWatch'
 import { refreshFeaturesOnRefusal } from './features'
 
 // The QueryClient of a tenant's scope (lib/adminScope): its queries and mutations run in the scope, whatever calls them
@@ -76,6 +77,7 @@ export function scopedClient(
     queryCache: new QueryCache({ onError: (e) => refreshFeaturesOnRefusal(main, e) }),
     mutationCache: new MutationCache({ onSuccess: refreshMain, onError: (e) => refreshFeaturesOnRefusal(main, e) }),
   })
+  watchQueries(client)
   tenantOf.set(client, tenant)
   const inScopeFn = scopeFns()
 

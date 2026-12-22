@@ -16,6 +16,14 @@ export const connectionZhCN = {
       body: '恢复后将自动连接。',
     },
   },
+  // 窗口底部的提示。
+  label: {
+    away: '未连接',
+    unstable: '网络连接不稳定。',
+    slow: '网络较慢',
+    loading: '加载时间比平时长。',
+  },
+  tryAgain: '重试',
   // 标题与其后的一句，连成一段。
   whole: (title: string, body: string) => `${title}${body}`,
   part: '此部分无法加载。',

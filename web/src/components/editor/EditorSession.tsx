@@ -18,6 +18,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
 import { toast } from 'sonner'
 import { isUnauthenticated, onSignedOut, spaceApi, type SpaceApi } from '@/api/client'
+import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
@@ -449,12 +450,20 @@ export function EditorSession({
     window.addEventListener('pagehide', onPageHide)
     window.addEventListener('beforeunload', onBeforeUnload)
     window.addEventListener('online', onOnline)
+    // PetalBook answers again: what is typed goes out, within 5 seconds when every window comes back at once.
+    let late: ReturnType<typeof setTimeout> | undefined
+    const offBack = connection.onBack((serverWasAway) => {
+      clearTimeout(late)
+      late = setTimeout(onOnline, serverWasAway ? Math.random() * 5_000 : 0)
+    })
     window.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('visibilitychange', onHidden)
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('beforeunload', onBeforeUnload)
       window.removeEventListener('online', onOnline)
+      clearTimeout(late)
+      offBack()
       window.removeEventListener('keydown', onKeyDown)
       watchLeave(controller.detach(), controller, initial.id)
     }

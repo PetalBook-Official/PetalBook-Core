@@ -26,7 +26,7 @@ export const boardsEn: BoardsMessages = {
     loadMore: 'Load more',
     loadingMore: 'Loading…',
     loadFailed: 'Could not read this column.',
-    retry: 'Retry',
+    retry: 'Try again',
     needsGroup: 'Choose a field to group the board by.',
     noGroupField: 'This type has no select field, so there is no way to group cards into a board.',
     pickGroup: 'Choose the grouping field',

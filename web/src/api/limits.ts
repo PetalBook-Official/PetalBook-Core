@@ -26,6 +26,8 @@ export const limits = {
   // A file, or a long text: without a byte on its way out, and for the answer once it is out.
   sending: 30_000,
   uploaded: 60_000,
+  // Without a byte in either direction, this long is a reason to ask whether the server is there (lib/connection).
+  silence: 5_000,
   // The body of an answer: a reserve that runs down, and that each KB received fills by a second, never above this.
   reserve: 10_000,
   // What an answer of the server with a 5xx waits before it is asked for once more; null: it is not.

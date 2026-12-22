@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { connection } from '@/api/exchange'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
@@ -437,6 +438,52 @@ describe('the live stream', () => {
     await m!.unmount()
     m = undefined
     expect(FakeSource.all.every((s) => s.closed)).toBe(true)
+  })
+
+  it('an open stream that ends is no suspicion, and is opened again after 1 to 5 seconds, not all at one moment', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.75)
+    try {
+      await boot()
+      const trouble = vi.fn()
+      const off = connection.onTrouble(trouble)
+      await act(async () => {
+        FakeSource.all[0].onopen?.()
+        FakeSource.all[0].onerror?.()
+      })
+      await act(async () => void (await vi.advanceTimersByTimeAsync(3_500)))
+      expect(FakeSource.all).toHaveLength(1)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)))
+      expect(FakeSource.all).toHaveLength(2)
+      expect(trouble).not.toHaveBeenCalled()
+      // One that does not open is a reason to ask.
+      await act(async () => FakeSource.all[1].onerror?.())
+      expect(trouble).toHaveBeenCalledTimes(1)
+      off()
+    } finally {
+      random.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('a stream that says nothing for a minute, not even that it is alive, is closed and opened again; so is one that does not open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await boot()
+      await act(async () => FakeSource.all[0].onopen?.())
+      for (let i = 0; i < 4; i++) {
+        await act(async () => void (await vi.advanceTimersByTimeAsync(25_000)))
+        await act(async () => FakeSource.all[0].emit('alive'))
+      }
+      expect(FakeSource.all[0].closed).toBe(false)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(66_000)))
+      expect(FakeSource.all[0].closed).toBe(true)
+      expect(FakeSource.all).toHaveLength(2)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(16_000)))
+      expect(FakeSource.all[1].closed).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('does not reconnect after the server evicts it, until the tab gets focus', async () => {

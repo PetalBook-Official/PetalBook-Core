@@ -2009,6 +2009,14 @@ html[data-floating-bar] [data-sonner-toaster] {
     --mobile-offset-bottom: 6rem !important;
 }
 
+/* What is said about the connection (components/ConnectionLabel): above what else stands at the bottom. */
+.pb-connection {
+    bottom: calc(1rem + var(--bottom-inset, env(safe-area-inset-bottom, 0px)));
+}
+html[data-floating-bar] .pb-connection {
+    bottom: calc(5.5rem + var(--bottom-inset, env(safe-area-inset-bottom, 0px)));
+}
+
 /* ==== Printing: the print view of a page (pages/PrintPage) and Ctrl/Cmd+P on a page of the app ====
    Everything for paper is in this one block. Always light colors, whatever the theme (the page also takes its `dark`
    class off while it prints, lib/printReady, for what draws itself by that class: a diagram). The printable width is

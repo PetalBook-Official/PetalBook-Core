@@ -1,0 +1,60 @@
+# The connection to the server
+
+How the web app decides whether PetalBook can be reached, what it does with a request that is not answered, and what it says. The server's side is in [api.md](../api.md), "Answers that never came".
+
+## What counts as an answer
+
+- An answer is the server's when it carries `PetalBook-API: 1`. Everything else is some network's, proxy's or sign-in page's, whatever its status: it signs nobody out, saves nothing and is never shown as the server's words.
+- An answer whose body does not arrive whole is no answer.
+- `api/exchange.ts` is the only place that reads an answer; every request goes through it.
+
+## Every wait ends
+
+The limits are in `api/limits.ts`. A request ends when its first byte, its next bytes or its upload stop coming for too long. A body that keeps moving is never ended for being long. Reads are repeated once by themselves.
+
+## A change whose answer was lost
+
+- Every change carries `PetalBook-Request`, an id made once per action (`api/writeIds.ts`).
+- When its answer is lost, the state is decided first (below). If the server answers, and is still the same one (`PetalBook-Instance`), the change is sent once more with the same id: the server then makes it once, or answers as it did.
+- Otherwise the person is told that the result is not known. The same action, pressed again within 10 minutes, takes the same id.
+- Sign-in, sign-out, drafts and commits are not sent again by themselves.
+
+## States
+
+`lib/connection.ts` decides, in one place, and requests follow it at once.
+
+| State | Meaning |
+|---|---|
+| good | Nothing speaks against it |
+| doubt | A request got no answer, or none for 5 seconds; or the computer slept. A ping (`/api/ping`) is asking |
+| away | Two pings failed: one within 5 seconds, one 2 seconds later within 8. One is enough when the system says that it is offline too |
+
+- Any answer of the server's makes it good again, also a late one.
+- Bytes that arrive or go out are proof for 10 seconds.
+- One ping at a time, shared by all. It goes out at once when a person waits, otherwise within 3 seconds at random.
+- While away the next pings follow after 5, 10, 20, 40 and then every 60 seconds, each up to half longer or shorter; at once when the network changes, the window is looked at again, or somebody presses Try again. A hidden window asks only while it holds unsent text.
+- `navigator.onLine` is a hint. It never decides alone.
+- A timer that fires more than 10 seconds late means that the computer slept: what was on its way is ended, and nothing is judged for 5 seconds.
+- All times come from `performance.now()`, which a change of the date does not move.
+
+## While away
+
+- Polls stop (`lib/connectionWatch.ts` takes the focus from React Query). Only pings go out.
+- A change is sent only after a ping was answered. If none is, it was certainly not made, and that is said.
+- What has been silent for 10 seconds is ended.
+
+## Coming back
+
+- What is on screen and could not be read is read again by itself: after 15 seconds, a minute, then every 5 minutes, and at once when the state becomes good. `Retry-After` is kept, with up to a quarter more.
+- When the server was away, every window comes back at the same moment. So a screen with nothing on it asks at once, one that shows something within 15 seconds, unsent text goes within 5, and event streams open after 1 to 5 seconds. After a failure of one's own network, or a press, nothing waits.
+
+## Few connections
+
+Over HTTP/1.1 a browser opens 6 connections to a server. At most 4 reads run at once there, so that a change and a ping always find one free. The newest read goes first; one that has been silent for 10 seconds makes room for one that waits.
+
+## What is said
+
+- The label at the bottom of the window (`lib/connectionLabel.ts`) follows more slowly than the state: it appears after 2 seconds away and goes after 3 seconds good. Away again within 2 minutes, it stays until 30 seconds passed without a failure.
+- "Slow connection" only when a ping took over 2 seconds, until three answers in a row did not.
+- After 10 seconds of loading that is said, with Try again.
+- An error names the reason only as the last ping showed it. A browser does not say why a request failed, so nothing is guessed.
