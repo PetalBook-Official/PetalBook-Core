@@ -185,7 +185,7 @@ export const authRoutes: Route[] = [
       return {
         providers: a.providers.map((p) => ({ slug: p.slug, kind: p.kind, name: p.name, icon: p.icon ?? '' })),
         loginMode: a.loginMode,
-        local: true,
+        local: a.loginMode !== 'sso_redirect',
         sso: a.providers.length > 0,
         // On an organization's own host the server says no passkeys: they are the app host's.
         passkey: a.passkeys && !a.host,
