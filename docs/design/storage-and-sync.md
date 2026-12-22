@@ -187,7 +187,15 @@ after it is saved, and the same over SQLite and PostgreSQL state.
   which the last step drops, and never not at all.
 - **Draft texts are chosen by size first** and read one at a time by their key.
   A query ordered by time would load every body to sort them, and one long read
-  would hold the local engine's single connection to its state.
+  would hold the local engine's single connection to its state. On SQLite the
+  query for the sizes does hold it, in proportion to the size of all the
+  person's drafts: `updated` is stored after `body` in the row, so reaching it
+  goes through the body's pages. That is 0.1 to 0.5 s for 200 drafts of 1 MB
+  and nothing to notice for ordinary ones; without `updated` the same query took
+  0.3 ms. When the table next changes, `updated` goes before `body`.
+- **Labels and excerpts are worked out only for the drafts that match**, since
+  each reads the whole body again. The bodies read, 2 MiB at most, are held until
+  the matches are known.
 - **Memory only**: the table is `:memory:` with `temp_store=MEMORY`, so a draft's
   text reaches no temporary file. The text searched for, a draft and an excerpt
   are never logged.

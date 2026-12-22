@@ -90,8 +90,9 @@ type DraftSize struct {
 }
 
 // UserDraftSizes are the sizes of all of one user's drafts, in every space, in
-// no order: one query by user (the drafts_user index) that reads no text, so
-// that the drafts to read can be chosen first.
+// no order: one query by user (the drafts_user index) that returns no text, so
+// that the drafts to read can be chosen first. SQLite still goes through the
+// pages of each body to reach updated, which is stored after it.
 func UserDraftSizes(ctx context.Context, q Q, userID string) ([]DraftSize, error) {
 	rows, err := q.Query(ctx, `SELECT space_id, page_id, updated, octet_length(meta) + octet_length(body) FROM drafts WHERE user_id = ?`, userID)
 	if err != nil {

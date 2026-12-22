@@ -5759,8 +5759,10 @@ not is answered in `drafts`, apart from `items`.
   2 MiB is found by its text only once it is saved to the page.
 - **Cost**: one query by person when they have no drafts (about 0.03 ms on
   SQLite); about 2 ms for one draft of 5 KB, 8 ms for three of 10 KB, 65 ms for
-  three of 100 KB, and at the limits up to 0.6 s on a busy machine. Storing a
-  draft costs nothing more.
+  three of 100 KB. At the limits it is about a second of one processor for
+  ordinary text, and several seconds for one very large draft made of short
+  lines (a long table). A canceled request stops between drafts, not within
+  one. Storing a draft costs nothing more.
 
 #### `PUT /api/spaces/{space}/pages/{id}/draft`
 

@@ -14,8 +14,9 @@ import (
 
 // The limits of one search of a person's drafts: the newest drafts are read,
 // until there are this many or their headers and bodies come to this many
-// bytes. They bound the work of a request (about half a second of one
-// processor).
+// bytes. They bound the work of a request: about a second of one processor for
+// ordinary text, and several for one very large draft of short lines, since the
+// Markdown is read line by line.
 const (
 	MaxSearchDrafts = 200
 	MaxSearchBytes  = 2 << 20
@@ -39,9 +40,11 @@ type Hit struct {
 //
 // Nothing is kept between searches. One query lists the sizes of the drafts;
 // those chosen by the limits are then read one at a time by their key, newest
-// first (a draft that does not fit is passed over), so that no more than one
-// body is held and the state's connection is free between drafts. ctx is
-// looked at before each.
+// first (a draft that does not fit is passed over), so that the state's
+// connection is free between drafts. The bodies, MaxSearchBytes at most, are
+// held until it is known which match: the label and the excerpt each read a
+// whole body, and are worked out for those alone. ctx is looked at before each
+// draft.
 func (s *Service) Search(ctx context.Context, userID string, spaceIDs []string, q string, titleOnly bool) (map[string][]Hit, error) {
 	m, ok := index.NewMatcher(q, titleOnly)
 	if !ok || userID == "" || len(spaceIDs) == 0 {
@@ -61,12 +64,11 @@ func (s *Service) Search(ctx context.Context, userID string, spaceIDs []string, 
 		return cmp.Or(b.Updated.Compare(a.Updated), strings.Compare(a.SpaceID, b.SpaceID), strings.Compare(a.PageID, b.PageID))
 	})
 	var (
-		hits   []Hit    // in the order they were given to the matcher
-		spaces []string // the space of each
-		room   = MaxSearchBytes
+		read []draftText // in the order they were given to the matcher
+		room = MaxSearchBytes
 	)
 	for _, size := range sizes {
-		if len(hits) == MaxSearchDrafts {
+		if len(read) == MaxSearchDrafts {
 			break
 		}
 		if size.Bytes > room {
@@ -89,14 +91,10 @@ func (s *Service) Search(ctx context.Context, userID string, spaceIDs []string, 
 			continue
 		}
 		room -= size.Bytes
-		title := meta.Title()
-		label, untitled := page.Label(title, d.Body)
-		hit := Hit{PageID: size.PageID, Label: Label{Title: title, Label: label, Untitled: untitled},
-			Subtitle: meta.Subtitle(), Sources: meta.Sources(), Excerpt: page.Excerpt(d.Body)}
-		if err := m.Add(title, hit.Subtitle, hit.Sources, d.Body); err != nil {
+		if err := m.Add(meta.Title(), meta.Subtitle(), meta.Sources(), d.Body); err != nil {
 			return nil, err
 		}
-		hits, spaces = append(hits, hit), append(spaces, size.SpaceID)
+		read = append(read, draftText{size.SpaceID, size.PageID, meta, d.Body})
 	}
 	matched, err := m.Matches()
 	if err != nil || len(matched) == 0 {
@@ -104,7 +102,21 @@ func (s *Service) Search(ctx context.Context, userID string, spaceIDs []string, 
 	}
 	out := map[string][]Hit{}
 	for _, i := range matched {
-		out[spaces[i]] = append(out[spaces[i]], hits[i])
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		d := read[i]
+		title := d.meta.Title()
+		label, untitled := page.Label(title, d.body)
+		out[d.spaceID] = append(out[d.spaceID], Hit{PageID: d.pageID, Label: Label{Title: title, Label: label, Untitled: untitled},
+			Subtitle: d.meta.Subtitle(), Sources: d.meta.Sources(), Excerpt: page.Excerpt(d.body)})
 	}
 	return out, nil
+}
+
+// draftText is a draft that a search has read.
+type draftText struct {
+	spaceID, pageID string
+	meta            page.Meta
+	body            string
 }
