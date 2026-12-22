@@ -8761,6 +8761,10 @@ center and, when its email choice is on, by email.
   reminder emails a person an hour, and past that the notice is in-app only. The
   email is in the person's language, the time in the `tz` of the to-do, and links to
   the page (or to `/todos`) with no token.
+- **No email while the account's deletion waits.** A person who asked for their
+  account to be deleted (see "Deleting your own account") gets no reminder email:
+  its link leads to a sign-in, and signing in cancels the deletion. An email that
+  was waiting then is dropped. The notice is written, for a person who comes back.
 - **Nothing for a person who cannot read it.** A disabled account gets nothing. When
   the person can no longer read the space, no notice or email is written and no
   title is stored anywhere (`lost`).
