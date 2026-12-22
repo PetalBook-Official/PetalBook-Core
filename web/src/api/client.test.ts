@@ -1,6 +1,7 @@
 // The API client against the fixture server, which answers as docs/api.md says. What the real server refuses is declared
 // where a test needs it, with `fx.fail`.
 
+import { ours } from '@/testing/ours'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   api as accountApi,
@@ -156,7 +157,7 @@ describe('403 forbidden', () => {
   const refuse = () =>
     (globalThis.fetch = (() =>
       Promise.resolve(
-        new Response(JSON.stringify({ error: 'forbidden', message: 'host not allowed' }), {
+        ours(JSON.stringify({ error: 'forbidden', message: 'host not allowed' }), {
           status: 403,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -188,9 +189,7 @@ describe('403 forbidden', () => {
   it("a member refused for want of a permission keeps the server's words and is no refused origin; the app is told the space's access changed", async () => {
     const message = 'your role in this space does not allow that; it needs the write permission'
     globalThis.fetch = (() =>
-      Promise.resolve(
-        new Response(JSON.stringify({ error: 'no_permission', message }), { status: 403 }),
-      )) as typeof fetch
+      Promise.resolve(ours(JSON.stringify({ error: 'no_permission', message }), { status: 403 }))) as typeof fetch
     const origin: string[] = []
     let access = 0
     const offOrigin = onForbidden((m) => origin.push(m))
@@ -212,7 +211,7 @@ describe('403 forbidden', () => {
   it('is told apart by its code, not its words: a refusal with the permission wording but the code forbidden is still the origin notice', async () => {
     globalThis.fetch = (() =>
       Promise.resolve(
-        new Response(JSON.stringify({ error: 'forbidden', message: 'your role in this space does not allow that' }), {
+        ours(JSON.stringify({ error: 'forbidden', message: 'your role in this space does not allow that' }), {
           status: 403,
         }),
       )) as typeof fetch
@@ -233,10 +232,9 @@ describe('403 forbidden', () => {
   it('a disabled space says so (space_disabled) and tells the app too', async () => {
     globalThis.fetch = (() =>
       Promise.resolve(
-        new Response(
-          JSON.stringify({ error: 'space_disabled', message: 'this space has been disabled by an administrator' }),
-          { status: 403 },
-        ),
+        ours(JSON.stringify({ error: 'space_disabled', message: 'this space has been disabled by an administrator' }), {
+          status: 403,
+        }),
       )) as typeof fetch
     let access = 0
     const off = onSpaceAccess(() => access++)
@@ -277,7 +275,7 @@ describe('403 forbidden', () => {
   })
 
   const answer = (status: number, body: unknown, headers?: Record<string, string>) =>
-    (() => Promise.resolve(new Response(JSON.stringify(body), { status, headers }))) as typeof fetch
+    (() => Promise.resolve(ours(JSON.stringify(body), { status, headers }))) as typeof fetch
 
   it('an invalid request says what the code says, and the server sentence after it', async () => {
     globalThis.fetch = answer(400, { error: 'invalid', message: '不对' })
@@ -426,7 +424,7 @@ describe('being signed out', () => {
       await accountApi.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
       // The server answers the cookie of a session that ended with its reason.
       globalThis.fetch = async () =>
-        new Response(JSON.stringify({ error: 'unauthenticated', message: 'sign in', ...(reason ? { reason } : {}) }), {
+        ours(JSON.stringify({ error: 'unauthenticated', message: 'sign in', ...(reason ? { reason } : {}) }), {
           status: 401,
           headers: { 'Content-Type': 'application/json' },
         })
@@ -465,7 +463,7 @@ describe('being signed out', () => {
     let told = 0
     const off = onSignedOut(() => told++)
     globalThis.fetch = async () =>
-      new Response(JSON.stringify({ error: 'passkey_failed', message: 'The passkey was not accepted.' }), {
+      ours(JSON.stringify({ error: 'passkey_failed', message: 'The passkey was not accepted.' }), {
         status: 401,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -480,7 +478,7 @@ describe('being signed out', () => {
 
   it('signing out answers where to go on when the session came through a SAML provider with a logout service', async () => {
     const answer = (status: number, body: unknown) => async () =>
-      new Response(body === undefined ? null : JSON.stringify(body), {
+      ours(body === undefined ? null : JSON.stringify(body), {
         status,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -525,7 +523,7 @@ describe('429 and 403 that are not about the origin', () => {
   it('a 429 carries how long to wait, from Retry-After', async () => {
     globalThis.fetch = (() =>
       Promise.resolve(
-        new Response(JSON.stringify({ error: 'rate_limited', message: '慢一点' }), {
+        ours(JSON.stringify({ error: 'rate_limited', message: '慢一点' }), {
           status: 429,
           headers: { 'Retry-After': '42' },
         }),
@@ -543,7 +541,7 @@ describe('429 and 403 that are not about the origin', () => {
   it('a 403 on account, user, invite and setup requests keeps the server message and does not raise the origin notice', async () => {
     globalThis.fetch = (() =>
       Promise.resolve(
-        new Response(JSON.stringify({ error: 'forbidden', message: '当前密码不对' }), { status: 403 }),
+        ours(JSON.stringify({ error: 'forbidden', message: '当前密码不对' }), { status: 403 }),
       )) as typeof fetch
     const seen: string[] = []
     const off = onForbidden((m) => seen.push(m))
@@ -564,9 +562,7 @@ describe('429 and 403 that are not about the origin', () => {
 
   it('a 403 on a page request is still the origin notice', async () => {
     globalThis.fetch = (() =>
-      Promise.resolve(
-        new Response(JSON.stringify({ error: 'forbidden', message: 'x' }), { status: 403 }),
-      )) as typeof fetch
+      Promise.resolve(ours(JSON.stringify({ error: 'forbidden', message: 'x' }), { status: 403 }))) as typeof fetch
     const seen: string[] = []
     const off = onForbidden((m) => seen.push(m))
     await spaceApi('default')
@@ -581,7 +577,7 @@ describe('a remote that cannot be reached', () => {
   const answer = (status: number, body: unknown) =>
     (() =>
       Promise.resolve(
-        new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }),
+        ours(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }),
       )) as typeof fetch
 
   it("503 unavailable is its own error code with the server's message, and tells the listeners once", async () => {

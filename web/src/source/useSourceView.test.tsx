@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ours } from '@/testing/ours'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, createRef, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -80,13 +81,11 @@ function Capture({ svRef }: { svRef: { current: ReturnType<typeof useSourceView>
   return null
 }
 async function sessionEnds() {
-  vi.stubGlobal(
-    'fetch',
-    async () =>
-      new Response(JSON.stringify({ error: { code: 'unauthenticated', message: 'signed out' } }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+  vi.stubGlobal('fetch', async () =>
+    ours(JSON.stringify({ error: { code: 'unauthenticated', message: 'signed out' } }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    }),
   )
   await spaceApi('default')
     .tags()

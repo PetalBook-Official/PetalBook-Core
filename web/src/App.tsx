@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import {
   ApiError,
   getTermsNeeded,
+  onAlreadyDone,
   onForbidden,
   onHold,
   onTermsNeeded,
@@ -40,6 +41,9 @@ import { loadSettings, settingsReady } from '@/lib/preload'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { activeTenantClient } from '@/lib/tenantClient'
+import { ConnectionLabel } from '@/components/ConnectionLabel'
+import { anyUnsaved } from '@/editor/saveController'
+import { watchConnection, watchQueries } from '@/lib/connectionWatch'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
 import { t } from '@/i18n'
@@ -159,11 +163,15 @@ export const queryClient: QueryClient = new QueryClient({
       // error, which the page shows.
       networkMode: 'always',
       refetchOnWindowFocus: false,
-      // A 4xx will not get better by asking again.
-      retry: (count, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 2,
+      // What gets no answer is asked for once more by the request itself (api/client), and by nothing else.
+      retry: false,
     },
+    // Nor is a change: it would be made later, unannounced.
+    mutations: { networkMode: 'always' },
   },
 })
+watchQueries(queryClient)
+watchConnection(anyUnsaved)
 
 // In accounts mode nothing but the sign-in pages is shown without a session:
 // the first run goes to setup, everyone else to sign in, with the path to come
@@ -365,6 +373,8 @@ export default function App() {
   // A refused origin makes every request fail the same way; one notice that
   // stays until the page is reloaded says why.
   useEffect(() => onForbidden((message) => void toast.error(message, { id: 'forbidden', duration: Infinity })), [])
+  // A write that was made before, whose answer is not given again: what is on screen shows it once it is read again.
+  useEffect(() => onAlreadyDone(() => void (activeTenantClient() ?? queryClient).invalidateQueries()), [])
   // The first 401 (the client reports it once) marks the session as gone.
   useEffect(
     () =>
@@ -413,6 +423,7 @@ export default function App() {
           {viewEnded ? <ViewAsEnded /> : <RouterProvider router={router} />}
           <TitleStrip />
           <RescuedTexts />
+          <ConnectionLabel />
           <Toaster position="bottom-right" />
         </TooltipProvider>
       </QueryClientProvider>

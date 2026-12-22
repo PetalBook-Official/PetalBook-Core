@@ -213,7 +213,7 @@ export const en: Messages = {
     emptySearchHint: 'Try another word, or check the spelling.',
     emptyFiltered: 'No pages match.',
     loadFailed: 'Could not load the list',
-    retry: 'Retry',
+    retry: 'Try again',
     createFailed: 'Could not create the page',
     untitledHint: 'Untitled',
     blankPage: 'Blank page',
@@ -306,7 +306,7 @@ export const en: Messages = {
       error: 'Could not save',
       offline: 'Offline, not saved',
       signedOut: 'Sign in again',
-      retry: 'Retry',
+      retry: 'Try again',
       conflict: 'Conflict, not saved',
       draftedHint:
         'The draft is on the server; the page file has not changed yet. The server writes it to the file when you leave this page, choose “Save version”, or after a short wait.',
@@ -700,13 +700,11 @@ export const en: Messages = {
     none: '(empty)',
   },
   errors: {
-    network: 'Cannot reach the server',
     timeout: 'The server did not answer in time',
     unknown: 'An error occurred',
     updated: 'PetalBook was updated — reload',
     reloadPage: 'Reload',
     signedOut: 'You have been signed out. Sign in again.',
-    badResponse: 'The server sent something that could not be read',
     requestFailed: (status) => `Request failed (${status})`,
     forbidden: (origin) =>
       `The server refused this page’s address (${origin}): it is not among the origins the server allows. Ask for ${origin} to be allowed (start the server with --allow-origin ${origin}), then reload this page.`,

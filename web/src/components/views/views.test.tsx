@@ -10,6 +10,7 @@ import type { FixtureServer } from '@/api/fixtures/server'
 import { keys, viewsTiming } from '@/api/hooks'
 import { viewIdKey } from '@/lib/savedViews'
 import { viewKey } from '@/lib/listView'
+import { tcn } from '@/i18n/connection'
 import { t } from '@/i18n'
 import { tb as tbWords } from '@/i18n/boards'
 import { tp as tpWords } from '@/i18n/props'
@@ -471,7 +472,7 @@ describe("while the person's own write of the views is on its way", () => {
     await settle(off, 'everything off')
     await h.release()
     await settle(
-      () => on() && document.body.textContent!.includes(t.views.failed(t.errors.network)),
+      () => on() && document.body.textContent!.includes(t.views.failed(tcn.write.unknown)),
       'on again, and told',
     )
     // The server wrote it before the answer was lost: the views read again say so.

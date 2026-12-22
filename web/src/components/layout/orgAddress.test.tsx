@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ours } from '@/testing/ours'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -85,7 +86,7 @@ async function boot(
     const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
     if (lookupFails > 0 && /^\/api\/spaces\/[^/]+\/tenant$/.test(url)) {
       lookupFails--
-      return new Response(JSON.stringify({ error: 'internal', message: 'boom' }), { status: 500 })
+      return ours(JSON.stringify({ error: 'internal', message: 'boom' }), { status: 500 })
     }
     return served(input, init)
   }) as typeof fetch
@@ -344,7 +345,8 @@ describe('a space address that names another place of theirs than the one the sp
   })
 
   it('when asking where the space is fails: an error with a way to ask again, which then opens it', async () => {
-    lookupFails = 1
+    // The first time, and the once more that follows by itself (api/client).
+    lookupFails = 2
     const fx = await boot((f) => `/o/acme/s/${spaceOf(f, 'Globex 公告')}`, undefined, true)
     const retry = () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === t.list.retry)
     await settle(() => retry() !== undefined, 'the error, with a retry')
@@ -355,7 +357,8 @@ describe('a space address that names another place of theirs than the one the sp
   })
 
   it('of an organization that asks for a verification, when asking where the space is fails: the error, not the step', async () => {
-    lookupFails = 1
+    // The first time, and the once more that follows by itself (api/client).
+    lookupFails = 2
     const fx = await boot((f) => `/o/globex/s/${spaceOf(f, 'Acme 手册')}`, SSO, true)
     const retry = () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === t.list.retry)
     await settle(() => retry() !== undefined, 'the error, with a retry')
