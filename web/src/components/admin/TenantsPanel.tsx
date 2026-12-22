@@ -43,7 +43,8 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { adminPath, adminTenantPath } from '@/lib/urls'
 import { useTablePrefs } from '@/lib/tablePrefs'
-import { usePublicOrigin } from '@/lib/publicAddress'
+import { useServerOrigin } from '@/lib/publicAddress'
+import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { RowActionsMenu } from './RowActionsMenu'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
@@ -332,28 +333,34 @@ function TenantList({ enabled }: { enabled: boolean }) {
 
 function InviteNotice({ tenant, onClose }: { tenant: CreatedTenant; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
-  const origin = usePublicOrigin()
-  const link = origin === null ? '' : `${origin}/invite#${tenant.invite!.token}`
+  const origin = useServerOrigin()
+  const link = !origin ? '' : `${origin}/invite#${tenant.invite!.token}`
   return (
     <div className="grid gap-2 rounded-lg border bg-muted/40 px-3 py-3" role="status" data-slot="tenant-invite">
       <p className="text-sm font-medium">{tl.created(tenant.name)}</p>
       <p className="text-xs text-muted-foreground">
         {tl.inviteTitle}. {tl.inviteHelp}
       </p>
-      <code className="block overflow-x-auto rounded border bg-background px-2 py-1 text-xs break-all">{link}</code>
+      {origin === null ? (
+        <p className="text-xs text-danger-text">{t.users.noAddress}</p>
+      ) : (
+        <code className="block overflow-x-auto rounded border bg-background px-2 py-1 text-xs break-all">{link}</code>
+      )}
       <div className="flex gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={link === ''}
-          onClick={() => {
-            void navigator.clipboard?.writeText(link).then(() => setCopied(true))
-          }}
-        >
-          <Copy aria-hidden="true" />
-          {copied ? tl.copied : tl.copy}
-        </Button>
+        {origin !== null && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={link === ''}
+            onClick={() => {
+              void navigator.clipboard?.writeText(link).then(() => setCopied(true))
+            }}
+          >
+            <Copy aria-hidden="true" />
+            {copied ? tl.copied : tl.copy}
+          </Button>
+        )}
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>
           {tl.close}
         </Button>

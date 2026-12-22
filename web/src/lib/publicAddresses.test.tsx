@@ -12,7 +12,8 @@ import { publicOrigin, usePublicPageAddress } from '@/lib/publicAddress'
 import { tp } from '@/i18n/people'
 import { tt } from '@/i18n/tenants'
 import { t } from '@/i18n'
-import { tenancyOn } from '@/testing/adminScene'
+import { adoptCurrentTenantId } from '@/lib/currentTenant'
+import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { APP_PAGES, pageAt } from '@/testing/pageAddress'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 
@@ -30,9 +31,30 @@ afterEach(async () => {
   m = undefined
   back?.()
   back = undefined
+  scene = undefined
+  adoptCurrentTenantId(null)
 })
 
-const server = (d: FixtureData) => void (d.auth.publicUrl = SERVER)
+// What a test adds to the server's data.
+let scene: ((d: FixtureData) => void) | undefined
+const server = (d: FixtureData) => {
+  d.auth.publicUrl = SERVER
+  scene?.(d)
+}
+// The tab acts in an organization that has a host of its own.
+function inAcme(d: FixtureData) {
+  const org = addTenant(d, 'acme', 'Acme')
+  const member = {
+    userId: d.auth.users[0]!.id,
+    role: 'admin',
+    via: 'created',
+    state: 'active',
+    emergency: false,
+  } as const
+  d.admin.members[org.id] = [{ ...member, joined: '2026-11-01T09:00:00Z' }]
+  d.auth.tenantHosts[org.id] = 'acme.example'
+  adoptCurrentTenantId(org.id)
+}
 const button = (label: string, root: ParentNode = document) =>
   [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) ?? null
 const dialog = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!
@@ -108,8 +130,8 @@ async function inviteForOrganization(): Promise<string> {
   await click(button(tt.list.create))
   await settle(() => document.querySelector('[role="dialog"]') !== null, 'the form')
   const inputs = dialog().querySelectorAll<HTMLInputElement>('input')
-  await type(inputs[0]!, 'Acme')
-  await type(inputs[1]!, 'acme')
+  await type(inputs[0]!, 'Initech')
+  await type(inputs[1]!, 'initech')
   await type(inputs[2]!, 'wu')
   await click(button(tt.list.create, dialog()))
   await settle(() => document.querySelector('[data-slot="tenant-invite"] code') !== null, 'the invite')
@@ -143,7 +165,7 @@ async function mcpAddress(): Promise<string> {
   })
   m.fx.fail('GET', '/.well-known/oauth-protected-resource/mcp', 404, { code: 'not_found' })
   await act(async () => void (await m!.qc.resetQueries({ queryKey: ['mcp'] })))
-  await settle(() => document.querySelector('output')?.textContent === `${SERVER}/mcp`, 'the address')
+  await settle(() => /^https:.*\/mcp$/.test(document.querySelector('output')?.textContent ?? ''), 'the address')
   return document.querySelector('output')!.textContent!
 }
 
@@ -165,6 +187,46 @@ describe.each(APP_PAGES)('with the page at %s', (page) => {
   it('the MCP address', async () => {
     expect(await mcpAddress()).toBe(`${SERVER}/mcp`)
     expect(document.querySelector('output')!.dataset.configured).toBe('true')
+  })
+})
+
+// An organization's host takes the invitations of that organization only, and the server's MCP endpoint names itself by
+// the server's own address, whichever host it is asked on.
+describe('in an app, with the tab in an organization that has a host of its own', () => {
+  beforeEach(() => {
+    back = pageAt(APP_PAGES[0]!)
+    scene = inAcme
+  })
+
+  it("a new organization's first invitation is on the server's address", async () => {
+    expect(await inviteForOrganization()).toMatch(new RegExp(`^${SERVER}/invite#`))
+  })
+  it("an invitation made by hand is on the server's address", async () => {
+    expect(await inviteByHand()).toMatch(new RegExp(`^${SERVER}/invite#`))
+  })
+  it("the MCP address is the server's", async () => {
+    expect(await mcpAddress()).toBe(`${SERVER}/mcp`)
+  })
+  it('the page being looked at is on its host', async () => {
+    function Here() {
+      return <output>{usePublicPageAddress()}</output>
+    }
+    m = await mount(<Here />, { signIn: true, fixtures: { mode: 'accounts', data: server } })
+    await settle(() => document.querySelector('output')!.textContent === 'https://acme.example/', 'the address')
+  })
+})
+
+describe('in an app, with a server that has no public address', () => {
+  beforeEach(() => {
+    back = pageAt(APP_PAGES[0]!)
+    scene = (d) => void (d.auth.publicUrl = '')
+  })
+
+  it('an invitation made by hand says why there is no link', async () => {
+    await invites()
+    await click(button(t.users.createInvite, dialog()))
+    await settle(() => dialog().textContent!.includes(t.users.noAddress), 'the reason')
+    expect(button(t.users.copy, dialog())).toBeNull()
   })
 })
 

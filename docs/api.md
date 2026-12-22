@@ -677,8 +677,10 @@ which follows `--publish-url`).
 
 A client gives another person addresses on it wherever its own page has an address they cannot open (an app's
 `petalbook://app`, the engine's local address). It takes the organization's `host` (in the session's `tenants`), in
-the scheme of `publicUrl`, when the person acts in an organization that has one. A browser on the server uses the
-address of its page.
+the scheme of `publicUrl`, for what belongs to the organization the person acts in, when it has one. Two things are
+always on `publicUrl` itself: an invitation (an organization's host answers `404` to one of another organization, and
+the console makes them for any) and the MCP endpoint (its `resource` is on `--public-url`, whichever host it is asked
+on). A browser on the server uses the address of its page.
 
 ## Session
 

@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { usePublicOrigin } from '@/lib/publicAddress'
+import { useServerOrigin } from '@/lib/publicAddress'
 import { toast } from 'sonner'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { ProviderAddresses } from '@/api/types'
@@ -117,11 +117,11 @@ const ProviderScope = createContext<ProviderApi>(siteApi)
 const useProviderApi = () => useContext(ProviderScope)
 // Whether the tenant whose providers these are has features.idpAdmins: only then its provider names administrators.
 const IdpAdmins = createContext(false)
-// What the callbacks of a new provider are built on, from the server's list (the public address while it says none).
+// What the callbacks of a new provider are built on, from the server's list (the server's address while it says none).
 const Addresses = createContext<ProviderAddresses | null>(null)
 const useAddresses = (): ProviderAddresses => {
   const a = useContext(Addresses)
-  const own = usePublicOrigin() ?? ''
+  const own = useServerOrigin() ?? ''
   return { site: a?.site || own, host: a?.host || own }
 }
 

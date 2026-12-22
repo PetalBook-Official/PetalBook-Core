@@ -22,14 +22,26 @@ export function publicOrigin(server: string | undefined, orgHost?: string): stri
   return orgHost ? `${new URL(server).protocol}//${orgHost}` : server
 }
 
-// null while it is being read, and where there is none. A browser asks the server nothing.
-export function usePublicOrigin(): string | null {
-  const meta = useQuery({
+// A browser asks the server nothing.
+const useMeta = () =>
+  useQuery({
     queryKey: ['meta'],
     queryFn: ({ signal }) => api.meta(signal),
     staleTime: Infinity,
     enabled: !pageIsServed(),
   })
+
+// The server's own address, for what is not the tab's organization's: an invitation (an organization's host refuses
+// one of another organization, and the console makes them for any; the server's address takes them all) and the MCP
+// endpoint (it names itself by this address on every host). undefined while it is not known, null where there is none.
+export function useServerOrigin(): string | null | undefined {
+  const meta = useMeta()
+  return pageIsServed() || meta.isSuccess ? publicOrigin(meta.data?.publicUrl) : undefined
+}
+
+// The address of what belongs to the tab's organization. null while it is being read, and where there is none.
+export function usePublicOrigin(): string | null {
+  const meta = useMeta()
   const tenants = useSession().data?.user?.tenants
   return publicOrigin(meta.data?.publicUrl, tenants?.find((x) => x.id === currentTenantId())?.host)
 }

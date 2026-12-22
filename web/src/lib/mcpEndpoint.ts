@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { pageIsServed, usePublicOrigin } from '@/lib/publicAddress'
+import { pageIsServed, useServerOrigin } from '@/lib/publicAddress'
 
 // Where an MCP client is pointed, and what this server offers it (docs/api.md, "MCP" and "OAuth for MCP clients").
 //
@@ -61,13 +61,13 @@ export function useMcpEndpoint(enabled: boolean): McpEndpoint {
     enabled,
     staleTime: 60_000,
   })
-  const origin = usePublicOrigin()
+  const origin = useServerOrigin()
   const configured = found.data ?? null
   return {
     pending: enabled && (found.isPending || on.isPending),
     served: on.data === true,
     address: configured ?? `${origin ?? ''}/mcp`,
-    configured: configured !== null || (!pageIsServed() && origin !== null),
+    configured: configured !== null || (!pageIsServed() && !!origin),
     oauth: configured !== null,
   }
 }

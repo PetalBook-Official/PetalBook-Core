@@ -1431,6 +1431,8 @@ export const en: Messages = {
     copy: 'Copy link',
     copied: 'Copied',
     copyFailed: 'Could not copy. Select the link and copy it yourself.',
+    noAddress:
+      'The server has no public address (--public-url), so there is no link to copy. Set one, revoke this invite and create a new one.',
     dismiss: 'Close',
     open: 'Unused invites',
     noInvites: 'There are no unused invites.',
