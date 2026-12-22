@@ -295,7 +295,7 @@ export default function SettingsRoute() {
             <nav
               ref={fadeRef}
               aria-label={t.settingsUi.nav}
-              className={`${scrollFadeClass} flex gap-4 px-3 pb-2 md:flex-1 md:flex-col md:gap-4 md:overflow-x-visible md:overflow-y-auto md:px-3 md:pb-4`}
+              className={`${scrollFadeClass} flex gap-4 px-3 pb-2 phone:pb-row-y md:flex-1 md:flex-col md:gap-4 md:overflow-x-visible md:overflow-y-auto md:px-3 md:pb-4`}
             >
               {groupsOf(listed).map(({ group, sections }) => (
                 <div
@@ -321,7 +321,7 @@ export default function SettingsRoute() {
                             replace
                             state={location.state}
                             aria-current={s.id === section ? 'page' : undefined}
-                            className={`flex h-10 items-center md:h-8 gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
+                            className={`phone:row-inset flex h-10 items-center md:h-8 gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
                           >
                             <SectionIcon id={s.id} name={session?.user?.name} />
                             {t.settingsUi.sections[s.id]}
@@ -336,7 +336,7 @@ export default function SettingsRoute() {
             </nav>
           </aside>
           <div className="@container/pane flex min-h-0 min-w-0 flex-1 flex-col">
-            <header className="flex h-14 shrink-0 items-center border-b px-4 md:px-8 md:pr-14">
+            <header className="flex h-14 shrink-0 items-center border-b px-4 md:px-8 md:pr-14 phone:sr-only">
               <h2 className="truncate text-sm font-semibold">{t.settingsUi.sections[section]}</h2>
             </header>
             <div className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain">

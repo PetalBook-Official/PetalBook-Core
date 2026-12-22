@@ -25,6 +25,7 @@ import { FIELD_KINDS, fieldKeyProblem, typeNameProblem } from '@/lib/pageTypes'
 import { absoluteTime } from '@/lib/time'
 import { tp } from '@/i18n/props'
 import { SettingsNote, SettingsSection } from './SettingsParts'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // The page types of the space: what fields the pages of a kind have. Everyone
 // who can read the space sees them; making, changing and deleting them, and
@@ -42,7 +43,7 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
   const notices = canManage ? (types.data.settingsNotices ?? []) : []
 
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       {notices.length > 0 && <NoticesSection notices={notices} />}
       <SettingsSection title={tp.types.title} description={canManage ? tp.types.help : tp.types.helpReadOnly}>
         {list.length === 0 && open !== 'new' && (

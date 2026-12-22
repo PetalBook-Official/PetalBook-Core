@@ -39,6 +39,7 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { DeviceConnectButton } from './DeviceConnect'
 import { GitHubInstallations } from './GitHubInstallations'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // The words of one platform's row. A platform with installations (an App people install) has its own words; the
 // others take their name from the server, so the panel never names a platform by itself.
@@ -134,7 +135,7 @@ export function ConnectionsPanel() {
   // Only the platforms a person can connect an account to, and that the server has set up.
   const rows = info.data.providers.filter((p) => p.capabilities.connectAccount && p.configured)
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <Failure providers={info.data.providers} />
       {rows.length === 0 ? (
         <SettingsNote>
@@ -386,7 +387,7 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
   return (
     <div className="grid grid-cols-1 gap-3">
       <SettingsRows>
-        <SettingsRow title={tg.account.account} help={labels.accountHelp}>
+        <SettingsRow inline title={tg.account.account} help={labels.accountHelp}>
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium break-all">
             {a.login}
             <Badge variant={expired ? 'destructive' : 'secondary'}>
@@ -394,19 +395,19 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
             </Badge>
           </span>
         </SettingsRow>
-        <SettingsRow title={tg.account.connectedAt}>
+        <SettingsRow inline title={tg.account.connectedAt}>
           <span className="text-sm" title={absoluteTime(a.connected)}>
             {relativeTime(a.connected)}
           </span>
         </SettingsRow>
         {a.refreshExpires && !expired && (
-          <SettingsRow title={tg.account.renews} help={tg.account.renewsHelp}>
+          <SettingsRow inline title={tg.account.renews} help={tg.account.renewsHelp}>
             <span className="text-sm" title={absoluteTime(a.refreshExpires)}>
               {absoluteTime(a.refreshExpires)}
             </span>
           </SettingsRow>
         )}
-        <SettingsRow title={tg.account.usedBy} help={labels.usedByHelp}>
+        <SettingsRow inline title={tg.account.usedBy} help={labels.usedByHelp}>
           <span className="text-sm tabular-nums">{tg.account.spaces(a.spaces)}</span>
         </SettingsRow>
       </SettingsRows>

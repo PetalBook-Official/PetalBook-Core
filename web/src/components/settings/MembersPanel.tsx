@@ -41,6 +41,7 @@ import { tr } from '@/i18n/roles'
 import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { SettingsNote, SettingsSection } from './SettingsParts'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // What a refusal means, in plain words.
 export function memberError(e: unknown): string {
@@ -90,7 +91,7 @@ export function MembersPanel({ space }: { space: string }) {
     )
   const manage = can(current, 'members')
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <MemberList space={current} members={members.data.members} manage={manage} />
       {current.personal ? (
         <SettingsNote>{t.members.personalNote}</SettingsNote>

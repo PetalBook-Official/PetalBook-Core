@@ -17,6 +17,7 @@ import { SettingsNote, SettingsSection } from './SettingsParts'
 import { AutoCleanupSection } from './AutoCleanupSection'
 import { InboxSection } from './SyncPanel'
 import { SpaceIconSection } from './SpaceIconSection'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // The space's own name and its inbox folder. In single-user mode both are set
 // when the server starts, so they are shown and not changed here; without the
@@ -32,7 +33,7 @@ export function GeneralPanel({ space }: { space: string }) {
   const readOnly = single || !can(current, 'manage')
   const why = single ? undefined : t.general.noManage
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       {/* The name is committed into the space: not while it is read only over a quota. The inbox is a row of the server's. */}
       <NameSection
         space={current}

@@ -46,6 +46,7 @@ import {
 import { templateMessage } from '@/lib/templateErrors'
 import { tt } from '@/i18n/templates'
 import { SettingsNote, SettingsSection } from './SettingsParts'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // The templates of the space: pages that new pages start from, and the default template of folders and of quick
 // notes. Everyone who can read the space sees them; making, changing and deleting them and setting the defaults is
@@ -62,7 +63,7 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
   const names = list.map((x) => x.name)
 
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <SettingsSection title={tt.settings.title} description={canManage ? tt.settings.help : tt.settings.helpReadOnly}>
         {canManage && <p className="text-xs text-muted-foreground">{tt.settings.variablesHelp}</p>}
         {list.length === 0 && open !== 'new' && <SettingsNote>{tt.settings.none}</SettingsNote>}

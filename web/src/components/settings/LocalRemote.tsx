@@ -32,6 +32,7 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { Notice, PublicKey, StateBadge } from './SyncPanel'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 const looksSsh = (url: string) => /^(ssh:\/\/|[\w.-]+@[\w.-]+:)/.test(url.trim())
 const looksHttps = (url: string) => /^https:\/\//i.test(url.trim())
@@ -43,7 +44,7 @@ export function LocalSyncPanel({ space }: { space: string }) {
   if (resolving) return <SectionSkeleton />
   if (!spaces.some((s) => s.id === space)) return <SettingsNote>{t.editor.spaceMissing}</SettingsNote>
   return (
-    <div className="min-w-0 space-y-8" data-slot="local-sync">
+    <div className={`min-w-0 ${SECTION_STACK_Y}`} data-slot="local-sync">
       <RemoteSection space={space} />
     </div>
   )

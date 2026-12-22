@@ -30,6 +30,7 @@ import { readsOnly } from '@/lib/access'
 import GrantsSection from './GrantsSection'
 import { McpGuide } from './McpGuide'
 import { SettingsSection } from './SettingsParts'
+import { SECTION_STACK } from '@/lib/density'
 
 const EXPIRY_CHOICES = [30, 90, 365, 0] as const
 
@@ -39,7 +40,7 @@ export default function TokensPanel() {
   // Tokens and MCP are features an administrator may have switched off: what makes a new one is not shown, but the
   // person's own are still listed and can be revoked (those endpoints stay on).
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
       <Feature name="features.tokens" fallback={<TokensBlock off />}>
         <TokensBlock />
       </Feature>
@@ -75,7 +76,7 @@ function TokensBlock({ off = false }: { off?: boolean }) {
   }
 
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
       <div className="grid w-full min-w-0 gap-3">
         <p className="text-sm text-muted-foreground">{off ? tk.off : tk.help}</p>
         {fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}

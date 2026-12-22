@@ -34,6 +34,7 @@ import { th } from '@/i18n/home'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { SourceFields, type SourceChoices } from './SourceFields'
 import { SourceList } from './SourceList'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // The "Home" section: where the text of the day at the top of the space's home page comes from, one page per
 // language (the first is "all languages", which every language without a page of its own falls back to). For each:
@@ -158,7 +159,7 @@ function Editor({
     .filter(([, why]) => why === 'gone')
     .map(([id]) => id)
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <SettingsSection title={th.title} description={th.settings.help}>
         <div role="tablist" aria-label={th.settings.tabs} className="flex flex-wrap gap-1">
           {tabs.map((code) => (
@@ -169,7 +170,7 @@ function Editor({
               aria-selected={tab === code}
               data-lang={code}
               onClick={() => setTab(code)}
-              className={`inline-flex h-8 items-center rounded-lg px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${tab === code ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+              className={`touch-hit-y inline-flex h-8 items-center rounded-lg px-3 text-sm pointer-coarse:h-9 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${tab === code ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
             >
               {tabName(code)}
               {(drafts[code]?.mode ?? 'default') !== 'default' && (
@@ -236,6 +237,7 @@ function Editor({
         <SettingsSection title={th.settings.inheritTitle}>
           <SettingsRows>
             <SettingsRow
+              inline
               title={th.settings.inherit}
               help={prefs.default ? th.settings.inheritHelp : th.settings.noDefault}
               controlId="daily-inherit"

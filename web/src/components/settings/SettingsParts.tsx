@@ -20,6 +20,7 @@ import type { SectionId } from './sections'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { HelpPopover } from '@/components/ui/list-toolbar'
 import { ChangedMark } from '@/components/admin/settings/Changed'
+import { SECTION_BODY, SETTING_ROW } from '@/lib/density'
 
 // The building blocks every settings section is made of, so spacing and rows
 // look the same everywhere: a heading with a rule under it, then rows of
@@ -47,7 +48,7 @@ export function SettingsSection({
   const auto = useId()
   const headingId = id ?? auto
   return (
-    <section aria-labelledby={headingId} className="grid grid-cols-1 gap-3">
+    <section aria-labelledby={headingId} className={`grid grid-cols-1 gap-3 ${SECTION_BODY}`}>
       <div className="grid gap-0.5 border-b pb-2">
         <div className="flex items-center justify-between gap-2">
           <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold">
@@ -86,6 +87,7 @@ export function SettingsRow({
   controlId,
   required,
   changed = false,
+  inline = false,
 }: {
   title: string
   help?: string
@@ -93,11 +95,14 @@ export function SettingsRow({
   controlId?: string
   required?: boolean
   changed?: boolean
+  // The control is small (a switch, a badge, one short button): on a touch screen it stays beside the name however
+  // narrow the page is.
+  inline?: boolean
 }) {
   const helpId = useId()
   return (
     <div
-      className={`flex items-center justify-between gap-6 py-3 @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5 ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
+      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? 'pointer-coarse:gap-4 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5' : '@max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5'} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
       data-slot="settings-row"
       data-changed={changed ? '' : undefined}
     >
@@ -120,7 +125,10 @@ export function SettingsRow({
         )}
         {changed && <ChangedMark />}
       </div>
-      <div className="shrink-0 @max-xl:w-full" aria-describedby={help ? helpId : undefined}>
+      <div
+        className={`shrink-0 ${inline ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}
+        aria-describedby={help ? helpId : undefined}
+      >
         {children}
       </div>
     </div>

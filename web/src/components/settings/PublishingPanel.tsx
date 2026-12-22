@@ -240,7 +240,7 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
       </p>
       <Group id="publishing-group-serving" title={a.groups.serving} help={a.groups.servingHelp} on={site}>
         <SettingsRows>
-          <SettingsRow title={a.site} help={siteOff ? a.targetOff : a.siteHelp} controlId="publishing-site">
+          <SettingsRow inline title={a.site} help={siteOff ? a.targetOff : a.siteHelp} controlId="publishing-site">
             <Switch id="publishing-site" checked={site} disabled={locked || siteOff} onCheckedChange={setSite} />
           </SettingsRow>
         </SettingsRows>
@@ -320,7 +320,7 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
                 onChange={(e) => setFields(e.target.value)}
               />
             </SettingsRow>
-            <SettingsRow title={a.showFolders} help={a.showFoldersHelp} controlId="publishing-folders">
+            <SettingsRow inline title={a.showFolders} help={a.showFoldersHelp} controlId="publishing-folders">
               <Switch
                 id="publishing-folders"
                 checked={showFolders}
@@ -328,7 +328,7 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
                 onCheckedChange={setShowFolders}
               />
             </SettingsRow>
-            <SettingsRow title={a.index} help={a.indexHelp} controlId="publishing-index">
+            <SettingsRow inline title={a.index} help={a.indexHelp} controlId="publishing-index">
               <Switch id="publishing-index" checked={index} disabled={locked} onCheckedChange={setIndex} />
             </SettingsRow>
             <SettingsRow title={a.theme} controlId="publishing-theme">
@@ -341,7 +341,12 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
       </div>
       <Group id="publishing-group-github" title={a.github.title} help={a.github.onHelp} on={gh}>
         <SettingsRows>
-          <SettingsRow title={a.github.on} help={ghOff ? a.github.targetOff : undefined} controlId="publishing-github">
+          <SettingsRow
+            inline
+            title={a.github.on}
+            help={ghOff ? a.github.targetOff : undefined}
+            controlId="publishing-github"
+          >
             <Switch id="publishing-github" checked={gh} disabled={locked || ghOff} onCheckedChange={setGh} />
           </SettingsRow>
         </SettingsRows>

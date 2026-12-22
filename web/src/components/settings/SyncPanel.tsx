@@ -81,6 +81,7 @@ import { tg } from '@/i18n/github'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { BrandIcon } from '@/components/brand/BrandIcon'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // What a space owner sees under Sync: the remote repository, connected,
 // followed and disconnected as before. Moved from the old space settings page.
@@ -92,7 +93,7 @@ export function SyncPanel({ space }: { space: string }) {
   if (current.disabled) return <SettingsNote>{t.spaces.disabledTitle}</SettingsNote>
   if (!can(current, 'manage')) return <SettingsNote>{t.remote.ownerOnly}</SettingsNote>
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <MoveOffer space={space} />
       <RemoteSection space={space} />
       <AssetsSection space={space} />
