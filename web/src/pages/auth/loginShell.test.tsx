@@ -7,8 +7,9 @@ import { signinZhCN } from '@/i18n/signin/zh-CN'
 import { ts } from '@/i18n/signin'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
+import { providerButtonClass, SSO_BUTTON } from '@/components/auth/ProviderButtons'
+import { splitWays } from '@/components/auth/ProviderButtons'
 import LoginPage from './LoginPage'
-import SsoEntryPage from './SsoEntryPage'
 import SetupPage from './SetupPage'
 import { ForgotPage, RegisterPage } from './MailPages'
 
@@ -26,7 +27,6 @@ afterEach(async () => {
 const routes = (
   <Routes>
     <Route path="/login" element={<LoginPage />} />
-    <Route path="/login/sso" element={<SsoEntryPage />} />
     <Route path="/setup" element={<SetupPage />} />
     <Route path="/register" element={<RegisterPage />} />
     <Route path="/forgot" element={<ForgotPage />} />
@@ -49,16 +49,69 @@ const branded: FixtureOptions = {
 const routedSso: FixtureOptions = {
   ssoDomains: { 'acme.example': { slug: 'a', kind: 'oidc', name: 'Acme', icon: '', start: '/x', enforced: true } },
 }
+// Everything the first step lists, with the part behind its button.
+async function openAll() {
+  await settle(() => buttons().length === 3, 'the short list')
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent === ts.login.moreWays)!)
+  await settle(() => buttons().length === 4, 'the whole list')
+}
 const buttons = () =>
   [...document.querySelectorAll<HTMLAnchorElement>('a[href^="/api/auth/"]')].map((a) => ({
     name: a.textContent,
     brand: a.querySelector('svg')?.getAttribute('data-brand') ?? null,
   }))
 
+describe('the list of the first step', () => {
+  const p = (slug: string, brand = '') => ({
+    slug,
+    kind: 'oidc' as const,
+    name: slug,
+    icon: brand && `preset:${brand}`,
+  })
+  const names = (list: { slug: string }[]) => list.map((x) => x.slug)
+
+  it('is whole up to three ways in', () => {
+    const s = splitWays([p('a'), p('b')], true)
+    expect([names(s.shown), names(s.rest), s.passkeyShown]).toEqual([['a', 'b'], [], true])
+  })
+
+  it('shows three of more, in their order', () => {
+    const s = splitWays([p('a'), p('b'), p('c'), p('d')], true)
+    expect([names(s.shown), names(s.rest), s.passkeyShown]).toEqual([['a', 'b', 'c'], ['d'], false])
+  })
+
+  it('never folds Google or Apple away, wherever they stand', () => {
+    const s = splitWays([p('a'), p('b'), p('c'), p('google', 'google'), p('apple', 'apple')], false)
+    expect([names(s.shown), names(s.rest)]).toEqual([
+      ['a', 'google', 'apple'],
+      ['b', 'c'],
+    ])
+  })
+
+  it('counts what the step lists before them', () => {
+    const s = splitWays([p('a'), p('b')], true, 1)
+    expect([names(s.shown), names(s.rest), s.passkeyShown]).toEqual([['a', 'b'], [], false])
+  })
+
+  it('opens the rest with a button, and closes it', async () => {
+    await open('/login', branded)
+    await settle(() => buttons().length === 3, 'the short list')
+    const more = [...document.querySelectorAll('button')].find((b) => b.textContent === ts.login.moreWays)!
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    await click(more)
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    expect(buttons()).toHaveLength(4)
+    expect(document.body.textContent).toContain(ts.login.passkeyButton)
+    await click(more)
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    await settle(() => buttons().length === 3, 'the short list again')
+  })
+})
+
 describe('provider buttons', () => {
   it('names and marks a recognized provider by its brand, and leaves a custom one plain', async () => {
     await open('/login', branded)
-    await settle(() => buttons().length === 4, 'the buttons')
+    await openAll()
     expect(buttons()).toEqual([
       { name: ts.login.withBrand.google, brand: 'google' },
       { name: ts.login.withBrand.apple, brand: 'apple' },
@@ -69,7 +122,7 @@ describe('provider buttons', () => {
 
   it('draws every way in as one full-width row of the same height, mark first, and the card makes its fields 44px on touch', async () => {
     await open('/login', branded)
-    await settle(() => buttons().length === 4, 'the buttons')
+    await openAll()
     const rows = [...document.querySelectorAll('[data-slot="tiles"] > *')]
     expect(rows.length).toBeGreaterThanOrEqual(5)
     for (const row of rows) {
@@ -91,6 +144,13 @@ describe('provider buttons', () => {
     expect(document.querySelector('[data-slot="auth-card"]')!.className).toContain(
       '[&_[data-slot=input]]:pointer-coarse:h-11',
     )
+  })
+
+  it('the wide buttons are 44px on touch too, not the lower height of a Button there', () => {
+    const heights = (classes: string) => classes.split(' ').filter((c) => /(^|:)(min-)?h-(\d|auto)/.test(c))
+    expect(heights(providerButtonClass('preset:google'))).toEqual(['h-11', 'pointer-coarse:h-11'])
+    // An organization's may be higher, for a long name.
+    expect(heights(SSO_BUTTON)).toEqual(['h-auto', 'min-h-11', 'pointer-coarse:h-auto'])
   })
 
   it('keeps the brand wording in both languages and puts a Chinese name against its text without spaces', () => {
@@ -132,7 +192,6 @@ describe('copy', () => {
 describe('the shared shell', () => {
   it.each([
     ['/login', 'sign in'],
-    ['/login/sso', 'single sign-on'],
     ['/setup', 'setup'],
     ['/register', 'register'],
     ['/forgot', 'forgot'],
@@ -147,9 +206,9 @@ describe('the shared shell', () => {
 })
 
 describe('the tiles and the lines around them', () => {
-  it('lists each way in under the other, saying in full what it does: providers, the passkey, single sign-on', async () => {
+  it('lists each way in under the other, saying in full what it does: providers, then the passkey', async () => {
     await open('/login', { ...branded, ...routedSso })
-    await settle(() => buttons().length === 4, 'the list')
+    await openAll()
     const rows = [...document.querySelectorAll('[data-slot="tiles"] > *')]
     expect(rows.map((x) => x.textContent)).toEqual([
       ts.login.withBrand.google,
@@ -157,12 +216,18 @@ describe('the tiles and the lines around them', () => {
       ts.login.withProvider('GitHub'),
       ts.login.withProvider('Company SSO'),
       ts.login.passkeyButton,
-      ts.login.ssoEntry,
     ])
     // One column: every row as wide as the list.
     expect(document.querySelector('[data-slot="tiles"]')!.className).toContain('grid-cols-1')
-    expect(document.querySelector('[data-slot="tiles"] a[href="/login/sso"]')).not.toBeNull()
     expect(document.body.textContent).toContain(ts.login.orSignInWith)
+  })
+
+  it('has no card on a phone: every part of the frame is for a wide window', async () => {
+    await open('/login')
+    await settle(() => document.querySelector('[data-slot="auth-card"]') !== null, 'the card')
+    const frame = document.querySelector('[data-slot="auth-card"]')!.className.split(/\s+/)
+    expect(frame.filter((c) => /^(border|rounded|shadow|bg-)/.test(c))).toEqual([])
+    expect(frame).toContain('sm:border')
   })
 
   it('has the heading of the account and the product line above it', async () => {

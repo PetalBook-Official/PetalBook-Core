@@ -845,8 +845,8 @@ memory, without a database query.
   site's enabled providers, as before; a tenant's own are never listed there.
 - `identifierFirst` and `ssoEntry`: whether the page asks for the address (or
   username) first (`signin.emailFirst`, on by default, or a routed domain; see
-  "The sign-in page: the address first") and offers "Sign in with SSO" (a
-  routed domain; see "Email domains and the SSO entry"). A tenant that requires its own single sign-on
+  "The sign-in page: the address first") and whether some domain is routed to
+  a single sign-on (see "Email domains and the SSO entry"). A tenant that requires its own single sign-on
   (`signin.ssoOnly`) is listed without the site's social providers.
 - `emailCode`: whether the page offers signing in with a code mailed to the
   address (see "Signing in with a mailed code"): `signin.emailCode` is on for
@@ -866,7 +866,10 @@ What the page draws comes only from the answer above:
    it "or sign in with" and one "Sign in with {name}" button per provider; the
    passkey button when `passkey`.
 2. `sso_first`: the provider buttons first; the password form is folded into a
-   link "Use a password instead" and opens when it is clicked.
+   link "Use a password instead" and opens when it is clicked. Where
+   `ssoEntry` is true the link says "Continue with your email or username",
+   here and in `sso_redirect`: it is also the way to an organization's single
+   sign-on.
 3. `sso_redirect`: with exactly one provider the page goes straight to its
    `start` and shows "Going to {name}…"; with several it does not go anywhere
    and lists the buttons. Either way there is a link "Use a password instead"
@@ -875,16 +878,26 @@ What the page draws comes only from the answer above:
    sign-in does not bounce back and forth.
 4. `local_only`: the form only.
 
+With more than three ways in (the providers and the passkey) the page lists
+three and "More ways to sign in" opens the rest, in every mode. Google and Apple
+are always among those that show, as large as the others: Apple asks for a
+prominent button that needs no scrolling, Google for one as prominent as the
+other providers'. An organization's own row under the password is one of
+the three. On the step of an organization's single sign-on and on the code step
+the same button opens the whole list.
+
 A button is a full-page navigation to `GET /api/auth/{kind}/{slug}/start`.
 In every mode the form, when shown, is the address step below while
-`identifierFirst` is true, and the username and password together otherwise.
+`identifierFirst` or `ssoEntry` is true, and the username and password together
+otherwise.
 
 #### The sign-in page: the address first
 
 `signin.emailFirst` (boolean, site and tenant, on by default, the site's rule
 `allow`) makes the page ask for the address (or a username) alone, with
-"Continue", the way Notion does; the other ways in (the providers, the passkey,
-"Sign in with SSO") stay below it. An organization's own page (`?tenant=`, or its
+"Continue", the way Notion does; the other ways in (the providers, the passkey)
+stay below it. There is no button for single sign-on: Continue finds the
+organization by the domain of the address. An organization's own page (`?tenant=`, or its
 host) follows the organization's value, its `signin.emailCode` and its
 `signin.ssoOnly`. Off, the page is the username and the password together,
 unless a routed domain asks for the address first (as in 3.6 d4).
@@ -897,19 +910,23 @@ whether an account has the address, so the page shows nothing that tells:
    `"route": true` (when `ssoEntry` is true; without it no domain is routed and
    `route` is left out). A domain routed to a single sign-on answers where
    (`200 {"sso"}`, no code is sent) or `409 sso_required`, and the page goes to
-   it: "Continue with {name}", with the address as the provider's login hint;
-   where the organization does not require it, the step also offers a mailed code
-   and the password. Otherwise a code is sent where one would be (the answer is
+   it, with the address as the provider's login hint. Where the organization
+   requires it, the browser leaves at once; after Cancel or a failure
+   (`?sso_error=`) the page shows why, the main button "Sign in with
+   {organization} SSO" and a quiet "Sign in with a password". Where it is
+   optional, the step has the same main button and, below it, "More ways to sign in",
+   which opens one list of the other ways that are on: a mailed code, the
+   password, the providers, the passkey. Otherwise a code is sent where one would be (the answer is
    the same for every address), and the code step is shown: "A code was sent to
    {address}", the code field (`autocomplete="one-time-code"`, numeric, no
    length limit: the digits of what is typed or pasted are taken, so "Code:
    123456" is the code, and a whole code is checked at once), "Send the code
    again" after the wait `resendAfter` says (the countdown is not a live region;
    only "you can send the code again" is read out), "Use a password" (the
-   password step for the same address), "Use another address" and "Other ways
-   to sign in" (the providers and the passkey). `400 captcha_failed` shows the
-   captcha on the step that asked (the address step, or the code step for
-   another code; the `login` context, the address as its account);
+   password step for the same address), "Another address" and "More ways to sign in" (the
+   providers and the passkey), these three in one quiet row, which wraps where the words need it. `400 captcha_failed` shows the
+   captcha on the step that asked (the address step, the single sign-on step's
+   other ways, or the code step for another code; the `login` context, the address as its account);
    `403 email_code_off` and `409 mail_not_configured` (codes went off since the
    page was read) go on as in 3.
 3. Otherwise, only where `ssoEntry` is true, `POST /api/auth/discover`, about
@@ -16506,12 +16523,13 @@ fields:
 
 - `identifierFirst`: `signin.emailFirst` is on for the page's tenant, or a
   routed domain exists and the stored `signin.mode` is `dual` or `sso_first`
-  (a mode of `sso_redirect` does not ask first). The
+  (in `sso_redirect` this field is not set by a routed domain; `ssoEntry` is). The
   stored mode counts, not the effective one: a server whose only single
   sign-on is an organization's own has no site provider, so its effective mode
   is `local_only`, and its page still asks for the address first.
 - `ssoEntry`: a routed domain exists and the stored mode is not `local_only`.
-  The page then links to the "Sign in with SSO" entry (`/login/sso`).
+  The page then asks for the address first in every mode that shows its form,
+  since Continue is the way to the organization.
 
 `ssoEntry` is `false` when no domain is routed, and so is `identifierFirst`
 while `signin.emailFirst` is off. They are answered from memory, as the rest of
@@ -16526,7 +16544,11 @@ Public. `{"email": "tang@acme.example"}`.
          "start": "/api/auth/oidc/acme-entra/start", "enforced": true}}
 ```
 
-or `{"sso": null}`.
+or `{"sso": null}`. `sso` may also have `organization: {"name"}` (**not sent by
+the server yet**, see `docs/design/milestones/native-sign-in.md` §9.5), the
+organization that the domain belongs to: the page's button is then "Sign in
+with {organization} SSO". Without it the button has the provider's `name`,
+less an "SSO" at its end.
 
 - It looks only at the **domain** of a value that contains `@`: whether a
   verified claim routes it to a provider that can sign in now. It never looks
@@ -16547,11 +16569,20 @@ or `{"sso": null}`.
   `providers`, the site's SSO offered to the tenant as `offered`
   (`[{id, slug, kind, name, icon, enabled}]`, read only), for the route's list.
 - `enforced` is whether the routed tenant itself requires single sign-on (its
-  `signin.ssoOnly`, below). The page then shows only "Continue with <name>",
-  focused, and "Use a password instead", which opens the password step:
-  administrators keep the password back door, and the server refuses everyone
-  else after the password (`403 local_login_refused`). Without `enforced`, the
-  password step shows the button above the password field.
+  `signin.ssoOnly`, below). The page then goes there at once. After Cancel or a
+  failure it shows the reason, the same button, focused, and "Sign in with a
+  password", which opens the password step and says nothing of who may use it.
+  The organization's `signin.ssoOnly` holds the entry to that organization, not
+  the account: a right password signs the person in to their account, and
+  entering the organization is `403 tenant_sso_required` until its single
+  sign-on is done. At sign-in only the site's own `signin.ssoOnly`
+  refuses the password itself, from everyone but the server's administrators and
+  only once it was right (`403 local_login_refused`); the page then says so and
+  goes back to the button. Where the browser left for is kept in `sessionStorage` with the
+  address, so that a failure, or the browser's Back, comes back to this step.
+  The page's `return`, `tenant` and `other` are kept with it, and for a site's
+  own provider too, and put back after a failure. It is used for at most 15 minutes,
+  and removed when the page next reads it after that.
 - The start carries the address as the hint: the page adds `login_hint` to
   `start` (`GET …/start?login_hint=`; a hint over 254 bytes or with a control
   character is dropped, for both kinds). An OpenID
@@ -16568,9 +16599,9 @@ or `{"sso": null}`.
   domains' map (with each domain's route), the providers in memory and the
   settings' cache; no query.
 
-The **"Sign in with SSO"** entry (`/login/sso`) asks only for a work address
-and sends the browser to `start` with the hint; an address that routes nowhere
-is told so ("no single sign-on is set up for this address").
+There is no entry of its own for single sign-on: the old address `/login/sso`
+leads to `/login?local=1`, with its `return`: the address is asked for in every
+mode.
 
 **Usernames still sign in with a password** as before, in every mode.
 
@@ -16598,12 +16629,12 @@ tenant with a rule, as for any key.
   rule for the tenant.
 - **In effect** while it is on (in the tenant's own layer, or by the site's
   rule for the tenant) and the tenant has such a single sign-on; it is read
-  from the cached settings by the account's tenant. It then refuses to the
-  tenant's people, as the site's `ssoOnly` does: a password and a passkey
-  (`403 local_login_refused`), accepting a member's invite with a password
-  (`403 local_login_refused`), a password reset link, and **the site's social
-  sign-in** (`?sso_error=sso_required`; the social buttons are left off the
-  tenant's page). It is met by the tenant's own SSO and by a site SSO offered to
+  from the cached settings. It then holds the entry to the organization
+  (`403 tenant_sso_required`), not the account: a password, a passkey and **the
+  site's social sign-in** still sign its people in to their own account, and a
+  password reset link still works, but none of them enters the organization (the
+  social buttons are left off the tenant's page). Accepting a member's invite
+  with a password is refused (`403 local_login_refused`). It is met by the tenant's own SSO and by a site SSO offered to
   the tenant.
 - **Administrators are held too.** Under 3.7 every administrator of the
   organization is held to its single sign-on, to enter it (sessions, tokens and

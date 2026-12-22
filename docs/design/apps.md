@@ -186,7 +186,7 @@ What the server has for clients that are not a browser:
   grant from a session (`DELETE /api/account/grants/{id}`).
 - **Sign-in providers**: password, passkey, OIDC, OAuth 2.0, SAML, GitHub; an
   organization may be single-sign-on only (`signin.ssoOnly`). All start with a
-  full-page navigation from the web (`LoginPage.tsx`, `SsoEntryPage.tsx`).
+  full-page navigation from the web (`LoginPage.tsx`).
 - **Step-up** (the server's docs/design/step-up.md): a session is fresh for ten minutes after
   sign-in or re-verification; an organization's own sensitive acts also count
   its single sign-on within ten minutes.
