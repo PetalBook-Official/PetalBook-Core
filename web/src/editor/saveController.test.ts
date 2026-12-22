@@ -358,13 +358,21 @@ describe('the work of a store', () => {
     t.edit({ body: '- 一\n- 二\n' })
     await vi.advanceTimersByTimeAsync(1500)
     expect(t.puts()).toHaveLength(1)
+    // Also when the title goes with it: the file's body is sent as it is, and stays the one to compare with.
+    t.edit({ title: '更新' })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()[1].input.body).toBe('* 一\n* 二\n')
+    await t.answerPut()
+    t.edit({ body: '- 一\n- 二\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()).toHaveLength(2)
     // The same for a body typed as Markdown in the source view.
     t.edit({ body: '* 三\n', bodyTyped: true })
     await vi.advanceTimersByTimeAsync(1500)
     await t.answerPut()
     t.edit({ body: '- 三\n', bodyTyped: undefined })
     await vi.advanceTimersByTimeAsync(1500)
-    expect(t.puts()).toHaveLength(2)
+    expect(t.puts()).toHaveLength(3)
   })
 })
 

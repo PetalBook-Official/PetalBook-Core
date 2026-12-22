@@ -1661,7 +1661,7 @@ export class SaveController {
       this.syncSent()
       // The next text is compared with this one: what the editor wrote is what it would write for it, so the draft is
       // not read in and written out again for that. (Were it ever not so, the cost is one store too many.)
-      if (written) this.keepNormal(sent.body, sent.body)
+      if (written && sent.body === content.body) this.keepNormal(sent.body, sent.body)
       this.markStored(seq, 'draft')
       this.pageWork += this.clock() - answered
       this.announce(this.file.rev, stored.version)
