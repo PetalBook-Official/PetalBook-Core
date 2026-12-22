@@ -1,8 +1,10 @@
 package copies_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -275,6 +277,81 @@ func TestAFileMeetsAFolder(t *testing.T) {
 			t.Errorf("%+v", p.b.status(p.ib))
 		}
 	}
+}
+
+// While a device holds a folder that has the name of a server's file, that file's
+// copy is held with it and follows the server's, however often it is edited. What
+// the person wrote in the copy goes to the server as any other file.
+func TestAFileAsideFollowsTheServers(t *testing.T) {
+	t.Parallel()
+	p := newPair(t, func(sp *space.Space) { create(t, sp, "Page", text) })
+	commit := func(d *device, id string, change func(root string)) {
+		d.in(id, func(sp *space.Space) {
+			change(sp.Root())
+			git(t, sp.Root(), "add", "-A")
+			git(t, sp.Root(), "commit", "-qm", "by hand")
+		})
+	}
+	edit := func(content string) {
+		commit(p.a, p.ia, func(root string) { write(t, filepath.Join(root, "n"), content) })
+		p.a.sync(p.ia)
+		p.b.sync(p.ib)
+		p.b.sync(p.ib)
+	}
+	// aside are the copies in a folder, and what each has.
+	aside := func(root string) map[string]string {
+		got := files(t, root)
+		for rel := range got {
+			if !strings.HasPrefix(rel, "n (conflict copy") {
+				delete(got, rel)
+			}
+		}
+		return got
+	}
+	only := func(root string, want ...string) {
+		t.Helper()
+		got := slices.Sorted(maps.Values(aside(root)))
+		if !slices.Equal(got, want) {
+			t.Errorf("%s has the copies %q, not %q", root, got, want)
+		}
+	}
+	commit(p.b, p.ib, func(root string) {
+		if err := os.Mkdir(filepath.Join(root, "n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(root, "n", "in.txt"), "from b\n")
+	})
+	here := p.b.svc.Root(p.ib)
+	for _, v := range []string{"v0\n", "v1\n", "v2\n", "v1\n", "v3\n"} {
+		edit(v)
+		only(p.sp.Root)
+		only(here, v)
+		if got := files(t, p.sp.Root)["n"]; got != v {
+			t.Errorf("the server's file is %q", got)
+		}
+	}
+	has(t, here, "from b")
+
+	commit(p.b, p.ib, func(root string) {
+		for rel := range aside(root) {
+			write(t, filepath.Join(root, rel), "v3 and mine\n")
+		}
+	})
+	edit("v4\n")
+	edit("v5\n")
+	only(p.sp.Root, "v3 and mine\n")
+	only(here, "v3 and mine\n", "v5\n")
+
+	// With another name for the folder all of it goes.
+	commit(p.b, p.ib, func(root string) {
+		if err := os.Rename(filepath.Join(root, "n"), filepath.Join(root, "m")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	p.b.sync(p.ib)
+	p.settle(t)
+	only(p.sp.Root, "v3 and mine\n", "v5\n")
+	has(t, p.sp.Root, "from b")
 }
 
 // While somebody writes without a pause a sync still ends, and the rest goes

@@ -330,7 +330,10 @@ person who was offline is the one told, and the one who resolves it.
   `<name> (conflict copy).md`, with its id but not public, another file as
   above. The server's own rule is another one: it takes no folder in place of a
   file, so what the device has in such a folder stays on the device and is
-  shown as not sent.
+  shown as not sent. What moved aside stays with it, and follows the server's
+  file: there is one copy on the device, however often the server's file is
+  edited, and none on the server. A copy that the person edited is a file of
+  its own, and is sent.
 
 ### 2.2 What is new in the merge
 

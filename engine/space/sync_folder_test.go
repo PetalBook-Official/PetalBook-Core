@@ -2,6 +2,7 @@ package space
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -426,6 +427,57 @@ func TestSyncLeavesAFileAndAFolderThatDifferInCase(t *testing.T) {
 	fs := files(t, b)
 	if len(r.FileConflicts) != 0 || fs["LICENSE"] != "l2\n" || fs["license/mit.txt"] != "m2\n" || fs["license/new.txt"] != "n\n" {
 		t.Errorf("%+v %v", r, keys(fs))
+	}
+}
+
+// Having them does not make one name both: where one side makes the file a folder
+// and the other edits it, both stay here too.
+func TestAFileMeetsAFolderBesideOneThatDiffersInCase(t *testing.T) {
+	t.Parallel()
+	if insensitiveDir(t) {
+		t.Skip("the file system ignores case")
+	}
+	for _, c := range []struct{ file, beside string }{{"LICENSE", "license/mit.txt"}, {"d", "D/keep.txt"}} {
+		for _, folderFirst := range []bool{false, true} {
+			for _, join := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s, folder first %v, join %v", c.file, folderFirst, join), func(t *testing.T) {
+					t.Parallel()
+					f := newSyncFx(t)
+					a := f.first()
+					writeRaw(t, a, c.file, "l\n")
+					writeRaw(t, a, c.beside, "m\n")
+					a.Flush()
+					commitIndexed(t, a, "base")
+					mustSync(t, a)
+					b, last := f.clone("b"), f.tip()
+					edits, folder := a, b
+					if folderFirst {
+						edits, folder = b, a
+					}
+					writeRaw(t, edits, c.file, "edited\n")
+					rm(t, folder, c.file)
+					writeRaw(t, folder, c.file+"/in.txt", "in\n")
+					commitIndexed(t, a, "a")
+					commitIndexed(t, b, "b")
+					mustSync(t, a)
+					var r SyncResult
+					if join {
+						r = mustJoin(t, b, on(serverFirst, last))
+					} else {
+						r = mustSync(t, b)
+					}
+					cp := copyName(c.file, "edited\n")
+					fs := files(t, b)
+					if fs[cp] != "edited\n" || fs[c.file+"/in.txt"] != "in\n" || fs[c.beside] != "m\n" {
+						t.Errorf("the space has %q", fs)
+					}
+					if len(r.FileConflicts) != 1 || r.FileConflicts[0] != (FileConflict{Path: c.file, CopyPath: cp}) {
+						t.Errorf("told of %+v", r.FileConflicts)
+					}
+					consistent(t, b)
+				})
+			}
+		}
 	}
 }
 

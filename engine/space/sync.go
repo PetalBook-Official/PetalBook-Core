@@ -1225,7 +1225,28 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 			b, _, _ := states(p)
 			return b.id != "" || !affected[p]
 		}
-		if remove, err = s.makeWayForFolders(ctx, repo, tree, paths, inBase, put, remove, &mres, &fileConflicts); err != nil {
+		has := make(map[string]bool, len(tree))
+		for _, e := range tree {
+			has[e.Path] = true
+		}
+		// The copy that made way on a device before, when the server's file was as
+		// in the base: nobody touched it and the server does not have it.
+		earlier := func(p string) string {
+			b, _, now := states(p)
+			if !o.RemoteIsOurs || !affected[p] || b.id == "" || now.id != "" {
+				return ""
+			}
+			for n := 1; ; n++ {
+				cp := numberedCopy(p, b.id, n)
+				if !has[cp] {
+					return ""
+				}
+				if cb, server, dev := states(cp); affected[cp] && cb.id == "" && server.id == "" && dev == b {
+					return cp
+				}
+			}
+		}
+		if remove, err = s.makeWayForFolders(ctx, repo, tree, paths, inBase, earlier, put, remove, &mres, &fileConflicts); err != nil {
 			return nil, false, false, err
 		}
 	}
@@ -1345,6 +1366,14 @@ func numberedCopy(p, id string, n int) string {
 		stem = page.NumberedStem(stem, n)
 	}
 	return dir + stem + ext
+}
+
+// IsCopyOf reports whether cp is a name that a conflict copy of the file p, which
+// is not a page, gets when its content is the blob id.
+func IsCopyOf(cp, p, id string) bool {
+	one := numberedCopy(p, id, 1)
+	ext := path.Ext(one)
+	return strings.HasPrefix(cp, strings.TrimSuffix(one, ext)) && strings.HasSuffix(cp, ext) && path.Dir(cp) == path.Dir(p)
 }
 
 // conflictPages counts the pages and files that had a conflict.
@@ -1639,9 +1668,10 @@ func fixCaseClashes(ours []gitstore.TreeEntry, put map[string]gitstore.MergePut,
 // merged tree, which no tree can hold: one side has the file and the other the
 // folder. Names are compared as a file system that ignores case does, but a
 // file and a folder that the base had both, on one that does not, stay. ours is
-// the tree the merge is made on, paths what differs. It returns remove with
-// what else has to go.
-func (s *Space) makeWayForFolders(ctx context.Context, repo gitstore.Store, ours []gitstore.TreeEntry, paths []string, inBase func(p string) bool,
+// the tree the merge is made on, paths what differs. earlier is the copy of such a
+// file that this one takes the place of, "" for none. It returns remove with what
+// else has to go.
+func (s *Space) makeWayForFolders(ctx context.Context, repo gitstore.Store, ours []gitstore.TreeEntry, paths []string, inBase func(p string) bool, earlier func(p string) string,
 	put map[string]gitstore.MergePut, remove []string, mres *merge.Result, files *[]FileConflict) ([]string, error) {
 	gone := make(map[string]bool, len(remove))
 	for _, p := range remove {
@@ -1656,8 +1686,9 @@ func (s *Space) makeWayForFolders(ctx context.Context, repo gitstore.Store, ours
 		}
 	}
 	maps.Copy(merged, put)
-	folders := map[string]bool{} // by NameKey
-	for d := range foldersOf(maps.Keys(merged)) {
+	exact := foldersOf(maps.Keys(merged))
+	folders := make(map[string]bool, len(exact)) // by NameKey
+	for d := range exact {
 		folders[page.NameKey(d)] = true
 	}
 	var clash []string
@@ -1690,7 +1721,7 @@ func (s *Space) makeWayForFolders(ctx context.Context, repo gitstore.Store, ours
 		taken[page.NameKey(p)] = p
 	}
 	for _, p := range clash {
-		if was[page.NameKey(p)] && (here[p] || slices.Contains(paths, p)) && inBase(p) {
+		if !exact[p] && was[page.NameKey(p)] && (here[p] || slices.Contains(paths, p)) && inBase(p) {
 			continue
 		}
 		f := merged[p]
@@ -1717,6 +1748,13 @@ func (s *Space) makeWayForFolders(ctx context.Context, repo gitstore.Store, ours
 		id := f.ID
 		if id == "" {
 			id = gitstore.BlobID(f.Data)
+		}
+		if !isPage {
+			if q := earlier(p); q != "" && !folders[page.NameKey(q)] {
+				remove = append(remove, q)
+				delete(merged, q)
+				delete(taken, page.NameKey(q))
+			}
 		}
 		// A name nothing has, or that has the very same file already.
 		var np string

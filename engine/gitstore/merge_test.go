@@ -124,12 +124,25 @@ func TestCommitMergeRefusesAFileThatIsAFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, dir, "a.md", "a\n")
+	write(t, dir, "d/e/c.txt", "c\n")
 	sh(t, dir, "add", "-A")
 	sh(t, dir, "commit", "-qm", "base")
 	head := r.Head(ctx)
 	id := Identity{Name: "A", Email: "a@example.test"}
-	put := map[string]MergePut{"x/n": {Data: []byte("file\n")}, "x/n/e/in.txt": {Data: []byte("in\n")}}
-	if c, err := r.CommitMerge(ctx, head, put, nil, "m", id, id, nil); err == nil || r.Head(ctx) != head {
-		t.Fatalf("made %s, %v", c, err)
+	file, in := MergePut{Data: []byte("file\n")}, MergePut{Data: []byte("in\n")}
+	for _, put := range []map[string]MergePut{
+		{"x/n": file, "x/n/e/in.txt": in},
+		{"a.md/e/in.txt": in}, // where HEAD has the file
+		{"d": file},           // and the folder
+		{"d/e": file},
+	} {
+		if c, err := r.CommitMerge(ctx, head, put, nil, "m", id, id, nil); err == nil || r.Head(ctx) != head {
+			t.Fatalf("%v: made %s, %v", put, c, err)
+		}
+	}
+	// What is taken out is not in the way.
+	put := map[string]MergePut{"a.md/in.txt": in, "d": file}
+	if _, err := r.CommitMerge(ctx, head, put, []string{"a.md", "d/e/c.txt"}, "m", id, id, nil); err != nil {
+		t.Fatal(err)
 	}
 }
