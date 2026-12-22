@@ -22,7 +22,7 @@ export function NotFoundPage({ message = t.notFound }: { message?: string }) {
         <p className="text-muted-foreground">{message}</p>
         <Link
           to={id && known ? spaceUrls(id).home() : '/'}
-          className="mt-3 inline-block text-sm text-brand underline underline-offset-4"
+          className="mt-3 inline-flex items-center text-sm text-brand underline underline-offset-4"
         >
           {t.editor.backToList}
         </Link>

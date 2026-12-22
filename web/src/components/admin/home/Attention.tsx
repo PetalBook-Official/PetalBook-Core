@@ -140,13 +140,14 @@ function Row({
       </span>
     </>
   )
-  const headCls = 'grid min-h-11 min-w-0 grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2 py-1.5 text-left md:min-h-9'
+  const headCls =
+    'grid min-h-11 min-w-0 grid-cols-[1rem_minmax(0,1fr)] content-center items-start gap-x-2 py-2.5 text-left md:min-h-9 md:@min-[36rem]/body:py-1.5'
   return (
     <li
       data-kind={it.kind}
       data-severity={sev}
       data-slot="attention-item"
-      className={`min-w-0 border-l-4 ${ui.bar} px-3 py-1 forced-colors:border-l-[CanvasText]`}
+      className={`min-w-0 border-l-4 ${ui.bar} px-3 pt-1 pb-1.5 max-md:px-4 forced-colors:border-l-[CanvasText]`}
     >
       <div className="grid min-w-0 grid-cols-1 gap-x-2 @min-[32rem]/body:grid-cols-[minmax(0,1fr)_auto]">
         {expandable ? (
@@ -267,7 +268,10 @@ export function Attention({ data }: { data: Dashboard }) {
             </div>
           )}
           {/* The list runs edge to edge: under the chips it has a rule over it, and without them it is the card's first block. */}
-          <ul className={`grid min-w-0 divide-y ${chips ? 'border-t' : ''}`} data-slot="attention-list">
+          <ul
+            className={`grid min-w-0 divide-y divide-border/60 ${chips ? 'border-t' : ''}`}
+            data-slot="attention-list"
+          >
             {shown.map((it) => (
               // The list is linked only for whom may open it.
               <Row

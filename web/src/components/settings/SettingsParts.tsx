@@ -20,7 +20,7 @@ import type { SectionId } from './sections'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { HelpPopover } from '@/components/ui/list-toolbar'
 import { ChangedMark } from '@/components/admin/settings/Changed'
-import { SECTION_BODY, SETTING_ROW, SETTING_ROW_INLINE, SETTING_ROW_STACKED } from '@/lib/density'
+import { CARD_EDGE, SECTION_BODY, SETTING_ROW, SETTING_ROW_INLINE, SETTING_ROW_STACKED } from '@/lib/density'
 
 // The building blocks every settings section is made of, so spacing and rows
 // look the same everywhere: a heading with a rule under it, then rows of
@@ -67,13 +67,13 @@ export function SettingsSection({
 
 // A sentence in a box where a section would be: why there is nothing to do here.
 export function SettingsNote({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg border p-4 text-sm text-muted-foreground">{children}</p>
+  return <p className={`rounded-lg border p-4 text-sm text-muted-foreground ${CARD_EDGE}`}>{children}</p>
 }
 
 // Rows are divided by a hairline; a section's own form sits below its heading
 // without that.
 export function SettingsRows({ children }: { children: ReactNode }) {
-  return <div className="divide-y divide-border/70">{children}</div>
+  return <div className="divide-y divide-border/60">{children}</div>
 }
 
 // `label` ties the name to the control for a screen reader; the help line is
@@ -126,7 +126,7 @@ export function SettingsRow({
         {changed && <ChangedMark />}
       </div>
       <div
-        className={`shrink-0 ${inline ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}
+        className={`shrink-0 has-[>[data-slot=switch]]:flex ${inline ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}
         aria-describedby={help ? helpId : undefined}
       >
         {children}
