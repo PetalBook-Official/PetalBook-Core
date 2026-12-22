@@ -269,7 +269,9 @@ function overXhr(url: string, o: Outgoing, run: Run): Promise<Answer> {
     for (const [k, v] of Object.entries(o.headers)) xhr.setRequestHeader(k, v)
     // Once everything is out, the answer has a limit of its own; for a text the whole of it has one besides.
     const out = o.kind === 'text' ? limits.sending : limits[o.kind === 'long' ? 'long' : 'uploaded']
-    run.within(limits.sending)
+    // Until something is said of its way, silence means nothing (the apps' web view says nothing at all): it has the
+    // time its size needs on the slowest line reckoned with, and then the answer's.
+    run.within(out + sizeOf(o.body) * limits.textPerByte)
     xhr.upload.onprogress = (ev) => {
       if (proved) return
       run.sent()

@@ -10,7 +10,7 @@ How the web app decides whether PetalBook can be reached, what it does with a re
 
 ## Every wait ends
 
-The limits are in `api/limits.ts`. A request ends when its first byte, its next bytes or its upload stop coming for too long. A body that keeps moving is never ended for being long. Reads are repeated once by themselves.
+The limits are in `api/limits.ts`. A request ends when its first byte, its next bytes or its upload stop coming for too long. A body that keeps moving is never ended for being long. Until something is said of an upload on its way (the apps' web view says nothing at all), its silence means nothing: it has the time its size needs at 8 KB a second, and then the wait for the answer. Reads are repeated once by themselves.
 
 ## A change whose answer was lost
 
