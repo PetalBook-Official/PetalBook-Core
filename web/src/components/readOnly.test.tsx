@@ -112,7 +112,6 @@ describe('the file list and the sidebar', () => {
     expect(byLabel(t.nav.newFolder)).toBeNull()
     expect(hasLink(t.nav.import)).toBe(false)
     expect(hasButtonText(t.nav.quickNote)).toBe(false)
-    expect(byLabel(t.capture.fab)).toBeNull()
     expect(byLabel(t.tagColor.more('蓝'))).toBeNull()
     expect(document.querySelector('[draggable="true"]')).toBeNull()
     expect(document.querySelector('input[type="checkbox"]')).toBeNull()

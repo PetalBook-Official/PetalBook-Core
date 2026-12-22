@@ -2,11 +2,12 @@ import { useId } from 'react'
 import { ArrowDown, ArrowUp, Pin } from 'lucide-react'
 import { useSpacePermissions } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
+import { ROW_LIST } from '@/lib/listRow'
 import type { FileItem } from '@/lib/folders'
 import type { SpaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
-import { PageCard, PageRow, pageItem, type EntryState } from './Entries'
-import { NarrowList } from './NarrowRows'
+import { PageCard, pageItem, type EntryState } from './Entries'
+import { EntryRows } from './EntryRows'
 import { usePinList } from './usePinList'
 
 // A 32 px button that is 44 px on a phone and on a touch screen. It shows when its row is hovered or has the keyboard,
@@ -32,15 +33,15 @@ export function PinnedSection({
   cards: boolean
   urls: SpaceUrls
   stateOf: (item: FileItem) => EntryState
-  // A phone, or a column too narrow for the wide rows: the pinned rows are the narrow rows every list has there.
+  // A phone, or a narrow column: a tap picks a row while something is selected.
   narrow?: boolean
 }) {
   const { write } = useSpacePermissions()
   const list = usePinList(folder, pinned, rev)
   const heading = useId()
   return (
-    <section data-slot="pinned-section" aria-labelledby={heading} className="mb-4 border-b border-border/60 pb-3">
-      <h2 id={heading} className="mb-1 flex items-center gap-1.5 px-3 text-xs font-medium text-muted-foreground">
+    <section data-slot="pinned-section" aria-labelledby={heading} className="mb-6">
+      <h2 id={heading} className="mb-1 flex items-center gap-1.5 px-2 text-xs/4 font-medium text-muted-foreground">
         <Pin className="size-3.5" aria-hidden="true" />
         {t.pins.heading}
       </h2>
@@ -49,7 +50,7 @@ export function PinnedSection({
         className={
           cards
             ? 'grid grid-cols-1 gap-x-3 @md/main:grid-cols-2 @min-[46rem]/main:grid-cols-3 @min-[62rem]/main:grid-cols-4'
-            : 'divide-y divide-border/60'
+            : ROW_LIST
         }
       >
         {pinned.map((p, i) => {
@@ -88,29 +89,20 @@ export function PinnedSection({
               {...(write ? { ...list.dragProps(p.id), ...list.keyProps(p.id) } : {})}
             >
               {/* The row or card is its own list item; it sits in a list of its own beside the buttons. */}
-              {narrow && !cards ? (
+              {cards ? (
+                <ul className="min-w-0 flex-1">
+                  <PageCard page={p} urls={urls} state={stateOf(pageItem(p))} marked={false} />
+                </ul>
+              ) : (
                 <div className="min-w-0 flex-1">
-                  <NarrowList
+                  <EntryRows
                     rows={[{ kind: 'page', page: p }]}
                     spansFolders={false}
                     stateOf={() => stateOf(pageItem(p))}
+                    tapPicks={narrow}
+                    pins={false}
                   />
                 </div>
-              ) : (
-                <ul className="min-w-0 flex-1">
-                  {cards ? (
-                    <PageCard page={p} urls={urls} state={stateOf(pageItem(p))} marked={false} />
-                  ) : (
-                    <PageRow
-                      page={p}
-                      index={i}
-                      showFolder={false}
-                      urls={urls}
-                      state={stateOf(pageItem(p))}
-                      marked={false}
-                    />
-                  )}
-                </ul>
               )}
               {controls}
             </li>

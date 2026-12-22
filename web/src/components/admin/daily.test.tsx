@@ -1389,6 +1389,8 @@ describe('what a built-in interface says about itself', () => {
     const a = card.querySelector('a')!
     expect(a.getAttribute('href')).toBe(p.site)
     expect(a.classList.contains('break-all')).toBe(true)
+    // Drawn as a line of text (a bare link is made 44 px high on a touch screen, an empty band in the card).
+    expect(a.classList.contains('touch-hit-y')).toBe(true)
   })
 })
 

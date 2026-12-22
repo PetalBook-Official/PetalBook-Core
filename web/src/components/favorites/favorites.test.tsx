@@ -74,7 +74,10 @@ const homeRows = () => [
     ?.querySelectorAll<HTMLElement>('[data-favorite]') ?? []),
 ]
 const names = (rows: HTMLElement[]) =>
-  rows.map((r) => r.querySelector('a span, [role="link"] span')?.textContent?.trim())
+  rows.map(
+    // The first words of the row: its icon stands in a span of its own before them.
+    (r) => [...r.querySelectorAll('a span, [role="link"] span')].map((e) => e.textContent.trim()).find((w) => w !== ''),
+  )
 const favRequests = () =>
   m!.requests
     .filter((r) => r.url.includes('/favorites') && r.method !== 'GET')

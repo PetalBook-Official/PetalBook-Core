@@ -30,6 +30,9 @@ import { RowActionsMenu } from './RowActionsMenu'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { ownTenantOf } from '@/lib/access'
+import { SECTION_STACK } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL } from '@/lib/listRow'
 
 const to = tm.orgCaptcha
 const OWN_CAPTCHA = 'features.ownCaptcha'
@@ -57,7 +60,7 @@ export function TenantCaptcha({ tenant }: { tenant: string }) {
   if (settings.isPending) return <SectionSkeleton help />
   if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
-    <SettingsDraft key={tenant} className="grid w-full min-w-0 grid-cols-1 gap-8" slot="tenant-captcha">
+    <SettingsDraft key={tenant} className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`} slot="tenant-captcha">
       {off ? (
         <SettingsSection title={to.title}>
           <p className="text-sm text-muted-foreground" data-slot="org-captcha-off">
@@ -180,7 +183,7 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
       <BlockPart id={part}>
         <div className="grid gap-4" data-slot="org-captcha-form">
           <Changed on={changed('enabled')}>
-            <label className="flex items-start gap-3 text-sm">
+            <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
               <Switch
                 disabled={saving}
                 checked={enabled}
@@ -241,9 +244,8 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
               </Changed>
               {hasSecret && (
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <input
+                  <Checkbox
                     disabled={saving}
-                    type="checkbox"
                     checked={clear}
                     onChange={(e) => set(e.target.checked ? { clear: true, secret: '' } : { clear: false })}
                   />

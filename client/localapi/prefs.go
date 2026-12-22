@@ -22,7 +22,7 @@ import (
 // an administrator's view cannot reach anyone's. A write is kept in memory
 // (what a read says at once) and committed in one batch after prefsQuiet, so a
 // person dragging a column makes one small commit in a few minutes and not one
-// for each drag.
+// for each drag. What a person answers once (prefNow) is not held.
 
 const (
 	maxPrefKeys     = 100
@@ -31,6 +31,12 @@ const (
 )
 
 var prefKey = regexp.MustCompile(`^[A-Za-z0-9._:/-]{1,120}$`)
+
+// prefNow: the keys whose write does not wait for the quiet time. The answer
+// about the first-sign-in tour is given once, so this is about one commit a
+// person, and one that was only in memory when the engine was killed would be
+// asked for again.
+func prefNow(key string) bool { return strings.HasPrefix(key, "pb.onboarding.") }
 
 // maxPrefsRetries is how many times a flush that failed for a reason that may
 // pass (the space is away, the disk was full) is tried again, each time after
@@ -62,6 +68,9 @@ type pendingPrefs struct {
 	flushing bool
 	// retries counts the flushes in a row that failed and may be tried again.
 	retries int
+	// now: a key that does not wait (prefNow) came while a flush was running,
+	// so the next one starts when it ends.
+	now bool
 }
 
 // gen is the number of the person's flushes that have ended: read before the
@@ -108,11 +117,21 @@ func (h *prefsHub) add(user string, set map[string]any, quiet time.Duration, fir
 		p = &pendingPrefs{set: map[string]prefVal{}}
 		h.pending[user] = p
 	}
+	now := false
 	for k, v := range set {
 		p.seq++
 		p.set[k] = prefVal{v, p.seq}
+		now = now || prefNow(k)
 	}
-	if p.timer == nil && !p.flushing {
+	switch {
+	case p.flushing:
+		p.now = p.now || now
+	case now:
+		if p.timer != nil {
+			p.timer.Stop()
+		}
+		p.timer = time.AfterFunc(0, fire)
+	case p.timer == nil:
 		p.timer = time.AfterFunc(quiet, fire)
 	}
 	return nil
@@ -130,7 +149,7 @@ func (h *prefsHub) begin(user string) (snap map[string]prefVal, ok bool) {
 	if p == nil || p.flushing || len(p.set) == 0 {
 		return nil, false
 	}
-	p.flushing = true
+	p.flushing, p.now = true, false
 	if p.timer != nil {
 		p.timer.Stop()
 		p.timer = nil
@@ -161,6 +180,9 @@ func (h *prefsHub) finish(user string, snap map[string]prefVal, retry bool, quie
 	}
 	h.written[user]++
 	wait := quiet
+	if p.now {
+		wait = 0
+	}
 	if retry {
 		p.retries++
 		if p.retries > maxPrefsRetries {

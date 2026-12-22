@@ -5,7 +5,7 @@ import { Route, Routes } from 'react-router'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { PageListView } from '@/components/PageListView'
-import { QuickCaptureFab, QuickCaptureProvider } from '@/components/layout/QuickCapture'
+import { QuickCaptureProvider, useQuickCapture } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { tt } from '@/i18n/templates'
@@ -45,11 +45,20 @@ const seed = (s: FixtureServer) => {
   send(s, 'PUT', '/templates/defaults', { folder: '随笔', template: '日记' })
 }
 
+function NoteButton() {
+  const { open } = useQuickCapture()
+  return (
+    <button type="button" data-testid="note" onClick={open}>
+      note
+    </button>
+  )
+}
+
 const view = (folder: string) => (
   <>
     <LocationProbe />
     <QuickCaptureProvider>
-      <QuickCaptureFab />
+      <NoteButton />
       <SidebarProvider>
         <Routes>
           <Route
@@ -146,7 +155,7 @@ describe('a new page', () => {
 
   it('is a quick note too from the quick note box: the time zone is sent and no template is named', async () => {
     await open('随笔')
-    await click(document.querySelector(`button[aria-label="${t.capture.fab}"]`))
+    await click(document.querySelector('[data-testid="note"]'))
     await settle(() => document.querySelector('[role="dialog"] textarea') !== null, 'the box')
     await type(document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!, '路上想到的')
     await click([...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === t.capture.save))

@@ -1,12 +1,11 @@
-// The entries of a listing: pages and folders, as rows and as cards. They all
-// carry `data-file-key` (the context menu finds the entry by it), can be
-// selected with a checkbox, dragged, and (folders) dropped onto.
+// The entries of a listing as cards, and what they share with the rows (EntryRows): they carry `data-file-key` (the context
+// menu finds the entry by it), can be selected with a checkbox, dragged, and (folders) dropped onto.
 
-import { useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { Link } from 'react-router'
-import { Check, FileText, Folder as FolderIcon } from 'lucide-react'
+import { Folder as FolderIcon } from 'lucide-react'
 import { PageIcon } from '@/components/icons/PageIcon'
-import { useFolderStyle, usePageStyle } from '@/lib/icons/useStyles'
+import { useFolderStyle } from '@/lib/icons/useStyles'
 import { fileUrl } from '@/api/client'
 import { useSpaceId, useSpacePermissions } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
@@ -17,14 +16,9 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import type { SpaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { endDrag, startDrag } from './dnd'
-import { ENTRY_ATTR, MoreButton, useHasEntryMenu } from './FileContextMenu'
-import {
-  OpenBesideButton,
-  peekClick,
-  useEntryPeek,
-  useOpenBeside,
-  type EntryPeek,
-} from '@/components/peek/PeekProvider'
+import { ENTRY_ATTR, MoreButton } from './FileContextMenu'
+import { OpenBesideButton, peekClick, useEntryPeek, type EntryPeek } from '@/components/peek/PeekProvider'
+import { RowCheck } from './BulkSelection'
 import { useFileOps } from './FileOps'
 import { useDropTarget } from './useDropTarget'
 import { ExcerptText } from './ExcerptText'
@@ -68,7 +62,7 @@ export function entryClick(write: boolean, e: MouseEvent, pick: (mods: Picked) =
   peekClick(e, peek)
 }
 
-// The buttons at the end of a page's row or card: "Open beside" (where there is a peek) and "…" (with the menu). On a
+// The buttons at the corner of a page's card: "Open beside" (where there is a peek) and "…" (with the menu). On a
 // touch screen they stand apart, so the larger area each has to hit does not cover the other.
 function EndButtons({ id, label, className }: { id: string; label: string; className: string }) {
   return (
@@ -78,14 +72,6 @@ function EndButtons({ id, label, className }: { id: string; label: string; class
     </div>
   )
 }
-// The room the row's text leaves for those buttons: one, or both.
-function useEndRoom(): string {
-  const beside = useOpenBeside() !== null
-  const menu = useHasEntryMenu()
-  const both = beside && menu
-  return both ? 'pr-[4.25rem] pointer-coarse:pr-[5.5rem]' : 'pr-10'
-}
-
 export function useDragSource(state: EntryState) {
   return useDragSourceAs(useSpacePermissions().write, state.dragItems)
 }
@@ -109,191 +95,6 @@ export function useDragSourceAs(write: boolean, dragItems: () => FileItem[]) {
   }
 }
 
-function Checkbox({
-  checked,
-  label,
-  onPick,
-  className,
-}: {
-  checked: boolean
-  label: string
-  onPick: (m: Picked) => void
-  className: string
-}) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        onPick({ shift: e.shiftKey })
-      }}
-      className={`flex size-5 items-center justify-center rounded border outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${checked ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background'} ${className}`}
-    >
-      {checked && <Check className="size-3.5" strokeWidth={3} />}
-    </button>
-  )
-}
-
-// A row's first column: the kind icon, swapped for the checkbox while the row
-// is hovered or focused, or whenever something is selected.
-function Leading({ icon, state, label }: { icon: ReactNode; state: EntryState; label: string }) {
-  const { erase } = useSpacePermissions()
-  const show = state.selected || state.selecting
-  if (!erase)
-    return (
-      <div className="absolute top-2.5 left-3 size-6">
-        <span className="flex size-6 items-center justify-center text-muted-foreground">{icon}</span>
-      </div>
-    )
-  return (
-    <div className="absolute top-2.5 left-3 size-6">
-      <span
-        className={`flex size-6 items-center justify-center text-muted-foreground group-focus-within/entry:invisible group-hover/entry:invisible ${show ? 'invisible' : ''}`}
-      >
-        {icon}
-      </span>
-      <Checkbox
-        checked={state.selected}
-        label={t.manage.selectItem(label)}
-        onPick={state.pick}
-        className={`absolute inset-0 m-auto opacity-0 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 focus-visible:opacity-100 ${show ? 'opacity-100' : ''}`}
-      />
-    </div>
-  )
-}
-
-const rowClass = (selected: boolean, over: boolean, dragging: boolean) =>
-  `group/entry relative rounded-lg transition-colors ${over ? 'bg-primary/15 ring-2 ring-primary/40' : selected ? 'bg-primary/10' : 'hover:bg-muted/70'} ${dragging ? 'opacity-50' : ''}`
-
-const linkClass =
-  'flex items-start gap-3 rounded-lg py-2.5 pl-11 outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
-
-export function PageRow({
-  page,
-  showFolder,
-  index,
-  urls,
-  state,
-  marked = true,
-}: {
-  page: PageSummary
-  showFolder: boolean
-  index: number
-  urls: SpaceUrls
-  state: EntryState
-  // Whether a pinned page shows its pin (the pinned section says it once, for all of them).
-  marked?: boolean
-}) {
-  const onClick = useEntryClick(state, page.id)
-  const drag = useDragSource(state)
-  const name = page.label || t.list.blankPage
-  const style = usePageStyle()(page)
-  const room = useEndRoom()
-  return (
-    <li {...{ [ENTRY_ATTR]: `p:${page.id}` }} className={rowClass(state.selected, false, drag.dragging)}>
-      <Leading
-        icon={
-          <PageIcon
-            icon={style.icon}
-            color={style.color}
-            fallback={<FileText className="size-[18px]" />}
-            className="size-[18px]"
-          />
-        }
-        state={state}
-        label={name}
-      />
-      <Link
-        to={urls.page(page.id)}
-        data-index={index}
-        onClick={onClick}
-        className={`${linkClass} ${room}`}
-        {...drag.props}
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            {/* An untitled page shows its first line, in a lighter color. */}
-            <span className={`truncate text-[0.95rem] ${page.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
-              {name}
-            </span>
-            {marked && page.pinned && <PinMark className="self-center" />}
-            {page.public && <PublicMark className="self-center" />}
-            {page.subtitle && (
-              <span className="hidden truncate text-sm text-muted-foreground @xl:inline">{page.subtitle}</span>
-            )}
-          </div>
-          {page.subtitle && <div className="truncate text-sm text-muted-foreground @xl:hidden">{page.subtitle}</div>}
-          {(page.tags?.length || showFolder) && (
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              {showFolder && page.folder && (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <FolderIcon className="size-3" />
-                  {page.folder}
-                </span>
-              )}
-              {page.tags?.map((tag) => (
-                <TagChip key={tag} tag={tag} />
-              ))}
-            </div>
-          )}
-        </div>
-        <time
-          dateTime={page.updated}
-          title={absoluteTime(page.updated)}
-          className="shrink-0 pt-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-        >
-          {relativeTime(page.updated)}
-        </time>
-      </Link>
-      <EndButtons id={page.id} label={name} className="top-2 right-2" />
-    </li>
-  )
-}
-
-export function FolderRow({ folder, urls, state }: { folder: FolderEntry; urls: SpaceUrls; state: EntryState }) {
-  const ops = useFileOps()
-  const onClick = useEntryClick(state)
-  const drag = useDragSource(state)
-  const drop = useDropTarget(folder.path, ops?.index, (items, target) => void ops?.moveTo(items, target))
-  const style = useFolderStyle()(folder.path)
-  return (
-    <li
-      {...{ [ENTRY_ATTR]: `f:${folder.path}` }}
-      className={rowClass(state.selected, drop.over, drag.dragging)}
-      {...drop.props}
-    >
-      <Leading
-        icon={
-          <PageIcon
-            icon={style.icon}
-            color={style.color}
-            fallback={<FolderIcon className="size-[18px] fill-current/15" />}
-            className="size-[18px]"
-          />
-        }
-        state={state}
-        label={folder.name}
-      />
-      <Link
-        to={urls.folder(folder.path)}
-        onClick={onClick}
-        className={`${linkClass} items-center py-3 pr-10`}
-        {...drag.props}
-      >
-        <span className="min-w-0 flex-1 truncate text-[0.95rem] font-medium">{folder.name}</span>
-        <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-          {t.manage.folderPages(folder.total)}
-        </span>
-      </Link>
-      <MoreButton label={folder.name} className="absolute top-2.5 right-2" />
-    </li>
-  )
-}
-
 // The text of a card is cut at this many lines; the cut is shown as a fade.
 const CARD_LINES = 12
 
@@ -306,11 +107,11 @@ function CardCheck({ state, label }: { state: EntryState; label: string }) {
   const show = state.selected || state.selecting
   if (!erase) return null
   return (
-    <Checkbox
+    <RowCheck
       checked={state.selected}
       label={t.manage.selectItem(label)}
       onPick={state.pick}
-      className={`absolute top-2 left-2 z-10 opacity-0 shadow-sm group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 focus-visible:opacity-100 ${show ? 'opacity-100' : ''}`}
+      className={`absolute top-0 left-0 z-10 opacity-0 transition-opacity duration-150 group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 ${show ? 'opacity-100' : ''} motion-reduce:transition-none pointer-coarse:-top-1 [&>input:not(:checked)]:bg-card`}
     />
   )
 }

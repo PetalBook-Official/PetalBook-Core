@@ -79,6 +79,13 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(localStorage.getItem('pb.lang')).toBe('en-US')
   })
 
+  it('keeps the section’s name for a screen reader only on a phone, where the chosen entry says it', async () => {
+    await open('/settings/preferences')
+    const header = dialog()!.querySelector('header')!
+    expect(header.className).toContain('phone:sr-only')
+    expect(header.querySelector('h2')!.textContent).not.toBe('')
+  })
+
   it('lists the sections in groups', async () => {
     await open('/settings/profile')
     // No platform is set up on this server: connected accounts are not offered (see unavailable.test).
@@ -326,6 +333,13 @@ describe('the settings dialog, single-user mode', () => {
     expect(inputs).toHaveLength(2)
     expect(inputs.every((i) => i.readOnly)).toBe(true)
     expect(panelText()).toContain(t.inboxSetting.readOnly)
+  })
+
+  it('general, on this computer: says nothing of a server or of single-user mode', async () => {
+    m = await mount(routes, { entries: ['/settings/general'], fixtures: { mode: 'single', local: true } })
+    await settle(() => panelText().includes(t.inboxSetting.title), 'general')
+    expect(panelText()).not.toMatch(/服务器|单人模式|--inbox/)
+    expect(panelText()).toContain(t.local.inboxReadOnly)
   })
 })
 

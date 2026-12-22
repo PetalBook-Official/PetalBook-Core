@@ -2,9 +2,7 @@ import { useState } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { NavLink, useNavigate } from 'react-router'
 import { ChevronsUpDown, Pin } from 'lucide-react'
-import { rememberSpace, syncOf, useActiveSpace, useRenameSpace, useSession } from '@/api/hooks'
-import { can as canDo } from '@/lib/access'
-import { can } from '@/lib/permissions'
+import { syncOf, useActiveSpace } from '@/api/hooks'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,24 +19,13 @@ import { LIST_ALL_UP_TO, SEARCH_SHOWN, searchSpaces, switcherSpaces } from '@/li
 import { usePinToggle } from '@/components/spaces/usePinToggle'
 import { cn } from 'cn'
 import { t } from '@/i18n'
-import { tmo } from '@/i18n/moderation'
-import { ReportDialog } from '@/components/moderation/ReportDialog'
-import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { ts } from '@/i18n/storage'
-import { settingsPath } from '@/components/settings/sections'
 import { ProblemDot } from '@/components/settings/ProblemDot'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
-import { useOpenSettings, type SettingsState } from '@/components/settings/useSettings'
-import { NameDialog } from './NameDialog'
-import { isLocalMulti } from '@/lib/localSpaces'
-import type { SpaceInfo } from '@/api/types'
-import { NewLocalSpaceDialog } from './NewLocalSpaceDialog'
-import { NewSpaceDialog } from './NewSpaceDialog'
-import { RemoveSpaceDialog } from './RemoveSpaceDialog'
 import { SyncIndicator } from './SyncIndicator'
 import { OrgSection } from './TenantSwitcher'
 import { useTenant } from './TenantProvider'
-import { viewAsId } from '@/lib/viewAs'
+import { useSpaceActions } from './useSpaceActions'
 import { settingsPreload } from '@/lib/preload'
 
 // Accounts mode, and the engine of several local spaces: the space in use, the others to switch to, and making,
@@ -50,15 +37,8 @@ export function SpaceSwitcher() {
   const orgs = places.length >= 2
   const here = places.find((p) => p.id === place) ?? places[0]
   const navigate = useNavigate()
-  const openSettings = useOpenSettings()
-  const rename = useRenameSpace()
-  const [dialog, setDialog] = useState<'new' | 'rename' | 'remove' | 'report' | null>(null)
   const current = spaces.find((s) => s.id === id)
-  const session = useSession().data
-  const local = isLocalMulti(session)
-  const reportable = useReportAvailable() && reportableSpace(current)
-  // A viewer, or anyone without the key, makes no space (the server refuses it). The one person of a local engine may.
-  const canCreate = local || canDo(session?.user, 'tenant.spaces.create')
+  const { actions, dialogs } = useSpaceActions()
   // A finger needs more room than a pointer.
   const row = 'max-md:min-h-11 pointer-coarse:min-h-11'
   const togglePin = usePinToggle()
@@ -130,7 +110,7 @@ export function SpaceSwitcher() {
                   placeholder={t.spaces.searchSpaces}
                   aria-label={t.spaces.searchSpaces}
                   data-slot="space-search"
-                  className="mb-1 h-9 w-full rounded-md border border-input bg-background px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:h-11 pointer-coarse:h-11 md:text-sm"
+                  className="mb-1 h-9 w-full rounded-md border border-input bg-background px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:pointer-fine:h-11 md:text-sm"
                 />
               )}
               <div className="max-h-[min(26rem,60dvh)] overflow-y-auto">
@@ -175,94 +155,25 @@ export function SpaceSwitcher() {
                   {t.spaces.allSpaces}
                 </DropdownMenuItem>
               )}
-              {/* A view as a person makes nothing, and its settings are not the person's to show (lib/viewAs). */}
-              {viewAsId() === null && (
-                <>
-                  <DropdownMenuSeparator />
-                  {canCreate && (
-                    <DropdownMenuItem className={row} onClick={() => setDialog('new')}>
-                      {t.spaces.new}
-                    </DropdownMenuItem>
-                  )}
-                  {/* Renaming is for whoever may manage the space, and is a commit into it: not while it is read only over a quota. */}
-                  <DropdownMenuItem
-                    className={row}
-                    disabled={!can(current, 'manage') || !!current?.readOnly}
-                    onClick={() => setDialog('rename')}
-                  >
-                    {t.spaces.rename}
-                  </DropdownMenuItem>
-                  {local && (
-                    <DropdownMenuItem className={row} disabled={!current} onClick={() => setDialog('remove')}>
-                      {t.spaces.removeFromApp}
-                    </DropdownMenuItem>
-                  )}
-                  {/* Everyone sees the settings (the members, at least); what they may change there depends on the permissions. */}
-                  <DropdownMenuItem
-                    className={row}
-                    disabled={!current}
-                    onClick={() => id && openSettings('general')}
-                    {...settingsPreload}
-                  >
-                    {t.spaces.settings}
-                    <ProblemDot className="ml-auto" />
-                  </DropdownMenuItem>
-                  {reportable && (
-                    <DropdownMenuItem className={row} onClick={() => setDialog('report')}>
-                      {tmo.report.space}
-                    </DropdownMenuItem>
-                  )}
-                </>
-              )}
+              {actions.length > 0 && <DropdownMenuSeparator />}
+              {actions.map(({ key, label, disabled, run }) => (
+                <DropdownMenuItem
+                  key={key}
+                  className={row}
+                  disabled={disabled}
+                  onClick={run}
+                  {...(key === 'settings' ? settingsPreload : {})}
+                >
+                  {label}
+                  {key === 'settings' && <ProblemDot className="ml-auto" />}
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
         {id && <SyncIndicator space={id} sync={syncOf(current)} />}
       </div>
-      {local ? (
-        <NewLocalSpaceDialog
-          open={dialog === 'new'}
-          onOpenChange={(o) => !o && setDialog(null)}
-          onCreated={(space) => navigate(spaceUrls(space.id).home())}
-        />
-      ) : (
-        <NewSpaceDialog
-          open={dialog === 'new'}
-          onOpenChange={(o) => !o && setDialog(null)}
-          onCreated={(space, then) => {
-            const home = spaceUrls(space.id).home()
-            if (!then?.openSync) return navigate(home)
-            // Made on this server: the address is given in the new space's sync settings.
-            rememberSpace(space.id)
-            navigate(settingsPath('sync'), { state: { from: home } satisfies SettingsState })
-          }}
-        />
-      )}
-      {dialog === 'report' && current && (
-        <ReportDialog
-          target={{ kind: 'space', space: current.id }}
-          subject={current.name}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      <RemoveSpaceDialog
-        space={dialog === 'remove' && current ? current : null}
-        onOpenChange={(o) => !o && setDialog(null)}
-        onRemoved={(gone: SpaceInfo) => {
-          // The space in use is gone: `/` goes to the one left, or to the page that asks for a first one.
-          if (gone.id === id) navigate('/', { replace: true })
-        }}
-      />
-      <NameDialog
-        open={dialog === 'rename'}
-        onOpenChange={(o) => !o && setDialog(null)}
-        title={t.spaces.renameTitle}
-        initial={current?.name ?? ''}
-        submitLabel={t.spaces.save}
-        onSubmit={async (name) => {
-          if (current && name !== current.name) await rename.mutateAsync({ id: current.id, name })
-        }}
-      />
+      {dialogs}
     </>
   )
 }

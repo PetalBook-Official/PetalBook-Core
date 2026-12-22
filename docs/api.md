@@ -7976,7 +7976,10 @@ The content type comes from the extension, for a fixed list of image, audio,
 video, PDF and plain-text types; those are sent `Content-Disposition:
 inline`. A PDF is sent without the policy header, because browsers' PDF
 viewers do not start under it. Everything else is `application/octet-stream` and
-`Content-Disposition: attachment`.
+`Content-Disposition: attachment`. The `filename*` of either is the file's
+name; for an attachment the server stored (`assets/<page id>/<name>-<8
+hexadecimal digits>.<extension>`) it is the name without those digits, so a
+saved file has the name it was uploaded with.
 
 From milestone 3.1 a space may keep its attachments in an attachment
 repository (see "Server storage", "Attachment repository"). The paths and
@@ -11230,7 +11233,10 @@ browser keeps it. `400 prefs_full` when the file, with what is pending and this
 write, would have more than 100 keys or be larger than 256 KiB: nothing of the
 write is kept. The write is kept in memory (a read shows it at once) and written in
 **one batch** `3 minutes` after the first of a burst (`DefaultPrefsQuiet`), so a
-person dragging a column makes one small commit in a few minutes: the commit is
+person dragging a column makes one small commit in a few minutes. A key that
+begins `pb.onboarding.` (the tour's state) does not wait: it is written at once,
+with whatever else is pending, so that killing the engine does not lose an
+answer the person gave. The commit is
 "Update prefs.yml", by the person, and is not in the history of any page; the
 file is written by the space's own committer and, when the space follows a
 remote, pushed with it (the personal space's own repository). What is pending

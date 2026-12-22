@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { adminApi, reportCopyUrl, reportFileUrl, useReport, useReportChange } from '@/api/admin'
+import { CARD_EDGE } from '@/lib/density'
 import { keys } from '@/api/hooks'
 import { REPORT_NOTE_MAX, type ReportCopy, type ReportDetail } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
@@ -150,7 +151,7 @@ function Body({ r, onOnly }: { r: ReportDetail; onOnly: (only: ReportsOnly) => v
           <h3 className="text-sm font-semibold">{d.entries}</h3>
           <ul className="divide-y rounded-lg border" data-slot="report-entries">
             {r.entries.map((e, i) => (
-              <li key={i} className="grid min-w-0 gap-1 px-3 py-2">
+              <li key={i} className={`grid min-w-0 gap-1 px-3 py-2 ${CARD_EDGE}`}>
                 <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted-foreground">
                   <span className="min-w-0 break-words">
                     <span className="font-medium text-foreground">{e.user?.name ?? d.deletedUser}</span> ·{' '}
@@ -196,7 +197,7 @@ function Outcome({ r }: { r: ReportDetail }) {
   const d = tra.detail
   const o = r.outcome!
   return (
-    <section className="grid min-w-0 gap-2 rounded-lg border p-3" data-slot="report-outcome">
+    <section className={`grid min-w-0 gap-2 rounded-lg border p-3 ${CARD_EDGE}`} data-slot="report-outcome">
       <h3 className="text-sm font-semibold">{d.decision}</h3>
       <p className="text-sm break-words">
         {o.actions.length ? o.actions.map((a) => tra.actions[a]).join(tmo.notice.acted.join) : tra.badge.noAction}
@@ -330,7 +331,7 @@ function CopyData({ id, n, format }: { id: string; n: number; format: 'markdown'
   if ('text' in q.data)
     return (
       <pre
-        className="max-h-80 min-w-0 overflow-auto rounded-lg border p-3 font-sans text-sm break-words whitespace-pre-wrap"
+        className={`max-h-80 min-w-0 overflow-auto rounded-lg border p-3 font-sans text-sm break-words whitespace-pre-wrap ${CARD_EDGE}`}
         data-slot="report-text"
         tabIndex={0}
       >
@@ -339,7 +340,7 @@ function CopyData({ id, n, format }: { id: string; n: number; format: 'markdown'
     )
   const f = q.data.facts
   return (
-    <dl className="grid min-w-0 gap-2 rounded-lg border p-3" data-slot="report-facts">
+    <dl className={`grid min-w-0 gap-2 rounded-lg border p-3 ${CARD_EDGE}`} data-slot="report-facts">
       <Field label={d.name}>{f.name}</Field>
       {f.icon && (
         <Field label={d.icon}>

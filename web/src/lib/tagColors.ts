@@ -74,3 +74,9 @@ export function tagColorStyle(color: TagColor | undefined): CSSProperties | unde
   const p = parseTagColor(color)
   return p?.kind === 'custom' ? ({ '--tag-hue': p.hex } as CSSProperties) : undefined
 }
+
+// The color of a small dot that stands for a tag; undefined for a tag with no color.
+export function tagDot(color: unknown): string | undefined {
+  const p = parseTagColor(color)
+  return p === null ? undefined : p.kind === 'preset' ? TAG_HUES[p.name] : p.hex
+}

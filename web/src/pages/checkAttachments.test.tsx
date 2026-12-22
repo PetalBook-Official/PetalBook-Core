@@ -71,6 +71,13 @@ async function open(data: (d: FixtureData) => void = scene()) {
 }
 
 describe('the files no page refers to, on the check page', () => {
+  it('links a file that can only be saved as a download, without a window that would stay empty', async () => {
+    await open((d) => void d.spaces[0].checks.push(file('assets/p1/report-0123abcd.docx', 300)))
+    const link = document.querySelector<HTMLAnchorElement>('li[data-path="assets/p1/report-0123abcd.docx"] a')!
+    expect(link.hasAttribute('download')).toBe(true)
+    expect(link.target).toBe('')
+  })
+
   it('lists each with its size and age, as a link to the file, and offers the review and the removed list to those who manage', async () => {
     await open()
     const group = document.querySelector('section[data-kind="unreferenced_attachment"]')!
@@ -85,6 +92,8 @@ describe('the files no page refers to, on the check page', () => {
     expect(rows[0].textContent).toContain(ct.attachments.age(40))
     expect(rows[1].textContent).toContain('5 MB')
     expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('/api/spaces/default/files/assets/p1/photo.png')
+    // A picture is shown in a window of its own; a file that can only be saved is saved from here.
+    expect(rows[0].querySelector('a')?.target).toBe('_blank')
     expect(document.querySelector('[data-review-attachments]')).not.toBeNull()
     expect(document.querySelector('[data-removed-attachments]')).not.toBeNull()
     // Not errors: the header's total of problems leaves them out, and the group keeps its own count.

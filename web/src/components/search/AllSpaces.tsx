@@ -88,7 +88,7 @@ export function ScopeSwitch({
 // A group's heading: the space's icon and name.
 export function GroupHeading({ group }: { group: SearchGroup }) {
   return (
-    <div className="flex min-w-0 items-center gap-2 px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-2 px-4 pt-3 pb-1 text-xs/4 font-medium text-muted-foreground">
       <SpaceMark icon={group.space.icon} className="size-4" />
       <span className="truncate" data-slot="search-group-name">
         {group.space.name}

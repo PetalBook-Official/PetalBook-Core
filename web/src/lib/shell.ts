@@ -54,3 +54,34 @@ export function onAppFocus(handler: (focused: boolean) => void): (() => void) | 
     if (typeof focused === 'boolean') handler(focused)
   })
 }
+
+// The bar at the bottom of a phone, drawn by the shell (lib/navEntries has its entries). A shell that lists `nav.bar`
+// draws it, and the web then draws none.
+export interface NavBar {
+  // The entry the page belongs to.
+  active: string
+  // Whether the bar is on the screen now.
+  visible: boolean
+  // What is unread, for the count on Notifications (0: none).
+  unread: number
+  // Whether the page now may take a quick note.
+  canCreate: boolean
+}
+export const setNavBar = (bar: NavBar) => void call('nav.bar', bar)
+
+// Follows the presses of the shell's bar, and the room the shell takes at the bottom of the page (null for either: the
+// shell does not send it).
+export function onNavSelect(handler: (id: string) => void): (() => void) | null {
+  if (!hasEvent('nav.select')) return null
+  return current()!.on('nav.select', (payload) => {
+    const id = (payload as { id?: unknown } | null)?.id
+    if (typeof id === 'string') handler(id)
+  })
+}
+export function onInsets(handler: (bottom: number) => void): (() => void) | null {
+  if (!hasEvent('insets')) return null
+  return current()!.on('insets', (payload) => {
+    const bottom = (payload as { bottom?: unknown } | null)?.bottom
+    if (typeof bottom === 'number' && Number.isFinite(bottom) && bottom >= 0) handler(bottom)
+  })
+}

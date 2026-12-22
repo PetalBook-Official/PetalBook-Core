@@ -32,7 +32,7 @@ export function PersonCard({
         </div>
         {action && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
       </header>
-      <div className="grid min-w-0 divide-y">{children}</div>
+      <div className="grid min-w-0 divide-y divide-border/60">{children}</div>
     </Panel>
   )
 }
@@ -44,5 +44,5 @@ export function CardBody({ children, className = '' }: { children: ReactNode; cl
 
 // The settings rows of a card.
 export function CardRows({ children }: { children: ReactNode }) {
-  return <div className="divide-y divide-border/70 px-4">{children}</div>
+  return <div className="divide-y divide-border/60 px-4">{children}</div>
 }

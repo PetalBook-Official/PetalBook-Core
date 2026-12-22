@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { FileText } from 'lucide-react'
+import { useTagColors } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
+import { SecondLine } from '@/components/files/EntryRows'
 import { ExcerptText } from '@/components/files/ExcerptText'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { TagChip } from '@/components/TagChip'
 import { SortHandle, SortLive, SortMoves, sortStateClass, useSortable, type Sorting } from './sortable'
+import { detailsFor, useListDetails } from '@/lib/listDetails'
+import { ROW, ROW_DATE, ROW_ICON, ROW_LINK, ROW_LIST, ROW_ONE, ROW_TITLE, ROW_TWO, ROW_UNTITLED } from '@/lib/listRow'
 import { cardTitleLine } from '@/lib/listView'
 import { arrangeBy } from '@/lib/manualOrder'
 import { usePageStyle } from '@/lib/icons/useStyles'
@@ -51,11 +55,7 @@ export function ManualList({
       <ul
         aria-label={t.list.manual.list}
         data-slot="manual-list"
-        className={
-          cards
-            ? 'grid grid-cols-1 gap-3 @xl/main:grid-cols-2 @min-[62rem]/main:grid-cols-3'
-            : 'divide-y divide-border/60'
-        }
+        className={cards ? 'grid grid-cols-1 gap-3 @xl/main:grid-cols-2 @min-[62rem]/main:grid-cols-3' : ROW_LIST}
       >
         {shown.map((p) => (
           <Item key={p.id} page={p} cards={cards} sorting={sorting} urls={urls} showFolder={showFolder} />
@@ -80,32 +80,57 @@ function Item({
   showFolder: boolean
 }) {
   const style = usePageStyle()(page)
+  const colors = useTagColors()
+  const [details] = useListDetails()
   const name = page.label || t.list.blankPage
+  const icon = (
+    <PageIcon icon={style.icon} color={style.color} fallback={<FileText />} className="size-[18px] shrink-0" />
+  )
+  if (!cards) {
+    const two = detailsFor(showFolder).some((d) => details.has(d))
+    const place = showFolder && !details.has('folder') ? page.folder : ''
+    return (
+      <li
+        {...sorting.itemProps(page.id)}
+        data-slot="manual-item"
+        className={`group/sort ${ROW} ${two ? ROW_TWO : ROW_ONE} ${sortStateClass}`}
+      >
+        <SortHandle sorting={sorting} id={page.id} name={name} />
+        <Link to={urls.page(page.id)} draggable={false} className={ROW_LINK}>
+          <span className={ROW_ICON}>{icon}</span>
+          <span className="min-w-0 flex-1">
+            <span className={`block ${page.untitled ? ROW_UNTITLED : ROW_TITLE}`}>{name}</span>
+            {two && <SecondLine page={page} details={details} spansFolders={showFolder} colors={colors} />}
+          </span>
+          {place && (
+            <span title={place} className={`${ROW_DATE} hidden max-w-48 truncate @xl:block`}>
+              {place}
+            </span>
+          )}
+        </Link>
+        <SortMoves sorting={sorting} id={page.id} name={name} />
+      </li>
+    )
+  }
   const line = cardTitleLine(page)
   return (
     <li
       {...sorting.itemProps(page.id)}
       data-slot="manual-item"
-      className={`group/sort relative flex items-start gap-1 transition-shadow ${sortStateClass} ${cards ? 'rounded-xl border bg-card p-1.5 shadow-xs' : 'py-1'}`}
+      className={`group/sort relative flex gap-1 rounded-xl border bg-card p-1.5 shadow-xs transition-shadow ${sortStateClass}`}
     >
       <SortHandle sorting={sorting} id={page.id} name={name} />
       <Link
         to={urls.page(page.id)}
         draggable={false}
-        className="flex min-w-0 flex-1 items-start gap-3 rounded-lg py-2 pr-1 pl-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex min-w-0 flex-1 gap-3 rounded-lg py-2 pr-1 pl-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        <PageIcon
-          icon={style.icon}
-          color={style.color}
-          fallback={<FileText className="size-[18px]" />}
-          className="mt-0.5 size-[18px] shrink-0"
-        />
+        <span className="flex h-5 items-center">{icon}</span>
         <div className="min-w-0 flex-1">
-          <div className={`truncate text-[0.95rem] ${page.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
-            {cards && line ? line : name}
+          <div className={`truncate text-sm/5 ${page.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
+            {line || name}
           </div>
-          {!cards && page.subtitle && <div className="truncate text-sm text-muted-foreground">{page.subtitle}</div>}
-          {cards && page.excerpt && (
+          {page.excerpt && (
             <div className="mt-1 line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground">
               <ExcerptText text={page.excerpt} />
             </div>

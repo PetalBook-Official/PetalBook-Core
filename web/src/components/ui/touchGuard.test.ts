@@ -16,9 +16,8 @@ const BIG = new RegExp(BIG_PATTERN, 'g')
 
 const ALLOWED: Record<string, { max: number; why: string }> = {
   'components/editor/BubbleToolbar.tsx': { max: 1, why: 'the address field of the link bubble' },
-  'components/layout/TenantSwitcher.tsx': { max: 2, why: 'the search field of a menu' },
   'components/layout/SpaceSwitcher.tsx': {
-    max: 6,
+    max: 4,
     why: 'rows of the switcher (a row has its phone and its touch class), and its menu item',
   },
   'components/ui/dropdown-menu.tsx': { max: 4, why: 'rows of a menu' },
@@ -50,7 +49,6 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
   },
   'components/layout/NewLocalSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/RemoveSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
-  'components/spaces/AllSpacesPage.tsx': { max: 2, why: 'a row link of a list (the whole row is the target)' },
   'components/layout/topBarStyles.ts': {
     max: 1,
     why: 'a segment of the top bar group: 44 px wide by layout (the group is a row of segments), the box grows only above and below',
@@ -67,6 +65,14 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 1,
     why: 'the row that shows the address in place of its field: as tall as the fields of the same card',
   },
+  'components/admin/AuditSection.tsx': { max: 1, why: 'a row of the log (the whole row is the target)' },
+  'components/todos/TodoRow.tsx': {
+    max: 1,
+    why: 'the line of the time beside the title, as tall as the row; nothing to tap',
+  },
+  'components/ui/data-table.tsx': { max: 1, why: 'a row of the narrow form (the whole row is the target)' },
+  'lib/density.ts': { max: 1, why: 'the line of a captcha place: the whole row is the target' },
+  'lib/listRow.ts': { max: 1, why: 'the row of a list (the whole row is the target)' },
   'lib/touch.ts': { max: 1, why: 'the helper itself: a segment 44 px wide' },
 }
 

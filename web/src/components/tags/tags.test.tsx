@@ -129,9 +129,9 @@ describe('the page of all tags', () => {
       expect(row.className).toMatch(/\bflex\b/)
       expect(row.className).toMatch(/\bmin-w-0\b/)
       expect(row.querySelector('a span.truncate')).not.toBeNull()
-      expect(row.querySelector('a')!.className).toMatch(/\bmax-w-full\b/)
-      // The name is a small pill; the link around it is the 44 px target.
-      expectCompactHit(row.querySelector('a'))
+      // The link is as tall as the row, which is 44 px to a finger.
+      expect(row.className).toContain('pointer-coarse:min-h-row')
+      expect(row.querySelector('a')!.className).toContain('self-stretch')
       expect(row.querySelector('.tabular-nums')!.className).toMatch(/\bshrink-0\b/)
       expectCompactHit(row.querySelector('button'))
     }

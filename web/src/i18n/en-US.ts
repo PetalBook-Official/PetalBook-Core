@@ -167,6 +167,8 @@ export const en: Messages = {
   language: { label: 'Language' },
   theme: { toggle: 'Change theme', light: 'Light', dark: 'Dark', system: 'Match system' },
   list: {
+    // What a row of a list of pages can show besides its title and date.
+    details: { title: 'Show in list', folder: 'Folder', tags: 'Tags', sources: 'Sources', text: 'Page text' },
     recentTitle: 'Recent',
     tagTitle: (tag) => `Tag: ${tag}`,
     searchTitle: (q) => `Search: ${q}`,
@@ -211,11 +213,10 @@ export const en: Messages = {
     emptySearchHint: 'Try another word, or check the spelling.',
     emptyFiltered: 'No pages match.',
     loadFailed: 'Could not load the list',
-    retry: 'Retry',
+    retry: 'Try again',
     createFailed: 'Could not create the page',
     untitledHint: 'Untitled',
     blankPage: 'Blank page',
-    rowChips: (tags, sources) => [tags && `Tags: ${tags}`, sources && `Sources: ${sources}`].filter(Boolean).join('; '),
     taskDone: 'done: ',
     taskTodo: 'to do: ',
   },
@@ -305,7 +306,7 @@ export const en: Messages = {
       error: 'Could not save',
       offline: 'Offline, not saved',
       signedOut: 'Sign in again',
-      retry: 'Retry',
+      retry: 'Try again',
       conflict: 'Conflict, not saved',
       draftedHint:
         'The draft is on the server; the page file has not changed yet. The server writes it to the file when you leave this page, choose “Save version”, or after a short wait.',
@@ -699,13 +700,11 @@ export const en: Messages = {
     none: '(empty)',
   },
   errors: {
-    network: 'Cannot reach the server',
     timeout: 'The server did not answer in time',
     unknown: 'An error occurred',
     updated: 'PetalBook was updated — reload',
     reloadPage: 'Reload',
     signedOut: 'You have been signed out. Sign in again.',
-    badResponse: 'The server sent something that could not be read',
     requestFailed: (status) => `Request failed (${status})`,
     forbidden: (origin) =>
       `The server refused this page’s address (${origin}): it is not among the origins the server allows. Ask for ${origin} to be allowed (start the server with --allow-origin ${origin}), then reload this page.`,
@@ -1022,7 +1021,6 @@ export const en: Messages = {
     saved: 'Saved to the inbox',
     open: 'Open',
     failed: 'Could not save',
-    fab: 'Quick note',
     addImage: 'Add images',
     imagesLabel: 'Images',
     removeImage: (name) => `Remove ${name}`,
@@ -1858,4 +1856,38 @@ export const en: Messages = {
     another: 'Import more',
   },
   notFound: 'Page not found',
+  local: {
+    draftedHint:
+      'The draft is saved on this computer; the page file has not changed yet. PetalBook writes it to the file when you leave this page, choose “Save version”, or after a short wait.',
+    leaveFailed: 'Could not save. Your text is kept and will be used the next time you open this page.',
+    leaveDrafted:
+      'The page file has not been updated, but your draft is saved on this computer and will be written to the file shortly.',
+    recoverHelp:
+      'The page no longer exists, but what you last typed here is still kept on this computer. You can restore it as a new page.',
+    leaveUnsaved:
+      'The latest changes have not been saved as a draft. They are kept and will be used the next time you open this page. Leave now?',
+    olderDescription: (when) =>
+      `This text you wrote (${when}) was once saved as a draft, but that draft is gone and the page file has a newer version. This copy has not been lost. The file’s version is suggested; if this copy has something you still want, keep it.`,
+    olderMine: (when) => `Older copy (${when})`,
+    draftTitle: 'There is another draft of this page',
+    draftDescription:
+      'This page already has a saved draft (perhaps from another window), and it differs from the text here. Both still exist. Choose which one to keep.',
+    draftTheirs: 'Saved draft',
+    draftKeepMineHint: 'Replace the saved draft with the text here',
+    draftUseTheirs: 'Use the saved draft',
+    draftUseTheirsHint: 'Discard the text here and load the saved draft',
+    network: 'PetalBook is not responding',
+    timeout: 'PetalBook did not answer in time',
+    badResponse: 'The answer could not be read',
+    refreshHint: 'Read the list of versions again. A version just saved may not appear immediately.',
+    viewsUnknown:
+      'There was no answer in time, so it is not known whether the views were saved. The views here are read again: check that they are what you wanted.',
+    settingsUnreadable: 'A settings file of this space cannot be read; settings restored from the history are in use.',
+    settingsNotices:
+      'What could be read was kept, and nothing was lost. Nothing needs to be done; the next change to the settings writes the file again.',
+    internal: 'Something went wrong. Try again in a moment.',
+    attachmentAway: 'This attachment cannot be fetched right now.',
+    nameReadOnly: 'The space name cannot be changed here.',
+    inboxReadOnly: 'The inbox folder cannot be changed here.',
+  },
 }

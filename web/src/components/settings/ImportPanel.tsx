@@ -2,6 +2,7 @@ import { useSession } from '@/api/hooks'
 import { MyExportsList } from '@/components/export/MyExportsList'
 import { ExportSection } from './ExportSection'
 import { ImportSection } from './SyncPanel'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // Import & export. Importing has a page of its own (folder choice, progress, the report); the first part is the way to
 // it, and is for those who may write. The space's export only reads its pages. Below them, for a signed-in person of an
@@ -10,7 +11,7 @@ import { ImportSection } from './SyncPanel'
 export function ImportPanel({ space, canWrite }: { space: string; canWrite: boolean }) {
   const session = useSession().data
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       {canWrite && <ImportSection space={space} />}
       <ExportSection />
       {session?.mode === 'accounts' && !!session.user && <MyExportsList />}

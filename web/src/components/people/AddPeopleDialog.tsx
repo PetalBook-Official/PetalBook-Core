@@ -19,6 +19,7 @@ import { useDebounced } from '@/lib/useDebounced'
 import { tp } from '@/i18n/people'
 import { CsvBody, useCsvImport, type RoleOption } from './csvImport'
 import { DialogTabs, ResponsiveDialog } from './ResponsiveDialog'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // Something to pick: a person (by username, which is what a batch names) or a group (by id).
 export interface Pick {
@@ -100,7 +101,7 @@ function PickBody({
         ) : found.items.length === 0 ? (
           <p className="p-3 text-sm text-muted-foreground">{tp.noResult}</p>
         ) : (
-          <ul className="max-h-56 divide-y overflow-y-auto">
+          <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto">
             {found.items.map((p) => {
               const already = excluded.has(p.id)
               return (
@@ -108,13 +109,7 @@ function PickBody({
                   <label
                     className={`flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm ${already ? 'opacity-60' : 'hover:bg-muted/50'}`}
                   >
-                    <input
-                      type="checkbox"
-                      className="size-4 shrink-0 accent-[var(--brand)]"
-                      checked={already || selected.has(p.id)}
-                      disabled={already}
-                      onChange={() => toggle(p)}
-                    />
+                    <Checkbox checked={already || selected.has(p.id)} disabled={already} onChange={() => toggle(p)} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{p.label}</span>
                       {p.sub && <span className="block truncate text-xs text-muted-foreground">{p.sub}</span>}

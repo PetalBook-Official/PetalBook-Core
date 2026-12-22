@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
+import { Loader2 } from 'lucide-react'
 import { providerStartUrl } from '@/api/client'
 import type { PublicProvider } from '@/api/types'
 import { cn } from 'cn'
@@ -43,10 +44,19 @@ export function signInText(p: { name: string; icon: string }): string {
 // One way in of the sign-in page's list: the mark at the start, then what it does in full ("Sign in with Google"),
 // full width and 44px high, the same for every way in.
 export const TILE =
-  'relative flex min-h-11 w-full min-w-0 items-center justify-center gap-2 rounded-lg border border-border bg-background px-11 py-2 text-sm font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50'
+  'relative flex min-h-11 w-full min-w-0 items-center justify-center gap-2 rounded-lg border border-border bg-background px-11 py-2 text-sm font-medium text-foreground outline-none pb-press hover:bg-muted active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_8%)] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50 dark:active:bg-input/70'
 
 // Where the mark sits in a row of the list: at the start, so the words of every row line up in the middle.
 export const TILE_MARK = 'absolute left-3.5 top-1/2 size-5 -translate-y-1/2'
+
+// In place of the mark while the row's request or navigation is on its way.
+export function TileSpinner() {
+  return (
+    <span aria-hidden="true" className={TILE_MARK}>
+      <Loader2 className="size-5 animate-spin" />
+    </span>
+  )
+}
 
 // The ways in, one under another.
 export function TileGrid({ children }: { children: ReactNode }) {
@@ -64,11 +74,14 @@ export function ProviderLinks({
   providers,
   ret,
   onPick,
+  pressed,
 }: {
   providers: PublicProvider[]
   ret: string
   // Called as the browser leaves for the provider (it is a navigation, so this only notes it).
-  onPick?: (p: PublicProvider) => void
+  onPick?: (p: PublicProvider, e: MouseEvent, key: string) => void
+  // The one the browser is leaving for (`kind/slug`): its mark is a spinner.
+  pressed?: string
 }) {
   return (
     <>
@@ -76,10 +89,14 @@ export function ProviderLinks({
         <a
           key={`${p.kind}/${p.slug}`}
           href={providerStartUrl(p.kind, p.slug, ret)}
-          onClick={() => onPick?.(p)}
+          onClick={(e) => onPick?.(p, e, `${p.kind}/${p.slug}`)}
           className={cn(TILE, brandOf(p.icon) === 'apple' && BRAND_BUTTON.apple)}
         >
-          <ProviderIcon icon={p.icon} color className={TILE_MARK} />
+          {pressed === `${p.kind}/${p.slug}` ? (
+            <TileSpinner />
+          ) : (
+            <ProviderIcon icon={p.icon} color className={TILE_MARK} />
+          )}
           <span className="min-w-0 truncate">{signInText(p)}</span>
         </a>
       ))}

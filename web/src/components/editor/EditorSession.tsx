@@ -18,6 +18,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
 import { toast } from 'sonner'
 import { isUnauthenticated, onSignedOut, spaceApi, type SpaceApi } from '@/api/client'
+import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
@@ -136,6 +137,8 @@ import { pageWidthOf, useDefaultWidth, type PageWidth } from '@/lib/pageWidth'
 import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { t } from '@/i18n'
+import { Checkbox } from '@/components/ui/checkbox'
+import { inPlace } from '@/lib/place'
 
 // The history of a page (and the comparison code with it) loads when it is first
 // opened: someone who only writes never pays for it.
@@ -251,8 +254,12 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string) {
       // Text that never reached the server is in this browser; a draft that did
       // is the server's to write to the file.
       if (c.hasUnsaved())
-        toast.error(isUnauthenticated(err) ? t.editor.leaveSignedOut : t.editor.leaveFailed, { duration: 8000 })
-      else if (!isUnauthenticated(err)) toast.warning(t.editor.leaveDrafted, { duration: 8000 })
+        toast.error(
+          isUnauthenticated(err) ? t.editor.leaveSignedOut : inPlace(t.editor.leaveFailed, t.local.leaveFailed),
+          { duration: 8000 },
+        )
+      else if (!isUnauthenticated(err))
+        toast.warning(inPlace(t.editor.leaveDrafted, t.local.leaveDrafted), { duration: 8000 })
     } else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
   })
 }
@@ -449,12 +456,20 @@ export function EditorSession({
     window.addEventListener('pagehide', onPageHide)
     window.addEventListener('beforeunload', onBeforeUnload)
     window.addEventListener('online', onOnline)
+    // PetalBook answers again: what is typed goes out, within 5 seconds when every window comes back at once.
+    let late: ReturnType<typeof setTimeout> | undefined
+    const offBack = connection.onBack((serverWasAway) => {
+      clearTimeout(late)
+      late = setTimeout(onOnline, serverWasAway ? Math.random() * 5_000 : 0)
+    })
     window.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('visibilitychange', onHidden)
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('beforeunload', onBeforeUnload)
       window.removeEventListener('online', onOnline)
+      clearTimeout(late)
+      offBack()
       window.removeEventListener('keydown', onKeyDown)
       watchLeave(controller.detach(), controller, initial.id)
     }
@@ -661,7 +676,7 @@ export function EditorSession({
       ? t.modes.leaveBroken
       : controller.state === 'conflict'
         ? t.editor.leaveConflict
-        : t.editor.leaveUnsaved
+        : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
     if (window.confirm(message)) blocker.proceed()
     else blocker.reset()
   }, [blocker, controller])
@@ -1308,8 +1323,10 @@ export function EditorSession({
                 ? 'hidden'
                 : mode === 'rich'
                   ? 'flex flex-1 flex-col'
-                  : 'flex h-[calc(100dvh-var(--topbar-h))] flex-col group-data-[keyboard-shell]/shell:h-full'
+                  : `flex ${peek ? 'h-[calc(100dvh-var(--topbar-h))]' : 'h-[calc(100dvh-var(--topbar-h)-var(--bottom-inset))]'} flex-col group-data-[keyboard-shell]/shell:h-full`
             }
+            // As tall as the screen: the page adds nothing under it (AppShell).
+            data-full-height={!peek && !historyOpen && mode !== 'rich' ? '' : undefined}
             inert={historyOpen}
           >
             {mode !== 'rich' && sv.problem && (
@@ -1365,13 +1382,7 @@ export function EditorSession({
                     <label
                       className={`${editorBar} flex items-center gap-2 border-b px-3 text-xs text-muted-foreground`}
                     >
-                      <input
-                        type="checkbox"
-                        data-slot="source-header-toggle"
-                        checked={withHeader}
-                        onChange={toggleHeader}
-                        className="size-4 accent-[var(--color-primary)]"
-                      />
+                      <Checkbox data-slot="source-header-toggle" checked={withHeader} onChange={toggleHeader} />
                       {t.modes.withHeader}
                     </label>
                   )}

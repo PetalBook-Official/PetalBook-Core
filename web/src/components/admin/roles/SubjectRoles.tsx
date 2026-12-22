@@ -14,6 +14,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
 import { roleError, useRolesAccess } from './useRolesAccess'
+import { CARD_EDGE } from '@/lib/density'
 
 // The organization roles a person or a group holds directly, with a way to give one more and to take one back (only for
 // whoever holds `tenant.roles.manage`: the others read them).
@@ -76,9 +77,13 @@ export function SubjectRoles({
       {subject.roles.length === 0 ? (
         <p className="text-sm text-muted-foreground">{tr.subject.none}</p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y divide-border/60 rounded-lg border">
           {subject.roles.map((r) => (
-            <li key={r.id} data-role={r.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
+            <li
+              key={r.id}
+              data-role={r.id}
+              className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 ${CARD_EDGE}`}
+            >
               <div className="min-w-0 flex-1 basis-40">
                 <div className="truncate text-sm font-medium" title={r.name}>
                   {r.name}

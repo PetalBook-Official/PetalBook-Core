@@ -11,6 +11,7 @@ import {
 import { fieldsOf, type ConflictInfo } from '@/editor/saveController'
 import { t } from '@/i18n'
 import { absoluteTime } from '@/lib/time'
+import { inPlace } from '@/lib/place'
 
 interface Shown {
   title: string
@@ -63,7 +64,7 @@ export function ConflictDialog({
   onUseTheirs: () => void
 }) {
   const theirs = fieldsOf(info.theirs.meta)
-  const c = t.conflict
+  const c = inPlace(t.conflict, { ...t.conflict, ...t.local })
   const draft = info.kind === 'draft'
   const mine = info.mine
   // Nothing says which text is newer: neither is suggested, since the wrong one would be chosen as easily.

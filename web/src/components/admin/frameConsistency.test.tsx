@@ -171,16 +171,19 @@ describe('the header component', () => {
       const d = await draw({ title: 'T', leading, actions: <Button size="sm">One</Button> })
       const slot = tokens(d.host.querySelector('[data-slot="admin-page-actions"]'))
       expect(slot).toContain('pointer-coarse:*:data-[slot=button]:h-10')
-      // No height of the slot's own outside the coarse pointer: a desktop gets the Button's 32.
-      expect(slot.filter((c) => /data-\[slot=button\]:h-/.test(c) && !c.startsWith('pointer-coarse:'))).toEqual([])
+      // No height of the slot's own outside a touch screen: a desktop gets the Button's 32.
+      expect(slot.filter((c) => /data-\[slot=button\]:h-/.test(c) && !/^(pointer-coarse|phone):/.test(c))).toEqual([])
+      // A phone's title row is 36 px, and so is the action in it: a taller one would lie over the line under it.
+      if (!leading) expect(slot).toContain('phone:*:data-[slot=button]:h-9')
       expect(slot).toContain('items-center')
       d.done()
     }
   })
 
   it('keeps the heights in the constants the loading shape shares, and always draws the slot of the line', () => {
-    expect(ADMIN_HEADER_ROW.split(' ')).toEqual(['h-10'])
-    expect(ADMIN_HEADER_LINE.split(' ')).toEqual(expect.arrayContaining(['h-10', 'md:h-5']))
+    expect(ADMIN_HEADER_ROW.split(' ')).toEqual(['h-10', 'phone:h-9'])
+    expect(ADMIN_HEADER_LINE.split(' ')).toEqual(expect.arrayContaining(['mt-1', 'h-10', 'md:h-5']))
+    expect(ADMIN_HEADER_LINE).not.toContain('phone:mt-')
     const sources = import.meta.glob('/src/components/admin/AdminPageHeader.tsx', {
       query: '?raw',
       import: 'default',

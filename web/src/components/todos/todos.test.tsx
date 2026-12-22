@@ -123,7 +123,9 @@ describe('the list', () => {
     expect(gone.textContent).toContain('旧年度计划')
     expect(gone.textContent).toContain(ttd.row.gone)
     expect(gone.querySelector('a')).toBeNull()
-    expect(gone.querySelector('span')!.className).toContain('text-muted-foreground')
+    expect(
+      [...gone.querySelectorAll('span')].find((e) => e.textContent === '旧年度计划' && !e.children.length)!.className,
+    ).toContain('text-muted-foreground')
   })
 
   it('marks a to-do done with its checkbox, and reopens it', async () => {
@@ -134,6 +136,12 @@ describe('the list', () => {
     await settle(() => !ids('today').includes('01FTODO002'), 'the row leaving Today')
   })
 
+  it('cuts the time and the space with large text instead of growing past the row', async () => {
+    await boot()
+    const time = document.querySelector('[data-slot="todo-time"]')!
+    expect(time.className).toContain('min-w-0')
+    expect(time.querySelector('time')!.className).toContain('truncate')
+  })
   it('has a 44px tap area for the checkbox and the time on touch', async () => {
     await boot()
     expectCompactHit(row('01FTODO001').querySelector('label'), 'checkbox')
@@ -224,6 +232,9 @@ describe('the list', () => {
     it('is there with more than one, and asks the server for the one chosen', async () => {
       await boot(inOrgs('acme', 'globex'))
       expect(filter()).not.toBeNull()
+      // On touch the label is beside the select, and over it where the text is too large for both.
+      expect(filter()!.closest('label')!.className).toContain('pointer-coarse:flex-wrap')
+      expect(filter()!.parentElement!.className).toContain('pointer-coarse:basis-40')
       expect([...filter()!.options].map((o) => o.textContent)).toEqual([
         ttd.filter.all,
         ttd.filter.home,

@@ -11,6 +11,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { tp } from '@/i18n/people'
 import { useInScope } from '@/lib/scopedClient'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { Radio } from '@/components/ui/radio'
 
 // Whether the organization's sign-in supplies this person's name and address: they have a connected sign-in. What it
 // supplies may be overwritten the next time they sign in through it, so an edit made here may not last.
@@ -184,11 +186,10 @@ function EditPersonInner({ u, open, onOpenChange }: DialogProps) {
                 ['mark', tp.admin.modeMark, tp.admin.modeMarkHelp],
               ] as const
             ).map(([value, label, help]) => (
-              <label key={value} className="flex min-h-10 items-start gap-3 text-sm">
-                <input
-                  type="radio"
+              <label key={value} className={`${CHECK_LABEL} min-h-10 gap-x-3 text-sm`}>
+                <Radio
                   name="email-mode"
-                  className="mt-1 size-4 accent-[var(--brand)]"
+                  className={CHECK_LINE}
                   checked={mode === value}
                   onChange={() => setMode(value)}
                 />

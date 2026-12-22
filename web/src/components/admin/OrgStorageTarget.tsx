@@ -36,6 +36,7 @@ import { t } from '@/i18n'
 import { tst } from '@/i18n/storageTarget'
 import { useAdminPaths, useScope } from './TenantScope'
 import { ownTenantOf } from '@/lib/access'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 
 const PREFIX = /^[a-z0-9][a-z0-9-]{0,19}-?$/
 
@@ -60,7 +61,7 @@ export function OrgStorageTarget() {
     )
   const { target, old } = targets.data
   return (
-    <div className="grid w-full max-w-3xl min-w-0 grid-cols-1 gap-8" data-slot="org-storage-target">
+    <div className={`grid w-full max-w-3xl min-w-0 grid-cols-1 ${SECTION_STACK}`} data-slot="org-storage-target">
       <SettingsSection title={tst.title} description={tst.intro}>
         {target ? (
           <Current tenant={tenant} target={target} />
@@ -74,7 +75,7 @@ export function OrgStorageTarget() {
           <ul className="grid grid-cols-1 gap-2" data-slot="target-leftovers">
             {[target, ...old].flatMap((x) =>
               (x?.leftovers ?? []).map((l) => (
-                <li key={l.fullName} className="min-w-0 rounded-md border p-3 text-sm">
+                <li key={l.fullName} className={`min-w-0 rounded-md border p-3 text-sm ${CARD_EDGE}`}>
                   <span className="min-w-0 font-medium break-all">{l.fullName}</span>
                   <span className="ml-2 text-xs text-muted-foreground">{tst.leftoverRole[l.role] ?? l.role}</span>
                 </li>
@@ -87,7 +88,7 @@ export function OrgStorageTarget() {
         <SettingsSection title={tst.old} description={tst.oldHelp}>
           <ul className="grid grid-cols-1 gap-2" data-slot="old-targets">
             {old.map((o) => (
-              <li key={o.id} className="min-w-0 rounded-md border p-3" data-target={o.id}>
+              <li key={o.id} className={`min-w-0 rounded-md border p-3 ${CARD_EDGE}`} data-target={o.id}>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="min-w-0 font-medium break-all">{o.owner}</span>
                   <StateBadge target={o} />
@@ -130,7 +131,7 @@ function Current({ tenant, target }: { tenant: string; target: StorageTarget }) 
     })
   }
   return (
-    <div className="min-w-0 rounded-md border p-3" data-slot="current-target" data-state={target.state}>
+    <div className={`min-w-0 rounded-md border p-3 ${CARD_EDGE}`} data-slot="current-target" data-state={target.state}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground">{tst.owner}</span>
         <span className="min-w-0 font-medium break-all">{target.owner}</span>

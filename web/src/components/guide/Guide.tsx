@@ -88,7 +88,7 @@ export function Guide({
           >
             <span
               aria-hidden="true"
-              className={`mt-0.5 flex size-7 items-center justify-center rounded-full border text-xs font-medium ${
+              className={`flex size-7 items-center justify-center rounded-full border text-xs font-medium ${
                 n < i
                   ? 'border-primary bg-primary text-primary-foreground'
                   : n === i
@@ -109,7 +109,9 @@ export function Guide({
                   {s.title}
                 </button>
               ) : (
-                <p className={`min-h-7 text-sm font-medium ${n > i ? 'text-muted-foreground' : ''}`}>{s.title}</p>
+                <p className={`flex min-h-7 items-center text-sm font-medium ${n > i ? 'text-muted-foreground' : ''}`}>
+                  {s.title}
+                </p>
               )}
               {n === i && (
                 <StepBody

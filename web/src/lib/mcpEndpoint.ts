@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { pageIsServed, useServerOrigin } from '@/lib/publicAddress'
+import { limits } from '@/api/limits'
 
 // Where an MCP client is pointed, and what this server offers it (docs/api.md, "MCP" and "OAuth for MCP clients").
 //
@@ -26,9 +27,20 @@ export interface McpEndpoint {
   oauth: boolean
 }
 
+// These two are not under /api: they end after a read's time as well.
+function within(signal: AbortSignal): AbortSignal {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), limits.read)
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer)
+    ctl.abort()
+  })
+  return ctl.signal
+}
+
 async function discover(signal: AbortSignal): Promise<string | null> {
   const r = await fetch('/.well-known/oauth-protected-resource/mcp', {
-    signal,
+    signal: within(signal),
     headers: { Accept: 'application/json' },
   })
   if (!r.ok) return null
@@ -43,7 +55,7 @@ async function discover(signal: AbortSignal): Promise<string | null> {
 }
 
 async function served(signal: AbortSignal): Promise<boolean> {
-  const r = await fetch('/mcp', { method: 'GET', signal, cache: 'no-store' })
+  const r = await fetch('/mcp', { method: 'GET', signal: within(signal), cache: 'no-store' })
   return r.status === 405
 }
 

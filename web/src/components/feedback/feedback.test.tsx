@@ -11,6 +11,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { addTenant, setSite } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { t } from '@/i18n'
+import { tcn } from '@/i18n/connection'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { MAX_CHARS } from './FeedbackDialog'
@@ -450,7 +451,7 @@ describe('the dialog', () => {
     await settle(() => form()!.textContent!.includes(tfb.errors.invalid), 'the 400 message')
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')))
     await click(sendButton())
-    await settle(() => form()!.textContent!.includes(t.errors.network), 'the network message')
+    await settle(() => form()!.textContent!.includes(tcn.write.unknownCheck), 'the network message')
   })
 
   it('links to the public ideas when the site has set an https address, and to nothing else', async () => {

@@ -30,6 +30,9 @@ import { readsOnly } from '@/lib/access'
 import GrantsSection from './GrantsSection'
 import { McpGuide } from './McpGuide'
 import { SettingsSection } from './SettingsParts'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 const EXPIRY_CHOICES = [30, 90, 365, 0] as const
 
@@ -39,7 +42,7 @@ export default function TokensPanel() {
   // Tokens and MCP are features an administrator may have switched off: what makes a new one is not shown, but the
   // person's own are still listed and can be revoked (those endpoints stay on).
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
       <Feature name="features.tokens" fallback={<TokensBlock off />}>
         <TokensBlock />
       </Feature>
@@ -75,7 +78,7 @@ function TokensBlock({ off = false }: { off?: boolean }) {
   }
 
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
       <div className="grid w-full min-w-0 gap-3">
         <p className="text-sm text-muted-foreground">{off ? tk.off : tk.help}</p>
         {fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}
@@ -107,7 +110,7 @@ function TokensBlock({ off = false }: { off?: boolean }) {
         ) : list.data.tokens.length === 0 ? (
           <p className="text-sm text-muted-foreground">{tk.none}</p>
         ) : (
-          <ul className="w-full min-w-0 divide-y rounded-lg border">
+          <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
             {list.data.tokens.map((token) => (
               <TokenItem
                 key={token.id}
@@ -205,7 +208,7 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
 
   return (
     <form
-      className="grid w-full min-w-0 grid-cols-1 gap-4 rounded-lg border p-3 @xl:p-4"
+      className={`grid w-full min-w-0 grid-cols-1 gap-4 rounded-lg border p-3 @xl:p-4 ${CARD_EDGE}`}
       onSubmit={(e) => void submit(e)}
       noValidate
       aria-label={tk.createTitle}
@@ -244,13 +247,8 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
           <ul className="grid min-w-0 gap-1.5">
             {mine.map((s) => (
               <li key={s.id} className="min-w-0">
-                <label className="flex min-w-0 items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 shrink-0 accent-[var(--color-primary)]"
-                    checked={chosen.has(s.id)}
-                    onChange={() => toggle(s.id)}
-                  />
+                <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
+                  <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
                   <span className="min-w-0 break-words">{s.name}</span>
                 </label>
               </li>
@@ -318,7 +316,7 @@ function FreshToken({ created, onDone }: { created: CreatedToken; onDone: () => 
 
   return (
     <div
-      className="grid w-full min-w-0 gap-2 rounded-lg border border-brand/40 bg-brand/5 p-3"
+      className={`grid w-full min-w-0 gap-2 rounded-lg border border-brand/40 bg-brand/5 p-3 ${CARD_EDGE}`}
       role="group"
       aria-labelledby="fresh-token-title"
     >

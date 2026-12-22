@@ -92,6 +92,7 @@ import { viewAsId } from '@/lib/viewAs'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useDropAvailable } from '@/components/drop/DropShortcut'
 import { tdr } from '@/i18n/drop'
+import { PILL, PILL_GROUP } from '@/lib/density'
 
 // A folder that would accept what is being dragged.
 const DROP_CLASS = 'bg-primary/15 text-primary ring-2 ring-primary/40'
@@ -101,18 +102,13 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 // happens there, with the results and the filters.
 function SearchBox() {
   const { open } = useSearchDialog()
-  const { isMobile, setOpenMobile } = useSidebar()
   return (
     <button
       type="button"
       aria-label={t.nav.search}
       aria-haspopup="dialog"
-      onClick={() => {
-        // On a phone the sidebar is a drawer; it closes first so the dialog does not open on top of it.
-        if (isMobile) setOpenMobile(false)
-        open()
-      }}
-      className="flex h-8 w-full items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      onClick={open}
+      className="flex h-8 w-full touch-hit-y items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm text-muted-foreground pointer-coarse:h-9 outline-none transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <Search className="size-4" />
       <span className="flex-1 text-left">{t.nav.searchPlaceholder}</span>
@@ -123,23 +119,18 @@ function SearchBox() {
   )
 }
 
-// The button above the search box. On a phone it sits in the drawer, which
-// closes first so the box does not open on top of it.
+// The button above the search box.
 function QuickNoteButton() {
   const { open, available } = useQuickCapture()
   const { write } = useSpacePermissions()
-  const { isMobile, setOpenMobile } = useSidebar()
   // A note is a page: it needs `write`.
   if (!write) return null
   return (
     <button
       type="button"
       disabled={!available}
-      onClick={() => {
-        if (isMobile) setOpenMobile(false)
-        open()
-      }}
-      className="flex h-8 w-full items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm outline-none transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+      onClick={open}
+      className="flex h-8 w-full touch-hit-y items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm outline-none pointer-coarse:h-9 transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
     >
       <PenLine className="size-4 text-muted-foreground" />
       <span className="flex-1 text-left">{t.nav.quickNote}</span>
@@ -380,7 +371,7 @@ function FolderBranch({
   // Counted from the tree, so it holds while the pages are read; a failed read leaves them all to the folder's page.
   const more = loading ? 0 : subfolders.length - kids.shown.length + Math.max(0, pages - shown.length - (extra ? 1 : 0))
   return (
-    <ul role="group" className="flex min-w-0 flex-col gap-1 pt-1">
+    <ul role="group" className="flex min-w-0 flex-col gap-1 pt-1 pointer-coarse:gap-0 pointer-coarse:pt-0">
       {kids.shown.map((c) => (
         <FolderRow key={c.path} node={c} depth={depth + 1} level={level + 1} ctx={ctx} />
       ))}
@@ -519,9 +510,7 @@ function FolderItem({
           />
           <span className="truncate">{name}</span>
         </SidebarMenuButton>
-        <SidebarMenuBadge className="pointer-coarse:peer-data-[size=default]/menu-button:top-3">
-          {count}
-        </SidebarMenuBadge>
+        <SidebarMenuBadge>{count}</SidebarMenuBadge>
       </div>
       {open && (
         <FolderBranch
@@ -730,9 +719,9 @@ function TagCloud({ activeTag }: { activeTag: string | null }) {
   }, [tags, activeTag])
   if (tags.length === 0) return null
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-1.5 pointer-coarse:gap-2">
       <TagColorMenu colorOf={(tag) => colors.get(tag)} className="px-2">
-        <div className="flex flex-wrap gap-1.5" role="list" aria-label={t.nav.tags}>
+        <div className={`flex flex-wrap gap-1.5 ${PILL_GROUP}`} role="list" aria-label={t.nav.tags}>
           {shown.map((tag) => (
             <TagLink
               key={tag.tag}
@@ -778,7 +767,7 @@ function TagLink({
         style={tagPillStyle(color)}
         className={tagPillClass(
           color,
-          `pr-2 transition-colors hover:brightness-95 dark:hover:brightness-125 ${color ? '' : 'hover:bg-sidebar-accent'} ${active ? (color ? 'ring-2 ring-brand/60' : 'border-brand/50 bg-sidebar-accent text-sidebar-accent-foreground') : ''}`,
+          `${PILL} pr-2 transition-colors hover:brightness-95 dark:hover:brightness-125 ${color ? '' : 'hover:bg-sidebar-accent'} ${active ? (color ? 'ring-2 ring-brand/60' : 'border-brand/50 bg-sidebar-accent text-sidebar-accent-foreground') : ''}`,
         )}
       >
         <span className="max-w-32 truncate">{tag}</span>
@@ -828,13 +817,15 @@ export function AppSidebar() {
   const activeTag = pathAfter(pathname, `${urls.base}/t`)
   const current = spaces.find((s) => s.id === id)
   const spaceName = current?.name
+  // On a phone the sidebar is a drawer with the space and its folders: the note, the search, the person and what is with
+  // them are in the bar at the bottom of the screen (BottomBar) and on its page "Me".
+  const { isMobile } = useSidebar()
 
   // In a window without a title bar the head's first line is the window's top row, as tall as the top bar. With
   // controls at the left, that line is them and the window's buttons, one group from the left (WindowButtons), and the
   // switcher takes the next line: too little would be left beside them for a space's name. A drawer starts under the top
   // row. A banner takes the row; the line is as tall under it, so that its buttons stand level with the top bar's.
   const bar = useTitleBar()
-  const { isMobile } = useSidebar()
   const tall = bar.on && !isMobile
   const top = tall && !bar.banner
   const beside = !(top && bar.start)
@@ -872,8 +863,12 @@ export function AppSidebar() {
           )}
         </div>
         {!beside && <div className="flex">{space}</div>}
-        <QuickNoteButton />
-        <SearchBox />
+        {!isMobile && (
+          <>
+            <QuickNoteButton />
+            <SearchBox />
+          </>
+        )}
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
@@ -949,30 +944,32 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="flex-row items-center justify-between gap-1 border-t p-2">
-        {viewAsId() !== null && session?.user ? (
-          <ExitViewButton user={session.user.id} />
-        ) : accounts ? (
-          <UserMenu />
-        ) : null}
-        <div className="ml-auto flex items-center">
-          {/* With accounts, Settings is in the account menu; a single-user server has no such menu. */}
-          {!accounts && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t.nav.settings}
-              title={t.nav.settings}
-              onClick={() => openSettings(accounts ? 'profile' : 'preferences')}
-              {...settingsPreload}
-            >
-              <Settings className="size-4" />
-            </Button>
-          )}
-          <HelpMenu />
-          <ThemeToggle />
-        </div>
-      </SidebarFooter>
+      {!isMobile && (
+        <SidebarFooter className="flex-row items-center justify-between gap-1 border-t p-2">
+          {viewAsId() !== null && session?.user ? (
+            <ExitViewButton user={session.user.id} />
+          ) : accounts ? (
+            <UserMenu />
+          ) : null}
+          <div className="ml-auto flex items-center">
+            {/* With accounts, Settings is in the account menu; a single-user server has no such menu. */}
+            {!accounts && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t.nav.settings}
+                title={t.nav.settings}
+                onClick={() => openSettings(accounts ? 'profile' : 'preferences')}
+                {...settingsPreload}
+              >
+                <Settings className="size-4" />
+              </Button>
+            )}
+            <HelpMenu />
+            <ThemeToggle />
+          </div>
+        </SidebarFooter>
+      )}
     </Sidebar>
   )
 }

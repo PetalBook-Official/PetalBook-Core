@@ -1,7 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { has, hasEvent, inShell, onAppFocus, popupMenu, setShellTheme, setTitleBar } from './shell'
+import {
+  has,
+  hasEvent,
+  inShell,
+  onAppFocus,
+  onInsets,
+  onNavSelect,
+  popupMenu,
+  setNavBar,
+  setShellTheme,
+  setTitleBar,
+} from './shell'
 
 let fake: FakeShell | null = null
 afterEach(() => {
@@ -57,5 +68,39 @@ describe('in a shell', () => {
     off()
     fake.emit('app.focus', { focused: true })
     expect(seen.mock.calls).toEqual([[false]])
+  })
+})
+
+describe('the bar at the bottom', () => {
+  const state = { active: 'home', visible: true, unread: 2, canCreate: true }
+
+  it('is told to a shell that draws it, and to no other', () => {
+    fake = installFakeShell({ calls: ['theme.set'] })
+    setNavBar(state)
+    expect(fake.calls).toEqual([])
+    fake.remove()
+    fake = installFakeShell({ calls: ['nav.bar'] })
+    setNavBar(state)
+    expect(fake.calls).toEqual([{ name: 'nav.bar', payload: state }])
+  })
+
+  it('hands on a press and the room at the bottom, and nothing of another shape', () => {
+    expect(onNavSelect(() => {})).toBeNull()
+    expect(onInsets(() => {})).toBeNull()
+    fake = installFakeShell({ events: ['nav.select', 'insets'] })
+    const pressed = vi.fn()
+    const room = vi.fn()
+    const offs = [onNavSelect(pressed)!, onInsets(room)!]
+    fake.emit('nav.select', { id: 'me' })
+    fake.emit('nav.select', { id: 3 })
+    fake.emit('nav.select', null)
+    fake.emit('insets', { top: 0, right: 0, bottom: 83, left: 0 })
+    fake.emit('insets', { bottom: -1 })
+    fake.emit('insets', {})
+    offs.forEach((off) => off())
+    fake.emit('nav.select', { id: 'home' })
+    fake.emit('insets', { bottom: 1 })
+    expect(pressed.mock.calls).toEqual([['me']])
+    expect(room.mock.calls).toEqual([[83]])
   })
 })

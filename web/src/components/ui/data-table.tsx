@@ -41,6 +41,8 @@ import {
   stepColumn,
 } from '@/lib/columnLayout'
 import { orderIds, PAGE_SIZES, useTablePrefs, type Density } from '@/lib/tablePrefs'
+import { CARD_EDGE } from '@/lib/density'
+import { Checkbox } from '@/components/ui/checkbox'
 
 // A table of rows the server pages by cursor, for lists that grow to hundreds and thousands. What it does, so a list
 // does not have to:
@@ -755,13 +757,11 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         if (e.target === e.currentTarget && rows.length > 0) toggleAll()
                       }}
                     >
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={tc.table.selectAll}
                         checked={allOnPage}
                         disabled={rows.length === 0}
                         onChange={toggleAll}
-                        className="size-4 accent-[var(--color-primary)]"
                       />
                     </div>
                   </th>
@@ -845,7 +845,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y divide-border/60">
               {busy &&
                 Array.from({ length: 5 }, (_, i) => (
                   <tr key={i} className={ROW_HEIGHT[prefs.density]} aria-hidden="true">
@@ -888,13 +888,11 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       {selection && (
                         <td className="px-0">
                           <label className="flex size-10 cursor-pointer touch-hit items-center justify-center">
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               aria-label={tc.table.selectRow(rowLabel(row))}
                               checked={selected?.has(rid) ?? false}
                               onClick={(e) => (shiftHeld.current = e.shiftKey)}
                               onChange={() => toggleRow(rid)}
-                              className="size-4 accent-[var(--color-primary)]"
                             />
                           </label>
                         </td>
@@ -941,47 +939,49 @@ export function DataTable<T>(props: DataTableProps<T>) {
       </div>
       {cards && card && (
         <div data-slot="data-cards" aria-busy={fetching || loading || undefined} className="min-w-0 space-y-2">
-          {sortable.length > 0 && onSort && sort && (
-            <div className="flex items-center gap-2" data-slot="card-sort">
-              <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
-                <span className="shrink-0">{tc.table.sort}</span>
-                <NativeSelect value={sort.key} onChange={(e) => onSort({ key: e.target.value, order: sort.order })}>
-                  {sortable.map((c) => (
-                    <option key={c.id} value={c.sortKey}>
-                      {c.header}
-                    </option>
-                  ))}
-                </NativeSelect>
+          {/* A phone: "select all" and the sort on one line; where the words leave the sort no room, a line each, with the
+              box of "select all" over the boxes of the rows (`mr-auto`: the line runs from the right). */}
+          <div
+            data-slot="card-head"
+            className="space-y-2 phone:flex phone:flex-row-reverse phone:flex-wrap phone:items-center phone:justify-between phone:gap-2 phone:space-y-0 empty:hidden"
+          >
+            {sortable.length > 0 && onSort && sort && (
+              <div className="flex items-center gap-2 phone:min-w-40 phone:flex-1" data-slot="card-sort">
+                <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground phone:justify-end">
+                  <span className="shrink-0 phone:sr-only">{tc.table.sort}</span>
+                  <NativeSelect value={sort.key} onChange={(e) => onSort({ key: e.target.value, order: sort.order })}>
+                    {sortable.map((c) => (
+                      <option key={c.id} value={c.sortKey}>
+                        {c.header}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0 px-0"
+                  aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
+                  onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
+                >
+                  {sort.order === 'asc' ? (
+                    <ArrowUp className="size-4" aria-hidden="true" />
+                  ) : (
+                    <ArrowDown className="size-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </div>
+            )}
+            {selection && rows.length > 0 && (
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-muted-foreground max-md:pl-[1.0625rem] phone:mr-auto">
+                <Checkbox checked={allOnPage} onChange={toggleAll} />
+                {tc.table.selectAll}
               </label>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="shrink-0 px-0"
-                aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
-                onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
-              >
-                {sort.order === 'asc' ? (
-                  <ArrowUp className="size-4" aria-hidden="true" />
-                ) : (
-                  <ArrowDown className="size-4" aria-hidden="true" />
-                )}
-              </Button>
-            </div>
-          )}
-          {selection && rows.length > 0 && (
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={allOnPage}
-                onChange={toggleAll}
-                className="size-4 accent-[var(--color-primary)]"
-              />
-              {tc.table.selectAll}
-            </label>
-          )}
+            )}
+          </div>
           <ul
-            className={`divide-y overflow-hidden rounded-lg border transition-opacity duration-150 ${fetching ? 'opacity-60' : ''}`}
+            className={`divide-y divide-border/60 overflow-hidden rounded-lg border transition-opacity duration-150 ${fetching ? 'opacity-60' : ''}`}
           >
             {busy &&
               Array.from({ length: 5 }, (_, i) => (
@@ -1016,8 +1016,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     )}
                   </>
                 )
-                const face =
-                  'flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60'
+                const face = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60 pointer-coarse:min-h-row ${CARD_EDGE} ${selection ? 'pl-0 max-md:pl-0' : ''} ${card.actions ? 'max-md:pr-2' : ''}`
                 return (
                   <li
                     key={rid}
@@ -1027,33 +1026,27 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     className={`flex items-center transition-colors ${selected?.has(rid) ? 'bg-primary/5' : ''} ${rowClass?.(row) ?? ''}`}
                   >
                     {selection && (
-                      <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
-                        <input
-                          type="checkbox"
+                      <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center max-md:w-12.5">
+                        <Checkbox
                           aria-label={tc.table.selectRow(rowLabel(row))}
                           checked={selected?.has(rid) ?? false}
                           onChange={() => toggleRow(rid)}
-                          className="size-4 accent-[var(--color-primary)]"
                         />
                       </label>
                     )}
                     {href ? (
-                      <Link to={href} className={`${face} ${selection ? 'pl-0' : ''}`}>
+                      <Link to={href} className={face}>
                         {body}
                       </Link>
                     ) : opens ? (
-                      <button
-                        type="button"
-                        onClick={() => card.onOpen?.(row)}
-                        className={`${face} ${selection ? 'pl-0' : ''}`}
-                      >
+                      <button type="button" onClick={() => card.onOpen?.(row)} className={face}>
                         {body}
                       </button>
                     ) : (
-                      <div className={`${face} ${selection ? 'pl-0' : ''}`}>{body}</div>
+                      <div className={face}>{body}</div>
                     )}
                     {card.actions && (
-                      <div className="flex shrink-0 items-center pr-1">
+                      <div className="flex shrink-0 items-center pr-1 max-md:pr-1.5 max-md:empty:pl-0.5 max-md:has-[>[data-slot=switch]]:pr-4">
                         <NarrowContext.Provider value>{card.actions(row)}</NarrowContext.Provider>
                       </div>
                     )}
@@ -1181,9 +1174,7 @@ function TableSettings<T>({
             {all.map((c, i) => (
               <li key={c.id} className="flex items-center gap-1">
                 <label className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[var(--color-primary)]"
+                  <Checkbox
                     checked={c.required || !hidden.includes(c.id)}
                     disabled={c.required}
                     onChange={(e) => onToggle(c.id, e.target.checked)}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { SpaceIcon } from '@/api/types'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { cn } from 'cn'
@@ -7,11 +7,20 @@ import { cn } from 'cn'
 // has, drawn in a rounded square so it reads as a small picture, not a person's round avatar. A space with none draws
 // nothing (the name stands alone, as it always has); so does an image that cannot be loaded. `className` gives the size
 // (`size-5`), as for a folder's icon.
-export function SpaceMark({ icon, className = 'size-5' }: { icon: SpaceIcon | null | undefined; className?: string }) {
+export function SpaceMark({
+  icon,
+  className = 'size-5',
+  fallback = null,
+}: {
+  icon: SpaceIcon | null | undefined
+  className?: string
+  // What stands there in place of nothing, in a list where every row has an icon.
+  fallback?: ReactNode
+}) {
   const [broken, setBroken] = useState<string | null>(null)
-  if (!icon) return null
+  if (!icon) return fallback
   if ('url' in icon) {
-    if (broken === icon.url) return null
+    if (broken === icon.url) return fallback
     return (
       <img
         src={icon.url}

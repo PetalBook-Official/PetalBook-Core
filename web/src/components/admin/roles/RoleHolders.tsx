@@ -17,6 +17,8 @@ import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
 import { roleError } from './useRolesAccess'
 import { Avatar } from '@/components/people/Avatar'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CARD_EDGE } from '@/lib/density'
 
 // Who holds an organization role directly: people and groups, with a way to give it to more of them (a search of the
 // organization's members and groups) and to take it back. (It is the body of the holders tab of the role editor.) (A role held through a group is the group's; everyone in the
@@ -123,12 +125,12 @@ function HolderList({
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{empty}</p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y divide-border/60 rounded-lg border">
           {items.map((h) => (
             <li
               key={h.id}
               data-holder={h.id}
-              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5"
+              className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 ${CARD_EDGE}`}
             >
               <div className="flex min-w-0 flex-1 basis-40 items-center gap-2.5">
                 {kind === 'user' && <Avatar id={h.id} name={h.name} username={h.username} size={24} />}
@@ -270,7 +272,7 @@ function HolderPicker({
           ) : items.length === 0 ? (
             <p className="p-3 text-sm text-muted-foreground">{tr.holders.noResult}</p>
           ) : (
-            <ul className="max-h-56 divide-y overflow-y-auto">
+            <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto">
               {items.map((c) => {
                 const already = taken.has(c.id)
                 return (
@@ -278,13 +280,7 @@ function HolderPicker({
                     <label
                       className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-3 px-3 py-2 text-sm ${already ? 'opacity-60' : 'hover:bg-muted/50'}`}
                     >
-                      <input
-                        type="checkbox"
-                        className="size-4 shrink-0 accent-[var(--brand)]"
-                        checked={already || picked.has(c.id)}
-                        disabled={already}
-                        onChange={() => toggle(c)}
-                      />
+                      <Checkbox checked={already || picked.has(c.id)} disabled={already} onChange={() => toggle(c)} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{c.label}</span>
                         {c.sub && <span className="block truncate text-xs text-muted-foreground">{c.sub}</span>}

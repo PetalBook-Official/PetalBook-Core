@@ -412,10 +412,10 @@ export function SpacesPanel() {
           render: (s) => (
             <>
               <div className="flex min-w-0 items-center gap-x-2">
-                <span className="truncate font-medium">{s.name}</span>
+                <span className="truncate font-medium pointer-coarse:leading-5">{s.name}</span>
                 {s.personal && <Badge variant="outline">{ta.spaces.personal}</Badge>}
               </div>
-              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pointer-coarse:mt-0.5 text-xs text-muted-foreground">
                 {statusDot(s)}
                 <span aria-hidden="true">·</span>
                 <span>{s.sizeBytes !== null ? formatBytes(s.sizeBytes) : ta.spaces.notMeasured}</span>

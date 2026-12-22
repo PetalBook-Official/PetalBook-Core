@@ -197,7 +197,7 @@ describe('the consent page', () => {
     expect(document.querySelector('[data-slot="auth-card"]')!.className).toMatch(/max-w-\[26rem\]/)
     const form = document.querySelector('form')!
     expect(form.className).toMatch(/min-w-0/)
-    expect(form.className).toMatch(/grid-cols-1/)
+    expect(form.className).toMatch(/flex-col/)
     for (const code of document.querySelectorAll('[data-slot="consent-client"] code'))
       expect(code.className).toMatch(/break-all/)
     expect(document.querySelector('[data-slot="consent-client"] dd.font-medium')!.className).toMatch(/break-words/)

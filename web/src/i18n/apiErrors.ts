@@ -6,6 +6,8 @@ import { apiErrorsEn } from './apiErrors/en-US.ts'
 import { apiErrorsZhCN } from './apiErrors/zh-CN.ts'
 import type { ApiErrorTexts, ErrorParams } from './apiErrorsTypes.ts'
 import { pick } from './current.ts'
+import { t } from './index.ts'
+import { inPlace } from '../lib/place.ts'
 
 export type { ApiErrorTexts, ErrorParams }
 const texts: ApiErrorTexts = pick({ 'en-US': apiErrorsEn, 'zh-CN': apiErrorsZhCN })
@@ -35,7 +37,8 @@ const withDetail = pick<(own: string, detail: string) => string>({
 export function apiErrorText(code: string, params: ErrorParams, serverMessage?: string): string | undefined {
   const text = Object.hasOwn(texts, code) ? texts[code] : undefined
   if (text === undefined) return undefined
-  const own = typeof text === 'function' ? text(params) : text
+  let own = typeof text === 'function' ? text(params) : text
+  if (code === 'internal') own = inPlace(own, t.local.internal)
   if (!serverMessage || !DETAIL_CODES.has(code)) return own
   return withDetail(own, serverMessage)
 }

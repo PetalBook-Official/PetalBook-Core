@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { HOME_COLUMN } from '@/components/layout/frames'
 import { Link } from 'react-router'
-import { ArrowRight, Inbox as InboxIcon } from 'lucide-react'
+import { ArrowRight, FileText, Inbox as InboxIcon } from 'lucide-react'
 import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, useUrls } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -15,8 +15,23 @@ import { th } from '@/i18n/home'
 import { DailyBlock } from './DailyBlock'
 import { Greeting } from './Greeting'
 import { HomeFavorites } from './HomeFavorites'
+import { HomePlaces } from './HomePlaces'
 import { QuickNote } from './QuickNote'
 import { viewAsId } from '@/lib/viewAs'
+import { PageIcon } from '@/components/icons/PageIcon'
+import { usePageStyle } from '@/lib/icons/useStyles'
+import { TEXT_LINK } from '@/lib/density'
+import {
+  ROW,
+  ROW_DATE,
+  ROW_ICON,
+  ROW_LINK,
+  ROW_LIST,
+  ROW_LIST_OUT,
+  ROW_ONE,
+  ROW_TITLE,
+  ROW_UNTITLED,
+} from '@/lib/listRow'
 
 const CONTINUE_COUNT = 8
 const INBOX_COUNT = 5
@@ -35,7 +50,7 @@ function Block({
   id: string
 }) {
   return (
-    <section aria-labelledby={id} className="grid grid-cols-1 gap-2">
+    <section aria-labelledby={id} className="grid grid-cols-1 gap-2 pointer-coarse:gap-3">
       <div className="flex items-center justify-between gap-2">
         <h2 id={id} className="text-sm font-semibold">
           {title}
@@ -47,21 +62,27 @@ function Block({
   )
 }
 
+function PageIconSlot({ page }: { page: PageSummary }) {
+  // The types are asked for only by a page that has one: the home stays at its few requests.
+  const style = usePageStyle(!!page.effectiveType)(page)
+  return (
+    <span className={ROW_ICON}>
+      <PageIcon icon={style.icon} color={style.color} fallback={<FileText />} className="size-[18px]" />
+    </span>
+  )
+}
+
 function PageLines({ pages, empty }: { pages: PageSummary[]; empty: string }) {
   const urls = useUrls()
   if (pages.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>
   return (
-    <ul className="divide-y divide-border/60 rounded-lg border">
+    <ul className={`${ROW_LIST} ${ROW_LIST_OUT}`} data-slot="page-lines">
       {pages.map((p) => (
-        <li key={p.id}>
-          <Link
-            to={urls.page(p.id)}
-            className="flex items-baseline gap-3 px-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <span className={`min-w-0 flex-1 truncate ${p.untitled ? 'text-muted-foreground' : 'font-medium'}`}>
-              {p.label || th.cont.untitled}
-            </span>
-            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{relativeTime(p.updated)}</span>
+        <li key={p.id} className={`${ROW} ${ROW_ONE}`}>
+          <Link to={urls.page(p.id)} className={ROW_LINK}>
+            <PageIconSlot page={p} />
+            <span className={`flex-1 ${p.untitled ? ROW_UNTITLED : ROW_TITLE}`}>{p.label || th.cont.untitled}</span>
+            <span className={ROW_DATE}>{relativeTime(p.updated)}</span>
           </Link>
         </li>
       ))}
@@ -114,6 +135,8 @@ export default function HomePage() {
           <DailyBlock now={now} />
         </header>
 
+        <HomePlaces />
+
         {write && !!inbox && (
           <Block id="home-quick" title={th.quick.title}>
             <QuickNote space={space ?? ''} inbox={inbox} />
@@ -126,7 +149,7 @@ export default function HomePage() {
           action={
             <Link
               to={urls.recent()}
-              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+              className={`flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground ${TEXT_LINK}`}
             >
               {th.cont.all}
               <ArrowRight className="size-3" />
@@ -149,7 +172,7 @@ export default function HomePage() {
             action={
               <Link
                 to={urls.folder(inbox)}
-                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                className={`flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground ${TEXT_LINK}`}
               >
                 <InboxIcon className="size-3" />
                 {th.inbox.tidy}

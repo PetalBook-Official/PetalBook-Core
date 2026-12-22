@@ -42,16 +42,50 @@ export function useScrollFade(ref: RefObject<HTMLElement | null>) {
 }
 
 // A strip of tabs: the current one (aria-current) is brought into view when the strip appears and whenever the current
-// one changes, so a tab far along the strip is not left off-screen. Only the strip itself and its scrolling parents
-// move; a tab already in view stays where it is.
+// one changes, so a tab far along the strip is not left off-screen. While the page loads the strip still changes (an entry
+// before it appears, a font comes), so the current tab is brought back each time, until the person does something of their
+// own or the page has had its time to load. Only the strip itself and its scrolling parents move.
+const OWN_MOVES = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
+const SETTLE_MS = 10_000
+
+function keepInView(strip: HTMLElement, cur: Element) {
+  const show = () => cur.scrollIntoView({ inline: 'center', block: 'nearest' })
+  show()
+  if (typeof ResizeObserver === 'undefined') return { watch: () => {}, stop: () => {} }
+  const sized = new ResizeObserver(show)
+  const stop = () => {
+    window.clearTimeout(timer)
+    sized.disconnect()
+    for (const e of OWN_MOVES) document.removeEventListener(e, stop, true)
+    kept.watch = () => {}
+  }
+  const timer = window.setTimeout(stop, SETTLE_MS)
+  // (An element observed already is not observed twice; a part of the strip that came since is.)
+  const kept = {
+    watch: () => {
+      sized.observe(strip)
+      for (const c of Array.from(strip.children)) sized.observe(c)
+    },
+    stop,
+  }
+  for (const e of OWN_MOVES) document.addEventListener(e, stop, { capture: true, passive: true })
+  kept.watch()
+  return kept
+}
+
 export function useScrollCurrentIntoView(ref: RefObject<HTMLElement | null>) {
   const shown = useRef<Element | null>(null)
+  const kept = useRef<ReturnType<typeof keepInView> | null>(null)
+  useEffect(() => () => kept.current?.stop(), [])
   useEffect(() => {
     let frame = 0
     let tries = 0
     const run = () => {
       const cur = ref.current?.querySelector('[aria-current]') ?? null
-      if (cur && cur === shown.current) return
+      if (cur && cur === shown.current) {
+        kept.current?.watch()
+        return
+      }
       // A dialog is built after the page that holds it, and may not be laid out yet (nothing to scroll to): the
       // strip is looked for again on the next frames.
       if (
@@ -64,7 +98,8 @@ export function useScrollCurrentIntoView(ref: RefObject<HTMLElement | null>) {
         return
       }
       shown.current = cur
-      cur?.scrollIntoView({ inline: 'center', block: 'nearest' })
+      kept.current?.stop()
+      kept.current = cur && ref.current ? keepInView(ref.current, cur) : null
     }
     run()
     return () => cancelAnimationFrame(frame)

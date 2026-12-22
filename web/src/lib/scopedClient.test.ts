@@ -1,3 +1,4 @@
+import { ours } from '@/testing/ours'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MutationObserver, QueryClient } from '@tanstack/react-query'
 import { request } from '@/api/client'
@@ -17,7 +18,7 @@ beforeEach(() => {
   globalThis.fetch = async (input, init) => {
     sent.push({ url: String(input), scope: new Headers(init?.headers).get('petalbook-scope') })
     if (hold) await hold
-    return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })
+    return ours('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
 })
 afterEach(() => {

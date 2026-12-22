@@ -27,6 +27,7 @@ import { tc } from '@/i18n/console'
 import { AdminPageActions } from '../AdminPageHeader'
 import { RowActionsMenu } from '../RowActionsMenu'
 import { StatusDot } from '../StatusDot'
+import { CARD_EDGE } from '@/lib/density'
 
 const tl = tc.lists.invites
 
@@ -251,7 +252,7 @@ function FreshInvite({ invite, onDismiss }: { invite: CreatedInvite; onDismiss: 
 
   return (
     <div
-      className="grid gap-2 rounded-lg border border-info/40 bg-info-soft p-3"
+      className={`grid gap-2 rounded-lg border border-info/40 bg-info-soft p-3 ${CARD_EDGE}`}
       role="group"
       aria-labelledby="fresh-invite-title"
     >

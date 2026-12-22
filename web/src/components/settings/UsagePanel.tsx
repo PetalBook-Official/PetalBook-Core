@@ -6,6 +6,7 @@ import { formatLimit, formatUsed, share } from '@/lib/usage'
 import { absoluteTime } from '@/lib/time'
 import { tu } from '@/i18n/usage'
 import { SettingsSection } from './SettingsParts'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 
 // The caller's own usage (accounts mode): spaces, disk and pages against their limits. The numbers are the ones
 // the server measured in the background; a person over a limit is told, never stopped, except at the number of spaces.
@@ -15,7 +16,7 @@ export default function UsagePanel() {
   if (usage.isError) return <ErrorState message={tu.account.loadFailed} onRetry={() => void usage.refetch()} />
   const u = usage.data
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-8">
+    <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
       <SettingsSection title={tu.account.title} description={tu.account.help} id="usage-heading">
         <ul className="grid gap-4" data-slot="usage-meters">
           {(['spaces', 'bytes', 'pages'] as const).map((k) => (
@@ -100,7 +101,7 @@ function Notices({ usage }: { usage: AccountUsage }) {
         {usage.notices.map((n) => (
           <li
             key={`${n.scope}-${n.quota}`}
-            className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm break-words"
+            className={`rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm break-words ${CARD_EDGE}`}
             data-notice={`${n.scope}-${n.quota}`}
           >
             {(n.scope === 'tenant' ? tu.account.notices.tenant : tu.account.notices.person)(

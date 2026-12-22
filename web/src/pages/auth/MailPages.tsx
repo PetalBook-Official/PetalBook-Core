@@ -4,19 +4,23 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, providerStartUrl } from '@/api/client'
 import { applySignIn, useSession } from '@/api/hooks'
 import { Agreement } from '@/components/auth/Agreement'
+import { AuthBars, AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
+import { goingFrame, useGoing } from '@/components/auth/going'
+import { GoingCancel } from '@/components/auth/GoingTo'
 import { useAuthTenant } from './authTenant'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
-import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
+import { ErrorState, Spinner } from '@/components/common'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
+import { useNotice } from '@/lib/useNotice'
 import { forgetFragmentToken, fragmentToken, passFragmentToken } from '@/lib/auth'
 import type { DiscoveredSSO, RegisteredOrg, RegisterInfo, RegisterOrg } from '@/api/types'
 import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { ts } from '@/i18n/signin'
-import { Skeleton } from '@/components/ui/skeleton'
 
 // The pages of registration, email verification and password reset (docs/api.md, "Registration", "Email
 // verification", "Password reset"). Their links carry the token in the address fragment, read once and taken out of
@@ -25,7 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 // A person who is not on an accounts server has none of these pages.
 function useAccountsOnly() {
   const session = useSession()
-  if (session.isPending) return <PageFallback />
+  if (session.isPending) return <AuthFallback />
   if (session.isError)
     return (
       <ErrorState
@@ -52,7 +56,7 @@ export function RegisterPage() {
     retry: false,
   })
   if (gate) return gate
-  if (info.isPending) return <PageFallback />
+  if (info.isPending) return <AuthFallback />
   if (info.isError)
     return (
       <ErrorState
@@ -73,7 +77,7 @@ export function RegisterPage() {
     return (
       <AuthLayout title={tm.register.title} intro={intro}>
         <p className="text-sm text-muted-foreground">{help}</p>
-        <Link to="/login" className="text-sm text-brand underline underline-offset-4">
+        <Link to="/login" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
           {tm.links.backToLogin}
         </Link>
       </AuthLayout>
@@ -115,7 +119,8 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
   const [again, setAgain] = useState('')
   const [accept, setAccept] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
+  const going = useGoing()
   const [fields, setFields] = useState<Record<string, string>>({})
   const [sent, setSent] = useState('')
   // Where an address of an organization that requires its single sign-on signs in instead (409 sso_required).
@@ -127,12 +132,12 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
   const min = info.password?.minLength ?? 8
   useEffect(() => {
     if (error) messageRef.current?.focus()
-  }, [error])
+  }, [error, attempt])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
-    setError('')
+    hold()
     setSsoFor(null)
     const problems: Record<string, string> = {}
     if (pass.length < min) problems.password = tm.register.tooShort(min)
@@ -143,7 +148,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
       if (!SLUG.test(orgSlug)) problems.orgSlug = tm.register.orgSlugInvalid
     }
     setFields(problems)
-    if (Object.keys(problems).length) return
+    if (Object.keys(problems).length) return settle()
     setBusy(true)
     const answer = captcha.value()
     try {
@@ -158,6 +163,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
         ...(answer ? { captcha: answer } : {}),
         lang: lang,
       })
+      settle()
       setSent(email.trim())
     } catch (err) {
       setBusy(false)
@@ -184,12 +190,13 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
         if (sso) setSsoFor({ sso, email: email.trim() })
       } else if (err instanceof ApiError && err.code === 'invalid') setError(err.message)
       else setError(err instanceof ApiError ? err.message : t.auth.failed)
+      settle()
     }
   }
 
   if (sent) {
     return (
-      <AuthLayout title={tm.register.sentTitle} intro={tm.register.sentBody(sent)}>
+      <AuthLayout title={tm.register.sentTitle} intro={tm.register.sentBody(sent)} step="sent" depth={3}>
         <Button
           type="button"
           variant="outline"
@@ -200,29 +207,43 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
         >
           {tm.register.sentAgain}
         </Button>
-        <Link to="/login" className="text-sm text-brand underline underline-offset-4">
+        <Link to="/login" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
           {tm.links.backToLogin}
         </Link>
       </AuthLayout>
     )
   }
+  if (going.to) {
+    return (
+      <AuthLayout title={tm.register.title} {...goingFrame(going.to)}>
+        <GoingCancel onCancel={going.cancel} />
+      </AuthLayout>
+    )
+  }
   return (
     <AuthLayout
+      step={mode}
       title={org ? tm.register.orgDialogTitle : tm.register.title}
       intro={
         org ? tm.register.orgIntro : byDomainOnly ? tm.register.domainOnly : tm.register.intro(info.tenant?.name ?? '')
       }
     >
-      <FormMessage focusRef={messageRef}>{error}</FormMessage>
-      {ssoFor && (
-        <a
-          href={providerStartUrl(ssoFor.sso.kind, ssoFor.sso.slug, '/', ssoFor.email)}
-          className={`${buttonVariants({ variant: 'outline' })} h-10 min-w-0`}
-        >
-          <span className="min-w-0 truncate">{ts.ended.continueWith(ssoFor.sso.name)}</span>
-        </a>
-      )}
-      <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+      <FormNotice focusRef={messageRef} attempt={attempt} stale={stale}>
+        {error}
+      </FormNotice>
+      <Reveal open={ssoFor !== null}>
+        {ssoFor && (
+          <a
+            href={providerStartUrl(ssoFor.sso.kind, ssoFor.sso.slug, '/', ssoFor.email)}
+            onClick={(e) => going.follow(e, 'sso', { ...ssoFor.sso, org: true })}
+            className={`${buttonVariants({ variant: 'outline' })} h-10 w-full min-w-0`}
+          >
+            {going.pressed && <Spinner />}
+            <span className="min-w-0 truncate">{ts.ended.continueWith(ssoFor.sso.name)}</span>
+          </a>
+        )}
+      </Reveal>
+      <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         {joinOpen && orgOpen && (
           <div role="radiogroup" aria-label={tm.register.choiceLabel} className="grid gap-2 sm:grid-cols-2">
             {(
@@ -237,7 +258,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
                 role="radio"
                 aria-checked={mode === value}
                 onClick={() => setMode(value)}
-                className={`min-h-11 rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${mode === value ? 'border-brand bg-brand/10 text-foreground' : 'border-input text-muted-foreground hover:bg-muted'}`}
+                className={`min-h-11 rounded-lg border px-3 py-2 text-left text-sm font-medium pb-press focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${mode === value ? 'border-brand bg-brand/10 text-foreground' : 'border-input text-muted-foreground hover:bg-muted active:bg-muted'}`}
               >
                 {text}
               </button>
@@ -331,11 +352,11 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
           error={fields.terms}
         />
         <CaptchaField captcha={captcha} disabled={busy} />
-        <Button type="submit" disabled={busy || captcha.missing}>
+        <Button type="submit" busy={busy} disabled={captcha.missing}>
           {busy ? tm.register.submitting : org ? tm.register.orgSubmit : tm.register.submit}
         </Button>
       </form>
-      <Link to="/login" className="text-sm text-brand underline underline-offset-4">
+      <Link to="/login" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
         {tm.links.backToLogin}
       </Link>
     </AuthLayout>
@@ -421,13 +442,14 @@ export function RegisterConfirmPage() {
     )
   if (state.kind === 'working')
     return (
-      <AuthLayout title={tm.confirm.title} intro={tm.confirm.working}>
-        <Skeleton aria-busy="true" role="status" className="h-16 w-full rounded-lg" />
+      <AuthLayout title={tm.confirm.title} intro={tm.confirm.working} step="working">
+        <AuthBars />
       </AuthLayout>
     )
   if (state.kind === 'org')
     return (
       <AuthLayout
+        step="org"
         title={tm.confirm.orgReady(state.org.name)}
         intro={tm.confirm.orgBody(state.org.name, state.org.slug)}
       >
@@ -439,16 +461,20 @@ export function RegisterConfirmPage() {
     )
   if (state.kind === 'joined')
     return (
-      <AuthLayout title={tm.confirm.joinedTitle(state.org.name)} intro={tm.confirm.joinedBody(state.org.name)}>
+      <AuthLayout
+        title={tm.confirm.joinedTitle(state.org.name)}
+        intro={tm.confirm.joinedBody(state.org.name)}
+        step="joined"
+      >
         <Button type="button" onClick={() => navigate('/', { replace: true })}>
           {tm.confirm.orgContinue}
         </Button>
       </AuthLayout>
     )
   return (
-    <AuthLayout title={tm.confirm.title}>
+    <AuthLayout title={tm.confirm.title} step="error">
       <FormMessage>{state.message}</FormMessage>
-      <Link to="/register" className="text-sm text-brand underline underline-offset-4">
+      <Link to="/register" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
         {tm.confirm.toRegister}
       </Link>
     </AuthLayout>
@@ -484,19 +510,19 @@ export function RegisterWaitingPage() {
     )
   if (status.isPending)
     return (
-      <AuthLayout title={tm.waiting.title} intro={tm.waiting.loading}>
-        <Skeleton aria-busy="true" role="status" className="h-16 w-full rounded-lg" />
+      <AuthLayout title={tm.waiting.title} intro={tm.waiting.loading} step="working">
+        <AuthBars />
       </AuthLayout>
     )
   if (status.isError)
     return (
-      <AuthLayout title={tm.waiting.title}>
+      <AuthLayout title={tm.waiting.title} step="error">
         <FormMessage>
           {status.error instanceof ApiError && status.error.code === 'not_found'
             ? tm.waiting.invalid
             : tm.waiting.failed}
         </FormMessage>
-        <Link to="/register" className="text-sm text-brand underline underline-offset-4">
+        <Link to="/register" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
           {tm.waiting.toRegister}
         </Link>
       </AuthLayout>
@@ -516,47 +542,47 @@ export function RegisterWaitingPage() {
               ? tm.waiting.expired
               : tm.waiting.canceled(name)
   return (
-    <AuthLayout title={tm.waiting.title} intro={text}>
+    <AuthLayout title={tm.waiting.title} intro={text} step={s.state}>
       <div className="grid min-w-0 gap-1 text-sm" data-slot="join-status" data-state={s.state}>
         <p className="min-w-0 break-words text-muted-foreground">{tm.waiting.account(s.username, s.email)}</p>
         {s.state === 'pending' && (
           <p className="text-muted-foreground">{tm.waiting.expires(absoluteTime(s.expires))}</p>
         )}
       </div>
-      <FormMessage>
+      <FormNotice>
         {withdraw.error ? (withdraw.error instanceof ApiError ? withdraw.error.message : t.auth.failed) : ''}
-      </FormMessage>
-      {s.state === 'pending' &&
-        (asking ? (
-          <div className="grid gap-3 rounded-lg border p-3" role="group" aria-label={tm.waiting.withdrawTitle}>
-            <p className="text-sm font-medium">{tm.waiting.withdrawTitle}</p>
-            <p className="text-sm text-muted-foreground">{tm.waiting.withdrawBody}</p>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={withdraw.isPending}
-                onClick={() => withdraw.mutate()}
-              >
-                {withdraw.isPending ? tm.waiting.withdrawing : tm.waiting.withdraw}
-              </Button>
-              <Button type="button" variant="outline" onClick={() => setAsking(false)}>
-                {tm.waiting.cancel}
-              </Button>
-            </div>
+      </FormNotice>
+      <Reveal open={s.state === 'pending' && asking}>
+        <div className="grid gap-3 rounded-lg border p-3" role="group" aria-label={tm.waiting.withdrawTitle}>
+          <p className="text-sm font-medium">{tm.waiting.withdrawTitle}</p>
+          <p className="text-sm text-muted-foreground">{tm.waiting.withdrawBody}</p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              type="button"
+              variant="destructive"
+              busy={withdraw.isPending && tm.waiting.withdrawing}
+              onClick={() => withdraw.mutate()}
+            >
+              {tm.waiting.withdraw}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setAsking(false)}>
+              {tm.waiting.cancel}
+            </Button>
           </div>
-        ) : (
-          <Button type="button" variant="outline" onClick={() => setAsking(true)}>
-            {tm.waiting.withdraw}
-          </Button>
-        ))}
+        </div>
+      </Reveal>
+      {s.state === 'pending' && !asking && (
+        <Button type="button" variant="outline" className="pb-fade" onClick={() => setAsking(true)}>
+          {tm.waiting.withdraw}
+        </Button>
+      )}
       {s.state === 'approved' ? (
         <Link to="/login" className={buttonVariants()}>
           {tm.waiting.signIn}
         </Link>
       ) : (
         s.state !== 'pending' && (
-          <Link to="/register" className="text-sm text-brand underline underline-offset-4">
+          <Link to="/register" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
             {tm.waiting.toRegister}
           </Link>
         )
@@ -594,12 +620,12 @@ export function VerifyEmailPage() {
       </AuthLayout>
     )
   return (
-    <AuthLayout title={tm.verify.title} intro={state === 'working' ? tm.verify.working : undefined}>
+    <AuthLayout title={tm.verify.title} intro={state === 'working' ? tm.verify.working : undefined} step={state}>
       {state === 'done' && <FormMessage tone="info">{tm.verify.done}</FormMessage>}
       {state === 'invalid' && <FormMessage>{tm.verify.invalid}</FormMessage>}
       {state === 'failed' && <FormMessage>{tm.verify.failed}</FormMessage>}
       {state !== 'working' && (
-        <Link to="/" className="text-sm text-brand underline underline-offset-4">
+        <Link to="/" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
           {tm.verify.toApp}
         </Link>
       )}
@@ -615,18 +641,18 @@ export function ForgotPage() {
   const captcha = useCaptcha('forgot', { tenant })
   const [login, setLogin] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { text: error, attempt, stale, say: setError, hold } = useNotice()
   const [sent, setSent] = useState(false)
   const messageRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (error) messageRef.current?.focus()
-  }, [error])
+  }, [error, attempt])
   if (gate) return gate
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
     setBusy(true)
-    setError('')
+    hold()
     const answer = captcha.value()
     try {
       await api.forgotPassword({
@@ -648,17 +674,19 @@ export function ForgotPage() {
   }
   if (sent) {
     return (
-      <AuthLayout title={tm.forgot.sentTitle} intro={tm.forgot.sentBody}>
-        <Link to="/login" className="text-sm text-brand underline underline-offset-4">
+      <AuthLayout title={tm.forgot.sentTitle} intro={tm.forgot.sentBody} step="sent" depth={3}>
+        <Link to="/login" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
           {tm.links.backToLogin}
         </Link>
       </AuthLayout>
     )
   }
   return (
-    <AuthLayout title={tm.forgot.title} intro={tm.forgot.intro}>
-      <FormMessage focusRef={messageRef}>{error}</FormMessage>
-      <form className="grid gap-4" onSubmit={(e) => void submit(e)}>
+    <AuthLayout title={tm.forgot.title} intro={tm.forgot.intro} step="form">
+      <FormNotice focusRef={messageRef} attempt={attempt} stale={stale}>
+        {error}
+      </FormNotice>
+      <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
         <Field
           label={tm.forgot.login}
           value={login}
@@ -671,11 +699,11 @@ export function ForgotPage() {
           required
         />
         <CaptchaField captcha={captcha} disabled={busy} />
-        <Button type="submit" disabled={busy || !login.trim() || captcha.missing}>
+        <Button type="submit" busy={busy} disabled={!login.trim() || captcha.missing}>
           {busy ? tm.forgot.submitting : tm.forgot.submit}
         </Button>
       </form>
-      <Link to="/login" className="text-sm text-brand underline underline-offset-4">
+      <Link to="/login" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
         {tm.links.backToLogin}
       </Link>
     </AuthLayout>
@@ -691,7 +719,7 @@ export function ResetPasswordPage() {
   const [pass, setPass] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { text: error, attempt, stale, say: setError, hold } = useNotice()
   const [done, setDone] = useState(false)
   useEffect(() => () => forgetFragmentToken('reset-password'), [])
   useEffect(() => {
@@ -727,9 +755,9 @@ export function ResetPasswordPage() {
     )
   if (done) {
     return (
-      <AuthLayout title={tm.reset.title}>
+      <AuthLayout title={tm.reset.title} step="done" depth={3}>
         <FormMessage tone="info">{tm.reset.done}</FormMessage>
-        <Link to="/login" className="text-sm text-brand underline underline-offset-4">
+        <Link to="/login" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
           {tm.links.backToLogin}
         </Link>
       </AuthLayout>
@@ -737,15 +765,15 @@ export function ResetPasswordPage() {
   }
   if (check.kind === 'checking')
     return (
-      <AuthLayout title={tm.reset.title} intro={tm.reset.checking}>
-        <Skeleton aria-busy="true" role="status" className="h-16 w-full rounded-lg" />
+      <AuthLayout title={tm.reset.title} intro={tm.reset.checking} step="working">
+        <AuthBars />
       </AuthLayout>
     )
   if (check.kind === 'invalid' || check.kind === 'error') {
     return (
-      <AuthLayout title={tm.reset.title}>
+      <AuthLayout title={tm.reset.title} step="error">
         <FormMessage>{check.kind === 'invalid' ? tm.reset.invalid : check.message}</FormMessage>
-        <Link to="/forgot" className="text-sm text-brand underline underline-offset-4">
+        <Link to="/forgot" className="text-sm text-brand underline underline-offset-4 pb-press active:opacity-60">
           {tm.reset.again}
         </Link>
       </AuthLayout>
@@ -754,9 +782,9 @@ export function ResetPasswordPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
-    setError('')
     if (pass.length < 8) return setError(tm.reset.tooShort(8))
     if (pass !== again) return setError(tm.reset.mismatch)
+    hold()
     setBusy(true)
     try {
       await api.resetPassword(token, pass)
@@ -771,9 +799,11 @@ export function ResetPasswordPage() {
     }
   }
   return (
-    <AuthLayout title={tm.reset.title} intro={tm.reset.intro(check.username)}>
-      <FormMessage>{error}</FormMessage>
-      <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+    <AuthLayout title={tm.reset.title} intro={tm.reset.intro(check.username)} step="form">
+      <FormNotice attempt={attempt} stale={stale}>
+        {error}
+      </FormNotice>
+      <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <Field
           label={tm.reset.password}
           help={t.auth.passwordHelp}
@@ -792,7 +822,7 @@ export function ResetPasswordPage() {
           autoComplete="new-password"
           required
         />
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" busy={busy}>
           {busy ? tm.reset.submitting : tm.reset.submit}
         </Button>
       </form>

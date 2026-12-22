@@ -6,6 +6,7 @@ import { KIND_ICON } from '@/components/favorites/SidebarFavorites'
 import { useFavoriteList } from '@/components/favorites/useFavoriteList'
 import { Skeleton } from '@/components/ui/skeleton'
 import { favoriteHref, favoriteName } from '@/lib/favorites'
+import { ROW, ROW_ICON, ROW_LINK, ROW_LIST_OUT, ROW_ONE, ROW_SECOND, ROW_TITLE, ROW_UNTITLED } from '@/lib/listRow'
 import { t } from '@/i18n'
 import { th } from '@/i18n/home'
 
@@ -19,7 +20,7 @@ export function HomeFavorites() {
   if (list.isPending) return <Skeleton className="h-16 w-full" />
   if (items.length === 0) return <p className="text-sm text-muted-foreground">{th.favorites.empty}</p>
   return (
-    <ul className="grid grid-cols-1 gap-1 @xl:grid-cols-2" aria-label={t.fav.section}>
+    <ul className={`grid grid-cols-1 gap-x-4 gap-y-px @xl:grid-cols-2 ${ROW_LIST_OUT}`} aria-label={t.fav.section}>
       {items.map((f, i) => (
         <Item
           key={favoriteKey(f)}
@@ -60,26 +61,20 @@ function Item({
   const name = favoriteName(f)
   const body = (
     <>
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="truncate">{name}</span>
-      {f.kind === 'view' && f.of && !f.missing && (
-        <span className="truncate text-xs text-muted-foreground">{f.of}</span>
-      )}
+      <span className={ROW_ICON}>
+        <Icon />
+      </span>
+      <span className={f.missing ? ROW_UNTITLED : ROW_TITLE}>{name}</span>
+      {f.kind === 'view' && f.of && !f.missing && <span className={ROW_SECOND}>{f.of}</span>}
       {f.missing && (
         <span className="shrink-0 rounded bg-muted px-1 text-[0.65rem] text-muted-foreground">{t.fav.missing}</span>
       )}
     </>
   )
-  const row =
-    'flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
   return (
-    <li
-      className="group/fav flex items-center rounded-lg border bg-card/50 hover:bg-muted/50"
-      data-favorite={favoriteKey(f)}
-      {...drag}
-    >
+    <li className={`group/fav ${ROW} ${ROW_ONE}`} data-favorite={favoriteKey(f)} {...drag}>
       {href ? (
-        <Link to={href} className={row} {...keys}>
+        <Link to={href} className={ROW_LINK} {...keys}>
           {body}
         </Link>
       ) : (
@@ -88,7 +83,7 @@ function Item({
           aria-disabled="true"
           tabIndex={0}
           title={t.fav.missingHelp}
-          className={`${row} text-muted-foreground`}
+          className={`${ROW_LINK} rounded-lg focus-visible:ring-2 focus-visible:ring-ring/50`}
           {...keys}
         >
           {body}

@@ -5,25 +5,26 @@ import { api, ApiError } from '@/api/client'
 import { applySignIn, useAuthProviders, useSession } from '@/api/hooks'
 import { useAcceptInviteAsAccount } from '@/api/organizations'
 import type { InviteCheck, PublicProvider } from '@/api/types'
+import { AuthBars, AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { ProviderActions } from '@/components/auth/ProviderButtons'
-import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { Field, FormNotice } from '@/components/auth/Field'
+import { ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { useNotice } from '@/lib/useNotice'
 import { forgetFragmentToken, fragmentToken } from '@/lib/auth'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { tu } from '@/i18n/usage'
 import { torg } from '@/i18n/orgs'
-import { Skeleton } from '@/components/ui/skeleton'
 
 // The invite token comes from the address (`/invite#<token>`) or is pasted. It
 // is checked with the server before the person is asked for anything.
 export default function InvitePage() {
   const session = useSession()
-  if (session.isPending) return <PageFallback />
+  if (session.isPending) return <AuthFallback />
   if (session.isError)
     return (
       <ErrorState
@@ -69,7 +70,8 @@ function InviteForm() {
   const [pass, setPass] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const notice = useNotice()
+  const { text: error, say: setError, hold, settle } = notice
   const [fieldError, setFieldError] = useState<{ username?: string; password?: string }>({})
   const messageRef = useRef<HTMLParagraphElement>(null)
 
@@ -115,18 +117,18 @@ function InviteForm() {
   }, [token, attempt, ready])
   useEffect(() => {
     if (error) messageRef.current?.focus()
-  }, [error])
+  }, [error, notice.attempt])
   useEffect(() => () => forgetFragmentToken('invite'), [])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
-    setError('')
+    hold()
     const problems: typeof fieldError = {}
     if (pass.length < 8) problems.password = t.auth.tooShort
     else if (pass !== again) problems.password = t.auth.mismatch
     setFieldError(problems)
-    if (Object.keys(problems).length) return
+    if (Object.keys(problems).length) return settle()
     setBusy(true)
     const sent = captcha.value()
     try {
@@ -152,6 +154,7 @@ function InviteForm() {
       else if (err instanceof ApiError && err.code === 'not_found') setCheck({ state: 'invalid' })
       else if (err instanceof ApiError && err.code === 'invalid') setFieldError({ username: err.message })
       else setError(err instanceof ApiError ? err.message : t.auth.failed)
+      settle()
     }
   }
 
@@ -167,9 +170,9 @@ function InviteForm() {
 
   if (check.state === 'none') {
     return (
-      <AuthLayout title={t.invite.title} intro={t.invite.noToken}>
+      <AuthLayout title={t.invite.title} intro={t.invite.noToken} step="token" depth={0}>
         <form
-          className="grid gap-4"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault()
             setCheckedToken(pasted.trim())
@@ -196,10 +199,12 @@ function InviteForm() {
   }
   if (check.state === 'captcha' || (check.state === 'checking' && ready && captcha.missing)) {
     return (
-      <AuthLayout title={t.invite.title} intro={t.invite.noToken}>
-        <FormMessage focusRef={messageRef}>{error}</FormMessage>
+      <AuthLayout title={t.invite.title} intro={t.invite.noToken} step="captcha" depth={1}>
+        <FormNotice focusRef={messageRef} attempt={notice.attempt} stale={notice.stale}>
+          {error}
+        </FormNotice>
         <form
-          className="grid gap-4"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault()
             setError('')
@@ -217,15 +222,15 @@ function InviteForm() {
   }
   if (check.state === 'checking') {
     return (
-      <AuthLayout title={t.invite.title} intro={t.invite.checking}>
-        <Skeleton aria-busy="true" role="status" className="h-24 w-full rounded-lg" />
+      <AuthLayout title={t.invite.title} intro={t.invite.checking} step="checking" depth={1}>
+        <AuthBars />
       </AuthLayout>
     )
   }
   if (check.state === 'invalid' || check.state === 'error') {
     return (
-      <AuthLayout title={t.invite.title}>
-        <FormMessage focusRef={messageRef}>{check.state === 'invalid' ? t.invite.invalid : check.message}</FormMessage>
+      <AuthLayout title={t.invite.title} step="refused" depth={1}>
+        <FormNotice focusRef={messageRef}>{check.state === 'invalid' ? t.invite.invalid : check.message}</FormNotice>
         <Button type="button" variant="outline" onClick={() => setCheck({ state: 'none' })}>
           {t.invite.tokenLabel}
         </Button>
@@ -235,13 +240,17 @@ function InviteForm() {
 
   return (
     <AuthLayout
+      step={me && check.invite.tenant && !other ? 'account' : 'form'}
+      depth={1}
       title={t.invite.title}
       intro={t.fmt.sentences(
         t.invite.role(t.roles[check.invite.role]),
         t.invite.expires(absoluteTime(check.invite.expires)),
       )}
     >
-      <FormMessage focusRef={messageRef}>{error}</FormMessage>
+      <FormNotice focusRef={messageRef} attempt={notice.attempt} stale={notice.stale}>
+        {error}
+      </FormNotice>
       {(check.invite.username || check.invite.name || check.invite.email) && (
         <div
           className="grid gap-1 rounded-lg border bg-muted/40 px-3 py-2 text-sm"
@@ -254,7 +263,7 @@ function InviteForm() {
           )}
         </div>
       )}
-      {signInFirst && <FormMessage>{torg.accept.signInFirst}</FormMessage>}
+      <FormNotice>{signInFirst ? torg.accept.signInFirst : ''}</FormNotice>
       {signInFirst && !me && (
         <Button type="button" render={<Link to="/login" />}>
           {torg.accept.signIn}
@@ -268,9 +277,9 @@ function InviteForm() {
           onOther={() => setOther(true)}
         />
       )}
-      {ssoOnly && <FormMessage>{ts.inviteSso.ssoOnly}</FormMessage>}
+      <FormNotice>{ssoOnly ? ts.inviteSso.ssoOnly : ''}</FormNotice>
       {!ssoOnly && !signInFirst && !(me && check.invite.tenant && !other) && (
-        <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+        <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
           <Field
             label={t.auth.username}
             help={t.auth.usernameHelp}
@@ -309,7 +318,7 @@ function InviteForm() {
             required
           />
           <CaptchaField captcha={captcha} disabled={busy} />
-          <Button type="submit" disabled={busy || captcha.missing}>
+          <Button type="submit" busy={busy} disabled={captcha.missing}>
             {busy ? t.invite.submitting : t.invite.submit}
           </Button>
         </form>
@@ -338,7 +347,7 @@ function AcceptAsAccount({
   onOther: () => void
 }) {
   const accept = useAcceptInviteAsAccount()
-  const [error, setError] = useState('')
+  const { text: error, attempt, stale, say: setError, hold } = useNotice()
   if (accept.isSuccess)
     return (
       <div className="grid gap-3" data-slot="invite-accepted">
@@ -351,16 +360,18 @@ function AcceptAsAccount({
       </div>
     )
   return (
-    <div className="grid gap-3" data-slot="invite-accept-account">
+    <div className="flex flex-col gap-3" data-slot="invite-accept-account">
       <h2 className="text-base font-medium break-words">{torg.accept.heading(org)}</h2>
       <p className="text-sm text-muted-foreground">{torg.accept.asYou(username)}</p>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice attempt={attempt} stale={stale}>
+        {error}
+      </FormNotice>
       <Button
         type="button"
         className="min-h-10"
-        disabled={accept.isPending}
+        busy={accept.isPending}
         onClick={() => {
-          setError('')
+          hold()
           accept.mutate(token, { onError: (e) => setError(e instanceof ApiError ? e.message : t.auth.failed) })
         }}
       >

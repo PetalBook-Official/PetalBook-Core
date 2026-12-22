@@ -197,8 +197,10 @@ describe("the site's home", () => {
     expect(kindsShown()).toEqual(['contentSetAside', 'pastDeadline'])
     await act(async () => chip('all').click())
     expect(cards()).toHaveLength(11)
-    // A chip is at least 44 px tall on a phone.
-    expect(chip('all').className).toContain('min-h-11')
+    // A chip is a small pill on a touch screen with a tap box of 44 px; a mouse on a narrow window has it 44 px tall.
+    expect(chip('all').className).toContain('touch-hit-y')
+    expect(chip('all').className).toContain('pointer-coarse:h-7')
+    expect(chip('all').className).toContain('pointer-fine:min-h-11')
   })
 
   it('has no chips while only one severity is there', async () => {

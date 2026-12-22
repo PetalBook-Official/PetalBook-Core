@@ -120,7 +120,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 {linked ? (
                   <Link
                     to={adminUserPath(u.id)}
-                    className="-my-2.5 truncate py-2.5 font-medium underline-offset-4 outline-none hover:underline focus-visible:underline"
+                    className="-my-2.5 truncate py-2.5 font-medium pointer-coarse:-my-3 pointer-coarse:py-3 underline-offset-4 outline-none hover:underline focus-visible:underline"
                   >
                     {u.name}
                   </Link>
@@ -337,13 +337,13 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 <Avatar id={u.id} name={u.name} username={u.username} avatar={u.avatar} />
                 <div className="min-w-0">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate font-medium">{u.name}</span>
+                    <span className="truncate font-medium pointer-coarse:leading-5">{u.name}</span>
                     {u.id === me?.id && <span className="shrink-0 text-xs text-muted-foreground">{tc.users.you}</span>}
                   </div>
                   <div className="truncate text-xs text-muted-foreground">{u.email || u.username}</div>
                 </div>
               </div>
-              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-11 text-xs text-muted-foreground">
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pointer-coarse:mt-0.5 pl-11 text-xs text-muted-foreground">
                 <StatusDot tone={u.disabled ? 'warning' : 'success'}>
                   {u.disabled ? tc.users.stateDisabled : tc.users.stateEnabled}
                 </StatusDot>

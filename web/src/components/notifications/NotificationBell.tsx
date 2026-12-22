@@ -25,23 +25,17 @@ function Dot({ count }: { count: number }) {
 }
 
 // The bell in the top bar of every page, with a red dot while something is unread. On a desktop or a tablet it opens a
-// popover with the latest items; on a phone it goes straight to the full page.
+// popover with the latest items. On a phone there is none: the bar at the bottom of the screen has the count and the way
+// to the page (layout/BottomBar).
 export function NotificationBell() {
   const session = useSession().data
-  // A view as a person has no bell: the person's notifications are their own (lib/viewAs).
-  const signedIn = !!session?.user && viewAsId() === null
-  const count = useUnreadCount(signedIn).data ?? 0
   const mobile = useIsMobile()
+  // A view as a person has no bell: the person's notifications are their own (lib/viewAs).
+  const signedIn = !!session?.user && viewAsId() === null && !mobile
+  const count = useUnreadCount(signedIn).data ?? 0
   const [open, setOpen] = useState(false)
   if (!signedIn) return null
   const label = count > 0 ? tn.bell.unread(count) : tn.bell.label
-  if (mobile)
-    return (
-      <Link to="/notifications" aria-label={label} data-slot="bell" className={triggerCls}>
-        <Bell className="size-[18px]" />
-        <Dot count={count} />
-      </Link>
-    )
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger aria-label={label} data-slot="bell" className={triggerCls}>

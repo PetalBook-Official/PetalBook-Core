@@ -9,7 +9,6 @@ export const notifyEn: NotifyMessages = {
   title: 'Notifications',
   markAll: 'Mark all as read',
   viewAll: 'See all notifications →',
-  back: 'Back',
   empty: 'No new notifications',
   emptyHelp: 'You will hear about it here when a space has problems, someone adds you to a space, or a sync breaks.',
   emptyUnread: 'Nothing unread',

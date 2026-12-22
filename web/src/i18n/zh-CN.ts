@@ -168,6 +168,8 @@ export const zhCN = {
   language: { label: '语言' },
   theme: { toggle: '切换主题', light: '浅色', dark: '深色', system: '跟随系统' },
   list: {
+    // What a row of a list of pages can show besides its title and date.
+    details: { title: '列表中显示', folder: '文件夹', tags: '标签', sources: '来源', text: '正文摘要' },
     recentTitle: '最近',
     tagTitle: (tag: string) => `标签：${tag}`,
     searchTitle: (q: string) => `搜索：${q}`,
@@ -215,9 +217,6 @@ export const zhCN = {
     untitledHint: '无标题',
     blankPage: '空白页面',
     // A narrow row's tags and sources, as a screen reader reads them (the row shows those that fit, and "+n"). Each is a
-    // list already joined (fmt.list), '' when there is none.
-    rowChips: (tags: string, sources: string) =>
-      [tags && `标签：${tags}`, sources && `来源：${sources}`].filter(Boolean).join('；'),
     taskDone: '已完成：',
     taskTodo: '未完成：',
   },
@@ -700,13 +699,11 @@ export const zhCN = {
     none: '（空）',
   },
   errors: {
-    network: '无法连接到服务器',
     timeout: '服务器响应超时',
     unknown: '发生错误',
     updated: '页面已更新，请刷新',
     reloadPage: '刷新页面',
     signedOut: '登录已失效，请重新登录',
-    badResponse: '服务器返回了无法识别的内容',
     requestFailed: (status: number) => `请求失败（${status}）`,
     forbidden: (origin: string) =>
       `服务器拒绝了此页面的地址（${origin}）：它不在服务器允许的来源中。请将 ${origin} 加入服务器允许的来源（启动时添加 --allow-origin ${origin}），然后刷新本页。`,
@@ -1011,7 +1008,6 @@ export const zhCN = {
     saved: '已存入收件箱',
     open: '打开',
     failed: '保存失败',
-    fab: '快速记录',
     addImage: '添加图片',
     imagesLabel: '图片',
     removeImage: (name: string) => `移除 ${name}`,
@@ -1810,4 +1806,35 @@ export const zhCN = {
     another: '继续导入',
   },
   notFound: '页面不存在',
+  // What is said in place of the words above when the app runs on the person's own computer, where there is no
+  // server to speak of (lib/place.ts).
+  local: {
+    draftedHint:
+      '草稿已保存在这台电脑上，页面文件尚未更新。离开此页面、点击「保存版本」或等待片刻后，PetalBook 会写入文件。',
+    leaveFailed: '内容未能保存。输入的内容仍会保留，下次打开此页面时可继续使用。',
+    leaveDrafted: '页面文件尚未更新，但草稿已保存在这台电脑上，稍后会写入文件。',
+    recoverHelp: '页面已不存在，但上次输入的内容仍保留在这台电脑上。可将其恢复为一个新页面。',
+    leaveUnsaved: '最新的修改尚未保存为草稿。这些内容会保留，下次打开此页面时可继续使用。确定离开吗？',
+    olderDescription: (when: string) =>
+      `这份文字（${when}）曾保存为草稿，但该草稿已不存在，页面文件也有了新的版本。这份副本并未丢失。建议采用页面文件的版本；如果这份副本中有需要保留的内容，请选择保留它。`,
+    olderMine: (when: string) => `较早的副本（${when}）`,
+    draftTitle: '此页面还有另一份草稿',
+    draftDescription:
+      '此页面已有一份保存的草稿（可能来自另一个窗口），与这里的文字不一致。两份都仍保留，请选择保留哪一份。',
+    draftTheirs: '保存的草稿',
+    draftKeepMineHint: '用这里的文字替换保存的草稿',
+    draftUseTheirs: '采用保存的草稿',
+    draftUseTheirsHint: '放弃这里的文字，载入保存的草稿',
+    network: 'PetalBook 没有响应',
+    timeout: 'PetalBook 响应超时',
+    badResponse: '收到了无法识别的内容',
+    refreshHint: '重新读取版本列表。刚保存的版本可能不会立即出现。',
+    viewsUnknown: '响应超时，无法确定视图是否已保存。将重新读取视图，请确认其内容符合预期。',
+    settingsUnreadable: '此空间的设置文件无法读取，目前使用从历史恢复的设置。',
+    settingsNotices: '可读取的部分已经读取，其余内容均保留，没有丢失。无需任何操作：下一次修改设置时会重新写入该文件。',
+    internal: '发生错误，请稍后再试。',
+    attachmentAway: '当前无法获取该附件。',
+    nameReadOnly: '空间名称不能在这里更改。',
+    inboxReadOnly: '收件箱文件夹不能在这里更改。',
+  },
 } as const

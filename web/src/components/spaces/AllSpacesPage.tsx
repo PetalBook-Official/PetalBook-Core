@@ -5,7 +5,7 @@
 import { LIST_COLUMN } from '@/components/layout/frames'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { Pin } from 'lucide-react'
+import { Book, Pin } from 'lucide-react'
 import { useSpaces } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -14,6 +14,7 @@ import { TopBar } from '@/components/layout/TopBar'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import { PAGE_SIZE, searchSpaces } from '@/lib/spaceList'
+import { ROW, ROW_ICON, ROW_LINK, ROW_LIST, ROW_LIST_OUT, ROW_MENU, ROW_ONE, ROW_TITLE } from '@/lib/listRow'
 import { touchField } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { spaceUrls } from '@/lib/urls'
@@ -53,11 +54,11 @@ export default function AllSpacesPage() {
           aria-label={t.spaces.searchSpaces}
           className={`w-full rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchField}`}
         />
-        <ul aria-label={t.spaces.allSpaces} className="divide-y rounded-lg border">
+        <ul aria-label={t.spaces.allSpaces} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
           {rows.slice(0, shown).map((s) => (
             <SpaceRow key={s.id} space={s} onTogglePin={() => togglePin(s)} />
           ))}
-          {rows.length === 0 && <li className="p-4 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</li>}
+          {rows.length === 0 && <li className="px-2 py-4 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</li>}
         </ul>
         {rows.length > shown && (
           <div className="flex justify-center">
@@ -77,7 +78,7 @@ export default function AllSpacesPage() {
           <span className="shrink-0 text-xs text-muted-foreground">{t.spaces.allSpacesSummary(all.length)}</span>
         )}
       </TopBar>
-      <div className={`${LIST_COLUMN} space-y-4`} data-slot="all-spaces-page">
+      <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-spaces-page">
         {body}
       </div>
     </>
@@ -85,18 +86,16 @@ export default function AllSpacesPage() {
 }
 
 // One space in a line: its icon, its name (which truncates; the line never grows wider than the screen), the marks it
-// has, and the pin at 44 px on a phone.
+// has, and the pin.
 function SpaceRow({ space, onTogglePin }: { space: SpaceInfo; onTogglePin: () => void }) {
   const label = space.pinned ? t.spaces.unpin(space.name) : t.spaces.pin(space.name)
   return (
-    <li className="flex min-h-11 min-w-0 items-center gap-1 pl-3" data-slot="all-spaces-row">
-      <Link
-        to={spaceUrls(space.id).home()}
-        title={space.name}
-        className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm outline-none focus-visible:underline max-md:min-h-11 pointer-coarse:min-h-11"
-      >
-        <SpaceMark icon={space.icon} className="size-5" />
-        <span className="truncate">{space.name}</span>
+    <li className={`${ROW} ${ROW_ONE}`} data-slot="all-spaces-row">
+      <Link to={spaceUrls(space.id).home()} title={space.name} className={ROW_LINK}>
+        <span className={ROW_ICON}>
+          <SpaceMark icon={space.icon} className="size-5" fallback={<Book aria-hidden="true" />} />
+        </span>
+        <span className={ROW_TITLE}>{space.name}</span>
         {space.personal && <span className="shrink-0 text-xs text-muted-foreground">{t.spaces.personal}</span>}
         {(space.storage?.cache === 'archived' || space.storage?.cache === 'restoring') && (
           <span className="shrink-0 rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
@@ -109,7 +108,7 @@ function SpaceRow({ space, onTogglePin }: { space: SpaceInfo; onTogglePin: () =>
           </span>
         )}
       </Link>
-      <Button variant="ghost" size="icon" aria-label={label} title={label} onClick={onTogglePin} className="shrink-0">
+      <Button variant="ghost" size="icon" aria-label={label} title={label} onClick={onTogglePin} className={ROW_MENU}>
         {space.pinned ? <Pin className="size-4 fill-current" /> : <Pin className="size-4 text-muted-foreground" />}
       </Button>
     </li>

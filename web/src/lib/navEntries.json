@@ -1,0 +1,37 @@
+[
+  {
+    "id": "home",
+    "order": 1,
+    "path": "/",
+    "icon": { "web": "House", "ios": "house", "android": "home" },
+    "label": { "en-US": "Home", "zh-CN": "首页" }
+  },
+  {
+    "id": "search",
+    "order": 2,
+    "action": "search",
+    "icon": { "web": "Search", "ios": "magnifyingglass", "android": "search" },
+    "label": { "en-US": "Search", "zh-CN": "搜索" }
+  },
+  {
+    "id": "new",
+    "order": 3,
+    "action": "quickCapture",
+    "icon": { "web": "Plus", "ios": "plus", "android": "add" },
+    "label": { "en-US": "New", "zh-CN": "新建" }
+  },
+  {
+    "id": "notifications",
+    "order": 4,
+    "path": "/notifications",
+    "icon": { "web": "Bell", "ios": "bell", "android": "notifications" },
+    "label": { "en-US": "Notifications", "zh-CN": "通知" }
+  },
+  {
+    "id": "me",
+    "order": 5,
+    "path": "/me",
+    "icon": { "web": "CircleUserRound", "ios": "person.crop.circle", "android": "account_circle" },
+    "label": { "en-US": "Me", "zh-CN": "我的" }
+  }
+]

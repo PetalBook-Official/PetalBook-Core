@@ -33,6 +33,7 @@ import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { SettingsSection } from './SettingsParts'
+import { CARD_EDGE } from '@/lib/density'
 
 // A person's passkeys (docs/api.md, "Account passkeys"): the list, adding one, renaming and deleting. It is also
 // the page a held session is left with, where adding the first one lifts the hold. The account's security page
@@ -47,9 +48,13 @@ export function PasskeysSection({ account, onAdded }: { account: AccountInfo; on
       {list.length === 0 ? (
         <p className="text-sm text-muted-foreground">{ts.passkeys.empty}</p>
       ) : (
-        <ul className="divide-y rounded-lg border" aria-label={ts.passkeys.title}>
+        <ul className="divide-y divide-border/60 rounded-lg border" aria-label={ts.passkeys.title}>
           {list.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5" data-passkey={p.id}>
+            <li
+              key={p.id}
+              className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
+              data-passkey={p.id}
+            >
               <div className="min-w-0 flex-1 basis-48">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="min-w-0 truncate text-sm font-medium">{p.name}</span>

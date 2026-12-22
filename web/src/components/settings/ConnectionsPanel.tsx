@@ -39,6 +39,7 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { DeviceConnectButton } from './DeviceConnect'
 import { GitHubInstallations } from './GitHubInstallations'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
+import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 
 // The words of one platform's row. A platform with installations (an App people install) has its own words; the
 // others take their name from the server, so the panel never names a platform by itself.
@@ -134,7 +135,7 @@ export function ConnectionsPanel() {
   // Only the platforms a person can connect an account to, and that the server has set up.
   const rows = info.data.providers.filter((p) => p.capabilities.connectAccount && p.configured)
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <Failure providers={info.data.providers} />
       {rows.length === 0 ? (
         <SettingsNote>
@@ -386,7 +387,7 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
   return (
     <div className="grid grid-cols-1 gap-3">
       <SettingsRows>
-        <SettingsRow title={tg.account.account} help={labels.accountHelp}>
+        <SettingsRow inline title={tg.account.account} help={labels.accountHelp}>
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium break-all">
             {a.login}
             <Badge variant={expired ? 'destructive' : 'secondary'}>
@@ -394,19 +395,19 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
             </Badge>
           </span>
         </SettingsRow>
-        <SettingsRow title={tg.account.connectedAt}>
+        <SettingsRow inline title={tg.account.connectedAt}>
           <span className="text-sm" title={absoluteTime(a.connected)}>
             {relativeTime(a.connected)}
           </span>
         </SettingsRow>
         {a.refreshExpires && !expired && (
-          <SettingsRow title={tg.account.renews} help={tg.account.renewsHelp}>
+          <SettingsRow inline title={tg.account.renews} help={tg.account.renewsHelp}>
             <span className="text-sm" title={absoluteTime(a.refreshExpires)}>
               {absoluteTime(a.refreshExpires)}
             </span>
           </SettingsRow>
         )}
-        <SettingsRow title={tg.account.usedBy} help={labels.usedByHelp}>
+        <SettingsRow inline title={tg.account.usedBy} help={labels.usedByHelp}>
           <span className="text-sm tabular-nums">{tg.account.spaces(a.spaces)}</span>
         </SettingsRow>
       </SettingsRows>
@@ -415,7 +416,7 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
         <div
           role="alert"
           data-testid="connection-admin-warning"
-          className="grid grid-cols-1 gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+          className={`grid grid-cols-1 gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
         >
           <p className="font-medium">{tf.account.adminTitle}</p>
           <p className="text-muted-foreground">{tf.account.adminBody(info.data?.name ?? '')}</p>
@@ -424,7 +425,7 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
       {expired && (
         <div
           role="alert"
-          className="grid grid-cols-1 gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+          className={`grid grid-cols-1 gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
         >
           <p className="font-medium">{tg.account.expiredTitle}</p>
           <p className="text-muted-foreground">{labels.expiredBody}</p>
@@ -490,7 +491,10 @@ function NeedsInstall({ provider, login }: { provider: string; login: string }) 
     }
   }
   return (
-    <div role="status" className="grid grid-cols-1 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm">
+    <div
+      role="status"
+      className={`grid grid-cols-1 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
+    >
       <p className="font-medium break-words">{tg.account.needsInstallTitle(login)}</p>
       <p className="text-muted-foreground">{tg.account.needsInstallBody}</p>
       <div>
@@ -509,7 +513,7 @@ function NeedsInstall({ provider, login }: { provider: string; login: string }) 
 function Leftovers({ provider, items, help }: { provider: string; items: ConnectionLeftover[]; help: string }) {
   return (
     <SettingsSection title={tg.account.leftoverTitle} id={`connection-${provider}-leftovers-title`} description={help}>
-      <ul className="divide-y rounded-lg border">
+      <ul className="divide-y divide-border/60 rounded-lg border">
         {items.map((l) => (
           <Leftover key={l.repoId} provider={provider} item={l} />
         ))}
@@ -544,7 +548,7 @@ function Leftover({ provider, item: l }: { provider: string; item: ConnectionLef
   }
   const busy = create.isPending || dismiss.isPending
   return (
-    <li className="grid grid-cols-1 gap-2 px-3 py-3 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-center">
+    <li className={`grid grid-cols-1 gap-2 px-3 py-3 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-center ${CARD_EDGE}`}>
       <div className="min-w-0">
         <p className="text-sm font-medium break-all">
           {/^https?:\/\//.test(l.htmlUrl) ? (

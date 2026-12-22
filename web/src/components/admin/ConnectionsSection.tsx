@@ -41,6 +41,7 @@ import { ForgeCards } from './ForgeCards'
 import { tg } from '@/i18n/github'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
+import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 
 // The connections of "Storage & sync": one card per platform the server can connect to. GitHub is the first;
 // the hosts with an OAuth application (GitLab, Gitea) follow it, one card each. A card is the platform's settings. The
@@ -69,7 +70,7 @@ function GitHubProviders() {
   const shown = ids.includes('github') || list.isPending ? ids : ['github', ...ids]
   if (list.isPending) return <GitHubCard of={{}} />
   return (
-    <div className="space-y-8" data-testid="github-providers">
+    <div className={SECTION_STACK_Y} data-testid="github-providers">
       {(shown.length > 0 ? shown : ['github']).map((id) => (
         <GitHubCard key={id} of={id === 'github' ? {} : { id }} />
       ))}
@@ -95,7 +96,7 @@ export function GitHubCard({ of }: { of: GitHubOf }) {
       <ErrorState message={t.fmt.labeled(tg.admin.loadFailed, app.error.message)} onRetry={() => void app.refetch()} />
     )
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <Returned id={of.id ?? 'github'} org={!!of.org} />
       <AppSettings app={app.data} of={of} />
     </div>
@@ -129,7 +130,7 @@ export function AddGitHubProvider({ org = false, onDone }: { org?: boolean; onDo
   }
   return (
     <form
-      className="grid grid-cols-1 gap-4 rounded-lg border p-3"
+      className={`grid grid-cols-1 gap-4 rounded-lg border p-3 ${CARD_EDGE}`}
       onSubmit={(e) => void submit(e)}
       noValidate
       data-testid="add-github-provider"
@@ -223,7 +224,7 @@ function Returned({ id, org }: { id: string; org: boolean }) {
   }, [])
   if (made)
     return (
-      <p role="status" className="rounded-md border px-3 py-2 text-sm">
+      <p role="status" className={`rounded-md border px-3 py-2 text-sm ${CARD_EDGE}`}>
         {tg.admin.created}
       </p>
     )
@@ -254,12 +255,15 @@ function MadeButNotSaved({ id, org, slug, pending }: { id: string; org: boolean;
   }
   if (state === 'saved')
     return (
-      <p role="status" className="rounded-md border px-3 py-2 text-sm">
+      <p role="status" className={`rounded-md border px-3 py-2 text-sm ${CARD_EDGE}`}>
         {tg.admin.pendingSaved}
       </p>
     )
   return (
-    <div role="alert" className="grid grid-cols-1 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm">
+    <div
+      role="alert"
+      className={`grid grid-cols-1 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
+    >
       <p className="font-medium">{tg.admin.returned.unavailable}</p>
       {slug && <p>{tg.admin.createdOnGitHub(slug)}</p>}
       <p className="text-muted-foreground">
@@ -483,7 +487,7 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
       icon={<BrandIcon type="github" className="size-5" />}
     >
       {app.configured && (
-        <div className="grid grid-cols-1 gap-2 rounded-lg border p-3 text-sm">
+        <div className={`grid grid-cols-1 gap-2 rounded-lg border p-3 text-sm ${CARD_EDGE}`}>
           <p className="flex flex-wrap items-center gap-2 font-medium break-all">
             {app.name}
             <Badge variant="secondary">{app.slug}</Badge>
@@ -510,7 +514,10 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
             <dd>{tg.admin.usageValue(app.spaces, app.authorizations)}</dd>
           </dl>
           {app.missing.length > 0 && (
-            <p role="alert" className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words">
+            <p
+              role="alert"
+              className={`rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words ${CARD_EDGE}`}
+            >
               {tg.admin.missing(app.missing)}
             </p>
           )}
@@ -518,18 +525,24 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
             <p
               role="status"
               data-slot="push-events-note"
-              className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words"
+              className={`rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words ${CARD_EDGE}`}
             >
               {tg.admin.pushOff}
             </p>
           )}
           {app.gaps.length > 0 && (
-            <p role="alert" className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words">
+            <p
+              role="alert"
+              className={`rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words ${CARD_EDGE}`}
+            >
               {tg.admin.gaps(app.gaps.map((g) => `${g.account} (${g.missing.join(', ')})`))}
             </p>
           )}
           {app.anyAccount === false && (
-            <p role="alert" className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words">
+            <p
+              role="alert"
+              className={`rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words ${CARD_EDGE}`}
+            >
               {tg.admin.anyAccountNo}
             </p>
           )}
@@ -629,7 +642,7 @@ function CreateApp({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
     }
   }
   return (
-    <div className="grid grid-cols-1 gap-3 rounded-lg border p-3">
+    <div className={`grid grid-cols-1 gap-3 rounded-lg border p-3 ${CARD_EDGE}`}>
       <div className="grid gap-1">
         <h3 className="text-sm font-medium">{tg.admin.createTitle}</h3>
         <p className="text-xs text-muted-foreground">{tg.admin.createHelp}</p>

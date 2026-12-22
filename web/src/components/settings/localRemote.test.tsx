@@ -324,6 +324,9 @@ describe('the guide of a first remote', () => {
     await click(radio(t.localSync.token)!)
     await click(button(tgd.next))
     expect(step().textContent).toContain(tsg.remote.token.title)
+    // Where the token is kept is said once, beside its field: on this computer.
+    expect(step().textContent).toContain(t.localSync.tokenHelp)
+    expect(step().textContent).not.toContain('服务器')
     // The next step waits for the token.
     expect(button(tgd.next)!.disabled).toBe(true)
     await type(field(t.localSync.tokenField), 'ghp_secret')

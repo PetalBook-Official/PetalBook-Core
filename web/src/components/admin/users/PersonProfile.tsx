@@ -23,6 +23,7 @@ import { EditPersonDialog, isManaged } from './PersonEditDialogs'
 import { EmailList } from '@/components/settings/EmailsSection'
 import { tm } from '@/i18n/mail'
 import { conflictMessage, type UserPatch } from './useUserChange'
+import { VALUE_COLUMNS } from '@/lib/density'
 
 const ROLES: Role[] = ['member', 'viewer', 'admin']
 const part = (f: string) => `person:${f}`
@@ -109,7 +110,10 @@ function ProfileCards({
           )
         }
       >
-        <dl className="grid gap-x-4 gap-y-3 px-4 py-3 text-sm @xl:grid-cols-[8rem_1fr]" data-slot="person-values">
+        <dl
+          className={`grid gap-x-4 gap-y-3 px-4 py-3 text-sm @xl:grid-cols-[8rem_1fr] ${VALUE_COLUMNS}`}
+          data-slot="person-values"
+        >
           <dt className="text-muted-foreground">{tp.profile.name}</dt>
           <dd className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="break-words">{u.name}</span>
@@ -230,8 +234,8 @@ function ToggleRow({
 }) {
   return (
     <BlockPart id={part(id)}>
-      <SettingsRow title={title} help={help} changed={changed}>
-        <div className="grid justify-items-end gap-1 @max-xl:justify-items-start">
+      <SettingsRow inline title={title} help={help} changed={changed}>
+        <div className="grid justify-items-end gap-1 pointer-fine:@max-xl:justify-items-start">
           <Switch checked={checked} disabled={disabled} aria-label={label} onCheckedChange={onChange} />
           <BlockError id={part(id)} />
         </div>

@@ -47,7 +47,7 @@ export function ServerState({ data }: { data: Dashboard }) {
   const memoryOver = s.memory.budget > 0 && s.memory.used > s.memory.budget
   return (
     <HomeCard id="home-server" slot="home-server" title={td.title}>
-      <dl className="m-0 grid min-w-0 divide-y">
+      <dl className="m-0 grid min-w-0 divide-y divide-border/60">
         <Fact slot="version" label={td.version} value={s.version} />
         <Fact slot="database" label={td.database} value={s.database} />
         <Fact slot="uptime" label={td.uptime} value={uptime(s.uptimeSeconds)} />

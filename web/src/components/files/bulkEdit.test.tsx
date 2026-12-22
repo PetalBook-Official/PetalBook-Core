@@ -21,7 +21,7 @@ afterEach(async () => {
 })
 
 const checkFor = (title: string) =>
-  document.querySelector<HTMLElement>(`[role="checkbox"][aria-label="${t.manage.selectRow(title)}"]`)!
+  document.querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${t.manage.selectRow(title)}"]`)!
 const bar = () => document.querySelector('[role="toolbar"]')
 const barButton = (label: string) => bar()!.querySelector<HTMLElement>(`button[aria-label="${label}"]`)!
 const dialog = () => document.querySelector('[role="dialog"]')
@@ -69,9 +69,9 @@ describe('the table', () => {
     expect(bar()).toBeNull()
     await selectIn('A', 'B')
     expect(bar()!.textContent).toContain(t.manage.selected(2))
-    await click(document.querySelector(`[role="checkbox"][aria-label="${t.manage.selectAllRows}"]`))
+    await click(document.querySelector(`input[type="checkbox"][aria-label="${t.manage.selectAllRows}"]`))
     expect(bar()!.textContent).toContain(t.manage.selected(4))
-    await click(document.querySelector(`[role="checkbox"][aria-label="${t.manage.selectAllRows}"]`))
+    await click(document.querySelector(`input[type="checkbox"][aria-label="${t.manage.selectAllRows}"]`))
     expect(bar()).toBeNull()
   })
 
@@ -127,7 +127,7 @@ describe('the table', () => {
   it('has no touch target under 44 pixels in the check column and the bar (by class)', async () => {
     await open('table')
     await selectIn('A')
-    expectCompactHit(checkFor('A'))
+    expectCompactHit(checkFor('A')!.closest('label'))
     for (const b of bar()!.querySelectorAll('button')) expectCompactHit(b)
   })
 })

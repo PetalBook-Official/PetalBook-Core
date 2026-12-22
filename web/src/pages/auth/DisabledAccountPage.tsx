@@ -4,9 +4,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { applySession, useSession } from '@/api/hooks'
 import { AuthLayout } from '@/components/auth/AuthLayout'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { AccountDataSection } from '@/components/settings/AccountDataSection'
 import { Button } from '@/components/ui/button'
+import { useNotice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 
@@ -18,11 +19,11 @@ export default function DisabledAccountPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { text: error, attempt, stale, say: setError, hold } = useNotice()
 
   const signOut = async () => {
     setBusy(true)
-    setError('')
+    hold()
     let idp: string | null
     try {
       idp = await api.logout()
@@ -43,15 +44,17 @@ export default function DisabledAccountPage() {
           <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{ts.disabled.signedInAs(name)}</p>
         )}
         <AccountDataSection restricted />
-        <FormMessage>{error}</FormMessage>
+        <FormNotice attempt={attempt} stale={stale}>
+          {error}
+        </FormNotice>
         <Button
           type="button"
           variant="outline"
           className="justify-self-start"
-          disabled={busy}
+          busy={busy && ts.disabled.signingOut}
           onClick={() => void signOut()}
         >
-          {busy ? ts.disabled.signingOut : ts.disabled.signOut}
+          {ts.disabled.signOut}
         </Button>
       </div>
     </AuthLayout>

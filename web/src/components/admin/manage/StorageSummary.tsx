@@ -5,10 +5,15 @@ import { SettingsSection } from '@/components/settings/SettingsParts'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { tg } from '@/i18n/manage'
+import { CARD_EDGE } from '@/lib/density'
 
 function Card({ label, value, help, slot }: { label: string; value: string; help?: string; slot: string }) {
   return (
-    <div className="grid content-start gap-0.5 rounded-lg border p-3" data-slot="summary-card" data-card={slot}>
+    <div
+      className={`grid content-start gap-0.5 rounded-lg border p-3 ${CARD_EDGE}`}
+      data-slot="summary-card"
+      data-card={slot}
+    >
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-sm font-medium break-words tabular-nums">{value}</dd>
       {help && <p className="text-xs text-muted-foreground">{help}</p>}
@@ -70,7 +75,7 @@ export function StorageSummary() {
           <p className="text-xs text-muted-foreground">
             {s.measuredAt ? tg.summary.measured(absoluteTime(s.measuredAt)) : tg.summary.notMeasured}
           </p>
-          <p className="rounded-lg border p-3 text-xs text-muted-foreground" data-slot="where-explain">
+          <p className={`rounded-lg border p-3 text-xs text-muted-foreground ${CARD_EDGE}`} data-slot="where-explain">
             {tg.where.explain}
           </p>
         </>

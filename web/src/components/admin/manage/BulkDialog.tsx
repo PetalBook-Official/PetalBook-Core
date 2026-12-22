@@ -28,6 +28,7 @@ import { formatBytes } from '@/lib/bytes'
 import { tg } from '@/i18n/manage'
 import { tm } from '@/i18n/moves'
 import { manageError, UserPicker, fitScreen } from './shared'
+import { CARD_EDGE } from '@/lib/density'
 
 const isSpacePreview = (l: unknown): l is SpaceDeletionPreview =>
   !!l && typeof l === 'object' && 'heldBytes' in l && 'recycleDays' in l
@@ -119,7 +120,7 @@ export function JobView({ job }: { job: Job }) {
       {bad.length > 0 && (
         <div
           role="alert"
-          className="grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+          className={`grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
           data-slot="job-failed"
         >
           <p className="font-medium">{tg.bulk.failedItems}</p>
@@ -258,7 +259,10 @@ export function BulkDialog({
           </p>
         ) : plan ? (
           <div className="grid gap-4">
-            <ul className="grid max-h-56 gap-1.5 overflow-auto rounded-lg border p-3 text-sm" data-slot="plan">
+            <ul
+              className={`grid max-h-56 gap-1.5 overflow-auto rounded-lg border p-3 text-sm ${CARD_EDGE}`}
+              data-slot="plan"
+            >
               {plan.plan.map((l, i) => (
                 <PlanLine key={i} line={l} />
               ))}
@@ -269,7 +273,7 @@ export function BulkDialog({
             {blockers.length > 0 && action === 'move_storage' && (
               <div
                 role="alert"
-                className="grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+                className={`grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
                 data-slot="blockers"
               >
                 <p className="font-medium">{tm.planWillNot}</p>
@@ -316,7 +320,7 @@ export function BulkDialog({
             {stale && (
               <div
                 role="alert"
-                className="grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+                className={`grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
                 data-slot="stale"
               >
                 <p>{tg.bulk.stale}</p>

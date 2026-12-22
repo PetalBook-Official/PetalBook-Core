@@ -23,6 +23,7 @@ import {
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { SignInMethods } from './SignInMethods'
+import { SECTION_STACK_Y } from '@/lib/density'
 
 // Security (accounts mode only): the account's one list of sign-in methods, with the password form opening from
 // its password row.
@@ -38,7 +39,7 @@ export function SecurityPanel() {
       />
     )
   return (
-    <div className="space-y-8">
+    <div className={SECTION_STACK_Y}>
       <Sections account={account.data} />
     </div>
   )

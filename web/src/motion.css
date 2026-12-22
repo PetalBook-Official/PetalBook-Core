@@ -1,0 +1,95 @@
+/* The motion of the app: its tokens, and the classes that use them (docs/design/motion.md). The script side is
+   lib/motion.ts, whose numbers are these (components/ui/motion.test.tsx holds the two together). */
+
+@theme static {
+    /* The release of a press; pressing down takes no time. The only one under 150 ms. */
+    --transition-duration-press: 100ms;
+    /* Color, fades, and everything that leaves. */
+    --transition-duration-fast: 150ms;
+    /* Arriving, moving, height, steps. */
+    --transition-duration-base: 200ms;
+    /* Sheets and large surfaces only. */
+    --transition-duration-slow: 250ms;
+    --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-leave: cubic-bezier(0.4, 0, 1, 1);
+    --ease-move: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* A control that answers a touch in the same frame and lets go softly. The pressed look is the control's own:
+   `active:bg-muted` for a row, `active:opacity-60` for a text link. */
+@utility pb-press {
+    -webkit-tap-highlight-color: transparent;
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: var(--transition-duration-press);
+    transition-timing-function: ease-out;
+    &:active {
+        transition-duration: 0ms;
+    }
+}
+
+@keyframes pb-fade {
+    from {
+        opacity: 0;
+    }
+}
+/* Content that takes the place of what was there. */
+.pb-fade {
+    animation: pb-fade var(--transition-duration-fast) ease-out;
+}
+/* A placeholder, which shows only once something has really been waited for. */
+.pb-late {
+    animation: pb-fade var(--transition-duration-fast) ease-out var(--pb-late, 150ms) backwards;
+}
+/* The mark of a request that runs, in a button: a quick answer never shows it. */
+.pb-spinner {
+    animation: pb-fade var(--transition-duration-fast) ease-out var(--pb-wait) backwards;
+}
+/* The words such a mark takes the place of. */
+@keyframes pb-words-wait {
+    to {
+        opacity: 0;
+    }
+}
+.pb-words-wait {
+    animation: pb-words-wait var(--transition-duration-fast) ease-out var(--pb-wait) forwards;
+}
+.pb-spinner,
+.pb-words-wait {
+    --pb-wait: 300ms;
+}
+
+/* On the way to another site: a short run along a line, from one mark to the other. */
+@keyframes pb-going {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(250%);
+    }
+}
+.pb-going {
+    animation: pb-going 1.2s ease-in-out infinite;
+}
+
+/* A copy that leaves plays nothing over again: what it shows is what was there. */
+[data-motion-ghost],
+[data-motion-ghost] :not(.animate-spin, .pb-going) {
+    animation: none !important;
+    transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    /* What waits before it shows still waits (index.css takes every delay away): else it flashes on a quick answer. */
+    .pb-spinner,
+    .pb-words-wait {
+        animation-delay: var(--pb-wait) !important;
+    }
+    .pb-late {
+        animation-delay: var(--pb-late, 150ms) !important;
+    }
+    /* The line stands still, with its run in the middle. */
+    .pb-going {
+        animation: none;
+        transform: translateX(75%);
+    }
+}

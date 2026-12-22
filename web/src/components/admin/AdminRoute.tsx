@@ -29,6 +29,7 @@ const DEFAULT_TENANT_ID = '0000000000'
 import { bannerExpected, ScopeBanner, TenantScope, useAdminPaths } from './TenantScope'
 import { TenantPage } from './TenantPage'
 import { PersonPage } from './users/PersonPage'
+import { CARD_EDGE } from '@/lib/density'
 
 // The administration: the sidebar's sections, each with the pages along its top, and a page of its own for each person.
 // It is a route of its own, loaded only when an administrator goes there (see the gate in App.tsx), and everything on
@@ -278,7 +279,7 @@ function EmergencyWarning() {
     <div
       role="alert"
       data-slot="emergency-warning"
-      className="mb-3 flex min-w-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger-soft p-3 text-sm"
+      className={`mb-3 flex min-w-0 items-start gap-2 rounded-lg border border-danger/40 bg-danger-soft p-3 text-sm ${CARD_EDGE}`}
     >
       <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger-text" aria-hidden="true" />
       <div className="min-w-0 space-y-1">

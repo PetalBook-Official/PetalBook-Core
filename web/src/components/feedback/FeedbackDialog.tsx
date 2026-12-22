@@ -25,6 +25,8 @@ import { HOME_TENANT } from '@/lib/currentTenant'
 import { formatBytes } from '@/lib/bytes'
 import { viewAsId } from '@/lib/viewAs'
 import { tfb } from '@/i18n/feedback'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Radio } from '@/components/ui/radio'
 
 // "Send feedback" (docs/api.md, "Feedback"): a small dialog, a bottom sheet on a phone. Everything the person types or
 // sees here is plain text; what is sent is exactly what the dialog shows (the page's path without query or fragment,
@@ -170,14 +172,7 @@ function RadioRow<T extends string>({
             key={o.value}
             className="flex min-h-8 min-w-0 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11"
           >
-            <input
-              type="radio"
-              name={name}
-              value={o.value}
-              checked={value === o.value}
-              onChange={() => onChange(o.value)}
-              className="size-4 shrink-0 pointer-coarse:size-5"
-            />
+            <Radio name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
             <span className="min-w-0 break-words">{o.label}</span>
           </label>
         ))}
@@ -338,12 +333,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
 
       <div className="grid min-w-0 gap-2">
         <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11">
-          <input
-            type="checkbox"
-            checked={diagnostics}
-            onChange={(e) => setDiagnostics(e.target.checked)}
-            className="size-4 shrink-0 pointer-coarse:size-5"
-          />
+          <Checkbox checked={diagnostics} onChange={(e) => setDiagnostics(e.target.checked)} />
           {tfb.diagnostics.label}
         </label>
         {diagnostics && (
@@ -363,12 +353,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
 
       <div className="grid min-w-0 gap-2">
         <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11">
-          <input
-            type="checkbox"
-            checked={shotOn}
-            onChange={(e) => setShotOn(e.target.checked)}
-            className="size-4 shrink-0 pointer-coarse:size-5"
-          />
+          <Checkbox checked={shotOn} onChange={(e) => setShotOn(e.target.checked)} />
           {tfb.screenshot.label}
         </label>
         {shotOn && (

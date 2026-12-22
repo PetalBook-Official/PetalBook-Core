@@ -4,11 +4,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { applySession, keys, useAccount } from '@/api/hooks'
 import type { SessionInfo } from '@/api/types'
+import { AuthBars } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
-import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, PageFallback } from '@/components/common'
+import { FormNotice } from '@/components/auth/Field'
+import { ErrorState } from '@/components/common'
 import { PasswordForm } from '@/components/settings/SecurityPanel'
 import { Button } from '@/components/ui/button'
+import { useNotice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 
@@ -20,11 +22,11 @@ export default function PasswordChangePage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { text: error, attempt, stale, say: setError, hold } = useNotice()
 
   const signOut = async () => {
     setBusy(true)
-    setError('')
+    hold()
     let idp: string | null
     try {
       idp = await api.logout()
@@ -39,9 +41,13 @@ export default function PasswordChangePage() {
   }
 
   return (
-    <AuthLayout title={ts.held.passwordTitle} intro={ts.held.passwordHelp}>
+    <AuthLayout
+      title={ts.held.passwordTitle}
+      intro={ts.held.passwordHelp}
+      step={account.isPending ? 'loading' : 'ready'}
+    >
       {account.isPending ? (
-        <PageFallback />
+        <AuthBars />
       ) : account.isError ? (
         <ErrorState message={account.error.message} onRetry={() => void account.refetch()} />
       ) : (
@@ -50,9 +56,17 @@ export default function PasswordChangePage() {
           onDone={() => qc.setQueryData<SessionInfo>(keys.session, (prev) => prev && { ...prev, hold: null })}
         />
       )}
-      <FormMessage>{error}</FormMessage>
-      <Button type="button" variant="outline" className="self-start" disabled={busy} onClick={() => void signOut()}>
-        {busy ? ts.held.signingOut : ts.held.signOut}
+      <FormNotice attempt={attempt} stale={stale}>
+        {error}
+      </FormNotice>
+      <Button
+        type="button"
+        variant="outline"
+        className="self-start"
+        busy={busy && ts.held.signingOut}
+        onClick={() => void signOut()}
+      >
+        {ts.held.signOut}
       </Button>
     </AuthLayout>
   )

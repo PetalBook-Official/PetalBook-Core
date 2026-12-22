@@ -8,7 +8,7 @@ const HIT = /(^|\s)touch-hit(-y)?(\s|$)/
 // A control drawn 44 px (or 48) big under a touch variant: any variant prefix (pointer-coarse, max-md, max-lg ...), any of
 // the spellings of the size. The guard test scans the sources with the same pattern.
 export const BIG_PATTERN =
-  '(?:[\\w-]+:)*(?:pointer-coarse|max-\\w+):-?(?:min-h|min-w|h|w|size)-(?:11|12|\\[44px\\]|\\[2\\.75rem\\])(?![\\w.-])'
+  '(?:[\\w-]+:)*(?:pointer-coarse|phone|max-\\w+):-?(?:min-h|min-w|h|w|size)-(?:11|12|row|\\[44px\\]|\\[2\\.75rem\\])(?![\\w.-])'
 const BIG = new RegExp(`(^|\\s)${BIG_PATTERN}`)
 
 const cls = (el: Element | null | undefined) => el?.getAttribute('class') ?? ''

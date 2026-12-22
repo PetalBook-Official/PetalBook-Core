@@ -32,6 +32,8 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { Notice, PublicKey, StateBadge } from './SyncPanel'
+import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { Radio } from '@/components/ui/radio'
 
 const looksSsh = (url: string) => /^(ssh:\/\/|[\w.-]+@[\w.-]+:)/.test(url.trim())
 const looksHttps = (url: string) => /^https:\/\//i.test(url.trim())
@@ -43,7 +45,7 @@ export function LocalSyncPanel({ space }: { space: string }) {
   if (resolving) return <SectionSkeleton />
   if (!spaces.some((s) => s.id === space)) return <SettingsNote>{t.editor.spaceMissing}</SettingsNote>
   return (
-    <div className="min-w-0 space-y-8" data-slot="local-sync">
+    <div className={`min-w-0 ${SECTION_STACK_Y}`} data-slot="local-sync">
       <RemoteSection space={space} />
     </div>
   )
@@ -173,7 +175,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
       </div>
 
       {editing && (
-        <div className="min-w-0 rounded-lg border bg-muted/20 p-4">
+        <div className={`min-w-0 rounded-lg border bg-muted/20 p-4 ${CARD_EDGE}`}>
           <ConnectForm space={space} existing={remote} onDone={() => setEditing(false)} />
         </div>
       )}
@@ -224,7 +226,7 @@ function Result({ space, result }: { space: string; result: SyncResult }) {
         <div
           role="status"
           data-slot="conflicts"
-          className="grid min-w-0 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3"
+          className={`grid min-w-0 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 ${CARD_EDGE}`}
         >
           <p className="flex items-start gap-1.5 font-medium">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -277,7 +279,7 @@ function Problem({ error }: { error: unknown }) {
   return (
     <div
       role="alert"
-      className="grid min-w-0 gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"
+      className={`grid min-w-0 gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm ${CARD_EDGE}`}
     >
       <p className="font-medium">{t.localSync.failed}</p>
       <p className="break-words">{message}</p>
@@ -393,12 +395,10 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
         {(['ssh', 'token'] as const).map((k) => (
           <label
             key={k}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm pointer-coarse:min-h-11 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''}`}
+            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm pointer-coarse:min-h-11 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
           >
-            <input
-              type="radio"
+            <Radio
               name={`credential-${space}`}
-              className="accent-[var(--brand)]"
               checked={kind === k}
               onChange={() => {
                 setKind(k)

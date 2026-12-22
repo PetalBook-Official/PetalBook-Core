@@ -10,6 +10,7 @@ import { useScope } from './TenantScope'
 import { ownTenantOf } from '@/lib/access'
 import { SettingsDraft } from './settings/draft'
 import { UseSite } from './settings/UseSite'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 
 const to = tm.orgDaily
 const OWN_DAILY = 'features.ownDaily'
@@ -37,7 +38,7 @@ export function TenantDaily({ tenant }: { tenant: string }) {
   if (settings.isPending) return <SectionSkeleton />
   if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
-    <SettingsDraft key={tenant} className="grid w-full min-w-0 grid-cols-1 gap-8" slot="tenant-daily">
+    <SettingsDraft key={tenant} className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`} slot="tenant-daily">
       {off ? (
         <div className="max-w-3xl">
           <SettingsSection title={to.title}>
@@ -74,7 +75,7 @@ function Own({ tenant }: { tenant: string }) {
             role="status"
             data-slot="org-daily-source"
             data-source={data.source}
-            className="rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground"
+            className={`rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground ${CARD_EDGE}`}
           >
             {to.source[data.source]}
           </p>

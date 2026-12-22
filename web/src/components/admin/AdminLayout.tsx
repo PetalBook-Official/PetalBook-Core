@@ -87,7 +87,7 @@ export function AdminLayout({
 
   return (
     <div
-      className="flex min-h-dvh w-full min-w-0 flex-col bg-background [--banner-h:var(--viewas-h)] [--bar-pad:var(--viewas-h)] data-[banner]:[--banner-h:calc(3rem+max(env(safe-area-inset-top,0px),var(--viewas-h)))] data-[banner]:[--bar-pad:0px]"
+      className="flex min-h-dvh max-md:min-h-[calc(100dvh-var(--bottom-inset)-1rem)] w-full min-w-0 flex-col bg-background [--banner-h:var(--viewas-h)] [--bar-pad:var(--viewas-h)] data-[banner]:[--banner-h:calc(3rem+max(env(safe-area-inset-top,0px),var(--viewas-h)))] data-[banner]:[--bar-pad:0px]"
       data-slot="admin-layout"
       data-banner={banner ? '' : undefined}
     >
@@ -310,7 +310,7 @@ function Nav({
         {scopeControl}
       </div>
       <nav aria-label={tc.nav} className="scroll-gutter scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5 pr-2 pl-2">
-        <ul className="grid gap-0.5">
+        <ul className="grid gap-0.5 pointer-coarse:gap-0">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
               sections the person may open is not drawn. On the folded rail the labels are for a screen reader and a thin
               line parts the groups. */}
@@ -331,7 +331,7 @@ function Nav({
               >
                 {g.label}
               </p>
-              <ul aria-labelledby={`${labelId}-${g.key}`} className="grid gap-0.5">
+              <ul aria-labelledby={`${labelId}-${g.key}`} className="grid gap-0.5 pointer-coarse:gap-0">
                 {g.sections.map(item)}
               </ul>
             </li>

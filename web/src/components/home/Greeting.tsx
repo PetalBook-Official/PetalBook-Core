@@ -3,6 +3,7 @@ import { greetingFor, greetingSignature } from '@/lib/greeting'
 import { lang } from '@/i18n'
 import { loadWrote, localDay, noteVisit, rememberGreeting } from '@/lib/homePrefs'
 import { th } from '@/i18n/home'
+import { GREETING } from '@/lib/density'
 
 // The hello at the top. Everything it goes by is already in the browser (the clock, the account, the pages this
 // browser saved); nothing is asked of the server. What it says stays the same all day, until something that matters
@@ -46,7 +47,10 @@ export function Greeting({
     return out
   })
   return (
-    <h1 className="text-2xl font-semibold tracking-tight text-balance @min-[46rem]:text-3xl" data-slot="greeting">
+    <h1
+      className={`text-2xl font-semibold tracking-tight text-balance @min-[46rem]:text-3xl ${GREETING}`}
+      data-slot="greeting"
+    >
       {text}
     </h1>
   )

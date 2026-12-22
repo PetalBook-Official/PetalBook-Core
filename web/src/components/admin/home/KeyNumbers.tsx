@@ -116,7 +116,7 @@ export function KeyNumbers({ data }: { data: Dashboard }) {
   if (list.length === 0) return null
   return (
     <section aria-label={tn.title} data-slot="home-numbers" className="min-w-0">
-      <dl className={`m-0 grid min-w-0 gap-3 ${columns(list.length)}`}>
+      <dl className={`m-0 grid min-w-0 gap-3 pointer-coarse:gap-2 ${columns(list.length)}`}>
         {list.map((t) => (
           <TileView key={t.slot} t={t} />
         ))}

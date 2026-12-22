@@ -38,7 +38,7 @@ export function BrowserNotifySetting() {
           : null
   return (
     <>
-      <SettingsRow title={tn.browser.heading} help={tn.browser.help} controlId="pref-browser-notify">
+      <SettingsRow inline title={tn.browser.heading} help={tn.browser.help} controlId="pref-browser-notify">
         <div className="flex flex-col items-end gap-1 @max-xl:items-start">
           <Switch
             id="pref-browser-notify"
@@ -52,7 +52,12 @@ export function BrowserNotifySetting() {
         </div>
       </SettingsRow>
       {state === 'on' && (
-        <SettingsRow title={tn.browser.details} help={tn.browser.detailsHelp} controlId="pref-browser-notify-details">
+        <SettingsRow
+          inline
+          title={tn.browser.details}
+          help={tn.browser.detailsHelp}
+          controlId="pref-browser-notify-details"
+        >
           <Switch
             id="pref-browser-notify-details"
             checked={details}

@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createElement, type ReactElement } from 'react'
 import { t } from '@/i18n'
+import { ROW_ONE, ROW_TWO } from '@/lib/listRow'
 import { installDomShims } from '@/testing/harness'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
@@ -646,13 +647,15 @@ describe('the shapes of the second round', () => {
     field.remove()
     expect(draw(createElement(ListSkeleton, { toolbar: false })).querySelector('.h-9.w-full')).toBeNull()
   })
-  it('the entries of a list of pages are rows of 68 px with an icon, a title and a line', () => {
+  it('the entries of a list of pages are as tall as the rows they stand for, with an icon and a title and no rule', () => {
     const h = draw(createElement(PageEntriesSkeleton, { rows: 3 }))
     const rows = h.querySelectorAll('[data-skeleton-row]')
     expect(rows).toHaveLength(3)
-    has(rows[0], 'h-[68px]')
-    has(rows[0].parentElement, 'divide-y')
-    expect(rows[0].querySelector('.size-6')).not.toBeNull()
+    for (const c of ROW_ONE.split(' ')) has(rows[0], c)
+    expect(rows[0].parentElement!.className).not.toMatch(/divide|border/)
+    expect(rows[0].querySelector('.size-5')).not.toBeNull()
+    const two = draw(createElement(PageEntriesSkeleton, { rows: 1, height: ROW_TWO }))
+    for (const c of ROW_TWO.split(' ')) has(two.querySelector('[data-skeleton-row]'), c)
   })
   it('the home page has its greeting of 36 px, the note field and two lists', () => {
     const h = draw(createElement(HomeSkeleton))

@@ -435,7 +435,7 @@ export function useAuthProviders(enabled = true, tenant?: string) {
 
 // `legal.contact` of the page's organization, for the pages before the app: read from the same answer as the sign-in
 // page's, and not again while it is fresh. '' while unknown or unset.
-export function useAuthContact(tenant?: string): string {
+export function useAuthContact(tenant?: string, enabled = true): string {
   return (
     useQuery({
       queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
@@ -443,6 +443,7 @@ export function useAuthContact(tenant?: string): string {
       staleTime: 60_000,
       gcTime: 0,
       retry: false,
+      enabled,
     }).data?.contact ?? ''
   )
 }
@@ -790,7 +791,6 @@ export function usePage(space: string, id: string) {
     gcTime: 0,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
-    retry: (count, e) => !(e as { status?: number }).status && count < 2,
   })
 }
 

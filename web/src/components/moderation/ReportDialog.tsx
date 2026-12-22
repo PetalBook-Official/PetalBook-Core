@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { HOME_TENANT } from '@/lib/currentTenant'
+import { Checkbox } from '@/components/ui/checkbox'
 import { tmo } from '@/i18n/moderation'
 
 // Sending a report (docs/api.md, "POST /api/reports"): a reason, the person's own words, and a confirmation that says
@@ -172,12 +173,7 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
           <p className="text-sm">{w.childSafety}</p>
         ) : (
           <label className="flex min-h-11 items-center gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="size-5 shrink-0"
-              checked={toSite}
-              onChange={(e) => setToSite(e.target.checked)}
-            />
+            <Checkbox checked={toSite} onChange={(e) => setToSite(e.target.checked)} />
             <span>{w.toSite}</span>
           </label>
         ))}

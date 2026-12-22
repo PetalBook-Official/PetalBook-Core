@@ -12,6 +12,7 @@ import { ListSkeleton } from '@/components/skeletons'
 import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { FOLDER_PAGE_SIZE, folderEntries, searchFolders, type FolderEntry } from '@/lib/folderList'
+import { ROW, ROW_DATE, ROW_ICON, ROW_LINK, ROW_LIST, ROW_LIST_OUT, ROW_ONE, ROW_TITLE } from '@/lib/listRow'
 import { touchField } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
@@ -46,11 +47,11 @@ export default function AllFoldersPage() {
           aria-label={t.allFolders.search}
           className={`w-full rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchField}`}
         />
-        <ul aria-label={t.allFolders.title} className="divide-y rounded-lg border">
+        <ul aria-label={t.allFolders.title} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
           {rows.slice(0, shown).map((e) => (
             <FolderLine key={e.path} entry={e} to={urls.folder(e.path)} />
           ))}
-          {rows.length === 0 && <li className="p-4 text-sm text-muted-foreground">{t.allFolders.noMatch}</li>}
+          {rows.length === 0 && <li className="px-2 py-4 text-sm text-muted-foreground">{t.allFolders.noMatch}</li>}
         </ul>
         {rows.length > shown && (
           <div className="flex justify-center">
@@ -70,29 +71,27 @@ export default function AllFoldersPage() {
           <span className="shrink-0 text-xs text-muted-foreground">{t.allFolders.summary(all.length)}</span>
         )}
       </TopBar>
-      <div className={`${LIST_COLUMN} space-y-4`} data-slot="all-folders-page">
+      <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-folders-page">
         {body}
       </div>
     </>
   )
 }
 
-// One folder in a line: its name over the folders above it (each truncates, so the line is never wider than the
-// screen) and the pages in it.
+// One folder in a line: its name, the folders above it at the right where there is room (each truncates, so the line is
+// never wider than the screen), and the pages in it.
 function FolderLine({ entry, to }: { entry: FolderEntry; to: string }) {
   return (
-    <li data-slot="all-folders-row" className="min-w-0">
-      <NavLink
-        to={to}
-        title={entry.path}
-        className="flex min-h-11 min-w-0 items-center gap-2 px-3 py-1.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted/50"
-      >
-        <Folder className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate">{entry.name}</span>
-          {entry.parent !== '' && <span className="block truncate text-xs text-muted-foreground">{entry.parent}</span>}
+    <li data-slot="all-folders-row" className={`${ROW} ${ROW_ONE}`}>
+      <NavLink to={to} title={entry.path} className={ROW_LINK}>
+        <span className={ROW_ICON}>
+          <Folder className="fill-current/15" />
         </span>
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{t.allFolders.pages(entry.total)}</span>
+        <span className={`flex-1 ${ROW_TITLE}`}>{entry.name}</span>
+        {entry.parent !== '' && (
+          <span className={`${ROW_DATE} hidden max-w-[45%] truncate @xl:block`}>{entry.parent}</span>
+        )}
+        <span className={ROW_DATE}>{t.allFolders.pages(entry.total)}</span>
       </NavLink>
     </li>
   )
