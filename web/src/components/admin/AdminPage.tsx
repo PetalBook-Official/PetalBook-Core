@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ADMIN_READABLE } from '@/components/layout/frames'
 import { AdminPageHeader } from './AdminPageHeader'
 import { AdminTabs } from './AdminTabs'
@@ -30,13 +30,18 @@ export function AdminPage({
   tabs?: { key: string; label: string; to: string; preload?: () => void }[]
   tabsLabel?: string
   active?: string
-  // Changes with the tab, so the content fades in again.
+  // Changes with the tab or the section, so the content fades in again.
   contentKey: string
   narrow?: boolean
   // What stands between the tab bar and the content on every tab (a warning).
   before?: ReactNode
   children: ReactNode
 }) {
+  // The content fades in where it takes the place of another; the first one is simply there (what brought the page has
+  // its own motion).
+  const [first] = useState(contentKey)
+  const [changed, setChanged] = useState(false)
+  if (!changed && contentKey !== first) setChanged(true)
   return (
     <AdminPageHeader
       title={title}
@@ -50,7 +55,7 @@ export function AdminPage({
       {before}
       <div
         data-slot="admin-page-content"
-        className={`min-w-0 animate-in duration-150 fade-in-0 ${narrow ? ADMIN_READABLE : ''}`}
+        className={`min-w-0 ${changed ? 'pb-fade' : ''} ${narrow ? ADMIN_READABLE : ''}`}
         key={contentKey}
       >
         {children}

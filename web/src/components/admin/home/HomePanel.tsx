@@ -19,7 +19,12 @@ import { ServerState } from './ServerState'
 // follow it, so they are at the top of the second column where there are two.
 export function HomePanel() {
   const q = useAdminDashboard()
-  if (q.isPending) return <CardsSkeleton />
+  if (q.isPending)
+    return (
+      <div className="pb-late">
+        <CardsSkeleton />
+      </div>
+    )
   if (q.isError || !q.data) return <ErrorState message={tc.dashboard.loadFailed} onRetry={() => void q.refetch()} />
   const d = q.data
   return (

@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from 'react'
 import { Navigate, useLocation, type NavigateProps } from 'react-router'
 import { useHoldCover } from '@/components/ui/cover'
 import { shapeOfPath } from './adminShapes'
@@ -36,6 +37,18 @@ import { CARD_EDGE } from '@/lib/density'
 function Redirect(props: NavigateProps) {
   useHoldCover(true)
   return <Navigate {...props} />
+}
+
+// A person's or an organization's own page, and the list it was opened from, take each other's place with a fade.
+function Arriving({ of, children }: { of: string; children: ReactNode }) {
+  const [first] = useState(of)
+  const [changed, setChanged] = useState(false)
+  if (!changed && of !== first) setChanged(true)
+  return (
+    <div key={of} className={changed ? 'pb-fade' : undefined}>
+      {children}
+    </div>
+  )
 }
 
 // The administration: the sidebar's sections, each with the pages along its top, and a page of its own for each person.
@@ -259,38 +272,40 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
         ) : undefined
       }
     >
-      {!reading && person ? (
-        <PersonPage id={second} tab={third} />
-      ) : !reading && ofTenant ? (
-        <TenantPage id={second} tab={third} />
-      ) : (
-        <AdminPage
-          title={named?.label ?? tc.title}
-          description={
-            reading
-              ? undefined
-              : pageHelp(`${named?.key}/${tab?.key}`, site, scope !== null ? tenant.data?.name : ownTenantName)
-          }
-          tabs={tabs.map((x) => ({
-            key: x.key,
-            label: x.label,
-            to: `${path(named?.key, x.key)}${keep}`,
-            preload: x.preload,
-          }))}
-          active={tab?.key}
-          before={org && scope !== null && tenant.data?.emergencyWarning ? <EmergencyWarning /> : undefined}
-          contentKey={`${named?.key}/${tab?.key}`}
-          narrow={!tab?.wide}
-        >
-          {reading ? (
-            <div className="pb-late">
-              <AdminContentSkeleton content={shapeOfPath(pathname).content} />
-            </div>
-          ) : (
-            tab?.render()
-          )}
-        </AdminPage>
-      )}
+      <Arriving of={person || ofTenant ? (second ?? '') : ''}>
+        {!reading && person ? (
+          <PersonPage id={second} tab={third} />
+        ) : !reading && ofTenant ? (
+          <TenantPage id={second} tab={third} />
+        ) : (
+          <AdminPage
+            title={named?.label ?? tc.title}
+            description={
+              reading
+                ? undefined
+                : pageHelp(`${named?.key}/${tab?.key}`, site, scope !== null ? tenant.data?.name : ownTenantName)
+            }
+            tabs={tabs.map((x) => ({
+              key: x.key,
+              label: x.label,
+              to: `${path(named?.key, x.key)}${keep}`,
+              preload: x.preload,
+            }))}
+            active={tab?.key}
+            before={org && scope !== null && tenant.data?.emergencyWarning ? <EmergencyWarning /> : undefined}
+            contentKey={`${named?.key}/${tab?.key}`}
+            narrow={!tab?.wide}
+          >
+            {reading ? (
+              <div className="pb-late">
+                <AdminContentSkeleton content={shapeOfPath(pathname).content} />
+              </div>
+            ) : (
+              tab?.render()
+            )}
+          </AdminPage>
+        )}
+      </Arriving>
     </AdminLayout>
   )
 }

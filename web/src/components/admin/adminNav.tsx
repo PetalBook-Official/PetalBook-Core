@@ -149,7 +149,18 @@ export interface NavSection {
   tabs: NavTab[]
 }
 
-const later = (node: ReactNode) => <Suspense fallback={<SectionSkeleton />}>{node}</Suspense>
+// A placeholder comes only once the code has really been waited for.
+const later = (node: ReactNode) => (
+  <Suspense
+    fallback={
+      <div className="pb-late">
+        <SectionSkeleton />
+      </div>
+    }
+  >
+    {node}
+  </Suspense>
+)
 
 // The sidebar's items, each with the pages along its top. What only the server's own administrators may open is marked
 // (a tenant's administrator gets the rest, for their tenant).
