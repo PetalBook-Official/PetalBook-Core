@@ -412,7 +412,7 @@ function ProviderAbout({ provider }: { provider: DailyProvider }) {
         href={provider.site}
         target="_blank"
         rel="noreferrer noopener"
-        className="block text-xs break-all text-muted-foreground underline"
+        className="block text-xs break-all text-muted-foreground underline touch-hit-y"
       >
         {d.builtinSite}: {provider.site}
       </a>

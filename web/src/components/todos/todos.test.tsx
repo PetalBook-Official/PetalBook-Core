@@ -134,6 +134,12 @@ describe('the list', () => {
     await settle(() => !ids('today').includes('01FTODO002'), 'the row leaving Today')
   })
 
+  it('lets large text wrap inside the box of the list, which cuts what sticks out', async () => {
+    await boot()
+    const meta = document.querySelector('[data-slot="todo-time"]')!.parentElement!
+    expect(meta.className).toContain('pointer-coarse:shrink')
+    expect(meta.className).toContain('flex-wrap')
+  })
   it('has a 44px tap area for the checkbox and the time on touch', async () => {
     await boot()
     expectCompactHit(row('01FTODO001').querySelector('label'), 'checkbox')
@@ -224,6 +230,9 @@ describe('the list', () => {
     it('is there with more than one, and asks the server for the one chosen', async () => {
       await boot(inOrgs('acme', 'globex'))
       expect(filter()).not.toBeNull()
+      // On touch the label is beside the select, and over it where the text is too large for both.
+      expect(filter()!.closest('label')!.className).toContain('pointer-coarse:flex-wrap')
+      expect(filter()!.parentElement!.className).toContain('pointer-coarse:basis-40')
       expect([...filter()!.options].map((o) => o.textContent)).toEqual([
         ttd.filter.all,
         ttd.filter.home,

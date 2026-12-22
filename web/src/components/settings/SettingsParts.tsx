@@ -20,7 +20,7 @@ import type { SectionId } from './sections'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { HelpPopover } from '@/components/ui/list-toolbar'
 import { ChangedMark } from '@/components/admin/settings/Changed'
-import { SECTION_BODY, SETTING_ROW } from '@/lib/density'
+import { SECTION_BODY, SETTING_ROW, SETTING_ROW_INLINE, SETTING_ROW_STACKED } from '@/lib/density'
 
 // The building blocks every settings section is made of, so spacing and rows
 // look the same everywhere: a heading with a rule under it, then rows of
@@ -102,7 +102,7 @@ export function SettingsRow({
   const helpId = useId()
   return (
     <div
-      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? 'pointer-coarse:gap-4 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5' : '@max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5'} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
+      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
       data-slot="settings-row"
       data-changed={changed ? '' : undefined}
     >

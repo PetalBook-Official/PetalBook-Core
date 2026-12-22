@@ -62,7 +62,8 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
           )}
           {because && name && <p className="text-xs text-muted-foreground">{because}</p>}
         </div>
-        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+        {/* (On a touch screen large text may be wider than the row: it wraps, the box around the list would cut it.) */}
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground pointer-coarse:shrink">
           {at !== null &&
             (todo.access === 'ok' && !done ? (
               <button
@@ -70,14 +71,14 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
                 data-slot="todo-time"
                 title={ttd.row.change}
                 onClick={(e) => actions.edit(todo, e.currentTarget)}
-                className="inline-flex items-center gap-1 rounded-md px-1 tabular-nums underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit"
+                className="inline-flex items-center gap-1 rounded-md px-1 text-left tabular-nums underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit"
               >
-                <Clock className="size-3" aria-hidden="true" />
+                <Clock className="size-3 shrink-0" aria-hidden="true" />
                 <time dateTime={todo.remindAt!}>{whenText(at, now)}</time>
               </button>
             ) : (
               <span className="inline-flex items-center gap-1 tabular-nums">
-                <Clock className="size-3" aria-hidden="true" />
+                <Clock className="size-3 shrink-0" aria-hidden="true" />
                 <time dateTime={todo.remindAt!}>{whenText(at, now)}</time>
               </span>
             ))}

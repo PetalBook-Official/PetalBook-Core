@@ -385,7 +385,11 @@ describe('the security page', () => {
       },
     })
     await type(q<HTMLSelectElement>('#security-captcha-provider')!, 'turnstile')
+    // A phone shows the fields of a place only while it asks for a captcha.
+    const when = () => q('[data-context="login"] select')!.parentElement!.className
+    expect(when()).toContain('phone:hidden')
     await click(q('[data-context="login"] [role="switch"]'))
+    expect(when()).not.toContain('phone:hidden')
     await pressSave()
     await settle(() => text().includes(tsec.errors.captcha_site_key_required), 'site key refusal')
     // The provider was written before the refusal; the form is made again with what was typed.
@@ -551,6 +555,12 @@ describe('the sign-in providers', () => {
     expect(listed()[0].textContent).toContain(tsec.providers.statusOk)
     expect(listed()[1].textContent).toContain(tsec.providers.statusBad)
     expect(listed()[1].textContent).toContain('no route to host')
+    // A phone has what the buttons do in one menu in their place.
+    expect(listed()[0].querySelector('[data-slot="provider-actions"]')!.className).toContain('phone:hidden')
+    const words = [...listed()[0].querySelectorAll('[data-slot="provider-actions"] button')].map((b) => b.textContent)
+    await click(listed()[0].querySelector('[data-slot="provider-menu"] button'))
+    await settle(() => q('[role="menuitem"]') !== null, 'the menu')
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual(words)
   })
 
   it('guides a provider of one’s own: names and kind, what to register at the identity provider with the addresses to copy, the values, then adds it', async () => {

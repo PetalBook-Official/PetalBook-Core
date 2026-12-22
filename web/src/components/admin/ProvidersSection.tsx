@@ -57,11 +57,13 @@ import { absoluteTime } from '@/lib/time'
 import { adminPath } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
 import { t } from '@/i18n'
+import { tc } from '@/i18n/console'
 import { tsec } from '@/i18n/security'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { tg } from '@/i18n/groups'
 import { RequiredMark } from '@/components/ui/field-mark'
+import { RowActionsMenu } from './RowActionsMenu'
 
 const tp = tsec.providers
 const KINDS: readonly ProviderKind[] = ['oidc', 'saml', 'github', 'oauth2']
@@ -390,11 +392,17 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
     }
     setBusy(false)
   }
+  const check = () => void run(() => api.check(p.id), tp.refreshed)
+  const test = () =>
+    void run(async () => {
+      const { url } = await api.test(p.id)
+      window.location.assign(url)
+    })
   return (
-    <li className="grid min-w-0 grid-cols-1 gap-2 px-3 py-3" data-provider={p.slug}>
+    <li className="grid min-w-0 grid-cols-1 gap-2 px-3 py-3 phone:py-row-y" data-provider={p.slug}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <ProviderIcon icon={p.icon} className="size-5 shrink-0" />
-        <div className="min-w-0 flex-1 basis-48">
+        <div className="min-w-0 flex-1 basis-48 phone:basis-0">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="min-w-0 truncate text-sm font-medium">{p.name}</span>
             <Badge variant="secondary">{tp.kinds[p.kind]}</Badge>
@@ -406,7 +414,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
             )}
             <span className="text-xs text-muted-foreground">{tp.people(p.people)}</span>
           </div>
-          <div className="text-xs break-all text-muted-foreground">
+          <div className="text-xs break-all text-muted-foreground phone:[overflow-wrap:anywhere] phone:[word-break:normal]">
             {p.slug}
             {p.status.checked ? ` · ${tp.checked(absoluteTime(p.status.checked))}` : ''}
           </div>
@@ -426,10 +434,29 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
             aria-label={t.fmt.labeled(p.enabled ? tp.enabled : tp.disabled, p.name)}
             onCheckedChange={(on) => void run(() => api.patch(p.id, { enabled: on }))}
           />
-          <span className="text-xs text-muted-foreground">{p.enabled ? tp.enabled : tp.disabled}</span>
+          <span className="text-xs text-muted-foreground phone:hidden">{p.enabled ? tp.enabled : tp.disabled}</span>
         </label>
+        {/* A phone: what the buttons below do is in the "⋯" menu, as in the administration's other lists. */}
+        <div className="hidden phone:block" data-slot="provider-menu">
+          <RowActionsMenu
+            label={t.fmt.labeled(tc.lists.more, p.name)}
+            actions={[
+              { label: tp.edit, icon: <Pencil />, disabled: busy, onSelect: onEdit },
+              { label: tp.refresh, icon: <RefreshCw />, disabled: busy, onSelect: check },
+              { label: tp.test, icon: <FlaskConical />, disabled: busy, onSelect: test },
+              {
+                label: tp.delete,
+                icon: <Trash2 />,
+                danger: true,
+                separated: true,
+                disabled: busy,
+                onSelect: onDelete,
+              },
+            ]}
+          />
+        </div>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 phone:hidden" data-slot="provider-actions">
         <Button
           type="button"
           variant="outline"
@@ -447,7 +474,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           size="sm"
           disabled={busy}
           aria-label={tp.refreshFor(p.name)}
-          onClick={() => void run(() => api.check(p.id), tp.refreshed)}
+          onClick={check}
         >
           <RefreshCw aria-hidden="true" />
           {busy ? tp.refreshing : tp.refresh}
@@ -458,12 +485,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           size="sm"
           disabled={busy}
           aria-label={tp.testFor(p.name)}
-          onClick={() =>
-            void run(async () => {
-              const { url } = await api.test(p.id)
-              window.location.assign(url)
-            })
-          }
+          onClick={test}
         >
           <FlaskConical aria-hidden="true" />
           {tp.test}

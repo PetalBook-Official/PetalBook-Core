@@ -942,7 +942,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
       </div>
       {cards && card && (
         <div data-slot="data-cards" aria-busy={fetching || loading || undefined} className="min-w-0 space-y-2">
-          {/* A phone: "select all" and the sort on one line; where the words leave the sort no room, a line each. */}
+          {/* A phone: "select all" and the sort on one line; where the words leave the sort no room, a line each, with the
+              box of "select all" over the boxes of the rows (`mr-auto`: the line runs from the right). */}
           <div
             data-slot="card-head"
             className="space-y-2 phone:flex phone:flex-row-reverse phone:flex-wrap phone:items-center phone:justify-between phone:gap-2 phone:space-y-0 empty:hidden"
@@ -976,7 +977,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
               </div>
             )}
             {selection && rows.length > 0 && (
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-muted-foreground">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-muted-foreground phone:mr-auto">
                 <input
                   type="checkbox"
                   checked={allOnPage}

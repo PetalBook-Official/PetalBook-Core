@@ -400,6 +400,18 @@ describe('the groups', () => {
       expect(groupOfKey(r.dataset.key!)).toBe('storage')
   })
 
+  it('puts a switch on the line of its name on a phone, and the value of another kind under it', async () => {
+    await open(undefined, undefined, '/admin/settings/features')
+    const sw = row('features.tokens')
+    expect(sw.className).toContain('phone:grid-cols-[minmax(0,1fr)_auto]')
+    const cell = sw.querySelector('[role="switch"]')!.closest('[class*="phone:h-7"]')!
+    expect(cell.querySelector('span[aria-hidden="true"]')!.className).toContain('phone:hidden')
+    expect(sw.querySelector('[role="radiogroup"]')!.closest('[class*="phone:col-span-2"]')).not.toBeNull()
+    await m?.unmount()
+    await open()
+    expect(row('registration.perHour').className).not.toContain('phone:grid-cols')
+  })
+
   it('says what the columns are once for a section, not in each row', async () => {
     await open()
     const heads = document.querySelectorAll('[data-slot="column-header"]')

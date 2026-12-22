@@ -36,8 +36,8 @@ export function AdminPageHeader({
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const detail = leading !== undefined
-  // A button in the slot is its own size on a desktop (32 px, centered in the 40 px title row) and 40 px on a touch screen,
-  // whichever page put it there; the height is the coarse pointer's alone, never a page's own class.
+  // A button in the slot is its own size on a desktop (32 px, centered in the 40 px title row), 40 px on a tablet and 36 px on a
+  // phone (the height of the title's row there), whichever page put it there; the height is the coarse pointer's alone, never a page's own class.
   // On a page of a person or an organization the actions sit beside the picture and the title on a desktop, and on a
   // phone take a row of their own under them, the whole width, where they wrap: beside a 64 px picture a long action
   // ("Manage as organization administrator") would run past a 375 px screen.
@@ -48,7 +48,7 @@ export function AdminPageHeader({
       className={
         detail
           ? 'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 max-sm:ml-0 max-sm:basis-full max-sm:justify-start sm:min-h-10'
-          : 'ml-auto flex shrink-0 items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10'
+          : 'ml-auto flex shrink-0 items-center justify-end gap-2 empty:hidden pointer-coarse:*:data-[slot=button]:h-10 phone:*:data-[slot=button]:h-9'
       }
     >
       {actions}

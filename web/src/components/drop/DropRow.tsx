@@ -205,9 +205,10 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           <Inbox aria-hidden="true" />
         </Button>
         <span className="min-w-0 flex-1 pointer-coarse:hidden" />
-        {/* A line of its own for a mouse; on a touch screen it stands between the actions and Delete. */}
+        {/* A line of its own for a mouse; on a touch screen it stands between the actions and Delete, while it has
+            room there. */}
         <p
-          className="min-w-0 flex-1 px-1 text-xs text-muted-foreground pointer-fine:order-last pointer-fine:basis-full pointer-fine:px-0"
+          className="min-w-0 flex-1 basis-24 px-1 text-xs [overflow-wrap:anywhere] text-muted-foreground pointer-fine:order-last pointer-fine:basis-full pointer-fine:px-0"
           data-slot="expires"
         >
           {item.expires ? tdr.item.expires(relativeTime(item.expires)) : tdr.item.keeps}

@@ -182,6 +182,8 @@ describe('what the page shows', () => {
     for (const b of row('01FDROP002').querySelectorAll<HTMLElement>('button, a[download]')) {
       expectTapArea(b, b.getAttribute('aria-label') ?? '')
     }
+    // The expiry shares the line of the actions only while it has room there.
+    expect(row('01FDROP002').querySelector('[data-slot="expires"]')!.className).toContain('basis-24')
     const page = document.querySelector<HTMLElement>('[data-slot="drop-page"]')!
     expect(page.innerHTML).not.toMatch(/\bw-\[\d{3,}px\]|\bmin-w-\[\d{3,}px\]/)
   })

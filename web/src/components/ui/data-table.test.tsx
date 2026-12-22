@@ -1203,6 +1203,8 @@ describe('rows as cards on a phone', () => {
     expect(head.querySelector('[data-slot="card-sort"] select')).not.toBeNull()
     expect(head.querySelector('label input[type="checkbox"]')).not.toBeNull()
     expect(head.className).toContain('phone:flex')
+    // The line runs from the right: a "select all" that wraps to its own line stays over the boxes of the rows.
+    expect(head.querySelector('label:has(> input[type="checkbox"])')!.className).toContain('phone:mr-auto')
     expect(document.querySelector('[data-slot="table-settings"]')).toBeNull()
     // A card is a row of 44 px on a touch screen.
     expect(document.querySelector('li[data-row] div')!.className).toContain('pointer-coarse:min-h-row')

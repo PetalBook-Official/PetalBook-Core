@@ -34,8 +34,8 @@ export const ADMIN_MAX = 'max-w-[1600px]'
 // action, and the line under it is always there (two lines high on a phone, where the text wraps and is cut at two; one
 // on a tablet and a desktop, where it is cut at one), so the tabs stand at the same height on every page.
 export const ADMIN_HEADER_ROW = 'h-10 phone:h-9'
-// (A phone: two lines of 12/16 with no margin, kept only on a page with tabs.)
-export const ADMIN_HEADER_LINE = 'mt-1 h-10 md:h-5 phone:mt-0 phone:h-8'
+// (A phone: two lines of 12/16, kept only on a page with tabs. The margin stays: the action is as tall as its row.)
+export const ADMIN_HEADER_LINE = 'mt-1 h-10 md:h-5 phone:h-8'
 // The readable width of the content of a page that is a form or a detail.
 export const ADMIN_READABLE = 'max-w-6xl'
 // The console's sidebar, open and folded.

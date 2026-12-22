@@ -214,9 +214,14 @@ export default function TodosPage() {
         )}
 
         {filtered && (
-          <label className="mt-3 mb-4 flex max-w-64 flex-col gap-1 text-xs text-muted-foreground pointer-coarse:mt-2 pointer-coarse:mb-0 pointer-coarse:max-w-none pointer-coarse:flex-row pointer-coarse:items-center pointer-coarse:gap-2">
+          <label className="mt-3 mb-4 flex max-w-64 flex-col gap-1 text-xs text-muted-foreground pointer-coarse:mt-2 pointer-coarse:mb-0 pointer-coarse:max-w-80 pointer-coarse:flex-row pointer-coarse:flex-wrap pointer-coarse:items-center pointer-coarse:gap-x-2 phone:max-w-none">
             <span className="pointer-coarse:shrink-0">{ttd.filter.label}</span>
-            <NativeSelect value={tenant} onChange={(e) => setParams(e.target.value ? { org: e.target.value } : {})}>
+            {/* The label goes over the select where the text is too large for both on a line. */}
+            <NativeSelect
+              value={tenant}
+              wrapperClassName="pointer-coarse:w-auto pointer-coarse:min-w-0 pointer-coarse:flex-1 pointer-coarse:basis-40"
+              onChange={(e) => setParams(e.target.value ? { org: e.target.value } : {})}
+            >
               <option value="">{ttd.filter.all}</option>
               <option value={HOME_TENANT}>{ttd.filter.home}</option>
               {orgs.map((o) => (

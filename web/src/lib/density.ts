@@ -20,11 +20,36 @@ export const PILL_GROUP = 'pointer-coarse:gap-x-2 pointer-coarse:gap-y-4'
 // box too: the text is cut by a span inside.)
 export const TEXT_LINK = 'touch-hit-y'
 
-// Settings on a phone: a row's padding, the gap of a stacked row, and the gap under a section's heading.
-export const SETTING_ROW = 'phone:py-2.5 phone:@max-xl:gap-1.5'
+// Settings on a phone: a row's padding, the gap of a row that stacks its control under its words, the gap of a row that
+// keeps a small control beside them (one or the other: together the smaller wins), and the gap under a section's heading.
+export const SETTING_ROW = 'phone:py-2.5'
+export const SETTING_ROW_STACKED = 'phone:@max-xl:gap-1.5'
+export const SETTING_ROW_INLINE = 'pointer-coarse:gap-4'
 export const SECTION_BODY = 'phone:gap-2'
 // A row of the site's settings (components/admin/SettingsPanel).
 export const SITE_SETTING_ROW = 'phone:gap-y-1.5 phone:py-2.5'
+// One that is a switch has it on the line of its name (28 px), and the rule for the layers below across the row under them.
+export const SITE_SWITCH_ROW = 'phone:grid-cols-[minmax(0,1fr)_auto]'
+export const SITE_SWITCH = 'phone:flex phone:h-7 phone:items-center'
+export const SITE_SWITCH_LABEL = 'phone:hidden'
+export const SITE_SWITCH_WIDE = 'phone:col-span-2'
+// The two lines of such a row in its loading shape: the name's, and the rule's with its label.
+export const SITE_SWITCH_LINE = 'phone:h-7'
+export const SITE_RULE_LINES = 'phone:h-14'
+export const SITE_CELL = 'phone:gap-1'
+// An organization's: the label and the switch that follows the layer above share a line, and a value that is a switch joins
+// them, each switch beside its own words (ORG_FOLLOW); the line wraps, and whatever is wider takes a line of its own.
+export const ORG_VALUE_CELL = 'phone:flex phone:flex-wrap phone:items-center phone:justify-between phone:gap-x-3'
+export const ORG_FOLLOW = 'phone:order-first phone:mr-auto'
+export const ORG_VALUE_PARTS = 'phone:contents phone:[&>:not(label,[data-inline])]:basis-full'
+// The places of the captcha: the switch at the end of its name's line, the two fields of one that is on side by side.
+export const CAPTCHA_PLACE = 'phone:grid-cols-[minmax(0,1fr)_5rem] phone:gap-x-2 phone:gap-y-0 phone:py-0'
+export const CAPTCHA_PLACE_NAME = 'phone:col-span-2 phone:min-h-row phone:flex-row-reverse phone:justify-between'
+export const CAPTCHA_PLACE_FIELD = 'phone:mb-2.5'
+// A person's usage: who and what can be done on one line, the numbers on the next.
+export const USAGE_ROW = 'phone:gap-y-1 phone:py-2'
+export const USAGE_WHO = 'phone:basis-[calc(100%-8rem)]'
+export const USAGE_NUMBERS = 'phone:order-2 phone:flex phone:flex-wrap'
 // Values read, not edited: the name beside its value, in two columns.
 export const VALUE_COLUMNS = 'phone:grid-cols-[auto_minmax(0,1fr)] phone:gap-x-4 phone:gap-y-2'
 

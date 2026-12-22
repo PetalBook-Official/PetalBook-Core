@@ -22,7 +22,7 @@ import { tu } from '@/i18n/usage'
 import { OwnLimits } from './OwnLimits'
 import { ownTenantOf } from '@/lib/access'
 import { Avatar } from '@/components/people/Avatar'
-import { SECTION_STACK } from '@/lib/density'
+import { SECTION_STACK, USAGE_NUMBERS, USAGE_ROW, USAGE_WHO } from '@/lib/density'
 
 // Usage, for administrators: what each tenant uses (a site administrator sees them all) and what each person uses, the
 // most disk first. A tenant's row narrows the people to it. Every number is a stored measurement: nothing here measures.
@@ -219,8 +219,11 @@ function PeopleUsage({
 
 function PersonRow({ person: p, onEdit }: { person: PersonUsage; onEdit: () => void }) {
   return (
-    <li className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5" data-person={p.user.id}>
-      <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+    <li
+      className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5 ${USAGE_ROW}`}
+      data-person={p.user.id}
+    >
+      <div className={`flex min-w-0 flex-1 basis-48 items-center gap-3 ${USAGE_WHO}`}>
         <Avatar id={p.user.id} name={p.user.name} username={p.user.username} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -234,7 +237,10 @@ function PersonRow({ person: p, onEdit }: { person: PersonUsage; onEdit: () => v
           <div className="truncate text-xs text-muted-foreground">{p.user.username}</div>
         </div>
       </div>
-      <dl className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-0.5 text-xs @xl:grid-cols-3" data-slot="person-numbers">
+      <dl
+        className={`grid min-w-0 grid-cols-1 gap-x-4 gap-y-0.5 text-xs @xl:grid-cols-3 ${USAGE_NUMBERS}`}
+        data-slot="person-numbers"
+      >
         {(['spaces', 'bytes', 'pages'] as const).map((k) => {
           const part = share(p[k], p.limits[k])
           return (
@@ -252,7 +258,7 @@ function PersonRow({ person: p, onEdit }: { person: PersonUsage; onEdit: () => v
           )
         })}
       </dl>
-      <span className="text-xs text-muted-foreground">
+      <span className="text-xs text-muted-foreground phone:order-2">
         {p.measuredAt ? absoluteTime(p.measuredAt) : tu.neverMeasured}
       </span>
       <Button type="button" variant="ghost" size="sm" aria-label={tu.admin.editLimitsFor(p.user.name)} onClick={onEdit}>

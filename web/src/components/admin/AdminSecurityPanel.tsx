@@ -41,7 +41,7 @@ import {
   type Part,
   type RoleChoice,
 } from './securityDraft'
-import { SECTION_STACK_Y } from '@/lib/density'
+import { CAPTCHA_PLACE, CAPTCHA_PLACE_FIELD, CAPTCHA_PLACE_NAME, SECTION_STACK_Y } from '@/lib/density'
 
 const MODES: readonly LoginMode[] = ['dual', 'sso_first', 'sso_redirect', 'local_only']
 const CAPTCHAS: readonly CaptchaProvider[] = ['image', 'turnstile', 'recaptcha', 'hcaptcha']
@@ -408,10 +408,10 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                 return (
                   <li
                     key={c}
-                    className="grid grid-cols-1 gap-3 px-3 py-3 @xl:grid-cols-[minmax(0,1fr)_auto_auto] @xl:items-center"
+                    className={`grid grid-cols-1 gap-3 px-3 py-3 @xl:grid-cols-[minmax(0,1fr)_auto_auto] @xl:items-center ${CAPTCHA_PLACE}`}
                     data-context={c}
                   >
-                    <label className="flex items-center gap-2 text-sm font-medium">
+                    <label className={`flex items-center gap-2 text-sm font-medium ${CAPTCHA_PLACE_NAME}`}>
                       <Switch
                         disabled={saving}
                         checked={x.on}
@@ -420,8 +420,10 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                       />
                       {tsec.captcha.context[c]}
                     </label>
+                    {/* A phone leaves out the fields of a place that asks nothing: they are not to be changed. */}
                     <NativeSelect
                       className="w-full @xl:w-44"
+                      wrapperClassName={x.on ? CAPTCHA_PLACE_FIELD : 'phone:hidden'}
                       aria-label={`${tsec.captcha.context[c]}: ${tsec.captcha.when}`}
                       value={x.when}
                       disabled={!x.on || saving}
@@ -432,7 +434,7 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                     </NativeSelect>
                     {x.when === 'after_failures' ? (
                       <Input
-                        className="w-full @xl:w-24"
+                        className={`w-full @xl:w-24 ${x.on ? CAPTCHA_PLACE_FIELD : 'phone:hidden'}`}
                         type="number"
                         inputMode="numeric"
                         aria-label={`${tsec.captcha.context[c]}: ${tsec.captcha.failures}`}

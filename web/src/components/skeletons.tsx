@@ -27,7 +27,22 @@ import {
   sourceColumn,
 } from '@/components/layout/frames'
 import type { PageWidth } from '@/lib/pageWidth'
-import { ENTRY_SKELETON, GREETING_LINE, LIST_ROW, SECTION_BODY, SECTION_STACK, SETTING_ROW } from '@/lib/density'
+import {
+  ENTRY_SKELETON,
+  GREETING_LINE,
+  LIST_ROW,
+  SECTION_BODY,
+  SECTION_STACK,
+  SETTING_ROW,
+  SETTING_ROW_INLINE,
+  SETTING_ROW_STACKED,
+  SITE_RULE_LINES,
+  SITE_SETTING_ROW,
+  SITE_SWITCH,
+  SITE_SWITCH_LINE,
+  SITE_SWITCH_ROW,
+  SITE_SWITCH_WIDE,
+} from '@/lib/density'
 
 // What a page shows while it is read: bars in the places its content will be. One shape per kind of page, each in the
 // container of the real page (components/layout/frames), so nothing moves when the page arrives. A shape that stands
@@ -100,7 +115,7 @@ function SettingRow({ toggle, help = true }: { toggle?: boolean; help?: boolean 
   return (
     <div
       data-skeleton-row=""
-      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${toggle ? 'pointer-coarse:gap-4 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5' : '@max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5'}`}
+      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${toggle ? `${SETTING_ROW_INLINE} pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`}`}
     >
       <div className="min-w-0 flex-1">
         <Line line="h-5" bar="h-4" w="w-2/5" />
@@ -253,13 +268,14 @@ export function SettingsTableSkeleton({ groups = [6, 3] }: { groups?: number[] }
                   <div
                     key={i}
                     data-skeleton-row=""
-                    className={`grid items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} ${SETTING_COLS}`}
+                    className={`grid items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} ${SITE_SETTING_ROW} ${SITE_SWITCH_ROW} ${SETTING_COLS}`}
                   >
-                    <Line line="h-(--ctl)" bar="h-4" w="w-3/5 max-w-60" />
-                    <div className="flex h-(--ctl) items-center">
+                    <Line line={`h-(--ctl) ${SITE_SWITCH_LINE}`} bar="h-4" w="w-3/5 max-w-60" />
+                    <div className={`flex h-(--ctl) items-center ${SITE_SWITCH}`}>
                       <Skeleton className="h-5 w-9 rounded-full" />
                     </div>
-                    <Skeleton className="h-(--ctl) w-full" />
+                    {/* The rule: on a phone its label over it. */}
+                    <Skeleton className={`h-(--ctl) w-full ${SITE_RULE_LINES} ${SITE_SWITCH_WIDE}`} />
                   </div>
                 ))}
               </div>

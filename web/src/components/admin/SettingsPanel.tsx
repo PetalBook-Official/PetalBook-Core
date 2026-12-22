@@ -60,7 +60,17 @@ import {
   type SettingGroupId,
 } from './settings/categories'
 import { SECTION_STACK } from '@/lib/density'
-import { SITE_SETTING_ROW } from '@/lib/density'
+import {
+  ORG_FOLLOW,
+  ORG_VALUE_CELL,
+  ORG_VALUE_PARTS,
+  SITE_CELL,
+  SITE_SETTING_ROW,
+  SITE_SWITCH,
+  SITE_SWITCH_LABEL,
+  SITE_SWITCH_ROW,
+  SITE_SWITCH_WIDE,
+} from '@/lib/density'
 
 const ts = tt.settings
 
@@ -524,14 +534,19 @@ function ColumnHeader({ rule = true, tenant = false }: { rule?: boolean; tenant?
   )
 }
 
-// One control of a row, in its column. `span` makes it take the value's and the rule's columns together.
+// One control of a row, in its column. `span` makes it take the value's and the rule's columns together. `phone` is what a
+// phone makes of it: a switch on the line of the row's name (its label goes, as beside any other switch), the rule under
+// such a line, or an organization's value with its label and its switches on one line.
+const PHONE_CELL = { switch: SITE_SWITCH, wide: `${SITE_CELL} ${SITE_SWITCH_WIDE}`, org: ORG_VALUE_CELL }
 function Cell({
   label,
   span,
   below,
+  phone,
   children,
 }: {
   label: string
+  phone?: keyof typeof PHONE_CELL
   span?: boolean
   // Under the value, in the columns of the value and the rule together (a value that needs the width).
   below?: boolean
@@ -539,11 +554,13 @@ function Cell({
 }) {
   return (
     <div
-      // A phone: a switch stands on the line of its name.
-      className={`grid min-w-0 content-start gap-1.5 phone:has-[[role=switch]]:flex phone:has-[[role=switch]]:items-center phone:has-[[role=switch]]:justify-between ${span ? '@min-[46rem]:col-span-2' : ''} ${below ? '@min-[46rem]:col-span-2 @min-[46rem]:col-start-2' : ''}`}
+      className={`grid min-w-0 content-start gap-1.5 ${phone ? PHONE_CELL[phone] : SITE_CELL} ${span ? '@min-[46rem]:col-span-2' : ''} ${below ? '@min-[46rem]:col-span-2 @min-[46rem]:col-start-2' : ''}`}
     >
       {label && (
-        <span aria-hidden="true" className="text-xs text-muted-foreground @min-[46rem]:in-data-[columns]:hidden">
+        <span
+          aria-hidden="true"
+          className={`text-xs text-muted-foreground @min-[46rem]:in-data-[columns]:hidden ${phone === 'switch' ? SITE_SWITCH_LABEL : ''}`}
+        >
           {label}
         </span>
       )}
@@ -626,9 +643,21 @@ function RowTitle({
 }
 
 // Where a row stands alone (a page of its own with one setting), it keeps a Save button of its own.
-function OwnSave({ busy, dirty, onSave }: { busy: boolean; dirty: boolean; onSave: () => void }) {
+function OwnSave({
+  busy,
+  dirty,
+  wide = false,
+  onSave,
+}: {
+  busy: boolean
+  dirty: boolean
+  wide?: boolean
+  onSave: () => void
+}) {
   return (
-    <div className="flex justify-end @min-[46rem]:col-span-2 @min-[46rem]:col-start-2">
+    <div
+      className={`flex justify-end @min-[46rem]:col-span-2 @min-[46rem]:col-start-2 ${wide ? SITE_SWITCH_WIDE : ''}`}
+    >
       <Button type="button" size="sm" className="w-full sm:w-auto" disabled={busy || !dirty} onClick={onSave}>
         <Save aria-hidden="true" />
         {busy ? ts.saving : ts.save}
@@ -718,6 +747,8 @@ export function SiteRow({
   }
   const changeLower = (l: SettingLower) => write({ lower: l, autoLock: false, ruleChosen: true })
   const doc = s.kind === 'doc'
+  // A phone has the switch on the line of the name.
+  const onLine = s.kind === 'boolean'
   const dirtyValue = !doc && !s.site.fromFlag && !same(value, s.site.value)
   const dirtyLower = !sameRule(lower, s.site.lower)
   const dirty = dirtyValue || dirtyLower
@@ -746,7 +777,7 @@ export function SiteRow({
   }
   return (
     <li
-      className={ROW}
+      className={`${ROW} ${onLine ? SITE_SWITCH_ROW : ''}`}
       data-slot="setting-row"
       data-key={s.key}
       data-setting-id={rowId}
@@ -768,7 +799,7 @@ export function SiteRow({
         {!managed && capability.dialog}
       </div>
       <>
-        <Cell label={doc ? '' : ts.defaultValue}>
+        <Cell label={doc ? '' : ts.defaultValue} phone={onLine ? 'switch' : undefined}>
           {!doc && (
             <ValueEditor
               kind={s.kind}
@@ -794,7 +825,7 @@ export function SiteRow({
             />
           )}
         </Cell>
-        <Cell label={ts.canChange}>
+        <Cell label={ts.canChange} phone={onLine ? 'wide' : undefined}>
           {s.ownPeopleOnly ? (
             <p className="text-xs text-muted-foreground" data-slot="own-people-only">
               {ts.ownPeopleOnly}
@@ -813,7 +844,7 @@ export function SiteRow({
             />
           )}
         </Cell>
-        {!managed && <OwnSave busy={busy} dirty={dirty} onSave={() => void saveAlone()} />}
+        {!managed && <OwnSave busy={busy} dirty={dirty} wide={onLine} onSave={() => void saveAlone()} />}
       </>
     </li>
   )
@@ -974,16 +1005,18 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
         <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
       </div>
       <>
-        <Cell label={doc ? '' : ts.tenantValue} span={frozen || s.kind === 'doc'}>
+        <Cell label={doc ? '' : ts.tenantValue} span={frozen || s.kind === 'doc'} phone={doc ? undefined : 'org'}>
           {doc && lockLine}
           {!doc && (
-            <div className="grid gap-2">
+            <div className={`grid gap-2 ${ORG_VALUE_PARTS}`}>
               {fixed ? (
                 lockLine
               ) : (
                 <>
                   {/* As tall as the first line of the row, so that its center is the name's. */}
-                  <label className="flex min-h-6 w-fit max-w-full items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11 @min-[46rem]:min-h-(--ctl) @min-[46rem]:pointer-coarse:min-h-(--ctl)">
+                  <label
+                    className={`flex min-h-6 w-fit max-w-full items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11 @min-[46rem]:min-h-(--ctl) @min-[46rem]:pointer-coarse:min-h-(--ctl) ${s.kind === 'boolean' ? ORG_FOLLOW : ''}`}
+                  >
                     <Switch
                       checked={follow}
                       disabled={busy}
@@ -993,7 +1026,11 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
                     <span>{ts.follow}</span>
                   </label>
                   {/* Following, the value is the layer above's: shown, grayed out and not to be edited. */}
-                  <div data-slot="value-editor" data-inherited={follow ? '' : undefined}>
+                  <div
+                    data-slot="value-editor"
+                    data-inherited={follow ? '' : undefined}
+                    data-inline={s.kind === 'boolean' ? '' : undefined}
+                  >
                     <ValueEditor
                       kind={s.kind}
                       value={follow ? s.effective : value}
