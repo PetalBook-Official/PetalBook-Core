@@ -295,3 +295,62 @@ func entryOf(t *testing.T, r *spaces.Registry, id string) spaces.Entry {
 	}
 	return e
 }
+
+// A copy of a server's space is never the space that holds the person's
+// preferences: not as the first space there is, not when the personal one goes.
+func TestACopyNeverBecomesThePersonalSpace(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r, db := newReg(t)
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	c, err := r.Insert(ctx, spaces.Entry{ID: "C", Name: "Shared", Inbox: "Inbox", Account: "acc", Created: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Personal(); ok || c.Personal || !c.IsCopy() {
+		t.Fatalf("the copy is the personal space: %+v", c)
+	}
+	if a := ins(t, r, "A", "Mine", "", at.Add(time.Hour)); !a.Personal {
+		t.Error("the first space of the engine's own is not the personal one")
+	}
+	if promoted, err := r.Delete(ctx, "A"); err != nil || promoted != "" {
+		t.Errorf("promoted %q, %v", promoted, err)
+	}
+	if _, ok := r.Personal(); ok {
+		t.Error("the copy became the personal space")
+	}
+	again, err := spaces.Load(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := again.Get("C"); !ok || e.Account != "acc" || e.Personal {
+		t.Errorf("read again: %+v", e)
+	}
+}
+
+// What is written with a space's row is written with it or not at all.
+func TestInsertAndDeleteWithMoreInTheSameTransaction(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r, db := newReg(t)
+	fail := errors.New("no")
+	bad := func(q userstate.Q) error {
+		if _, err := q.Exec(ctx, `INSERT INTO meta(key, value) VALUES ('x', 'y')`); err != nil {
+			t.Error(err)
+		}
+		return fail
+	}
+	count := func() (n int) {
+		if err := db.Q().QueryRow(ctx, `SELECT (SELECT COUNT(*) FROM spaces) + (SELECT COUNT(*) FROM meta WHERE key = 'x')`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if _, err := r.InsertWith(ctx, spaces.Entry{ID: "A", Name: "A", Inbox: "I"}, bad); !errors.Is(err, fail) || count() != 0 || r.Len() != 0 {
+		t.Fatalf("%v, %d rows, %d spaces", err, count(), r.Len())
+	}
+	ins(t, r, "A", "A", "", time.Now())
+	if _, err := r.DeleteWith(ctx, "A", bad); !errors.Is(err, fail) || count() != 1 || r.Len() != 1 {
+		t.Fatalf("%v, %d rows, %d spaces", err, count(), r.Len())
+	}
+}

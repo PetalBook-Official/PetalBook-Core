@@ -465,6 +465,9 @@ var ErrNotConnected = errors.New("the space is not connected to a repository")
 func (r *RemoteService) Key(id string, rotate bool) (public, fingerprint string, err error) {
 	r.opMu.Lock()
 	defer r.opMu.Unlock()
+	if e, ok := r.reg.Get(id); ok && e.IsCopy() {
+		return "", "", ErrCopy
+	}
 	if rotate {
 		if e, ok := r.reg.Get(id); ok {
 			if cfg, on := ParseRemoteConfig(e.Remote); on && cfg.Credential == CredSSH {
@@ -493,6 +496,9 @@ func (r *RemoteService) Connect(ctx context.Context, id string, sp *space.Space,
 	e, ok := r.reg.Get(id)
 	if !ok {
 		return RemoteInfo{}, ErrNotFound
+	}
+	if e.IsCopy() {
+		return RemoteInfo{}, ErrCopy
 	}
 	prev, wasConnected := ParseRemoteConfig(e.Remote)
 	creds := r.opt.Creds

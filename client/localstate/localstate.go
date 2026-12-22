@@ -27,7 +27,7 @@ import (
 // Version is the schema this build writes and reads (PRAGMA user_version).
 // A file with another version is refused, never changed: a newer one was made
 // by a newer engine.
-const Version = 3
+const Version = 4
 
 // schema makes the tables. Text compares as bytes (SQLite's own default), as
 // the server's tables are made to.
@@ -43,7 +43,9 @@ CREATE TABLE meta (
 -- spaces is the registry of the spaces the engine serves (client/spaces).
 -- name and inbox cache what the space says, so a listing never opens a space.
 -- pinned_at (milliseconds, the pin order) and visited_at are the person's own
--- view of the space; NULL for a space never pinned or visited.
+-- view of the space; NULL for a space never pinned or visited. account is the
+-- account (accounts.id) a copy of a server's space belongs to, '' for a space
+-- that is the engine's own.
 CREATE TABLE spaces (
   id       TEXT PRIMARY KEY,
   path     TEXT NOT NULL DEFAULT '',
@@ -55,7 +57,8 @@ CREATE TABLE spaces (
   sync     TEXT NOT NULL DEFAULT 'local',
   remote   TEXT NOT NULL DEFAULT '{}',
   pinned_at  INTEGER,
-  visited_at INTEGER
+  visited_at INTEGER,
+  account    TEXT NOT NULL DEFAULT ''
 );
 CREATE UNIQUE INDEX spaces_path ON spaces(path) WHERE path <> '';
 
@@ -122,6 +125,102 @@ CREATE TABLE notification_seen (
 );
 `
 
+// copiesSchema makes the tables of the copies of servers' spaces
+// (client/copies, docs/design/milestones/server-spaces-offline.md, 4.1). They
+// came with version 4.
+const copiesSchema = `
+-- accounts are the persons of servers whose spaces are kept here. id is the
+-- name of the account's folder. personal_done: the person's own space was kept
+-- once by itself, and never is again.
+CREATE TABLE accounts (
+  id            TEXT PRIMARY KEY,
+  origin        TEXT NOT NULL,
+  person        TEXT NOT NULL,
+  name          TEXT NOT NULL DEFAULT '',
+  personal_done INTEGER NOT NULL DEFAULT 0,
+  created       INTEGER NOT NULL,
+  UNIQUE (origin, person)
+);
+
+-- account_credentials are what an account is reached with; the secret itself
+-- is in a file. state is ok or ended; ended_copies is what the server said is
+-- to become of the copies when it ended ('' when it did not say).
+CREATE TABLE account_credentials (
+  account      TEXT NOT NULL,
+  id           TEXT NOT NULL,
+  kind         TEXT NOT NULL,
+  state        TEXT NOT NULL DEFAULT 'ok',
+  ended_copies TEXT NOT NULL DEFAULT '',
+  created      INTEGER NOT NULL,
+  PRIMARY KEY (account, id)
+);
+
+-- copies are the server's spaces kept here. id is the space's id here
+-- (spaces.id; there is no such row yet while state is making), space its id on
+-- the server. shared is the last commit both have. looked is the commit of the
+-- copy whose changes have all been sent or are held (held, JSON): any other
+-- commit means something is to be sent. unsent counts the files that differ
+-- from shared. move (JSON) is a move of the files that was begun, '' for none.
+-- removing says why the copy is being removed, '' when it is not.
+CREATE TABLE copies (
+  id         TEXT PRIMARY KEY,
+  account    TEXT NOT NULL,
+  space      TEXT NOT NULL,
+  credential TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  personal   INTEGER NOT NULL DEFAULT 0,
+  role       TEXT NOT NULL DEFAULT '',
+  branch     TEXT NOT NULL DEFAULT '',
+  assets     TEXT NOT NULL DEFAULT '',
+  max_file   INTEGER NOT NULL DEFAULT 0,
+  state      TEXT NOT NULL,
+  reason     TEXT NOT NULL DEFAULT '',
+  shared     TEXT NOT NULL DEFAULT '',
+  looked     TEXT NOT NULL DEFAULT '',
+  unsent     INTEGER NOT NULL DEFAULT 0,
+  held       TEXT NOT NULL DEFAULT '[]',
+  move       TEXT NOT NULL DEFAULT '',
+  removing   TEXT NOT NULL DEFAULT '',
+  synced     INTEGER,
+  created    INTEGER NOT NULL,
+  UNIQUE (account, space)
+);
+
+-- copy_sends is the one change of a copy that was sent, or was about to be,
+-- and is not known to be settled. It is written before the first byte goes.
+CREATE TABLE copy_sends (
+  copy     TEXT PRIMARY KEY,
+  change_id TEXT NOT NULL,
+  base     TEXT NOT NULL,
+  cut      TEXT NOT NULL,
+  files    TEXT NOT NULL,
+  accepted TEXT NOT NULL DEFAULT '',
+  created  INTEGER NOT NULL
+);
+
+-- copy_confirms are the removals the server asked for that were carried out
+-- and that it has not been told of ('*' for all of an account).
+CREATE TABLE copy_confirms (
+  account TEXT NOT NULL,
+  space   TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  PRIMARY KEY (account, space)
+);
+
+-- copy_assets is what an account's attachment cache holds, by the server's
+-- space and the path below assets/.
+CREATE TABLE copy_assets (
+  account TEXT NOT NULL,
+  space   TEXT NOT NULL,
+  path    TEXT NOT NULL,
+  blob    TEXT NOT NULL,
+  size    INTEGER NOT NULL,
+  used    INTEGER NOT NULL,
+  PRIMARY KEY (account, space, path)
+);
+CREATE INDEX copy_assets_used ON copy_assets(account, used);
+`
+
 // State is the engine's database. It is safe for concurrent use.
 type State struct {
 	db *sql.DB
@@ -168,16 +267,8 @@ func (s *State) prepare(ctx context.Context) error {
 		switch {
 		case v == Version:
 			return nil
-		case v == 2:
-			// Version 3 adds the person's pins and visits to the spaces.
-			if _, err := q.Exec(ctx, `ALTER TABLE spaces ADD COLUMN pinned_at INTEGER`); err != nil {
-				return err
-			}
-			if _, err := q.Exec(ctx, `ALTER TABLE spaces ADD COLUMN visited_at INTEGER`); err != nil {
-				return err
-			}
-			_, err := q.Exec(ctx, `PRAGMA user_version = `+strconv.Itoa(Version))
-			return err
+		case v == 2 || v == 3:
+			return upgrade(ctx, q, v)
 		case v != 0:
 			return fmt.Errorf("the file is of schema version %d; this engine reads version %d", v, Version)
 		}
@@ -188,12 +279,31 @@ func (s *State) prepare(ctx context.Context) error {
 		if tables != 0 {
 			return errors.New("the file is not an engine's state: it has tables and no schema version")
 		}
-		if _, err := q.Exec(ctx, schema); err != nil {
+		if _, err := q.Exec(ctx, schema+copiesSchema); err != nil {
 			return err
 		}
 		_, err := q.Exec(ctx, `PRAGMA user_version = `+strconv.Itoa(Version))
 		return err
 	})
+}
+
+// upgrade brings a file of version 2 or 3 to this one, in the caller's
+// transaction: a crash leaves the file as it was.
+func upgrade(ctx context.Context, q userstate.Q, from int) error {
+	var steps []string
+	if from < 3 {
+		// Version 3 adds the person's pins and visits to the spaces.
+		steps = append(steps, `ALTER TABLE spaces ADD COLUMN pinned_at INTEGER`, `ALTER TABLE spaces ADD COLUMN visited_at INTEGER`)
+	}
+	// Version 4 adds the copies of servers' spaces.
+	steps = append(steps, `ALTER TABLE spaces ADD COLUMN account TEXT NOT NULL DEFAULT ''`, copiesSchema,
+		`PRAGMA user_version = `+strconv.Itoa(Version))
+	for _, stmt := range steps {
+		if _, err := q.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Close closes the file.

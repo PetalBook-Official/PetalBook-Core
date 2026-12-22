@@ -400,6 +400,9 @@ func (s *Service) Update(ctx context.Context, id string, name, inbox *string) (E
 	if !ok {
 		return Entry{}, ErrNotFound
 	}
+	if e.IsCopy() {
+		return Entry{}, ErrCopy
+	}
 	if inbox == nil {
 		newInbox = e.Inbox
 	}
@@ -448,6 +451,9 @@ func (s *Service) Remove(ctx context.Context, id string, deleteFiles bool) (prom
 	e, ok := s.reg.Get(id)
 	if !ok {
 		return "", ErrNotFound
+	}
+	if e.IsCopy() {
+		return "", ErrCopy
 	}
 	if deleteFiles && !s.opt.Layout.Managed(e) {
 		return "", ErrExternalPath
