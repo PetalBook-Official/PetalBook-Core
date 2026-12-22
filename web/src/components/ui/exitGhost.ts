@@ -21,7 +21,7 @@ export const exitGhostSwitch = {
 // A copy of an element for the eye alone, while it leaves: inert, out of the accessibility tree, with no ids, names or
 // roles, so nothing in the page (a shortcut, a label, a password manager, a screen reader) takes it for the real one.
 // Nothing typed stays in it, except in a field marked `data-ghost-text` (the address and the used code on the
-// sign-in page). A password field becomes an empty box of the same size, and so does a frame, which
+// sign-in page, the quick note). A password field becomes an empty box of the same size, and so does a frame, which
 // would load again.
 export function makeGhost(from: HTMLElement): HTMLElement {
   const ghost = from.cloneNode(true) as HTMLElement

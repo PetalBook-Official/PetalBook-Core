@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useConnections, useSession } from '@/api/hooks'
+import { useOutside } from '@/components/settings/useSettings'
 import { useStorageTarget } from '@/api/storageTarget'
 import { useScope } from '@/components/admin/TenantScope'
 import {
@@ -92,6 +93,7 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
   const [error, setError] = useState('')
   const [chosen, setChosen] = useState('')
   const field = useId()
+  const outside = useOutside('connections')
   // The first provider unless the person says another (it is the only one on most servers).
   const provider = providers.some((p) => p.id === chosen) ? chosen : (providers[0]?.id ?? 'github')
   const start = useMutation({
@@ -102,7 +104,7 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
         of === 'org' ? account.trim() : undefined,
         provider === 'github' ? undefined : provider,
       ),
-    onSuccess: ({ url }) => window.location.assign(url),
+    onSuccess: ({ url }) => outside.leave(url),
     onError: (e) => setError(e instanceof ApiError ? e.message : c.startFailed),
   })
   // Not known yet: neither the form nor the note, so that the form is not shown and then taken away.

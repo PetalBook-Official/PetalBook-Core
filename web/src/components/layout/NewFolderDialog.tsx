@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useToldByToast } from './useSpaceState'
 import { checkFolderName } from '@/lib/folders'
 import { t } from '@/i18n'
 
@@ -40,6 +41,7 @@ function NewFolderForm({ parent, spaceName, onDone }: { parent: string; spaceNam
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
   const create = useCreateFolder()
+  const { told } = useToldByToast()
 
   const submit = async () => {
     const checked = checkFolderName(parent, value)
@@ -49,6 +51,7 @@ function NewFolderForm({ parent, spaceName, onDone }: { parent: string; spaceNam
       await create.mutateAsync(checked.path)
       onDone()
     } catch (e) {
+      if (told(e, t.folder.failed)) return
       if (isConflict(e) || (e instanceof ApiError && e.code === 'exists')) setError(t.folder.exists)
       else if (e instanceof ApiError && e.code === 'invalid') setError(e.message || t.folder.invalid)
       else toast.error(t.fmt.labeled(t.folder.failed, e instanceof Error ? e.message : ''))

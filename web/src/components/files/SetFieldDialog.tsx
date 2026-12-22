@@ -16,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { fieldChoices, refusedPagesOf } from '@/lib/bulk'
 import { errorMessage } from '@/api/hooks'
 import { t } from '@/i18n'
@@ -42,6 +43,7 @@ export default function SetFieldDialog({
   onClose: () => void
 }) {
   const batch = useBatchPages()
+  const { told } = useToldByToast()
   const choices = useMemo(() => fieldChoices(type), [type])
   const [pick, setPick] = useState<string>(choices[0]?.key ?? OTHER)
   const [otherKey, setOtherKey] = useState('')
@@ -75,6 +77,7 @@ export default function SetFieldDialog({
       onDone()
       onClose()
     } catch (e) {
+      if (told(e, tbk.failed)) return
       const named = refusedPagesOf(e)
       if (named.length > 0) setRefused(named)
       else toast.error(t.fmt.labeled(tbk.failed, errorMessage(e, '')))

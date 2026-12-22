@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Copy, ExternalLink, Globe, Save, Upload } from 'lucide-react'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
+import { useSettingsLink } from '@/components/settings/useSettings'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import {
@@ -498,7 +499,7 @@ function GithubGuide({
   onSave: () => void
 }) {
   // Settings is open over a page: the place to return to travels along to the next section.
-  const { state } = useLocation()
+  const { state } = useSettingsLink()
   const g = a.github.guide
   const repo = f.repo.trim()
   const domain = f.domain.trim().toLowerCase()

@@ -111,11 +111,8 @@ describe('the section', () => {
     expect(org.getAttribute('href')).toBe('/admin/t/T1/users')
     expect(org.textContent).toBe(tda.orgMembers('Acme'))
     const space = blockers()!.querySelector<HTMLAnchorElement>('[data-blocker="needs_heir"] a')!
-    expect(space.getAttribute('href')).toBe('/settings/members')
+    expect(space.getAttribute('href')).toBe('/settings/members?space=S1')
     expect(space.textContent).toBe(tda.spaceMembers('Readers'))
-    // Following it opens the members of that space.
-    await click(space)
-    expect(localStorage.getItem('pb.space')).toBe('S1')
   })
 })
 

@@ -15,6 +15,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import { api, markSignedIn } from '@/api/client'
+import { forgetSpace, tabSpace } from '@/api/hooks'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import type { FixtureOptions } from '@/api/fixtures/data/model'
 import { fixtureFetch } from '@/api/fixtures/fetch'
@@ -184,6 +185,8 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
       globalThis.fetch = real
       restoreXhr()
       markSignedIn()
+      // The next mount is another tab: it has chosen no space.
+      forgetSpace(tabSpace())
     },
   }
 }
