@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useCreateLocalSpace } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
@@ -13,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { t } from '@/i18n'
+import { useToldByToast } from './useSpaceState'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { Reveal } from '@/components/ui/motion'
@@ -44,6 +46,7 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
   const [fieldError, setFieldError] = useState<{ name?: string; path?: string }>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const { gone, told } = useToldByToast()
   const nameInput = useRef<HTMLInputElement>(null)
   useEffect(() => nameInput.current?.select(), [])
 
@@ -69,9 +72,12 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
         ...(wantedInbox ? { inbox: wantedInbox } : adopt ? {} : { inbox: t.inbox.folderName }),
         ...(adopt ? { path: folder } : {}),
       })
+      // The person has gone to another space meanwhile: they stay there.
+      if (gone.current) return void toast.success(t.spaces.made(space.name))
       onCreated(space)
       onClose()
     } catch (err) {
+      if (told(err, t.spaces.new)) return
       setBusy(false)
       if (err instanceof ApiError && err.code === 'exists') setFieldError({ path: t.spaces.pathTaken })
       else if (err instanceof ApiError && err.code === 'invalid' && adopt) setFieldError({ path: err.message })

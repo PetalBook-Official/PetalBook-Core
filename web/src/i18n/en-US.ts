@@ -845,6 +845,7 @@ export const en: Messages = {
     settings: 'Space settings…',
     newTitle: 'New space',
     renameTitle: 'Rename space',
+    made: (name) => `Space “${name}” created`,
     nameLabel: 'Space name',
     nameHelp: '1 to 80 characters.',
     nameInvalid: 'The name needs 1 to 80 characters',

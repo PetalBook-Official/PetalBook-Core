@@ -245,7 +245,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
   it('import: the way to the import page', async () => {
     await open('/settings/import')
     await settle(() => panelText().includes(t.import.settingsTitle), 'import')
-    expect(dialog()!.querySelector('a[href$="/import"]')).not.toBeNull()
+    await settle(() => dialog()!.querySelector('a[href="/s/default/import"]') !== null, 'the way there')
   })
 
   it('/settings with no section opens the first one', async () => {

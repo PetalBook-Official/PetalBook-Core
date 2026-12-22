@@ -43,6 +43,7 @@ import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { useSpaceState, useToldByToast } from './useSpaceState'
 
 const CaptureContext = createContext<{ open: () => void; available: boolean } | null>(null)
 
@@ -62,9 +63,12 @@ const dialogOpen = () => document.querySelector('[role="dialog"], [role="alertdi
 export function QuickCaptureProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   // Which opening the form belongs to, until the box has gone: the text is read from storage each time, and closing
-  // still has a form to fade out.
-  const [form, setForm] = useState<number | null>(null)
+  // still has a form to fade out. Of the space it was opened in (useSpaceState): in another the box goes, and the text
+  // typed is kept under its own space.
+  const [form, setForm, dropForm] = useSpaceState<number>()
   const openings = useRef(0)
+  // The spaces a note is on its way in: what was typed for it is still kept, and would be offered to be saved again.
+  const sending = useRef(new Set<string>())
   // What had the focus then, and gets it back. The dialog itself looks too late: the text field takes the focus as it is
   // drawn, which is what brings up a phone's keyboard.
   const opener = useRef<HTMLElement | null>(null)
@@ -74,10 +78,11 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
   const available = space !== undefined && !!space.inbox && canWrite(space)
 
   const show = useCallback(() => {
+    if (sending.current.has(id ?? '')) return void toast(t.capture.saving)
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setForm(++openings.current)
     setOpen(true)
-  }, [])
+  }, [id, setForm])
   const busy = useRef(false)
   const setBusy = useCallback((b: boolean) => {
     busy.current = b
@@ -99,9 +104,9 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
     <CaptureContext.Provider value={value}>
       {children}
       <Dialog
-        open={open && available}
+        open={open && available && form !== null}
         onOpenChange={(o) => (o || !busy.current) && setOpen(o)}
-        onOpenChangeComplete={(o) => !o && setForm(null)}
+        onOpenChangeComplete={(o) => !o && dropForm()}
       >
         {form !== null && space && (
           <CaptureForm
@@ -110,8 +115,10 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
             space={space.id}
             inbox={space.inbox}
             onClose={() => !busy.current && setOpen(false)}
-            onDone={() => setOpen(false)}
+            // A save that ends late does not close a box opened since.
+            onDone={() => openings.current === form && setOpen(false)}
             onBusy={setBusy}
+            sending={sending}
           />
         )}
       </Dialog>
@@ -137,6 +144,7 @@ function CaptureForm({
   onClose,
   onDone,
   onBusy,
+  sending,
 }: {
   opener: RefObject<HTMLElement | null>
   space: string
@@ -144,6 +152,7 @@ function CaptureForm({
   onClose: () => void
   onDone: () => void
   onBusy: (busy: boolean) => void
+  sending: RefObject<Set<string>>
 }) {
   const user = useSession().data?.user?.id
   const key = captureKey(user, space)
@@ -161,6 +170,7 @@ function CaptureForm({
   const field = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const counter = useRef(0)
+  const { gone, told } = useToldByToast()
   const body = noteBody(text)
   // The box cannot be closed while the note is on its way: opened again it
   // would offer the same text to be saved a second time.
@@ -223,13 +233,16 @@ function CaptureForm({
     if ((body === null && images.length === 0) || pending) return
     setError('')
     let page: Page
+    sending.current.add(space)
     try {
       // An untitled page: the text is all there is (docs/design/data-model.md, 3.2).
       page = await create.mutateAsync({ folder: inbox, body: body ?? '', tz: tzOffset() })
     } catch (e) {
       // The box stays open with the text and the pictures.
-      setError(t.fmt.labeled(t.capture.failed, e instanceof Error ? e.message : ''))
+      if (!told(e, t.capture.failed)) setError(t.fmt.labeled(t.capture.failed, e instanceof Error ? e.message : ''))
       return
+    } finally {
+      sending.current.delete(space)
     }
     // The note exists from here on: the kept text is not offered again.
     saveCapture(key, '')
@@ -272,7 +285,9 @@ function CaptureForm({
       setProgress(null)
     }
     if (failed.length) {
-      setOutcome({ page: page.id, failed })
+      // The box went with its space: what could not be added is still told.
+      if (gone.current) toast.error(failed.map((f) => t.capture.failedImage(f.name, f.why)).join(' '))
+      else setOutcome({ page: page.id, failed })
       return
     }
     onDone()
@@ -362,6 +377,8 @@ function CaptureForm({
         <Textarea
           ref={field}
           autoFocus
+          // Stays drawn while a change of space closes the box (ui/exitGhost).
+          data-ghost-text=""
           value={text}
           // Not while it is being saved: what is typed then would be in neither
           // the page nor the kept text.

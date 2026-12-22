@@ -136,7 +136,7 @@ describe('the line above the pages of a space', () => {
     await openSingle('/s/default/f/Work', [UNREADABLE])
     await settle(() => banner() !== null, 'the line')
     expect(banner()!.textContent).toContain(t.settingsNotice.unreadable)
-    expect(banner()!.querySelector('a')!.getAttribute('href')).toBe('/settings/types')
+    expect(banner()!.querySelector('a')!.getAttribute('href')).toBe('/settings/types?space=default')
     await click(byLabel(t.settingsNotice.dismiss))
     expect(banner()).toBeNull()
     await m!.unmount()

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { useOutside } from '@/components/settings/useSettings'
 import { Check, ExternalLink, Link2, RefreshCw, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/api/client'
@@ -164,6 +165,7 @@ function ProviderRow({ provider, admin, installs }: { provider: Provider; admin:
   const labels = labelsFor(provider)
   // Connected and not take each other's place.
   const account = useOpening<HTMLDivElement>(connection === null ? 'none' : 'connected')
+  const outside = useOutside('connections')
   return (
     <div className="flex flex-col gap-6" data-provider={provider.id}>
       <Reveal open={leftovers.length > 0}>
@@ -220,7 +222,7 @@ function ProviderRow({ provider, admin, installs }: { provider: Provider; admin:
           </p>
         )}
       </SettingsSection>
-      {installs && <GitHubInstallations of="mine" returnTo="/settings/connections" />}
+      {installs && <GitHubInstallations of="mine" returnTo={outside.back} />}
     </div>
   )
 }
@@ -263,6 +265,7 @@ function Failure({ providers }: { providers: Provider[] }) {
 
 // Starts connecting on a platform: the address it sends the browser to, and where to come back to.
 function useStartConnect(provider: string, labels: Labels) {
+  const outside = useOutside('connections')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const go = async (viaInstall: boolean) => {
@@ -270,8 +273,8 @@ function useStartConnect(provider: string, labels: Labels) {
     setError('')
     try {
       // Back here, on this section.
-      const { url } = await api.connectionStart(provider, '/settings/connections', viaInstall)
-      window.location.assign(url)
+      const { url } = await api.connectionStart(provider, outside.back, viaInstall)
+      outside.leave(url)
     } catch (e) {
       setBusy(false)
       setError(e instanceof ApiError ? e.message : labels.startFailed)
@@ -490,6 +493,7 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
 // One installation page connects and installs in the same step.
 function NeedsInstall({ provider, login }: { provider: string; login: string }) {
   const owners = useConnectionOwners(provider)
+  const outside = useOutside('connections')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const own = owners.data?.pages[0]?.items.find((o) => o.type === 'User' && o.needsInstall)
@@ -497,8 +501,8 @@ function NeedsInstall({ provider, login }: { provider: string; login: string }) 
     setBusy(true)
     setError('')
     try {
-      const { url } = await api.connectionStart(provider, '/settings/connections', true)
-      window.location.assign(url)
+      const { url } = await api.connectionStart(provider, outside.back, true)
+      outside.leave(url)
     } catch (e) {
       setBusy(false)
       setError(e instanceof ApiError ? e.message : tg.account.startFailed)

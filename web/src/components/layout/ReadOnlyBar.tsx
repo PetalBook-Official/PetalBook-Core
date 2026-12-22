@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router'
 import { Lock } from 'lucide-react'
-import { useSpacePermissions } from '@/api/hooks'
+import { useSpaceId, useSpacePermissions } from '@/api/hooks'
 import { settingsPath } from '@/components/settings/sections'
 import type { SettingsState } from '@/components/settings/useSettings'
 import { settingsPreload } from '@/lib/preload'
@@ -29,6 +29,7 @@ function Bar({
   manage: boolean
 }) {
   const location = useLocation()
+  const space = useSpaceId()
   const r = tu.readOnly
   const used = formatUsed(quota.quota, quota.used)
   const limit = formatUsed(quota.quota, quota.limit)
@@ -56,7 +57,7 @@ function Bar({
               <li>
                 {r.own}{' '}
                 <Link
-                  to={settingsPath('sync')}
+                  to={settingsPath('sync', space)}
                   state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
                   {...settingsPreload}
                   className="inline-flex items-center font-medium underline underline-offset-2 touch-hit-y"

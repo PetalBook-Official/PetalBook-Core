@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,14 +82,20 @@ func TestACallReadsDraftsOnlyWhenItSaysSo(t *testing.T) {
 	queries := []string{"", "folder=A&pins=first&body=1", "q=needle", "q=" + draftMark, "recent=1", "sort=title",
 		url.Values{"folder": {"A"}, "format": {"md"}}.Encode()}
 
-	// Every route that reads.
-	for _, rt := range localRoutes {
+	// Every route that reads; the search of every space is added to them by the
+	// engine.
+	search := searchRoute
+	search.h = func(_ *Handlers, c *Call) { w.l.search(c) }
+	for _, rt := range append(slices.Clone(localRoutes), search) {
 		if rt.method != http.MethodGet {
 			continue
 		}
 		for _, q := range queries {
-			// A search that asks for the mark says it back.
+			// A search that asks for the mark may say it back, and finds nothing.
 			_, out := ask(false, rt, q, "")
+			if strings.Contains(out, `"drafts":`) {
+				t.Errorf("GET %s?%s without OwnDrafts has drafts: %s", rt.pattern, q, out)
+			}
 			if strings.Contains(out, draftMark) && !strings.HasPrefix(q, "q="+draftMark) {
 				t.Errorf("GET %s?%s without OwnDrafts: %s", rt.pattern, q, out)
 			}
@@ -128,6 +135,17 @@ func TestACallReadsDraftsOnlyWhenItSaysSo(t *testing.T) {
 	}
 	if got := w.draftVersion(t, target); got != version {
 		t.Errorf("the draft changed: %s, was %s", got, version)
+	}
+
+	// A search for what only the drafts say finds nothing without OwnDrafts,
+	// and both pages with it.
+	for own, want := range map[bool]bool{false: false, true: true} {
+		for _, rt := range []localRoute{route("GET", "/api/spaces/{space}/pages"), search} {
+			_, out := ask(own, rt, "q="+draftMark, "")
+			if strings.Contains(out, target.ID) != want || strings.Contains(out, linker.ID) != want {
+				t.Errorf("GET %s, OwnDrafts %v: %s", rt.pattern, own, out)
+			}
+		}
 	}
 
 	// The person's own calls have their drafts.

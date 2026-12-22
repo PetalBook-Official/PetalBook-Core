@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { isIconColor } from '@/lib/icons/colors'
 import { noteRecent } from '@/lib/icons/recent'
 import { firstGrapheme, isIconName } from '@/lib/icons/useIcons'
@@ -95,6 +96,7 @@ function PickerForm({
   const [draft, setDraft] = useState<{ icon: string; color: IconColor | '' }>({ icon: first, color: firstColor })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const { told } = useToldByToast()
   const save = async (next: { icon: string; color: IconColor | '' }) => {
     setBusy(true)
     setError('')
@@ -103,6 +105,7 @@ function PickerForm({
       if (next.icon) noteRecent(next.icon)
       onClose()
     } catch (e) {
+      if (told(e, title)) return
       setError(e instanceof Error && e.message ? e.message : t.icons.failed)
       setBusy(false)
     }

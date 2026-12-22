@@ -4,7 +4,7 @@
 // sync section connects it, shows how the connection is doing and disconnects it.
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -73,6 +73,7 @@ import { checkFolderPath } from '@/lib/folders'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { settingsPath } from '@/components/settings/sections'
+import { useOutside, useSettingsLink } from '@/components/settings/useSettings'
 import { t } from '@/i18n'
 import { useSpaceMove } from '@/api/manage'
 import { tm } from '@/i18n/moves'
@@ -556,8 +557,9 @@ function credentialText(remote: Remote): string {
 // An error state that has a code of its own says what to do about it: the GitHub ones are fixed by
 // connecting again, by installing the App again, or by an administrator.
 function ErrorNotice({ remote }: { remote: Remote }) {
-  // Settings is open over a page: the place to return to travels along to the next section.
-  const { state } = useLocation()
+  // Settings is open over a page: the place to return to travels along to the next section, and so does the space.
+  const { state } = useSettingsLink()
+  const outside = useOutside('sync')
   const session = useSession()
   const github = useProvider('github', remote.credential.type === 'connection')
   const [busy, setBusy] = useState(false)
@@ -568,8 +570,8 @@ function ErrorNotice({ remote }: { remote: Remote }) {
   const reconnect = async () => {
     setBusy(true)
     try {
-      const { url } = await api.connectionStart('github', window.location.pathname)
-      window.location.assign(url)
+      const { url } = await api.connectionStart('github', outside.back)
+      outside.leave(url)
     } catch (e) {
       setBusy(false)
       toast.error(t.fmt.labeled(tg.sync.reconnectFailed, e instanceof Error ? e.message : ''))

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { ExternalLink } from 'lucide-react'
 import { Link } from 'react-router'
 import { ApiError, api } from '@/api/client'
@@ -20,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { t } from '@/i18n'
+import { useToldByToast } from './useSpaceState'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { tg } from '@/i18n/github'
 import { tp } from '@/i18n/pressure'
@@ -190,6 +192,7 @@ function NewSpaceForm({
   const [left, setLeft] = useState<Left | null>(null)
   const [taken, setTaken] = useState(false)
   const [busy, setBusy] = useState(false)
+  const { gone, told } = useToldByToast()
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.select(), [])
 
@@ -258,9 +261,12 @@ function NewSpaceForm({
         // default is what a request that does not say gets.
         ...(modes && !gh && mode !== modes.default ? { mode } : {}),
       })
+      // The person has gone to another space meanwhile: they stay there.
+      if (gone.current) return void toast.success(t.spaces.made(space.name))
       onCreated(space, where === OTHER ? { openSync: true } : undefined)
       onClose()
     } catch (err) {
+      if (told(err, t.spaces.new)) return
       setBusy(false)
       explain(err)
     }

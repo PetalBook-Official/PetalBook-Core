@@ -8,10 +8,10 @@ import {
   type Location,
   type RouteObject,
 } from 'react-router'
-import { useActiveSpace } from '@/api/hooks'
+import { HeldSpace, useActiveSpace } from '@/api/hooks'
 import { useOpening } from '@/components/ui/motion'
 import { isAdminPath } from '@/lib/realm'
-import { isSettingsPath, useSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
+import { isSettingsPath, useHeldSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
 
 type Held = React.ContextType<typeof LocationContext>
 
@@ -44,11 +44,10 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
   const live = held && !open && held.location.key === real.key ? held : fresh
   if (!open && held !== live) setHeld(live)
 
-  // `/settings/…?space=<id>` opens that space's settings (before the space is read below).
-  useSettingsSpace(real)
-  const { id: space } = useActiveSpace()
+  const settingsSpace = useHeldSettingsSpace(open ? real : null, navigationType !== 'POP')
+  const { id: space, resolving } = useActiveSpace(settingsSpace)
   const from = open ? placeOf((real.state as SettingsState | null)?.from) : null
-  const target = open ? (from ?? (space ? `/s/${encodeURIComponent(space)}` : null)) : null
+  const target = open ? (from ?? (space && !resolving ? `/s/${encodeURIComponent(space)}` : null)) : null
   const behind = useMemo<Held | null>(() => {
     if (!open) return live
     if (!target) return null
@@ -82,7 +81,7 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
           </LocationContext.Provider>
         )}
       </div>
-      {open && dialog}
+      {open && <HeldSpace.Provider value={settingsSpace}>{dialog}</HeldSpace.Provider>}
     </>
   )
 }

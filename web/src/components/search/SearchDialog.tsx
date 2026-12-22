@@ -16,6 +16,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ArrowRight, FileText, Loader2, Search, X } from 'lucide-react'
 import { keys, useSpaceId, useSpaces, useUrls } from '@/api/hooks'
 import { spaceApi } from '@/api/client'
+import { useSpaceState } from '@/components/layout/useSpaceState'
 import type { PageSummary } from '@/api/types'
 import { TagChip, TagColorsScope } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
@@ -77,22 +78,23 @@ const otherDialogOpen = () =>
   )
 
 export function SearchDialogProvider({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const show = useCallback(() => setOpen(true), [])
+  // Its results are of the space it was opened in, and open there: it goes when another is shown.
+  const [open, setOpen, close] = useSpaceState<true>()
+  const show = useCallback(() => setOpen(true), [setOpen])
   // Only on a phone: a watcher takes Escape too, which with a keyboard is first the open menu's.
   const phone = useIsMobile()
-  useCloseWatcher(open && phone, () => setOpen(false))
+  useCloseWatcher(open !== null && phone, close)
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
       // Not while a settings or other dialog has the screen.
       if (otherDialogOpen()) return
       e.preventDefault()
-      setOpen(true)
+      show()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [show])
   const value = useMemo(() => ({ open: show }), [show])
   return (
     <Ctx.Provider value={value}>
@@ -101,7 +103,7 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
       {/* The tags' colors once for all its results' chips. */}
       {open && (
         <TagColorsScope>
-          <SearchDialog onClose={() => setOpen(false)} />
+          <SearchDialog onClose={close} />
         </TagColorsScope>
       )}
     </Ctx.Provider>

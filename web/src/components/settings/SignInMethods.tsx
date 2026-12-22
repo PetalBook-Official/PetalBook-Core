@@ -3,6 +3,7 @@ import { Fingerprint, KeyRound, MoreHorizontal, Pencil, Trash2 } from 'lucide-re
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
+import { useOutside } from '@/components/settings/useSettings'
 import type { AccountInfo, AccountMethod, Passkey, PublicProvider } from '@/api/types'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { FormMessage } from '@/components/auth/Field'
@@ -67,6 +68,7 @@ interface Row {
 export function SignInMethods({ account, onPassword }: { account: AccountInfo; onPassword: () => void }) {
   const qc = useQueryClient()
   const providers = useAuthProviders()
+  const outside = useOutside('security')
   const passkeyActions = usePasskeyActions(account)
   const [removing, setRemoving] = useState<AccountMethod | null>(null)
   const [busy, setBusy] = useState(false)
@@ -82,7 +84,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
     setError('')
     try {
       const { url } = await api.startLink(p.slug, '/settings')
-      window.location.assign(url)
+      outside.leave(url)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.auth.failed)
     }

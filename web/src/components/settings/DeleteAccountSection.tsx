@@ -14,7 +14,7 @@ import {
   type DeletionBlocker,
   type DeletionMode,
 } from '@/api/accountDeletion'
-import { applySession, rememberSpace } from '@/api/hooks'
+import { applySession } from '@/api/hooks'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { fitScreen } from '@/components/admin/manage/shared'
@@ -130,9 +130,7 @@ function Blockers({ blockers }: { blockers: DeletionBlocker[] }) {
               ))}
               {(b.spaces ?? []).map((s) => (
                 <li key={s.id}>
-                  <BlockerLink to={settingsPath('members')} onClick={() => rememberSpace(s.id)}>
-                    {tda.spaceMembers(s.name)}
-                  </BlockerLink>
+                  <BlockerLink to={settingsPath('members', s.id)}>{tda.spaceMembers(s.name)}</BlockerLink>
                 </li>
               ))}
             </ul>
@@ -144,12 +142,14 @@ function Blockers({ blockers }: { blockers: DeletionBlocker[] }) {
 }
 
 // A link a finger can press: 44px tall on a touch screen, the height of a line otherwise.
-function BlockerLink({ to, onClick, children }: { to: string; onClick?: () => void; children: string }) {
+function BlockerLink({ to, children }: { to: string; children: string }) {
+  // To another section: a move inside the open settings.
+  const link = useSettingsLink()
   return (
     <Link
       to={to}
-      onClick={onClick}
-      {...(isAdminPath(to) ? adminPreload : {})}
+      {...(isAdminPath(to) ? adminPreload : null)}
+      {...(to.startsWith('/settings/') ? link : null)}
       className="inline-flex min-h-6 items-center text-primary underline underline-offset-4 touch-hit"
     >
       {children}

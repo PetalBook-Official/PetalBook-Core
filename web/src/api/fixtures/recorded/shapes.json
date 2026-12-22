@@ -3916,6 +3916,43 @@
  "GET /api/search 200": {
   "groups": [
    {
+    "drafts?": [
+     {
+      "color?": "string",
+      "cover?": "string",
+      "created": "string",
+      "effectiveType": "string",
+      "excerpt": "string",
+      "folder": "string",
+      "icon?": "string",
+      "id": "string",
+      "label": "string",
+      "partialProps?": [
+       "string"
+      ],
+      "path": "string",
+      "pinned?": "boolean",
+      "source": [
+       "string"
+      ],
+      "subtitle?": "string",
+      "tags": [
+       "string"
+      ],
+      "title?": "string",
+      "type": "string",
+      "untitled": "boolean",
+      "updated": "string",
+      "public": {
+       "$or": [
+        "null",
+        {
+         "url": "string"
+        }
+       ]
+      }
+     }
+    ],
     "items": [
      {
       "color?": "string",
@@ -4361,6 +4398,66 @@
   "message": "string"
  },
  "GET /api/spaces/default/pages 200": {
+  "drafts?": [
+   {
+    "body?": "string",
+    "color?": "string",
+    "cover?": "string",
+    "created": "string",
+    "effectiveType": "string",
+    "excerpt": "string",
+    "folder": "string",
+    "icon?": "string",
+    "id": "string",
+    "label": "string",
+    "partialProps?": [
+     "string"
+    ],
+    "path": "string",
+    "pinned?": "boolean",
+    "props?": {
+     "due?": "string",
+     "fine?": "string",
+     "labels?": [
+      "string"
+     ],
+     "list?": [
+      "string"
+     ],
+     "note?": "string",
+     "owner?": "string",
+     "points?": "number",
+     "status?": {
+      "$or": [
+       "string",
+       [
+        "string"
+       ]
+      ]
+     }
+    },
+    "rev?": "string",
+    "source": [
+     "string"
+    ],
+    "subtitle?": "string",
+    "tags": [
+     "string"
+    ],
+    "title?": "string",
+    "type": "string",
+    "untitled": "boolean",
+    "updated": "string",
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    }
+   }
+  ],
   "items": [
    {
     "body?": "string",
@@ -5131,6 +5228,66 @@
   "next": "string"
  },
  "GET /api/spaces/{}/pages 200": {
+  "drafts?": [
+   {
+    "body?": "string",
+    "color?": "string",
+    "cover?": "string",
+    "created": "string",
+    "effectiveType": "string",
+    "excerpt": "string",
+    "folder": "string",
+    "icon?": "string",
+    "id": "string",
+    "label": "string",
+    "partialProps?": [
+     "string"
+    ],
+    "path": "string",
+    "pinned?": "boolean",
+    "props?": {
+     "due?": "string",
+     "fine?": "string",
+     "labels?": [
+      "string"
+     ],
+     "list?": [
+      "string"
+     ],
+     "note?": "string",
+     "owner?": "string",
+     "points?": "number",
+     "status?": {
+      "$or": [
+       "string",
+       [
+        "string"
+       ]
+      ]
+     }
+    },
+    "rev?": "string",
+    "source": [
+     "string"
+    ],
+    "subtitle?": "string",
+    "tags": [
+     "string"
+    ],
+    "title?": "string",
+    "type": "string",
+    "untitled": "boolean",
+    "updated": "string",
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    }
+   }
+  ],
   "items": [
    {
     "body?": "string",

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { baseName, checkFolderName, parentOf, type FolderIndex } from '@/lib/folders'
 import { t } from '@/i18n'
 import { Reveal } from '@/components/ui/motion'
@@ -25,6 +26,7 @@ export function RenameFolderDialog({
   const [value, setValue] = useState(current)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const { told } = useToldByToast()
 
   const submit = async () => {
     const checked = checkFolderName(parentOf(path), value)
@@ -36,6 +38,7 @@ export function RenameFolderDialog({
       await onRename(path, checked.path)
       onClose()
     } catch (e) {
+      if (told(e, t.manage.renameFailed)) return
       setBusy(false)
       if (isConflict(e) || (e instanceof ApiError && e.code === 'exists')) setError(t.folder.exists)
       else if (e instanceof ApiError && e.code === 'invalid') setError(e.message || t.folder.invalid)

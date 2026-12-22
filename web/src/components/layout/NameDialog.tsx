@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Field } from '@/components/auth/Field'
+import { useToldByToast } from './useSpaceState'
 import { ApiError } from '@/api/client'
 import { t } from '@/i18n'
 import { tu } from '@/i18n/usage'
@@ -62,6 +63,7 @@ function NameForm({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const { told } = useToldByToast()
 
   useEffect(() => {
     input.current?.select()
@@ -77,6 +79,7 @@ function NameForm({
       await onSubmit(name)
       onClose()
     } catch (err) {
+      if (told(err, title)) return
       setBusy(false)
       setError(
         err instanceof ApiError &&

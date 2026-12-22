@@ -27,6 +27,8 @@ type countingState struct {
 	drafts atomic.Int64
 	mu     sync.Mutex
 	seen   []draftQuery
+	// onDrafts, if set, is called before each query that reads the drafts.
+	onDrafts func()
 }
 
 // draftQuery is one query that read the drafts, with its arguments.
@@ -57,6 +59,9 @@ func (q countingQ) note(query string, args []any) {
 		q.s.mu.Lock()
 		q.s.seen = append(q.s.seen, draftQuery{query, args})
 		q.s.mu.Unlock()
+		if q.s.onDrafts != nil {
+			q.s.onDrafts()
+		}
 	}
 }
 
