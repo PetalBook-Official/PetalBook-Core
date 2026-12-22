@@ -746,7 +746,8 @@ describe('stale: the file moved on', () => {
 
   it('take theirs deletes the draft and shows the file', async () => {
     const t = await stale()
-    const shown = t.c.useTheirs()
+    let shown!: Page
+    t.c.useTheirs((p) => (shown = p))
     expect(shown.rev).toBe('revX')
     expect(t.c.page.rev).toBe('revX')
     expect(t.c.hasUnsaved()).toBe(false)
@@ -1292,7 +1293,7 @@ describe('a versioned delete the server refuses because the draft is gone', () =
       },
       false,
     )
-    t.c.useTheirs()
+    t.c.useTheirs(() => {})
     await t.settle()
     expect(t.last('delete').version).toBe('ver0')
     t.last('delete').reject(refused(page({ rev: 'revC', meta: serverDraft().meta, body: '草稿正文\n' })))
@@ -1703,7 +1704,8 @@ describe('two tabs on one page', () => {
     expect(a.c.state).toBe('drafted')
 
     const b = await mk()
-    const shown = b.c.useTheirs()
+    let shown!: Page
+    b.c.useTheirs((p) => (shown = p))
     expect(shown.meta.title).toBe('那边的字')
     expect(b.c.state).toBe('drafted')
     expect(b.c.hasUnsaved()).toBe(false)
@@ -1743,7 +1745,7 @@ describe('opening in a conflict', () => {
       },
       false,
     )
-    t.c.useTheirs()
+    t.c.useTheirs(() => {})
     await t.settle()
     expect(t.api.deleteDraft).toHaveBeenCalledTimes(1)
   })
@@ -2079,7 +2081,7 @@ describe('what counts as ours', () => {
     t.last('put').reject(refused(other, page()))
     await t.settle()
     expect(t.onConflict.mock.calls[0][0].kind).toBe('draft')
-    t.c.useTheirs()
+    t.c.useTheirs(() => {})
     await t.settle()
     // The server commits that draft; the next store is refused with the file being it.
     t.setContent({ title: '别处', body: '别处的字，我接着写\n' })
@@ -2103,7 +2105,7 @@ describe('what counts as ours', () => {
     )
     await t.settle()
     expect(t.c.state).toBe('conflict')
-    t.c.useTheirs()
+    t.c.useTheirs(() => {})
     await t.settle()
     t.setContent({ title: '别人', body: '别人的\n' })
     t.c.markDirty()
