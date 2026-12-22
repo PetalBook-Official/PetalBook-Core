@@ -7,6 +7,7 @@ import { signinZhCN } from '@/i18n/signin/zh-CN'
 import { ts } from '@/i18n/signin'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
+import { providerButtonClass, SSO_BUTTON } from '@/components/auth/ProviderButtons'
 import LoginPage from './LoginPage'
 import SetupPage from './SetupPage'
 import { ForgotPage, RegisterPage } from './MailPages'
@@ -89,6 +90,13 @@ describe('provider buttons', () => {
     expect(document.querySelector('[data-slot="auth-card"]')!.className).toContain(
       '[&_[data-slot=input]]:pointer-coarse:h-11',
     )
+  })
+
+  it.each([
+    ['of a provider', providerButtonClass('preset:google')],
+    ["of an organization's single sign-on", SSO_BUTTON],
+  ])('the wide button %s is 44px on touch too, not the lower height of a Button there', (_, classes) => {
+    expect(classes.split(' ').filter((c) => /(^|:)h-\d/.test(c))).toEqual(['h-11', 'pointer-coarse:h-11'])
   })
 
   it('keeps the brand wording in both languages and puts a Chinese name against its text without spaces', () => {
