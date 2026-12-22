@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { TopBar } from '@/components/layout/TopBar'
+import { tmo } from '@/i18n/moderation'
 import { tn } from '@/i18n/notify'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
 import { addNotification, addProblems } from '@/api/fixtures/data/area'
@@ -247,5 +248,33 @@ describe('the full page', () => {
     await settle(() => rows().every((r) => r.dataset.unread === 'false'), 'all read')
     await click(filter('unread'))
     await settle(() => text().includes(tn.emptyUnread), 'nothing unread')
+  })
+})
+
+describe('reporting the space of an invitation', () => {
+  const report = () => document.querySelector<HTMLElement>('[data-slot="invite-notice"] > button')
+  const dialog = () => document.querySelector<HTMLElement>('[data-slot="report-dialog"]')
+
+  it('opens the dialog from the bell, and it stays open over the panel', async () => {
+    await open((server) => (invited(server), ['/']))
+    await settle(() => dotShown(), 'the dot')
+    await click(bell())
+    await settle(() => report() !== null, 'the button')
+    expect(report()!.textContent).toBe(tmo.report.space)
+    expectCompactHit(report()!)
+    await click(report())
+    await settle(() => dialog() !== null, 'the dialog')
+    await click(dialog()!.querySelector('select'))
+    expect(dialog()).not.toBeNull()
+    expect(dialog()!.textContent).toContain(tmo.report.title.space)
+  })
+
+  it('is on the notifications page too, and going to the space is still the row', async () => {
+    let space = ''
+    await open((server) => ((space = invited(server).space), ['/notifications']))
+    await settle(() => report() !== null, 'the button')
+    await click(rows()[0])
+    await settle(() => locationText() === `/s/${space}/`, 'the space')
+    expect(dialog()).toBeNull()
   })
 })

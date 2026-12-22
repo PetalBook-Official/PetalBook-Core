@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import type { NotificationItem } from '@/api/types'
@@ -8,7 +9,12 @@ import { Button } from '@/components/ui/button'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
+import { ReportDialog } from '@/components/moderation/ReportDialog'
+import { useReportAvailable } from '@/components/moderation/useReportAvailable'
+import { tmo } from '@/i18n/moderation'
 import { describeNotification } from './notifyText'
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
 // One notification: a red dot while unread, the title, a line of body and when. Clicking goes to its target and marks it
 // read (a derived one is marked as it says now); a link, so it also opens in another tab.
@@ -50,6 +56,8 @@ export function NotificationRow({
   // An administrator's request to view the app as the person: while it waits, the two answers are on the notice.
   const asking = item.kind === 'viewed_as' && item.payload.pending === true
   const request = useViewRequests(asking).data?.requests.find((r) => r.id === item.ref)
+  const available = useReportAvailable()
+  const [reporting, setReporting] = useState(false)
   const cls = `flex min-h-10 gap-3 border-b px-4 py-3 text-left outline-none transition-colors duration-150 last:border-b-0 hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset ${item.read ? '' : 'bg-brand/5'}`
   if (asking && request)
     return (
@@ -69,7 +77,7 @@ export function NotificationRow({
         />
       </div>
     )
-  return d.to ? (
+  const row = d.to ? (
     <Link to={d.to} onClick={click} data-slot="notification" data-unread={!item.read} className={cls}>
       {inner}
     </Link>
@@ -77,6 +85,31 @@ export function NotificationRow({
     <button type="button" onClick={click} data-slot="notification" data-unread={!item.read} className={`${cls} w-full`}>
       {inner}
     </button>
+  )
+  // Being added to a space is the first a person hears of it: the space can be reported from the notice.
+  if (item.kind !== 'invite' || !available) return row
+  return (
+    <div
+      className={`flex min-w-0 flex-col border-b last:border-b-0 [&>:first-child]:border-b-0 ${item.read ? '' : 'bg-brand/5'}`}
+      data-slot="invite-notice"
+    >
+      {row}
+      <button
+        type="button"
+        onClick={() => setReporting(true)}
+        // The margin is the room the tap area of touch-hit takes below: the list clips what reaches past it.
+        className="mr-2 mb-2 self-end rounded px-2 py-1.5 text-xs text-muted-foreground underline underline-offset-4 outline-none touch-hit hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        {tmo.report.space}
+      </button>
+      {reporting && (
+        <ReportDialog
+          target={{ kind: 'space', space: item.ref }}
+          subject={str(item.payload.space)}
+          onClose={() => setReporting(false)}
+        />
+      )}
+    </div>
   )
 }
 
