@@ -60,7 +60,7 @@ make release-engine   # 内置网页端的引擎
 各个包分成几组，`internal/boundary` 要求每组遵守自己的规则：
 
 - **引擎**（`engine/...`，以及 `internal/links`、`internal/icons`、
-  `internal/yamlfile`、`internal/sqlitefile`、`internal/osfile`）只导入引擎这一组：
+  `internal/yamlfile`、`internal/sqlitefile`、`internal/osfile`、`internal/secretfile`）只导入引擎这一组：
   不导入客户端这一组，也不导入 `net/http`、`net/smtp`、`net/rpc` 或数据库服务器的驱动。
   它的测试可以用 `net/http`、`testguard`、`client/userstate/userstatetest` 和 `internal/testlink`。
 - **客户端这一组**（`cmd/petalbook-engine`、`client/...`、
