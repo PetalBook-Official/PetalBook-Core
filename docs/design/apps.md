@@ -479,7 +479,8 @@ option 1.
 | The shell | The web content |
 |---|---|
 | Windows: open, close, restore size and place, one window per place (§7.2 `places.*`), the window title from `nav.changed` | Everything inside the page: navigation, spaces, editor, search, settings pages |
-| Menus and system shortcuts (New window, Close, Quit, Find in page); menu items that are app commands are sent as `menu.command` | Shortcuts inside the page (the editor's, `/`, search) |
+| Menus and system shortcuts (New window, Close, Quit, Find in page); menu items that are app commands are sent as `menu.command` | Shortcuts inside the page (the editor's, `/`, search). Where the system shows no menu bar: the button that opens the menu, and Alt (§7.5) |
+| Title bar: the window's controls, their place and their drawing | The row under them, what in it drags the window, and the controls' colors (§7.5) |
 | Links to other sites: opened in the system browser, never in the window (§11) | Deciding what is a link and where it goes |
 | Downloads: `will-download`, a native save dialog | The links and buttons that start them |
 | File pickers: Chromium's own (`<input type=file>`) | Uploads |
@@ -642,6 +643,8 @@ Calls (web to shell):
 | `notify.show` | `{id, title, body, path}` | none | The browser's `Notification`, as `BrowserNotifier` does |
 | `badge.set` | `{count}` (0 clears) | none | Nothing |
 | `theme.set` | `{mode: 'light' \| 'dark' \| 'system'}` | none | Nothing (the page's own theme still applies) |
+| `titlebar.set` | `{height, color, symbolColor}`: CSS px, an integer from 24 to 120; `#rrggbb`, what is behind the controls; `#rrggbb` | none | Nothing: the window keeps a title bar of its own (§7.5) |
+| `menu.popup` | `{x, y}`: CSS px in the page | none, when the menu closes | No menu button is shown (§7.5) |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name}]` | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
 | `account.signIn` | `{tenant?}` | none (the shell reloads the window when done) | The web's sign-in page |
@@ -704,6 +707,59 @@ unlocks it; the web neither knows nor can bypass it.
   refuses a Core release whose bridge major it does not implement, so the
   local place never meets an unknown version; the server's web meets every app
   version at or above the minimum, which is why every call has a fallback.
+
+### 7.5 The title bar
+
+A window has no title bar of its own: one row at the top of the page takes its
+place, and the system draws its window controls over that row. The shell lists
+`titlebar.set` exactly for such a window, and the web changes nothing without
+it. In Electron this is `titleBarStyle: 'hidden'` with `titleBarOverlay`.
+
+**Where the controls are.** The web reads the area they leave free, from
+`env(titlebar-area-x)` and `env(titlebar-area-width)` in the stylesheet and
+`navigator.windowControlsOverlay` in the script, and never from the name of the
+system: macOS has them at the left, Windows at the right, Linux at either side
+or both, as the person set it. A side with no controls, and an empty area (full
+screen on some systems), leaves nothing free at that side. Where the area stays
+reduced in full screen (Windows), the room stays.
+
+**The row.** The window's top 56 px belong to one row, and only these reach it:
+the docked sidebar's head, the top bar, a banner above the app, or, on a page
+with none of them (sign-in, errors, loading, the administration), a bare strip
+in the page's own color. Everything that floats (the phone's drawer, sheets,
+the peek over the page, settings on a narrow window) starts below it, and a
+centered dialog keeps clear of it, so no close button is under the controls.
+
+Each row clears only the controls over its own part. The sidebar's head clears
+the left while the sidebar is open beside the page; the top bar clears the right,
+and the left by what of the controls reaches past the sidebar. With controls at
+the left the space switcher takes a line of its own under the head. A side panel
+docked beside the page sits under the top bar and clears nothing. A banner is as
+tall as the row, clears both sides, and the rows under it clear nothing and do
+not drag.
+
+**Dragging.** The row drags the window. Every control in it does not, nor does a
+popup over it; while a menu or a list is open nothing drags, so that a press on
+the row closes it. Text in the row is not selected.
+
+**Height.** `titlebar.set` sends 55 CSS px: the bar is 56 with its line, which
+so runs on under the controls. The controls keep their own size when the page
+is zoomed, so the shell multiplies the height by the window's zoom factor, and
+the web calls again after a zoom. The call applies to the calling window.
+
+**Colors.** The web sends the color behind the controls (the page's ground, or a
+banner's) and the color of the controls' symbols, again when the theme, the
+palette or a banner changes. The symbols are muted while the window is not the
+one in use (`app.focus`, or the page's own focus where the shell does not send
+it). A shell that draws a ground behind the controls draws it transparent, so
+that the row shows through. `theme.set` tells the shell the chosen mode, for
+what it draws itself.
+
+**The menu.** Where the system shows no menu bar (Windows, Linux) the shell lists
+`menu.popup` and the web puts one menu button at the start of the row; a press
+of Alt alone opens it too. The shell owns the menu and opens it at the given
+point (times the zoom factor), and the call answers when it closes. macOS keeps
+its menu bar, and its shell does not list the call.
 
 ## 8. Sign-in for native clients
 
@@ -1152,3 +1208,7 @@ Facts this design relies on that could not be checked from documentation:
   memory with one open page on each system.
 - The git build to ship on Windows and macOS, its size, the oldest git the
   allow-list accepts.
+- The title bar (§7.5) on a real Windows, macOS and Linux desktop: where the
+  system puts and centers its controls, the transparent ground behind them and
+  their hover, dragging with a finger and a pen, the right click and double
+  click on the row, Windows' snap layouts, and full screen.

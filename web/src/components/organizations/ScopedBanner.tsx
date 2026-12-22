@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { flushAllSaves } from '@/editor/saveController'
 import { signOutTo } from '@/lib/auth'
 import { syncedPrefs } from '@/lib/syncedPrefs'
+import { useTitleBanner } from '@/lib/titleBar'
 import { t } from '@/i18n'
 import { torg } from '@/i18n/orgs'
 
@@ -19,6 +20,7 @@ import { torg } from '@/i18n/orgs'
 export function ScopedBanner({ org }: { org: string }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
+  const titleRow = useTitleBanner()
   useEffect(() => {
     document.documentElement.dataset.scoped = ''
     return () => void delete document.documentElement.dataset.scoped
@@ -43,10 +45,11 @@ export function ScopedBanner({ org }: { org: string }) {
 
   return (
     <div
+      {...titleRow}
       role="region"
       aria-label={torg.scoped.region}
       data-slot="scoped-banner"
-      className="fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-sky-700 pt-[env(safe-area-inset-top)] pr-[max(0.5rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] text-sm text-white shadow-sm dark:bg-sky-900"
+      className="fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-sky-700 pt-[env(safe-area-inset-top)] pr-[max(0.5rem,env(safe-area-inset-right),var(--tb-r,0px))] pl-[max(0.75rem,env(safe-area-inset-left),var(--tb-l,0px))] text-sm text-white shadow-sm dark:bg-sky-900"
     >
       <Building2 className="size-4 shrink-0" aria-hidden="true" />
       <p className="min-w-0 flex-1 truncate">

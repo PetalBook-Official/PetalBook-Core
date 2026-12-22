@@ -1,0 +1,222 @@
+// The title bar of a window that has none of its own (docs/design/apps.md §7.5): the system draws its controls over the
+// page's top row. This module says so to the stylesheet (titlebar.css) in attributes of <html>, tells the shell which
+// colors to draw the controls in, and lets the menu be opened with Alt. In a browser it does nothing at all.
+//
+// Where the controls are comes from the free area alone (env() in the stylesheet, navigator.windowControlsOverlay
+// here), never from the name of the system.
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { has, onAppFocus, setTitleBar } from './shell'
+
+// One less than the top bar, so its bottom line runs on under the controls.
+export const TITLE_BAR_HEIGHT = 55
+
+// The button that opens the menu, wherever it stands (components/layout/AppMenuButton).
+export const MENU_ATTR = 'data-titlebar-menu'
+
+// A press of Alt alone that is shorter than this opens the menu: held longer it is a modifier (Alt+drag on Linux).
+const ALT_TAP_MS = 500
+
+interface TitleBarState {
+  on: boolean
+  // Whether there are controls at the left, and at the right.
+  start: boolean
+  end: boolean
+  // Whether a banner stands above the app, which then holds the window's top.
+  banner: boolean
+}
+
+interface Overlay extends EventTarget {
+  visible: boolean
+  getTitlebarAreaRect(): { x: number; width: number }
+}
+
+const off: TitleBarState = { on: false, start: false, end: false, banner: false }
+let state = off
+const listeners = new Set<() => void>()
+const subscribe = (notify: () => void) => {
+  listeners.add(notify)
+  return () => void listeners.delete(notify)
+}
+
+const root = () => document.documentElement
+const mark = (name: string, value: boolean) => root().toggleAttribute(name, value)
+
+function change(next: Partial<TitleBarState>) {
+  const merged = { ...state, ...next }
+  if ((Object.keys(merged) as (keyof TitleBarState)[]).every((k) => merged[k] === state[k])) return
+  state = merged
+  listeners.forEach((l) => l())
+}
+
+export const titleBarState = () => state
+
+export const useTitleBar = () => useSyncExternalStore(subscribe, titleBarState)
+
+// The rows at the window's top that a page brings (its top bar, the print bar, the bar's loading shape). With none,
+// the page is "bare" and the stylesheet keeps the row's height free above it.
+let rows = 0
+
+function markBare() {
+  // Later, so that one page giving way to the next does not flash.
+  queueMicrotask(() => state.on && mark('data-titlebar-bare', rows === 0))
+}
+
+export function addTitleRow(): () => void {
+  rows++
+  markBare()
+  return () => {
+    rows--
+    markBare()
+  }
+}
+
+// What a page's top row carries: its mark for the stylesheet (drag, and room for the controls). Nothing in a browser.
+export function useTitleRow(active = true): { 'data-titlebar-row'?: '' } {
+  const { on } = useTitleBar()
+  const row = on && active
+  useLayoutEffect(() => (row ? addTitleRow() : undefined), [row])
+  return row ? { 'data-titlebar-row': '' } : {}
+}
+
+const banners: HTMLElement[] = []
+let send = () => {}
+
+export function addTitleBanner(el: HTMLElement): () => void {
+  banners.push(el)
+  change({ banner: true })
+  send()
+  return () => {
+    banners.splice(banners.indexOf(el), 1)
+    change({ banner: banners.length > 0 })
+    send()
+  }
+}
+
+// A banner above the app is the window's top row: its ref, and the marks it carries. Nothing in a browser.
+export function useTitleBanner() {
+  const { on } = useTitleBar()
+  const [el, ref] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => (on && el ? addTitleBanner(el) : undefined), [on, el])
+  return on ? { ref, 'data-titlebar-row': '', 'data-titlebar-banner': '' } : {}
+}
+
+// Any CSS color as '#rrggbb', which is what the shell takes; null where there is no canvas to paint it on.
+function hex(color: string, ctx: CanvasRenderingContext2D): string {
+  ctx.clearRect(0, 0, 1, 1)
+  ctx.fillStyle = color
+  ctx.fillRect(0, 0, 1, 1)
+  const rgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  return `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}
+
+// Sets the title bar up, before the first render. Returns how to take it down again.
+export function installTitleBar(): () => void {
+  const undo: (() => void)[] = []
+  if (has('menu.popup')) undo.push(installAltKey())
+  if (has('titlebar.set')) undo.push(installBar())
+  return () => undo.forEach((u) => u())
+}
+
+function installBar(): () => void {
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  const overlay = (navigator as { windowControlsOverlay?: Overlay }).windowControlsOverlay
+  let last = ''
+  let inactive = false
+
+  const paint = () => {
+    if (!ctx) return
+    const banner = banners.at(-1)
+    const page = getComputedStyle(root())
+    const style = banner ? getComputedStyle(banner) : null
+    const color = style ? style.backgroundColor : page.getPropertyValue('--background').trim()
+    const symbol = style ? style.color : page.getPropertyValue(inactive ? '--muted-foreground' : '--foreground').trim()
+    if (!color || !symbol) return
+    const bar = { height: TITLE_BAR_HEIGHT, color: hex(color, ctx), symbolColor: hex(symbol, ctx) }
+    // The zoom is part of what was sent: the shell sizes its strip by it.
+    const key = `${JSON.stringify(bar)} ${window.devicePixelRatio}`
+    if (key === last) return
+    last = key
+    void setTitleBar(bar)
+  }
+
+  const measure = () => {
+    const rect = overlay?.visible ? overlay.getTitlebarAreaRect() : null
+    const start = !!rect && rect.width > 0 && rect.x > 0
+    const end = !!rect && rect.width > 0 && Math.round(rect.x + rect.width) < window.innerWidth
+    mark('data-titlebar-start', start)
+    mark('data-titlebar-end', end)
+    change({ start, end })
+  }
+
+  const focus = (focused: boolean) => {
+    inactive = !focused
+    mark('data-window-inactive', inactive)
+    paint()
+  }
+
+  mark('data-titlebar', true)
+  change({ on: true })
+  send = paint
+  measure()
+  markBare()
+
+  const geometry = () => {
+    measure()
+    paint()
+  }
+  overlay?.addEventListener('geometrychange', geometry)
+  const watch = new MutationObserver(paint)
+  watch.observe(root(), {
+    attributes: true,
+    attributeFilter: ['class', 'data-palette', 'data-view-as', 'data-scoped'],
+  })
+
+  const unfocus = onAppFocus(focus)
+  const gained = () => focus(true)
+  const lost = () => focus(false)
+  if (!unfocus) {
+    window.addEventListener('focus', gained)
+    window.addEventListener('blur', lost)
+  }
+  paint()
+
+  return () => {
+    overlay?.removeEventListener('geometrychange', geometry)
+    watch.disconnect()
+    unfocus?.()
+    window.removeEventListener('focus', gained)
+    window.removeEventListener('blur', lost)
+    send = () => {}
+    for (const name of ['', '-start', '-end', '-bare']) mark(`data-titlebar${name}`, false)
+    mark('data-window-inactive', false)
+    state = off
+    rows = 0
+    banners.length = 0
+  }
+}
+
+// Alt, pressed and let go with nothing else in between, opens the menu, as it does a menu bar.
+function installAltKey(): () => void {
+  let since: number | null = null
+  const cancel = () => (since = null)
+  const down = (e: KeyboardEvent) => {
+    const alone = e.key === 'Alt' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.isComposing
+    since = alone ? (e.repeat ? since : e.timeStamp) : null
+  }
+  const up = (e: KeyboardEvent) => {
+    const tap = e.key === 'Alt' && since !== null && e.timeStamp - since < ALT_TAP_MS
+    since = null
+    if (!tap || e.isComposing) return
+    e.preventDefault()
+    document.querySelector<HTMLElement>(`[${MENU_ATTR}]`)?.click()
+  }
+  const events = ['pointerdown', 'wheel', 'blur', 'compositionstart'] as const
+  window.addEventListener('keydown', down, true)
+  window.addEventListener('keyup', up, true)
+  events.forEach((name) => window.addEventListener(name, cancel, true))
+  return () => {
+    window.removeEventListener('keydown', down, true)
+    window.removeEventListener('keyup', up, true)
+    events.forEach((name) => window.removeEventListener(name, cancel, true))
+  }
+}

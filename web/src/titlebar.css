@@ -1,0 +1,209 @@
+/* A window with no title bar of its own (a desktop shell; docs/design/apps.md §7.5): the system draws its controls over
+   the page's top row. Everything here hangs on the attributes lib/titleBar sets on <html>, which are never set in a
+   browser, so a browser sees none of it.
+
+   The window's top 56 px belong to one row: the docked sidebar's head and the top bar (side by side), a banner above
+   the app, or, on a page with neither, an empty strip. Each row clears only the controls over its own part, and drags
+   the window; every control in it, and every popup over it, does not. */
+
+:root {
+    /* The area the controls leave free. Read here alone, so that a test can stand in for it. */
+    --wco-x: env(titlebar-area-x, 0px);
+    --wco-w: env(titlebar-area-width, 100vw);
+    /* The row's height, what the controls take at the left and right, and what the rows of the page have to clear. */
+    --titlebar-h: 0px;
+    --tb-l: 0px;
+    --tb-r: 0px;
+    --row-l: 0px;
+    --row-r: 0px;
+}
+html[data-titlebar] {
+    --titlebar-h: 3.5rem;
+    --row-l: var(--tb-l);
+    --row-r: var(--tb-r);
+}
+/* Only where there are controls: in full screen the area may be empty, and says nothing of the sides. */
+html[data-titlebar-start] {
+    --tb-l: max(0px, var(--wco-x));
+}
+html[data-titlebar-end] {
+    --tb-r: max(0px, calc(100vw - var(--wco-x) - var(--wco-w)));
+}
+
+/* A banner above the app is the row, and as tall; the rows under it clear nothing and do not drag. */
+html[data-titlebar][data-view-as],
+html[data-titlebar][data-scoped] {
+    --viewas-h: 3.5rem;
+    --app-top: var(--viewas-h);
+    --row-l: 0px;
+    --row-r: 0px;
+}
+
+/* ---- what drags the window ---- */
+
+/* The strip itself, first in the document: what comes after it and does not drag is cut out of it. */
+html[data-titlebar] body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: 55px;
+    z-index: -1;
+    -webkit-app-region: drag;
+    app-region: drag;
+}
+html[data-titlebar] [data-titlebar-row] {
+    -webkit-app-region: drag;
+    app-region: drag;
+    -webkit-user-select: none;
+    user-select: none;
+}
+html[data-titlebar]:is([data-view-as], [data-scoped]) [data-titlebar-row]:not([data-titlebar-banner]) {
+    -webkit-app-region: none;
+    app-region: none;
+}
+html[data-titlebar] [data-titlebar-row] :is(input, textarea, [contenteditable]) {
+    -webkit-user-select: text;
+    user-select: text;
+}
+html[data-titlebar]
+    [data-titlebar-row]
+    :is(
+        button,
+        a,
+        input,
+        select,
+        textarea,
+        label,
+        [role="button"],
+        [role="tab"],
+        [role="combobox"],
+        [tabindex],
+        [contenteditable],
+        [draggable="true"],
+        [title],
+        [data-no-drag]
+    ),
+/* ...the 44 px touch area around them too. */
+html[data-titlebar] [data-titlebar-row] :is(button, a, [role="button"], [role="tab"])::after,
+html[data-titlebar] [data-titlebar-menu],
+/* Popups and notices over the row stay clickable. */
+html[data-titlebar]
+    :is(
+        [data-slot$="-content"],
+        [data-layer],
+        [data-slot="settings-dialog"],
+        [data-slot="search-dialog"],
+        [role="menu"],
+        [role="listbox"],
+        [role="dialog"],
+        [role="alertdialog"],
+        [role="tooltip"],
+        [data-sonner-toast]
+    ) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+}
+/* While a menu or a list is open, a press on the row closes it: nothing drags. */
+html[data-titlebar]:has(body > :not(#root) :is([role="menu"], [role="listbox"], [data-slot="popover-content"]))
+    [data-titlebar-row] {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+}
+/* (A selector list takes no pseudo-element with the others, so the strip has a rule of its own.) */
+html[data-titlebar]:has(body > :not(#root) :is([role="menu"], [role="listbox"], [data-slot="popover-content"]))
+    body::before {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+}
+
+/* Where the system dims an inactive window's title bar, the row is dimmed with it. */
+html[data-titlebar][data-window-inactive] [data-titlebar-row] > * {
+    opacity: 0.6;
+}
+
+/* The menu button of a page with no row of its own to hold it. */
+html[data-titlebar] [data-slot="title-strip"] {
+    position: fixed;
+    top: calc(var(--viewas-h) + 0.625rem);
+    left: max(0.75rem, var(--row-l));
+    z-index: 40;
+}
+
+/* ---- pages with no top bar: the row's height stays free ---- */
+html[data-titlebar][data-titlebar-bare] [data-slot="sidebar-inset"],
+html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]),
+html[data-titlebar] #root > :is([data-slot="page-fallback"], [data-slot="error-state"]) {
+    padding-top: var(--titlebar-h);
+}
+/* The administration has sidebars and bars of its own, which already leave room for a banner: the same room. */
+html[data-titlebar]:not([data-view-as], [data-scoped]) :is([data-slot="admin-layout"], [data-skeleton="admin-frame"]) {
+    --viewas-h: 3.5rem;
+}
+html[data-titlebar] [data-slot="admin-layout"]::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: 55px;
+    z-index: 25;
+    background: var(--background);
+}
+@media (max-width: 767px) {
+    html[data-titlebar] [data-slot="admin-layout"]:not([data-banner]) > div {
+        padding-top: var(--titlebar-h);
+    }
+    html[data-titlebar] [data-slot="admin-layout"]:not([data-banner]) header {
+        top: var(--titlebar-h);
+    }
+}
+
+/* ---- what floats starts under the row ---- */
+html[data-titlebar] [data-layer="sheet"]:is([data-side="left"], [data-side="right"], [data-side="top"]) {
+    top: var(--titlebar-h);
+}
+html[data-titlebar] [data-layer="sheet"]:is([data-side="left"], [data-side="right"]) {
+    height: calc(100% - var(--titlebar-h));
+}
+html[data-titlebar] [data-slot="peek"][data-peek="overlay"] {
+    top: var(--titlebar-h);
+    padding-top: 0;
+}
+/* A centered dialog keeps clear of the row at both ends, so its close button is never under the controls. */
+html[data-titlebar] [data-layer="dialog"] {
+    max-height: calc(100dvh - 2 * var(--titlebar-h) - 1rem);
+}
+html[data-titlebar] [data-layer="dialog"]:not([data-sheet]) {
+    overflow-y: auto;
+}
+@media (min-width: 768px) {
+    html[data-titlebar] :is([data-slot="settings-dialog"], [data-slot="search-dialog"]) {
+        max-height: calc(100dvh - 2 * var(--titlebar-h) - 1rem);
+    }
+}
+@media (max-width: 767px) {
+    html[data-titlebar] :is([data-slot="settings-dialog"], [data-slot="search-dialog"]) {
+        top: var(--titlebar-h);
+    }
+}
+@media (max-width: 639px) {
+    /* A dialog that is the whole screen on a phone. */
+    html[data-titlebar] [data-layer="dialog"][class*="max-sm:inset-0"] {
+        top: var(--titlebar-h);
+        height: calc(100dvh - var(--titlebar-h));
+        max-height: none;
+    }
+}
+
+/* ---- the page's scrollbar stays below the row ----
+   Only with controls at the right. The bar's ground and bottom line run on above it. */
+html[data-titlebar-end]::-webkit-scrollbar {
+    width: 12px;
+    background: linear-gradient(var(--background) 55px, var(--border) 55px 56px, transparent 56px);
+}
+html[data-titlebar-end]::-webkit-scrollbar-track {
+    margin-top: var(--titlebar-h);
+}
+html[data-titlebar-end]::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 6px;
+    background: color-mix(in oklch, var(--muted-foreground) 40%, transparent) content-box;
+}

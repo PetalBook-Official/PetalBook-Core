@@ -29,6 +29,7 @@ export const zhCN = {
     newFolder: '新建文件夹',
     sidebar: '侧栏',
     toggleSidebar: '收起或展开侧栏',
+    menu: '菜单',
     import: '导入 Markdown…',
     search: '搜索',
     searchPlaceholder: '搜索页面',

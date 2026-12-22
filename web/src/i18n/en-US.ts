@@ -28,6 +28,7 @@ export const en: Messages = {
     newFolder: 'New folder',
     sidebar: 'Sidebar',
     toggleSidebar: 'Show or hide the sidebar',
+    menu: 'Menu',
     import: 'Import Markdown…',
     search: 'Search',
     searchPlaceholder: 'Search pages',

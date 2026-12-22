@@ -2,6 +2,8 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { topBarFrame, topBarPanelFrame } from './topBarStyles'
 import { SidebarToggle } from './SidebarToggle'
+import { AppMenuButton } from './AppMenuButton'
+import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { FOLD_MAX, pickFold } from './topBarFold'
 
 // The step the bar is on (topBarFold), for the menus that are drawn outside it: what the bar has folded away is in them.
@@ -28,6 +30,11 @@ export function TopBar({
   const end = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLDivElement>(null)
   const [fold, setFold] = useState(0)
+  // In a window without a title bar the bar is the window's top row, and leaves room for the controls at its end. The
+  // room is a child of its own, so that the bar's fit counts it: padding at the end is not part of what overflows.
+  const row = useTitleRow(!panel)
+  const room = useRef<HTMLDivElement>(null)
+  const controlsAtEnd = useTitleBar().end && !panel
 
   useLayoutEffect(() => {
     const el = bar.current
@@ -59,6 +66,7 @@ export function TopBar({
     const watch = new ResizeObserver(refit)
     watch.observe(el)
     if (end.current) watch.observe(end.current)
+    if (room.current) watch.observe(room.current)
     const head = title.current
     const watchTitle = () => {
       if (!head) return
@@ -80,10 +88,11 @@ export function TopBar({
       watch.disconnect()
       parts?.disconnect()
     }
-  }, [])
+  }, [controlsAtEnd])
 
   return (
-    <header ref={bar} data-fold="0" className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}>
+    <header ref={bar} data-fold="0" className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`} {...row}>
+      {!panel && <AppMenuButton where="topbar" />}
       {!panel && <SidebarToggle where="topbar" />}
       {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
       <div
@@ -98,6 +107,15 @@ export function TopBar({
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && <NotificationBell />}
       </div>
+      {controlsAtEnd && (
+        <div
+          ref={room}
+          aria-hidden="true"
+          data-slot="controls-room"
+          // It has a height: an empty box without one is not counted in what overflows.
+          className="w-[max(0px,calc(var(--row-r,0px)-0.75rem))] shrink-0 self-stretch"
+        />
+      )}
     </header>
   )
 }
