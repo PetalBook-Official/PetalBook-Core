@@ -11,6 +11,7 @@ import { oursOf } from './reconcile'
 import { planRestore, type RestorePlan } from './draftRestore'
 import {
   clearDraft,
+  clearDraftIf,
   DRAFT_MAX_AGE_MS,
   draftRef,
   draftRefFor,
@@ -26,7 +27,7 @@ import {
 } from './draftStore'
 import { draftToCreateInput, recoverDraft } from './recoverDraft'
 import { LiveDraft } from './liveDraft'
-import { SaveController, type ConflictInfo, type Fields } from './saveController'
+import { SaveController, type ConflictInfo } from './saveController'
 
 class FakeStorage implements KeyValueStorage {
   data = new Map<string, string>()
@@ -814,8 +815,6 @@ describe('storage that misbehaves', () => {
     token: 'tk',
     bodyJson: doc('x'),
   }
-  const fields: Fields = { title: 't', subtitle: '', source: [], tags: [] }
-
   it('reading that throws is the same as no draft', () => {
     const storage = new FakeStorage()
     saveDraft(ID, content, storage)
@@ -868,16 +867,6 @@ describe('storage that misbehaves', () => {
     storage.quota = 10
     expect(saveDraft(ID, content, storage)).toBe(false)
   })
-
-  it('an unreadable stored value is dropped', () => {
-    const storage = new FakeStorage()
-    storage.setItem(`pb.draft.${ID}`, '{not json')
-    expect(loadDraft(ID, storage)).toBeNull()
-    expect(storage.data.size).toBe(0)
-    storage.setItem(`pb.draft.${ID}`, JSON.stringify({ v: 2, id: ID }))
-    expect(loadDraft(ID, storage)).toBeNull()
-    expect(fields.title).toBe('t')
-  })
 })
 
 describe('LiveDraft.readStorable', () => {
@@ -924,6 +913,97 @@ describe('old drafts', () => {
     draftStoreFor(ID, storage)
     expect([...storage.data.keys()].sort()).toEqual(['pb.draft.NEW0000002', 'theme'])
     expect(() => pruneExpired(null)).not.toThrow()
+  })
+})
+
+describe('a draft of a format this interface does not know', () => {
+  const now = Date.now()
+  const main = `pb.draft.${ID}`
+  const newer = JSON.stringify({ v: 2, id: ID, savedAt: now - 1000, token: 'newer', text: '新界面写的' })
+  const mine: DraftContent = {
+    baseRev: 'r',
+    fields: { title: 't', subtitle: '', source: [], tags: [] },
+    savedAt: now,
+    token: 'mine',
+  }
+  const holding = (raw: string) => {
+    const storage = new FakeStorage()
+    storage.setItem(main, raw)
+    return storage
+  }
+
+  it('is not offered, written over, changed or removed', () => {
+    const storage = holding(newer)
+    expect(loadDraft(ID, storage)).toBeNull()
+    expect(saveDraft(ID, mine, storage)).toBe(false)
+    clearDraft(ID, storage)
+    clearDraftIf(ID, 'newer', storage)
+    draftStoreFor(ID, storage).rebase('newer', 'r2', [])
+    expect([...storage.data]).toEqual([[main, newer]])
+  })
+
+  it.each(['{not json', '["v2","text"]'])('that is no object at all (%s) is replaced by a new draft', (raw) => {
+    const storage = holding(raw)
+    expect(loadDraft(ID, storage)).toBeNull()
+    expect(storage.getItem(main)).toBe(raw)
+    expect(saveDraft(ID, mine, storage)).toBe(true)
+    expect(loadDraft(ID, storage)?.token).toBe('mine')
+  })
+
+  it('goes 30 days after it was written', () => {
+    const storage = holding(newer)
+    pruneExpired(storage, now - 1000 + DRAFT_MAX_AGE_MS)
+    expect(storage.getItem(main)).toBe(newer)
+    pruneExpired(storage, now - 999 + DRAFT_MAX_AGE_MS)
+    expect(storage.data.size).toBe(0)
+  })
+
+  it.each([undefined, 'yesterday', now + 400 * 24 * 3600 * 1000])(
+    'whose time is no use (%s) goes 30 days after it was first met',
+    (savedAt) => {
+      const storage = holding(JSON.stringify({ v: 2, savedAt, text: 'x' }))
+      pruneExpired(storage, now)
+      expect(JSON.parse(storage.getItem(main)!)).toEqual({ v: 2, savedAt, text: 'x', keptAt: now })
+      pruneExpired(storage, now + DRAFT_MAX_AGE_MS)
+      expect(storage.data.size).toBe(1)
+      pruneExpired(storage, now + DRAFT_MAX_AGE_MS + 1)
+      expect(storage.data.size).toBe(0)
+    },
+  )
+
+  it('is looked for without reading the own draft again at every save', () => {
+    const storage = new FakeStorage()
+    const parse = vi.spyOn(JSON, 'parse')
+    const save = (n: number) => saveDraft(ID, { ...mine, bodyText: `text ${n}` }, storage)
+    try {
+      for (let n = 0; n < 10; n++) expect(save(n)).toBe(true)
+      expect(parse).not.toHaveBeenCalled()
+      // Another tab wrote in between: looked at once.
+      storage.setItem(main, JSON.stringify({ ...JSON.parse(storage.getItem(main)!), token: 'theirs' }))
+      parse.mockClear()
+      expect(save(10)).toBe(true)
+      expect(save(11)).toBe(true)
+      expect(parse).toHaveBeenCalledTimes(1)
+      storage.setItem(main, newer)
+      expect(save(12)).toBe(false)
+      expect(save(13)).toBe(false)
+      expect(storage.getItem(main)).toBe(newer)
+      parse.mockClear()
+      clearDraft(ID, storage)
+      expect(parse).toHaveBeenCalledTimes(1)
+    } finally {
+      parse.mockRestore()
+    }
+  })
+
+  it('makes room after a readable draft of the same age, and after older ones', () => {
+    const storage = new FakeStorage()
+    const unknown = JSON.stringify({ v: 2, savedAt: now - 5000, text: 'x'.repeat(300) })
+    storage.setItem('pb.draft.UNKNOWN001', unknown)
+    saveDraft('READABLE02', { ...mine, savedAt: now - 5000, bodyText: 'y'.repeat(300) }, storage)
+    storage.quota = [...storage.data.values()].join('').length + 100
+    expect(saveDraft(ID, mine, storage)).toBe(true)
+    expect([...storage.data.keys()].sort()).toEqual([main, 'pb.draft.UNKNOWN001'])
   })
 })
 
