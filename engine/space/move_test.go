@@ -205,6 +205,34 @@ func TestASyncCutShortBesideAYoungLock(t *testing.T) {
 	}
 }
 
+// Where nobody else uses the repository (ClearStaleGitLocks) an old lock is a
+// dead git's, whatever git runs. On Windows any git at all would keep it.
+func TestAnOldLockGoesWhereTheSpaceIsAlone(t *testing.T) {
+	t.Parallel()
+	h := cutMove(t, "Page.md", true)
+	other := exec.Command("git", "-C", h.root, "cat-file", "--batch")
+	in, err := other.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { in.Close(); other.Wait() })
+	for end := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
+		if busy, _ := gitstore.GitWorkingIn([]string{h.root}); busy {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the other git is not seen")
+		}
+	}
+	s := h.open(t)
+	h.age(t)
+	mustCreate(t, s, "", meta("title", "Later"), "l\n")
+	h.whole(t, s, true)
+}
+
 // git is killed and the process goes on: it is put right at once.
 func TestGitKilledInTheMoveOfASync(t *testing.T) {
 	t.Parallel()

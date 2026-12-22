@@ -121,12 +121,16 @@ func (g *gitRepo) finishNoted(ctx context.Context, gitDir string, m notedMove, o
 	return touched, nil, nil
 }
 
-// noLocksOfOthers is noGitLocks for a repository that is a person's own: a git
-// of theirs may hold a lock for as long as a message is being written, so an old
-// one goes only when no git is at work there. While one is, that is no reason to
+// noLocksOfOthers is noGitLocks for a repository that may be a person's own: a
+// git of theirs may hold a lock for as long as a message is being written, so
+// unless the space is alone there an old one goes only when no git is at work. While one is, that is no reason to
 // refuse changes: the error of an old lock is not errGitAtWork.
 func (g *gitRepo) noLocksOfOthers(log *slog.Logger) error {
-	clearStaleLocksIfNoGit(g.dir, g.dirs, log)
+	if g.alone {
+		clearStaleLocks(g.dirs, log)
+	} else {
+		clearStaleLocksIfNoGit(g.dir, g.dirs, log)
+	}
 	for _, n := range []string{"index.lock", "HEAD.lock"} {
 		fi, err := os.Lstat(filepath.Join(g.dirs.git, n))
 		if err != nil {
