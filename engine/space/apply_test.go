@@ -1345,8 +1345,8 @@ func TestApplyCrashAfterItsCommitThenFilesChangedOutside(t *testing.T) {
 	}
 }
 
-// The same, with a folder where one of the files was: that file cannot be
-// written, the others are.
+// The same, with a folder where one of the files was: that file gets another
+// name, the others are in their places.
 func TestApplyCrashAfterItsCommitThenAFileInTheWay(t *testing.T) {
 	t.Parallel()
 	needGit(t)
@@ -1370,6 +1370,14 @@ func TestApplyCrashAfterItsCommitThenAFileInTheWay(t *testing.T) {
 	}
 	if got := files(t, s)[a.Path+"/mine.txt"]; got != "outside\n" {
 		t.Errorf("the file in the way is %q", got)
+	}
+	p, err := s.Get(a.ID)
+	if err != nil || p.Body != "device\n" {
+		t.Fatalf("the page whose place was taken: %+v %v", p, err)
+	}
+	res := mustApply(t, s, d, "chg-1")
+	if !res.Repeated || len(res.Conflicts) != 1 || res.Conflicts[0].Path != p.Path {
+		t.Errorf("the page is at %s, and the device is told %+v", p.Path, res)
 	}
 }
 

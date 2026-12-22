@@ -343,6 +343,10 @@ type journal struct {
 	blobs map[uint64]string
 	// at is where each frame of the file is, by number: start and end.
 	at map[uint64][2]int64
+	// held are the transactions every trim keeps, by number, with the number of
+	// their last frame: a change that was accepted, and whose files are not in
+	// their places yet (Space.late).
+	held map[uint64]uint64
 	// guard, when set, says whether the folder of the journal can be written
 	// in: it is not, through something that is not a folder (settingspath.go).
 	guard func() error
@@ -737,6 +741,23 @@ func (j *journal) has(seq uint64) bool {
 	return ok
 }
 
+// hold has every trim keep the transaction tx, whose "x" record is followed by
+// n frames, until release.
+func (j *journal) hold(tx uint64, n int) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.held == nil {
+		j.held = map[uint64]uint64{}
+	}
+	j.held[tx] = tx + uint64(n)
+}
+
+func (j *journal) release(tx uint64) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	delete(j.held, tx)
+}
+
 // lastSeq is the number of the last frame appended.
 func (j *journal) lastSeq() uint64 {
 	j.mu.Lock()
@@ -871,6 +892,11 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 				return true
 			}
 		}
+		for tx, last := range j.held {
+			if tx <= seq && seq <= last {
+				return true
+			}
+		}
 		return false
 	}
 	var buf bytes.Buffer
@@ -952,9 +978,9 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 		keep[i].seq, keep[i].first = r.seq, r.first
 	}
 	// A transaction's frames are one append, never open: at or before upTo
-	// they are all gone, and so is what was staged for them.
+	// they are all gone, and so is what was staged for them (but for a held one).
 	for tx, b := range j.blobs {
-		if tx <= upTo {
+		if _, held := j.held[tx]; tx <= upTo && !held {
 			os.Remove(b)
 			delete(j.blobs, tx)
 		}

@@ -344,6 +344,29 @@ func (c *committer) Applied(tx uint64) {
 	}
 }
 
+// finished drops the transaction tx, which the journal held: its files are in
+// their places, or what became of them is.
+func (c *committer) finished(tx uint64) {
+	if c == nil || c.j == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.j.release(tx)
+	if !c.j.has(tx) {
+		return
+	}
+	var err error
+	if len(c.paths)+len(c.heldPaths)+len(c.txs) == 0 {
+		err = c.j.trim(c.j.lastSeq(), nil)
+	} else {
+		err = c.j.append([]jrec{{Op: "k", Tx: tx}})
+	}
+	if err != nil {
+		c.log.Error("could not journal that a change was finished; the next start looks at it again", "error", err)
+	}
+}
+
 // forget drops what the committer knows of transaction tx, which was neither
 // applied nor given up: the writing stopped part way, the files written are
 // touched as they are, and the next start replays the rest.

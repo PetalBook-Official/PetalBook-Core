@@ -4,6 +4,7 @@
 package space
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -125,6 +127,11 @@ type Space struct {
 
 	mu     sync.Mutex // serializes every change to files and the index
 	closed bool       // set by Close, under mu: later changes are refused before they write
+	// late are the changes that were accepted and whose files are not in their
+	// places yet (apply_late.go), in their order, and lateNext is when they are
+	// tried again. Both under mu.
+	late     []lateApply
+	lateNext time.Time
 	// rem is set while the space follows a remote repository. It is switched
 	// under mu.
 	rem atomic.Pointer[remote]
@@ -407,7 +414,7 @@ func Open(opt Options) (*Space, error) {
 	heal.setStateDir(stateDir)
 	var recovered map[string]Author
 	var recoveredRevs map[string]gitstore.Blob
-	var giveUp []uint64
+	var unfinished, giveUp []uint64
 	var late []lateApply
 	rolledBack := "" // what stops the clone from being put back, if anything
 	if opt.Remote != nil {
@@ -426,8 +433,22 @@ func Open(opt Options) (*Space, error) {
 			recovered[p] = Author{}
 		}
 	} else {
-		late, recs = lateApplies(context.Background(), g.r(), root, recs, log)
-		recovered, recoveredRevs, giveUp = recoverJournal(heal, root, recs)
+		var committed map[uint64]lateApply
+		late, committed, recs = lateApplies(context.Background(), g.r(), root, recs, log)
+		recovered, recoveredRevs, unfinished = recoverJournal(heal, root, recs)
+		// One that is in the history already is not given up: it is finished
+		// below, like those whose files were changed.
+		for _, tx := range unfinished {
+			if l, ok := committed[tx]; ok {
+				late = append(late, l)
+			} else {
+				giveUp = append(giveUp, tx)
+			}
+		}
+		slices.SortFunc(late, func(a, b lateApply) int { return cmp.Compare(a.tx, b.tx) })
+		for _, l := range late {
+			jrn.hold(l.tx, l.frames)
+		}
 	}
 	if len(giveUp) > 0 {
 		ks := make([]jrec, len(giveUp))
@@ -537,7 +558,7 @@ func Open(opt Options) (*Space, error) {
 		s.fillEditors()
 		return s, nil
 	}
-	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs, giveUp...))
+	s.cm = newCommitter(g, idle, max, log, jrn, recovered, recoveredRevs, recoverMessages(recs, unfinished...))
 	s.cm.setOnCommit(func(paths []string) {
 		heal.committed(paths)
 		if f := s.committed.Load(); f != nil && len(paths) > 0 {
@@ -549,12 +570,12 @@ func Open(opt Options) (*Space, error) {
 	// threshold, the packing starts now, in the background.
 	s.cm.sinceMaintain.Store(s.cm.openCount(stateDir))
 	s.cm.maintain()
-	for _, l := range late {
-		if err := s.finishApply(l); err != nil {
-			log.Error("a change that was accepted could not be finished; its text is in the history",
-				"change", l.change, "commit", l.commit, "error", err)
-		}
-	}
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.late = late
+		s.finishLate()
+	}()
 	// Pages renamed or moved outside PetalBook since it last ran: the links
 	// that carry their ids follow them.
 	if n, err := s.RepairLinks(); err != nil {

@@ -1329,6 +1329,7 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 	}()
 	r := s.rem.Load()
 	if r == nil {
+		s.finishLate()
 		return mutateLocal(s, by, op)
 	}
 	ctx := s.ctx
@@ -1966,6 +1967,11 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 	// What is pending locally is committed first, so the history that is
 	// compared and pushed is complete.
 	if prev == nil {
+		// The journal of a space that follows a remote keeps nothing of before.
+		s.lateNext = time.Time{}
+		if s.finishLate(); len(s.late) > 0 {
+			return unavailable(nil, "a change from an offline copy is not in place yet; try again")
+		}
 		if err := s.cm.Flush(); err != nil {
 			return fmt.Errorf("could not commit the space's pending changes before connecting: %w", err)
 		}

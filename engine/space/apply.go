@@ -43,12 +43,17 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/merge"
@@ -135,7 +140,10 @@ type ApplyResult struct {
 	Tip string
 	// Commit is the commit made for the change, "" when none was needed. With
 	// Repeated it was made by an earlier apply of the same change, nothing was
-	// done now, and the fields below are empty.
+	// done now, and the fields below are empty; except that Conflicts and
+	// FileConflicts name what a crash kept from the answer: the pages and files
+	// that got another name, or a copy, when a later start put the change in its
+	// place (apply_late.go).
 	Commit   string
 	Repeated bool
 	// Written counts the files the commit changed.
@@ -496,11 +504,15 @@ func (s *Space) applyLocked(tx *txn, change, base string, files []*applyFile, ba
 			if s.pushWaits(ctx, tx, repo, head) {
 				return nil, errPushPending
 			}
-			return &ApplyResult{Tip: head, Commit: done, Repeated: true}, nil
+			res := &ApplyResult{Tip: head, Commit: done, Repeated: true}
+			if o, ok := s.lateOutcome(change); ok {
+				res.Conflicts, res.FileConflicts = o.Conflicts, o.FileConflicts
+			}
+			return res, nil
 		}
 	}
 	pl := s.newApplyPlan(files, bases)
-	pl.atBase = head == base
+	pl.atBase, pl.change = head == base, change
 	if err := pl.make(); err != nil {
 		return nil, err
 	}
@@ -543,6 +555,9 @@ func applyMessage(pl *applyPlan, change string) string {
 	for _, r := range pl.removes {
 		cs = append(cs, gitstore.Change{Status: 'D', Old: r.rel, New: r.rel})
 	}
+	for _, p := range pl.goneInGit {
+		cs = append(cs, gitstore.Change{Status: 'D', Old: p, New: p})
+	}
 	for _, m := range pl.moved {
 		moves[m.to] = m.from
 	}
@@ -579,15 +594,22 @@ type applyPlan struct {
 	s      *Space
 	files  []*applyFile
 	bases  map[string][]byte
-	atBase bool // the space is at the base: a clash of names is the device's
+	atBase bool   // the space is at the base: a clash of names is the device's
+	change string // the id of the change, "" for the finish of a late one
+	// late: the change was accepted already, so a file whose place is blocked
+	// is not refused but gets another.
+	late bool
 
 	names     *dirNames
 	now       map[string]*fileNow
 	taken     map[string]map[string]bool // names used in a folder, by NameKey
+	placed    map[string]bool            // paths given to new files, by foldKey
 	leaving   map[string]bool            // paths whose file goes
 	leavingIn map[string][]string        // the same as it was before anything got a place, by folder
 
 	writes, removes []applyWrite
+	goneInGit       []string // paths the commit takes out, with nothing on disk to remove
+	unplaced        bool     // the change is committed, and its files are not in their places
 	moved           []movedPage
 	steps           []rebaseStep
 	conflicts       []merge.Conflict
@@ -596,7 +618,7 @@ type applyPlan struct {
 
 func (s *Space) newApplyPlan(files []*applyFile, bases map[string][]byte) *applyPlan {
 	return &applyPlan{s: s, files: files, bases: bases, names: newDirNames(s.root, s.ops),
-		now: map[string]*fileNow{}, taken: map[string]map[string]bool{}, leavingIn: map[string][]string{}}
+		now: map[string]*fileNow{}, taken: map[string]map[string]bool{}, placed: map[string]bool{}, leavingIn: map[string][]string{}}
 }
 
 func (pl *applyPlan) make() error {
@@ -650,15 +672,23 @@ func (pl *applyPlan) make() error {
 // p needs a folder is refused. A file whose name, or whose folder's, is spelled
 // otherwise is not at p, also when the file system opens it there: the space
 // changed the case of the name, which is a move like any other, or the two
-// spellings are two paths of the change.
+// spellings are two paths of the change. For a late change, nothing is at a
+// path that is blocked: what goes there gets another (place).
 func (pl *applyPlan) look(p string) (*fileNow, error) {
 	if n := pl.now[p]; n != nil {
 		return n, nil
 	}
 	s := pl.s
 	n := &fileNow{}
-	if strings.HasPrefix(p, AssetsDir+"/") && !s.assetsDirIsOurs() {
+	blocked := func() (*fileNow, error) {
+		if pl.late {
+			pl.now[p] = n
+			return n, nil
+		}
 		return nil, refuseApply(ErrApplyBlocked, p)
+	}
+	if strings.HasPrefix(p, AssetsDir+"/") && !s.assetsDirIsOurs() {
+		return blocked()
 	}
 	abs := s.root
 	segs := strings.Split(p, "/")
@@ -674,7 +704,7 @@ func (pl *applyPlan) look(p string) (*fileNow, error) {
 		}
 		last := i == len(segs)-1
 		if !last && !fi.IsDir() || last && !fi.Mode().IsRegular() {
-			return nil, refuseApply(ErrApplyBlocked, p)
+			return blocked()
 		}
 	}
 	if is, err := pl.names.spelled(p); err != nil {
@@ -888,11 +918,26 @@ func (pl *applyPlan) renamed(id, from, to string) {
 	}
 }
 
-// place finds the path a new file wanted at p gets: folders as the space spells
-// them, and a name nothing there has, in any case. asked says the request made
+// place finds the path a new file wanted at p gets (placeIn). In a late change,
+// whose folder something else is in the way of, that is one in the folder above.
+func (pl *applyPlan) place(p string, asked bool) (string, error) {
+	for {
+		at, err := pl.placeIn(p, asked)
+		dir := folderOf(p)
+		var no *ApplyError
+		if err == nil || !pl.late || dir == "" || !errors.As(err, &no) {
+			return at, err
+		}
+		p = path.Join(folderOf(dir), path.Base(p))
+	}
+}
+
+// placeIn finds a path in the folder of p: folders as the space spells
+// them, and a name nothing there has, in any case, nor any the file system
+// takes for the same. asked says the request made
 // a new file at this path: a clash is then the device's own when the space has
 // not changed since, and is refused.
-func (pl *applyPlan) place(p string, asked bool) (string, error) {
+func (pl *applyPlan) placeIn(p string, asked bool) (string, error) {
 	dir, file := path.Split(p)
 	dir = strings.TrimSuffix(dir, "/")
 	canon := dir
@@ -909,18 +954,33 @@ func (pl *applyPlan) place(p string, asked bool) (string, error) {
 			}
 			return "", err
 		}
+	} else if pl.late {
+		if b, err := wayBlocked(pl.s.root, p); err != nil {
+			return "", err
+		} else if b != "" || !pl.s.assetsDirIsOurs() {
+			return "", refuseApply(ErrApplyBlocked, p)
+		}
 	}
 	taken, err := pl.takenIn(canon)
 	if err != nil {
 		return "", err
 	}
 	key := page.NameKey(file)
-	if asked && pl.atBase && taken[key] {
+	if asked && pl.atBase && taken[key] && page.NameKey(canon) == page.NameKey(dir) {
 		return "", refuseApply(ErrApplyClash, p)
 	}
 	ext := path.Ext(file)
 	stem := strings.TrimSuffix(file, ext)
-	for n := 2; taken[key]; n++ {
+	for n := 2; ; n++ {
+		free := !taken[key] && !pl.placed[foldKey(path.Join(canon, file))]
+		if free {
+			if free, err = pl.free(canon, file); err != nil {
+				return "", err
+			}
+		}
+		if free {
+			break
+		}
 		if n > maxNameTries {
 			return "", noFreeName(stem)
 		}
@@ -928,7 +988,51 @@ func (pl *applyPlan) place(p string, asked bool) (string, error) {
 		key = page.NameKey(file)
 	}
 	taken[key] = true
-	return path.Join(canon, file), nil
+	at := path.Join(canon, file)
+	pl.placed[foldKey(at)] = true
+	return at, nil
+}
+
+// free asks the file system whether a name is free, which NameKey says it is:
+// some take more names for one than NameKey does (ß and ss, the Greek sigmas,
+// a letter and its ligature), and the file there would be replaced. One that
+// goes with the change is not in the way.
+func (pl *applyPlan) free(dir, file string) (bool, error) {
+	abs := filepath.Join(pl.s.root, filepath.FromSlash(dir))
+	fi, err := pl.names.ops.Lstat(filepath.Join(abs, file))
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	l, err := pl.names.list(abs)
+	if err != nil {
+		return false, err
+	}
+	if l.find(file) != nil {
+		return slices.Contains(pl.leavingIn[dir], file), nil
+	}
+	for _, name := range pl.leavingIn[dir] {
+		if li, err := pl.names.ops.Lstat(filepath.Join(abs, name)); err == nil && pl.names.ops.SameFile(fi, li) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// foldKey is a path as the file system that takes the most names for one
+// compares it: the full case folding of Unicode, without the characters that
+// are not shown. It compares the new files of one change, none of which the
+// file system can be asked about; a pair that it would have kept apart after
+// all gets a numbered name for nothing.
+func foldKey(p string) string {
+	return norm.NFD.String(strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+			return -1
+		}
+		return r
+	}, cases.Fold().String(norm.NFD.String(p))))
 }
 
 // takenIn is the names used in a folder, without those of the files that go.
@@ -1201,6 +1305,10 @@ func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Store, pl
 		return "", err
 	}
 
+	for _, p := range pl.goneInGit {
+		paths = append(paths, p)
+		known[p] = gitstore.Blob{}
+	}
 	made := false
 	if tx.remote {
 		tx.touch(paths...)
@@ -1225,8 +1333,19 @@ func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Store, pl
 	}
 	jw.done = true
 	if werr != nil {
-		s.log.Error("the files of a committed change could not be written; the next start writes them", "error", werr)
+		s.log.Error("the files of a committed change could not be written; the next change, or the next start, writes them", "error", werr)
 		s.cm.forget(jw.id)
+		pl.unplaced = true
+		if pl.change == "" {
+			s.cm.Abort(jw.id) // the late change is made again, whole
+		} else if build != nil {
+			l := lateApply{tx: jw.id, frames: len(build.files()) + 1, by: tx.by, change: pl.change, commit: repo.Head(ctx)}
+			for _, r := range build.files() {
+				l.files = append(l.files, jrec{Op: "p", Path: r.Path, Old: r.Old, Rev: r.Rev})
+			}
+			s.cm.j.hold(l.tx, l.frames)
+			s.late = append(s.late, l)
+		}
 	} else if tx.remote {
 		s.cm.Applied(jw.id)
 	}

@@ -25,6 +25,10 @@ type dirNames struct {
 	lists    map[string]*folderList // by path on disk
 	resolved map[string]resolvedFolder
 	exact    map[string]bool // of spelledIn, by path on disk
+	// made are the folders asked for that are not there, by the foldKey of
+	// their path: two that some file system takes for one are one, as the
+	// first is spelled.
+	made map[string]string
 }
 
 type folderList struct {
@@ -40,7 +44,7 @@ type resolvedFolder struct {
 }
 
 func newDirNames(root string, ops fileOps) *dirNames {
-	return &dirNames{root: root, ops: ops, lists: map[string]*folderList{}, resolved: map[string]resolvedFolder{}, exact: map[string]bool{}}
+	return &dirNames{root: root, ops: ops, lists: map[string]*folderList{}, resolved: map[string]resolvedFolder{}, exact: map[string]bool{}, made: map[string]string{}}
 }
 
 func (n *dirNames) list(dir string) (*folderList, error) {
@@ -117,6 +121,14 @@ func (n *dirNames) resolveNew(rel string) (canon string, existed bool, err error
 					return "", false, fmt.Errorf("%w: %q is a file", ErrExists, e.Name())
 				}
 				name = e.Name()
+			}
+		}
+		if !existed {
+			key := foldKey(strings.Join(append(slices.Clone(out), name), "/"))
+			if had, ok := n.made[key]; ok {
+				name = had
+			} else {
+				n.made[key] = name
 			}
 		}
 		out = append(out, name)
