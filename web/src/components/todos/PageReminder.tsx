@@ -131,6 +131,7 @@ export function PageReminder({
         dates={dates}
         current={todo ? { remindAt: todo.remindAt, email: todo.email } : null}
         emailAllowed={todo ? todo.emailAllowed : (read.data?.emailAllowed ?? true)}
+        emailOffBy={todo ? todo.emailOffBy : read.data?.emailOffBy}
         busy={put.isPending}
         error={error}
         onSubmit={submit}

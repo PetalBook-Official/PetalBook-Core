@@ -4602,6 +4602,8 @@ export interface Todo {
   email: boolean
   // `todos.email` in effect for the space's organization; when false the choice is kept and nothing is sent.
   emailAllowed: boolean
+  // Who turned email off, present when `emailAllowed` is false: the site (off or locked there) or the organization.
+  emailOffBy?: TodoEmailOffBy
   // Reserved: always null in step 1.
   repeat: null
   done: string | null
@@ -4612,16 +4614,19 @@ export interface Todo {
   updated: string
 }
 export type TodoState = 'open' | 'done'
+export type TodoEmailOffBy = 'site' | 'organization'
 export interface TodoList {
   items: Todo[]
   next: string | null
   // `todos.email` in effect for the site: what a to-do with no page is judged by.
   emailAllowed: boolean
+  emailOffBy?: TodoEmailOffBy
 }
 export interface TodoPageAnswer {
   todo: Todo | null
   // `todos.email` in effect for the page's organization, also when the page has no to-do yet.
   emailAllowed: boolean
+  emailOffBy?: TodoEmailOffBy
 }
 export interface TodoCreate {
   title: string

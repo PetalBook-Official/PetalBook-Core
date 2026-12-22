@@ -11,6 +11,8 @@ import { click, installDomShims, LocationProbe, mount, settle, type, type FxMoun
 import { expectCompactHit } from '@/testing/touch'
 import { fixBrowserZone } from '@/testing/zone'
 import { ttd } from '@/i18n/todos'
+import { todosEn } from '@/i18n/todos/en-US'
+import { todosZhCN } from '@/i18n/todos/zh-CN'
 import { prefsStore } from '@/lib/prefsStore'
 import { TODO_EMAIL_PREF } from '@/lib/todoPrefs'
 import { whenText } from '@/lib/todoTime'
@@ -401,7 +403,55 @@ describe('the reminder on a page', () => {
     })
     await openPicker()
     expect(document.querySelector('[data-slot="reminder-picker"] input[type="checkbox"]')).toBeNull()
-    expect(document.querySelector('[data-slot="reminder-email-off"]')!.textContent).toContain(ttd.picker.emailOff)
+    expect(document.querySelector('[data-slot="reminder-email-off"]')!.textContent).toContain(
+      ttd.picker.emailOffOrganization,
+    )
+  })
+
+  describe('when email is turned off', () => {
+    const off = (by?: 'site' | 'organization' | 'unknown') => (d: FixtureData) => {
+      const id = d.spaces[0]!.info.id
+      d.todos.emailAllowed[id] = false
+      if (by) d.todos.emailOffBy[id] = by
+    }
+    const sentence = () => document.querySelector('[data-slot="reminder-email-off"]')!
+    const link = () => sentence().querySelector('a')
+
+    it('says the organization turned it off, and links to the todos.email setting', async () => {
+      await boot(off('organization'))
+      await openPicker()
+      expect(sentence().textContent).toContain(ttd.picker.emailOffOrganization)
+      expect(link()!.getAttribute('href')).toBe('/admin/settings/features?tenantCategory=todos')
+    })
+    it('says the site turned it off where the site did', async () => {
+      await boot(off('site'))
+      await openPicker()
+      expect(sentence().textContent).toContain(ttd.picker.emailOffSite)
+      expect(sentence().textContent).not.toContain(ttd.picker.emailOffOrganization)
+      expect(link()!.getAttribute('href')).toBe('/admin/settings/features?category=todos')
+    })
+    it('says only that it is off when the server does not say who turned it off', async () => {
+      await boot((d) => {
+        off('organization')(d)
+        d.todos.emailOffBy[d.spaces[0]!.info.id] = 'unknown'
+      })
+      await openPicker()
+      expect(sentence().textContent).toContain(ttd.picker.emailOffUnknown)
+    })
+    it('always saves email: false, whatever the remembered choice is', async () => {
+      prefsStore().write(TODO_EMAIL_PREF, true)
+      await boot(off('organization'))
+      await openPicker()
+      await click(pick('tomorrow'))
+      await settle(() => put().length === 1, 'the PUT')
+      expect(JSON.parse(put()[0].body!).email).toBe(false)
+    })
+    it('has the sentences and the link text in both languages', () => {
+      for (const t of [todosEn.picker, todosZhCN.picker])
+        for (const k of ['emailOffSite', 'emailOffOrganization', 'emailOffUnknown', 'emailSetting'] as const)
+          expect(t[k].trim(), k).not.toBe('')
+      expect(todosEn.picker.emailOffOrganization).toBe('Email reminders are turned off for this organization.')
+    })
   })
 
   it('changes and removes the reminder from its line', async () => {

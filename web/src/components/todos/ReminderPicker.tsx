@@ -2,6 +2,9 @@ import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { X } from 'lucide-react'
 import { useConsoleAccess } from '@/api/admin'
+import { useSession } from '@/api/hooks'
+import type { TodoEmailOffBy } from '@/api/types'
+import { categoryOf, groupOfKey } from '@/components/admin/settings/categories'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle } from '@/components/ui/popover'
@@ -32,6 +35,8 @@ export interface ReminderPickerProps {
   current?: { remindAt: string | null; email: boolean } | null
   // `todos.email` in effect where the reminder is; email is not offered when it is false.
   emailAllowed: boolean
+  // Who turned email off, when the server says.
+  emailOffBy?: TodoEmailOffBy
   busy?: boolean
   error?: string
   onSubmit: (choice: ReminderChoice) => void
@@ -43,16 +48,33 @@ const wallClock = () => Date.now()
 const rowCls =
   'flex min-h-8 w-full items-center justify-between gap-3 rounded-md px-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:min-h-11 touch-hit-y'
 
-// The sentence that says why there is no email choice, and, for those who may change the setting, the way to it.
-function EmailOff() {
+// The settings page brings a category's section to the top (`?category=`; `?tenantCategory=` for an organization's layer
+// beside the site's); `todos.email` is in the category `todos`.
+const SETTING = 'todos.email'
+
+// The sentence that says why there is no email choice and who turned it off (the site, or the organization; just "off" when
+// the server does not say), with, for those who may change the setting, the way to the setting itself in the console.
+function EmailOff({ by }: { by?: TodoEmailOffBy }) {
   const consoleOpen = useConsoleAccess().open
+  const siteAdmin = useSession().data?.user?.siteAdmin === true
+  // The site's value is the site administrators'; an organization's, those who open the console.
+  const mayChange = by === 'site' ? siteAdmin : consoleOpen
+  const text =
+    by === 'site'
+      ? ttd.picker.emailOffSite
+      : by === 'organization'
+        ? ttd.picker.emailOffOrganization
+        : ttd.picker.emailOffUnknown
   return (
     <p data-slot="reminder-email-off" className="px-2 text-xs text-muted-foreground">
-      {ttd.picker.emailOff}
-      {consoleOpen && (
+      {text}
+      {mayChange && (
         <>
           {' '}
-          <Link to={adminPath('settings')} className="underline underline-offset-4 hover:text-foreground">
+          <Link
+            to={`${adminPath('settings', groupOfKey(SETTING))}?${by === 'site' || !siteAdmin ? 'category' : 'tenantCategory'}=${categoryOf(SETTING)}`}
+            className="underline underline-offset-4 hover:text-foreground"
+          >
             {ttd.picker.emailSetting}
           </Link>
         </>
@@ -66,6 +88,7 @@ function PickerBody({
   dates,
   current,
   emailAllowed,
+  emailOffBy,
   busy,
   error,
   onSubmit,
@@ -88,7 +111,8 @@ function PickerBody({
   const choose = (at: number) => {
     // What the person chose last is what the next reminder starts with (only where the choice was shown).
     if (emailAllowed) setTodoEmail(email)
-    onSubmit({ remindAt: rfc3339(at, zone), tz: zone, email: emailAllowed ? email : (current?.email ?? remembered) })
+    // Where email is off nothing is sent whatever is chosen: the to-do says so, and not what was remembered.
+    onSubmit({ remindAt: rfc3339(at, zone), tz: zone, email: emailAllowed && email })
   }
   const submitCustom = () => {
     const at = fromInputs(date, time, zone)
@@ -119,7 +143,7 @@ function PickerBody({
           <span>{ttd.picker.email}</span>
         </label>
       ) : (
-        <EmailOff />
+        <EmailOff by={emailOffBy} />
       )}
       <div role="group" aria-label={ttd.picker.quick} className="mt-1 flex flex-col border-t pt-1">
         {picks.map((p) => (

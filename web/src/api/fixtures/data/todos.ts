@@ -15,9 +15,11 @@ export interface TodoStore {
   rows: TodoRec[]
   // `todos.email` in effect by space id ('' for the site, for a to-do with no page); a missing one is on.
   emailAllowed: Record<string, boolean>
+  // Who turned it off where it is off ('organization' when not said; the site for ''); 'unknown' leaves the field out, as an older server does.
+  emailOffBy: Record<string, 'site' | 'organization' | 'unknown'>
 }
 
-export const createTodos = (): TodoStore => ({ rows: [], emailAllowed: {} })
+export const createTodos = (): TodoStore => ({ rows: [], emailAllowed: {}, emailOffBy: {} })
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR

@@ -75,6 +75,7 @@ export default function TodosPage() {
   const groups = useMemo(() => groupTodos(items, now), [items, now])
   // `todos.email` for a to-do with no page is the site's.
   const siteEmail = open.data?.pages[0]?.emailAllowed ?? true
+  const siteOffBy = open.data?.pages[0]?.emailOffBy
 
   if (session.data && !available) return <NotFoundPage />
 
@@ -298,6 +299,7 @@ export default function TodosPage() {
               : null
         }
         emailAllowed={editing?.kind === 'row' ? editing.todo.emailAllowed : siteEmail}
+        emailOffBy={editing?.kind === 'row' ? editing.todo.emailOffBy : siteOffBy}
         busy={change.isPending}
         error={editing ? error : ''}
         onSubmit={submitPicker}

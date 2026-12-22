@@ -48,7 +48,7 @@ describe('the words of the to-dos', () => {
   it('say to-do and reminder, 待办 and 提醒, as the terms table fixes', () => {
     expect(todosEn.nav).toBe('To-dos')
     expect(todosZhCN.nav).toBe('待办')
-    expect(todosEn.picker.emailOff).toBe('Email reminders are turned off for this organization.')
+    expect(todosEn.picker.emailOffOrganization).toBe('Email reminders are turned off for this organization.')
     expect(todosEn.page.line('Tue 22 Dec, 09:00')).toBe('Reminder: Tue 22 Dec, 09:00 · Only you can see this')
   })
 })

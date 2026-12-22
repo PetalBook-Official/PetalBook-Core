@@ -36,11 +36,18 @@ const one = (c: Ctx, id: string): TodoRec => {
 }
 const allowed = (c: Ctx, space: string | null) => c.data.todos.emailAllowed[space ?? ''] !== false
 
+// Who turned email off for a space (the site for none), present only where it is off.
+const offBy = (c: Ctx, space: string | null) => {
+  if (allowed(c, space)) return {}
+  const by = c.data.todos.emailOffBy[space ?? ''] ?? (space === null ? 'site' : 'organization')
+  return by === 'unknown' ? {} : { emailOffBy: by }
+}
+
 const view = (c: Ctx, r: TodoRec): Todo => {
   const { owner: _owner, tenant: _tenant, ...rest } = r
   void _owner
   void _tenant
-  const out: Todo = { ...rest, emailAllowed: allowed(c, r.space?.id ?? null) }
+  const out: Todo = { ...rest, emailAllowed: allowed(c, r.space?.id ?? null), ...offBy(c, r.space?.id ?? null) }
   // A page's title is refreshed from the space's index.
   if (out.access === 'ok' && out.page && out.space) {
     const s = c.data.spaces.find((x) => x.info.id === out.space!.id)
@@ -145,6 +152,7 @@ export const todoRoutes: Route[] = [
         items: items.map((r) => view(c, r)),
         next: from + items.length < rows.length ? btoa(String(from + items.length)) : null,
         emailAllowed: allowed(c, null),
+        ...offBy(c, null),
       }
     },
   ],
@@ -225,7 +233,7 @@ export const todoRoutes: Route[] = [
     '/api/spaces/:space/pages/:id/todo',
     (c) => {
       const { s, row } = pageRow(c)
-      return { todo: row ? view(c, row) : null, emailAllowed: allowed(c, s.info.id) }
+      return { todo: row ? view(c, row) : null, emailAllowed: allowed(c, s.info.id), ...offBy(c, s.info.id) }
     },
   ],
   [
