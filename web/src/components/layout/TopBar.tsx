@@ -100,6 +100,7 @@ export function TopBar({
       {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
       <div
         ref={title}
+        data-slot="bar-title"
         className={
           panel ? 'flex shrink-0 items-center gap-2' : 'flex min-w-28 flex-1 items-center gap-2 fold-4:min-w-16'
         }

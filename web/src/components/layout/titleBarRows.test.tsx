@@ -91,6 +91,8 @@ describe('the room to grab the window by', () => {
     // It does not shrink, so the bar folds for it, up to the last step.
     expect(room.className).toMatch(/\bshrink-0\b/)
     expect(room.className).toMatch(/\bfold-4:shrink\b/)
+    // The title gives way after it, by this name (titlebar.css).
+    expect(room.previousElementSibling!.getAttribute('data-slot')).toBe('bar-title')
   })
 
   it('is not there in a browser', async () => {

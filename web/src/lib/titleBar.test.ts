@@ -75,6 +75,31 @@ describe('the title bar', () => {
     expect(titleBarState()).toMatchObject({ on: true, start: false, end: false })
   })
 
+  it('looks again once the page has its new width', () => {
+    // Windows tells of the new area first: of the wide one while the page still has the narrow width, and the area then
+    // seems to reach past the window's edge.
+    start({ controls: 'right' })
+    const width = window.innerWidth
+    try {
+      vi.stubGlobal('innerWidth', width + 143)
+      fake!.area('right', { innerWidth: width })
+      expect(window.innerWidth).toBe(width + 143)
+      window.dispatchEvent(new Event('resize'))
+      expect(titleBarState()).toMatchObject({ start: false, end: true })
+      expect(marks()).toContain('data-titlebar-end')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('stops looking when it is taken down', () => {
+    start({ controls: 'right' })
+    uninstall!()
+    uninstall = null
+    window.dispatchEvent(new Event('resize'))
+    expect(marks()).toEqual([])
+  })
+
   it('sends the colors once per real change, and again after a zoom', async () => {
     start()
     expect(sent()).toEqual([{ height: 55, color: '#ffffff', symbolColor: '#111111' }])

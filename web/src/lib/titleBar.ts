@@ -188,6 +188,8 @@ function installBar(): () => void {
     paint()
   }
   overlay?.addEventListener('geometrychange', geometry)
+  // On Windows geometrychange may come before the page has its new width, which the measuring compares with.
+  window.addEventListener('resize', geometry)
   const watch = new MutationObserver(paint)
   watch.observe(root(), {
     attributes: true,
@@ -205,6 +207,7 @@ function installBar(): () => void {
 
   return () => {
     overlay?.removeEventListener('geometrychange', geometry)
+    window.removeEventListener('resize', geometry)
     watch.disconnect()
     unfocus?.()
     window.removeEventListener('focus', gained)

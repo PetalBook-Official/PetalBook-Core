@@ -8,8 +8,9 @@ export interface FakeShell {
   calls: { name: string; payload?: unknown }[]
   // Sends an event of the shell to the page.
   emit: (name: string, payload?: unknown) => void
-  // Moves the controls, as a resize, full screen or another system's setting would.
-  area: (controls: Controls) => void
+  // Moves the controls, as a resize, full screen or another system's setting would. `during` is what the window's
+  // width still is while the page is told.
+  area: (controls: Controls, during?: { innerWidth: number }) => void
   // Ends the pending `menu.popup` calls: the menu closed.
   closeMenu: () => Promise<void>
   remove: () => void
@@ -32,7 +33,7 @@ export function installFakeShell(
     getTitlebarAreaRect: () => { x: number; y: number; width: number; height: number }
   }
   const root = document.documentElement
-  const area = (controls: Controls) => {
+  const area: FakeShell['area'] = (controls, during) => {
     const left = controls === 'left' || controls === 'both' ? 80 : 0
     const right = controls === 'right' || controls === 'both' ? 120 : 0
     const width = controls === 'none' ? 0 : window.innerWidth - left - right
@@ -40,7 +41,10 @@ export function installFakeShell(
     overlay.getTitlebarAreaRect = () => ({ x: left, y: 0, width, height: controls === 'none' ? 0 : 55 })
     root.style.setProperty('--wco-x', `${left}px`)
     root.style.setProperty('--wco-w', `${width}px`)
+    const after = window.innerWidth
+    if (during) window.innerWidth = during.innerWidth
     overlay.dispatchEvent(new Event('geometrychange'))
+    window.innerWidth = after
   }
   area(options.controls ?? 'right')
   Object.defineProperty(navigator, 'windowControlsOverlay', { configurable: true, value: overlay })

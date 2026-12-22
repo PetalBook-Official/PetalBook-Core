@@ -116,3 +116,52 @@ it('lets no size in the top bar change by a transition, which its fit would meas
   expect(moves).toContain('background-color')
   expect(moves).not.toMatch(/all|width|padding|font|gap/)
 })
+
+describe('the top bar on its last step', () => {
+  const bar = (fold: number) =>
+    put(
+      `<header data-fold="${fold}"><div data-slot="bar-title"></div><div data-slot="grab-room"></div></header>`,
+      app(),
+    )
+
+  it('gives up the room to grab first, and then the title, before a button comes under the controls', () => {
+    const [title, room] = bar(4).children
+    expect(values(title, 'min-width').map(parseFloat)).toEqual([0])
+    expect(values(title, 'overflow-x')).toEqual(['clip'])
+    expect(Number(values(room, 'flex-shrink')[0])).toBeGreaterThan(100)
+  })
+
+  it('keeps both while there is something left to fold', () => {
+    const [title, room] = bar(3).children
+    expect(values(title, 'min-width')).toEqual([])
+    expect(values(room, 'flex-shrink')).toEqual([])
+  })
+})
+
+describe('the scrollbar’s column at the right', () => {
+  // What @base-ui/react leaves on the two while a modal dialog is open, and while it measures before.
+  const lock = (html: string, body: string) => {
+    root.setAttribute('style', html)
+    document.body.setAttribute('style', body)
+  }
+  afterEach(() => lock('', ''))
+
+  it('is given to the page while a modal dialog is open, so that what dims the page reaches it', () => {
+    root.setAttribute('data-titlebar-end', '')
+    expect(values(document.body, 'padding-right')).toEqual([])
+    lock('scrollbar-gutter: stable;', 'overflow-y: hidden;')
+    expect(values(document.body, 'padding-right')).toEqual([])
+    lock('scrollbar-gutter: stable;', 'overflow: hidden;')
+    expect(values(document.body, 'padding-right')).toEqual(['12px'])
+    expect(css).toMatch(/:has\(> body\[style\*="overflow: hidden"\]\) \{\s*scrollbar-gutter: auto !important;/)
+    // Only in a window whose controls are over the page: a browser keeps what it had.
+    root.removeAttribute('data-titlebar-end')
+    expect(values(document.body, 'padding-right')).toEqual([])
+  })
+
+  it('draws the bar’s line as a border, which is rounded as the bar’s own is at every scale', () => {
+    const [button] = [...css.matchAll(/::-webkit-scrollbar-button[^{]*\{([^}]*)\}/g)]
+    expect(button[1]).toContain('border-bottom: 1px solid var(--titlebar-line)')
+    expect(css).not.toContain('linear-gradient')
+  })
+})

@@ -727,8 +727,9 @@ it. In Electron this is `titleBarStyle: 'hidden'` with `titleBarOverlay`.
 
 **Where the controls are.** The web reads the area they leave free, from
 `env(titlebar-area-x)` and `env(titlebar-area-width)` in the stylesheet and
-`navigator.windowControlsOverlay` in the script, and never from the name of the
-system: macOS has them at the left, Windows at the right, Linux at either side
+`navigator.windowControlsOverlay` in the script (again at every `resize`: on
+Windows `geometrychange` may come before the page has its new width), and never
+from the name of the system: macOS has them at the left, Windows at the right, Linux at either side
 or both, as the person set it. A side with no controls, and an empty area (full
 screen on some systems), leaves nothing free at that side. Where the area stays
 reduced in full screen (Windows), the room stays.
@@ -754,8 +755,11 @@ not drag. It counts while it is drawn, not while the session could have one.
 popup over it; while a menu or a list is open nothing drags, so that a press on
 the row closes it. Text in the row is not selected. The top bar keeps 80 px free
 of controls to take the window by: it folds for them as it does for a button,
-and gives them up only on its last step, where nothing is left to fold. For that
-to hold at 100 % zoom, a window is at least 600 px wide.
+and gives them up only on its last step, where nothing is left to fold; after
+them the title gives way, so that no button comes under the controls. For the row
+to have what it needs, a window is at least 600 px wide, and wider when the page
+is zoomed in: at least 380 CSS px stay free of the controls, as far as the screen
+has them.
 
 What drags is set only on a row, and what does not only on a control in a row
 and on popups, each by name. The property is inherited, an element with
@@ -780,8 +784,9 @@ what it draws itself.
 `menu.popup` and the web puts one menu button at the start of the row, a
 banner's row included; a press of Alt alone opens it too. The shell owns the
 menu and opens it at the given point (times the zoom factor), and the call
-answers when it closes. macOS keeps its menu bar, and its shell does not list
-the call.
+answers when it closes. The call is `denied` for a window that is not in front,
+and while the window's menu is open. macOS keeps its menu bar, and its shell does
+not list the call.
 
 ## 8. Sign-in for native clients
 
