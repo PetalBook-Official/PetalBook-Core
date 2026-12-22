@@ -1,3 +1,5 @@
+import { adminPreload } from '@/lib/preload'
+import { isAdminPath } from '@/lib/realm'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Download, Trash2 } from 'lucide-react'
@@ -136,6 +138,7 @@ function BlockerLink({ to, onClick, children }: { to: string; onClick?: () => vo
     <Link
       to={to}
       onClick={onClick}
+      {...(isAdminPath(to) ? adminPreload : {})}
       className="inline-flex min-h-6 items-center text-primary underline underline-offset-4 touch-hit"
     >
       {children}

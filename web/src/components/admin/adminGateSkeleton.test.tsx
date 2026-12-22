@@ -67,3 +67,20 @@ describe('the console before its chunk is there', () => {
     expect(tokens(s.main)).toContain(ADMIN_MAX)
   })
 })
+
+describe('the console whose code was read ahead', () => {
+  it('is drawn at once, with no placeholder', async () => {
+    const preload = await import('@/lib/preload')
+    vi.spyOn(preload, 'adminReady').mockReturnValue(() => <p data-slot="read-ahead">ready</p>)
+    m = await mount(
+      <SidebarProvider>
+        <Routes>
+          <Route path="/admin/*" element={<AdminGate />} />
+        </Routes>
+      </SidebarProvider>,
+      { signIn: true, fixtures: { mode: 'accounts' }, entries: ['/admin/users'] },
+    )
+    await settle(() => document.querySelector('[data-slot="read-ahead"]') !== null, 'the console')
+    expect(document.querySelector('[data-skeleton="admin-frame"]')).toBeNull()
+  })
+})

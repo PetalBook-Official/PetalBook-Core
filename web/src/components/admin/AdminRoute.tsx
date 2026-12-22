@@ -252,7 +252,12 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
         <AdminPage
           title={section.label}
           description={pageHelp(`${section.key}/${tab?.key}`, site, scope !== null ? tenant.data?.name : ownTenantName)}
-          tabs={tabs.map((x) => ({ key: x.key, label: x.label, to: `${path(section.key, x.key)}${keep}` }))}
+          tabs={tabs.map((x) => ({
+            key: x.key,
+            label: x.label,
+            to: `${path(section.key, x.key)}${keep}`,
+            preload: x.preload,
+          }))}
           active={tab?.key}
           before={org && scope !== null && tenant.data?.emergencyWarning ? <EmergencyWarning /> : undefined}
           contentKey={`${section.key}/${tab?.key}`}

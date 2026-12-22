@@ -96,3 +96,42 @@ describe('preloading the settings', () => {
     await vi.waitFor(() => expect(read.times).toBe(1))
   })
 })
+
+describe('reading the administration ahead', () => {
+  const admin = { times: 0 }
+  beforeEach(() => {
+    admin.times = 0
+    vi.spyOn(preload.chunks, 'admin').mockImplementation(() => {
+      admin.times++
+      return Promise.resolve({ default: () => null }) as never
+    })
+  })
+
+  it('reads once when a pointer, a finger or the keyboard reaches a way in', async () => {
+    expect(admin.times).toBe(0)
+    preload.adminPreload.onPointerEnter()
+    preload.adminPreload.onPointerDown()
+    preload.adminPreload.onFocus()
+    await vi.waitFor(() => expect(preload.adminReady()).not.toBeNull())
+    expect(admin.times).toBe(1)
+  })
+
+  it('reads nothing on a connection that saves data, until it is asked for', async () => {
+    setConnection({ saveData: true })
+    preload.adminPreload.onPointerEnter()
+    preload.preloadAdmin()
+    await Promise.resolve()
+    expect(admin.times).toBe(0)
+    await preload.loadAdmin()
+    expect(admin.times).toBe(1)
+  })
+
+  it('tries again after a read that failed', async () => {
+    vi.mocked(preload.chunks.admin).mockImplementationOnce(() => Promise.reject(new Error('gone')) as never)
+    preload.preloadAdmin()
+    await new Promise((r) => setTimeout(r, 0))
+    preload.preloadAdmin()
+    await vi.waitFor(() => expect(preload.adminReady()).not.toBeNull())
+    expect(admin.times).toBe(1)
+  })
+})

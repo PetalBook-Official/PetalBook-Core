@@ -1,3 +1,5 @@
+import { adminPreload } from '@/lib/preload'
+import { isAdminPath } from '@/lib/realm'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import type { NotificationItem } from '@/api/types'
@@ -78,7 +80,14 @@ export function NotificationRow({
       </div>
     )
   return d.to ? (
-    <Link to={d.to} onClick={click} data-slot="notification" data-unread={!item.read} className={cls}>
+    <Link
+      to={d.to}
+      {...(isAdminPath(d.to) ? adminPreload : {})}
+      onClick={click}
+      data-slot="notification"
+      data-unread={!item.read}
+      className={cls}
+    >
       {inner}
     </Link>
   ) : (

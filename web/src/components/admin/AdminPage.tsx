@@ -27,7 +27,7 @@ export function AdminPage({
   actions?: ReactNode
   leading?: ReactNode
   meta?: ReactNode
-  tabs?: { key: string; label: string; to: string }[]
+  tabs?: { key: string; label: string; to: string; preload?: () => void }[]
   tabsLabel?: string
   active?: string
   // Changes with the tab, so the content fades in again.

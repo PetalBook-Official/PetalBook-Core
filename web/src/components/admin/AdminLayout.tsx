@@ -274,13 +274,18 @@ function Nav({
   const groups = NAV_GROUPS.map((g) => ({ ...g, sections: sections.filter((s) => s.group === g.key) })).filter(
     (g) => g.sections.length > 0,
   )
-  const item = ({ key, label, Icon, badge }: NavSection) => {
+  const item = ({ key, label, Icon, badge, tabs }: NavSection) => {
     const on = key === active
+    // The section opens at its first page.
+    const preload = tabs[0]?.preload
     return (
       <li key={key}>
         <Link
           to={path(key)}
           onClick={onNavigate}
+          onPointerEnter={preload}
+          onPointerDown={preload}
+          onFocus={preload}
           aria-current={on ? 'page' : undefined}
           title={collapsed ? label : undefined}
           aria-label={collapsed ? (badge ? t.fmt.labeled(label, badge.label) : label) : undefined}
