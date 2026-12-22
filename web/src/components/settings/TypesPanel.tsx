@@ -25,7 +25,7 @@ import { FIELD_KINDS, fieldKeyProblem, typeNameProblem } from '@/lib/pageTypes'
 import { absoluteTime } from '@/lib/time'
 import { tp } from '@/i18n/props'
 import { SettingsNote, SettingsSection } from './SettingsParts'
-import { SECTION_STACK_Y } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 
 // The page types of the space: what fields the pages of a kind have. Everyone
 // who can read the space sees them; making, changing and deleting them, and
@@ -91,7 +91,7 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
             </li>
           ))}
           {open === 'new' && (
-            <li className="rounded-lg border p-3" data-type="new">
+            <li className={`rounded-lg border p-3 ${CARD_EDGE}`} data-type="new">
               <TypeEditor
                 type={null}
                 others={list.map((x) => x.name)}
@@ -148,7 +148,7 @@ function NoticesSection({ notices }: { notices: SettingsNotice[] }) {
           <li
             key={i}
             data-notice={n.file}
-            className={`rounded-lg border px-3 py-2.5 text-sm ${n.unreadable || (n.lost?.length ?? 0) > 0 ? 'border-amber-500/40 bg-amber-500/5' : ''}`}
+            className={`rounded-lg border px-3 py-2.5 text-sm ${n.unreadable || (n.lost?.length ?? 0) > 0 ? 'border-amber-500/40 bg-amber-500/5' : ''} ${CARD_EDGE}`}
           >
             <p className="font-mono text-xs font-medium break-all">
               {n.entry && n.entry !== 'not a folder' ? tp.notices.entry(n.file, n.entry) : tp.notices.file(n.file)}
@@ -179,9 +179,13 @@ function BindingsSection({
       {bindings.length === 0 ? (
         <SettingsNote>{canManage ? tp.bindings.none : tp.bindings.noneReadOnly}</SettingsNote>
       ) : (
-        <ul className="divide-y divide-border/70 rounded-lg border">
+        <ul className="divide-y divide-border/60 rounded-lg border">
           {bindings.map((b) => (
-            <li key={b.folder} data-binding={b.folder} className="flex items-center justify-between gap-3 px-3 py-2">
+            <li
+              key={b.folder}
+              data-binding={b.folder}
+              className={`flex items-center justify-between gap-3 px-3 py-2 ${CARD_EDGE}`}
+            >
               <span className="min-w-0 truncate text-sm">
                 <span className="font-mono">{b.folder === '' ? tp.bindings.root : b.folder}</span>
                 <span className="mx-2 text-muted-foreground">→</span>
@@ -462,7 +466,11 @@ function TypeEditor({
             const label = f.title.trim() || f.key || String(i + 1)
             const problem = fieldProblems[i]
             return (
-              <li key={f.id} data-field={f.key} className="grid gap-2 rounded-lg border bg-muted/20 p-2.5">
+              <li
+                key={f.id}
+                data-field={f.key}
+                className={`grid gap-2 rounded-lg border bg-muted/20 p-2.5 ${CARD_EDGE}`}
+              >
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem_auto] items-start gap-2 @max-xl:grid-cols-2">
                   <Input
                     aria-label={tp.types.fieldKey(label)}
@@ -616,9 +624,9 @@ function TypeView({ type }: { type: PageType }) {
       {type.fields.length === 0 ? (
         <p className="text-xs text-muted-foreground">{tp.types.noFields}</p>
       ) : (
-        <ul className="divide-y divide-border/70 rounded-lg border">
+        <ul className="divide-y divide-border/60 rounded-lg border">
           {type.fields.map((f) => (
-            <li key={f.key} data-field={f.key} className="grid gap-0.5 px-3 py-2 text-sm">
+            <li key={f.key} data-field={f.key} className={`grid gap-0.5 px-3 py-2 text-sm ${CARD_EDGE}`}>
               <span className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="font-medium">{f.title || f.key}</span>
                 <span className="text-xs text-muted-foreground">{tp.kinds[f.kind]}</span>

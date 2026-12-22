@@ -28,6 +28,7 @@ import { useDebounced } from '@/lib/useDebounced'
 import { spaceUrls } from '@/lib/urls'
 import { tp } from '@/i18n/publish'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
+import { CARD_EDGE } from '@/lib/density'
 
 const a = tp.panel
 const SLUG = /^[a-z0-9-]{1,63}$/
@@ -71,12 +72,12 @@ function Body({ v }: { v: Publishing }) {
   return (
     <div className="grid gap-6">
       {v.takenDown && (
-        <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
+        <p role="alert" className={`rounded-lg border border-destructive/40 p-3 text-sm text-destructive ${CARD_EDGE}`}>
           {a.takenDown(v.takenDown.reason)}
         </p>
       )}
       {v.notPublished > 0 && (
-        <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
+        <p role="alert" className={`rounded-lg border border-destructive/40 p-3 text-sm text-destructive ${CARD_EDGE}`}>
           {a.notPublished(v.notPublished)}
         </p>
       )}
@@ -234,7 +235,7 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
     <form onSubmit={submit} noValidate className="grid gap-6">
       <p
         role="status"
-        className={`rounded-lg border p-3 text-sm ${anyOn ? 'text-muted-foreground' : 'border-dashed bg-muted/40'}`}
+        className={`rounded-lg border p-3 text-sm ${anyOn ? 'text-muted-foreground' : 'border-dashed bg-muted/40'} ${CARD_EDGE}`}
       >
         {anyOn ? a.stateOn : a.stateOff}
       </p>
@@ -615,7 +616,7 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
         {g.lastPush ? a.github.lastPush(when(g.lastPush.at), g.lastPush.files) : a.github.noPush}
       </p>
       {g.lastError && (
-        <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
+        <p role="alert" className={`rounded-lg border border-destructive/40 p-3 text-sm text-destructive ${CARD_EDGE}`}>
           {a.github.lastError(g.lastError.message, g.lastError.attempts)}
           {g.lastError.next && ` ${a.github.retryAt(when(g.lastError.next))}`}
         </p>
@@ -645,7 +646,7 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
           <h4 className="text-sm font-medium">{a.github.notPublished}</h4>
           <ul className="grid gap-1 text-sm">
             {g.notPublished.map((n) => (
-              <li key={n.path} className="rounded-lg border p-2">
+              <li key={n.path} className={`rounded-lg border p-2 ${CARD_EDGE}`}>
                 <span className="break-all font-mono text-xs">{n.path}</span>
                 {n.title !== '' && <span className="ml-2">{n.title}</span>}
                 <span className="block text-muted-foreground">{a.github.leftOut[n.reason]}</span>
@@ -711,7 +712,7 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
       {pages.length === 0 ? (
         <p className="text-sm text-muted-foreground">{a.pagesEmpty}</p>
       ) : (
-        <ul className="divide-y divide-border/70">
+        <ul className="divide-y divide-border/60">
           {pages.map((p) => (
             <Row key={p.id} space={space} p={p} manage={manage} onGone={() => setGone((g) => new Set(g).add(p.id))} />
           ))}
@@ -755,17 +756,17 @@ function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; ma
       <div className="min-w-0 flex-1">
         <Link
           to={spaceUrls(space).page(p.id)}
-          className="block truncate text-sm font-medium underline-offset-4 hover:underline"
+          className="flex min-w-0 items-center text-sm font-medium underline-offset-4 hover:underline"
         >
-          {p.title}
+          <span className="truncate">{p.title}</span>
         </Link>
         <a
           href={p.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="block truncate text-xs text-muted-foreground underline-offset-4 hover:underline"
+          className="flex min-w-0 items-center text-xs text-muted-foreground underline-offset-4 hover:underline"
         >
-          {p.url}
+          <span className="truncate">{p.url}</span>
         </a>
       </div>
       <div className="flex shrink-0 items-center gap-1">

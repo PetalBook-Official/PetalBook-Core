@@ -130,7 +130,7 @@ function SettingRow({ toggle, help = true }: { toggle?: boolean; help?: boolean 
 // The rows of a section of settings, divided by hairlines (SettingsRows). Every third row is a switch.
 export function SettingsRowsSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-border/70">
+    <div className="divide-y divide-border/60">
       {Array.from({ length: rows }, (_, i) => (
         <SettingRow key={i} toggle={i % 3 === 1} />
       ))}
@@ -213,7 +213,7 @@ export function SectionSkeleton({
           {table ? (
             <TableSkeleton rows={rows} />
           ) : list ? (
-            <div className="divide-y rounded-lg border">
+            <div className="divide-y divide-border/60 rounded-lg border">
               {Array.from({ length: rows }, (_, k) => (
                 <div key={k} data-skeleton-row="" className="grid h-11 content-center gap-0.5 px-3">
                   <Line line="h-5" bar="h-4" w="w-1/4" />
@@ -259,7 +259,7 @@ export function SettingsTableSkeleton({ groups = [6, 3] }: { groups?: number[] }
                   <Line key={i} line="h-4" bar="h-3" w="w-16" />
                 ))}
               </div>
-              <div className="divide-y">
+              <div className="divide-y divide-border/60">
                 {Array.from({ length: rows }, (_, i) => (
                   <div
                     key={i}
@@ -342,7 +342,7 @@ export function TableSkeleton({
             <Skeleton key={i} className={`h-3 ${i === 0 ? 'w-24 flex-1' : 'w-16'}`} />
           ))}
         </div>
-        <div className="divide-y">
+        <div className="divide-y divide-border/60">
           {Array.from({ length: rows }, (_, i) => (
             <div key={i} data-skeleton-row="" className="flex h-14 items-center gap-6 px-4">
               {Array.from({ length: columns }, (_, c) => (
@@ -390,7 +390,7 @@ export function PersonCardsSkeleton({ cards = 2, rows = 3 }: { cards?: number; r
           <div className="flex min-h-14 items-center border-b px-4 py-2">
             <Line line="h-5" bar="h-4" w="w-32" />
           </div>
-          <div className="grid divide-y">
+          <div className="grid divide-y divide-border/60">
             {Array.from({ length: rows }, (_, k) => (
               <div key={k} data-skeleton-row="" className="flex h-11 items-center gap-3 px-4">
                 <Skeleton className="h-4 w-1/3" />
@@ -494,7 +494,7 @@ export function BorderedListSkeleton({ rows = 3, action }: { rows?: number; acti
         <Skeleton className="h-4 w-28" />
         {action && <Skeleton className="h-10 w-24" />}
       </div>
-      <div className="divide-y rounded-lg border">
+      <div className="divide-y divide-border/60 rounded-lg border">
         {Array.from({ length: rows }, (_, i) => (
           <div key={i} data-skeleton-row="" className="grid h-[52px] content-center gap-0.5 px-3">
             <Line line="h-5" bar="h-4" w="w-1/4" />

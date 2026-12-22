@@ -5,6 +5,7 @@ import { TableSkeleton } from '@/components/skeletons'
 import { t } from '@/i18n'
 import { SourceList } from './SourceList'
 import { d } from './words'
+import { CARD_EDGE } from '@/lib/density'
 
 // Nothing the home page could show: every built-in interface is off (the way a fresh server starts, for privacy), no
 // interface of our own is on, and there are no lines.
@@ -25,7 +26,7 @@ export function DailySources() {
         <p
           role="note"
           data-slot="daily-off-hint"
-          className="rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground"
+          className={`rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground ${CARD_EDGE}`}
         >
           {d.allOffHint}
         </p>

@@ -37,6 +37,7 @@ import { SettingsSection } from './SettingsParts'
 import { ACCOUNT_DATA_PATH, settingsPath } from './sections'
 import { useSettingsLink } from './useSettings'
 import { CHECK_LABEL, RADIO_LINE } from '@/lib/listRow'
+import { CARD_EDGE } from '@/lib/density'
 
 // Delete account (docs/api.md, "Deleting your own account"), at the bottom of the profile: what deleting does, what
 // keeps it from being done now (each with where to fix it), a way to export one's data first, and a dialog that shows
@@ -94,7 +95,7 @@ function Blockers({ blockers }: { blockers: DeletionBlocker[] }) {
   return (
     <div
       role="alert"
-      className="grid gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3"
+      className={`grid gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 ${CARD_EDGE}`}
       data-slot="delete-account-blockers"
     >
       <p className="font-medium text-destructive">{tda.blockedTitle}</p>
@@ -206,7 +207,7 @@ function DeleteAccountDialog({
               {(['scheduled', 'now'] as const).map((m) => (
                 <label
                   key={m}
-                  className={`${CHECK_LABEL} cursor-pointer touch-hit-y gap-x-3 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${mode === m ? (m === 'now' ? 'border-destructive bg-destructive/5' : 'border-brand bg-brand/5') : ''}`}
+                  className={`${CHECK_LABEL} cursor-pointer touch-hit-y gap-x-3 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${mode === m ? (m === 'now' ? 'border-destructive bg-destructive/5' : 'border-brand bg-brand/5') : ''} ${CARD_EDGE}`}
                 >
                   <input
                     type="radio"

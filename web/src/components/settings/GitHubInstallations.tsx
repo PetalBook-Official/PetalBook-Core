@@ -43,6 +43,7 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { ownTenantOf } from '@/lib/access'
+import { CARD_EDGE } from '@/lib/density'
 
 // The installations of the site's GitHub App that belong to one owner (docs/api.md, "The GitHub provider",
 // "Installations"): the person's own, in their settings, and the organization's, in its console. Both offer "Install
@@ -304,7 +305,7 @@ function PendingRow({
   const r = c.returned as Record<string, string>
   const failed = p.error !== ''
   return (
-    <li className="min-w-0 rounded-md border border-dashed p-3" data-pending={p.id}>
+    <li className={`min-w-0 rounded-md border border-dashed p-3 ${CARD_EDGE}`} data-pending={p.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 font-medium break-all">{p.account}</span>
         {providerName && <Badge variant="outline">{providerName}</Badge>}
@@ -351,7 +352,7 @@ function Row({
   const [repos, setRepos] = useState(false)
   const [confirm, setConfirm] = useState(false)
   return (
-    <li className="min-w-0 rounded-md border p-3" data-installation={i.id}>
+    <li className={`min-w-0 rounded-md border p-3 ${CARD_EDGE}`} data-installation={i.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 font-medium break-all">{i.account}</span>
         <Badge variant="secondary">{i.owner.kind === 'person' ? c.ownerPerson : c.ownerOrg}</Badge>

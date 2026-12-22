@@ -10,7 +10,7 @@ import { useScope } from './TenantScope'
 import { ownTenantOf } from '@/lib/access'
 import { SettingsDraft } from './settings/draft'
 import { UseSite } from './settings/UseSite'
-import { SECTION_STACK } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 
 const to = tm.orgDaily
 const OWN_DAILY = 'features.ownDaily'
@@ -75,7 +75,7 @@ function Own({ tenant }: { tenant: string }) {
             role="status"
             data-slot="org-daily-source"
             data-source={data.source}
-            className="rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground"
+            className={`rounded-lg border bg-muted/40 p-3 text-sm break-words text-muted-foreground ${CARD_EDGE}`}
           >
             {to.source[data.source]}
           </p>

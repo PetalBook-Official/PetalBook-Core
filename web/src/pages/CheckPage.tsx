@@ -30,7 +30,7 @@ import { Button } from '@/components/ui/button'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { ct } from '@/i18n/checks'
 import { t } from '@/i18n'
-import { PILL, PILL_GROUP, TEXT_LINK } from '@/lib/density'
+import { CARD_EDGE, PILL, PILL_GROUP, TEXT_LINK } from '@/lib/density'
 
 // In the order the server lists them.
 const KINDS: readonly ProblemKind[] = [
@@ -151,7 +151,7 @@ export default function CheckPage() {
             ))}
           </nav>
           {!write && fixable > 0 && (
-            <p className="rounded-lg border p-3 text-xs text-muted-foreground">{ct.fix.readOnly}</p>
+            <p className={`rounded-lg border p-3 text-xs text-muted-foreground ${CARD_EDGE}`}>{ct.fix.readOnly}</p>
           )}
           {shown === 0 && kind !== '' && (
             <div className="flex flex-col items-center gap-3 py-10 text-center">
@@ -355,7 +355,7 @@ function Row({
   const to = isPage ? pageUrl(p.id!) : folderUrl(folderOf(p.path))
   const d = p.detail ?? {}
   return (
-    <li data-problem={p.kind} data-path={p.path} className="grid min-w-0 gap-1.5 px-3 py-2.5">
+    <li data-problem={p.kind} data-path={p.path} className={`grid min-w-0 gap-1.5 px-3 py-2.5 ${CARD_EDGE}`}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
         {p.kind === 'unreferenced_attachment' ? (
           // A file, not a page or a folder of pages: it opens as the file, to be looked at before it goes.

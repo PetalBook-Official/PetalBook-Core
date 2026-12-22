@@ -21,6 +21,7 @@ import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { tmx } from '@/i18n/myExports'
+import { CARD_EDGE } from '@/lib/density'
 
 const TONE: Record<MyExport['state'], StatusTone> = {
   queued: 'neutral',
@@ -84,7 +85,7 @@ export function MyExportRow({
     <li
       data-export={item.id}
       data-state={item.state}
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card p-3 text-card-foreground"
+      className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card p-3 text-card-foreground ${CARD_EDGE}`}
     >
       <div className="min-w-0 basis-full @lg:basis-0 @lg:flex-1">
         <div className="min-w-0 text-sm">{name}</div>

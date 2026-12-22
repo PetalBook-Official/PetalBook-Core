@@ -36,6 +36,8 @@ import { spaceUrls } from '@/lib/urls'
 import { useAcrossSite, useScope } from './TenantScope'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
+import { CARD_EDGE } from '@/lib/density'
+import { CHECK_LABEL } from '@/lib/listRow'
 
 // The welcome pages (docs/api.md, "Welcome pages"), in the site's console and in an organization's: the space whose pages
 // a new person is given a copy of, how it measures against the caps, whether the site locks it, and a link to look at it.
@@ -61,7 +63,7 @@ function Welcome({ tenant }: { tenant: string | undefined }) {
   const q = useWelcome(tenant)
   return (
     <div className="grid min-w-0 max-w-3xl gap-6" data-slot="welcome-panel">
-      <p className="rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+      <p className={`rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground ${CARD_EDGE}`}>
         {tenant ? tw.helpOrg : tw.helpSite}
       </p>
       {q.isPending ? (
@@ -127,7 +129,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
       <BlockPart id={PART}>
         <div className="grid gap-4" data-slot="welcome-form">
           {blocked && (
-            <p className="rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-slot="welcome-locked">
+            <p className={`rounded-lg border bg-muted/40 px-3 py-2 text-sm ${CARD_EDGE}`} data-slot="welcome-locked">
               {tw.lock.lockedBySite}
             </p>
           )}
@@ -177,7 +179,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
           {!tenant && <Builtin status={status} />}
           {!tenant && (
             <Changed on={form.changed.includes('lock')}>
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1" htmlFor={ids.lock}>
+              <label className={`${CHECK_LABEL} min-h-11 cursor-pointer gap-x-3 py-1`} htmlFor={ids.lock}>
                 <Switch
                   disabled={saving}
                   id={ids.lock}
@@ -209,7 +211,7 @@ function Template({ status, tenant }: { status: WelcomeStatus; tenant: string | 
   // The caps hold for each language folder of a per-language template, which is told per folder, not as a total.
   const perLanguage = (t?.languages?.length ?? 0) > 0
   return (
-    <div className="mt-4 grid gap-2 rounded-lg border p-4 text-sm" data-slot="welcome-status">
+    <div className={`mt-4 grid gap-2 rounded-lg border p-4 text-sm ${CARD_EDGE}`} data-slot="welcome-status">
       <h4 className="font-medium">{tw.status.heading}</h4>
       {!t ? (
         <p className="text-muted-foreground" data-slot="welcome-unset">

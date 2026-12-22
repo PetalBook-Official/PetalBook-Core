@@ -32,6 +32,7 @@ import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '.
 import { ownTenantOf } from '@/lib/access'
 import { SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL } from '@/lib/listRow'
 
 const to = tm.orgCaptcha
 const OWN_CAPTCHA = 'features.ownCaptcha'
@@ -182,7 +183,7 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
       <BlockPart id={part}>
         <div className="grid gap-4" data-slot="org-captcha-form">
           <Changed on={changed('enabled')}>
-            <label className="flex items-start gap-3 text-sm">
+            <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
               <Switch
                 disabled={saving}
                 checked={enabled}

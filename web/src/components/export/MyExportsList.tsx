@@ -10,6 +10,7 @@ import { useSettingsLink } from '@/components/settings/useSettings'
 import { ListSkeleton } from '@/components/skeletons'
 import { formatBytes } from '@/lib/bytes'
 import { tmx } from '@/i18n/myExports'
+import { CARD_EDGE } from '@/lib/density'
 
 // The exports the person asked to be made in the background (docs/api.md, "Large exports as jobs"), from every space,
 // with their state, size and expiry, to download or delete. Only the accounts server has them. It is a part of Import &
@@ -39,7 +40,7 @@ export function MyExportsList() {
       <div className="grid gap-3" data-slot="my-exports">
         {limits && (
           <p
-            className="rounded-xl border bg-card px-3 py-2 text-xs text-muted-foreground [overflow-wrap:anywhere]"
+            className={`rounded-xl border bg-card px-3 py-2 text-xs text-muted-foreground [overflow-wrap:anywhere] ${CARD_EDGE}`}
             data-slot="exports-limits"
             aria-label={tmx.limitsLabel}
           >

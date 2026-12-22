@@ -41,7 +41,7 @@ import { tr } from '@/i18n/roles'
 import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { SettingsNote, SettingsSection } from './SettingsParts'
-import { SECTION_STACK_Y } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 
 // What a refusal means, in plain words.
 export function memberError(e: unknown): string {
@@ -204,9 +204,9 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
         </div>
       )}
       <FormMessage>{error}</FormMessage>
-      <ul className="divide-y rounded-lg border">
+      <ul className="divide-y divide-border/60 rounded-lg border">
         {members.map((m) => (
-          <li key={m.userId} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
+          <li key={m.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}>
             <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
               <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? mine : undefined} />
               <div className="min-w-0 flex-1">

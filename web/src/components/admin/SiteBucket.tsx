@@ -28,7 +28,7 @@ import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tb } from '@/i18n/bucket'
 import { useAcrossSite } from './TenantScope'
-import { SECTION_STACK } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 
 // The refusal in words: what the server says of a failed check comes with its reason.
 const errorText = (e: unknown) => {
@@ -76,7 +76,7 @@ function Current({ bucket }: { bucket: Bucket }) {
   }
   const where = `${bucket.bucket}${bucket.prefix ? ` / ${bucket.prefix}` : ''}`
   return (
-    <div className="min-w-0 rounded-md border p-3" data-slot="current-bucket" data-state={bucket.state}>
+    <div className={`min-w-0 rounded-md border p-3 ${CARD_EDGE}`} data-slot="current-bucket" data-state={bucket.state}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 font-medium break-all">{where}</span>
         <Badge variant={bucket.state === 'ok' ? 'secondary' : 'destructive'} data-state={bucket.state}>

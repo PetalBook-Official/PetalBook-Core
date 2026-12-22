@@ -3,6 +3,7 @@ import type { ApiToken } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { absoluteTime } from '@/lib/time'
 import { tk } from '@/i18n/tokens'
+import { CARD_EDGE } from '@/lib/density'
 
 // One token as the lists show it: who it is, what it may do, where, until when,
 // and the action. Everything that can be long wraps (names and prefixes are
@@ -12,7 +13,7 @@ export function TokenItem({ token, owner, action }: { token: ApiToken; owner?: s
   const ended = token.state !== 'active'
   return (
     <li
-      className="grid w-full min-w-0 grid-cols-1 gap-2 px-3 py-3 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-start @xl:gap-4"
+      className={`grid w-full min-w-0 grid-cols-1 gap-2 px-3 py-3 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-start @xl:gap-4 ${CARD_EDGE}`}
       data-slot="token-item"
       data-state={token.state}
     >

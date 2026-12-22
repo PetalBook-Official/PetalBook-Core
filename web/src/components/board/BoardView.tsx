@@ -604,7 +604,7 @@ function Card({
         to={urls.page(row.id)}
         draggable={false}
         onClick={(e) => peekClick(e, peek)}
-        className="block outline-none focus-visible:underline"
+        className="flex min-w-0 flex-col justify-center outline-none focus-visible:underline"
       >
         {line ? (
           <>

@@ -21,6 +21,7 @@ import {
 import { formatBytes } from '@/lib/bytes'
 import { tmx } from '@/i18n/myExports'
 import { SettingsSection } from './SettingsParts'
+import { CARD_EDGE } from '@/lib/density'
 
 const TONE: Record<MyExport['state'], StatusTone> = {
   queued: 'neutral',
@@ -111,7 +112,7 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
       {/* The page of a disabled account says where the request stands in a line; the settings have a row for it. */}
       {restricted && last && (
         <p
-          className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border p-3 text-xs"
+          className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border p-3 text-xs ${CARD_EDGE}`}
           data-slot="account-data-status"
           data-state={last.state}
         >

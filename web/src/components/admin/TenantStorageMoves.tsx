@@ -15,6 +15,7 @@ import { tm } from '@/i18n/moves'
 import { ownTenantOf } from '@/lib/access'
 import { moveError } from '@/lib/moveError'
 import { useScope } from './TenantScope'
+import { CARD_EDGE } from '@/lib/density'
 
 // A tenant's "To move" (docs/api.md, "When the mode changes"), on the page "存储与同步": the spaces that are not where the
 // organization's new spaces go, each with its move, and all of them at once through the bulk confirmation (3.5). A
@@ -62,7 +63,7 @@ export function TenantStorageMoves() {
           </div>
         )}
         {eff.usable && items.length > 0 && (
-          <ul className="divide-y overflow-hidden rounded-lg border" data-slot="moves-list">
+          <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border" data-slot="moves-list">
             {items.map((i) => (
               <MoveRow key={i.space.id} item={i} />
             ))}
@@ -114,7 +115,7 @@ function MoveRow({ item }: { item: StorageMoveItem }) {
   }
   return (
     <li
-      className="grid gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+      className={`grid gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center ${CARD_EDGE}`}
       data-slot="move-row"
       data-space={item.space.id}
     >

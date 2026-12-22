@@ -17,6 +17,7 @@ import { canonicalTag } from '@/lib/langTags'
 import { LanguagePicker } from './LanguagePicker'
 import { TryResult } from './TryResult'
 import { d, message } from './words'
+import { CARD_EDGE } from '@/lib/density'
 
 export type HeaderRow = { name: string; set: boolean; value: string; changing: boolean }
 export type MapRow = { tag: string; code: string }
@@ -410,7 +411,10 @@ function ApiEditor({
           {d.fieldEnabled}
         </label>
 
-        <div className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/30 p-3" data-slot="api-try">
+        <div
+          className={`grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/30 p-3 ${CARD_EDGE}`}
+          data-slot="api-try"
+        >
           <div className="flex flex-wrap items-center gap-2">
             <NativeSelect
               aria-label={d.tryLang}

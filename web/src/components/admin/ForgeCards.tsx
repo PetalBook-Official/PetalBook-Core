@@ -34,6 +34,7 @@ import { t } from '@/i18n'
 import { tf } from '@/i18n/forge'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
+import { CARD_EDGE } from '@/lib/density'
 
 // The hosts an administrator sets up with an OAuth application (GitLab, Gitea, Forgejo, Codeberg), one card
 // each, and the form to add one (docs/api.md, "Connections to GitLab and Gitea"). GitHub's App and a plain Git
@@ -162,7 +163,7 @@ function ForgeDetails({ forge }: { forge: AdminForge }) {
       id={`forge-${forge.id}-title`}
       icon={<BrandIcon type={forge.type} className="size-5" />}
     >
-      <div className="grid grid-cols-1 gap-2 rounded-lg border p-3 text-sm" data-provider={forge.id}>
+      <div className={`grid grid-cols-1 gap-2 rounded-lg border p-3 text-sm ${CARD_EDGE}`} data-provider={forge.id}>
         <p className="flex flex-wrap items-center gap-2 font-medium break-all">
           {forge.host}
           <Badge variant={forge.configured ? 'secondary' : 'destructive'}>
@@ -181,7 +182,10 @@ function ForgeDetails({ forge }: { forge: AdminForge }) {
         </dl>
         <p className="text-xs">{tf.admin.usage(forge.spaces, forge.connections)}</p>
         {!forge.configured && (
-          <p role="alert" className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words">
+          <p
+            role="alert"
+            className={`rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-xs break-words ${CARD_EDGE}`}
+          >
             {tf.admin.notConfigured}
           </p>
         )}
@@ -395,7 +399,7 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
   )
   const form = (
     <form
-      className="grid grid-cols-1 gap-4 rounded-lg border p-3"
+      className={`grid grid-cols-1 gap-4 rounded-lg border p-3 ${CARD_EDGE}`}
       onSubmit={(e) => void submit(e)}
       noValidate
       data-testid="forge-add-form"

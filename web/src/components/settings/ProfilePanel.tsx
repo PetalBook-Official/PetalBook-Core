@@ -20,7 +20,7 @@ import { AccountDataSection } from './AccountDataSection'
 import { DeleteAccountSection } from './DeleteAccountSection'
 import { EmailsSection } from './EmailsSection'
 import { PictureActions } from './PictureSection'
-import { VALUE_COLUMNS } from '@/lib/density'
+import { CARD_EDGE, VALUE_COLUMNS } from '@/lib/density'
 import { SECTION_STACK_Y } from '@/lib/density'
 
 // Profile: name and email (accounts mode only). The password and the linked
@@ -103,7 +103,7 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
         </Button>
       </PictureActions>
       <dl
-        className={`grid gap-3 rounded-lg border p-3 text-sm @xl:grid-cols-[8rem_1fr] ${VALUE_COLUMNS}`}
+        className={`grid gap-3 rounded-lg border p-3 text-sm @xl:grid-cols-[8rem_1fr] ${VALUE_COLUMNS} ${CARD_EDGE}`}
         data-slot="profile-values"
       >
         <dt className="text-muted-foreground">{tp.profile.name}</dt>

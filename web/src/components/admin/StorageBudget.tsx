@@ -30,7 +30,7 @@ import { useAcrossSite } from './TenantScope'
 import { Fact, Line, Meter, NextList, Notice, stepName, Waits } from './storageParts'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
-import { SECTION_STACK } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 
 // The site's storage budget and the pressure controller (docs/api.md, "Storage pressure"): where the server stands, the
 // one number that sets how much disk it may use, what it reclaimed and will reclaim next, and, folded away, the
@@ -101,7 +101,7 @@ function Status({ p }: { p: StoragePressure }) {
     <SettingsSection title={tp.title} description={tp.intro}>
       {p.band === 'critical' && <CriticalNotice p={p} />}
       {p.slowed && <Notice slot="storage-slowed">{tp.slowed}</Notice>}
-      <div className="grid gap-3 rounded-lg border p-4" data-slot="storage-pressure">
+      <div className={`grid gap-3 rounded-lg border p-4 ${CARD_EDGE}`} data-slot="storage-pressure">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span
             data-slot="storage-band"
@@ -144,7 +144,7 @@ function CriticalNotice({ p }: { p: StoragePressure }) {
     <div
       role="alert"
       data-slot="storage-critical"
-      className="grid gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+      className={`grid gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive ${CARD_EDGE}`}
     >
       <p className="flex items-start gap-2 font-medium">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -283,7 +283,7 @@ function Recent({ p }: { p: StoragePressure }) {
       {p.recent.length === 0 ? (
         <p className="text-sm text-muted-foreground">{tp.recent.empty}</p>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-lg border" data-slot="storage-recent">
+        <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border" data-slot="storage-recent">
           {p.recent.slice(0, 10).map((r, i) => (
             <Line
               key={`${r.at}${i}`}
@@ -301,9 +301,12 @@ function Recent({ p }: { p: StoragePressure }) {
 function PartialSync({ p }: { p: StoragePressure }) {
   return (
     <SettingsSection title={tp.partialSync.title}>
-      <ul className="divide-y overflow-hidden rounded-lg border" data-slot="storage-partial-sync">
+      <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border" data-slot="storage-partial-sync">
         {p.partialSync!.map((h) => (
-          <li key={h.host} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2">
+          <li
+            key={h.host}
+            className={`flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2 ${CARD_EDGE}`}
+          >
             <span className="min-w-0 font-mono text-sm break-all">{h.host}</span>
             <span className="text-xs text-muted-foreground">
               {h.partial === 'yes' ? tp.partialSync.yes : tp.partialSync.no} ·{' '}
@@ -336,7 +339,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
             setOpen((x) => !x)
             setDrawn(true)
           }}
-          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${CARD_EDGE}`}
         >
           <span>{a.title}</span>
           <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">

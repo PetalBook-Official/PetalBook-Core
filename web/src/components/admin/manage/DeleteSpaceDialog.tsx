@@ -26,6 +26,7 @@ import { tg } from '@/i18n/manage'
 import { ts } from '@/i18n/storage'
 import { ExportDialog } from './ExportDialog'
 import { manageError, fitScreen } from './shared'
+import { CARD_EDGE } from '@/lib/density'
 
 const sameName = (a: string, b: string) => a.trim().normalize('NFC') === b.trim().normalize('NFC')
 
@@ -116,7 +117,7 @@ export function DeleteSpaceDialog({
                   {p.assetsRemote.url !== '' && (
                     <p className="text-xs text-muted-foreground">{tg.del.assetsKept(p.assetsRemote.url)}</p>
                   )}
-                  <div className="grid gap-1 rounded-lg border p-3">
+                  <div className={`grid gap-1 rounded-lg border p-3 ${CARD_EDGE}`}>
                     <p className="font-medium">{tg.del.space.exportTitle}</p>
                     <p className="text-xs text-muted-foreground">
                       {p.exportable ? tg.del.space.exportHelp : tg.del.space.notExportable}

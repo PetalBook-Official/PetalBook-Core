@@ -81,7 +81,7 @@ import { tg } from '@/i18n/github'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { BrandIcon } from '@/components/brand/BrandIcon'
-import { SECTION_STACK_Y } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 import { CHECK_LABEL, RADIO_LINE } from '@/lib/listRow'
 
 // What a space owner sees under Sync: the remote repository, connected,
@@ -458,7 +458,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
       )}
 
       {editing && (
-        <div className="rounded-lg border bg-muted/20 p-4">
+        <div className={`rounded-lg border bg-muted/20 p-4 ${CARD_EDGE}`}>
           <ConnectForm space={space} existing={remote} onDone={() => setEditing(false)} />
         </div>
       )}
@@ -565,7 +565,7 @@ function ErrorNotice({ remote }: { remote: Remote }) {
   return (
     <div
       role="alert"
-      className="grid grid-cols-1 gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"
+      className={`grid grid-cols-1 gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm ${CARD_EDGE}`}
     >
       <p className="flex items-center gap-1.5 font-medium">
         <AlertTriangle className="size-4 shrink-0" />
@@ -619,7 +619,7 @@ export function Notice({
   return (
     <div
       role="alert"
-      className={`grid gap-1 rounded-lg border p-3 text-sm ${tone === 'error' ? 'border-destructive/40 bg-destructive/5' : 'border-warning/50 bg-warning/5'}`}
+      className={`grid gap-1 rounded-lg border p-3 text-sm ${tone === 'error' ? 'border-destructive/40 bg-destructive/5' : 'border-warning/50 bg-warning/5'} ${CARD_EDGE}`}
     >
       <p className="flex items-center gap-1.5 font-medium">
         <Icon className="size-4 shrink-0" />
@@ -656,7 +656,10 @@ function Rewritten({ space, remote }: { space: string; remote: Remote }) {
   }
 
   return (
-    <div role="alert" className="grid gap-3 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm">
+    <div
+      role="alert"
+      className={`grid gap-3 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
+    >
       <p className="flex items-center gap-1.5 font-medium">
         <CirclePause className="size-4 shrink-0" />
         {t.remote.rewrittenTitle}
@@ -730,7 +733,7 @@ export function PublicKey({
     }
   }
   return (
-    <div className="grid gap-2 rounded-lg border p-3" role="group" aria-label={title}>
+    <div className={`grid gap-2 rounded-lg border p-3 ${CARD_EDGE}`} role="group" aria-label={title}>
       <h3 className="text-sm font-medium">{t.remote.addKeyTitle}</h3>
       <Textarea
         ref={area}
@@ -780,7 +783,10 @@ function Problem({ error }: { error: unknown }) {
   const gh = e && Object.hasOwn(tg.sync.problems, e.code) ? (tg.sync.problems as Record<string, string>)[e.code] : null
   if (e && gh)
     return (
-      <div role="alert" className="grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+      <div
+        role="alert"
+        className={`grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm ${CARD_EDGE}`}
+      >
         <p className="font-medium">{gh}</p>
         {(e.serverMessage ?? e.message) && (
           <p className="font-mono text-xs break-words text-muted-foreground">{e.serverMessage ?? e.message}</p>
@@ -789,7 +795,10 @@ function Problem({ error }: { error: unknown }) {
     )
   if (e?.code === 'partial_unsupported')
     return (
-      <div role="alert" className="grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+      <div
+        role="alert"
+        className={`grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm ${CARD_EDGE}`}
+      >
         <p className="font-medium">{t.remote.partialTitle}</p>
         <p className="break-words">{e.message}</p>
         <p className="text-muted-foreground">{t.remote.partialAdvice}</p>
@@ -797,7 +806,10 @@ function Problem({ error }: { error: unknown }) {
     )
   if (e?.status === 409)
     return (
-      <div role="alert" className="grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+      <div
+        role="alert"
+        className={`grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm ${CARD_EDGE}`}
+      >
         <p className="font-medium">{t.remote.conflictTitle}</p>
         <p>{t.remote.conflictBody}</p>
         <p className="text-muted-foreground">{t.remote.conflictAdvice}</p>
@@ -808,7 +820,10 @@ function Problem({ error }: { error: unknown }) {
     )
   if (e?.code === 'unavailable')
     return (
-      <div role="alert" className="grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+      <div
+        role="alert"
+        className={`grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm ${CARD_EDGE}`}
+      >
         <p className="font-medium">{t.remote.unreachableTitle}</p>
         <p className="break-words">{e.serverMessage ?? e.message}</p>
         <p className="text-muted-foreground">{t.remote.unreachableAdvice}</p>
@@ -816,7 +831,10 @@ function Problem({ error }: { error: unknown }) {
     )
   if (e?.code === 'forbidden')
     return (
-      <div role="alert" className="grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+      <div
+        role="alert"
+        className={`grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm ${CARD_EDGE}`}
+      >
         <p className="font-medium">{t.remote.forbiddenTitle}</p>
         <p className="break-words">{e.message}</p>
       </div>
@@ -1031,7 +1049,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
             {(['app', 'user'] as const).map((v) => (
               <label
                 key={v}
-                className={`${CHECK_LABEL} cursor-pointer gap-x-2 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${via === v ? 'border-brand bg-brand/5' : ''}`}
+                className={`${CHECK_LABEL} cursor-pointer gap-x-2 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${via === v ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
               >
                 <input
                   type="radio"
@@ -1232,7 +1250,7 @@ function RepoPicker({ onPick }: { onPick: (fullName: string) => void }) {
         </Button>
       </div>
       {open && (
-        <div className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border p-3">
+        <div className={`grid min-w-0 grid-cols-1 gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
           {owners.isPending ? (
             <PanelSkeleton />
           ) : list.length === 0 ? (
@@ -1280,7 +1298,7 @@ function RepoPicker({ onPick }: { onPick: (fullName: string) => void }) {
               ) : items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{tg.sync.noRepos}</p>
               ) : (
-                <ul className="max-h-56 divide-y overflow-y-auto rounded-md border">
+                <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto rounded-md border">
                   {items.map((r) => (
                     <li key={r.id}>
                       <button

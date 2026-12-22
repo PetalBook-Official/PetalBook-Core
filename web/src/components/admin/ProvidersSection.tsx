@@ -64,6 +64,9 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { tg } from '@/i18n/groups'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { RowActionsMenu } from './RowActionsMenu'
+import { CARD_EDGE } from '@/lib/density'
+import { CHECK_LABEL, ROW_SECOND } from '@/lib/listRow'
+import { useIsMobile } from '@/hooks/use-mobile'
 
 const tp = tsec.providers
 const KINDS: readonly ProviderKind[] = ['oidc', 'saml', 'github', 'oauth2']
@@ -237,7 +240,7 @@ function ProvidersBody({
         ) : list.length === 0 ? (
           <p className="text-sm text-muted-foreground">{tp.empty}</p>
         ) : (
-          <ul className="divide-y rounded-lg border" data-slot="providers">
+          <ul className="divide-y divide-border/60 rounded-lg border" data-slot="providers">
             {list.map((p) => (
               <ProviderRow key={p.id} p={p} onEdit={() => setEditing(p)} onDelete={() => setDeleting(p)} />
             ))}
@@ -254,7 +257,10 @@ function ProvidersBody({
                   <DialogDescription className="sr-only">{tp.help}</DialogDescription>
                 </DialogHeader>
                 {editing !== null && (
-                  <ProviderForm key={editing.id} initial={editing} onDone={() => setEditing(null)} />
+                  <>
+                    <ProviderFacts p={editing} />
+                    <ProviderForm key={editing.id} initial={editing} onDone={() => setEditing(null)} />
+                  </>
                 )}
               </>
             )}
@@ -375,9 +381,30 @@ function useChanged() {
   }
 }
 
+// What is fixed about a provider, or known from the last check: at the head of its edit dialog.
+function ProviderFacts({ p }: { p: AuthProvider }) {
+  const facts: [string, string][] = [
+    [tp.slug, p.slug],
+    ...(p.class ? [[tp.classLabel, tp.classes[p.class]] as [string, string]] : []),
+    ...(p.status.checked ? [[tp.lastChecked, absoluteTime(p.status.checked)] as [string, string]] : []),
+    ...(p.domains?.length ? [[tp.org.domainsLabel, p.domains.join(', ')] as [string, string]] : []),
+  ]
+  return (
+    <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs/5" data-slot="provider-facts">
+      {facts.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="min-w-0 break-words">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => void; onDelete: () => void }) {
   const api = useProviderApi()
   const changed = useChanged()
+  const narrow = useIsMobile()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const run = async (fn: () => Promise<unknown>, done?: string) => {
@@ -398,11 +425,64 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
       const { url } = await api.test(p.id)
       window.location.assign(url)
     })
+  const enable = (
+    <Switch
+      checked={p.enabled}
+      disabled={busy}
+      aria-label={t.fmt.labeled(p.enabled ? tp.enabled : tp.disabled, p.name)}
+      onCheckedChange={(on) => void run(() => api.patch(p.id, { enabled: on }))}
+    />
+  )
+  const fault = !p.status.ok && p.status.message
+  // A narrow screen: the name with its switch and its menu, one line of what it is and how it does, and a third only for a
+  // fault. The rest (the address, the class, the last check, the domains) is at the head of the edit dialog.
+  if (narrow)
+    return (
+      <li className={`min-w-0 ${CARD_EDGE}`} data-provider={p.slug}>
+        <div className="flex h-6 min-w-0 items-center gap-3">
+          <ProviderIcon icon={p.icon} className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium pointer-coarse:text-[0.9375rem]/5">
+            {p.name}
+          </span>
+          {enable}
+          {/* What the buttons of a wide row do. */}
+          <div className="-mr-2" data-slot="provider-menu">
+            <RowActionsMenu
+              label={t.fmt.labeled(tc.lists.more, p.name)}
+              actions={[
+                { label: tp.edit, icon: <Pencil />, disabled: busy, onSelect: onEdit },
+                { label: tp.refresh, icon: <RefreshCw />, disabled: busy, onSelect: check },
+                { label: tp.test, icon: <FlaskConical />, disabled: busy, onSelect: test },
+                {
+                  label: tp.delete,
+                  icon: <Trash2 />,
+                  danger: true,
+                  separated: true,
+                  disabled: busy,
+                  onSelect: onDelete,
+                },
+              ]}
+            />
+          </div>
+        </div>
+        <div className={`${ROW_SECOND} pl-8`} data-slot="provider-line">
+          {tp.kinds[p.kind]} ·{' '}
+          <span className={p.status.ok ? '' : 'text-destructive'}>{p.status.ok ? tp.statusOk : tp.statusBad}</span> ·{' '}
+          {tp.people(p.people)}
+        </div>
+        {fault && (
+          <div className="mt-0.5 line-clamp-2 pl-8 text-xs/4 break-words text-destructive" data-slot="provider-fault">
+            {fault}
+          </div>
+        )}
+        <FormMessage>{error}</FormMessage>
+      </li>
+    )
   return (
-    <li className="grid min-w-0 grid-cols-1 gap-2 px-3 py-3 phone:py-row-y" data-provider={p.slug}>
+    <li className="grid min-w-0 grid-cols-1 gap-2 px-3 py-3" data-provider={p.slug}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <ProviderIcon icon={p.icon} className="size-5 shrink-0" />
-        <div className="min-w-0 flex-1 basis-48 phone:basis-0">
+        <div className="min-w-0 flex-1 basis-48">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="min-w-0 truncate text-sm font-medium">{p.name}</span>
             <Badge variant="secondary">{tp.kinds[p.kind]}</Badge>
@@ -414,13 +494,11 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
             )}
             <span className="text-xs text-muted-foreground">{tp.people(p.people)}</span>
           </div>
-          <div className="text-xs break-all text-muted-foreground phone:[overflow-wrap:anywhere] phone:[word-break:normal]">
+          <div className="text-xs break-all text-muted-foreground">
             {p.slug}
             {p.status.checked ? ` · ${tp.checked(absoluteTime(p.status.checked))}` : ''}
           </div>
-          {!p.status.ok && p.status.message && (
-            <div className="text-xs break-words text-destructive">{p.status.message}</div>
-          )}
+          {fault && <div className="text-xs break-words text-destructive">{fault}</div>}
           {(p.domains?.length ?? 0) > 0 && (
             <div className="text-xs break-all text-muted-foreground" data-slot="routed-domains">
               {tp.org.domains(p.domains.join(', '))}
@@ -428,35 +506,11 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           )}
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <Switch
-            checked={p.enabled}
-            disabled={busy}
-            aria-label={t.fmt.labeled(p.enabled ? tp.enabled : tp.disabled, p.name)}
-            onCheckedChange={(on) => void run(() => api.patch(p.id, { enabled: on }))}
-          />
-          <span className="text-xs text-muted-foreground phone:hidden">{p.enabled ? tp.enabled : tp.disabled}</span>
+          {enable}
+          <span className="text-xs text-muted-foreground">{p.enabled ? tp.enabled : tp.disabled}</span>
         </label>
-        {/* A phone: what the buttons below do is in the "⋯" menu, as in the administration's other lists. */}
-        <div className="hidden phone:block" data-slot="provider-menu">
-          <RowActionsMenu
-            label={t.fmt.labeled(tc.lists.more, p.name)}
-            actions={[
-              { label: tp.edit, icon: <Pencil />, disabled: busy, onSelect: onEdit },
-              { label: tp.refresh, icon: <RefreshCw />, disabled: busy, onSelect: check },
-              { label: tp.test, icon: <FlaskConical />, disabled: busy, onSelect: test },
-              {
-                label: tp.delete,
-                icon: <Trash2 />,
-                danger: true,
-                separated: true,
-                disabled: busy,
-                onSelect: onDelete,
-              },
-            ]}
-          />
-        </div>
       </div>
-      <div className="flex flex-wrap gap-2 phone:hidden" data-slot="provider-actions">
+      <div className="flex flex-wrap gap-2" data-slot="provider-actions">
         <Button
           type="button"
           variant="outline"
@@ -1220,7 +1274,7 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
         {g.map.map((e, i) => (
           <div
             key={i}
-            className="grid min-w-0 gap-2 rounded-md border p-2 @xl:grid-cols-[1fr_1fr_auto] @xl:items-end"
+            className={`grid min-w-0 gap-2 rounded-md border p-2 @xl:grid-cols-[1fr_1fr_auto] @xl:items-end ${CARD_EDGE}`}
             data-row={i}
           >
             <div className="grid gap-1">
@@ -1329,7 +1383,7 @@ function Check({
   onChange: (on: boolean) => void
 }) {
   return (
-    <label className="flex min-w-0 items-start gap-3 text-sm">
+    <label className={`${CHECK_LABEL} min-w-0 gap-x-3 text-sm`}>
       <Switch checked={checked} onCheckedChange={onChange} aria-label={label} className="mt-0.5" />
       <span className="min-w-0">
         {label}
@@ -1610,7 +1664,7 @@ function SamlFields({ f, set, initial }: Sub) {
         />
       )}
       {saved && (
-        <div className="grid min-w-0 gap-3 rounded-md border p-3" data-slot="saml-readonly">
+        <div className={`grid min-w-0 gap-3 rounded-md border p-3 ${CARD_EDGE}`} data-slot="saml-readonly">
           <ReadOnly label={tp.saml.idpEntityId} value={saved.idpEntityId} />
           <ReadOnly label={tp.saml.entityId} value={saved.entityId} />
           <ReadOnly label={tp.saml.acsUrl} value={saved.acsUrl} help={tp.saml.acsHelp} />
@@ -1679,7 +1733,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
     }
   }
   return (
-    <div className="grid min-w-0 gap-3 rounded-md border p-3" data-slot="saml-rotation">
+    <div className={`grid min-w-0 gap-3 rounded-md border p-3 ${CARD_EDGE}`} data-slot="saml-rotation">
       <div>
         <h4 className="text-sm font-medium">{tr.title}</h4>
         <p className="text-xs text-muted-foreground">
@@ -1916,7 +1970,7 @@ function TemplateTile({
         type="button"
         onClick={onClick}
         data-template={id}
-        className="flex h-full w-full min-w-0 items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className={`flex h-full w-full min-w-0 items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${CARD_EDGE}`}
       >
         <ProviderIcon icon={icon} className="mt-0.5 size-6 shrink-0" />
         <span className="min-w-0">

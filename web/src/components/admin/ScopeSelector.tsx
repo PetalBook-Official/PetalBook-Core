@@ -21,6 +21,7 @@ import { tt } from '@/i18n/tenants'
 import { useDebounced } from '@/lib/useDebounced'
 import { forgetScopes, rememberScope, useRecentScopes } from './recentScopes'
 import { useIsSiteAdministrator, useMainClient, useScope } from './TenantScope'
+import { CARD_EDGE } from '@/lib/density'
 
 // The console's scope selector (the server's docs/design/3-6-c.md section 7): where the console acts, the whole site or one of the
 // tenants the person administers. A choice is an address (`/admin/...` or `/admin/t/<id>/...`), so a reload, a link and
@@ -230,7 +231,7 @@ export function ScopeSelector({
           role="group"
           aria-label={tt.scope.selector.label}
           title={now.name}
-          className="flex min-w-0 items-center gap-2.5 rounded-lg border bg-background px-2 py-1.5"
+          className={`flex min-w-0 items-center gap-2.5 rounded-lg border bg-background px-2 py-1.5 ${CARD_EDGE}`}
         >
           {label}
         </div>
@@ -245,7 +246,7 @@ export function ScopeSelector({
         className={
           collapsed
             ? 'mx-auto grid size-10 place-items-center rounded-md outline-none transition-colors hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-sidebar-accent/60 pointer-coarse:size-11'
-            : 'flex w-full min-w-0 items-center gap-2.5 rounded-lg border bg-background px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-accent pointer-coarse:min-h-11'
+            : `flex w-full min-w-0 items-center gap-2.5 rounded-lg border bg-background px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-accent pointer-coarse:min-h-11 ${CARD_EDGE}`
         }
       >
         {collapsed ? <Avatar name={now.name} site={site} className="size-8" /> : label}

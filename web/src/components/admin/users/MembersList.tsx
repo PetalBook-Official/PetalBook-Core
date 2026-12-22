@@ -53,6 +53,7 @@ import { EmergencyDialog } from './EmergencyDialog'
 import { PersonRolesDialog } from '../roles/SubjectRoles'
 import { useRolesAccess } from '../roles/useRolesAccess'
 import { tr } from '@/i18n/roles'
+import { CARD_EDGE } from '@/lib/density'
 
 // An organization's members (3.7). An organization manages memberships only: the role, the suspension and the removal
 // of a person's place in it. The account itself (its name, address, password, sign-in methods, tokens) is the person's,
@@ -316,7 +317,7 @@ export function MembersList({ tenant }: { tenant: string }) {
       {waitingCount > 0 && (
         <p
           data-slot="members-waiting"
-          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/40 p-3 text-sm"
+          className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/40 p-3 text-sm ${CARD_EDGE}`}
         >
           <span className="min-w-0">{tm.waiting(waitingCount, waitingMore)}</span>
           <Link
@@ -330,7 +331,7 @@ export function MembersList({ tenant }: { tenant: string }) {
       <section
         aria-labelledby="emergency-accounts"
         data-slot="emergency-accounts"
-        className="min-w-0 space-y-2 rounded-lg border p-3"
+        className={`min-w-0 space-y-2 rounded-lg border p-3 ${CARD_EDGE}`}
       >
         <div className="flex items-center justify-between gap-2">
           <h2 id="emergency-accounts" className="flex flex-wrap items-center gap-2 text-sm font-medium">

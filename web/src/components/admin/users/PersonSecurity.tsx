@@ -35,6 +35,7 @@ import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '.
 import { conflictMessage, type UserPatch } from './useUserChange'
 import { useInScope } from '@/lib/scopedClient'
 import { PanelSkeleton } from '@/components/skeletons'
+import { CARD_EDGE } from '@/lib/density'
 
 // How a person signs in and what an administrator can do when they cannot: the passkey requirement, the passkeys of
 // someone who lost a device, a reset mail, and (for the site's administrators) the accounts they connected.
@@ -179,11 +180,11 @@ function SecurityCards({
             <p className="text-sm text-muted-foreground">{tsec.users.noPasskeys}</p>
           </CardBody>
         ) : (
-          <ul className="divide-y">
+          <ul className="divide-y divide-border/60">
             {passkeys.map((p) => (
               <li
                 key={p.id}
-                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2"
+                className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ${CARD_EDGE}`}
                 data-passkey={p.id}
               >
                 <div className="min-w-0 flex-1 basis-40">
@@ -299,9 +300,13 @@ function ConnectedAccounts({ u }: { u: User }) {
           <p className="text-sm text-muted-foreground">{tc.person.security.noneConnected}</p>
         </CardBody>
       ) : (
-        <ul className="divide-y" data-slot="links">
+        <ul className="divide-y divide-border/60" data-slot="links">
           {list.data.links.map((i) => (
-            <li key={i.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2" data-link={i.id}>
+            <li
+              key={i.id}
+              className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ${CARD_EDGE}`}
+              data-link={i.id}
+            >
               <div className="min-w-0 flex-1 basis-40">
                 <div className="truncate text-sm">{label(i)}</div>
                 <div className="text-xs text-muted-foreground">{absoluteTime(i.created)}</div>

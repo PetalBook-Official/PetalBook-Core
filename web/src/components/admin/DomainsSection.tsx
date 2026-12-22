@@ -36,6 +36,8 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { tdom } from '@/i18n/domains'
 import { absoluteTime, relativeTime } from '@/lib/time'
+import { CARD_EDGE } from '@/lib/density'
+import { CHECK_LABEL } from '@/lib/listRow'
 
 // A tenant's claimed email domains (3.6 d2): claim one, publish the record it shows, check it, keep others from making
 // organizations on it, remove it. One component for the site's page of a tenant (its Sign-in tab) and the tenant's own
@@ -251,7 +253,7 @@ function Records({ d }: { d: TenantDomain }) {
   }
   const { txt, cname } = d.records
   return (
-    <div className="grid min-w-0 gap-3 rounded-lg border p-3" data-slot="domain-records">
+    <div className={`grid min-w-0 gap-3 rounded-lg border p-3 ${CARD_EDGE}`} data-slot="domain-records">
       <div>
         <p className="text-sm font-medium">{td.records.title}</p>
         <p className="text-xs text-muted-foreground">{td.records.help}</p>
@@ -388,7 +390,7 @@ function DomainCard({
     )
   return (
     <li
-      className="grid min-w-0 gap-3 rounded-lg border p-4"
+      className={`grid min-w-0 gap-3 rounded-lg border p-4 ${CARD_EDGE}`}
       data-slot="domain"
       data-domain={d.domain}
       data-state={d.state}
@@ -423,7 +425,7 @@ function DomainCard({
         <p className="text-xs text-muted-foreground">{td.check.nextDaily(absoluteTime(d.nextCheckAt))}</p>
       )}
       <div className="grid min-w-0 gap-1">
-        <label htmlFor={restrictId} className="flex min-h-10 min-w-0 items-start gap-2 text-sm lg:min-h-0">
+        <label htmlFor={restrictId} className={`${CHECK_LABEL} min-h-10 min-w-0 gap-x-2 text-sm lg:min-h-0`}>
           <Switch
             id={restrictId}
             className="mt-0.5 shrink-0"

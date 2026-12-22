@@ -35,6 +35,7 @@ import { UseSite } from './settings/UseSite'
 import { ownTenantOf } from '@/lib/access'
 import { SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL } from '@/lib/listRow'
 
 const to = tm.org
 const OWN_SENDER = 'mail.ownSender'
@@ -245,7 +246,7 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
       <BlockPart id={part}>
         <div className="grid gap-4" data-slot="org-mail-form">
           <Changed on={changed('enabled')}>
-            <label className="flex items-start gap-3 text-sm">
+            <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
               <Switch
                 disabled={saving}
                 checked={enabled}

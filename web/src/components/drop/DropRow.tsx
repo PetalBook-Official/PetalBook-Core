@@ -21,6 +21,7 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import { tdr } from '@/i18n/drop'
 import { copyText, selectContents } from './clipboard'
 import { isShown, safeHref } from './helpers'
+import { CARD_EDGE } from '@/lib/density'
 
 // A text is shown in full to copy; a long one is folded to a few lines until asked.
 const FOLD_LINES = 6
@@ -83,7 +84,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       data-drop-item={item.id}
       data-kind={item.kind}
       data-pinned={item.pinned ? 'true' : 'false'}
-      className="rounded-xl border bg-card p-3 text-card-foreground pointer-coarse:py-2.5"
+      className={`rounded-xl border bg-card p-3 text-card-foreground ${CARD_EDGE}`}
     >
       <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <KindIcon kind={item.kind} picture={item.kind === 'file' && isShown(item.type)} />
@@ -157,7 +158,12 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label={kindLabel}>
+      {/* On a touch screen the buttons are big and drawn by their icons alone: their room is taken back, so an icon stands where the text does. */}
+      <div
+        className="mt-2 flex flex-wrap pointer-coarse:-mx-2 pointer-coarse:mt-1 pointer-coarse:-mb-2 items-center gap-1"
+        role="group"
+        aria-label={kindLabel}
+      >
         {copyable !== undefined && (
           <Button
             variant="ghost"

@@ -21,6 +21,7 @@ import { JobWatch } from './JobProgress'
 import { daysLeft, manageError, useIsSite, fitScreen } from './shared'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { CARD_EDGE } from '@/lib/density'
 
 // Starts an export of some spaces (or recycle items). The history is the site's.
 export function ExportDialog({
@@ -92,7 +93,11 @@ export function ExportDialog({
               </label>
             )}
             {held && (
-              <div className="grid gap-2 rounded-lg border p-3 text-sm" role="status" data-slot="export-waiting">
+              <div
+                className={`grid gap-2 rounded-lg border p-3 text-sm ${CARD_EDGE}`}
+                role="status"
+                data-slot="export-waiting"
+              >
                 <p className="font-medium">{tsg.exportWaiting.title}</p>
                 <p className="text-muted-foreground">{tsg.exportWaiting.body}</p>
                 <Link

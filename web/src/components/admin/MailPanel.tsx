@@ -19,6 +19,7 @@ import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
+import { CHECK_LABEL } from '@/lib/listRow'
 
 // The server's outgoing mail (docs/api.md, "Mail"): the SMTP settings (saved with the page's bar), the state of the queue,
 // and a test message to an address typed here (an action, with a button of its own, not part of Save). Nothing is sent
@@ -158,7 +159,7 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
       <BlockPart id={PART}>
         <div className="grid gap-4" data-slot="mail-form">
           <Changed on={changed('enabled')}>
-            <label className="flex items-start gap-3 text-sm">
+            <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
               <Switch
                 disabled={saving}
                 checked={enabled}

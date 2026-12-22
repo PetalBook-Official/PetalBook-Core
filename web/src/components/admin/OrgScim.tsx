@@ -31,6 +31,7 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, UseGuideButton, type GuideStepDef } from '@/components/guide/Guide'
 import { RecordField } from './DomainsSection'
 import { useScope } from './TenantScope'
+import { CARD_EDGE } from '@/lib/density'
 
 const ts = tscim
 
@@ -62,7 +63,7 @@ export function ScimSection({ tenant }: { tenant: string }) {
       <UseGuideButton />
       <div className="grid min-w-0 gap-4" data-slot="scim">
         <EnableRow tenant={tenant} enabled={enabled} />
-        <div className="grid min-w-0 gap-2 rounded-lg border p-4" data-slot="scim-endpoint">
+        <div className={`grid min-w-0 gap-2 rounded-lg border p-4 ${CARD_EDGE}`} data-slot="scim-endpoint">
           <h4 className="text-sm font-medium">{ts.endpoint.title}</h4>
           <RecordField label={ts.endpoint.label} text={endpoint} />
           <p className="text-xs text-muted-foreground">{ts.endpoint.help}</p>
@@ -259,7 +260,7 @@ function MakeForm({
 function FreshToken({ created, onDone }: { created: CreatedScimToken; onDone: () => void }) {
   return (
     <div
-      className="grid min-w-0 gap-2 rounded-lg border border-brand/40 bg-brand/5 p-3"
+      className={`grid min-w-0 gap-2 rounded-lg border border-brand/40 bg-brand/5 p-3 ${CARD_EDGE}`}
       role="group"
       aria-label={ts.fresh.title(created.name)}
       data-slot="scim-fresh"
@@ -291,7 +292,7 @@ function TokenCard({ tenant, t, onRevoked }: { tenant: string; t: ScimToken; onR
       },
     )
   return (
-    <li className="grid min-w-0 gap-2 rounded-lg border p-4" data-slot="scim-token" data-token={t.id}>
+    <li className={`grid min-w-0 gap-2 rounded-lg border p-4 ${CARD_EDGE}`} data-slot="scim-token" data-token={t.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="min-w-0 text-sm font-medium break-words">{t.name}</span>

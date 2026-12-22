@@ -120,7 +120,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 {linked ? (
                   <Link
                     to={adminUserPath(u.id)}
-                    className="-my-2.5 truncate py-2.5 font-medium underline-offset-4 outline-none hover:underline focus-visible:underline"
+                    className="-my-2.5 truncate py-2.5 font-medium pointer-coarse:-my-3 pointer-coarse:py-3 underline-offset-4 outline-none hover:underline focus-visible:underline"
                   >
                     {u.name}
                   </Link>

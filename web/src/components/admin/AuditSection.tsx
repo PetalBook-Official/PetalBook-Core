@@ -314,7 +314,7 @@ export function AuditSection() {
           <table data-slot="audit-rows" className="w-full table-auto border-collapse text-left text-sm">
             <thead className="border-b bg-muted/40 text-xs font-medium text-muted-foreground">
               <tr className="h-9 pointer-coarse:h-10">
-                <th scope="col" className="w-16 px-3 font-medium">
+                <th scope="col" className="w-16 px-3 font-medium max-md:pl-4">
                   {ta.columns.time}
                 </th>
                 <th scope="col" className="hidden px-3 font-medium sm:table-cell">
@@ -335,12 +335,12 @@ export function AuditSection() {
               </tr>
             </thead>
             {days.map((d) => (
-              <tbody key={d.key || 'unknown'} data-day={d.key} className="divide-y border-t">
+              <tbody key={d.key || 'unknown'} data-day={d.key} className="divide-y divide-border/60 border-t">
                 <tr>
                   <th
                     scope="colgroup"
                     colSpan={6}
-                    className="bg-muted/30 px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                    className="bg-muted/30 px-3 py-1.5 max-md:px-4 text-xs font-medium text-muted-foreground"
                   >
                     {d.label}
                   </th>
@@ -485,9 +485,9 @@ function AuditSkeleton() {
         {ta.loading}
       </span>
       <div className="h-9 border-b bg-muted/40 pointer-coarse:h-10" />
-      <div className="divide-y">
+      <div className="divide-y divide-border/60">
         {Array.from({ length: 8 }, (_, i) => (
-          <div key={i} className="flex h-11 items-center gap-4 px-3 sm:h-10">
+          <div key={i} className="flex h-11 items-center gap-4 px-3 max-md:px-4 sm:h-10">
             <Skeleton className="h-3.5 w-12 shrink-0" />
             <Skeleton className="hidden h-3.5 w-24 shrink-0 sm:block" />
             <Skeleton className="h-3.5 w-40 max-w-full min-w-0 flex-1 sm:flex-none" />
@@ -530,12 +530,12 @@ function Row({
       data-tone={tone}
       onClick={onOpen}
     >
-      <td className="px-3 py-2.5 align-top whitespace-nowrap text-muted-foreground">
+      <td className="px-3 py-2.5 align-top whitespace-nowrap max-md:pl-4 pointer-coarse:py-3 text-muted-foreground">
         <time dateTime={r.at} title={absoluteTime(r.at)}>
           {clockTime(new Date(r.at))}
         </time>
       </td>
-      <td className="hidden max-w-48 px-3 py-2.5 align-top sm:table-cell">
+      <td className="hidden max-w-48 px-3 py-2.5 align-top pointer-coarse:py-3 sm:table-cell">
         <span
           className={`block truncate ${mono} ${actor.kind === 'none' ? 'text-muted-foreground' : ''}`}
           title={actor.title}
@@ -548,7 +548,7 @@ function Row({
         <button
           type="button"
           aria-label={ta.drawer.open(label)}
-          className="-my-2.5 flex min-h-11 w-full min-w-0 items-start gap-2 rounded-sm py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:min-h-10"
+          className="-my-2.5 flex min-h-10 w-full min-w-0 items-start gap-2 rounded-sm py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:py-3"
         >
           {tone !== 'neutral' && (
             <span

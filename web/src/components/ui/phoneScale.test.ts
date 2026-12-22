@@ -46,19 +46,19 @@ describe('the phone scale', () => {
     expect(bad).toEqual([])
   })
 
-  it('changes nothing for a mouse: every class of density is scoped, but for the desktop base of the section gap', () => {
+  it('changes nothing for a mouse: every class of density is scoped, but for the desktop base of the section gap and the inside of a card, which goes by the width', () => {
     const base = new Set(['gap-8', 'space-y-8'])
     for (const [name, value] of Object.entries(density))
       for (const c of (value as string).split(/\s+/).filter(Boolean))
         if (!base.has(c) && !c.startsWith('touch-hit'))
-          expect(c, name).toMatch(/^(?:[\w-]+:)*(?:phone|pointer-coarse):/)
+          expect(c, name).toMatch(name === 'CARD_EDGE' ? /^max-md:p[xy]-/ : /^(?:[\w-]+:)*(?:phone|pointer-coarse):/)
   })
 })
 
 describe('the counts of the sidebar', () => {
   it('sit in the middle of a touch row wherever they are, not where someone thought of it', () => {
-    const centred = 'pointer-coarse:peer-data-[size=default]/menu-button:top-3'
-    const files = Object.keys(sources).filter((f) => sources[f].includes(centred))
+    const centered = 'pointer-coarse:peer-data-[size=default]/menu-button:top-3'
+    const files = Object.keys(sources).filter((f) => sources[f].includes(centered))
     expect(files).toEqual(['/src/components/ui/sidebar.tsx'])
   })
 })

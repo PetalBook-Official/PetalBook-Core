@@ -38,6 +38,7 @@ import { daysSince, relativeTime } from '@/lib/time'
 import { ct } from '@/i18n/checks'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { CARD_EDGE } from '@/lib/density'
 
 const KIND = 'unreferenced_attachment'
 
@@ -218,7 +219,11 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
               {preview.removed.length > 0 && (
                 <ul className="max-h-[30dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border">
                   {preview.removed.map((r) => (
-                    <li key={r.path} className="grid min-w-0 gap-0.5 px-3 py-2 text-sm" data-will-remove={r.path}>
+                    <li
+                      key={r.path}
+                      className={`grid min-w-0 gap-0.5 px-3 py-2 text-sm ${CARD_EDGE}`}
+                      data-will-remove={r.path}
+                    >
                       <span className="min-w-0 break-all">{r.path}</span>
                       <span className="text-xs text-muted-foreground">
                         {formatBytes(r.bytes || (sizes.get(r.path) ?? 0))}
@@ -314,7 +319,12 @@ function Kept({ kept, intro }: { kept: CleanupAttachmentsResult['kept']; intro: 
       <p className="text-xs font-medium text-muted-foreground">{intro}</p>
       <ul className="max-h-[22dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border">
         {kept.map((k) => (
-          <li key={k.path} className="grid min-w-0 gap-0.5 px-3 py-2 text-sm" data-kept={k.path} data-reason={k.reason}>
+          <li
+            key={k.path}
+            className={`grid min-w-0 gap-0.5 px-3 py-2 text-sm ${CARD_EDGE}`}
+            data-kept={k.path}
+            data-reason={k.reason}
+          >
             <span className="min-w-0 break-all">{k.path}</span>
             <span className="text-xs text-muted-foreground">{ct.attachments.reasons[k.reason]}</span>
           </li>
