@@ -1370,15 +1370,16 @@ export class SaveController {
 
   private normalize(body: string): string {
     let v = this.normalized.get(body)
-    if (v === undefined) {
-      v = this.opts.normalizeBody ? this.opts.normalizeBody(body) : body
-      this.keepNormal(body, v)
-    }
+    if (v === undefined) v = this.opts.normalizeBody ? this.opts.normalizeBody(body) : body
+    this.keepNormal(body, v)
     return v
   }
+  // The four used last. Every store asks for the file's body, so that one stays however many drafts come and go: on a
+  // large page reading it in again holds up the typing.
   private keepNormal(body: string, normal: string) {
-    if (this.normalized.size >= 4) this.normalized.clear()
+    this.normalized.delete(body)
     this.normalized.set(body, normal)
+    if (this.normalized.size > 4) this.normalized.delete(this.normalized.keys().next().value!)
   }
 
   // The typed content, with an unedited body filled in.

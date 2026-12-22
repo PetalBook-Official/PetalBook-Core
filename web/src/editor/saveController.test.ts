@@ -348,6 +348,18 @@ describe('the work of a store', () => {
     expect(normalizeBody.mock.calls.map((c) => c[0])).not.toContain('第一次\n')
   })
 
+  it("reads the file's body in once, however many stores follow", async () => {
+    const normalizeBody = vi.fn((s: string) => s)
+    const t = setup({ normalizeBody })
+    for (let i = 1; i <= 12; i++) {
+      t.edit({ body: `第${i}次\n` })
+      await vi.advanceTimersByTimeAsync(1500)
+      await t.answerPut()
+    }
+    expect(t.puts()).toHaveLength(12)
+    expect(normalizeBody.mock.calls.map((c) => c[0])).toEqual([page().body])
+  })
+
   it("a body that is not the editor's own writing is still compared by what the editor makes of it", async () => {
     // Only the title was edited: the body sent is the file's, in its own style.
     const t = setup({ normalizeBody: (s) => s.replaceAll('* ', '- ') })
