@@ -127,7 +127,7 @@ describe('the table', () => {
   it('has no touch target under 44 pixels in the check column and the bar (by class)', async () => {
     await open('table')
     await selectIn('A')
-    expectCompactHit(checkFor('A'))
+    expectCompactHit(checkFor('A')!.closest('label'))
     for (const b of bar()!.querySelectorAll('button')) expectCompactHit(b)
   })
 })

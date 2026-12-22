@@ -262,7 +262,14 @@ function PersonRow({ person: p, onEdit }: { person: PersonUsage; onEdit: () => v
       <span className="text-xs text-muted-foreground phone:order-2">
         {p.measuredAt ? absoluteTime(p.measuredAt) : tu.neverMeasured}
       </span>
-      <Button type="button" variant="ghost" size="sm" aria-label={tu.admin.editLimitsFor(p.user.name)} onClick={onEdit}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="pointer-coarse:-my-2"
+        aria-label={tu.admin.editLimitsFor(p.user.name)}
+        onClick={onEdit}
+      >
         <Pencil aria-hidden="true" />
         {tu.admin.editLimits}
       </Button>
