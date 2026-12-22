@@ -429,7 +429,9 @@ func (s *Space) commitOutsideLocked(ctx context.Context, paths []string) error {
 // and the rest as from has them. A file that is neither was changed by
 // something else since: it is kept, and committed on top of from. One that is
 // the beginning of what it has at from or to was being written by git when the
-// disk was full or the process ended, and is no change (writtenInPart).
+// disk was full or the process ended, and is no change (writtenInPart). Nor is
+// one that is not there, of those the move writes: git takes the old file away
+// first.
 func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err error) {
 	y, ctx, end, err := s.syncStart(ctx)
 	if err != nil {
@@ -504,7 +506,7 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 		return false, err
 	}
 	ids := &knownIDs{Store: repo, at: map[string]map[string]string{from: {}, head: {}}}
-	ours := changeContent{commits: []string{from}}
+	ours := changeContent{commits: []string{from}, written: map[string][]string{}}
 	seen := map[string]bool{}
 	for _, p := range files {
 		seen[p] = true
@@ -521,6 +523,7 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 				ids.at[commit][c.Path] = c.OldID
 			}
 			ids.at[to][c.Path] = c.NewID
+			ours.written[c.Path] = []string{""} // git takes the old file away, then writes the new one
 			if !seen[c.Path] {
 				seen[c.Path] = true
 				files = append(files, c.Path)
