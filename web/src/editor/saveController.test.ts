@@ -900,6 +900,7 @@ describe('every request names the draft it means', () => {
     await t.settle()
     const info = t.onConflict.mock.calls[0][0]
     expect(info.kind).toBe('draft')
+    expect(info.fileMeta).toBeDefined()
     expect(info.mine.title).toBe('我的')
     expect(info.theirs.meta.title).toBe('别处的标题')
     // Keep mine replaces that draft: the store names it.

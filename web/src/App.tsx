@@ -57,6 +57,7 @@ import { viewAsId } from '@/lib/viewAs'
 import { ToViewAs } from '@/components/viewas/ToViewAs'
 import { onInsets } from '@/lib/shell'
 import { ME_PATH } from '@/lib/navEntries'
+import { SsoEntry } from '@/pages/auth/SsoEntry'
 
 // The editor drags in Tiptap, ProseMirror and the Markdown pipeline; the list
 // views do not need any of it, so it loads only when a page is opened. The
@@ -64,7 +65,6 @@ import { ME_PATH } from '@/lib/navEntries'
 // their own as well.
 const PageEditor = lazy(() => import('@/pages/PageEditor'))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
-const SsoEntryPage = lazy(() => import('@/pages/auth/SsoEntryPage'))
 const SetupPage = lazy(() => import('@/pages/auth/SetupPage'))
 const InvitePage = lazy(() => import('@/pages/auth/InvitePage'))
 const MailPage = (
@@ -324,7 +324,7 @@ const pages: RouteObject[] = [
 // (`/o/{slug}/…`, lib/orgAddress): the routes below are the app's own, the same in every organization.
 const router = createOrgRouter([
   { path: 'login', element: card(<LoginPage />) },
-  { path: 'login/sso', element: card(<SsoEntryPage />) },
+  { path: 'login/sso', element: <SsoEntry /> },
   { path: 'setup', element: card(<SetupPage />) },
   { path: 'invite', element: card(<InvitePage />) },
   { path: 'register', element: card(<RegisterPage />) },

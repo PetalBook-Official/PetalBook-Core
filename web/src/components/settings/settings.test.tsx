@@ -72,6 +72,8 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('saves the language chosen in the account too, and the browser keeps it whatever the server says', async () => {
     await open('/settings/preferences')
+    // The section's code comes after the dialog.
+    await settle(() => !!dialog()!.querySelector('#pref-language'), 'the language')
     await type(dialog()!.querySelector<HTMLSelectElement>('#pref-language')!, 'en-US')
     await settle(() => m!.requests.some((r) => r.method === 'PATCH' && r.url === '/api/account'), 'the account told')
     const patch = m!.requests.find((r) => r.method === 'PATCH' && r.url === '/api/account')!
@@ -188,7 +190,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('preferences: appearance, language and the editor', async () => {
     await open('/settings/preferences')
-    await settle(() => dialog()?.querySelector('[data-palette-option]') !== null, 'preferences')
+    await settle(() => !!dialog()?.querySelector('[data-palette-option]'), 'preferences')
     expect(heading()).toBe(t.settingsUi.sections.preferences)
     expect(dialog()!.querySelectorAll('[data-palette-option]')).toHaveLength(6)
     expect(dialog()!.querySelector('#pref-language')).not.toBeNull()
@@ -346,7 +348,7 @@ describe('the settings dialog, single-user mode', () => {
 describe('the preferences', () => {
   const open = async () => {
     m = await mount(routes, { entries: ['/settings/preferences'], fixtures: { mode: 'single' } })
-    await settle(() => dialog()?.querySelector('[data-palette-option]') !== null, 'preferences')
+    await settle(() => !!dialog()?.querySelector('[data-palette-option]'), 'preferences')
   }
   const palette = (id: string) => dialog()!.querySelector<HTMLElement>(`[data-palette-option="${id}"]`)!
 
