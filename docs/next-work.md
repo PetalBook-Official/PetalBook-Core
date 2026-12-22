@@ -67,6 +67,7 @@ One branch for each.
 - `FeedbackDialog.tsx` works out the keyboard's height from `innerHeight`, which is wrong inside an iPhone app. Use the shared `use-visual-viewport`.
 - Errors of the local engine speak of a server. In the local app they name this computer.
 - A copy that synchronization makes of a page in conflict should never be public, even when the page is. Check every way such a copy is made, with a test for each.
+- On macOS, `git fsmonitor--daemon` runs for hours and counts as a Git at work, so stale lock files stay (`engine/gitstore/gitrunning_darwin.go`). It never holds these locks: leave it out, by its arguments. A process whose arguments cannot be read still counts. Needs a Mac.
 
 ## 6. The interface in Firefox and WebKit
 
