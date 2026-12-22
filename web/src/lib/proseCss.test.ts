@@ -27,7 +27,7 @@ describe('the lines of the text', () => {
 })
 
 describe('the paragraphs of the text', () => {
-  const phone = css.match(/@media \(pointer: coarse\) and \(width < 48rem\)[^{]*\{\n([\s\S]*?)\n\}/)![1]
+  const phone = css.match(/@media \(pointer: coarse\) and \(width < 48rem\)[^{]*\{\n(\s*\.pb-prose \{[\s\S]*?)\n\}/)![1]
 
   // With the closer lines, the end of one and the start of the next would read as one block.
   it('have a space before them on a phone, but for the one a heading stands over', () => {
