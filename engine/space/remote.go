@@ -143,6 +143,9 @@ type remote struct {
 	// back (the start, or its undoing, could not): changes are refused until it
 	// is, which each pull tries (under s.mu).
 	rollbackDue bool
+	// lookDue says that it is not known whether somebody changed files of the
+	// clone: it is looked at before the next change or pull (under s.mu).
+	lookDue     bool
 	mendedAt    time.Time // when a move that was cut short was last tried to be put right (under s.mu)
 	repo        gitstore.Store
 	url, branch string
@@ -370,11 +373,13 @@ func (s *Space) initRemote(o *RemoteOptions, recovered map[string]Author, rollba
 	}
 	if r.blocked == "" {
 		// Anything still modified is something this server did not make.
-		r.blocked = s.notOurs(ctx, r)
+		if err := s.unchangedLocked(r); r.lookDue {
+			s.log.Warn("the clone is looked at again before the next change", "error", err)
+		}
 	}
 	if r.blocked != "" {
 		s.log.Error("changes are refused: the clone is not in the state the server left it in", "reason", r.blocked)
-		r.set(func(st *RemoteStatus) { st.State, st.Kind, st.Error = RemoteError, KindClone, r.blocked })
+		s.refuse(r, r.blocked)
 	}
 	if !r.rollbackDue {
 		if err := s.cm.clearJournal(); err != nil {
@@ -739,7 +744,7 @@ func (s *Space) reconcileLocked(ctx context.Context, r *remote) error {
 			}
 			changes, err := s.moveFiles(ctx, repo, head, tip, false, func(ctx context.Context) error { return repo.FastForward(ctx, r.branch) })
 			if err != nil {
-				return s.moveFailed(ctx, r, err)
+				return s.moveFailed(r, err)
 			}
 			// A pull may put a link or a file where a folder of .petalbook
 			// belongs: nothing of the server's own is kept there (its state is
@@ -769,7 +774,7 @@ func (s *Space) reconcileLocked(ctx context.Context, r *remote) error {
 			if err := s.prefetchMove(ctx, r, head, tip); err != nil {
 				return s.netFailureOr(r, err)
 			}
-			if err := s.unchangedLocked(ctx, r); err != nil {
+			if err := s.unchangedLocked(r); err != nil {
 				return err
 			}
 			ref, err := repo.KeepUnpushed(ctx, head, time.Now())
@@ -783,7 +788,7 @@ func (s *Space) reconcileLocked(ctx context.Context, r *remote) error {
 			r.set(func(st *RemoteStatus) { st.State, st.Kind, st.Error = RemoteError, KindRescued, msg })
 			changes, err := s.moveFiles(ctx, repo, head, tip, false, func(ctx context.Context) error { return repo.ResetHard(ctx, tip) })
 			if err != nil {
-				return s.moveFailed(ctx, r, err)
+				return s.moveFailed(r, err)
 			}
 			s.applyChanges(ctx, changes, nil)
 		}
@@ -987,21 +992,18 @@ func (s *Space) ClearNotice() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.moving != nil || r.rollbackDue {
-		if s.mendLocked(r, true) != nil {
-			return
-		}
-	} else if r.blocked != "" {
-		r.blocked = s.notOurs(s.ctx, r)
-	}
-	if r.blocked == "" {
-		r.usable()
-	}
+	// Before the look: what that finds is shown in the place of it (refuse).
 	r.set(func(st *RemoteStatus) {
 		if st.Kind == KindRescued {
 			st.State, st.Kind, st.Error = RemoteOK, "", ""
 		}
 	})
+	if r.blocked != "" {
+		r.lookDue = true
+	}
+	if s.mendLocked(r, true) == nil {
+		r.usable()
+	}
 }
 
 // retryRollbackLocked takes back the change that the start could not take
@@ -1025,10 +1027,10 @@ func (s *Space) retryRollbackLocked(r *remote) bool {
 	}
 	if problem != "" {
 		r.blocked = problem
-		r.set(func(st *RemoteStatus) { st.State, st.Kind, st.Error = RemoteError, KindClone, problem })
+		s.refuse(r, problem)
 		return false
 	}
-	r.rollbackDue = false
+	r.rollbackDue, r.blocked, r.lookDue = false, "", true
 	if err := s.cm.clearJournal(); err != nil {
 		s.log.Warn("could not clear the commit journal", "error", err)
 	}
@@ -1080,7 +1082,7 @@ func (s *Space) Accept(ctx context.Context, commit string) error {
 		return s.netFailureOr(r, err)
 	}
 	if old != tip {
-		if err := s.unchangedLocked(ctx, r); err != nil {
+		if err := s.unchangedLocked(r); err != nil {
 			return err
 		}
 	}
@@ -1096,7 +1098,7 @@ func (s *Space) Accept(ctx context.Context, commit string) error {
 	}
 	changes, err := s.moveFiles(ctx, r.repo, old, tip, true, func(ctx context.Context) error { return r.repo.ResetHard(ctx, tip) })
 	if err != nil {
-		return s.moveFailed(ctx, r, err)
+		return s.moveFailed(r, err)
 	}
 	s.applyChanges(ctx, changes, nil)
 	if err := r.repo.WriteLastGood(ctx, r.branch, tip); err != nil {
@@ -1936,7 +1938,7 @@ func (s *Space) undoLocked(ctx context.Context, r *remote, tx *txn, parent strin
 		undone = false
 		s.log.Error("could not undo a change; changes are refused until an administrator looks", "error", tx.undoFailed)
 		r.blocked = "a change could not be undone completely: " + gitstore.Scrub(tx.undoFailed)
-		r.set(func(st *RemoteStatus) { st.State, st.Kind, st.Error = RemoteError, KindClone, r.blocked })
+		s.refuse(r, r.blocked)
 	}
 	if parent != "" {
 		err := s.putBack(ctx, r, parent, discard)
@@ -1948,7 +1950,7 @@ func (s *Space) undoLocked(ctx context.Context, r *remote, tx *txn, parent strin
 			undone = false
 			s.log.Error("could not undo a change; changes are refused until an administrator looks", "error", err)
 			r.blocked = "a change could not be undone completely: " + gitstore.Scrub(err.Error())
-			r.set(func(st *RemoteStatus) { st.State, st.Kind, st.Error = RemoteError, KindClone, r.blocked })
+			s.refuse(r, r.blocked)
 		}
 	}
 	for i := len(tx.created) - 1; i >= 0; i-- {
@@ -2050,6 +2052,11 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 	if s.moving != nil { // of the remote before, or of a sync
 		if err := s.finishNotedLocked(repairLimit); err != nil {
 			return unavailable(err, "the space is being put right after a sync that was cut short; try again in a minute")
+		}
+	}
+	if prev != nil { // its journal is cleared below
+		if err := s.takeBackLocked(prev); err != nil {
+			return err
 		}
 	}
 	nr := s.newRemote(&o)
@@ -2256,6 +2263,11 @@ func (s *Space) Disconnect() error {
 		return err
 	}
 	defer s.resumeLocked(r) // kept when the remote cannot be removed
+	if r.rollbackDue {      // a local space would not come to it
+		if err := s.mendLocked(r, true); r.rollbackDue {
+			return err
+		}
+	}
 	if err := r.repo.RemoveRemote(s.ctx); err != nil {
 		return err
 	}

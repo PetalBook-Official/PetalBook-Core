@@ -158,6 +158,11 @@ func init() {
 			m.put(t, before)
 			l := movedFiles(before, after)
 			for i, p := range l {
+				if i <= len(l)/2 && has(after.files, p) { // git makes the folder first
+					if err := os.MkdirAll(filepath.Dir(filepath.Join(m.f.root, filepath.FromSlash(p))), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
 				switch s := fileIn(after.files, p); {
 				case i < len(l)/2:
 					setFile(t, m.f.root, p, s)
@@ -312,6 +317,8 @@ func localWith(t *testing.T, related, settings bool) *rfx {
 		o.push("theirs")
 		return f
 	}
+	o.write("A/B/Deep.md", pageText("DEEPPAGE01", "Deep", "in folders\n"))
+	o.push("folders")
 	f.s.Close()
 	f.root = filepath.Join(realTempDir(t), "new")
 	f.s = openAt(t, f.root, func(opt *Options) { opt.Committer = "Service <svc@example.test>" })

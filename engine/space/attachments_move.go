@@ -120,6 +120,10 @@ func (s *Space) SwitchAssets(ctx context.Context, ensure func(context.Context, [
 	if err := step("verified"); err != nil {
 		return err
 	}
+	// The resets below ask nobody.
+	if err := s.unchangedLocked(r); err != nil {
+		return err
+	}
 	parent := r.repo.Head(ctx)
 	author, committer := s.cm.git.identities(Author{})
 	commit, err := r.repo.CommitWithout(ctx, AssetsDir, "/"+AssetsDir+"/", SwitchMessage, author, committer, func(commit string) error {

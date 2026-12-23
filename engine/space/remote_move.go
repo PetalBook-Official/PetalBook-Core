@@ -69,13 +69,15 @@ func (s *Space) makeMove(ctx context.Context, repo gitstore.Store, changes []git
 // moveFailed is what a caller of moveFiles answers for its error. Changes are
 // refused until an administrator has looked only where a person's change is in
 // the way; anything else the next pull tries again.
-func (s *Space) moveFailed(ctx context.Context, r *remote, err error) error {
+func (s *Space) moveFailed(r *remote, err error) error {
 	msg := "the clone could not be moved to the remote: " + gitstore.Scrub(err.Error())
 	switch {
+	case s.ctx.Err() != nil: // the space is being closed: nothing is wrong with it
+		return unavailable(err, "%s", msg)
 	case gitstore.MoveRefused(err):
 		r.blocked = msg
 	case s.moving == nil:
-		if r.blocked = s.notOurs(ctx, r); r.blocked != "" {
+		if s.unchangedLocked(r); r.blocked != "" {
 			msg = r.blocked
 		}
 	case !s.stuck: // a git is at work, or was a moment ago
@@ -86,10 +88,11 @@ func (s *Space) moveFailed(ctx context.Context, r *remote, err error) error {
 }
 
 // refuse shows why the clone cannot be used. A history that was rewritten stays
-// what is shown.
+// what is shown, and so do commits that were set aside until somebody has seen it
+// (ClearNotice): it is said nowhere else.
 func (s *Space) refuse(r *remote, msg string) {
 	r.set(func(st *RemoteStatus) {
-		if st.State != RemoteRewritten {
+		if st.State != RemoteRewritten && st.Kind != KindRescued {
 			st.State, st.Kind, st.Error = RemoteError, KindClone, msg
 		}
 	})
@@ -105,27 +108,34 @@ func (r *remote) usable() {
 }
 
 // notOurs says what is in the clone that this server did not make, "" for
-// nothing.
-func (s *Space) notOurs(ctx context.Context, r *remote) string {
-	if what, err := r.repo.Busy(ctx); err == nil && what != "" {
-		return "the clone is in the middle of a " + what
+// nothing. An error is that this could not be found out.
+func (s *Space) notOurs(r *remote) (string, error) {
+	if what, err := r.repo.Busy(s.ctx); err == nil && what != "" {
+		return "the clone is in the middle of a " + what, nil
 	}
-	mod, err := r.repo.ModifiedTracked(ctx)
+	mod, err := r.repo.ModifiedTracked(s.ctx)
 	if err != nil {
-		return "could not look at the clone: " + gitstore.Scrub(err.Error())
+		return "", err
 	} else if len(mod) > 0 {
 		sort.Strings(mod)
-		return "the clone has changes the server did not make (" + strings.Join(firstN(mod, 3), ", ") + "); an administrator must look at it"
+		return "the clone has changes the server did not make (" + strings.Join(firstN(mod, 3), ", ") + "); an administrator must look at it", nil
 	}
-	return ""
+	return "", nil
 }
 
 // unchangedLocked fails, and has changes refused, when a file of the clone was
-// changed by somebody: before a reset, which asks nobody.
-func (s *Space) unchangedLocked(ctx context.Context, r *remote) error {
-	if r.blocked = s.notOurs(ctx, r); r.blocked != "" {
-		s.refuse(r, r.blocked)
-		return unavailable(nil, "%s", r.blocked)
+// changed by somebody: before a reset, which asks nobody. When git cannot say it
+// fails too, and the next change or pull looks again (mendLocked). It is not
+// stopped by a request that goes away. Hold mu.
+func (s *Space) unchangedLocked(r *remote) error {
+	what, err := s.notOurs(r)
+	r.blocked, r.lookDue = what, err != nil
+	if err != nil {
+		return unavailable(err, "could not look at the clone: %s", gitstore.Scrub(err.Error()))
+	}
+	if what != "" {
+		s.refuse(r, what)
+		return unavailable(nil, "%s", what)
 	}
 	return nil
 }
@@ -135,7 +145,7 @@ func (s *Space) unchangedLocked(ctx context.Context, r *remote) error {
 // tried also when it failed a moment ago: a change does not wait for that each
 // time. Hold mu.
 func (s *Space) mendLocked(r *remote, again bool) error {
-	if s.moving == nil && !r.rollbackDue {
+	if s.moving == nil && !r.rollbackDue && !r.lookDue {
 		if r.blocked != "" {
 			return unavailable(nil, "%s", r.blocked)
 		}
@@ -156,11 +166,20 @@ func (s *Space) mendLocked(r *remote, again bool) error {
 			return unavailable(err, "the space is being put right after a sync that was cut short; try again in a minute")
 		}
 	}
+	if err := s.takeBackLocked(r); err != nil {
+		return err
+	}
+	// What is shown stays until a look at the remote has gone well.
+	return s.unchangedLocked(r)
+}
+
+// takeBackLocked takes back the change that still has to be, if there is one.
+// A move of the files that was cut short is to be put right before it. Hold mu.
+func (s *Space) takeBackLocked(r *remote) error {
 	if r.rollbackDue && !s.retryRollbackLocked(r) {
 		return unavailable(nil, "%s", r.blocked)
 	}
-	// What is shown stays until a look at the remote has gone well.
-	return s.unchangedLocked(s.ctx, r)
+	return nil
 }
 
 // putBack has git put the files of a change that is taken back to what the

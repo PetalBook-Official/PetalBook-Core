@@ -16,6 +16,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -555,6 +556,13 @@ func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to 
 	if done, touched, left, err = g.putRight(ctx, all, repo, from, to, h, o, log); err != nil {
 		return done, touched, left, err
 	}
+	at := h.head
+	if done && at == from {
+		at = to
+	}
+	if h.removeEmptyFolders(g.dir, at, o.pending) {
+		touched = true
+	}
 	if ctx.Err() != nil { // what took all of the time is done
 		more, end := context.WithTimeout(all, repairLimit)
 		defer end()
@@ -651,6 +659,40 @@ type halfway struct {
 	// sync would go over it.
 	index []string
 	files []string // all that were looked at: those of the move, and the changed ones
+	ids   *knownIDs
+}
+
+// removeEmptyFolders removes the folders that git made, or emptied, for files of
+// the move that commit, where the space is now, does not have. A folder with
+// anything in it stays, and so does one that commit has, or that is pending.
+// It reports whether it removed any.
+func (h halfway) removeEmptyFolders(root, commit string, pending []string) (removed bool) {
+	stay, dirs := map[string]bool{".": true}, map[string]bool{}
+	up := func(d string, into map[string]bool) {
+		for ; d != "." && !into[d]; d = path.Dir(d) {
+			into[d] = true
+		}
+	}
+	for _, p := range pending {
+		up(p, stay)
+	}
+	for _, p := range h.files {
+		if id, known := h.ids.at[commit][p]; known && id == "" {
+			up(path.Dir(p), dirs)
+		} else {
+			up(path.Dir(p), stay) // empty when a person deleted what was in it
+		}
+	}
+	// In reverse order a folder comes after those in it.
+	for _, d := range slices.Backward(slices.Sorted(maps.Keys(dirs))) {
+		if stay[d] {
+			continue
+		}
+		if fi, blocked, err := lstatIn(root, d); err == nil && blocked == "" && fi.IsDir() && removeIn(root, d) == nil {
+			removed = true
+		}
+	}
+	return removed
 }
 
 // lookHalfway finds out how far the move from from to to came, but for the files
@@ -782,7 +824,7 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 			h.index = append(h.index, p)
 		}
 	}
-	h.restore, h.keep, h.files = restore, keep, files
+	h.restore, h.keep, h.files, h.ids = restore, keep, files, ids
 	h.onward = known && head == from && len(h.keep) == 0 && len(pending) == 0 && !byGit.blocked
 	for _, p := range written {
 		if !h.onward {

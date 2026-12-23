@@ -1006,13 +1006,19 @@ rollback of an unpushed change.
   went: the files of the move that are missing, old, empty or written in part are put
   right, a damaged index is made anew, and nothing of it is committed or pushed. A move
   goes on to where it was going, except one that nobody was told of yet (accepting,
-  connecting, the switch): cut short before the branch moved, it is taken back. A lock
+  connecting, the switch): cut short before the branch moved, it is taken back, with the
+  folders git had made for it that have nothing in them. A change whose taking back was
+  cut short is taken back before the space is disconnected or connected anew. A lock
   younger than 60 s may be a living git's: changes are refused meanwhile and the next pull
   tries again. What a person changed in the folder is left as it is and not committed:
   the space then refuses changes with the error `clone`, as at any start that finds such a
-  change. Where git refuses to move because it would write over a person's file, nothing
-  has moved, and the refusal stays until the notice is cleared. Disconnecting moves no
-  file. The flush is of the files that changed, never of the whole space: a pull of
+  change. Before the reset of a diverged pull, of an accepted history and of the switch
+  the clone is looked at for such changes; a look that fails is made again with the next
+  change or pull. The notice that unpushed commits were set aside stays until it is
+  cleared, also when the move after it is cut short; what else is wrong is shown then.
+  Where git refuses to move because it would write over a person's file, nothing has
+  moved, and the refusal stays until the notice is cleared. Disconnecting moves no file.
+  The flush is of the files that changed, never of the whole space: a pull of
   5,000 files took 1.07 s in place of 0.90 s, and a pull of one file, a pull that
   brings nothing and an open take what they took.
 

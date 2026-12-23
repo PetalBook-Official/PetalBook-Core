@@ -258,7 +258,8 @@ func (s *Space) finishNotedLocked(limit time.Duration) error {
 	touched, left, err := s.cm.git.finishNoted(s.ctx, s.cm.git.dirs.git, *s.moving, o, s.log)
 	s.cm.runMu.Unlock()
 	s.unflushed = err != nil && (o.again || errors.As(err, new(*gitstore.FlushError)))
-	s.stuck = err != nil && !errors.Is(err, errGitAtWork)
+	// A close stops it: that says nothing of the files.
+	s.stuck = err != nil && !errors.Is(err, errGitAtWork) && s.ctx.Err() == nil
 	if err == nil || len(left) > 0 { // else it was not found out, and what was known stands
 		s.cm.setAway(left)
 	}
