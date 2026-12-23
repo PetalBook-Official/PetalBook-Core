@@ -7,6 +7,8 @@ import { CheckCheck } from 'lucide-react'
 import { useMarkAllNotificationsRead, useNotificationList } from '@/api/hooks'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { hideFrom } from '@/components/layout/topBarFold'
 import { Button } from '@/components/ui/button'
@@ -66,7 +68,7 @@ export default function NotificationsPage() {
           </Button>
         }
       >
-        <h1 className="truncate text-base font-semibold">{tn.title}</h1>
+        <BarTitle icon={PAGE_ICONS.notifications}>{tn.title}</BarTitle>
       </TopBar>
       <main className={NARROW_COLUMN}>
         <div

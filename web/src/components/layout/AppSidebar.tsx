@@ -13,22 +13,18 @@ import {
 import { Logo } from '@/components/brand/Logo'
 import { Link, NavLink, useLocation } from 'react-router'
 import {
-  ArrowRightLeft,
   ChevronRight,
-  Clock,
   Folder,
   FolderOpen,
   FileText,
   FolderPlus,
   Home,
-  House,
   Inbox,
   LogOut,
   MoreHorizontal,
   PenLine,
   Search,
   Settings,
-  Tag,
   Upload,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -86,6 +82,7 @@ import { SidebarToggle } from './SidebarToggle'
 import { AppMenuButton } from './AppMenuButton'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar } from '@/lib/titleBar'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SpaceSwitcher } from './SpaceSwitcher'
@@ -915,14 +912,14 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                   isActive={pathname === urls.home() || pathname === urls.base}
                   render={<NavLink to={urls.home()} end />}
                 >
-                  <House />
+                  <PAGE_ICONS.home />
                   <span>{t.nav.home}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <InboxLink inbox={current?.inbox || undefined} activeFolder={activeFolder} />
               <SidebarMenuItem>
                 <SidebarMenuButton isActive={pathname === urls.recent()} render={<NavLink to={urls.recent()} />}>
-                  <Clock />
+                  <PAGE_ICONS.recent />
                   <span>{t.nav.recent}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -934,7 +931,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                     render={<NavLink to="/drop" />}
                     title={`${tdr.nav} (${tdr.shortcut})`}
                   >
-                    <ArrowRightLeft />
+                    <PAGE_ICONS.drop />
                     <span>{tdr.nav}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -972,7 +969,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
         </SidebarGroup>
         <SidebarGroup>
           <SidebarGroupLabel>
-            <Tag className="mr-1.5 size-3.5" />
+            <PAGE_ICONS.tags className="mr-1.5 size-3.5" />
             {t.nav.tags}
           </SidebarGroupLabel>
           <SidebarGroupContent>
