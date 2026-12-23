@@ -229,7 +229,9 @@ here). The UI supports Chinese and English from the first phase.
 - The save state is one icon beside the page's title in the top bar: in the title's
   capsule on a phone, after the path on a wider window, at the start of a peek's
   actions, and there while the history is open. A cloud is a server, a laptop this
-  computer; the shape, not the color, tells offline from a failure. A press says the
+  computer; the shape, not the color, tells offline from a failure. Offline is only a
+  server that cannot be reached: any 5xx answer is a failure, and the text goes again
+  with the next typing or "Try again". A press says the
   state in one sentence, with "Try again" or "Resolve…" where there is something to
   do, and leaves the keyboard up. A screen reader hears a failure or a conflict as it
   comes and the save after it, not autosaves. A state shows for a second at least,

@@ -399,6 +399,23 @@ describe('the work of a store', () => {
   })
 })
 
+describe('after a fault of the server', () => {
+  it('nothing goes out by itself, and the next typing sends the text again', async () => {
+    const t = setup()
+    t.edit({ source: ['新'] })
+    await vi.advanceTimersByTimeAsync(1500)
+    t.calls[0]!.reject(new ApiError(500, 'internal', ''))
+    await vi.advanceTimersByTimeAsync(120_000)
+    t.c.noticeOnline()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(t.calls).toHaveLength(1)
+    t.edit({ source: ['新的'] })
+    await vi.advanceTimersByTimeAsync(5000)
+    // First what became of the last one, as after any write without an answer of its own.
+    expect(t.calls[1]!.kind).toBe('get')
+  })
+})
+
 describe('no overlapping requests', () => {
   it('stores an edit made while a store is out only after it, and only when the person pauses', async () => {
     const t = setup()

@@ -319,6 +319,8 @@ export const en: Messages = {
       signInAgain: 'Sign in again. The latest changes are not saved.',
       failed: 'Could not save. The latest changes are not saved.',
       failedDrafted: 'Could not save the version. The draft is on the server.',
+      faultKept:
+        'Could not save. The latest changes are still on this device and are sent again when you type on, or with “Try again”.',
       conflicted: 'There is a conflict. Your changes are not saved.',
       resolve: 'Resolve…',
       notKept: 'Not saved, and not kept on this device',
@@ -1908,6 +1910,8 @@ export const en: Messages = {
       noNetwork: 'Could not save. The latest changes are not saved.',
       noNetworkDrafted: 'Could not save the version. The draft is on this computer.',
       failedDrafted: 'Could not save the version. The draft is on this computer.',
+      faultKept:
+        'Could not save. The latest changes are still on this computer and are saved again when you type on, or with “Try again”.',
     },
     commitDraftHint:
       'Your content is kept as a draft on this computer and is not lost. When the remote is back, it is written to the page. Until then “Save version” will not succeed.',

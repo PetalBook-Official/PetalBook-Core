@@ -21,7 +21,7 @@ afterEach(async () => {
 })
 
 const failed = (e: Error): SaveSnapshot => ({ state: 'error', error: e })
-const broken = failed(new ApiError(500, 'internal', 'boom'))
+const broken = failed(new ApiError(400, 'invalid', 'boom'))
 const at = '2026-12-23T12:00:00Z'
 const noop = () => undefined
 
@@ -199,7 +199,7 @@ describe('what a screen reader hears of saving', () => {
     const said = alert()
     expect(said).toContain(t.editor.save.failed)
     const node = host!.querySelector('[role="alert"]')!.firstChild
-    await to(failed(new ApiError(500, 'internal', 'boom again')))
+    await to(failed(new ApiError(400, 'invalid', 'boom again')))
     expect(alert()).toBe(said)
     expect(host!.querySelector('[role="alert"]')!.firstChild).toBe(node)
     await to({ state: 'drafted' })

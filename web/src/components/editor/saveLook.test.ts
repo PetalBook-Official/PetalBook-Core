@@ -22,7 +22,10 @@ async function load(lang: 'zh-CN' | 'en-US') {
     signedOut: error(401, 'unauthenticated', 'x'),
     quota: error(403, 'quota_exceeded', 'x'),
     big: error(413, 'file_too_large', 'x', { limit: 2048, size: 5120, name: 'a' }),
-    other: error(500, 'internal', 'boom'),
+    other: error(400, 'invalid', 'boom'),
+    fault: error(500, 'internal', 'boom'),
+    // Something in between answered for the server (api/client): no refusal to read, only its status.
+    gateway: Object.assign(error(0, 'network', 'network'), { answered: 502 }),
   }
   const look = (
     state: SaveState,
@@ -57,7 +60,9 @@ const TABLE: [string, Parameters<Look>, SaveIcon, SaveIcon, SaveLook['tone'], Sa
     'warning',
     'retry',
   ],
-  ['remote unavailable', ['error', { e: 'unavailable' }], 'cloud-off', 'triangle-alert', 'warning', 'retry'],
+  ['remote unavailable', ['error', { e: 'unavailable' }], 'cloud-alert', 'triangle-alert', 'warning', 'retry'],
+  ['a fault of the server', ['error', { e: 'fault' }], 'cloud-alert', 'triangle-alert', 'warning', 'retry'],
+  ['a gateway’s fault', ['error', { e: 'gateway' }], 'cloud-alert', 'triangle-alert', 'warning', 'retry'],
   ['signed out', ['error', { e: 'signedOut' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['over the quota', ['error', { e: 'quota' }], 'cloud-alert', 'triangle-alert', 'warning', undefined],
   ['file too large', ['error', { e: 'big' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
@@ -106,6 +111,23 @@ describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
     expect(at(3_600_000)).toContain(t.time.justNow)
     expect(at(-3_600_000)).not.toContain(t.time.justNow)
   })
+
+  it.each(['fault', 'gateway'] as const)(
+    'says of %s that the text is kept and when it goes again, not offline',
+    async (e) => {
+      const { look, t } = await load(lang)
+      for (const local of [false, true]) {
+        const l = look('error', { e, local })
+        expect(l.text).toBe(local ? t.local.save.faultKept : t.editor.save.faultKept)
+        expect(l.text).not.toMatch(/离线|offline/i)
+        // Nothing sends it by itself (editor/saveController): the next typing does, or the button.
+        expect(l.text).not.toMatch(/自动|by itself|automatically/i)
+        expect(l.text).toMatch(lang === 'zh-CN' ? /继续输入.*重试/ : /type.*Try again/)
+      }
+      // With all of it on the server already, it is the version that could not be saved.
+      expect(look('error', { e, draftSafe: true }).text).toBe(t.editor.save.failedDrafted)
+    },
+  )
 
   it('adds what the error itself says', async () => {
     const { look } = await load(lang)

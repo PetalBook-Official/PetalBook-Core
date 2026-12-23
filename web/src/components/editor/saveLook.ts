@@ -65,6 +65,7 @@ export function saveLook({
   const sending = (text: string) => look('cloud-upload', 'laptop-minimal', 'muted', text)
   const failed = (tone: SaveLook['tone'], text: string, action?: SaveLook['action']) =>
     look('cloud-alert', 'triangle-alert', tone, text, action)
+  // Only of a server that cannot be reached.
   const off = (text: string) => look('cloud-off', 'triangle-alert', 'warning', text, 'retry')
 
   // What was typed is on the open page alone: more urgent than why it was refused, and no sentence may say otherwise.
@@ -92,18 +93,22 @@ export function saveLook({
     case 'error': {
       const e = snapshot.error
       const code = e instanceof ApiError ? e.code : ''
-      if (code === 'network') return off(draftSafe ? s.noNetworkDrafted : s.noNetwork)
+      // A 5xx is an answer: the network is there, whatever failed behind it.
+      const fault = e instanceof ApiError && (e.answered ?? e.status) >= 500
+      if (code === 'network' && !fault) return off(draftSafe ? s.noNetworkDrafted : s.noNetwork)
       // The space follows a remote that cannot be reached: the commit was refused, the draft is untouched.
       if (e instanceof ApiError && code === 'unavailable') {
         const u = local ? { ...t.remote.unavailable, ...t.local } : t.remote.unavailable
         const hint = draftSafe ? u.commitDraftHint : u.commitLocalHint
-        return off(e.serverMessage ? t.fmt.note(hint, e.serverMessage) : hint)
+        return failed('warning', e.serverMessage ? t.fmt.note(hint, e.serverMessage) : hint, 'retry')
       }
       if (e instanceof ApiError && e.status === 401) return failed('destructive', s.signInAgain, 'retry')
       // The space is read only over a quota: a version is refused, the text stays as a draft.
       if (code === 'quota_exceeded') return failed('warning', draftSafe ? tu.readOnly.refused : tu.readOnly.draftKept)
       const big = fileTooLargeText(e)
       if (big) return failed('destructive', big, 'retry')
+      // The controller does not send it again by itself (editor/saveController), and no sentence may say it does.
+      if (fault) return failed('warning', draftSafe ? s.failedDrafted : s.faultKept, 'retry')
       const text = draftSafe ? s.failedDrafted : s.failed
       return failed('destructive', e?.message ? t.fmt.note(text, e.message) : text, 'retry')
     }

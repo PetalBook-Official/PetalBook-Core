@@ -318,6 +318,7 @@ export const zhCN = {
       signInAgain: '需要重新登录，最新的更改尚未保存。',
       failed: '保存失败，最新的更改尚未保存。',
       failedDrafted: '版本保存失败，草稿已在服务器上。',
+      faultKept: '保存失败。最新的更改仍保留在此设备上，继续输入时会再次发送，也可以点「重试」。',
       conflicted: '有冲突，你的更改尚未保存。',
       resolve: '解决…',
       notKept: '未保存，也无法保留在此设备上',
@@ -1861,6 +1862,7 @@ export const zhCN = {
       noNetwork: '无法保存，最新的更改尚未保存。',
       noNetworkDrafted: '版本保存失败，草稿已在这台电脑上。',
       failedDrafted: '版本保存失败，草稿已在这台电脑上。',
+      faultKept: '保存失败。最新的更改仍保留在这台电脑上，继续输入时会再次保存，也可以点「重试」。',
     },
     commitDraftHint:
       '你的内容已作为草稿保存在这台电脑上，不会丢失。远端恢复后会写入页面。在此之前「保存版本」不会成功。',
