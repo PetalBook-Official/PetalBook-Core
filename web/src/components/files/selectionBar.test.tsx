@@ -1,10 +1,12 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router'
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { t } from '@/i18n'
 import { TopBar } from '@/components/layout/TopBar'
 import { click } from '../editor/pageTestKit'
 import { SelectionBar } from './SelectionBar'
+import { installDomShims } from '@/testing/harness'
 
 vi.mock('@/components/notifications/NotificationBell', () => ({ NotificationBell: () => <i /> }))
 vi.mock('@/components/layout/SidebarToggle', () => ({ SidebarToggle: () => null }))
@@ -43,25 +45,29 @@ async function mount(narrow: boolean, extras = true) {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   await act(async () =>
     (root = createRoot(host!)).render(
-      <TopBar
-        actions={
-          <SelectionBar
-            count={3}
-            onMove={calls.move}
-            onDelete={calls.del}
-            onClear={calls.clear}
-            onSetField={extras ? calls.field : undefined}
-            onTags={extras ? calls.tags : undefined}
-          />
-        }
-      >
-        trail
-      </TopBar>,
+      <MemoryRouter>
+        <TopBar
+          actions={
+            <SelectionBar
+              count={3}
+              onMove={calls.move}
+              onDelete={calls.del}
+              onClear={calls.clear}
+              onSetField={extras ? calls.field : undefined}
+              onTags={extras ? calls.tags : undefined}
+            />
+          }
+        >
+          trail
+        </TopBar>
+      </MemoryRouter>,
     ),
   )
   return host.querySelector<HTMLElement>('header')!
 }
 const items = () => [...document.querySelectorAll('[role^="menuitem"]')].map((e) => e.textContent)
+
+beforeAll(installDomShims)
 
 describe('the selection bar on a narrow bar', () => {
   it('says how many are selected in words, at every width', async () => {

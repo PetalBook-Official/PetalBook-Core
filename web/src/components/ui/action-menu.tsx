@@ -27,6 +27,8 @@ export interface ActionItem {
   disabled?: boolean
   // What the action stands at now (the width a page has), after the label, quieter.
   hint?: string
+  // Why it cannot be done now, under the label.
+  reason?: string
   onSelect: () => void
 }
 
@@ -54,6 +56,8 @@ interface ActionMenuProps {
   // Said (to a screen reader) when the query matches some: how many.
   resultsLabel: (n: number) => string
   groups: ActionGroup[]
+  // Above the search field, for where the thing is; it is given a way to close the menu first.
+  header?: (close: () => void) => React.ReactNode
   // Under the list; it is given a way to close the menu first, for the facts that are buttons.
   footer?: (close: () => void) => React.ReactNode
   // The button that opens it.
@@ -71,6 +75,7 @@ export function ActionMenu({
   emptyLabel,
   resultsLabel,
   groups,
+  header,
   footer,
   trigger,
   onOpen,
@@ -143,12 +148,12 @@ export function ActionMenu({
   }
 
   // Set on the whole panel and not on the field only, so that the arrows work while the focus is on the panel itself
-  // (it is there when the field was not focused on opening). The footer has buttons of its own. A key with a modifier
+  // (it is there when the field was not focused on opening). The header and the footer have links and buttons of their own. A key with a modifier
   // is the field's own (Shift with Home, End or an arrow selects its text), never the list's: plain Enter chooses, and
   // Shift with Enter chooses nothing.
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
-    if ((e.target as HTMLElement).closest('[data-slot="action-menu-footer"]')) return
+    if ((e.target as HTMLElement).closest('[data-slot="action-menu-header"], [data-slot="action-menu-footer"]')) return
     const keyed = { ArrowDown: 'next', ArrowUp: 'prev', Home: 'first', End: 'last' } as const
     if (e.key in keyed) {
       e.preventDefault()
@@ -162,6 +167,11 @@ export function ActionMenu({
   const rowHeight = phone ? 'min-h-11' : 'min-h-8 pointer-coarse:min-h-11'
   const body = (
     <div data-slot="action-menu" className="flex min-h-0 flex-1 flex-col">
+      {header && (
+        <div data-slot="action-menu-header" className="max-h-[30dvh] shrink-0 overflow-y-auto border-b px-2 pb-1">
+          {header(close)}
+        </div>
+      )}
       <div className="p-2 pb-1">
         <input
           ref={inputRef}
@@ -212,12 +222,17 @@ export function ActionMenu({
                 className={cn(
                   optionBase,
                   rowHeight,
-                  'cursor-default data-active:bg-accent data-active:text-accent-foreground aria-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
+                  'cursor-default data-active:bg-accent data-active:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0',
+                  // (The reason stays readable.)
+                  a.reason ? '[&>svg]:opacity-50' : 'aria-disabled:opacity-50',
                   a.destructive && 'text-destructive data-active:bg-destructive/10 data-active:text-destructive',
                 )}
               >
                 {a.icon}
-                <span className="min-w-0 flex-1 truncate">{a.label}</span>
+                <span className="min-w-0 flex-1">
+                  <span className={cn('block truncate', a.reason && 'opacity-50')}>{a.label}</span>
+                  {a.reason && <span className="block text-xs text-muted-foreground">{a.reason}</span>}
+                </span>
                 {a.hint && <span className="shrink-0 text-xs text-muted-foreground">{a.hint}</span>}
               </div>
             ))}

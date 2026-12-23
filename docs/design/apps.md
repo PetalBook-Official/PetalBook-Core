@@ -995,7 +995,7 @@ them on desktop):
 | Name | Kind | Payload | Why |
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
-| `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed |
+| `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
 | `insets` | event | `{top, right, bottom, left, row?, corner?, bar?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
@@ -1074,7 +1074,11 @@ button, Back and Forward, in this order and of one size. A desktop window has no
 Back and Forward of its own; each is off when the history has nothing on its side
 (the Navigation API), and its tooltip names the shortcut, which the shell's menu
 has: `⌘[` and `⌘]` on macOS, `Alt+←` and `Alt+→` elsewhere. A browser shows
-neither.
+neither: its own are enough. Under a finger there may be none in sight, so from
+768 px a browser or a shell without this row, on a screen that is mainly
+touched, has one Back after the sidebar's button on a page that can go back,
+never on home. A window with this row has its group and no second Back, also
+under 768 px, where its sidebar's button stays on every page.
 
 - With controls at the left all of them follow the controls as one group: in the
   sidebar's head while the sidebar is open, else at the start of the top bar, at
@@ -1150,10 +1154,9 @@ In an app the shell draws it natively; in a browser the web draws it
   - `active`: the id of the entry that the page belongs to.
   - `visible`: whether the bar is on the screen. False on the pages around the app
     (sign-in, consent, print), under a dialog or a sheet, while the keyboard is
-    up, and from 768 px. With the bar at the bottom it is false in a document and
-    in the settings too, and while a document is written in without a keyboard on
-    the screen; at the side it stays true there. The shell keeps its bar hidden
-    until the first `nav.bar`.
+    up, and from 768 px. With the bar at the bottom it is false on a document page,
+    reading or editing, and in the settings too; at the side it stays true there.
+    The shell keeps its bar hidden until the first `nav.bar`.
   - `unread`: the count on Notifications; 0 shows none, and from 100 it reads
     "99+".
   - `canCreate`: whether a quick note can be made here. The shell dims New
@@ -1167,12 +1170,24 @@ In an app the shell draws it natively; in a browser the web draws it
   in a document and in the settings, however deep. The rule is the web's alone:
   when `bar` changes, the web works out `visible` again and sends it. The shell
   tells nothing else apart.
+- **A document page**, reading or editing, has no bar at the bottom: Search and New
+  are in the page's "…" menu there, right after the path. New is dimmed, with the
+  reason, where nothing can be written. (With a bar at the side they are in that,
+  and not in the menu.) The shell hides its own when `visible` is false there, and sends `insets` without its
+  height.
+- **The top left of a document** is one Back, in a browser as in the apps: to the
+  page before in the app, else to the page's folder, at the top level to the
+  space's home; an open dialog, search or history view closes first. There is no
+  sidebar button and no path: the path is at the head of the page's "…" menu, and
+  the page's name is beside Back, on a touch screen in a capsule of its own, once the big title has scrolled out of view.
+  To-dos and Drop have the same Back beside the sidebar's button. A phone's pages
+  without Back have their title in the middle of the bar.
 - **What a press does** is the web's part, the same in both: another entry comes back
   to where the person was in it, with its scroll; the entry that is on goes to its
   first page, and from there to the top.
 - **Shell without `nav.bar`**: the web draws its own bar.
 - **The sidebar on a phone** has only the space, its places and its folders, and
-  the web has no button for it where the shell draws the bar. Everything in it is
+  the web has no button for it where the shell draws the bar, nor on a document. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the
   administration, help and the appearance from Me (`/me`).
 

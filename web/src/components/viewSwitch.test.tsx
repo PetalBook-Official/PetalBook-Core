@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router'
 import { TopBar } from '@/components/layout/TopBar'
 import { FOLD } from '@/components/layout/topBarFold'
 import { ViewSwitch } from '@/components/PageListView'
@@ -50,29 +51,31 @@ describe('the view menu while the list is busy', () => {
     root = createRoot(host)
     await act(async () =>
       root!.render(
-        <TopBar
-          actions={
-            <ViewSwitch
-              mode="list"
-              onChange={() => {}}
-              table
-              board={false}
-              read={false}
-              disabled
-              sort={{
-                value: '',
-                onChange: () => {},
-                choices: [
-                  ['', 'Newest'],
-                  ['title', 'Title'],
-                ],
-              }}
-              create={{ label: t.manage.newFolder, onSelect: made }}
-            />
-          }
-        >
-          title
-        </TopBar>,
+        <MemoryRouter>
+          <TopBar
+            actions={
+              <ViewSwitch
+                mode="list"
+                onChange={() => {}}
+                table
+                board={false}
+                read={false}
+                disabled
+                sort={{
+                  value: '',
+                  onChange: () => {},
+                  choices: [
+                    ['', 'Newest'],
+                    ['title', 'Title'],
+                  ],
+                }}
+                create={{ label: t.manage.newFolder, onSelect: made }}
+              />
+            }
+          >
+            title
+          </TopBar>
+        </MemoryRouter>,
       ),
     )
     expect(host.querySelector('header')!.dataset.fold).toBe(String(FOLD.create))
@@ -104,9 +107,11 @@ describe('the layout menu', () => {
     root = createRoot(host)
     await act(async () =>
       root!.render(
-        <TopBar actions={<ViewSwitch mode={mode} onChange={onChange} table board={false} read={false} />}>
-          title
-        </TopBar>,
+        <MemoryRouter>
+          <TopBar actions={<ViewSwitch mode={mode} onChange={onChange} table board={false} read={false} />}>
+            title
+          </TopBar>
+        </MemoryRouter>,
       ),
     )
     const trigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${t.view.label}"][aria-haspopup="menu"]`)!

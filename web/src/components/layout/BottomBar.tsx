@@ -9,6 +9,7 @@ import { useKeyboardOpen as useScreenKeyboard } from '@/hooks/use-visual-viewpor
 import { useShellBarPlace } from '@/lib/windowEdges'
 import {
   activeEntry,
+  isDocumentPath,
   isNavId,
   ME_PATH,
   NAV_ENTRIES,
@@ -27,13 +28,15 @@ import { useQuickCapture } from './QuickCapture'
 import { useTenant } from './TenantProvider'
 
 // The bar at the bottom of a phone's screen, on every page of the app: the same five entries as in the apps
-// (lib/navEntries). It takes the room under 768 px that the sidebar has beside a wider page. In a shell that draws the
-// bar itself nothing is drawn here: the shell is told what to show, and its presses do what a press here does.
+// (lib/navEntries). It takes the room under 768 px that the sidebar has beside a wider page. A document page has none:
+// the bar is away there (Search and New are in the page's menu). In a shell that draws the bar itself nothing is drawn here: the shell is told what to show, and
+// its presses do what a press here does.
 export function BottomBar() {
   const mobile = useIsMobile()
   const byShell = has('nav.bar')
   const { active, unread, canCreate, press, roots } = useBar(mobile)
   const keyboard = useKeyboardOpen()
+  const doc = useOnDocument()
   if (byShell)
     return (
       <ShellBar
@@ -43,10 +46,20 @@ export function BottomBar() {
         press={press}
         mobile={mobile}
         editing={keyboard}
+        doc={doc}
       />
     )
   if (!mobile) return null
-  return <Bar active={active} unread={unread} press={press} roots={roots} away={keyboard} />
+  return <Bar active={active} unread={unread} press={press} roots={roots} keyboard={keyboard} doc={doc} />
+}
+
+// Whether the page is a document: with the settings open over it, still the page under them.
+function useOnDocument() {
+  const { pathname } = useLocation()
+  const [under, setUnder] = useState(false)
+  const here = isSettingsPath(pathname) ? under : isDocumentPath(pathname)
+  if (here !== under) setUnder(here)
+  return here
 }
 
 // What the bar shows and does, whoever draws it.
@@ -85,20 +98,26 @@ function Bar({
   unread,
   press,
   roots,
-  away,
+  keyboard,
+  doc,
 }: {
   active: NavId
   unread: number
   press: (id: NavId) => void
   roots: Record<'home' | 'notifications' | 'me', string>
-  away: boolean
+  keyboard: boolean
+  doc: boolean
 }) {
-  // The room it takes (index.css, --bottom-inset).
+  const away = keyboard || doc
+  // The room it takes (index.css, --bottom-inset). "away" is for the keyboard, which is over the safe area too; on a
+  // document the page keeps that free as it does where there is no bar.
+  const room = keyboard ? 'away' : doc ? undefined : 'shown'
   useLayoutEffect(() => {
     const root = document.documentElement
-    root.dataset.bottomBar = away ? 'away' : 'shown'
+    if (!room) return
+    root.dataset.bottomBar = room
     return () => void delete root.dataset.bottomBar
-  }, [away])
+  }, [room])
   return (
     <nav
       aria-label={tnav.label}
@@ -188,9 +207,6 @@ function Count({ n }: { n: number }) {
   )
 }
 
-// A page of a space, opened (App, `s/:space/p/:id`).
-const isDocumentPath = (pathname: string) => /^\/s\/[^/]+\/p\/[^/]+\/?$/.test(pathname)
-
 // A dialog, a sheet or the settings has the screen: the web's own bar is under it, and a shell's is to go.
 const overlaid = () => document.querySelector('[data-slot$="-overlay"]') !== null
 function subscribeOverlaid(changed: () => void) {
@@ -207,6 +223,7 @@ function ShellBar({
   press,
   mobile,
   editing,
+  doc,
 }: {
   active: NavId
   unread: number
@@ -215,13 +232,14 @@ function ShellBar({
   mobile: boolean
   // The keyboard is up, or the editor's own bar is at the bottom without one.
   editing: boolean
+  doc: boolean
 }) {
   const { pathname } = useLocation()
   // At the side the bar covers nothing of the page: it stays in a document and in the settings, and while a page is
   // written in with no keyboard on the screen. At the bottom it makes room there.
   const side = useShellBarPlace() === 'side'
   const keyboard = useScreenKeyboard()
-  const makesRoom = side ? keyboard : editing || isSettingsPath(pathname) || isDocumentPath(pathname)
+  const makesRoom = side ? keyboard : editing || doc || isSettingsPath(pathname)
   const under = useSyncExternalStore(subscribeOverlaid, overlaid, () => false)
   const visible = mobile && !makesRoom && !under
   useEffect(() => setNavBar({ active, visible, unread, canCreate }), [active, visible, unread, canCreate])

@@ -1,7 +1,13 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { DownloadsButton } from '@/components/downloads/DownloadsButton'
-import { topBarFrame, topBarPanelFrame } from './topBarStyles'
+import { topBarCentered, topBarFrame, topBarPanelFrame } from './topBarStyles'
+import { BackButton, useCanGoBack } from './BackButton'
+import { useBarMove } from './topBarMove'
+import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { isDocumentPath, isHomePath } from '@/lib/navEntries'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { FOLD_MAX, pickFold } from './topBarFold'
@@ -36,6 +42,9 @@ const underPanel: Under = (bar) => ({ box: beside(bar), window: false })
 // title and actions beside it, and at the end the downloads of a shell that keeps them and the bell of the notification
 // center. The bar never runs over: it measures itself and folds its controls step by step (see topBarFold) until they fit, whatever the width of the page
 // beside the sidebar and whatever the words in it.
+// Below 768 px a document page has Back at the start in the place of the sidebar's button and of the path, and a wide
+// screen that is mainly touched shows the same Back after that button on a page that can go back, never on home. It is
+// the first thing in the title's place.
 // The `panel` variant heads a side panel (a peek): the same folding, without the sidebar toggle, the downloads or the
 // bell, and part of the panel rather than stuck to the top of the window.
 export function TopBar({
@@ -44,6 +53,9 @@ export function TopBar({
   actionsKey = '',
   variant = 'page',
   under,
+  up = '/',
+  onBack,
+  ownBack = false,
 }: {
   children?: ReactNode
   actions?: ReactNode
@@ -52,6 +64,12 @@ export function TopBar({
   variant?: 'page' | 'panel'
   // What scrolls under the bar, where that is not the page itself: another bar under this one has the fade then.
   under?: Under
+  // Where Back goes when the app has no page before this one.
+  up?: string
+  // Closes what is open over the page, in the place of going back.
+  onBack?: () => void
+  // The page has Back on a phone though it is no document.
+  ownBack?: boolean
 }) {
   const panel = variant === 'panel'
   const bar = useRef<HTMLElement>(null)
@@ -76,8 +94,21 @@ export function TopBar({
   }, [])
   const titleBar = useTitleBar()
   const controlsAtEnd = titleBar.end && !panel
+  const { pathname } = useLocation()
+  const phone = useIsMobile()
+  const coarse = useCoarsePointer()
+  const canGoBack = useCanGoBack()
+  const doc = isDocumentPath(pathname)
+  // A window without a title bar has its own Back and Forward in the group of its buttons (WindowButtons).
+  const back =
+    !panel && !titleBar.on && (phone ? doc || ownBack : coarse && !isHomePath(pathname) && (doc || canGoBack))
   // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
   const grab = titleBar.on && !titleBar.banner && !panel
+
+  // A phone's page with no Back has its title in the middle.
+  const centered = phone && !panel && !titleBar.on && !doc && !ownBack
+  // What the fit tells where Back and the name stand (topBarMove).
+  const kept = useRef<() => void>(() => {})
 
   useLayoutEffect(() => {
     const el = bar.current
@@ -106,6 +137,7 @@ export function TopBar({
         shown = step
         setFold(step)
       }
+      kept.current()
     }
     fit()
     if (typeof ResizeObserver === 'undefined') return
@@ -121,10 +153,13 @@ export function TopBar({
     if (end.current) watch.observe(end.current)
     if (room.current) watch.observe(room.current)
     const head = title.current
+    // The page's own parts stand in a box of their own beside Back (data-slot="bar-name"): watched as its children are.
+    const name = head?.querySelector(':scope > [data-slot="bar-name"]')
     const watchTitle = () => {
       if (!head) return
       watch.observe(head)
       for (const child of head.children) watch.observe(child)
+      for (const child of name?.children ?? []) watch.observe(child)
     }
     watchTitle()
     // A title whose parts come and go (a crumb, a status): what arrives is watched too, and the bar fits again.
@@ -136,6 +171,7 @@ export function TopBar({
           })
         : null
     if (head) parts?.observe(head, { childList: true })
+    if (name) parts?.observe(name, { childList: true })
     return () => {
       cancelAnimationFrame(frame)
       watch.disconnect()
@@ -143,12 +179,18 @@ export function TopBar({
     }
   }, [controlsAtEnd, grab, panel])
 
+  const keep = useBarMove(bar, `${back} ${centered}`, phone || coarse)
+  useLayoutEffect(() => {
+    kept.current = keep
+  }, [keep])
+
   return (
     <header
       ref={bar}
       data-fold="0"
+      data-centered={centered ? '' : undefined}
       data-stands="frame"
-      className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}
+      className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame} ${centered ? topBarCentered : ''}`}
       {...row}
     >
       {!panel && <WindowButtons where="topbar" />}
@@ -158,18 +200,33 @@ export function TopBar({
         data-slot="bar-title"
         data-stands="name"
         className={
-          panel ? 'flex shrink-0 items-center gap-2' : 'flex min-w-28 flex-1 items-center gap-2 fold-4:min-w-16'
+          panel
+            ? 'flex shrink-0 items-center gap-2'
+            : centered
+              ? 'col-start-2 row-start-1 flex min-w-0 items-center justify-center gap-2'
+              : // With Back in it on a phone, the least width is that much more, or no name would be left; not so much more that large
+                // text runs over the screen.
+                `flex flex-1 items-center gap-2 ${phone && back ? 'min-w-40 fold-4:min-w-[min(7rem,max(4rem,33vw))]' : 'min-w-28 fold-4:min-w-16'}`
         }
       >
-        {children}
+        {panel ? (
+          children
+        ) : (
+          <>
+            {back && <BackButton up={up} onBack={onBack} />}
+            <div data-slot="bar-name" className={`flex min-w-0 items-center gap-2 ${centered ? '' : 'flex-1'}`}>
+              {children}
+            </div>
+          </>
+        )}
       </div>
       {/* The bar folds to keep it; on the last step, where nothing is left to fold, it gives way. */}
       {grab && <div aria-hidden="true" data-slot="grab-room" className="w-20 shrink-0 self-stretch fold-4:shrink" />}
       <div
         ref={end}
-        data-slot="bar-end"
+        data-slot="bar-actions"
         data-stands="frame"
-        className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}
+        className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''} ${centered ? 'col-start-3 row-start-1 justify-self-end' : ''}`}
       >
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && (

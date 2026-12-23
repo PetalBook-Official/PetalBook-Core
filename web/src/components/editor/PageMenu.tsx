@@ -16,8 +16,10 @@ import {
   Bell,
   Pin,
   PinOff,
+  Plus,
   Maximize2,
   Save,
+  Search,
   Star,
   Trash2,
 } from 'lucide-react'
@@ -50,6 +52,12 @@ import { ttd } from '@/i18n/todos'
 import { todosEn } from '@/i18n/todos/en-US'
 import { todosZhCN } from '@/i18n/todos/zh-CN'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useQuickCapture } from '@/components/layout/QuickCapture'
+import { useSearchDialog } from '@/components/search/SearchDialog'
+import { tnav } from '@/i18n/nav'
+import { navLabel } from '@/lib/navEntries'
+import { useShellBarPlace } from '@/lib/windowEdges'
+import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
@@ -135,6 +143,12 @@ export function PageMenu({
   onDelete: () => void
 }) {
   const fold = useBarFold()
+  const search = useSearchDialog()
+  const capture = useQuickCapture()
+  // A phone has no bar at the bottom of a document (BottomBar): these two of it are here. A shell's bar at the side stays.
+  const narrow = useIsMobile()
+  const barPlace = useShellBarPlace()
+  const barAway = narrow && barPlace !== 'side' && !peek
   const phone = useIsMobile()
   const space = useSpaceId()
   const urls = useUrls()
@@ -172,6 +186,22 @@ export function PageMenu({
       keywords: `${bothLabels((m) => m.manage.openNewTab)} ${bothWords('newTab')}`,
       icon: <ExternalLink />,
       onSelect: () => void window.open(urls.page(page), '_blank', 'noopener'),
+    },
+    search: barAway && {
+      id: 'search',
+      label: navLabel('search'),
+      keywords: `${bothLabels((m) => m.nav.search)} search find`,
+      icon: <Search />,
+      onSelect: search.open,
+    },
+    new: barAway && {
+      id: 'new',
+      label: navLabel('new'),
+      keywords: `${bothLabels((m) => m.nav.quickNote)} new note`,
+      icon: <Plus />,
+      disabled: !capture.available,
+      reason: capture.available ? undefined : tnav.readOnly,
+      onSelect: capture.open,
     },
     history: {
       id: 'history',
@@ -322,6 +352,7 @@ export function PageMenu({
   }
   const only = (...ids: string[]) => ids.map((id) => actions[id]).filter((a): a is ActionItem => !!a)
   const groups: ActionGroup[] = [
+    { id: 'go', actions: only('search', 'new') },
     { id: 'open', actions: only('openFull', 'newTab') },
     {
       id: 'page',
@@ -365,6 +396,12 @@ export function PageMenu({
         emptyLabel={t.pageMenu.empty}
         resultsLabel={t.pageMenu.results}
         groups={groups}
+        // A phone's bar has no path: it is here. A peek has none to show.
+        header={
+          phone && !peek
+            ? (close) => <Breadcrumbs folder={folder} full currentLast={false} onFollow={close} />
+            : undefined
+        }
         onOpen={read}
         trigger={{ label: t.editor.more, className: topBarButton, children: <MoreHorizontal /> }}
         footer={(close) =>

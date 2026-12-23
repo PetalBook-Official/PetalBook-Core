@@ -89,7 +89,8 @@
     /* ---- what floats ---- */
     .bar-button:not(.bar-group *, [data-slot="window-buttons"] *),
     .bar-group,
-    .bar-capsule {
+    .bar-capsule,
+    [data-slot="bar-page-title"] {
         /* What is in it and paints the page's ground (a dot's rim) takes this one, and what is on stands out from it. */
         --background: var(--bar-ground);
         --muted: color-mix(in oklab, var(--bar-ground), var(--foreground) 8%);
@@ -107,8 +108,15 @@
             var(--bar-shadow);
     }
 
+    /* A document's name beside Back: a capsule as wide as the name. */
+    [data-slot="bar-page-title"] {
+        height: 2.25rem;
+        padding-inline: 0.875rem;
+        line-height: 2.25rem;
+    }
+
     /* Buttons that belong together share one ground: 38 px round buttons of 36. */
-    [data-slot="bar-end"] {
+    [data-slot="bar-actions"] {
         gap: 0.5rem;
     }
     .bar-group {
@@ -164,7 +172,8 @@
         content: none;
     }
     .bar-group,
-    .bar-capsule {
+    .bar-capsule,
+    [data-slot="bar-page-title"] {
         outline: 1px solid CanvasText;
         outline-offset: -1px;
     }

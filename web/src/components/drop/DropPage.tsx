@@ -9,9 +9,9 @@ import {
   type FormEvent,
 } from 'react'
 import { NARROW_COLUMN } from '@/components/layout/frames'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, FilePlus2, Plus, X } from 'lucide-react'
+import { FilePlus2, Plus, X } from 'lucide-react'
 import { ApiError, onNextPerson } from '@/api/client'
 import {
   useDropAdd,
@@ -31,7 +31,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
-import { topBarButton } from '@/components/layout/topBarStyles'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -287,10 +286,7 @@ export default function DropPage() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <TopBar>
-        <Link to="/" aria-label={tdr.title} className={`${topBarButton} md:hidden`}>
-          <ArrowLeft className="size-5" />
-        </Link>
+      <TopBar ownBack>
         <BarTitle icon={PAGE_ICONS.drop} behindBack>
           {tdr.title}
         </BarTitle>

@@ -34,3 +34,14 @@ export const topBarGroupItem = (on: boolean) =>
   `flex size-[30px] pointer-coarse:h-7.5 pointer-coarse:w-11 touch-hit-y items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 ${SEGMENT} ${on ? 'bg-muted text-foreground pointer-coarse:bg-transparent pointer-coarse:before:bg-muted' : 'text-muted-foreground hover:text-foreground'}`
 /** A status in the bar (not a button): the same line as the buttons, plain text, no border. */
 export const topBarStatus = 'inline-flex h-9 items-center gap-1 text-xs text-muted-foreground'
+/** The way back of a page: the arrow alone, 36 px (44 to touch), with a ground only under a pointer or a press; on a touch
+ *  screen a circle as the others are (bars.css), with an icon of 20 px. Else its icon is 24. */
+export const topBarBack =
+  'bar-button relative inline-flex size-9 shrink-0 touch-hit items-center justify-center rounded-lg text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent'
+/** A phone's bar whose page has no Back: the title in the middle of the whole bar. Three columns, the sides as wide as
+ *  what stands in them and equal while there is room, so that a title that fits is exactly in the middle; a longer one
+ *  takes the free room, moves off the middle and is then cut. Columns cannot overlap: it is never over a button. (The
+ *  least widths still overflow a bar that is too narrow, which is what folds it: TopBar. The middle one is small: a
+ *  wider one would push a short title off the middle beside three buttons.) */
+export const topBarCentered =
+  'grid! grid-rows-1 grid-cols-[minmax(max-content,1fr)_minmax(4rem,auto)_minmax(max-content,1fr)]'

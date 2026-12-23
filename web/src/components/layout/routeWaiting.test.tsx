@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Route, Routes } from 'react-router'
@@ -10,6 +10,8 @@ import { invitedBy } from '@/api/fixtures/data/scenes'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { PAGE_ICONS } from '@/lib/pageIcons'
+import { setWidth } from '@/testing/phoneApp'
+import { t } from '@/i18n'
 import { OverDrop, OverTodos, RouteWaiting } from './RouteWaiting'
 import { SpaceGate } from './SpaceGate'
 
@@ -41,9 +43,26 @@ describe('a page whose code is being read', () => {
     await settle(() => inBar('[data-slot="bell"]') !== null, 'the bell')
     expect(bars()).toHaveLength(1)
     expect(inBar('h1')?.textContent).toBe('To-dos')
-    expect(inBar('a[href="/"]')?.getAttribute('aria-label')).toBe('To-dos')
+    // From 768 px a list has no way back in its bar.
+    expect(inBar('[data-slot="bar-back"]')).toBeNull()
     expect(inBar('[data-slot="skeleton"]')).toBeNull()
     expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(3)
+  })
+
+  it('has the same Back on a phone where the page will', async () => {
+    const media = window.matchMedia
+    setWidth(390)
+    onTestFinished(() => {
+      window.matchMedia = media
+      vi.unstubAllGlobals()
+    })
+    m = await mount(
+      <SidebarProvider>
+        <RouteWaiting kind="narrow" title={() => 'To-dos'} icon={PAGE_ICONS.todos} back />
+      </SidebarProvider>,
+      { signIn: true, fixtures: { mode: 'accounts' } },
+    )
+    expect(inBar('[data-slot="bar-back"]')?.getAttribute('aria-label')).toBe(t.nav.backTo)
   })
 
   it('asks for nothing of its own', async () => {

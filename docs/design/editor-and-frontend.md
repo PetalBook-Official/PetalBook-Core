@@ -399,7 +399,9 @@ out under it. A computer keeps its lines and its bordered buttons. All of it is 
 stylesheet, `web/src/bars.css`.
 
 - **Three parts.** The way back or the button of the sidebar, the title, and the
-  buttons at the end. A button alone is a circle of 36 px. Buttons that belong
+  buttons at the end. A document on a phone has Back, then its name in a capsule
+  once the big title has gone under the bar, then the buttons; no button of the
+  sidebar and no path. A wide screen has the sidebar's button, Back and the path. A button alone is a circle of 36 px. Buttons that belong
   together share one capsule (`BarGroup`): 38 px high, buttons of 36 px with 4 px
   between them and 5 px at the ends, with no border or ground of their own. The bell
   is a circle, and shares a capsule with the downloads where there are any. A status

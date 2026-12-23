@@ -1,0 +1,279 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { forgetPlaces } from '@/lib/navPlaces'
+import { isDocumentPath, isHomePath } from '@/lib/navEntries'
+import { t } from '@/i18n'
+import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { openApp, where, type PhoneApp } from '@/testing/phoneApp'
+import type { FixtureServer } from '@/api/fixtures/server'
+import { useLocation } from 'react-router'
+import { useCanGoBack } from './BackButton'
+
+// Below 768 px a document page has one way out at the top left, Back (docs/design/apps.md §7.6).
+
+beforeAll(installDomShims)
+
+let app: PhoneApp | undefined
+let m: FxMounted | undefined
+beforeEach(() => {
+  localStorage.clear()
+  forgetPlaces()
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+})
+afterEach(async () => {
+  await app?.close()
+  await m?.unmount()
+  app = m = undefined
+  window.history.replaceState(null, '', '/')
+})
+
+const base = (fx: FixtureServer) => `/s/${fx.data.spaces[0].info.id}`
+const inFolder = (fx: FixtureServer) => fx.data.spaces[0].pages.find((p) => p.folder !== '')!
+const atTop = (fx: FixtureServer) => fx.data.spaces[0].pages.find((p) => p.folder === '')!
+const backs = () => [...document.querySelectorAll<HTMLButtonElement>('header [data-slot="bar-back"]')]
+const editor = () => settle(() => document.querySelector('.pb-title') !== null, 'the page')
+const toggle = () => document.querySelector('header [data-slot="sidebar-trigger"]')
+const idx = () => (window.history.state as { idx?: number } | null)?.idx ?? 0
+
+describe('which addresses', () => {
+  it('knows a document page, also not the print view', () => {
+    expect(isDocumentPath('/s/a/p/1')).toBe(true)
+    expect(isDocumentPath('/s/a/p/1/')).toBe(true)
+    expect(isDocumentPath('/s/a/p/1/print')).toBe(false)
+    expect(isDocumentPath('/s/a/f/p')).toBe(false)
+  })
+
+  it('knows home', () => {
+    expect(isHomePath('/')).toBe(true)
+    expect(isHomePath('/s/a/')).toBe(true)
+    expect(isHomePath('/s/a')).toBe(true)
+    expect(isHomePath('/s/a/recent')).toBe(false)
+  })
+})
+
+describe('a document page on a phone', () => {
+  it('has one Back, and neither the button of the sidebar nor a path in the bar', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
+    await editor()
+    expect(backs()).toHaveLength(1)
+    expect(backs()[0].getAttribute('aria-label')).toBe(t.nav.backTo)
+    expect(toggle()).toBeNull()
+    expect(document.querySelector(`header nav[aria-label="${t.manage.trail}"]`)).toBeNull()
+  })
+
+  it('is three parts of their own: Back, the name, and the actions', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
+    await editor()
+    const part = (slot: string) => document.querySelector<HTMLElement>(`header [data-slot="${slot}"]`)!
+    const [back, name, actions] = ['bar-back', 'bar-name', 'bar-actions'].map(part)
+    for (const [a, b] of [
+      [back, name],
+      [name, actions],
+      [back, actions],
+    ])
+      expect(a.contains(b) || b.contains(a)).toBe(false)
+    expect(back.nextElementSibling).toBe(name)
+    expect(name.parentElement!.nextElementSibling).toBe(actions)
+  })
+
+  it('has it while the page is loading', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
+    await settle(() => document.querySelector('header') !== null, 'the bar')
+    expect(backs()).toHaveLength(1)
+    expect(toggle()).toBeNull()
+  })
+
+  it('has it on a page that is not there', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/nothing-here`)
+    await settle(() => (document.body.textContent ?? '').includes(t.editor.notFound), 'the missing page')
+    expect(backs()).toHaveLength(1)
+    expect(toggle()).toBeNull()
+  })
+
+  it('goes back to the page before in the app', async () => {
+    app = await openApp((fx) => `${base(fx)}/recent`)
+    await settle(() => document.querySelector('a[href*="/p/"]') !== null, 'the list')
+    const from = where()
+    await click(document.querySelector('a[href*="/p/"]'))
+    await editor()
+    const depth = idx()
+    expect(depth).toBeGreaterThan(0)
+    await click(backs()[0])
+    await settle(() => where() === from, 'the list again')
+    expect(idx()).toBe(depth - 1)
+  })
+
+  it('goes to its folder when nothing is before it, at the top of the list', async () => {
+    let page!: ReturnType<typeof inFolder>
+    app = await openApp((fx) => `${base(fx)}/p/${(page = inFolder(fx)).id}`)
+    await editor()
+    window.history.replaceState({ ...window.history.state, idx: 0 }, '')
+    ;(window.scrollTo as unknown as ReturnType<typeof vi.fn>).mockClear()
+    await click(backs()[0])
+    const folder = `${base(app.fx)}/f/${page.folder.split('/').map(encodeURIComponent).join('/')}`
+    await settle(() => where() === folder, 'its folder')
+    expect(idx()).toBe(0)
+    await settle(() => vi.mocked(window.scrollTo).mock.calls.length > 0, 'the scroll')
+    expect(vi.mocked(window.scrollTo).mock.calls.at(-1)).toEqual([{ top: 0, behavior: 'instant' }])
+  })
+
+  it('goes to the home of the space from the top level', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${atTop(fx).id}`)
+    await editor()
+    window.history.replaceState({ ...window.history.state, idx: 0 }, '')
+    await click(backs()[0])
+    await settle(() => where() === `${base(app!.fx)}/`, 'home')
+  })
+
+  it('closes the history first and stays on the page', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
+    await editor()
+    const at = where()
+    await click(document.querySelector('header button[aria-label="' + t.editor.more + '"]'))
+    await settle(() => document.querySelector('[role="option"]') !== null, 'the menu')
+    await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === t.history.open))
+    const gone = () => document.querySelector('header button[aria-label="' + t.editor.more + '"]') === null
+    await settle(gone, 'the history')
+    await click(backs()[0])
+    await settle(() => !gone(), 'the page again')
+    expect(where()).toBe(at)
+  })
+
+  it('draws it as a bare button of 36 px with an icon of 24', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
+    await editor()
+    const classes = backs()[0].className.split(' ')
+    expect(classes).toContain('size-9')
+    expect(classes).toContain('touch-hit')
+    expect(classes.filter((c) => /(^|:)border/.test(c))).toEqual([])
+    expect(backs()[0].querySelector('svg')!.getAttribute('class')).toContain('size-6')
+  })
+})
+
+describe('the name in the bar of a document on a phone', () => {
+  it('is the page’s title, and “Untitled” without one', async () => {
+    let page!: ReturnType<typeof inFolder>
+    app = await openApp((fx) => `${base(fx)}/p/${(page = inFolder(fx)).id}`)
+    await editor()
+    const name = () => document.querySelector('header [data-slot="bar-page-title"]')!.textContent
+    expect(name()).toBe(page.meta.title)
+    await type(document.querySelector<HTMLTextAreaElement>('textarea.pb-title')!, '')
+    expect(name()).toBe(t.editor.untitled)
+  })
+})
+
+describe('a wide screen that is mainly touched', () => {
+  const wide = { width: 1024, coarse: true }
+  const after = () => [
+    ...document.querySelectorAll('header [data-slot="sidebar-trigger"], header [data-slot="bar-back"]'),
+  ]
+
+  it('has Back after the sidebar’s button on a page that can go back, and keeps the path', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`, wide)
+    await editor()
+    await click(document.querySelector('[data-slot="sidebar-header"] [data-slot="sidebar-trigger"]'))
+    await settle(() => toggle() !== null, 'the button in the bar')
+    expect(backs()).toHaveLength(1)
+    expect(after().map((e) => e.getAttribute('data-slot'))).toEqual(['sidebar-trigger', 'bar-back'])
+    expect(document.querySelector(`header nav[aria-label="${t.manage.trail}"]`)).not.toBeNull()
+  })
+
+  it('has it on a list that was come to, and never on home', async () => {
+    app = await openApp((fx) => `${base(fx)}/`, wide)
+    await settle(() => document.querySelector('[data-slot="home"]') !== null, 'home')
+    expect(backs()).toHaveLength(0)
+    await click(document.querySelector('a[href$="/recent"]'))
+    await settle(() => where().endsWith('/recent') && backs().length === 1, 'Back on the list')
+  })
+
+  it('has none on a list opened by its address', async () => {
+    app = await openApp((fx) => `${base(fx)}/recent`, wide)
+    await settle(() => document.querySelector('a[href*="/p/"]') !== null, 'the list')
+    expect(backs()).toHaveLength(0)
+  })
+
+  it('is not so with a mouse', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`, { width: 1024 })
+    await editor()
+    expect(backs()).toHaveLength(0)
+  })
+})
+
+describe('To-dos and Drop on a phone', () => {
+  it.each([['/todos'], ['/drop']])('have the same Back, and keep the sidebar’s button (%s)', async (path) => {
+    app = await openApp(path)
+    await settle(() => document.querySelector('header h1') !== null, 'the page')
+    expect(backs()).toHaveLength(1)
+    expect(document.querySelector('header a[href="/"]')).toBeNull()
+    expect(toggle()).not.toBeNull()
+    await click(backs()[0])
+    await settle(() => where() !== path, 'somewhere else')
+  })
+})
+
+describe('the bar’s title on a phone’s page without Back', () => {
+  const centered = () => document.querySelector('header[data-fold]')!.hasAttribute('data-centered')
+  const slot = () => document.querySelector('header [data-slot="bar-title"]')!.className.split(' ')
+
+  it.each([
+    ['home', (fx: FixtureServer) => `${base(fx)}/`],
+    ['a list', (fx: FixtureServer) => `${base(fx)}/recent`],
+    ['the top folder', (fx: FixtureServer) => `${base(fx)}/f`],
+  ])('is in the middle of the whole bar (%s)', async (_, path) => {
+    app = await openApp(path)
+    await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
+    expect(centered()).toBe(true)
+    expect(slot()).toContain('justify-center')
+    expect(document.querySelector('header[data-fold]')!.className).toContain('grid-cols-')
+  })
+
+  it.each([
+    ['a document', 390, (fx: FixtureServer) => `${base(fx)}/p/${inFolder(fx).id}`],
+    ['To-dos', 390, () => '/todos'],
+    ['a list on a wide screen', 768, (fx: FixtureServer) => `${base(fx)}/recent`],
+  ])('is not so on %s', async (_, width, path) => {
+    app = await openApp(path, { width })
+    await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
+    expect(centered()).toBe(false)
+    expect(slot()).not.toContain('justify-center')
+  })
+})
+
+describe('the least widths on the bar’s last step', () => {
+  it('keeps the middle column’s least width small, so that a short title stays in the middle', async () => {
+    app = await openApp((fx) => `${base(fx)}/recent`)
+    await settle(() => document.querySelector('header[data-centered]') !== null, 'the bar')
+    expect(document.querySelector('header[data-fold]')!.className).toContain('_minmax(4rem,auto)_')
+    expect(document.querySelector('header[data-fold]')!.className).not.toContain('7rem')
+  })
+
+  it('does not let the room for a name beside Back grow with large text past what the screen has', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
+    await editor()
+    const slot = document.querySelector('header [data-slot="bar-title"]')!.className
+    expect(slot).toContain('fold-4:min-w-[min(7rem,max(4rem,33vw))]')
+  })
+})
+
+describe('whether there is a page before', () => {
+  let said = false
+  function Probe() {
+    said = useCanGoBack()
+    return <i data-key={useLocation().key} />
+  }
+  const at = async (state: unknown) => {
+    window.history.replaceState(state, '')
+    m = await mount(<Probe />, { entries: [{ pathname: '/a', key: 'k1' }], fixtures: true })
+    return said
+  }
+
+  it('is so for the entry of this page with a position above the first', async () => {
+    expect(await at({ key: 'k1', idx: 3 })).toBe(true)
+  })
+  it('is not so for the first entry', async () => {
+    expect(await at({ key: 'k1', idx: 0 })).toBe(false)
+  })
+  it('is read from the page’s own key where the page is held under another entry', async () => {
+    expect(await at({ key: 'other', idx: 0 })).toBe(true)
+  })
+})

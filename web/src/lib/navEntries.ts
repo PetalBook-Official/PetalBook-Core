@@ -35,3 +35,8 @@ export function activeEntry(pathname: string): NavId {
   if (/^\/s\/[^/]+\/search\/?$/.test(pathname)) return 'search'
   return 'home'
 }
+
+// A document's own address, reading or editing (not its print view). On a phone such a page has Back and nothing else at
+// the top left, and no bar at the bottom.
+export const isDocumentPath = (pathname: string) => /^\/s\/[^/]+\/p\/[^/]+\/?$/.test(pathname)
+export const isHomePath = (pathname: string) => pathname === '/' || /^\/s\/[^/]+\/?$/.test(pathname)
