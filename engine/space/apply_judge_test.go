@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -263,5 +264,134 @@ func gitIn(t *testing.T, dir, in string, args ...string) {
 	cmd.Stdin = strings.NewReader(in)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %q: %v\n%s", args, err, out)
+	}
+}
+
+// A deletion that names no page is of a second file with the id of a page. Where
+// it is the last file with that id, it is the page itself, and stays: a phone
+// that still took it for the second one did not mean the page.
+func TestApplyADeletionThatNamesNoPageKeepsTheLastFile(t *testing.T) {
+	t.Parallel()
+	const id, first, second = "N000000001", "New.md", "Sub/New.md"
+	eachPlace(t, func(t *testing.T, s *Space) {
+		commit := func(do func()) {
+			do()
+			commitRaw(t, s, "by hand")
+			if s.rem.Load() != nil {
+				git(t, s.Root(), "push", "-q", "origin", "HEAD:main")
+				git(t, s.Root(), "fetch", "-q", "origin")
+			}
+			s.resyncNow()
+		}
+		commit(func() {
+			writeRaw(t, s, first, titled(id, "New", ""))
+			writeRaw(t, s, second, titled(id, "New", "theirs\n"))
+		})
+		page := fromCommit(t, s, first)
+		commit(func() { git(t, s.Root(), "rm", "-q", first) })
+		// The page of the phone is merged into the other file, and that is where
+		// the answer says it is.
+		res := apply(t, s, "chg-1", putPage(id, first, titled(id, "New", "phone\n"), page))
+		at := res.Files[0]
+		if at.Path != second {
+			t.Fatalf("%+v", res.Files)
+		}
+		// The phone deletes "the second file".
+		res = apply(t, s, "chg-2", ApplyFile{Delete: true, Base: &ApplyBase{Commit: res.Commit, Path: second, Blob: at.Blob}})
+		if r := res.Files[0]; r.Deleted || r.Path != second || r.Blob != at.Blob || res.Written != 0 {
+			t.Errorf("%+v", res)
+		}
+		if got := readDisk(t, s, second); !strings.Contains(got, "theirs") {
+			t.Errorf("%q", got)
+		}
+		// Two of them, and neither names the page: one stays.
+		commit(func() { writeRaw(t, s, "Third.md", titled(id, "New", "third\n")) })
+		res = apply(t, s, "chg-3", ApplyFile{Delete: true, Base: fromCommit(t, s, second)}, ApplyFile{Delete: true, Base: fromCommit(t, s, "Third.md")})
+		if res.Files[0].Deleted == res.Files[1].Deleted {
+			t.Errorf("%+v", res.Files)
+		}
+		left := second
+		if res.Files[0].Deleted {
+			left = "Third.md"
+		}
+		// With the page deleted by its id in the same change, both go: so does a
+		// desktop where somebody deleted all of them.
+		commit(func() { writeRaw(t, s, "Fourth.md", titled(id, "New", "fourth\n")) })
+		res = apply(t, s, "chg-4", ApplyFile{Page: id, Delete: true, Base: fromCommit(t, s, left)}, ApplyFile{Delete: true, Base: fromCommit(t, s, "Fourth.md")})
+		if !res.Files[0].Deleted || !res.Files[1].Deleted || exists(s, left) || exists(s, "Fourth.md") {
+			t.Errorf("%+v", res.Files)
+		}
+		// A file without an id is no page of anybody's.
+		commit(func() { writeRaw(t, s, "Plain.md", "no header\n") })
+		if res = apply(t, s, "chg-5", ApplyFile{Delete: true, Base: fromCommit(t, s, "Plain.md")}); !res.Files[0].Deleted {
+			t.Errorf("%+v", res.Files)
+		}
+		applied(t, s)
+	})
+}
+
+// A change that is sent again is answered as the first time, also when several
+// files have the page's id: apply compares the two answers.
+func TestApplyTheSameAnswerWithSecondFiles(t *testing.T) {
+	t.Parallel()
+	const id, first, second = "N000000001", "New.md", "Sub/New.md"
+	base := titled(id, "New", lines)
+	for name, k := range map[string]struct {
+		others func(t *testing.T, s *Space) // between the base and the change
+		files  func(page, other *ApplyBase) []ApplyFile
+		later  func(t *testing.T, s *Space)
+		at     string // of the page, "" when it is gone
+	}{
+		"moved to where the second is": {
+			files: func(b, _ *ApplyBase) []ApplyFile { return []ApplyFile{{Page: id, Path: second, Base: b}} }, at: "Sub/New 2.md"},
+		"written and moved there": {
+			files: func(b, _ *ApplyBase) []ApplyFile { return []ApplyFile{putPage(id, second, base+"more\n", b)} }, at: "Sub/New 2.md"},
+		"the second deleted, the page as it was": {
+			files: func(b, o *ApplyBase) []ApplyFile {
+				return []ApplyFile{putPage(id, first, base, b), {Delete: true, Base: o}}
+			}, at: first},
+		"wanted where the second is, others moved it": {
+			others: func(t *testing.T, s *Space) {
+				os.Mkdir(s.Root()+"/Srv", 0o755)
+				git(t, s.Root(), "mv", first, "Srv/New.md")
+			},
+			files: func(b, _ *ApplyBase) []ApplyFile { return []ApplyFile{putPage(id, first, base, b)} }, at: "Srv/New.md"},
+		"deleted, and the second stays": {
+			files: func(b, _ *ApplyBase) []ApplyFile { return []ApplyFile{{Page: id, Delete: true, Base: b}} }},
+		"a second one made later": {
+			files: func(b, _ *ApplyBase) []ApplyFile { return []ApplyFile{putPage(id, "Else/New.md", base+"more\n", b)} },
+			later: func(t *testing.T, s *Space) { writeRaw(t, s, "A.md", base) }, at: "Else/New.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := open(t)
+			writeRaw(t, s, first, base)
+			writeRaw(t, s, second, titled(id, "New", "theirs\n"))
+			commitRaw(t, s, "two files")
+			s.resyncNow()
+			b, o := fromCommit(t, s, first), fromCommit(t, s, second)
+			if k.others != nil {
+				k.others(t, s)
+				commitRaw(t, s, "others")
+				s.resyncNow()
+			}
+			fs := k.files(b, o)
+			res := apply(t, s, "chg-1", fs...)
+			if r := res.Files[0]; r.Deleted != (k.at == "") || k.at != "" && r.Path != k.at {
+				t.Errorf("%+v", res.Files)
+			}
+			// And after others changed the space.
+			gitO(t, s.Root(), "rm", "-q", "--ignore-unmatch", second)
+			if k.later != nil {
+				k.later(t, s)
+			}
+			writeRaw(t, s, "Other.md", titled("N000000002", "Other", "o\n"))
+			commitRaw(t, s, "later")
+			s.resyncNow()
+			again, err := s.Apply(context.Background(), deviceBo, "chg-1", fs)
+			if err != nil || !reflect.DeepEqual(again.Files, res.Files) {
+				t.Errorf("%v\n%+v\n%+v", err, again, res)
+			}
+		})
 	}
 }

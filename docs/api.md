@@ -12016,8 +12016,12 @@ The answer:
   device knows the second by its path. When the answer, or what the device compares
   after `base_unknown`, puts the page at the path of such a second file, that file
   **is** the page from then on: the device drops what it noted of it as a second one,
-  also a deletion that is not sent yet. Sent all the same, that deletion names no
-  page and has the right `blob`, so the server removes the page itself.
+  also a deletion that is not sent yet.
+- **A deletion of a page names the page.** One without `page` is of a second file with
+  the id of a page. Where its path is the last file with that id, the server does
+  not carry it out: the answer has `deleted: false` with the `path` and the `blob`
+  that stay, as for a file others changed. That is no conflict and no refusal, and
+  the rest of the change is made.
 - `conflicts` are the versions kept beside the pages, `written` how many files the
   commit changed.
 - A `change` stands for one set of files. **The same one with other files is `409 conflict`**, and
@@ -12027,7 +12031,7 @@ The answer:
   change of its own.
 - **The same change sent again gets the same answer and writes nothing**, also when
   others changed, moved or deleted the pages since, and also when it wrote nothing
-  the first time. (`conflicts` then names only copies that commit made.) A server
+  the first time, and when several files have the id of a page. (`conflicts` then names only copies that commit made.) A server
   that keeps its answers uses one only while its commit is in the history: put back
   to an older state, it has to make the change again.
 

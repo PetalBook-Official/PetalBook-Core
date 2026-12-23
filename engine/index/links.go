@@ -360,6 +360,28 @@ func (x *Index) DuplicateIDs() (map[string]bool, error) {
 	return out, err
 }
 
+// PathsByID are the files that claim an id: the page that has it, and those that
+// are no page because of that.
+func (x *Index) PathsByID(id string) ([]string, error) {
+	var out []string
+	err := x.one(func(db querier) error {
+		rows, err := db.Query(`SELECT path FROM pages WHERE id = ? UNION SELECT path FROM problems WHERE id = ? AND code = 'duplicate_id'`, id, id)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var p string
+			if err := rows.Scan(&p); err != nil {
+				return err
+			}
+			out = append(out, p)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 // IDAt is the id of the page at a file path.
 func (x *Index) IDAt(rel string) (string, bool) {
 	var id string

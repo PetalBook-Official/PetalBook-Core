@@ -44,6 +44,7 @@ package space
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -75,6 +76,11 @@ const OfflineTrailer = "Offline-change"
 // digestTrailer is the key of the one that says what the change was
 // (digestOf), so that its id cannot stand for another.
 const digestTrailer = "Offline-digest"
+
+// pagesTrailer is the key of the one that says where pages of the change are, as
+// JSON: paths by id, "" for one that is gone. It is there for ids that several
+// files have, which the commit alone does not tell apart.
+const pagesTrailer = "Offline-pages"
 
 // The bounds of one apply. A device splits a larger change.
 const (
@@ -483,7 +489,11 @@ func (s *Space) applyLocked(tx *txn, c *applyChange, bases map[string][]byte) (*
 	}
 	res := &ApplyResult{Conflicts: pl.conflicts, FileConflicts: pl.fileConflicts}
 
-	res.Commit, err = s.writeApply(ctx, tx, repo, pl, applyMessage(pl, c.id, c.digest))
+	places, err := pl.inDoubt()
+	if err != nil {
+		return nil, nil, err
+	}
+	res.Commit, err = s.writeApply(ctx, tx, repo, pl, applyMessage(pl, c.id, c.digest, places))
 	return res, pl, err
 }
 
@@ -497,7 +507,7 @@ func (s *Space) pushWaits(ctx context.Context, tx *txn, repo gitstore.Repository
 
 // applyMessage is the message of the commit of an apply; change "" names none.
 // The change comes last: the journal is read by it (lateApplies).
-func applyMessage(pl *applyPlan, change, digest string) string {
+func applyMessage(pl *applyPlan, change, digest string, places map[string]string) string {
 	var cs []gitstore.Change
 	moves := map[string]string{}
 	for _, w := range pl.writes {
@@ -521,6 +531,10 @@ func applyMessage(pl *applyPlan, change, digest string) string {
 		list = commitMessage(asMoved(cs, moves))
 	}
 	msg := "Offline changes: " + strings.ToLower(list[:1]) + list[1:] + "\n\nChanged-via: " + ViaOffline
+	if len(places) > 0 {
+		b, _ := json.Marshal(places) // one line, whatever the names are
+		msg += "\n" + pagesTrailer + ": " + string(b)
+	}
 	if change != "" {
 		msg += "\n" + digestTrailer + ": " + digest + "\n" + OfflineTrailer + ": " + change
 	}
@@ -613,6 +627,9 @@ func (pl *applyPlan) make() error {
 	// page it means was of another file with its id, or the device names the page
 	// a second time.
 	others := pl.mergeOthers(func(p string) bool { return involved[p] && final[p] })
+	if err := pl.keepLast(pages, involved, others); err != nil {
+		return err
+	}
 	for p := range pl.leaving {
 		dir := folderOf(p)
 		pl.leavingIn[dir] = append(pl.leavingIn[dir], path.Base(p))
@@ -1173,6 +1190,102 @@ func (pl *applyPlan) mergeOthers(kept func(p string) bool) []applyWrite {
 		}
 	}
 	return out
+}
+
+// keepLast takes back the deletions that name no page and would take the last
+// file with the id of one: they were of a second file with its id, and the
+// device had not noticed that this is the page now. The page goes when the
+// change deletes it by its id. The index says where to look; a file it does not
+// know of yet only means that one more stays.
+func (pl *applyPlan) keepLast(pages []merge.Page, involved map[string]bool, others []applyWrite) error {
+	has := map[string]bool{} // ids the change leaves a page of, or deletes by name
+	over := map[string]bool{}
+	read := false
+	for _, f := range pl.files {
+		if f.page || !f.Delete || !pl.leaving[f.from] || involved[f.from] || !isPagePath(f.from) {
+			continue
+		}
+		id := page.Parse(pl.now[f.from].data).Meta().ID()
+		if id == "" {
+			continue
+		}
+		if !read {
+			read = true
+			for _, p := range pages {
+				has[p.ID] = true
+			}
+			for _, g := range pl.files {
+				if g.page && g.Delete {
+					has[g.Page] = true
+				}
+			}
+			for _, w := range others {
+				over[w.rel] = true
+				if isPagePath(w.rel) {
+					data, err := w.content()
+					if err != nil {
+						return err
+					}
+					has[page.Parse(data).Meta().ID()] = true
+				}
+			}
+		}
+		if has[id] {
+			continue
+		}
+		at, err := pl.s.idx.PathsByID(id)
+		if err != nil {
+			return err
+		}
+		other := false
+		for _, p := range at {
+			if pl.leaving[p] || over[p] || involved[p] {
+				continue
+			}
+			n, err := pl.lookAt(p, true)
+			if err != nil {
+				return err
+			}
+			other = other || n.blob != "" && page.Parse(n.data).Meta().ID() == id
+		}
+		if !other {
+			delete(pl.leaving, f.from)
+		}
+	}
+	return nil
+}
+
+// inDoubt are where the pages of the change are whose id more than one file has,
+// or had before it.
+func (pl *applyPlan) inDoubt() (map[string]string, error) {
+	several, err := pl.s.idx.DuplicateIDs()
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range pl.files {
+		for _, p := range []string{f.from, f.Path} {
+			// Also what the index has not seen yet.
+			if n := pl.now[p]; n != nil && n.data != nil && (!f.page || p != f.from) {
+				if id := page.Parse(n.data).Meta().ID(); !f.page || id == f.Page {
+					several[id] = true
+				}
+			}
+		}
+		if !f.page && !f.Delete && isPagePath(f.Path) {
+			data, err := f.content()
+			if err != nil {
+				return nil, err
+			}
+			several[page.Parse(data).Meta().ID()] = true
+		}
+	}
+	out := map[string]string{}
+	for _, f := range pl.files {
+		if f.page && f.Page != "" && several[f.Page] {
+			out[f.Page] = pl.pageAt[f.Page]
+		}
+	}
+	return out, nil
 }
 
 // placeOthers notes the writes of mergeOthers, a new file at a free name.

@@ -7,6 +7,7 @@ package space
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"path"
@@ -83,8 +84,25 @@ func (a *answer) pages(ctx context.Context, files []*applyFile, pl *applyPlan, r
 	// the commit wrote.
 	may := make([][]string, len(files))
 	var paths []string
+	var places map[string]string // what the commit says itself
+	if pl == nil {
+		said, err := a.repo.Trailers(ctx, pagesTrailer, []string{a.commit})
+		if err != nil {
+			return err
+		}
+		if t := said[a.commit]; t != "" {
+			if err := json.Unmarshal([]byte(t), &places); err != nil {
+				return err
+			}
+		}
+	}
 	for i, f := range files {
+		p, said := places[f.Page]
 		switch {
+		case f.page && said:
+			if p != "" {
+				may[i] = []string{p}
+			}
 		case pl != nil && f.page:
 			if p := pl.pageAt[f.Page]; p != "" {
 				may[i] = []string{p}
@@ -183,7 +201,7 @@ func (a *answer) pages(ctx context.Context, files []*applyFile, pl *applyPlan, r
 				}
 			}
 		}
-		if at == "" && f.page && f.Page != "" {
+		if _, said := places[f.Page]; at == "" && f.page && f.Page != "" && !said {
 			at = wrote[f.Page]
 			if at == "" && (pl == nil && !gone[f.Page] || pl != nil && pl.pageAt[f.Page] != "") {
 				lost[f.Page] = i

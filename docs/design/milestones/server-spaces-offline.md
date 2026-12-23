@@ -182,6 +182,10 @@ routes of a device". Here is why.
   as the base, a line another person took back in between would return.
 - **The path is a wish.** A page is known by its id. A taken name becomes the next
   free one, and nobody's page is replaced because of its name.
+- **A deletion that names no page never takes a page's last file.** It was meant for
+  a second file with the same id, and the device may not have noticed that this one
+  is the page now. The server does not rely on the device for it: the file stays,
+  and the answer says so (`deleted: false`).
 - Pages are sent whole, as text, so the server never reads the device's objects.
 - **Where a file was not changed since its base**, it is written as it is.
 - **Where it was**, the server does a three-way merge of the pages in the request
@@ -193,7 +197,10 @@ routes of a device". Here is why.
   committer the service, as every write. The subject is `Offline changes`
   with the usual list of changed pages, plus three trailers: the existing
   `Changed-via: offline`, which the history already shows, and
-  `Offline-change: <change>` (after `Offline-digest`, above). None carries a device name, because the
+  `Offline-change: <change>` (after `Offline-digest`, above). Where several files have
+  the id of a page of the change, `Offline-pages` says before them which one is the
+  page, as JSON (path by id, empty for one that is gone): the commit alone does not
+  tell, and a repeated change must get the first answer. None carries a device name, because the
   history may be pushed to GitHub. In a space that follows a remote, the
   commit is pushed before the answer, as every write is. If the remote is
   unreachable, the answer is `503 unavailable`, nothing is applied, and the
