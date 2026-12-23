@@ -8,6 +8,10 @@ package gitstore
 //     core.fsync says so: Options.Flush.
 //   - The files of the work tree it never flushes, whatever is set. Moving them
 //     is followed by FlushFiles.
+//   - Nor does it flush HEAD as init writes it, or the config. Without HEAD the
+//     folder is no repository, and nothing could open the space again. Both are
+//     written when a repository is made or connected, and flushed there
+//     (flushSetup).
 
 import (
 	"bytes"
@@ -98,6 +102,26 @@ func (r *Repo) FlushFiles(ctx context.Context, paths []string, again bool) error
 	return nil
 }
 
+// flushSetup puts these files of the Git directory on the disk, and their names,
+// for Options.Flush.
+func (r *Repo) flushSetup(ctx context.Context, files ...string) error {
+	if !r.opt.Flush {
+		return nil
+	}
+	gd, err := r.absGitDir(ctx)
+	if err != nil {
+		return err
+	}
+	for i, f := range files {
+		files[i] = filepath.Join(gd, f)
+	}
+	held := time.Now().Add(heldLimit)
+	if err := flushAll(ctx, r.opt.Dir, files, osfile.WriteOut, held); err != nil {
+		return err
+	}
+	return flushAll(ctx, r.opt.Dir, []string{gd}, osfile.SyncDir, held)
+}
+
 // branchFile is the file of the branch HEAD is on, "" when it cannot be told.
 func branchFile(gitDir string) string {
 	b, err := osfile.ReadFile(filepath.Join(gitDir, "HEAD"))
@@ -173,7 +197,11 @@ func flushHeld(ctx context.Context, dir, name string, one func(name string) erro
 // flush: that it is gone is in its folder, which is flushed too, or in the file
 // that took the folder's place.
 func flushOne(dir, name string, flush func(string) error) error {
-	if f, ok := flushWatch.Load(dir); ok {
+	f, ok := flushWatch.Load(dir)
+	if !ok {
+		f, ok = flushWatch.Load("")
+	}
+	if ok {
 		if err := f.(func(string) error)(name); err != nil {
 			return err
 		}
@@ -213,8 +241,9 @@ func rewrite(name string) error {
 
 var flushWatch sync.Map // the folder of a repository -> func(name string) error
 
-// WatchFlush has f told every file and folder that FlushFiles is about to flush
-// for the repository in dir; an error of f is that of the flush. Tests only.
+// WatchFlush has f told every file and folder that is about to be flushed for
+// the repository in dir, or with "" for each that nobody else watches; an error
+// of f is that of the flush. Tests only.
 func WatchFlush(dir string, f func(name string) error) (stop func()) {
 	flushWatch.Store(dir, f)
 	return func() { flushWatch.Delete(dir) }

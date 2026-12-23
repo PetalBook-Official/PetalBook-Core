@@ -79,7 +79,10 @@ func (r *Repo) FetchFiltered(ctx context.Context, branch string, initial bool) e
 	if initial {
 		t = r.opt.InitialTimeout
 	}
-	return r.fetch(ctx, t, nil, "--quiet", "--no-tags", "--filter=blob:none", "origin", branch)
+	if err := r.fetch(ctx, t, nil, "--quiet", "--no-tags", "--filter=blob:none", "origin", branch); err != nil || !initial {
+		return err
+	}
+	return r.flushSetup(ctx, "config") // git wrote there what the remote is
 }
 
 // blobBatch is how many ids one fetch asks for.

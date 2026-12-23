@@ -191,3 +191,57 @@ func TestFlushOption(t *testing.T) {
 		}
 	}
 }
+
+// HEAD, without which there is no repository, and the config are flushed by what
+// writes them: git does not do it.
+func TestANewRepositoryIsFlushed(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	for _, flush := range []bool{true, false} {
+		dir := filepath.Join(t.TempDir(), "repo")
+		got := map[string]string{} // what the file had when it was flushed
+		broken := ""
+		defer WatchFlush(dir, func(name string) error {
+			rel, _ := filepath.Rel(dir, name)
+			if rel = filepath.ToSlash(rel); rel == broken {
+				return errors.New("broken")
+			}
+			b, _ := os.ReadFile(name)
+			got[rel] = string(b)
+			return nil
+		})()
+		check := func(what string, want ...string) {
+			t.Helper()
+			if !flush {
+				want = nil
+			}
+			if len(got) != len(want) {
+				t.Errorf("%s: flushed %q", what, got)
+			}
+			for _, f := range want {
+				b, _ := os.ReadFile(filepath.Join(dir, f))
+				if had, ok := got[f]; !ok || had != string(b) {
+					t.Errorf("%s: %s was flushed with %q (%v), and has %q", what, f, had, ok, b)
+				}
+			}
+			clear(got)
+		}
+		r := New(Options{Dir: dir, Flush: flush, AllowUnsafe: true})
+		if err := r.Init(t.Context(), "main"); err != nil {
+			t.Fatal(err)
+		}
+		check("init", ".git/HEAD", ".git/config", ".git", ".")
+		for _, u := range []string{"https://example.test/a.git", "https://example.test/b.git"} {
+			if err := r.SetRemote(t.Context(), u); err != nil {
+				t.Fatal(err)
+			}
+			check("remote", ".git/config", ".git")
+		}
+		for _, broken = range []string{".git/HEAD", ".git/config", ".git", "."} {
+			var fe *FlushError
+			if err := r.Init(t.Context(), "main"); errors.As(err, &fe) != flush {
+				t.Errorf("%s cannot be flushed: %v", broken, err)
+			}
+		}
+	}
+}

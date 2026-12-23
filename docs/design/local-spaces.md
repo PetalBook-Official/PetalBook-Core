@@ -133,7 +133,10 @@ own repository (`--data`)".
   every file the move wrote or took away, and every folder on the way to one, has been
   flushed (`Repo.FlushFiles`, 16 at a time); what Git keeps for itself (the fetched
   objects, before the note is written; the index and the branch) it flushes on its own
-  (`core.fsync=all`). If a flush fails the sync fails and the note stays. A note found
+  (`core.fsync=all`), but for `HEAD` and the config, which are flushed when a repository
+  is made or connected. If a flush fails the sync fails and the note stays. The next
+  flush writes the files again first, as a system may tell of a failed write only once;
+  so does the flush of a note that is found at the start. A note found
   with the branch at its target is therefore not taken for a move that was made: the
   files of the move are looked at, and those that are missing, empty, zeros, half
   written or as they were before are written again. A damaged index is made anew from

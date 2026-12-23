@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -222,5 +223,77 @@ func TestTheTimersSyncsDoNotKeepASpaceOpen(t *testing.T) {
 	m.Sweep()
 	if len(m.OpenIDs()) != 0 {
 		t.Fatal("a sync of the timer counted as use")
+	}
+}
+
+// A joined repository has no note of its files. All of them, and what makes the
+// folder a repository, are on the disk before the space is made of it. (Not
+// parallel: the watcher sees every repository.)
+func TestAJoinedRepositoryIsFlushed(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	ctx := context.Background()
+	for _, empty := range []bool{false, true} {
+		dir := t.TempDir()
+		bare := filepath.Join(dir, "remote.git")
+		run := func(args ...string) {
+			t.Helper()
+			if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+		}
+		run("init", "--bare", "--quiet", "-b", "main", bare)
+		want := []string{".git/HEAD", ".git/config", ".git", "."}
+		if !empty {
+			work := filepath.Join(dir, "work")
+			run("init", "--quiet", "-b", "main", work)
+			if err := os.MkdirAll(filepath.Join(work, "Folder"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(work, "Folder", "a.txt"), []byte("a\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			run("-C", work, "add", "-A")
+			run("-C", work, "-c", "user.name=A", "-c", "user.email=a@example.test", "commit", "-qm", "a")
+			run("-C", work, "push", "-q", bare, "main")
+			want = append(want, "Folder/a.txt", "Folder", ".git/refs/heads")
+		}
+		lay := spaces.Layout{Dir: filepath.Join(dir, "data")}
+		var mu sync.Mutex
+		flushed := map[string]string{} // what a file had when it was flushed
+		stop := gitstore.WatchFlush("", func(name string) error {
+			mu.Lock()
+			defer mu.Unlock()
+			b, _ := os.ReadFile(name)
+			flushed[name] = string(b)
+			return nil
+		})
+		defer stop()
+		reg, _ := newReg(t)
+		open := func(_ context.Context, e spaces.Entry) (*space.Space, error) {
+			return space.Open(space.Options{Root: lay.Root(e), Name: e.Name, Identity: &space.Identity{SpaceID: e.ID}, StateDir: lay.StateDir(e.ID)})
+		}
+		m := spaces.New(spaces.Options{Registry: reg, Tick: -1, Open: open})
+		t.Cleanup(func() { m.CloseAll(ctx) })
+		made := false
+		svc := spaces.NewService(spaces.ServiceOptions{Registry: reg, Manager: m, Layout: lay, Make: func(ctx context.Context, e spaces.Entry) (*space.Space, error) {
+			made = true
+			mu.Lock()
+			for _, f := range want {
+				name := filepath.Join(lay.Root(e), filepath.FromSlash(f))
+				b, _ := os.ReadFile(name)
+				if had, ok := flushed[name]; !ok || had != string(b) {
+					t.Errorf("empty %v: %s was flushed with %q (%v), and has %q", empty, f, had, ok, b)
+				}
+			}
+			mu.Unlock()
+			return open(ctx, e)
+		}})
+		rs := spaces.NewRemoteService(spaces.RemoteOptions{Registry: reg, Manager: m, Service: svc, Creds: spaces.NewFileCredentials(lay), Interval: -1, AllowLocal: true})
+		if _, err := rs.Join(ctx, "Joined", "", spaces.ConnectRequest{URL: filepath.ToSlash(bare), Branch: "main", Type: spaces.CredToken, Token: "a-token"}); err != nil || !made {
+			t.Fatalf("made %v: %v", made, err)
+		}
+		stop()
 	}
 }

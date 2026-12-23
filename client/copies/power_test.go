@@ -214,21 +214,33 @@ func TestTheFirstCopyIsFlushed(t *testing.T) {
 	d := newDevice(t)
 	d.connect(p.srv, p.srv.Token("bo"))
 	var flushed []string
+	setup := map[string]string{} // what git does not flush, as it was then
 	d.onStep(func(s string) {
 		switch s {
-		case "make:contents":
+		case "make:registered":
 			id := d.svc.List()[0].ID
 			root := d.svc.Root(id)
 			t.Cleanup(gitstore.WatchFlush(root, func(name string) error {
 				d.mu.Lock()
 				defer d.mu.Unlock()
 				rel, _ := filepath.Rel(root, name)
-				flushed = append(flushed, filepath.ToSlash(rel))
+				rel = filepath.ToSlash(rel)
+				flushed = append(flushed, rel)
+				if rel == ".git/HEAD" || rel == ".git/config" {
+					b, _ := os.ReadFile(name)
+					setup[rel] = string(b)
+				}
 				return nil
 			}))
 		case "make:filled":
+			root := d.svc.Root(d.svc.List()[0].ID)
 			d.mu.Lock()
 			defer d.mu.Unlock()
+			for _, f := range []string{".git/HEAD", ".git/config"} {
+				if b, err := os.ReadFile(filepath.Join(root, f)); err != nil || setup[f] != string(b) {
+					t.Errorf("%s was flushed with %q, and has %q %v", f, setup[f], b, err)
+				}
+			}
 			for _, f := range []string{"Page.md", ".petalbook/space.yml", ".petalbook", ".", ".git"} {
 				if !slices.Contains(flushed, f) {
 					t.Errorf("%s was not flushed: %q", f, flushed)

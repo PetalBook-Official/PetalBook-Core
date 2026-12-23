@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"golang.org/x/text/unicode/norm"
+
+	"petalbook.app/core/internal/osfile"
 )
 
 // Identity is a Git author or committer.
@@ -55,7 +57,7 @@ type Options struct {
 	OnPush func(commit string)
 	// Flush has git put what it writes on the disk before a command ends:
 	// objects, the index and branches, but never the files of the work tree
-	// (FlushFiles). By itself git leaves this to the system.
+	// (FlushFiles). HEAD and the config of a new repository are flushed with it. By itself git leaves this to the system.
 	Flush bool
 }
 
@@ -287,6 +289,12 @@ func (r *Repo) initWith(ctx context.Context, branch string, extra ...string) err
 				r.gdMu.Unlock()
 			}
 		}
+	}
+	if err := r.flushSetup(ctx, "HEAD", "config"); err != nil || !r.opt.Flush {
+		return err
+	}
+	if err := flushOne(r.opt.Dir, r.opt.Dir, osfile.SyncDir); err != nil { // the name of .git
+		return &FlushError{err}
 	}
 	return nil
 }
@@ -1413,8 +1421,10 @@ func (r *Repo) SetRemote(ctx context.Context, url string) error {
 	if r.RemoteURL(ctx) != "" {
 		verb = "set-url"
 	}
-	_, err := r.git(ctx, "remote", verb, "origin", url)
-	return err
+	if _, err := r.git(ctx, "remote", verb, "origin", url); err != nil {
+		return err
+	}
+	return r.flushSetup(ctx, "config")
 }
 
 // RemoveRemote forgets origin and its remote-tracking branches.

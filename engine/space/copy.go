@@ -7,6 +7,7 @@ package space
 // commit has.
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -526,7 +527,7 @@ type finishing struct {
 	// back, for which there is repairLimit once more.
 	limit time.Duration
 	back  bool // the move is taken back, not made to its end
-	again bool // the flush before this one failed (Space.unflushed)
+	again bool // the flush before this one failed, or may have (Space.unflushed)
 	// pending are the files, and folders, that were changed and are not
 	// committed: they are the change's, however they look.
 	pending []string
@@ -575,7 +576,12 @@ func (g *gitRepo) putRight(ctx, all context.Context, repo gitstore.Store, from, 
 	}
 	if h.onward && !o.back && !asWas {
 		repo.Touch(h.restore)
-		rerr := repo.ResetHard(ctx, to)
+		// Git takes away only what the index has: an old file that came back is not
+		// in the new one.
+		rerr := repo.ResetIndex(ctx, h.head, h.index)
+		if rerr == nil {
+			rerr = repo.ResetHard(ctx, to)
+		}
 		if rerr == nil {
 			log.Info("finished a move of the space's files that was cut short", "files", len(h.restore))
 			return true, true, nil, nil
@@ -882,6 +888,14 @@ func (w *gitWrites) contents(p string) []string {
 func (w *gitWrites) inPart(ctx context.Context, p string) (bool, error) {
 	file := filepath.Join(w.root, filepath.FromSlash(p))
 	ids := w.contents(p)
+	if len(ids) == 0 {
+		return false, nil
+	}
+	// The usual state after a power cut, and the beginning of any content: git,
+	// which takes a process for each file, is not asked.
+	if ok, err := onlyZeros(file); err != nil || ok {
+		return ok, err
+	}
 	if ok, err := writtenInPart(file, ids, func(id string, to io.Writer) error { return w.ids.CatBlob(ctx, id, to) }); err != nil || ok {
 		return ok, err
 	}
@@ -893,6 +907,18 @@ func (w *gitWrites) inPart(ctx context.Context, p string) (bool, error) {
 		// An error is a filter that fails: it cannot be said, and is an edit.
 	}
 	return false, nil
+}
+
+// onlyZeros reports whether a file holds nothing, or nothing but zeros.
+func onlyZeros(file string) (bool, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	c := &beginning{of: bufio.NewReader(f)}
+	err = c.end()
+	return !c.differs, err
 }
 
 // isLink reports whether id, what commit has at p, is a submodule.

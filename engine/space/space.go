@@ -147,7 +147,8 @@ type Space struct {
 	// and not begun once more. Under mu.
 	overran bool
 	// unflushed: files of the last move could not be put on the disk
-	// (gitstore.Store.FlushFiles, again).
+	// (gitstore.Store.FlushFiles, again). So it is taken to be of a move that
+	// this process did not make: whether a flush failed before nobody knows.
 	unflushed bool
 	// late are the changes that were accepted and whose files are not in their
 	// places yet (apply_late.go), in their order, and lateNext is when they are
@@ -329,7 +330,7 @@ func Open(opt Options) (*Space, error) {
 		moving = readNotedMove(dirs.git, log)
 		if moving != nil {
 			var err error
-			if _, away, err = g.finishNoted(context.Background(), dirs.git, *moving, finishing{limit: repairLimit, pending: journaledPaths(cmp.Or(opt.StateDir, stateDirIn(dirs.git)))}, log); err != nil {
+			if _, away, err = g.finishNoted(context.Background(), dirs.git, *moving, finishing{limit: repairLimit, again: true, pending: journaledPaths(cmp.Or(opt.StateDir, stateDirIn(dirs.git)))}, log); err != nil {
 				stuck = !errors.Is(err, errGitAtWork)
 				log.Error("a move of the space's files was cut short, and could not be put right yet", "error", err)
 			} else {
@@ -509,7 +510,7 @@ func Open(opt Options) (*Space, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, moving: moving, stuck: stuck}
+	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, moving: moving, stuck: stuck, unflushed: true}
 	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A panic from here on leaves nothing open: the caller may recover it and

@@ -628,3 +628,74 @@ func TestAPowerCutAfterTheFirstJoin(t *testing.T) {
 		})
 	}
 }
+
+// Whether a flush failed before the space was opened nobody knows, and a system
+// may tell of it once only: what a note that is found is of is written again,
+// and also after a flush at the open that failed.
+func TestTheFlushOfANoteThatIsFoundWritesAgain(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"nothing wrong", "empty"} {
+		for _, how := range []string{"the open", "a flush that fails at the open", "a copy"} {
+			t.Run(state+", "+how, func(t *testing.T) {
+				t.Parallel()
+				h := moveThenCut(t, false)
+				note := readNotedMove(filepath.Join(h.root, ".git"), slog.New(slog.DiscardHandler))
+				if how == "a copy" { // its note is not in the folder
+					if err := os.Remove(filepath.Join(h.root, ".git", moveNoteFile)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				// The files are made old when they are about to be flushed: only
+				// one that is written after that is new.
+				at := filepath.Join(h.root, "Page.md")
+				hour := time.Now().Add(-time.Hour)
+				age := func() {
+					if err := os.Chtimes(at, hour, hour); err != nil {
+						t.Error(err)
+					}
+				}
+				isNew := func(when string) {
+					t.Helper()
+					if fi, err := os.Stat(at); err != nil || time.Since(fi.ModTime()) > time.Minute {
+						t.Errorf("%s: not written again (%v)", when, err)
+					}
+				}
+				w := watchFlushes(t, h.root)
+				w.look = func(name string) {
+					if name == "Page.md" {
+						age()
+					}
+				}
+				var s *Space
+				if how == "a copy" {
+					s = openAt(t, h.root)
+					h.f.enable(s)
+					if state != "nothing wrong" {
+						h.damage(t, state)
+					}
+					if done, err := s.FinishMove(t.Context(), note.From, note.To); err != nil || !done {
+						t.Fatal(done, err)
+					}
+					isNew("the first FinishMove")
+					return
+				}
+				if state != "nothing wrong" {
+					h.damage(t, state)
+				}
+				if how != "the open" {
+					w.set("Page.md")
+				}
+				s = reopenAt(h.f, h.root)
+				if how != "the open" {
+					if _, err := os.Lstat(filepath.Join(h.root, ".git", moveNoteFile)); err != nil {
+						t.Fatalf("the note: %v", err)
+					}
+					w.set("")
+					mustSync(t, s)
+				}
+				isNew(how)
+				inStep(t, h.f, s)
+			})
+		}
+	}
+}
