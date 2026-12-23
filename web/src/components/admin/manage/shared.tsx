@@ -25,8 +25,7 @@ export function manageError(e: unknown, fallback = tg.failed): string {
 // A dialog of storage management fits a phone screen: never taller than the screen (the dynamic height, so a
 // browser's own bars do not hide its top or its buttons), scrolled inside, and a long name or address wraps rather
 // than widening it. A long title stops short of the close button rather than running under it.
-export const fitScreen =
-  'max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain wrap-anywhere [&_[data-slot=dialog-title]]:pr-6'
+export const fitScreen = 'wrap-anywhere [&_[data-slot=dialog-title]]:pr-6'
 
 export const daysLeft = (iso: string, now = Date.now()): number =>
   Math.max(0, Math.ceil((Date.parse(iso) - now) / 86_400_000))

@@ -78,9 +78,8 @@ export function Tour({
             : next.current
         }
         data-slot="tour"
-        // Scrolls when the screen is shorter than the step (a phone held sideways), and keeps the buttons and the close
-        // clear of the notch and the home bar.
-        className="max-h-[100svh] overflow-y-auto overscroll-contain max-sm:top-0 max-sm:left-0 max-sm:h-svh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:pt-[max(env(safe-area-inset-top),1rem)] max-sm:pr-[max(env(safe-area-inset-right),1.5rem)] max-sm:pb-[max(env(safe-area-inset-bottom),1.25rem)] max-sm:pl-[max(env(safe-area-inset-left),1.5rem)] sm:max-w-md motion-reduce:data-open:animate-none"
+        full
+        className="max-sm:px-6 max-sm:pb-5 sm:max-w-md motion-reduce:data-open:animate-none"
       >
         <div className="flex h-full flex-col gap-4">
           {/* On a phone the way back is an arrow at the top, so that the button below stays the same at every step. */}

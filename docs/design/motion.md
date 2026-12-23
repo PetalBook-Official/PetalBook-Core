@@ -64,7 +64,7 @@ A message about a failed try stays while the next try runs, at 60%, and fades in
 - **The same room.** The placeholder has the size of what comes. Where the number of rows is known, it has that many. Words that are known before the answer stand in it unseen, so they break where the real ones do.
 - **What is left of the difference** is handed over: when a placeholder leaves, what is below it goes to its new place in 200 ms instead of jumping. `Rows` and `Swap` do the same. Over 240 px it goes at once: that much of a page in motion says nothing.
 - **Not again.** An answer that is there from the start, and one that is read again, play nothing. A page that is opened from the cache has the fade of the page.
-- **What stands.** The top bar, its bell and the button of the sidebar are the same from page to page: `data-stands="frame"` keeps an element and fades what is in it, `data-stands="all"` keeps all of it. `data-stands="name"` is the title in the bar: it stands when the next page has the same words in it, and fades otherwise.
+- **What stands.** The top bar, its bell and the button of the sidebar are the same from page to page: `data-stands="frame"` keeps an element and fades what is in it, `data-stands="all"` keeps all of it. `data-stands="name"` is the title in the bar: it stands when the next page has the same words in it, and fades otherwise. Back stands (`all`), and moves as below.
 - **The bar of a page whose code is read.** `RouteWaiting` draws the real top bar with the page's name, and the placeholder below it with what the page has over its list. A bar is never a placeholder.
 - **Code.** `chunk(() => import(…))` with `waiting={…}` instead of `lazy` and `Suspense`: React holds back what follows a fallback for 300 ms, and leaves the old page on screen while the code of the new one is read. `.ahead()` reads it before it is asked for; code that was read is drawn at once.
 - **One surface fades once.** Where a part of the page and what is in it would both fade in, the part does (`arrive`, `settleFades`): two fades over each other are slower than either. What comes into a part that is already half seen has a fade of its own, and the rest of the part goes on by itself; a part with a ground or a line of its own keeps its fade.
@@ -89,12 +89,28 @@ A change of theme or palette touches every element. A transition on each of them
 | Menu, popover, tooltip | 150 ms, `ease-enter` | 150 ms |
 | Sheet, drawer | 250 ms, `ease-move` | 200 ms, `ease-leave` |
 | Floating bar | 200 ms, `ease-enter` | 150 ms |
+| A phone's editing bar with no keyboard on the screen | 250 ms, `ease-enter` | 150 ms, `ease-leave` |
+| Top bar, while a phone held sideways is typed on | 200 ms, `ease-move` | 200 ms, `ease-move` |
+| Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
+| A page of the settings over their list (narrower than 768 px) | 250 ms, `ease-move`, from the right | 200 ms, `ease-leave`, to the right |
 
 A dialog whose code is read when it is asked for opens when it is there, with its own motion.
 
+The list of the settings stays under the page that covers it, so it is where it was when the page goes; the row of that page has the focus and is marked for a second. A step back or forward that the browser has drawn itself (a swipe, `lib/swiped`) has no motion of the app's, and neither has one of a browser that does not say whether it did.
+
 ### The button of the sidebar
 
-It stands in the head of the open sidebar, or in the top bar while the sidebar is shut. On a touch screen the two look different: on, in the color of the theme, and off, like the bell. The one that comes takes over from the one that goes: it starts with its colors and from its place, and both go over to its own in 200 ms, `ease-move`, along with the sidebar. With a mouse the two look alike, and only the sidebar moves.
+It stands in the head of the open sidebar, or in the top bar while the sidebar is shut. On a touch screen the two look different: on, in the color of the theme, and off, floating like the bell. The one that comes takes over from the one that goes: it starts with its colors, its shadow and from its place, and both go over to its own in 200 ms, `ease-move`, along with the sidebar. With a mouse the two look alike, and only the sidebar moves.
+
+### Back and the name in the bar
+
+On a phone, and on a wider screen that is mainly touched, Back and the page's name go from where they stood to where they stand in 200 ms, `ease-move`: from a page without Back to one that has it, and back again, and within one bar when Back or the sidebar's button comes or goes. Back that was not there comes from 8 px to the left; a name that was not there fades in. Each page draws a bar of its own, so the bar that leaves says where the two were and the next one starts them there; a motion that is under way goes on. A mouse on a wide screen, and less motion, see them in place at once.
+
+A folder's or a list's name in the bar comes when its big title has scrolled out of view and goes when it is back, in 200 ms, fading and rising 4 px; with less motion it is there or not. A document's name opens out of the capsule of its save state, sideways, in the same time; with less motion at once.
+
+The pill under a chosen one of several in a capsule slides to the next in 200 ms (the move curve, transform only); where it was nowhere, or the buttons moved, it is there at once, and so it is with less motion.
+
+The star of a page fills with its color, and empties, in 200 ms; with less motion at once.
 
 ### Steps
 

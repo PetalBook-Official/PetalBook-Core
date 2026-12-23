@@ -14,6 +14,7 @@ import {
   ADMIN_MAX,
   ADMIN_READABLE,
   editorColumn,
+  editorStrip,
   editorToolbarColumn,
   HISTORY_COLUMN,
   HOME_COLUMN,
@@ -92,7 +93,7 @@ function Line({
 }) {
   return (
     <div data-skeleton={slot} className={`flex items-center ${line} ${className}`}>
-      <Skeleton className={`${bar} ${w}`} />
+      <Skeleton className={`${bar} ${w} max-w-full`} />
     </div>
   )
 }
@@ -101,11 +102,11 @@ function Line({
 // lines have the text's own heights (20 and 16 px), so the bars stand where the words will.
 function SectionHead({ description = true, help }: { description?: boolean; help?: boolean }) {
   return (
-    <div className="grid gap-0.5 border-b pb-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5 border-b pb-2">
       {/* With a "?" beside it the title's row is the button's own height (40 px). */}
       {help ? (
         <div className="flex h-10 items-center justify-between gap-2">
-          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-4 w-40 min-w-0" />
           <Skeleton className="mr-3 size-4 shrink-0 rounded-full" />
         </div>
       ) : (
@@ -694,7 +695,7 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
         </div>
       )}
       <div
-        className={`hidden h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) md:flex ${wide && !start ? 'gap-4 pl-3' : wide && folded ? '-ml-16 bg-background pl-[calc(var(--row-l)+6.75rem)]' : 'pl-8'}`}
+        className={`bar-line bar-strip hidden h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pb-(--topbar-under) md:flex ${wide && !start ? 'gap-4 pl-3' : wide && folded ? '-ml-16 bg-background pl-[calc(var(--row-l)+6.75rem)]' : 'pl-8'}`}
       >
         {wide && !start && <AdminWindowButtons menu={folded} />}
         <Skeleton className="h-4 w-40" />
@@ -726,9 +727,13 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
 // The strip of tools above the text (a page that can be written in has one), in the column of the text.
 function ToolbarBars({ width }: { width: PageWidth }) {
   return (
-    <div data-skeleton="editor-toolbar" className="border-b" aria-hidden="true">
+    <div
+      data-skeleton="editor-toolbar"
+      className={`bar-strip border-b ${editorStrip} pointer-coarse:max-md:hidden`}
+      aria-hidden="true"
+    >
       <div className={editorToolbarColumn(width)}>
-        <div className="flex h-(--editor-bar-h) items-center gap-2">
+        <div className="bar-capsule flex h-(--editor-bar-h) items-center gap-2">
           <Skeleton className="h-5 w-48" />
         </div>
       </div>
@@ -836,7 +841,11 @@ export function HomeSkeleton() {
   return (
     <Busy slot="home" className={HOME_COLUMN}>
       <div className="grid gap-4">
-        <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
+        <div>
+          {/* The space's name over the greeting, on a phone. */}
+          <Line line="h-4 md:hidden" bar="h-3" w="w-24" />
+          <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
+        </div>
       </div>
       {/* The note box: its title, the field of 80 px and the line under it. */}
       <div className="grid gap-2">
@@ -865,14 +874,19 @@ export function TopBarSkeleton() {
       <div
         data-skeleton="topbar"
         data-stands="all"
-        className="flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
+        className="bar-strip flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
         {...row}
       >
         <WindowButtons where="topbar" />
       </div>
     )
   return (
-    <div data-skeleton="topbar" data-stands="all" aria-hidden="true" className="h-(--topbar-h) shrink-0 border-b" />
+    <div
+      data-skeleton="topbar"
+      data-stands="all"
+      aria-hidden="true"
+      className="bar-line bar-strip h-(--topbar-h) shrink-0 border-b"
+    />
   )
 }
 
@@ -881,7 +895,8 @@ function SettingsDialogSkeleton() {
   return (
     <Busy
       slot="settings"
-      className={`fixed inset-0 z-50 flex flex-col overflow-hidden bg-background md:inset-auto md:top-1/2 md:left-1/2 ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10`}
+      data-layer="window"
+      className={`fixed inset-0 z-50 flex flex-col overflow-hidden bg-background md:inset-auto ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10`}
     >
       {/* The list of sections: a column on a tablet and a desktop, a title row with the sections in a row on a phone. */}
       <aside
@@ -909,10 +924,13 @@ export type RouteKind = 'editor' | 'home' | 'list' | 'narrow' | 'import' | 'sett
 export function RouteSkeleton({
   kind,
   bar = <TopBarSkeleton />,
+  heading,
   above,
 }: {
   kind: RouteKind
   bar?: ReactNode
+  // The name a phone has over the page.
+  heading?: ReactNode
   above?: ReactNode
 }): ReactNode {
   switch (kind) {
@@ -935,8 +953,12 @@ export function RouteSkeleton({
       return (
         <>
           {bar}
-          {above ? (
-            <Busy slot="list-page" className={`${LIST_COLUMN} space-y-5`}>
+          {above || heading ? (
+            <Busy
+              slot="list-page"
+              className={`${LIST_COLUMN} ${above ? 'space-y-5' : 'space-y-4 pointer-coarse:space-y-3'}`}
+            >
+              {heading}
               {above}
               <ListSkeleton />
             </Busy>
@@ -950,6 +972,7 @@ export function RouteSkeleton({
         <>
           {bar}
           <Busy slot="narrow-page" className={NARROW_COLUMN}>
+            {heading}
             {above}
             <ListSkeleton toolbar={false} />
           </Busy>
@@ -960,6 +983,8 @@ export function RouteSkeleton({
         <>
           {bar}
           <div className={IMPORT_COLUMN}>
+            {heading}
+            {above}
             <SectionSkeleton />
           </div>
         </>

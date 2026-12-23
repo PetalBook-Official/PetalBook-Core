@@ -275,9 +275,9 @@ export function RuleDialog({
           <Reveal open={!!(windows && (from || until))}>
             {windows && (from || until) && <p className="text-xs text-muted-foreground">{tx.replaceNote}</p>}
           </Reveal>
-          <DialogFooter className="max-sm:flex-col-reverse">
+          <DialogFooter>
             {onRemove && (
-              <Button type="button" variant="outline" className="sm:mr-auto" disabled={pending} onClick={onRemove}>
+              <Button type="button" variant="outline" className="mr-auto" disabled={pending} onClick={onRemove}>
                 <Trash2 aria-hidden="true" />
                 {removeLabel ?? tx.remove}
               </Button>

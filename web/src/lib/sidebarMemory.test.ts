@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultOpen, rememberSidebar, sidebarOpenAt } from './sidebarMemory'
 
 function memory(initial: Record<string, string> = {}) {
@@ -52,5 +52,38 @@ describe('the sidebar beside the page', () => {
         },
       }),
     ).not.toThrow()
+  })
+})
+
+describe('the sidebar on a touch screen', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const touch = (width: number, height: number) =>
+    vi.stubGlobal('window', {
+      matchMedia: (q: string) => ({
+        matches:
+          width >= Number(/min-width: (\d+)px/.exec(q)?.[1] ?? 0) &&
+          height <= Number(/max-height: (\d+)px/.exec(q)?.[1] ?? Infinity),
+      }),
+    })
+
+  it.each([
+    ['tablet', 951, 669, true],
+    ['tablet', 900, 481, true],
+    ['tablet', 899, 1200, false],
+    ['tablet', 956, 440, false],
+    ['tablet', 900, 480, false],
+    ['desktop', 1180, 820, true],
+    ['phone', 466, 678, false],
+  ] as const)('at first, a %s of %i by %i: open %s', (cls, width, height, open) => {
+    touch(width, height)
+    expect(defaultOpen(cls)).toBe(open)
+    expect(sidebarOpenAt(cls, memory())).toBe(open)
+  })
+
+  it('is as the person left it', () => {
+    touch(951, 669)
+    expect(sidebarOpenAt('tablet', memory({ 'pb.sidebar.tablet': '0' }))).toBe(false)
+    touch(800, 1200)
+    expect(sidebarOpenAt('tablet', memory({ 'pb.sidebar.tablet': '1' }))).toBe(true)
   })
 })

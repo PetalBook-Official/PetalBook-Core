@@ -39,6 +39,8 @@ export async function bootApp(options: {
   window.history.pushState({}, '', options.path ?? '/')
   const { installTitleBar } = await import('@/lib/titleBar')
   const uninstall = installTitleBar()
+  const { installWindowEdges } = await import('@/lib/windowEdges')
+  const uninstallEdges = installWindowEdges()
   const { default: App } = await import('@/App')
   const host = document.createElement('div')
   host.id = 'root'
@@ -50,6 +52,7 @@ export async function bootApp(options: {
     stop: async () => {
       await act(async () => root.unmount())
       uninstall()
+      uninstallEdges()
       fake?.remove()
       host.remove()
       document.body.innerHTML = ''

@@ -11,6 +11,7 @@ import { t } from '@/i18n'
 import { tps } from '@/i18n/pageSharing'
 import SharedWithMePage from '@/pages/SharedWithMePage'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { setWidth } from '@/testing/phoneApp'
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -97,6 +98,15 @@ describe('the address of a page in a space the person does not have', () => {
     await says('Agenda')
     expect(text()).not.toContain('Layoffs')
     expect(text()).not.toContain('editor')
+  })
+
+  it('has its title once over the text on a phone, and in the bar only as the capsule', async () => {
+    setWidth(375)
+    await show(() => `/s/${space}/p/${PAGE}`)
+    await says('Agenda')
+    expect(document.querySelector('header [data-slot="bar-page-title"]')?.textContent).toBe('Plan')
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    setWidth(1024)
   })
 
   it('shows it to an administrator of the site too, who reads nothing of the space without a view', async () => {

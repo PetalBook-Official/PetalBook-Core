@@ -246,7 +246,7 @@ describe('adding a cover', () => {
     await openPage()
     await click(addCover())
     await settle(() => dialog() !== null, 'the dialog')
-    expect(dialog()!.closest('[data-slot="sheet-content"]')).not.toBeNull()
+    expect(dialog()!.closest('[data-layer="dialog"][data-sheet]')).not.toBeNull()
   })
 })
 

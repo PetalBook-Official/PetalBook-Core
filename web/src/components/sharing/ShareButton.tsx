@@ -1,9 +1,10 @@
-// The way to the Share dialog in a top bar: an icon and a word, the icon alone where the bar is narrow.
+// The way to the Share dialog in a top bar: an icon and a word, the icon alone where the bar is narrow, and on its last
+// step the "…" menu alone, which has it. Home has no such menu: its bar is never that full (TopBar's least widths).
 
 import { UserPlus } from 'lucide-react'
 import { useSession } from '@/api/hooks'
 import { topBarTextButton } from '@/components/layout/topBarStyles'
-import { hideFrom, FOLD } from '@/components/layout/topBarFold'
+import { FOLD, hideFrom, squareFrom } from '@/components/layout/topBarFold'
 import { Button } from '@/components/ui/button'
 import { viewAsId } from '@/lib/viewAs'
 import { tsh } from '@/i18n/sharing'
@@ -21,10 +22,10 @@ export function ShareButton({ onClick }: { onClick: () => void }) {
       aria-label={tsh.share}
       title={tsh.share}
       data-slot="share-button"
-      className={`${topBarTextButton} max-sm:w-9 max-sm:border-transparent max-sm:px-0`}
+      className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
     >
       <UserPlus />
-      <span className={`max-sm:hidden ${hideFrom[FOLD.words]}`}>{tsh.share}</span>
+      <span className={hideFrom[FOLD.words]}>{tsh.share}</span>
     </Button>
   )
 }

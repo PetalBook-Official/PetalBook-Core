@@ -21,10 +21,13 @@ export interface Answer {
 export type LostHow = 'broken' | 'silent' | 'foreign' | 'cut' | 'away' | 'asleep' | 'yielded'
 export class Lost extends Error {
   readonly how: LostHow
-  constructor(how: LostHow) {
+  // What a foreign answer's status was.
+  readonly status: number | undefined
+  constructor(how: LostHow, status?: number) {
     super(`no answer of the server's (${how})`)
     this.name = 'Lost'
     this.how = how
+    this.status = status
   }
 }
 
@@ -142,8 +145,8 @@ class Run {
 
 // Whether the server gave this answer. A redirect is not followed, and never its own: the ones it sends are opened by
 // the browser as pages.
-function prove(run: Run, header: (name: string) => string | null, opaque = false) {
-  if (opaque || header(API_HEADER) !== '1') throw new Lost('foreign')
+function prove(run: Run, status: number, header: (name: string) => string | null, opaque = false) {
+  if (opaque || header(API_HEADER) !== '1') throw new Lost('foreign', status)
   // How long it took is counted from the last byte that went out.
   const ms = now() - run.moved
   run.answered = true
@@ -227,7 +230,7 @@ async function overFetch(url: string, o: Outgoing, run: Run): Promise<Answer> {
     body: o.body,
     keepalive: o.keepalive || undefined,
   })
-  prove(run, (h) => res.headers.get(h), res.type === 'opaqueredirect')
+  prove(run, res.status, (h) => res.headers.get(h), res.type === 'opaqueredirect')
   const answer = { status: res.status, headers: res.headers }
   if (res.status === 204 || !res.body) return { ...answer, text: '' }
   run.received(0)
@@ -263,7 +266,7 @@ function overXhr(url: string, o: Outgoing, run: Run): Promise<Answer> {
     }
     const proof = () => {
       if (proved) return
-      prove(run, (h) => xhr.getResponseHeader(h))
+      prove(run, xhr.status, (h) => xhr.getResponseHeader(h))
       proved = true
     }
     run.ctl.signal.addEventListener('abort', () => xhr.abort())

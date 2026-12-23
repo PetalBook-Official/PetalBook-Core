@@ -1,7 +1,7 @@
 // "Shared with me" (`/shared`): the pages the person opened by a link and can read now, with removal from the list
 // (docs/api.md, "Sharing one page, and links").
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { FileText, X } from 'lucide-react'
@@ -10,6 +10,7 @@ import type { SharedItem } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { NARROW_COLUMN } from '@/components/layout/frames'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { TopBar } from '@/components/layout/TopBar'
 import { ListSkeleton } from '@/components/skeletons'
 import {
@@ -42,6 +43,7 @@ const MANY = 10
 export default function SharedWithMePage() {
   const words = tps.shared
   useDocumentTitle(`${words.title} · ${t.appName}`)
+  const heading = useRef<HTMLHeadingElement>(null)
   const list = useSharedPages()
   const leave = useLeaveSharedPage()
   const [q, setQ] = useState('')
@@ -65,10 +67,13 @@ export default function SharedWithMePage() {
   }
   return (
     <>
-      <TopBar>
-        <BarTitle icon={PAGE_ICONS.shared}>{words.title}</BarTitle>
+      <TopBar ownBack>
+        <BarTitle icon={PAGE_ICONS.shared} of={heading}>
+          {words.title}
+        </BarTitle>
       </TopBar>
       <div className={`${NARROW_COLUMN} @container`} data-slot="shared-with-me">
+        <PageHeading ref={heading}>{words.title}</PageHeading>
         <p className="mb-3 text-sm text-muted-foreground">{words.about}</p>
         {list.isPending ? (
           <ListSkeleton />

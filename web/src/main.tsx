@@ -6,10 +6,13 @@ import App from './App.tsx'
 import { installAppReady } from './lib/appReady'
 import { installStaleChunkHandler } from './lib/staleChunk'
 import { installTitleBar } from './lib/titleBar'
+import { installWindowEdges } from './lib/windowEdges'
 
 installStaleChunkHandler()
 // Before the first render: the rows at the window's top ask as they mount whether the window has a title bar.
 installTitleBar()
+// So that the first page drawn already reaches the window's edges.
+installWindowEdges()
 
 const root = document.getElementById('root')!
 installAppReady(root)

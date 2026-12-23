@@ -111,12 +111,10 @@ describe('the tour on a first sign-in', () => {
   it('stays usable on a short or landscape phone screen, and keeps still for those who ask for less motion', async () => {
     await openApp()
     await settle(() => tour() !== null, 'the tour')
-    const cls = tour()!.className
-    // It scrolls when the screen is shorter than the step, and keeps clear of the notch and the home bar.
-    expect(cls).toMatch(/\boverflow-y-auto\b/)
-    expect(cls).toMatch(/max-h-\[100svh\]|max-h-svh/)
-    expect(cls).toMatch(/safe-area-inset-top/)
-    expect(cls).toMatch(/safe-area-inset-bottom/)
+    // It scrolls when the screen is shorter than the step, and keeps clear of the notch and the home bar as every dialog
+    // that is the whole window does (edges.css).
+    expect(tour()!.className).toMatch(/\boverflow-y-auto\b/)
+    expect(tour()!.dataset.layer).toBe('dialog')
     // The step's slide and the progress dots do not move for prefers-reduced-motion.
     const step = tour()!.querySelector('[data-slot="tour-step"]')!
     expect(step.className).toMatch(/motion-reduce:animate-none/)
@@ -176,7 +174,7 @@ describe('the tour on a first sign-in', () => {
   it('is full-screen on a phone, and its buttons are the Button size with no height of their own', async () => {
     await openApp()
     await settle(() => tour() !== null, 'the tour')
-    expect(tour()!.className).toContain('max-sm:h-svh')
+    expect(tour()!.hasAttribute('data-full')).toBe(true)
     for (const b of [to.tour.skip, to.tour.next])
       expect(buttonNamed(b)!.className).not.toMatch(
         /(^|\s)(?!pointer-coarse:)(?:[\w@-]+:)*(h|min-h|size)-(9|10|11)(\s|$)/,

@@ -12,7 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { isSettingsPath } from '@/components/settings/useSettings'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
-import { activeEntry, type NavPlace } from './navEntries'
+import { activeEntry, isDocumentPath, type NavPlace } from './navEntries'
 import { isAdminPath } from './realm'
 
 interface Kept {
@@ -143,6 +143,8 @@ export function useNavPlaces({
   const navigate = useNavigate()
   const { key, pathname } = location
   const addr = pathname + location.search + location.hash
+  // A move that takes a page's place and is to start at its top (Back with nothing before it, BackButton).
+  const top = type === 'REPLACE' && (location.state as { top?: boolean } | null)?.top === true
   const active = activeEntry(pathname)
 
   // The entry of the history on the screen; null while the settings lie over it, or before its page is.
@@ -178,7 +180,8 @@ export function useNavPlaces({
     covered.current = false
     here.current = key
     last.current = { addr, pathname, key }
-    if (places && isPlace(active)) memory.places.set(active, { to: addr, key })
+    // A document is not a place to come back to: it has no bar, so a press could only lead there and Back out again.
+    if (places && isPlace(active) && !isDocumentPath(pathname)) memory.places.set(active, { to: addr, key })
     if (before && !isAdminPath(before.pathname) && isAdminPath(pathname))
       keepReturn({ to: before.addr, y: memory.scrolls.get(before.key) ?? 0, person, tenant })
     const want = memory.going?.to === addr ? memory.going : null
@@ -192,11 +195,11 @@ export function useNavPlaces({
       ? want.y
       : type === 'POP'
         ? memory.scrolls.get(key)
-        : type === 'PUSH' && moved && !location.hash
+        : (type === 'PUSH' || top) && moved && !location.hash
           ? 0
           : undefined
     if (y !== undefined) stop.current = restoreScroll(y)
-  }, [places, person, tenant, space, addr, key, pathname, location.hash, active, type])
+  }, [places, person, tenant, space, addr, key, pathname, location.hash, top, active, type])
 
   useEffect(() => {
     // The browser would scroll the page that is still on the screen; it does so again for a reload.

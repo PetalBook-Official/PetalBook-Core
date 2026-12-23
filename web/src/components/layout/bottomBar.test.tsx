@@ -67,7 +67,6 @@ describe('where the bar is', () => {
 
   it.each([
     [(fx: FixtureServer) => `${home(fx)}recent`, 'home'],
-    [(fx: FixtureServer) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}`, 'home'],
     [() => '/todos', 'home'],
     [(fx: FixtureServer) => `${home(fx)}search?q=a`, 'search'],
     [() => '/notifications', 'notifications'],
@@ -77,6 +76,47 @@ describe('where the bar is', () => {
     app = await openApp(path)
     await barShown()
     expect(on()).toBe(id)
+  })
+
+  it('is away on a document, whose room at the bottom keeps the home indicator’s alone', async () => {
+    app = await openApp((fx) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}`)
+    await barShown()
+    expect(bar()!.dataset.state).toBe('away')
+    expect(bar()!.hasAttribute('inert')).toBe(true)
+    // Not "away", which says the keyboard is over the bottom and takes the safe area too (index.css).
+    expect(document.documentElement.dataset.bottomBar).toBeUndefined()
+    await act(async () => {
+      document.documentElement.setAttribute(SHELL_ATTR, '')
+      await Promise.resolve()
+    })
+    expect(document.documentElement.dataset.bottomBar).toBe('away')
+  })
+
+  it('stays away under the settings of a document, and is back on a list', async () => {
+    app = await openApp((fx) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}`)
+    await barShown()
+    await act(async () => {
+      window.history.pushState({}, '', '/settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(bar()!.dataset.state).toBe('away')
+    await act(async () => {
+      window.history.pushState({}, '', `${home(app!.fx)}recent`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle(() => bar()!.dataset.state === 'shown', 'the bar on the list')
+    expect(document.documentElement.dataset.bottomBar).toBe('shown')
+  })
+
+  it('is still away when the settings of a document were loaded again', async () => {
+    app = await openApp(
+      '/settings/profile',
+      // What the history holds of the entry after a reload: the page under the settings.
+      { state: (fx) => ({ usr: { from: `${home(fx)}p/${fx.data.spaces[0].pages[0].id}` }, key: 'settings', idx: 1 }) },
+    )
+    await barShown()
+    expect(bar()!.dataset.state).toBe('away')
+    expect(document.documentElement.dataset.bottomBar).toBeUndefined()
   })
 
   it('is not on the pages around the app', async () => {
@@ -202,6 +242,29 @@ describe('what the entries do', () => {
   })
 })
 
+describe('Home after a document', () => {
+  it('is not the document: a press from Me leads to a page with the bar', async () => {
+    let page = ''
+    app = await openApp((fx) => {
+      page = `${home(fx)}p/${fx.data.spaces[0].pages[0].id}`
+      return '/me'
+    })
+    await barShown()
+    await act(async () => {
+      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+      const state = { idx: idx + 1, key: 'document' }
+      window.history.pushState(state, '', page)
+      window.dispatchEvent(new PopStateEvent('popstate', { state }))
+    })
+    await settle(() => document.querySelector('.pb-title') !== null, 'the page')
+    await click(document.querySelector('header [data-slot="bar-back"]'))
+    await settle(() => where() === '/me', 'Me again')
+    await click(entry('home'))
+    await settle(() => where() === home(app!.fx), 'home')
+    expect(bar()!.dataset.state).toBe('shown')
+  })
+})
+
 describe('with the keyboard up', () => {
   it('goes away for the editor’s bar, cannot be reached then, and comes back', async () => {
     app = await openApp(home)
@@ -256,7 +319,7 @@ describe('in a shell that draws the bar', () => {
     await settle(() => told().at(-1)?.canCreate === true, 'the state')
     expect(bar()).toBeNull()
     expect(document.documentElement.dataset.bottomBar).toBeUndefined()
-    expect(told().at(-1)).toEqual({ active: 'home', visible: true, unread: 0, canCreate: true })
+    expect(told().at(-1)).toEqual({ active: 'home', visible: true, unread: 0, canCreate: true, room: true })
     // Its drawer has no button: what is in it is on Home and on Me.
     expect(document.querySelector(`[data-sidebar="trigger"]`)).toBeNull()
     await act(async () => shell!.emit('nav.select', { id: 'me' }))
@@ -265,11 +328,185 @@ describe('in a shell that draws the bar', () => {
     await act(async () => shell!.emit('nav.select', { id: 'search' }))
     await settle(() => document.querySelector('[data-search-dialog]') !== null, 'the search')
     await settle(() => told().at(-1)?.visible === false, 'the bar under it')
+    // A dialog over a page that keeps the bar's room: a shell is to hold the page still.
+    expect(told().at(-1)?.room).toBe(true)
     await act(async () => shell!.emit('nav.select', { id: 'nonsense' }))
     expect(where()).toBe('/me')
     await app.close()
     app = undefined
     expect(told().at(-1)?.visible).toBe(false)
+  })
+
+  const go = (path: string) =>
+    act(async () => {
+      window.history.pushState({}, '', path)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+  const insets = (more: object) =>
+    act(async () => shell!.emit('insets', { top: 0, right: 84, bottom: 34, left: 0, ...more }))
+  const visible = () => told().at(-1)?.visible
+  const document_ = () => `/s/${where().split('/')[2]}/p/01ANYPAGE`
+
+  it('is to hide it in a document and in the settings while it is at the bottom', async () => {
+    shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select', 'insets'], controls: 'none' })
+    app = await openApp(home)
+    await settle(() => visible() === true, 'the bar')
+    const page = document_()
+    // A shell that says nothing of the place has it at the bottom.
+    await insets({})
+    expect(visible()).toBe(true)
+    await go(page)
+    await settle(() => visible() === false, 'the document')
+    await go('/me')
+    await settle(() => visible() === true, 'the first page')
+    await go('/settings/account')
+    await settle(() => visible() === false, 'the settings')
+  })
+
+  it('is to keep it in both while it is at the side, but not under a dialog, and says so as the place changes', async () => {
+    shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select', 'insets'], controls: 'none' })
+    app = await openApp(home)
+    await settle(() => visible() === true, 'the bar')
+    await go(document_())
+    await settle(() => visible() === false, 'the document')
+    const before = told().length
+    await insets({ bar: 'side' })
+    expect(told().length).toBe(before + 1)
+    expect(visible()).toBe(true)
+    await insets({ bar: 'bottom' })
+    expect(visible()).toBe(false)
+    await insets({ bar: 'side' })
+    await go('/me')
+    await settle(() => told().at(-1)?.canCreate === true, 'the space')
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => visible() === false, 'the quick note over the page')
+  })
+
+  describe('at the side', () => {
+    const open = async (path: string | ((fx: FixtureServer) => string)) => {
+      shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select', 'insets'], controls: 'none' })
+      app = await openApp(path)
+      await insets({ bar: 'side' })
+      await settle(() => visible() === true && told().at(-1)?.canCreate === true, 'the bar')
+    }
+    const select = (id: string) => act(async () => shell!.emit('nav.select', { id }))
+    const searching = () => document.querySelector('[data-search-dialog]') !== null
+    const settings = () => document.querySelector('[data-slot="settings-dialog"]') !== null
+    const openSettings = async () => {
+      const way = () =>
+        [...document.querySelectorAll('main button')].find((b) => b.textContent?.trim() === t.userMenu.settings) ?? null
+      await settle(() => way() !== null, 'the way in')
+      await click(way())
+      await settle(settings, 'the settings')
+    }
+
+    it('stays beside the settings and beside the search, which is then the entry that is on', async () => {
+      await open('/me')
+      await openSettings()
+      await act(async () => {})
+      expect(told().at(-1)).toMatchObject({ active: 'me', visible: true })
+      await insets({ bar: 'bottom' })
+      expect(visible()).toBe(false)
+      await insets({ bar: 'side' })
+      await select('me')
+      await settle(() => !settings() && where() === '/me', 'the first page of Me')
+      await select('search')
+      await settle(searching, 'the search')
+      expect(told().at(-1)).toMatchObject({ active: 'search', visible: true })
+      // At the bottom it would lie on the search.
+      await insets({ bar: 'bottom' })
+      expect(told().at(-1)).toMatchObject({ active: 'me', visible: false })
+    })
+
+    it('goes for a dialog over the settings, and is back after it', async () => {
+      await open('/me')
+      await openSettings()
+      const portal = document.querySelector('[data-slot="settings-dialog"]')!.parentElement!
+      const over = document.createElement('div')
+      over.innerHTML = '<div data-slot="dialog-overlay"></div>'
+      await act(async () => void portal.appendChild(over))
+      await settle(() => visible() === false, 'the dialog over the settings')
+      await act(async () => over.remove())
+      await settle(() => visible() === true, 'the settings alone')
+    })
+
+    it('stays beside a page of the settings whose picture has a layer of its own, also after a real dialog', async () => {
+      await open('/me')
+      await openSettings()
+      await settle(() => document.querySelector('[data-section="profile"]') !== null, 'the list')
+      await click(document.querySelector('[data-section="profile"]'))
+      await settle(() => document.querySelector('[data-slot="avatar-overlay"]') !== null, 'the picture')
+      const note = document.createElement('div')
+      await act(async () => void document.body.appendChild(note))
+      await act(async () => note.remove())
+      expect(visible()).toBe(true)
+    })
+
+    it('a second press before the settings are gone takes the place of the first', async () => {
+      await open('/me')
+      await openSettings()
+      await act(async () => {
+        shell!.emit('nav.select', { id: 'search' })
+        shell!.emit('nav.select', { id: 'home' })
+      })
+      await settle(() => !settings() && where() !== '/me', 'home')
+      await act(async () => void (await new Promise((done) => setTimeout(done, 50))))
+      expect(where()).toMatch(/^\/s\/[^/]+\/$/)
+      expect(searching()).toBe(false)
+    })
+
+    it('Search again changes nothing, the page’s own entry closes it, and another one leaves it', async () => {
+      await open(home)
+      const at = where()
+      await select('search')
+      await settle(searching, 'the search')
+      const dialog_ = document.querySelector('[data-search-dialog]')
+      await select('search')
+      expect(document.querySelector('[data-search-dialog]')).toBe(dialog_)
+      await select('home')
+      await settle(() => !searching(), 'the page under it')
+      expect(where()).toBe(at)
+      await select('search')
+      await settle(searching, 'the search again')
+      await select('me')
+      await settle(() => !searching() && where() === '/me', 'Me')
+      expect(told().at(-1)).toMatchObject({ active: 'me', visible: true })
+    })
+
+    it('New and Search leave the settings for the page under them first', async () => {
+      await open('/me')
+      await openSettings()
+      await select('search')
+      await settle(() => searching() && !settings(), 'the search alone')
+      expect(where()).toBe('/me')
+      await settle(() => document.activeElement?.closest('[data-search-dialog]') != null, 'the field')
+      expect(document.activeElement?.tagName).toBe('INPUT')
+      await select('new')
+      await settle(() => !searching() && dialog() !== null, 'the quick note alone')
+      expect(settings()).toBe(false)
+      expect(visible()).toBe(false)
+    })
+  })
+
+  it('is not to show it on a document, and is to again on the list', async () => {
+    shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select'], controls: 'none' })
+    app = await openApp((fx) => `${home(fx)}recent`)
+    await settle(() => told().at(-1)?.visible === true, 'on the list')
+    await settle(() => document.querySelector('a[href*="/p/"]') !== null, 'the list')
+    await click(document.querySelector('a[href*="/p/"]'))
+    await settle(() => told().at(-1)?.visible === false, 'on the document')
+    expect(told().at(-1)?.room).toBe(false)
+    // The settings over it: still a document under them.
+    await act(async () => {
+      window.history.pushState({}, '', '/settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(told().at(-1)).toMatchObject({ visible: false, room: false })
+    await act(async () => window.history.back())
+    await settle(() => !where().startsWith('/settings'), 'the document again')
+    await act(async () => window.history.back())
+    await settle(() => told().at(-1)?.visible === true, 'on the list again')
+    expect(told().at(-1)?.room).toBe(true)
   })
 
   it('is not to show it beside the sidebar of a wider page', async () => {

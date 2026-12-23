@@ -148,7 +148,7 @@ describe('the window’s buttons', () => {
     expect(headLine().map((e) => e.getAttribute('data-slot'))).toContain('switcher')
     expect(group('header[data-fold]')).toEqual(steps())
     // As tall as the top bar beside it, so that the buttons of both stand level.
-    expect(q('[data-slot="sidebar-head"]')!.className).toMatch(/(^| )h-14( |$)/)
+    expect(q('[data-slot="sidebar-head"]')!.className).toMatch(/(^| )h-\(--topbar-row\)( |$)/)
     expect(q('[data-slot="sidebar-head"]')!.hasAttribute('data-titlebar-row')).toBe(false)
   })
 
@@ -288,6 +288,25 @@ describe('the administration', () => {
   })
 })
 
+describe('a document in a narrow window without a title bar', () => {
+  it('has one Back, the group’s own, and keeps the sidebar’s button', async () => {
+    app = await bootApp({ shell: { controls: 'right' }, phone: true })
+    await settle(() => q('header[data-fold]') !== null, 'the bar')
+    const { spaceApi } = await import('@/api/client')
+    await settle(() => window.location.pathname.includes('/s/'), 'the space')
+    const space = window.location.pathname.match(/\/s\/([^/]+)/)![1]
+    const id = (await spaceApi(space).listPages()).items[0].id
+    await act(async () => {
+      window.history.pushState({}, '', `/s/${space}/p/${id}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle(() => q('.pb-title') !== null, 'the document')
+    expect(document.querySelectorAll('[data-slot="bar-back"]')).toHaveLength(0)
+    expect(group('header[data-fold]')).toContain('toggle')
+    expect(group('header[data-fold]').filter((n) => n === t.nav.back)).toHaveLength(1)
+  })
+})
+
 describe('the print bar and the bar’s loading shape', () => {
   async function draw(node: ReactNode, shell: boolean) {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null)
@@ -297,15 +316,19 @@ describe('the print bar and the bar’s loading shape', () => {
     const uninstall = installTitleBar()
     const { TopBarSkeleton } = await import('@/components/skeletons')
     const { SidebarProvider } = await import('@/components/ui/sidebar')
+    // The router of the same load of the modules as the bar.
+    const { MemoryRouter } = await import('react-router')
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
     await act(async () =>
       root.render(
-        <SidebarProvider open={false}>
-          <TopBarSkeleton />
-          {node}
-        </SidebarProvider>,
+        <MemoryRouter>
+          <SidebarProvider open={false}>
+            <TopBarSkeleton />
+            {node}
+          </SidebarProvider>
+        </MemoryRouter>,
       ),
     )
     return async () => {

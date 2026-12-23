@@ -3,6 +3,7 @@ import {
   Download,
   Flag,
   ExternalLink,
+  Folder,
   FolderInput,
   Globe,
   GlobeLock,
@@ -16,9 +17,10 @@ import {
   Bell,
   Pin,
   PinOff,
+  Plus,
   Maximize2,
   Save,
-  Star,
+  Search,
   Trash2,
   UserPlus,
 } from 'lucide-react'
@@ -27,7 +29,6 @@ import { toast } from 'sonner'
 import {
   useCanExport,
   useCan,
-  useCanFavorite,
   useSession,
   usePage,
   usePinPage,
@@ -37,7 +38,6 @@ import {
   useUrls,
 } from '@/api/hooks'
 import { ActionMenu, type ActionGroup, type ActionItem } from '@/components/ui/action-menu'
-import { useToggleFavorite } from '@/components/favorites/StarButton'
 import { useFileOps } from '@/components/files/FileOps'
 import { useBarFold } from '@/components/layout/TopBar'
 import { FOLD } from '@/components/layout/topBarFold'
@@ -52,6 +52,11 @@ import { ttd } from '@/i18n/todos'
 import { todosEn } from '@/i18n/todos/en-US'
 import { todosZhCN } from '@/i18n/todos/zh-CN'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useQuickCapture } from '@/components/layout/QuickCapture'
+import { useSearchDialog } from '@/components/search/SearchDialog'
+import { tnav } from '@/i18n/nav'
+import { navLabel } from '@/lib/navEntries'
+import { useShellBarPlace } from '@/lib/windowEdges'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
@@ -143,15 +148,18 @@ export function PageMenu({
   onDelete: () => void
 }) {
   const fold = useBarFold()
+  const search = useSearchDialog()
+  const capture = useQuickCapture()
+  // A phone has no bar at the bottom of a document (BottomBar): Search and New are here. A shell's bar at the side stays.
   const phone = useIsMobile()
+  const barPlace = useShellBarPlace()
+  const barAway = phone && barPlace !== 'side' && !peek
   const space = useSpaceId()
   const urls = useUrls()
   const ops = useFileOps()
   const data = usePage(space, page).data
   const pin = usePinPage()
   const unpin = useUnpinPage()
-  const canFavorite = useCanFavorite()
-  const favorite = useToggleFavorite(canFavorite ? { kind: 'page', target: page } : null)
   const publish = usePublishPage()
   // Making a page public is a commit of its header, and the manage role's alone (publish.page).
   // Where there are accounts the switch is in the Share dialog of the page.
@@ -184,6 +192,31 @@ export function PageMenu({
         icon: <ExternalLink />,
         onSelect: () => void window.open(urls.page(page), '_blank', 'noopener'),
       },
+    // A narrow window has no path in its bar: the one step up from it that Back does not promise.
+    folder: phone &&
+      !peek && {
+        id: 'folder',
+        label: t.pageMenu.goToFolder,
+        keywords: `${bothLabels((m) => m.pageMenu.goToFolder)} ${bothWords('goToFolder')}`,
+        icon: <Folder />,
+        onSelect: () => void navigate(urls.folder(folder)),
+      },
+    search: barAway && {
+      id: 'search',
+      label: navLabel('search'),
+      keywords: `${bothLabels((m) => m.nav.search)} search find`,
+      icon: <Search />,
+      onSelect: search.open,
+    },
+    new: barAway && {
+      id: 'new',
+      label: navLabel('new'),
+      keywords: `${bothLabels((m) => m.nav.quickNote)} new note`,
+      icon: <Plus />,
+      disabled: !capture.available,
+      reason: capture.available ? undefined : tnav.readOnly,
+      onSelect: capture.open,
+    },
     history: {
       id: 'history',
       label: t.history.open,
@@ -198,15 +231,6 @@ export function PageMenu({
         keywords: `${bothLabels((m) => m.pageLinks.backlinksOpen)} ${bothLabels((m) => m.pageLinks.backlinksClose)} ${bothWords('backlinks')}`,
         icon: <Link2 />,
         onSelect: onBacklinks,
-      },
-    favorite: fold >= FOLD.extras &&
-      canFavorite && {
-        id: 'favorite',
-        label: favorite.on ? t.fav.removePage : t.fav.addPage,
-        keywords: `${bothLabels((m) => m.fav.addPage)} ${bothLabels((m) => m.fav.removePage)} ${bothWords('favorite')}`,
-        icon: <Star className={favorite.on ? 'fill-amber-400 text-amber-500' : ''} />,
-        disabled: favorite.busy,
-        onSelect: favorite.toggle,
       },
     // The bell of the bar does it on a wide screen; a phone's bar has none, and a bar that folded it away has it here.
     remind: !!onRemind &&
@@ -340,6 +364,7 @@ export function PageMenu({
   }
   const only = (...ids: string[]) => ids.map((id) => actions[id]).filter((a): a is ActionItem => !!a)
   const groups: ActionGroup[] = [
+    { id: 'go', actions: only('folder', 'search', 'new') },
     { id: 'open', actions: only('openFull', 'newTab') },
     {
       id: 'page',
@@ -347,7 +372,6 @@ export function PageMenu({
         'share',
         'history',
         'backlinks',
-        'favorite',
         'remind',
         'save',
         'pin',

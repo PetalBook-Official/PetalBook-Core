@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useNavigate } from 'react-router'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { spaceUrls } from '@/lib/urls'
@@ -8,8 +9,10 @@ import { fitScreen } from './shared'
 // From the administration: asks the reason, then opens the space with the view on.
 export function ViewDialog({ space, name, onClose }: { space: string; name: string; onClose: () => void }) {
   const navigate = useNavigate()
+  // Closing is refused while the reason is being sent: opened again it would offer it to be sent a second time.
+  const sending = useRef(false)
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open asks onOpenChange={(o) => !o && !sending.current && onClose()}>
       <DialogContent className={`${fitScreen} sm:max-w-md`} data-slot="view-dialog">
         <DialogHeader>
           <DialogTitle>{tg.view.title(name)}</DialogTitle>
@@ -19,6 +22,7 @@ export function ViewDialog({ space, name, onClose }: { space: string; name: stri
           space={space}
           name={name}
           onCancel={onClose}
+          sending={sending}
           onStarted={() => {
             onClose()
             void navigate(spaceUrls(space).home())

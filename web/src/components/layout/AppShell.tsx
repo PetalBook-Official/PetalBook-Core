@@ -13,7 +13,7 @@ import { DropShortcut } from '@/components/drop/DropShortcut'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { useTenant } from './TenantProvider'
 import { viewAsId } from '@/lib/viewAs'
-import { useWidthClass } from '@/hooks/use-width-class'
+import { useWideTouch, useWidthClass } from '@/hooks/use-width-class'
 import { MainWidthProvider } from '@/hooks/use-main-width'
 import { preloadSettingsWhenIdle } from '@/lib/preload'
 import { isAdminPath, realmOf } from '@/lib/realm'
@@ -53,16 +53,18 @@ export function AppShell() {
   const cls = useWidthClass()
   const [main, setMain] = useState<HTMLElement | null>(null)
   const [open, setOpen] = useState(() => sidebarOpenAt(cls))
-  const [seen, setSeen] = useState(cls)
-  if (seen !== cls) {
-    setSeen(cls)
+  // (On a touch screen it starts open from another width than the class's.)
+  const at = `${cls} ${useWideTouch()}`
+  const [seen, setSeen] = useState(at)
+  if (seen !== at) {
+    setSeen(at)
     setOpen(sidebarOpenAt(cls))
   }
   return (
     <SidebarProvider
       ref={setWrapper}
       // The administration's folded rail of icons.
-      style={{ '--sidebar-width-icon': '4rem' } as CSSProperties}
+      style={{ '--sidebar-width-icon': 'calc(4rem + var(--side-l))' } as CSSProperties}
       open={open}
       onOpenChange={(next) => {
         rememberSidebar(cls, next)

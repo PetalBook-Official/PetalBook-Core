@@ -55,7 +55,7 @@ function ScopesFailed() {
   const { trying, retry, error } = useScopesState()
   return (
     <div className={`transition-opacity duration-fast ${trying ? 'opacity-60' : ''}`}>
-      <ErrorState message={tc.scopesFailed} onRetry={retry} error={error} />
+      <ErrorState place="list" message={tc.scopesFailed} onRetry={retry} error={error} />
     </div>
   )
 }

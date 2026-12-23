@@ -47,7 +47,7 @@ import { TAG_ATTR, TagColorMenu, useOpenTagColorMenu } from '@/components/TagCol
 import { isTagColor } from '@/lib/tagColors'
 import { tagPillClass, tagPillStyle } from '@/components/TagChip'
 import { useSearchDialog } from '@/components/search/SearchDialog'
-import { useOpenSettings } from '@/components/settings/useSettings'
+import { useOpenSettingsFront } from '@/components/settings/useSettings'
 import { Button } from '@/components/ui/button'
 import { ENTRY_ATTR, FileContextMenu } from '@/components/files/FileContextMenu'
 import { useFileOps } from '@/components/files/FileOps'
@@ -834,7 +834,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   const { id, spaces } = useActiveSpace()
   const ops = useFileOps()
   const { write } = useSpacePermissions()
-  const openSettings = useOpenSettings()
+  const openSettings = useOpenSettingsFront()
   const accounts = session?.mode === 'accounts'
   const dropAvailable = useDropAvailable()
   // The pages opened by a link: the person's own, like the drop area, and on its terms.
@@ -886,7 +886,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
       <SidebarHeader className={`gap-3 p-3 pb-1 ${tall ? 'pt-0' : ''}`}>
         <div
           data-slot="sidebar-head"
-          className={`flex items-center gap-1 ${tall ? '-mx-3 h-14 shrink-0 pr-3 pb-px pl-[max(0.75rem,var(--row-l,0px))]' : ''} ${tall ? (beside ? '-mb-1.5' : '-mb-3') : ''}`}
+          className={`flex items-center gap-1 ${tall ? '-mx-3 h-(--topbar-row) shrink-0 pr-3 pb-px pl-[max(0.75rem,var(--row-l,0px))]' : ''} ${tall ? (beside ? '-mb-1.5' : '-mb-3') : ''}`}
           {...(top ? { 'data-titlebar-row': '' } : {})}
         >
           {beside ? (
@@ -1004,7 +1004,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                 size="icon"
                 aria-label={t.nav.settings}
                 title={t.nav.settings}
-                onClick={() => openSettings(accounts ? 'profile' : 'preferences')}
+                onClick={openSettings}
                 {...settingsPreload}
               >
                 <Settings className="size-4" />

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { TopBar } from '@/components/layout/TopBar'
@@ -9,6 +10,7 @@ import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { DownloadsButton } from './DownloadsButton'
+import { installDomShims } from '@/testing/harness'
 
 vi.mock('@/components/notifications/NotificationBell', () => ({ NotificationBell: () => <i data-testid="bell" /> }))
 vi.mock('@/components/layout/SidebarToggle', () => ({ SidebarToggle: () => null }))
@@ -38,13 +40,16 @@ async function mount(node = <DownloadsButton />) {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  await act(async () => root!.render(node))
+  await act(async () => root!.render(<MemoryRouter>{node}</MemoryRouter>))
 }
 
 const icon = () => host!.querySelector<HTMLButtonElement>('button[data-slot="downloads"]')
 const send = (state: string, progress: number | null = null) =>
   act(async () => fake!.emit('downloads.changed', { state, progress }))
 const ring = () => host!.querySelector('[data-slot="downloads-ring"]')
+
+// At once: a describe below keeps the media queries it finds, and puts them back.
+installDomShims()
 
 describe('the download icon', () => {
   it('has a name of one form for every state, in both languages', () => {

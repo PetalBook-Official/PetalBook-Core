@@ -102,7 +102,7 @@ export function ApiDrawer({
     onClose()
   }
   return (
-    <Sheet open onOpenChange={(o) => !o && close()}>
+    <Sheet open asks onOpenChange={(o) => !o && close()}>
       <SheetContent
         side="right"
         data-slot="api-drawer"

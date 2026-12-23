@@ -718,7 +718,7 @@ function Opened({
         </div>
       )}
       {notice}
-      <div className="flex justify-end max-sm:pb-[env(safe-area-inset-bottom)]">
+      <div className="dialog-foot">
         <Button ref={back} type="button" variant="outline" onClick={onBack}>
           {tps.back}
         </Button>

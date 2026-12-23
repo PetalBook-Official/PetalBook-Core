@@ -7,6 +7,7 @@ import { reverifyData, type ReverifyRec } from '@/api/fixtures/routes/reverify'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/reverify'
 import { click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
+import { expectCompactHit } from '@/testing/touch'
 import { reverifyLeave } from './ReverifyDialog'
 
 // The step that asks a person to verify again before a high-risk action: one dialog for every such action, the
@@ -73,9 +74,12 @@ describe('verifying again before a high-risk action', () => {
     )
     expect(order.findIndex((s) => s.includes(tr.passkey))).toBeLessThan(order.indexOf('password'))
     expect(order.indexOf('password')).toBeLessThan(order.findIndex((s) => s.includes(tr.emailMe)))
-    // Touch targets are 44px on a phone.
-    for (const b of [button(tr.passkey), button(tr.emailMe), button(tr.passwordSubmit)])
-      expect(b!.className).toContain('h-11')
+    // As wide as their words, at the right, and 44 px to a finger.
+    for (const b of [button(tr.passkey), button(tr.emailMe), button(tr.passwordSubmit)]) {
+      expect(b!.className).toContain('self-end')
+      expect(b!.className).not.toContain('w-full')
+      expectCompactHit(b!)
+    }
     expect(input('input[type="password"]').autocomplete).toBe('current-password')
   })
 

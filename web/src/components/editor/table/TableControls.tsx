@@ -229,7 +229,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           >
             <GripHorizontal className="size-3.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="center" collisionPadding={8} className="min-w-52 max-w-[calc(100vw-1rem)]">
+          <DropdownMenuContent align="center" className="min-w-52 max-w-[calc(100vw-1rem)]">
             <ColumnItems editor={editor} cell={cell} />
           </DropdownMenuContent>
         </ExclusiveMenu>
@@ -246,12 +246,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           >
             <GripVertical className="size-3.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="center"
-            side="right"
-            collisionPadding={8}
-            className="min-w-52 max-w-[calc(100vw-1rem)]"
-          >
+          <DropdownMenuContent align="center" side="right" className="min-w-52 max-w-[calc(100vw-1rem)]">
             <RowItems editor={editor} cell={cell} />
           </DropdownMenuContent>
         </ExclusiveMenu>
@@ -268,7 +263,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           >
             <Table2 className="size-3" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" collisionPadding={8} className="min-w-44 max-w-[calc(100vw-1rem)]">
+          <DropdownMenuContent align="start" className="min-w-44 max-w-[calc(100vw-1rem)]">
             <TableItems editor={editor} cell={cell} />
           </DropdownMenuContent>
         </ExclusiveMenu>

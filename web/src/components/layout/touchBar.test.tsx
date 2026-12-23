@@ -96,7 +96,13 @@ describe('the button of the sidebar on a touch screen', () => {
       coarse = true
       await setOpen(false)
       expect(ran()).toHaveLength(1)
-      expect(Object.keys(ran()[0]!.from).sort()).toEqual(['backgroundColor', 'borderColor', 'color', 'translate'])
+      expect(Object.keys(ran()[0]!.from).sort()).toEqual([
+        'backgroundColor',
+        'borderColor',
+        'boxShadow',
+        'color',
+        'translate',
+      ])
       await setOpen(true)
       expect(ran()).toHaveLength(1)
     } finally {
@@ -112,7 +118,9 @@ describe('the buttons of the bar on a touch screen', () => {
   it('have icons of 20 px whoever draws them: the bar says it, not each button', () => {
     const rule = css.slice(css.indexOf('@utility bar-icons {')).split('\n}')[0]!
     expect(rule).toContain('@media (pointer: coarse)')
-    expect(rule).toMatch(/:is\(button, a\)[^{]*> svg \{\s*width: 1\.25rem !important;\s*height: 1\.25rem !important;/)
+    expect(rule).toMatch(
+      /:is\(button, a\)[^{]*> svg \{\s*width: min\(1\.25rem, 6\.5vw\) !important;\s*height: min\(1\.25rem, 6\.5vw\) !important;/,
+    )
     for (const frame of [topBarFrame, topBarPanelFrame]) expect(frame.split(' ')).toContain('bar-icons')
   })
 
@@ -174,7 +182,7 @@ describe('the sidebar’s head and the top bar', () => {
     await setOpen(true)
     const head = q('[data-slot="sidebar-head"]')!
     // The line under the bar is part of its height: the head keeps as much free.
-    expect(classes(head)).toEqual(expect.arrayContaining(['h-14', 'pb-px', 'items-center']))
+    expect(classes(head)).toEqual(expect.arrayContaining(['h-(--topbar-row)', 'pb-px', 'items-center']))
     expect(classes(q('[data-slot="sidebar-header"]')!)).toContain('pt-0')
     expect(q('[data-slot="sidebar-inner"]')!.className).toContain('pt-[calc(var(--app-top)-var(--viewas-h))]')
     expect(head.hasAttribute('data-titlebar-row')).toBe(false)

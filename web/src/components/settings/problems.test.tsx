@@ -99,23 +99,17 @@ describe('the close button of the settings dialog', () => {
     expect(close.parentElement).toBe(dialog())
     expect(dialog()!.querySelector('header [data-slot="settings-close"]')).toBeNull()
     expect(close.textContent).toBe(t.settingsUi.close)
-    // On a phone the corner button is as small as anywhere (its tap area is the box of touch-hit), and a way back is drawn next to the title.
+    // As small as anywhere on a touch screen: its tap area is the box of touch-hit.
     expectCompactHit(close)
-    const back = [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === t.settingsUi.back)
-    expect(back).toBeDefined()
     await click(close)
     await settle(() => dialog() === null, 'closed')
   })
 
-  it('keeps clear of the notch and the home bar of a phone: the dialog and its corner button are padded by the safe area', async () => {
+  it('is the whole window on a phone, clear of the notch and the home bar as everything over the page is', async () => {
     m = await mount(routes, { entries: ['/', '/settings/profile'], signIn: true, fixtures: { mode: 'accounts' } })
     await settle(() => dialog() !== null, 'dialog')
-    for (const side of ['top', 'right', 'bottom', 'left'])
-      expect(dialog()!.className, side).toContain(`env(safe-area-inset-${side})`)
-    const close = dialog()!.querySelector<HTMLElement>('[data-slot="settings-close"]')!
-    expect(close.className).toContain('env(safe-area-inset-top)')
-    expect(close.className).toContain('env(safe-area-inset-right)')
-    // On a desktop it is a window with no inset.
-    expect(dialog()!.className).toContain('md:p-0')
+    // Its corner button is placed inside the border that keeps the edges clear (edges.css).
+    expect(dialog()!.dataset.layer).toBe('window')
+    expect(dialog()!.className).toContain('inset-0')
   })
 })

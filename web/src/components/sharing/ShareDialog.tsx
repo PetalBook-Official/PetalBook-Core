@@ -172,7 +172,7 @@ function removalQuestion(h: Holder, org?: string): Question {
   return { title: t.members.removeTitle, text, confirm: t.members.removeConfirm }
 }
 
-const ACTIONS = 'flex flex-wrap justify-end gap-2 max-sm:pb-[env(safe-area-inset-bottom)]'
+const ACTIONS = 'dialog-foot'
 
 // A question of its own step. The focus is on the way back.
 export function Ask({
@@ -267,7 +267,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
         {notice.text}
       </FormNotice>
       {/* In reach however many are found and chosen. */}
-      <div className="sticky -bottom-4 -mx-4 -mb-4 flex flex-wrap justify-end gap-2 border-t bg-popover px-4 pt-3 pb-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-4 dialog-foot">
         <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}
         </Button>
@@ -395,11 +395,11 @@ export function Footer({
   }
   const Icon = copied ? Check : Copy
   return (
-    <div className="sticky -bottom-4 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-4 pt-3 pb-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+    <div className="sticky -bottom-4 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-4 pt-3 pb-4">
       <FormNotice className="mb-3">{failed ? tsh.copyFailed : ''}</FormNotice>
-      <div className="flex min-w-0 flex-wrap justify-between gap-2">
+      <div className="dialog-foot">
         {url !== null && (
-          <Button ref={button} type="button" variant="outline" onClick={copy}>
+          <Button ref={button} type="button" variant="outline" className="mr-auto" onClick={copy}>
             <Icon key={String(copied)} aria-hidden="true" className="pb-fade" />
             {/* Both sets of words take the room of the longer: the button keeps its width. */}
             <span className="grid text-center *:[grid-area:1/1]">
@@ -408,7 +408,7 @@ export function Footer({
             </span>
           </Button>
         )}
-        <Button ref={url === null ? button : undefined} type="button" className="ml-auto" onClick={onClose}>
+        <Button ref={url === null ? button : undefined} type="button" onClick={onClose}>
           {tsh.done}
         </Button>
       </div>

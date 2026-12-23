@@ -457,6 +457,7 @@
  },
  "DELETE /api/spaces/default/pages/{}/draft 409": {
   "committed?": {
+   "merged?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -645,6 +646,7 @@
  },
  "DELETE /api/spaces/{}/pages/{}/draft 409": {
   "committed?": {
+   "merged?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -5147,6 +5149,7 @@
  "GET /api/spaces/default/pages/{} 200": {
   "body": "string",
   "committed?": {
+   "merged?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -5154,6 +5157,7 @@
   "draft?": {
    "baseRev": "string",
    "body": "string",
+   "merged?": "boolean",
    "meta": {
     "created": "string",
     "id": "string",
@@ -5168,6 +5172,7 @@
     "title": "string"
    },
    "stale": "boolean",
+   "textRev?": "string",
    "updated": "string",
    "version": "string"
   },
@@ -6119,6 +6124,7 @@
  "GET /api/spaces/{}/pages/{} 200": {
   "body": "string",
   "committed?": {
+   "merged?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -6126,6 +6132,7 @@
   "draft?": {
    "baseRev": "string",
    "body": "string",
+   "merged?": "boolean",
    "meta": {
     "created": "string",
     "id": "string",
@@ -6140,6 +6147,7 @@
     "title": "string"
    },
    "stale": "boolean",
+   "textRev?": "string",
    "updated": "string",
    "version": "string"
   },
@@ -9635,6 +9643,7 @@
    "at": "string",
    "name": "string"
   },
+  "merged?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -9685,6 +9694,7 @@
  },
  "POST /api/spaces/default/pages/{}/commit 409": {
   "committed?": {
+   "merged?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -10374,6 +10384,7 @@
    "at": "string",
    "name": "string"
   },
+  "merged?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -10424,6 +10435,7 @@
  },
  "POST /api/spaces/{}/pages/{}/commit 409": {
   "committed?": {
+   "merged?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -11702,6 +11714,7 @@
    "at": "string",
    "name": "string"
   },
+  "merged?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -11805,6 +11818,7 @@
  },
  "PUT /api/spaces/default/pages/{}/draft 409": {
   "committed?": {
+   "merged?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -12318,6 +12332,7 @@
    "at": "string",
    "name": "string"
   },
+  "merged?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -12433,6 +12448,7 @@
  },
  "PUT /api/spaces/{}/pages/{}/draft 409": {
   "committed?": {
+   "merged?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   BookOpen,
@@ -46,9 +46,12 @@ import { useOpening, Reveal, Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageEntriesSkeleton } from '@/components/skeletons'
 import { ErrorState, Spinner } from '@/components/common'
+import { isLost } from '@/lib/failure'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
-import { topBarButton, topBarGroup, topBarGroupItem } from '@/components/layout/topBarStyles'
+import { topBarButton } from '@/components/layout/topBarStyles'
 import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
+import { BarGroup } from '@/components/layout/BarStrip'
+import { BarChoice } from '@/components/layout/BarChoice'
 import { TopBar, useBarFold } from '@/components/layout/TopBar'
 import { ViewBar } from '@/components/views/ViewBar'
 import { ManualList } from '@/components/views/ManualList'
@@ -56,6 +59,8 @@ import { useManualOrder } from '@/components/views/useManualOrder'
 import { chunk } from '@/lib/chunk'
 import { MANUAL, MAX_ORDER } from '@/lib/manualOrder'
 import { useWorkingCopy } from '@/components/views/useWorkingCopy'
+import { BarPageTitle } from '@/components/layout/BarPageTitle'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
@@ -66,7 +71,7 @@ import { PinnedSection } from '@/components/files/PinnedSection'
 import { useFileOps } from '@/components/files/FileOps'
 import { SelectionBar } from '@/components/files/SelectionBar'
 import { type BulkSelect } from '@/components/files/BulkSelection'
-import { childFolders, itemKey, type FileItem } from '@/lib/folders'
+import { baseName, childFolders, itemKey, parentOf, type FileItem } from '@/lib/folders'
 import { CREATED, type Day } from '@/lib/dateViews'
 import { loadView, saveView, viewKey, type ListViewMode } from '@/lib/listView'
 import {
@@ -208,20 +213,9 @@ export function ViewSwitch({
 }) {
   const [shown, show] = useListDetails()
   const fold = useBarFold()
-  const item = (m: ListViewMode, label: string, Icon: typeof ListIcon) => (
-    <button
-      key={m}
-      type="button"
-      aria-pressed={mode === m}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={() => onChange(m)}
-      className={topBarGroupItem(mode === m)}
-    >
-      <Icon className="size-4" />
-    </button>
-  )
+  const phone = useIsMobile()
+  // A phone keeps one button per view until the last step, where they do not fit any more (large text, a narrow screen).
+  const modesFrom = phone ? FOLD.secondary : FOLD.switches
   const modes = (
     [
       ['list', t.view.list, ListIcon, true],
@@ -238,22 +232,40 @@ export function ViewSwitch({
   // the views themselves. Its button is there from the first step that has something for it.
   const sortIn = !!sort && fold >= FOLD.sort
   const createIn = !!create && fold >= FOLD.create
-  const modesIn = fold >= FOLD.switches
+  const modesIn = fold >= modesFrom
   // With something that has no other place, the button is there however wide the bar is.
   const always = details.length > 0 || newPage !== undefined
-  const first = sort ? FOLD.sort : create ? FOLD.create : FOLD.switches
+  const first = sort ? FOLD.sort : create ? FOLD.create : modesFrom
+  // The views as the lines of a menu: each with its icon, and a tick at the present one.
+  const choices = (
+    <DropdownMenuRadioGroup
+      value={mode}
+      onValueChange={(v) => {
+        // The layout that is already checked stays: picking it again is not a way to switch it off.
+        if (v !== mode) onChange(v as ListViewMode)
+      }}
+    >
+      {modes.map(([m, label, Icon]) => (
+        <DropdownMenuRadioItem key={m} value={m} disabled={disabled} closeOnClick>
+          <Icon />
+          {label}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
   return (
     <>
-      {/* While the bar has room, one button per view; as it folds, one button that opens the same choices (and the
-          sort and the new folder), so the actions never run over the title. */}
-      <div
-        role="group"
-        aria-label={t.view.label}
-        aria-busy={disabled || undefined}
-        className={`flex ${topBarGroup} ${hideFrom[FOLD.switches]}`}
-      >
-        {modes.map(([m, label, Icon]) => item(m, label, Icon))}
-      </div>
+      {/* While the bar has room, one button per view; as it folds, one button that opens the same choices (and the sort
+          and the new folder), so the actions never run over the title. */}
+      <BarChoice
+        label={t.view.label}
+        value={mode}
+        options={modes.map(([value, label, icon]) => ({ value, label, icon }))}
+        onChange={onChange}
+        disabled={disabled}
+        busy={disabled}
+        className={hideFrom[modesFrom]}
+      />
       {/* The menu itself always opens: what in it needs the list (the views, the sort) waits while the list is busy,
           and what does not (a new folder) is there as its own button was. */}
       <DropdownMenu>
@@ -265,22 +277,7 @@ export function ViewSwitch({
           {modesIn ? <Current className="size-4" /> : <MoreHorizontal className="size-4" />}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-40">
-          {modesIn && (
-            <DropdownMenuRadioGroup
-              value={mode}
-              onValueChange={(v) => {
-                // The layout that is already checked stays: picking it again is not a way to switch it off.
-                if (v !== mode) onChange(v as ListViewMode)
-              }}
-            >
-              {modes.map(([m, label, Icon]) => (
-                <DropdownMenuRadioItem key={m} value={m} disabled={disabled} closeOnClick>
-                  <Icon />
-                  {label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          )}
+          {modesIn && choices}
           {newPage && (
             <>
               {modesIn && <DropdownMenuSeparator />}
@@ -734,6 +731,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     write && scope && dateKey !== '' && dateKey !== CREATED && !creating
       ? (day: Day) => void newPage({ [dateKey]: day })
       : undefined
+  const heading = useRef<HTMLHeadingElement>(null)
+  const folderName =
+    source.kind === 'folder' && source.folder !== '' ? baseName(source.folder) : (ops?.spaceName ?? t.nav.rootFolder)
   const icon = PAGE_ICONS[source.kind === 'recent' ? 'recent' : source.kind === 'tag' ? 'tags' : 'search']
   const empty = emptyText(source, write)
   const treeReady = source.kind !== 'folder' || !ops || ops.ready
@@ -752,6 +752,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   return (
     <PeekProvider order={peekOrder}>
       <TopBar
+        up={source.kind === 'folder' && source.folder !== '' ? urls.folder(parentOf(source.folder)) : urls.home()}
         // What can be done with a selection takes the place of the listing's own controls, and back.
         actionsKey={selection.keys.size > 0 && ops && selectable ? 'selection' : 'listing'}
         actions={
@@ -767,76 +768,78 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             />
           ) : (
             <>
-              {/* In a table the headers of the columns sort. As wide as its longest choice (a select sizes itself so
+              <BarGroup>
+                {/* In a table the headers of the columns sort. As wide as its longest choice (a select sizes itself so
                   when its width is auto), so no choice is cut; from the first fold of the bar it is in the menu. */}
-              {!isTable && !filesPhone && !ranged && (
-                <div className={`relative ${hideFrom[FOLD.sort]}`}>
-                  <NativeSelect
-                    wrapperClassName="w-auto"
-                    className="h-9 w-auto text-[0.8rem] pointer-coarse:text-base!"
-                    aria-label={t.list.sort}
-                    disabled={busy}
-                    value={sortValue}
-                    onChange={(e) => onSort(e.target.value)}
+                {!isTable && !filesPhone && !ranged && (
+                  <div className={`relative ${hideFrom[FOLD.sort]}`}>
+                    <NativeSelect
+                      wrapperClassName="w-auto"
+                      className="h-9 w-auto text-[0.8rem] pointer-coarse:text-base!"
+                      aria-label={t.list.sort}
+                      disabled={busy}
+                      value={sortValue}
+                      onChange={(e) => onSort(e.target.value)}
+                    >
+                      {/* Search defaults to relevance; everything else to newest first. */}
+                      <option value="">{isSearch ? t.list.sorts.relevance : t.list.sorts['-updated']}</option>
+                      {SORTS.filter((s) => isSearch || s !== '-updated').map((s) => (
+                        <option key={s} value={s}>
+                          {t.list.sorts[s]}
+                        </option>
+                      ))}
+                      {/* A view can sort by a property, which the plain choices do not name. */}
+                      {manualOffered && <option value={MANUAL}>{t.list.sorts.manual}</option>}
+                      {state.sort !== '' && !SORTS.includes(state.sort as SortKey) && state.sort !== MANUAL && (
+                        <option value={state.sort}>{t.views.customSort(state.sort.replace(/^-?(prop:)?/, ''))}</option>
+                      )}
+                    </NativeSelect>
+                  </div>
+                )}
+                <ViewSwitch
+                  mode={mode}
+                  onChange={setMode}
+                  table={tableOk}
+                  board={boardOk || typesPending}
+                  read={readOk}
+                  dated={readOk}
+                  disabled={busy}
+                  sort={
+                    !isTable && !filesPhone && !ranged
+                      ? { value: sortValue, onChange: onSort, choices: sortChoices }
+                      : undefined
+                  }
+                  create={
+                    write && source.kind === 'folder' && ops
+                      ? { label: t.manage.newFolder, onSelect: () => ops.newFolder(source.folder) }
+                      : undefined
+                  }
+                  newPage={
+                    write && phone
+                      ? { label: t.list.newPage, disabled: creating, onSelect: () => void newPage() }
+                      : undefined
+                  }
+                  details={details}
+                />
+                {write && source.kind === 'folder' && ops && (
+                  <Button
+                    variant="ghost"
+                    className={`${topBarButton} ${hideFrom[FOLD.create]}`}
+                    onClick={() => ops.newFolder(source.folder)}
+                    title={t.manage.newFolder}
+                    aria-label={t.manage.newFolder}
                   >
-                    {/* Search defaults to relevance; everything else to newest first. */}
-                    <option value="">{isSearch ? t.list.sorts.relevance : t.list.sorts['-updated']}</option>
-                    {SORTS.filter((s) => isSearch || s !== '-updated').map((s) => (
-                      <option key={s} value={s}>
-                        {t.list.sorts[s]}
-                      </option>
-                    ))}
-                    {/* A view can sort by a property, which the plain choices do not name. */}
-                    {manualOffered && <option value={MANUAL}>{t.list.sorts.manual}</option>}
-                    {state.sort !== '' && !SORTS.includes(state.sort as SortKey) && state.sort !== MANUAL && (
-                      <option value={state.sort}>{t.views.customSort(state.sort.replace(/^-?(prop:)?/, ''))}</option>
-                    )}
-                  </NativeSelect>
-                </div>
-              )}
-              <ViewSwitch
-                mode={mode}
-                onChange={setMode}
-                table={tableOk}
-                board={boardOk || typesPending}
-                read={readOk}
-                dated={readOk}
-                disabled={busy}
-                sort={
-                  !isTable && !filesPhone && !ranged
-                    ? { value: sortValue, onChange: onSort, choices: sortChoices }
-                    : undefined
-                }
-                create={
-                  write && source.kind === 'folder' && ops
-                    ? { label: t.manage.newFolder, onSelect: () => ops.newFolder(source.folder) }
-                    : undefined
-                }
-                newPage={
-                  write && phone
-                    ? { label: t.list.newPage, disabled: creating, onSelect: () => void newPage() }
-                    : undefined
-                }
-                details={details}
-              />
-              {write && source.kind === 'folder' && ops && (
-                <Button
-                  variant="ghost"
-                  className={`${topBarButton} ${hideFrom[FOLD.create]}`}
-                  onClick={() => ops.newFolder(source.folder)}
-                  title={t.manage.newFolder}
-                  aria-label={t.manage.newFolder}
-                >
-                  <FolderPlus />
-                </Button>
-              )}
+                    <FolderPlus />
+                  </Button>
+                )}
+              </BarGroup>
               {write && !phone && (
                 <Button
                   size="lg"
                   onClick={() => void newPage()}
                   disabled={creating}
                   aria-label={t.list.newPage}
-                  className="fold-4:w-9 fold-4:px-0"
+                  className="pointer-coarse:rounded-full fold-4:w-9 fold-4:px-0"
                 >
                   {creating ? <Spinner /> : <FilePlus2 />}
                   <span className={hideFrom[FOLD.secondary]}>{creating ? t.list.creating : t.list.newPage}</span>
@@ -846,14 +849,22 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
           )
         }
       >
-        {source.kind === 'folder' ? (
-          // While something is selected the count takes the trail's place on a phone (the selection bar).
-          <div className={`flex min-w-0 ${selection.keys.size > 0 && ops && selectable ? 'fold-3:hidden' : ''}`}>
-            <Breadcrumbs folder={source.folder} />
-          </div>
-        ) : (
-          <BarTitle icon={icon}>{title}</BarTitle>
-        )}
+        {/* While something is selected the count takes this place on a phone (the selection bar). */}
+        <div
+          className={`flex min-w-0 items-center gap-2 ${selection.keys.size > 0 && ops && selectable ? 'fold-3:hidden' : ''}`}
+        >
+          {source.kind === 'folder' ? (
+            phone ? (
+              <BarPageTitle of={heading} text={folderName} />
+            ) : (
+              <Breadcrumbs folder={source.folder} />
+            )
+          ) : (
+            <BarTitle icon={icon} of={heading}>
+              {title}
+            </BarTitle>
+          )}
+        </div>
       </TopBar>
 
       <PeekBeside column={columnWidth} setColumn={setColumn}>
@@ -871,6 +882,11 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             ref={listing}
             className={`mx-auto w-full flex-1 px-2 py-4 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' || ranged ? 'max-w-[96rem]' : 'max-w-3xl'}`}
           >
+            {/* A narrow window has no path and no name in the middle of its bar: the list says its name here, and the bar
+              once this has gone under it. */}
+            <PageHeading ref={heading} className="px-2">
+              {source.kind === 'folder' ? folderName : title}
+            </PageHeading>
             {above && <div className="mb-2">{above}</div>}
             {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
               wraps when there is no room, so a phone does not spend a row on a lone "+". */}
@@ -1040,8 +1056,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               <PageEntriesSkeleton
                 height={isSearch ? ROW_FOUND : details.some((d) => shownDetails.has(d)) ? ROW_TWO : ROW_ONE}
               />
-            ) : query.isError ? (
+            ) : query.isError && (!query.data || !isLost(query.error)) ? (
               <ErrorState
+                place="list"
                 error={query.error}
                 message={t.fmt.labeled(t.list.loadFailed, query.error.message)}
                 onRetry={() => void query.refetch()}

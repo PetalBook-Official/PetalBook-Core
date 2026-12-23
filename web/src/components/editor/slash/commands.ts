@@ -250,7 +250,8 @@ export function isAvailable(editor: Editor, c: SlashCommand, features: Features)
   return canRun(editor, c)
 }
 
-function canRun(editor: Editor, c: SlashCommand): boolean {
+// The same, whatever the page has of files and links.
+export function canRun(editor: Editor, c: SlashCommand): boolean {
   if (inTableCell(editor.state) && !c.inline) return false
   if (alreadyIs(editor, c)) return false
   if (c.allowed && !c.allowed(editor)) return false

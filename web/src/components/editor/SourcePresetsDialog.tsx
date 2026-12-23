@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { useSetSourcePresets } from '@/api/hooks'
+import { useSetSourcePresets, useSpaceId } from '@/api/hooks'
+import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -10,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { dropKept, useKept } from '@/lib/kept'
 import { DEFAULT_SOURCES } from '@/lib/sources'
 import { t } from '@/i18n'
 import { Reveal } from '@/components/ui/motion'
@@ -26,20 +28,27 @@ export function SourcePresetsDialog({
   onClose: () => void
 }) {
   const save = useSetSourcePresets()
-  const [text, setText] = useState(presets.join('\n'))
+  const form = `source-presets:${useTenant().current}:${useSpaceId()}:`
+  const [text, setText] = useKept(`${form}text`, presets.join('\n'))
+  const cancel = () => {
+    dropKept(form)
+    onClose()
+  }
   const [error, setError] = useState('')
   const submit = async (list: string[] | null) => {
     setError('')
     try {
       await save.mutateAsync(list)
+      dropKept(form)
       toast.success(t.sources.saved)
       onClose()
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : t.sources.failed)
     }
   }
+  // Not while it saves: opened again it would offer the same list to be saved a second time.
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open asks onOpenChange={(o) => !o && !save.isPending && onClose()}>
       <DialogContent className="flex flex-col">
         <DialogHeader>
           <DialogTitle>{t.sources.presetsTitle}</DialogTitle>
@@ -57,7 +66,7 @@ export function SourcePresetsDialog({
             {error}
           </p>
         </Reveal>
-        <DialogFooter className="gap-2 sm:justify-between">
+        <DialogFooter className="sm:justify-between">
           <Button
             type="button"
             variant="ghost"
@@ -68,7 +77,7 @@ export function SourcePresetsDialog({
             {t.sources.useDefaults}
           </Button>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={cancel}>
               {t.icons.cancel}
             </Button>
             <Button

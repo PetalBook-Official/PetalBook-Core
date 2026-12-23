@@ -147,7 +147,7 @@ export function ScopeBanner({ tenantId, name }: { tenantId: string; name: string
       role="region"
       aria-label={tt.scope.bannerLabel}
       data-slot="scope-banner"
-      className="sticky top-(--topbar-h) z-10 flex h-12 shrink-0 items-center gap-2 border-b border-info/30 bg-info-soft pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] text-sm md:pl-8"
+      className="bleed-x sticky top-(--topbar-h) z-10 flex h-12 shrink-0 items-center gap-2 border-b border-info/30 bg-info-soft pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] text-sm md:pl-8"
     >
       <UserCog className="size-4 shrink-0 text-info-text" aria-hidden="true" />
       <p className="min-w-0 flex-1 truncate">{name ? tt.scope.managing(name) : tt.scope.managingLoading}</p>

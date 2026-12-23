@@ -609,3 +609,116 @@ describe('the results page', () => {
     await settle(() => groups().length === 0 && !locationText().includes('scope=all'), 'back')
   })
 })
+
+describe('on a phone', () => {
+  let real: typeof window.matchMedia | undefined
+  afterEach(() => {
+    if (real) window.matchMedia = real
+    real = undefined
+  })
+
+  // Narrower than the dialog's md breakpoint.
+  function narrow() {
+    real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width: 767px'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia
+  }
+
+  async function openPhone(pages = 0, delay?: (method: string, url: string) => number | Promise<unknown>) {
+    narrow()
+    m = await mount(app, {
+      delay,
+      fixtures: { mode: 'single' },
+      entries: (fx) => {
+        for (let i = 0; i < pages; i++)
+          fx.on('default')('POST', '/pages', { folder: 'Notes', meta: { title: `many ${i}` }, body: 'many' })
+        return ['/s/default/recent']
+      },
+    })
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }))
+    })
+    await settle(() => dialog() !== null && options().length > 0, 'dialog with results')
+  }
+
+  const chipRow = () => dialog()!.querySelector<HTMLElement>('[data-slot="search-chips"]')!
+  const sortSelect = () => dialog()!.querySelector<HTMLSelectElement>(`select[aria-label="${t.search.sortLabel}"]`)
+  const seeAllButton = () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === t.search.seeAll)
+
+  it('has the chips in one row that scrolls, compact and still 44px to a finger', async () => {
+    await openPhone()
+    expect(chipRow().className).toContain('overflow-x-auto')
+    const group = chipRow().querySelector(`[aria-label="${t.search.filters}"]`)!
+    expect(group.className).not.toContain('flex-wrap')
+    for (const b of group.querySelectorAll('button')) {
+      expectCompactHit(b)
+      expect(b.className).toMatch(/(^| )h-8( |$)/)
+    }
+  })
+
+  it('keeps no room for the sort, which joins the end of the row once there are words', async () => {
+    await openPhone()
+    expect(dialog()!.querySelector('[data-slot="sort-room"]')).toBeNull()
+    expect(sortSelect()).toBeNull()
+    await search('慢')
+    expect(sortSelect()).not.toBeNull()
+    expect(chipRow().lastElementChild!.contains(sortSelect())).toBe(true)
+  })
+
+  it('has a chip with a value and its clear button in the row', async () => {
+    await openPhone()
+    await click(chip(t.search.chips.updated))
+    await click([...popover()!.querySelectorAll('button')].find((b) => b.textContent === t.search.presets.week))
+    const clear = chipRow().querySelector<HTMLElement>(`[aria-label="${t.search.clear(t.search.chips.updated)}"]`)
+    expectCompactHit(clear)
+    await click(clear)
+    expect(chip(t.search.chips.updated).textContent).toBe(t.search.chips.updated)
+  })
+
+  it('has no bar at the bottom, and no "see all" while every result is shown', async () => {
+    await openPhone()
+    await search('慢')
+    expect(seeAllButton()).toBeUndefined()
+    expect(dialog()!.querySelector('kbd')).toBeNull()
+  })
+
+  it('says nothing of more while the answer on screen is to other words', async () => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await openPhone(45, (_, url) => (url.includes('q=') ? held : 0))
+    const before = listRequests().length
+    // The recent pages stay on screen, and there are more of them than are shown.
+    await type(input(), '慢')
+    expect(seeAllButton()).toBeUndefined()
+    await settle(() => listRequests().length > before, 'request after typing')
+    expect(options()).toHaveLength(40)
+    expect(seeAllButton()).toBeUndefined()
+    release()
+    await settle(() => options().length < 40, 'the answer')
+    expect(seeAllButton()).toBeUndefined()
+  })
+
+  it('ends a list of more than 40 results with "see all", outside the options', async () => {
+    await openPhone(45)
+    // The recent pages are no search.
+    expect(seeAllButton()).toBeUndefined()
+    await search('many')
+    await settle(() => options().length === 40 && seeAllButton() !== undefined, '40 results and the way to the rest')
+    const list = dialog()!.querySelector('[role="listbox"]#search-results')!
+    expect(list.contains(seeAllButton()!)).toBe(false)
+    expect(list.parentElement!.contains(seeAllButton()!)).toBe(true)
+    expectCompactHit(seeAllButton())
+    // The arrows go round the options alone.
+    await press(input(), 'ArrowUp')
+    expect(options().at(-1)!.getAttribute('aria-selected')).toBe('true')
+    await press(input(), 'ArrowDown')
+    expect(options()[0].getAttribute('aria-selected')).toBe('true')
+    await click(seeAllButton())
+    await settle(() => dialog() === null, 'closed')
+    expect(locationText()).toBe('/s/default/search?q=many')
+  })
+})

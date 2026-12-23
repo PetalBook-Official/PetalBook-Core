@@ -32,6 +32,8 @@ export const zhCN = {
     menu: '菜单',
     back: '后退',
     forward: '前进',
+    // The way back of a page, which may go up to its folder.
+    backTo: '返回',
     downloads: {
       percent: (n: number) => `下载，${n}%`,
       running: '下载，进行中',
@@ -315,21 +317,29 @@ export const zhCN = {
     tagsLabel: '标签',
     removeTag: (tag: string) => `移除标签 ${tag}`,
     save: {
-      saved: '版本已保存',
-      drafted: '草稿已保存',
-      dirty: '未保存的更改',
-      storing: '正在存草稿…',
-      committing: '正在保存版本…',
-      error: '保存失败',
-      offline: '离线，未保存',
+      // The sentence behind the save state's icon, one for each case (components/editor/saveLook). `when` is "刚刚" or so.
+      label: '保存状态',
+      upToDate: (when: string) => `已保存到服务器，${when}。`,
+      upToDateName: '已保存到服务器',
+      draftKept: (when: string) => `草稿已保存到服务器，${when}。稍后会写入页面。`,
+      draftKeptName: '草稿已保存到服务器',
+      sending: '正在保存，最新的更改还只在此设备上。',
+      sendingUnkept: '正在保存，最新的更改尚未保存。',
+      versioning: '正在保存版本…',
+      noNetwork: '离线。最新的更改只在此设备上，恢复连接后会自动保存。',
+      noNetworkDrafted: '离线。草稿已在服务器上，版本尚未保存。',
+      signInAgain: '需要重新登录，最新的更改尚未保存。',
+      failed: '保存失败，最新的更改尚未保存。',
+      failedDrafted: '版本保存失败，草稿已在服务器上。',
+      faultKept: '保存失败。最新的更改仍保留在此设备上，继续输入时会再次发送，也可以点「重试」。',
+      conflicted: '有冲突，你的更改尚未保存。',
+      resolve: '解决…',
+      headerBroken: '页头有错误，无法读取。改正之前，部分更改不会保存。',
       notKept: '未保存，也无法保留在此设备上',
       notKeptHint:
         '此设备的存储空间已满（其中可能有其他使用者尚未保存的文字）或不可用。请勿关闭此页面，并先复制重要内容。',
-      signedOut: '需要重新登录',
       retry: '重试',
-      conflict: '有冲突，未保存',
-      draftedHint:
-        '草稿已保存在服务器上，页面文件尚未更新。离开此页面、点击「保存版本」或等待片刻后，服务器会写入文件。',
+      retrying: '正在重试…',
     },
     saveVersion: '保存版本',
     saveVersionHint: '把草稿写入页面并在列表里更新（⌘S / Ctrl+S）',
@@ -354,6 +364,7 @@ export const zhCN = {
     moveFailed: '移动失败',
     deleted: '页面已删除',
     deleteFailed: '删除失败',
+    merged: '已合并其他人对此页面的修改',
     leaveConflict:
       '此页面有尚未解决的冲突。你的文字不会丢失：它们将保留为草稿，下次打开此页面时可选择保留哪一份。现在离开吗？',
     leaveNotKept:
@@ -549,6 +560,7 @@ export const zhCN = {
   pageMenu: {
     label: '页面操作',
     search: '搜索操作',
+    goToFolder: '前往所在文件夹',
     placeholder: '搜索操作…',
     empty: '没有匹配的操作',
     results: (n: number) => `${n} 个操作`,
@@ -564,9 +576,9 @@ export const zhCN = {
     keywords: {
       openFull: '展开 全屏 完整页面',
       newTab: '新标签页 新窗口',
+      goToFolder: '文件夹 目录 上级 位置 路径',
       history: '版本 修订 历史 记录 恢复',
       backlinks: '反向链接 引用 链接 被引用',
-      favorite: '收藏 星标 书签',
       saveVersion: '保存 提交 快照 存一版',
       pin: '置顶 固定 顶部',
       icon: '图标 颜色 表情 符号',
@@ -856,6 +868,7 @@ export const zhCN = {
     fileCopy: (path: string, copy: string) => `${path}（对方的版本另存为 ${copy}）`,
   },
   spaces: {
+    discardNew: '为这个空间填写的内容尚未保存，确定要放弃吗？',
     switcherOrg: '切换组织或空间',
     section: '空间',
     switcher: '切换空间',
@@ -1054,6 +1067,7 @@ export const zhCN = {
     notImage: (name: string) => `「${name}」不是可显示的图片，未添加。`,
     uploadingImages: (done: number, total: number) => `正在上传图片（${done}/${total}）…`,
     dropImages: '松开以添加图片',
+    discardImages: '为这条速记选好的图片尚未保存，确定要放弃吗？',
     partialTitle: '已存入收件箱，但部分图片未能添加',
     partialHelp: '文字和其余图片已保存。以下图片未能上传：',
     failedImage: (name: string, why: string) => `「${name}」${why ? `：${why}` : ''}`,
@@ -1354,7 +1368,6 @@ export const zhCN = {
     or: '或',
     failed: '操作失败',
     wait: (seconds: number) => (seconds < 60 ? `${seconds} 秒` : `${Math.ceil(seconds / 60)} 分钟`),
-    loadFailed: '无法读取登录状态',
   },
   login: {
     title: '登录',
@@ -1764,11 +1777,9 @@ export const zhCN = {
       write:
         '无法连接远端仓库，或此空间已暂停写入。本次操作未执行，已有内容未受影响。请稍后重试；如果问题持续，请空间所有者在「空间设置」中检查同步状态。',
       commit: '无法连接远端，内容未丢失',
-      commitDraft: '无法连接远端，草稿已保存在服务器',
       commitDraftHint:
-        '你的内容已作为草稿保存在服务器上，不会丢失。远端恢复后，服务器会将其写入页面。在此之前「保存版本」不会成功。点击可重试。',
-      commitLocal: '无法连接远端，内容仍在此设备上',
-      commitLocalHint: '最新的内容尚未发送到服务器，暂存在此设备上，不会丢失。点击可重试。',
+        '你的内容已作为草稿保存在服务器上，不会丢失。远端恢复后，服务器会将其写入页面。在此之前「保存版本」不会成功。',
+      commitLocalHint: '最新的内容尚未发送到服务器，暂存在此设备上，不会丢失。',
     },
   },
   // The three ways to edit a page (docs/design/editor-and-frontend.md, 7.0).
@@ -1859,8 +1870,20 @@ export const zhCN = {
   // What is said in place of the words above when the app runs on the person's own computer, where there is no
   // server to speak of (lib/place.ts).
   local: {
-    draftedHint:
-      '草稿已保存在这台电脑上，页面文件尚未更新。离开此页面、点击「保存版本」或等待片刻后，PetalBook 会写入文件。',
+    save: {
+      upToDate: (when: string) => `已保存在这台电脑上，${when}。`,
+      upToDateName: '已保存在这台电脑上',
+      draftKept: (when: string) => `草稿已保存在这台电脑上，${when}。稍后会写入页面。`,
+      draftKeptName: '草稿已保存在这台电脑上',
+      sending: '正在保存…',
+      noNetwork: '无法保存，最新的更改尚未保存。',
+      noNetworkDrafted: '版本保存失败，草稿已在这台电脑上。',
+      failedDrafted: '版本保存失败，草稿已在这台电脑上。',
+      faultKept: '保存失败。最新的更改仍保留在这台电脑上，继续输入时会再次保存，也可以点「重试」。',
+    },
+    commitDraftHint:
+      '你的内容已作为草稿保存在这台电脑上，不会丢失。远端恢复后会写入页面。在此之前「保存版本」不会成功。',
+    commitLocalHint: '最新的内容尚未保存，暂存在这台电脑上，不会丢失。',
     leaveFailed: '内容未能保存。输入的内容仍会保留，下次打开此页面时可继续使用。',
     leaveDrafted: '页面文件尚未更新，但草稿已保存在这台电脑上，稍后会写入文件。',
     recoverHelp: '页面已不存在，但上次输入的内容仍保留在这台电脑上。可将其恢复为一个新页面。',

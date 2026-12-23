@@ -43,6 +43,10 @@ type Page struct {
 	// TextRev: the rewrites are logged as steps from it, so a save of that text
 	// gets them again.
 	TextRev string
+	// Merged is set by Save when the file had been changed by someone since the
+	// base, and what was saved was merged with that (mergesave.go). TextRev is
+	// then a base a later save can be merged from again.
+	Merged bool
 	// LastEditor is who last changed the page in Git and when, as the index
 	// has it (no git call); nil when no commit of it is known, such as a page
 	// that is not committed yet.
@@ -596,11 +600,32 @@ func (s *Space) Save(by Author, id, baseRev string, meta page.Meta, body string)
 		return nil, err
 	}
 	s.refresh(id)
-	return mutate(s, by, func(tx *txn) (*Page, error) { return s.saveLocked(tx, id, baseRev, meta, body) })
+	var with *preparedMerge
+	var began time.Time
+	done := func() {}
+	defer func() { done() }()
+	for n := 0; ; n++ {
+		p, err := mutate(s, by, func(tx *txn) (*Page, error) {
+			return s.saveLocked(tx, id, baseRev, with, meta, body)
+		})
+		var need *needMerge
+		if !errors.As(err, &need) {
+			return p, err
+		}
+		if n == 0 {
+			done = s.mb.turn(id)
+			began = time.Now()
+		} else if n >= mergeTriesMost || n >= mergeTries && time.Since(began) > mergeQuick {
+			return nil, &ConflictError{Current: need.current}
+		}
+		if with, err = s.prepareMerge(id, baseRev, meta, body); err != nil {
+			return nil, err
+		}
+	}
 }
 
-func (s *Space) saveLocked(tx *txn, id, baseRev string, meta page.Meta, body string) (*Page, error) {
-	return s.saveWith(tx, id, baseRev, rebaseWhole, func(page.Meta, string) (page.Meta, string, error) { return meta, body, nil })
+func (s *Space) saveLocked(tx *txn, id, baseRev string, with *preparedMerge, meta page.Meta, body string) (*Page, error) {
+	return s.saveWith(tx, id, baseRev, rebaseWhole, with, func(page.Meta, string) (page.Meta, string, error) { return meta, body, nil })
 }
 
 // Update changes a page by what edit makes of its header and body as the file
@@ -614,7 +639,7 @@ func (s *Space) saveLocked(tx *txn, id, baseRev string, meta page.Meta, body str
 // edit may be called more than once, and must give the same answer.
 func (s *Space) Update(by Author, id, baseRev string, edit func(meta page.Meta, body string) (page.Meta, string, error)) (*Page, error) {
 	s.refresh(id)
-	return mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseNone, edit) })
+	return mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseNone, nil, edit) })
 }
 
 // UpdateBody is Update for an edit whose body is text of the caller's own,
@@ -623,7 +648,7 @@ func (s *Space) Update(by Author, id, baseRev string, edit func(meta page.Meta, 
 // makes them. The header edit returns is taken as it is.
 func (s *Space) UpdateBody(by Author, id, baseRev string, edit func(meta page.Meta, body string) (page.Meta, string, error)) (*Page, error) {
 	s.refresh(id)
-	return mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseBody, edit) })
+	return mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseBody, nil, edit) })
 }
 
 // rebaseMode says what of a write is based on baseRev, so gets the link
@@ -638,8 +663,11 @@ const (
 
 // saveWith is the write of Save, Update and UpdateBody. What mode says is
 // based on baseRev gets the link rewrites made since; the rest of what produce
-// returns is taken as it is.
-func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, produce func(old page.Meta, body string) (page.Meta, string, error)) (*Page, error) {
+// returns is taken as it is. A Save whose base someone's change left behind is
+// written as with has merged it; when with is not about the file as it is now
+// the answer is a *needMerge, and one that cannot be merged is a
+// *ConflictError.
+func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, with *preparedMerge, produce func(old page.Meta, body string) (page.Meta, string, error)) (*Page, error) {
 	rel, data, mtime, err := s.load(id, false)
 	if err != nil {
 		return nil, err
@@ -648,10 +676,22 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, produce f
 	// file (a page it links to moved, or it did) is no conflict: the same
 	// rewrites are made to what is saved.
 	var steps []rebaseStep
+	var merged *mergedSave
 	if cur := page.Rev(data); baseRev != cur && (mode == rebaseWhole || baseRev != "") {
 		var ok bool
 		if steps, ok = s.rebaseTo(id, baseRev, cur); !ok {
-			return nil, &ConflictError{Current: s.pageFrom(rel, data, mtime)}
+			current := s.pageFrom(rel, data, mtime)
+			if mode != rebaseWhole || baseRev == "" {
+				return nil, &ConflictError{Current: current}
+			}
+			if with == nil || with.rel != rel || with.rev != cur {
+				return nil, &needMerge{current}
+			}
+			if with.merged == nil {
+				return nil, &ConflictError{Current: current}
+			}
+			merged = with.merged
+			produce = func(page.Meta, string) (page.Meta, string, error) { return merged.meta, merged.body, nil }
 		}
 	}
 	doc := page.Parse(data)
@@ -695,12 +735,23 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, produce f
 		textSteps[len(textSteps)-1].New = textRev
 		textRev = page.Rev(sent)
 	}
+	if merged != nil {
+		textRev = page.Rev(merged.sent)
+		// Kept before the save is answered: the caller may have typed on. Not
+		// when it is the base itself, which was found.
+		if textRev != page.Rev(newData) && textRev != baseRev {
+			if err := s.mb.keep(id, merged.sent); err != nil {
+				s.log.Warn("could not keep the text of a merged save; what is typed on it may have to be chosen", "error", err)
+			}
+		}
+	}
+	isMerged := merged != nil && textRev != page.Rev(newData)
 
 	wantRename := old.Title() != newMeta.Title()
 	if bytes.Equal(newData, data) && !wantRename {
 		s.rb.addNew(textSteps...)
 		p := s.pageFrom(rel, data, mtime)
-		p.TextRev = textRev
+		p.TextRev, p.Merged = textRev, isMerged
 		return p, nil
 	}
 	abs, err := s.abs(rel)
@@ -758,7 +809,7 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, produce f
 	}
 	p, err := s.afterWrite(tx, newRel, newData, rel)
 	if p != nil {
-		p.TextRev = textRev
+		p.TextRev, p.Merged = textRev, isMerged
 	}
 	return p, err
 }
@@ -851,8 +902,13 @@ func (s *Space) Equivalent(id, baseRev string, meta page.Meta, body string) (*Pa
 		return nil, false, invalidf("%v.", err)
 	}
 	doc.SetBody(body)
-	same := bytes.Equal(s.withIDs(rel, s.rebaseFile(s.rb.chain(id, baseRev), doc.Bytes())), data) && old.Title() == newMeta.Title()
-	return s.pageFrom(rel, data, mtime), same, nil
+	sent := doc.Bytes()
+	same := bytes.Equal(s.withIDs(rel, s.rebaseFile(s.rb.chain(id, baseRev), sent)), data) && old.Title() == newMeta.Title()
+	p := s.pageFrom(rel, data, mtime)
+	if same {
+		s.standsFor(p, sent, baseRev)
+	}
+	return p, same, nil
 }
 
 // Move puts a page in another folder, creating it if needed. A folder that
@@ -947,6 +1003,7 @@ func (s *Space) deleteLocked(tx *txn, id string) error {
 	if err := s.idx.Remove(id); err != nil {
 		return err
 	}
+	s.mb.gone = append(s.mb.gone, id)
 	// A page that was a duplicate of this one may be a page now.
 	if err := s.idx.RetryDuplicates(s.src); err != nil {
 		s.log.Warn("could not re-check duplicate ids", "error", err)

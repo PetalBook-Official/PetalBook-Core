@@ -2,7 +2,7 @@
 // whether the page changed. Who can read the space is taken to the page there. A page that can no longer be read is
 // taken off the screen.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Navigate } from 'react-router'
 import { FileX } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -31,6 +31,7 @@ export function SharedView({
   reopen,
   frame = (_, body) => body,
   after,
+  titleRef,
 }: {
   space: string
   page: string
@@ -43,6 +44,7 @@ export function SharedView({
   frame?: (title: string | null, body: ReactNode) => ReactNode
   // Under the page.
   after?: (page: SharedPage) => ReactNode
+  titleRef?: Ref<HTMLHeadingElement>
 }) {
   const query = useQuery({
     queryKey: ['shared', 'page', space, page],
@@ -96,7 +98,7 @@ export function SharedView({
     return frame(
       data.title || tps.reader.untitled,
       <>
-        <SharedBody space={space} data={data} pageHref={pageHref} />
+        <SharedBody space={space} data={data} pageHref={pageHref} titleRef={titleRef} />
         {after?.(data)}
       </>,
     )

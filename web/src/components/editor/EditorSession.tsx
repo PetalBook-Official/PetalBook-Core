@@ -1,5 +1,5 @@
 import { usePresence } from '@/hooks/usePresence'
-import { editorColumn, editorToolbarColumn, sourceColumn } from '@/components/layout/frames'
+import { editorColumn, editorStrip, editorToolbarColumn, sourceColumn } from '@/components/layout/frames'
 import {
   type CSSProperties,
   useContext,
@@ -63,6 +63,7 @@ import {
   type ConflictInfo,
   type Fields,
 } from '@/editor/saveController'
+import { showInPlace } from '@/editor/showInPlace'
 import type { SourceHandle } from '@/source/SourceEditor'
 import {
   dropOldSource,
@@ -95,7 +96,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { arrive } from '@/components/ui/arrive'
-import { Reveal, useOpening } from '@/components/ui/motion'
+import { Reveal } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { chunk } from '@/lib/chunk'
 import { setEditableQuietly } from '@/components/editor/editable'
@@ -103,19 +104,19 @@ import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { StarButton } from '@/components/favorites/StarButton'
 import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
 import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
+import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
+import { BarChoice } from '@/components/layout/BarChoice'
 import { TopBar } from '@/components/layout/TopBar'
+import { BarPageTitle } from '@/components/layout/BarPageTitle'
 import { FOLD, hideBefore, hideFrom, squareFrom } from '@/components/layout/topBarFold'
-import {
-  topBarButton,
-  topBarGroup,
-  topBarGroupItem,
-  topBarStatus,
-  topBarTextButton,
-} from '@/components/layout/topBarStyles'
+import { topBarButton, topBarStatus, topBarTextButton } from '@/components/layout/topBarStyles'
 import { AutoTextarea } from '@/components/editor/AutoTextarea'
 import { ImagePopover, LinkPopover, SelectionBubble } from '@/components/editor/BubbleToolbar'
 import { ConflictDialog } from '@/components/editor/ConflictDialog'
 import { EditorTools } from '@/components/editor/EditorTools'
+import type { Under } from '@/lib/scrolledUnder'
+import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
+import { useLowView } from '@/hooks/use-visual-viewport'
 import { useKeyboardBar } from '@/components/editor/KeyboardBar'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
 import type { EditorFrame } from '@/components/editor/editorFrame'
@@ -132,7 +133,8 @@ import { headingAnchorsOf } from '@/components/editor/headingAnchors'
 import { findLink, LinkReport, pageLinksOf, type PageLinkTarget } from '@/components/editor/pageLinks'
 import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
-import { SaveIndicator } from '@/components/editor/SaveIndicator'
+import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
+import { useAskedRetry } from '@/components/editor/useCalmSave'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
 import { SystemFields } from '@/components/editor/SystemFields'
@@ -243,21 +245,13 @@ function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; o
     <>
       {/* Like the list's view switch: one button per mode where the top bar is wide enough, one button that opens the
           same choices where it is narrow. */}
-      <div role="group" aria-label={t.modes.label} className={`flex ${topBarGroup} ${hideFrom[FOLD.switches]}`}>
-        {modes.map(([m, label, Icon]) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={mode === m}
-            aria-label={label}
-            title={label}
-            onClick={() => onChange(m)}
-            className={topBarGroupItem(mode === m)}
-          >
-            <Icon className="size-4" />
-          </button>
-        ))}
-      </div>
+      <BarChoice
+        label={t.modes.label}
+        value={mode}
+        options={modes.map(([value, label, icon]) => ({ value, label, icon }))}
+        onChange={onChange}
+        className={hideFrom[FOLD.switches]}
+      />
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={t.modes.label}
@@ -311,6 +305,17 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: 
     } else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
   })
 }
+
+// What scrolls under a bar of the editor: the source text, the rich pane beside it, the panel of a peek, or the page (which
+// does so in the window, or in its own scroller while the bar at the bottom is up).
+const underNothing: Under = () => null
+const underSource: Under = (bar) => ({
+  box: bar.closest('[data-editor-shell]')?.querySelector('.cm-scroller'),
+  window: false,
+})
+const underPane: Under = (bar) => ({ box: bar.parentElement, window: false })
+const underPanel: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: false })
+const underPage: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: true })
 
 // One page being edited: its draft, its saves, and everything shown of it. It runs as the full page (`frame` of kind
 // 'page') or in a side peek beside a listing ('peek'), where it is rich text only, leaves the window's title and the
@@ -420,6 +425,10 @@ export function EditorSession({
   // In a peek the history is the full page's: there is no room for it in the panel.
   const openHistory = () => (peek ? peek.onExpand({ openHistory: true }) : setHistoryOpen(true))
   const subtitleRef = useRef<HTMLTextAreaElement>(null)
+  const phone = useIsMobile()
+  // What the bar of a phone watches to name the page (BarPageTitle): the big title, and the tools stuck under the bar.
+  const titleRef = useRef<HTMLTextAreaElement>(null)
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
 
   // Computed once: a brand-new blank page puts the cursor in the body.
   const [startInBody] = useState(
@@ -649,7 +658,10 @@ export function EditorSession({
   }, [editor, live])
   // On a phone with the keyboard up, the tools are in the bar above it and not at the top of the page.
   // (Not for a page that has just become read-only, before the editor is told so.)
-  const keyboardBar = useKeyboardBar(editor) && !readOnly
+  // A phone has no format bar at the top of the page: all of it is in the bar at the bottom, which is there for as long as
+  // the page is written in (KeyboardBar).
+  const touchPhone = useTouchPhone()
+  const keyboardBar = useKeyboardBar(editor, touchPhone) && !readOnly
   // The role can change while the page is open (the list of spaces is read again).
   useEffect(() => {
     if (editor) setEditableQuietly(editor, !readOnly)
@@ -891,7 +903,9 @@ export function EditorSession({
   const pageScroller = useRef<HTMLDivElement>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   // In a peek the shell takes the panel's place, not the listing's.
-  useKeyboardShell(shellRef, pageScroller, keyboardBar, peek?.frameRef)
+  // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
+  const low = useLowView() && keyboardBar
+  useKeyboardShell(shellRef, pageScroller, keyboardBar, low, peek?.frameRef)
   // In a peek the page scrolls in the panel, not the window: what is placed against the text (the bubble over a
   // selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself while on).
   useEffect(() => {
@@ -1046,7 +1060,8 @@ export function EditorSession({
     if (!editor) return
     live.reset(f)
     setFields(f)
-    editor.commands.setContent(markdownToDoc(markdown), { emitUpdate: false })
+    if (chosen) editor.commands.setContent(markdownToDoc(markdown), { emitUpdate: false })
+    else showInPlace(editor, markdownToDoc(markdown))
     // After the caller has finished (it may still mark the body as edited).
     noteRich.current({ fields: true, force: chosen })
   }
@@ -1082,6 +1097,7 @@ export function EditorSession({
         live.bodyChanged()
         if (plan.kind === 'conflict') controller.enterConflict(plan.info, false)
       }
+      if (fresh.merged || fresh.draft?.merged || fresh.committed?.merged) toast(t.editor.merged, { id: 'merged' })
       // At once, not after a pause: a keystroke in between would be on the old text.
       if (parked) sv.noteRichChange({ fields: true, now: true })
     })
@@ -1263,6 +1279,16 @@ export function EditorSession({
       toast.error(t.fmt.labeled(t.pageWidth.saveFailed, failureText(e))),
     )
 
+  // What fades under which bar (bars.css): the lowest of those that stand over what scrolls has the fade.
+  const formatBar = !readOnly && !touchPhone ? editor : null
+  const sourceStrip = manage && !readOnly
+  const underBar =
+    historyOpen || (mode === 'source' ? sourceStrip : mode === 'split' || (formatBar && !keyboardBar))
+      ? underNothing
+      : mode === 'source'
+        ? underSource
+        : undefined
+
   // --- motion ---
   // Another way of looking at the page fades in: the history over the editor and back, and the pane a change of mode
   // brings. Nothing is made anew for it, and the focus stays where it is.
@@ -1279,8 +1305,28 @@ export function EditorSession({
       shown = was.mode === 'rich' ? sourcePane.current : was.mode === 'source' ? richScroller.current : null
     if (shown) arrive([shown])
   }, [mode, historyOpen, pageScroller, richScroller])
-  // What became of the text, said in the bar.
-  const saveStatus = useOpening<HTMLDivElement>(snapshot.state)
+  // Where the text is, as the page shows it: calmer than what it is.
+  const { shown: shownSave, retrying, ask } = useAskedRetry(snapshot)
+  const saveState = {
+    snapshot: shownSave,
+    draftSafe: !controller.hasUnsaved(),
+    kept: controller.keptHere,
+    savedAt: controller.savedAt,
+    headerBroken: sv.broken,
+    retrying,
+  }
+  const saveIcon = readOnly ? null : (
+    <SaveIndicator
+      {...saveState}
+      onRetry={() => {
+        ask()
+        void controller.retry()
+      }}
+      onOpenConflict={() => setConflictOpen(true)}
+    />
+  )
+  // Not safe yet: a failure, a conflict, or still on its way.
+  const unsafe = sv.broken || (shownSave.state !== 'saved' && shownSave.state !== 'drafted')
 
   // "Save version" has something to do when there is text or a draft that is
   // not the file yet, and the request is not already out.
@@ -1294,121 +1340,145 @@ export function EditorSession({
           what is in view, and the page scrolls in the div below the top bar (keyboardShell.ts). */}
       <div
         ref={shellRef}
-        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-0 data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-(--vvh) data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
+        data-editor-shell
+        data-low={low || undefined}
+        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
       >
+        {!readOnly && <SaveNews {...saveState} />}
+        {/* What the bar says that must not go unseen: that the text is not saved yet, or that nothing gets through. */}
+        {low && unsafe && (
+          <div
+            data-slot="low-status"
+            className="absolute top-[calc(var(--app-top)+0.25rem)] right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in"
+          >
+            {saveIcon}
+          </div>
+        )}
         <TopBar
           variant={peek ? 'panel' : 'page'}
+          under={underBar}
+          up={page.folder ? urls.folder(page.folder) : urls.home()}
+          onBack={historyOpen ? () => setHistoryOpen(false) : undefined}
           actions={
             <>
-              {/* Status, not buttons: plain text on the same 40 px line, and only the icon where the bar is narrow. */}
-              <div
-                ref={saveStatus}
-                data-slot="bar-status"
-                onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
-                className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px] fold-1:[&>button]:min-h-10 fold-1:[&>button]:min-w-10 fold-1:[&>button]:justify-center`}
-              >
-                {readOnly ? (
+              {/* A peek's name is in the page: its save state starts the actions. */}
+              {peek && saveIcon && <BarGroup>{saveIcon}</BarGroup>}
+              {/* A status, not a button: plain text on the same line, and only the icon where the bar is narrow. */}
+              {readOnly && (
+                <div
+                  data-slot="bar-status"
+                  onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
+                  className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px]`}
+                >
                   <span className="inline-flex items-center gap-1 text-xs" title={t.permissions.readOnlyNote}>
                     <Lock className="size-3.5" />
                     {t.permissions.readOnly}
                   </span>
-                ) : (
-                  <SaveIndicator
-                    snapshot={snapshot}
-                    draftSafe={!controller.hasUnsaved()}
-                    kept={controller.keptHere}
-                    onRetry={() => void controller.retry()}
-                    onOpenConflict={() => setConflictOpen(true)}
+                </div>
+              )}
+              <BarGroup>
+                <StarButton
+                  target={{ kind: 'page', target: page.id }}
+                  labels={{ add: t.fav.addPage, remove: t.fav.removePage }}
+                  className={topBarButton}
+                />
+                {remindAvailable && !historyOpen && (
+                  <ReminderBell
+                    ref={remindBell}
+                    onOpen={() => setRemindOpen(true)}
+                    className={`${topBarButton} max-md:hidden ${hideFrom[FOLD.extras]}`}
                   />
                 )}
-              </div>
-              <StarButton
-                target={{ kind: 'page', target: page.id }}
-                labels={{ add: t.fav.addPage, remove: t.fav.removePage }}
-                className={`${topBarButton} ${hideFrom[FOLD.extras]}`}
-              />
-              {remindAvailable && !historyOpen && (
-                <ReminderBell
-                  ref={remindBell}
-                  onOpen={() => setRemindOpen(true)}
-                  className={`${topBarButton} max-md:hidden ${hideFrom[FOLD.extras]}`}
-                />
-              )}
-              {!historyOpen && !peek && <ModeSwitch mode={mode} wide={wide} onChange={changeMode} />}
-              {!historyOpen && !peek && (
-                <Button
-                  variant="ghost"
-                  aria-pressed={backlinksOpen}
-                  onClick={toggleBacklinks}
-                  title={backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen}
-                  aria-label={backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen}
-                  className={`${topBarButton} ${hideFrom[FOLD.extras]}`}
-                >
-                  <Link2 />
-                </Button>
-              )}
-              {!historyOpen && (
-                <Button
-                  variant="ghost"
-                  onClick={openHistory}
-                  onPointerEnter={() => void readAhead(loadHistory)}
-                  onFocus={() => void readAhead(loadHistory)}
-                  title={t.history.openHint}
-                  aria-label={t.history.open}
-                  className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
-                >
-                  <History />
-                  <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
-                </Button>
-              )}
-              {!historyOpen && !readOnly && versions && (
-                <Button
-                  variant="ghost"
-                  disabled={!canSave}
-                  onClick={() => void controller.commit()}
-                  title={t.editor.saveVersionHint}
-                  aria-label={t.editor.saveVersion}
-                  className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
-                >
-                  <Save />
-                  <span className={hideFrom[FOLD.words]}>{t.editor.saveVersion}</span>
-                </Button>
-              )}
-              {canShare && !historyOpen && <ShareButton onClick={() => setShareOpen(true)} />}
-              {!historyOpen && (
-                <PageMenu
-                  page={page.id}
-                  folder={page.folder}
-                  title={fields.title.trim() || t.editor.titlePlaceholder}
-                  updated={page.updated}
-                  created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
-                  readOnly={readOnly || !versions}
-                  canErase={erase}
-                  canSave={canSave}
-                  backlinksOpen={backlinksOpen}
-                  peek={peek}
-                  readText={readBodyText}
-                  cover={coverAddress !== ''}
-                  onCover={openCover}
-                  onRemoveCover={removeCover}
-                  width={ownWidth}
-                  onWidth={chooseWidth}
-                  onHistory={openHistory}
-                  onBacklinks={peek ? undefined : toggleBacklinks}
-                  onRemind={remindAvailable ? () => setRemindOpen(true) : undefined}
-                  onShare={canShare ? () => setShareOpen(true) : undefined}
-                  onSave={() => void controller.commit()}
-                  onMove={() => setMoveOpen(true)}
-                  onDelete={() => setDeleteOpen(true)}
-                />
-              )}
+                {!historyOpen && !peek && <ModeSwitch mode={mode} wide={wide} onChange={changeMode} />}
+                {!historyOpen && !peek && (
+                  <Button
+                    variant="ghost"
+                    aria-pressed={backlinksOpen}
+                    onClick={toggleBacklinks}
+                    title={backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen}
+                    aria-label={backlinksOpen ? t.pageLinks.backlinksClose : t.pageLinks.backlinksOpen}
+                    className={`${topBarButton} ${hideFrom[FOLD.extras]}`}
+                  >
+                    <Link2 />
+                  </Button>
+                )}
+                {!historyOpen && (
+                  <Button
+                    variant="ghost"
+                    onClick={openHistory}
+                    onPointerEnter={() => void readAhead(loadHistory)}
+                    onFocus={() => void readAhead(loadHistory)}
+                    title={t.history.openHint}
+                    aria-label={t.history.open}
+                    className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
+                  >
+                    <History />
+                    <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
+                  </Button>
+                )}
+                {!historyOpen && !readOnly && versions && (
+                  <Button
+                    variant="ghost"
+                    disabled={!canSave}
+                    onClick={() => void controller.commit()}
+                    title={t.editor.saveVersionHint}
+                    aria-label={t.editor.saveVersion}
+                    className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
+                  >
+                    <Save />
+                    <span className={hideFrom[FOLD.words]}>{t.editor.saveVersion}</span>
+                  </Button>
+                )}
+                {canShare && !historyOpen && <ShareButton onClick={() => setShareOpen(true)} />}
+                {!historyOpen && (
+                  <PageMenu
+                    page={page.id}
+                    folder={page.folder}
+                    title={fields.title.trim() || t.editor.titlePlaceholder}
+                    updated={page.updated}
+                    created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
+                    readOnly={readOnly || !versions}
+                    canErase={erase}
+                    canSave={canSave}
+                    backlinksOpen={backlinksOpen}
+                    peek={peek}
+                    readText={readBodyText}
+                    cover={coverAddress !== ''}
+                    onCover={openCover}
+                    onRemoveCover={removeCover}
+                    width={ownWidth}
+                    onWidth={chooseWidth}
+                    onHistory={openHistory}
+                    onBacklinks={peek ? undefined : toggleBacklinks}
+                    onRemind={remindAvailable ? () => setRemindOpen(true) : undefined}
+                    onShare={canShare ? () => setShareOpen(true) : undefined}
+                    onSave={() => void controller.commit()}
+                    onMove={() => setMoveOpen(true)}
+                    onDelete={() => setDeleteOpen(true)}
+                  />
+                )}
+              </BarGroup>
             </>
           }
         >
           {peek ? (
             <PeekControls frame={peek} id={initial.id} />
+          ) : phone ? (
+            // A narrow window has no path (the menu goes to the folder), and the bar has the page's name once the big one is gone.
+            <BarPageTitle
+              of={titleRef}
+              // The tools are out of sight, and cover nothing, while the keyboard has a bar of its own.
+              under={keyboardBar ? null : toolbar}
+              within={keyboardBar ? pageScroller : null}
+              text={fields.title.trim() || t.editor.untitled}
+              end={saveIcon}
+            />
           ) : (
-            <Breadcrumbs folder={page.folder} currentLast={false} />
+            <>
+              <Breadcrumbs folder={page.folder} currentLast={false} />
+              {/* Room for what its tap area reaches past it, or a full bar counts as too full. */}
+              {saveIcon && <span className="flex shrink-0 pointer-coarse:mr-1">{saveIcon}</span>}
+            </>
           )}
         </TopBar>
         <Reveal edge open={lost} className="shrink-0">
@@ -1508,12 +1578,12 @@ export function EditorSession({
                   onFocusCapture={() => sv.settle('source')}
                 >
                   {manage && !readOnly && (
-                    <label
-                      className={`${editorBar} flex items-center gap-2 border-b px-3 text-xs text-muted-foreground`}
-                    >
-                      <Checkbox data-slot="source-header-toggle" checked={withHeader} onChange={toggleHeader} />
-                      {t.modes.withHeader}
-                    </label>
+                    <BarStrip under={underSource} className={`relative z-10 ${editorStrip}`}>
+                      <label className={`${editorBar} flex items-center gap-2 px-3 text-xs text-muted-foreground`}>
+                        <Checkbox data-slot="source-header-toggle" checked={withHeader} onChange={toggleHeader} />
+                        {t.modes.withHeader}
+                      </label>
+                    </BarStrip>
                   )}
                   <SourceEditor
                     waiting={<SourceSkeleton width={width} />}
@@ -1524,7 +1594,7 @@ export function EditorSession({
                     onScroll={sv.onSourceScroll}
                     problemLine={sv.problem?.line ?? null}
                     label={t.modes.sourceLabel}
-                    className="h-full"
+                    className="pointer-coarse:isolate h-full"
                     readOnly={readOnly}
                   />
                 </div>
@@ -1542,20 +1612,22 @@ export function EditorSession({
                   mode === 'source'
                     ? 'hidden'
                     : mode === 'split'
-                      ? `min-h-0 min-w-0 overflow-y-auto border-l ${sv.broken ? 'opacity-50' : ''}`
+                      ? `min-h-0 min-w-0 overflow-y-auto border-l [--clear-l:0px] ${sv.broken ? 'opacity-50' : ''}`
                       : 'flex flex-1 flex-col'
                 }
               >
                 {/* While the bar is up it is out of sight but keeps its room: taken out, the text under it would jump up
                     as the keyboard opens and down again as it closes. */}
-                {editor && !readOnly && (
-                  <div
-                    className={`sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
+                {formatBar && (
+                  <BarStrip
+                    ref={setToolbar}
+                    under={mode === 'split' ? underPane : peek ? underPanel : underPage}
+                    className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
                       <EditorToolbar editor={editor} />
                     </div>
-                  </div>
+                  </BarStrip>
                 )}
 
                 <Reveal edge open={!!coverSrc} className="shrink-0">
@@ -1605,6 +1677,7 @@ export function EditorSession({
                     />
                     <div className="min-w-0 flex-1">
                       <AutoTextarea
+                        ref={titleRef}
                         value={fields.title}
                         readOnly={readOnly}
                         onChange={(v) => setField('title', v)}

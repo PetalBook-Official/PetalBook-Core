@@ -11,6 +11,7 @@
 // location in a transition, and a blocked back or forward shows its target for a moment), so the history notes the
 // organization of each entry it writes or reads.
 
+import { addressRewritten, throughLayers } from './layers'
 import {
   UNSAFE_createBrowserHistory as createBrowserHistory,
   UNSAFE_createRouter as createRouter,
@@ -87,6 +88,7 @@ export function rewriteAddress(key: string, slug: string | null): void {
     addressFor(slug, path) + window.location.search + window.location.hash,
   )
   slugs.set(key, slug)
+  addressRewritten()
 }
 // The browser's address, as the router sees it only with `/o/{slug}` on: for a place to come back to.
 export function browserAddress(): string {
@@ -136,6 +138,7 @@ const without = <L extends Pick<Location, 'pathname'>>(loc: L): L => {
 // is its mask (the router's own way of showing another address than the location it holds).
 export function createOrgHistory(window?: Window) {
   const base = createBrowserHistory({ window })
+  const layers = throughLayers(window ?? document.defaultView!)
   // A location that comes with a mask of its own (a change of organization) is written as it says.
   const masked = (to: Location | To): Location | To => {
     if (typeof to === 'string' || !('key' in to)) return to
@@ -162,9 +165,18 @@ export function createOrgHistory(window?: Window) {
     createHref: (to: To) => base.createHref(withOrg(to)),
     createURL: base.createURL,
     encodeLocation: base.encodeLocation,
-    push: (to: Location | To, state?: unknown) => base.push(masked(to) as Location, state),
-    replace: (to: Location | To, state?: unknown) => base.replace(masked(to) as Location, state),
-    go: base.go,
+    push: (to: Location | To, state?: unknown) => {
+      const at = masked(to) as Location
+      layers.push(
+        () => base.push(at, state),
+        () => base.replace(at, state),
+      )
+    },
+    replace: (to: Location | To, state?: unknown) => {
+      const at = masked(to) as Location
+      layers.replace(() => base.replace(at, state))
+    },
+    go: layers.go,
   } as ReturnType<typeof createBrowserHistory>
 }
 

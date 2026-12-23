@@ -33,7 +33,7 @@ export function ReaderFrame({
     <div data-slot="reader" className="flex min-h-svh flex-col bg-background text-foreground">
       <header
         data-stands="frame"
-        className="sticky top-0 z-10 flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-background/95 py-2 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur"
+        className="sticky top-0 z-10 flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-background/95 py-2 pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] pt-[max(0.5rem,var(--safe-top))] backdrop-blur"
       >
         <Logo />
         <span className="grow text-sm font-semibold whitespace-nowrap">{t.appName}</span>

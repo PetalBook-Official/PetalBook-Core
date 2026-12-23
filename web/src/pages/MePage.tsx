@@ -19,6 +19,7 @@ import { useConsolePath } from '@/components/admin/useConsolePath'
 import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { MeRow } from '@/components/layout/MeRow'
+import { HiddenTitle, useNamedBelow } from '@/components/layout/PhoneTitle'
 import { ModeControl } from '@/components/layout/ModeControl'
 import { SyncIndicator } from '@/components/layout/SyncIndicator'
 import { useTenant } from '@/components/layout/TenantProvider'
@@ -96,12 +97,17 @@ function Me() {
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
   const title = navLabel('me')
+  const named = useNamedBelow()
   useDocumentTitle(`${title} · ${t.appName}`)
   return (
     <>
-      <TopBar>
-        <BarTitle icon={PAGE_ICONS.me}>{title}</BarTitle>
-      </TopBar>
+      {named ? (
+        <HiddenTitle>{title}</HiddenTitle>
+      ) : (
+        <TopBar>
+          <BarTitle icon={PAGE_ICONS.me}>{title}</BarTitle>
+        </TopBar>
+      )}
       <div className={`${NARROW_COLUMN} flex flex-col gap-6`} data-slot="me-page">
         {user && (
           <Group>
@@ -118,12 +124,7 @@ function Me() {
         <Organizations />
         <Spaces />
         <Group>
-          <MeRow
-            Icon={Settings}
-            label={t.userMenu.settings}
-            onClick={() => openSettings(user ? 'profile' : 'preferences')}
-            {...settingsPreload}
-          />
+          <MeRow Icon={Settings} label={t.userMenu.settings} onClick={() => openSettings()} {...settingsPreload} />
           {write && <MeRow Icon={Upload} label={t.nav.import} to={urls.import()} />}
           {user && consolePath && (
             <MeRow Icon={ShieldCheck} label={t.userMenu.admin} to={consolePath} {...adminPreload} />

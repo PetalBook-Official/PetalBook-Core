@@ -33,7 +33,8 @@ export function HelpPopover({ children, label = tc.help.label }: { children: Rea
 }
 
 // The bar above a list: a search field, then the filters as chips (children), and at the right what acts on the list
-// (export, the columns menu, a "?"). It wraps on a phone: the search takes a line, the chips the next, the tools sit right.
+// (export, the columns menu, a "?"). It wraps on a phone: the search takes a line, the chips the next, the tools sit right
+// (a tool with data-tools-start stands at the left of a line of their own).
 export function ListToolbar({
   search,
   children,
@@ -82,7 +83,7 @@ export function ListToolbar({
         <div
           ref={chips}
           data-slot="filter-chips"
-          className={`flex min-w-0 flex-wrap items-center gap-2 phone:-my-1 phone:min-w-40 phone:has-[>:only-child]:min-w-24 phone:flex-1 phone:basis-0 phone:flex-nowrap phone:py-1 phone:*:shrink-0 ${PHONE_STRIP}`}
+          className={`flex min-w-0 flex-wrap items-center gap-2 phone:-my-1 phone:min-w-[min(10rem,100%)] phone:has-[>:only-child]:min-w-24 phone:flex-1 phone:basis-0 phone:flex-nowrap phone:py-1 phone:*:shrink-0 ${PHONE_STRIP}`}
         >
           {children}
           {active && onClear && (
@@ -95,7 +96,7 @@ export function ListToolbar({
       )}
       <div
         data-slot="list-tools"
-        className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1 pointer-coarse:gap-2 empty:hidden"
+        className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 pointer-coarse:gap-2 empty:hidden phone:has-[>[data-tools-start]]:w-full"
       >
         {trailing}
         {help && <HelpPopover>{help}</HelpPopover>}

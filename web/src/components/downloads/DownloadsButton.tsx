@@ -148,8 +148,14 @@ export function DownloadsButton() {
     if (!motionOk()) return
     // The room opens and closes with it, and the gap to what is beside it, if anything is. Both ends are lengths: a width
     // does not run to `auto`.
-    const bar = el.parentElement!
-    const gap = bar.childElementCount > 1 ? parseFloat(getComputedStyle(bar).columnGap) || 0 : 0
+    let bar = el.parentElement!
+    let beside = bar.childElementCount > 1
+    // To a mouse the group it shares with the bell has no box: the bar's own row is what has the gaps.
+    if (getComputedStyle(bar).display === 'contents') {
+      bar = bar.parentElement!
+      beside ||= bar.childElementCount > 1
+    }
+    const gap = beside ? parseFloat(getComputedStyle(bar).columnGap) || 0 : 0
     const open = { width: `${el.offsetWidth}px`, marginRight: '0px', opacity: '1' }
     const closed = { width: '0px', marginRight: `${-gap}px`, opacity: '0' }
     const from = width === undefined ? (shown ? closed : open) : { width, marginRight, opacity }

@@ -123,7 +123,7 @@ function DeviceDialog({ phase, onAgain, onClose }: { phase: Phase; onAgain: () =
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="w-[calc(100vw-1rem)] max-w-md gap-4 sm:max-w-md" data-testid="device-connect">
+      <DialogContent className="max-w-md gap-4 sm:max-w-md" data-testid="device-connect">
         <DialogHeader>
           <DialogTitle>{d.title}</DialogTitle>
           <DialogDescription>{d.help}</DialogDescription>

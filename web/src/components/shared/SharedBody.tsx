@@ -1,7 +1,7 @@
 // A page as a reader who has only that page sees it: the cover, the title, the day it changed and the text. No folder,
 // no properties, nothing of the space.
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type Ref } from 'react'
 import { useNavigate } from 'react-router'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { SharedPage } from '@/api/types'
@@ -19,10 +19,13 @@ export function SharedBody({
   space,
   data,
   pageHref,
+  titleRef,
 }: {
   space: string
   data: SharedPage
   pageHref: SharedAt['pageHref']
+  // The big title, for a bar that says it once it has scrolled away.
+  titleRef?: Ref<HTMLHeadingElement>
 }) {
   const navigate = useNavigate()
   const at = useMemo<SharedAt>(
@@ -94,7 +97,9 @@ export function SharedBody({
         </div>
       )}
       <header>
-        <h1 className="pb-title [overflow-wrap:anywhere]">{data.title || tps.reader.untitled}</h1>
+        <h1 ref={titleRef} className="pb-title [overflow-wrap:anywhere]">
+          {data.title || tps.reader.untitled}
+        </h1>
         <p className="mt-1 mb-4 text-sm text-muted-foreground">
           {tps.reader.updated(shortDate(new Date(data.updated)))}
         </p>
