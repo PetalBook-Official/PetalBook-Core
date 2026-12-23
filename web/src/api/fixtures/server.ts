@@ -49,6 +49,7 @@ import { roleRoutes } from './routes/roles.ts'
 import { localSpaceRoutes } from './routes/localSpaces.ts'
 import { homeRoutes } from './routes/home.ts'
 import { termsRefusal, termsRoutes } from './routes/terms.ts'
+import { sharingRoutes } from './routes/sharing.ts'
 import { safeguardRoutes } from './routes/safeguards.ts'
 import { settleSafeguards } from './data/safeguards.ts'
 
@@ -127,6 +128,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...groupAdminRoutes,
     ...termsRoutes,
     ...safeguardRoutes,
+    ...sharingRoutes,
   ]
 
   function answer(

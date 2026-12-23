@@ -1,6 +1,14 @@
 import { usePresence } from '@/hooks/usePresence'
 import { editorColumn, editorToolbarColumn, sourceColumn } from '@/components/layout/frames'
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type CSSProperties,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
@@ -22,6 +30,7 @@ import {
   keys,
   usePageLinks,
   useSpaceApiOf,
+  useActiveSpace,
   useSpacePermissions,
   useTags,
   useUsedSources,
@@ -133,6 +142,10 @@ import { onPageSaved } from '@/lib/pageEvents'
 import { pageWidthOf, useDefaultWidth, type PageWidth } from '@/lib/pageWidth'
 import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
+import { LostAccess } from '@/components/sharing/lostAccess'
+import { LostBar } from '@/components/sharing/LostBar'
+import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
+import { ShareDialog } from '@/components/sharing/ShareDialog'
 import { t } from '@/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
 import { inPlace } from '@/lib/place'
@@ -343,6 +356,11 @@ export function EditorSession({
   const [conflict, setConflict] = useState<ConflictInfo | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
+  // The Share dialog, and the space as it is shared: not in a peek, which has the bar of a side panel.
+  const [shareOpen, setShareOpen] = useState(false)
+  const shared = useActiveSpace().spaces.find((s) => s.id === space)
+  const lost = useContext(LostAccess)
+  const canShare = useCanShare() && !peek && !!shared && !lost
   // The reminder picker of the page: opened by the bell of the bar, the page's menu and the reminder line.
   const [remindOpen, setRemindOpen] = useState(false)
   const remindBell = useRef<HTMLButtonElement>(null)
@@ -1292,6 +1310,7 @@ export function EditorSession({
                   <span className={hideFrom[FOLD.words]}>{t.editor.saveVersion}</span>
                 </Button>
               )}
+              {canShare && !historyOpen && <ShareButton onClick={() => setShareOpen(true)} />}
               {!historyOpen && (
                 <PageMenu
                   page={page.id}
@@ -1313,6 +1332,7 @@ export function EditorSession({
                   onHistory={openHistory}
                   onBacklinks={peek ? undefined : toggleBacklinks}
                   onRemind={remindAvailable ? () => setRemindOpen(true) : undefined}
+                  onShare={canShare ? () => setShareOpen(true) : undefined}
                   onSave={() => void controller.commit()}
                   onMove={() => setMoveOpen(true)}
                   onDelete={() => setDeleteOpen(true)}
@@ -1327,6 +1347,9 @@ export function EditorSession({
             <Breadcrumbs folder={page.folder} currentLast={false} />
           )}
         </TopBar>
+        <Reveal edge open={lost} className="shrink-0">
+          {lost && <LostBar text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />}
+        </Reveal>
 
         {/* On a wide screen the backlinks stand to the right of the page and make room for themselves. */}
         <div
@@ -1635,6 +1658,14 @@ export function EditorSession({
           info={conflict}
           onKeepMine={keepMine}
           onUseTheirs={useTheirs}
+        />
+      )}
+      {canShare && shared && (
+        <ShareDialog
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          space={shared}
+          page={fields.title.trim() || t.editor.untitled}
         />
       )}
       {!readOnly && (

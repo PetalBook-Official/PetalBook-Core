@@ -5,6 +5,7 @@
 
 import type { AdminSpace, RestoreNote, SpaceInfo } from '../../types.ts'
 import type { FixtureData } from './model.ts'
+import { withSharing } from './sharing.ts'
 
 export const RESTORE_SECONDS = 6
 // How soon the mock asks a page to come back; the real server says 5, or a quarter of a long ETA.
@@ -73,6 +74,8 @@ export function restoreGate(
 // A space that is archived or being restored says so in its row of the list; any other has no storage block.
 export function memberInfo(d: FixtureData, info: SpaceInfo, at: number): SpaceInfo {
   settleRestore(d, info.id, at)
+  const space = d.spaces.find((s) => s.info === info)
+  if (space) info = withSharing(d, space, info)
   const cache = cacheOf(d, info.id)
   if (cache !== 'archived' && cache !== 'restoring') return info
   const note = restoreNote(d, info.id, at)

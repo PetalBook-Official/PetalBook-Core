@@ -153,6 +153,9 @@ import type {
   RemoteKey,
   SavePageInput,
   SessionInfo,
+  OpenSpaceList,
+  GeneralAccess,
+  SpaceSharing,
   SpaceInfo,
   RoleRef,
   SpaceRoleChoice,
@@ -1812,12 +1815,19 @@ export const api = {
   spaceTenant: (space: string, signal?: AbortSignal) =>
     request<{ tenant: string }>(`/spaces/${enc(space)}/tenant`, { signal }),
   // `sync` makes the space's repository on a provider too (docs/api.md, "Spaces and remotes").
-  createSpace: (name: string, inbox?: string, sync?: NewSync, mode?: 'server' | 'own' | 'tenant' | 'site') =>
+  createSpace: (
+    name: string,
+    inbox?: string,
+    sync?: NewSync,
+    mode?: 'server' | 'own' | 'tenant' | 'site',
+    general?: GeneralAccess,
+  ) =>
     request<SpaceInfo>('/spaces', {
       method: 'POST',
       body: {
         name,
         ...(inbox === undefined ? {} : { inbox }),
+        ...(general === undefined ? {} : { general }),
         ...(sync === undefined && mode === undefined
           ? {}
           : { storage: { ...(mode === undefined ? {} : { mode }), ...(sync === undefined ? {} : { sync }) } }),
@@ -1871,6 +1881,20 @@ export const api = {
   // Pins a space for the caller, or unpins it (docs/api.md, "Pinned and recent spaces"). 409 pin_limit at 20 pins.
   pinSpace: (id: string) => request<void>(`/spaces/${enc(id)}/pin`, { method: 'PUT' }),
   unpinSpace: (id: string) => request<void>(`/spaces/${enc(id)}/pin`, { method: 'DELETE' }),
+  // A space open to its organization (docs/api.md, "Sharing: a space open to its organization").
+  openedSpace: (id: string, signal?: AbortSignal) => request<{ space: SpaceInfo }>(`/spaces/${enc(id)}`, { signal }),
+  openSpaces: (params: { q?: string; cursor?: string }, signal?: AbortSignal) => {
+    const p = new URLSearchParams()
+    if (params.q) p.set('q', params.q)
+    if (params.cursor) p.set('cursor', params.cursor)
+    const qs = p.toString()
+    return request<OpenSpaceList>(`/spaces/open${qs ? `?${qs}` : ''}`, { signal })
+  },
+  addSpace: (id: string) => request<void>(`/spaces/${enc(id)}/added`, { method: 'PUT' }),
+  unaddSpace: (id: string) => request<void>(`/spaces/${enc(id)}/added`, { method: 'DELETE' }),
+  sharing: (id: string, signal?: AbortSignal) => request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { signal }),
+  setSharing: (id: string, general: GeneralAccess) =>
+    request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { method: 'PUT', body: general }),
   renameSpace: (id: string, name: string) =>
     request<SpaceInfo>(`/spaces/${enc(id)}`, { method: 'PATCH', body: { name } }),
   // Either field or both; the server refuses a body with neither.
