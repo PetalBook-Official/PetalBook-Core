@@ -21,9 +21,9 @@ const ALLOWED: { file: string; has: string; reason: string }[] = [
     reason: 'the phone header’s sidebar button stands where the app’s own is, at its size',
   },
   {
-    file: '/src/components/editor/KeyboardBar.tsx',
+    file: '/src/components/editor/ToolRow.tsx',
     has: 'size-11',
-    reason: 'the bar above a phone keyboard exists on a touch screen only; its keys are 44 px on purpose',
+    reason: 'the buttons of the bar above a phone keyboard, 44 px on purpose',
   },
   {
     file: '/src/pages/auth/MailPages.tsx',

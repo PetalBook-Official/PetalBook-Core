@@ -106,3 +106,18 @@ export function useLowView(): boolean {
     () => false,
   )
 }
+
+function subscribeWindow(onChange: () => void) {
+  window.addEventListener('resize', onChange)
+  return () => window.removeEventListener('resize', onChange)
+}
+
+// Whether the window is `min` px tall or more without the keyboard: the root element's height, which a keyboard over
+// the page leaves as it was. Read as it is, with nothing remembered, so a window that is split or folded is what it is.
+export function useWindowTall(min: number): boolean {
+  return useSyncExternalStore(
+    subscribeWindow,
+    () => document.documentElement.clientHeight >= min,
+    () => true,
+  )
+}

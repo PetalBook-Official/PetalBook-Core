@@ -148,7 +148,10 @@ func flushMoved(ctx context.Context, repo gitstore.Store, paths []string, again 
 // work on the files. touched says whether files may have changed, and left is
 // finishMove's.
 func (g *gitRepo) finishNoted(ctx context.Context, gitDir string, m notedMove, o finishing, log *slog.Logger) (touched bool, left []string, err error) {
-	repo := g.r()
+	repo, err := g.git()
+	if err != nil {
+		return false, nil, err
+	}
 	o.leave, o.back = m.Follows, o.back || m.Back
 	o.locks = func() error { return g.noLocksOfOthers(log) }
 	if err := o.locks(); errors.Is(err, errGitAtWork) {
@@ -230,6 +233,9 @@ func (s *Space) finishNoted() error {
 // mayChangeLocked refuses a change while a move that was cut short waits for a
 // git that may be at work. Hold mu.
 func (s *Space) mayChangeLocked() error {
+	if err := s.cm.mend(s.ctx); err != nil {
+		return unavailable(err, "the space is being put right after a change that was cut short; try again in a minute")
+	}
 	if r := s.rem.Load(); r != nil {
 		if s.moving == nil {
 			return nil

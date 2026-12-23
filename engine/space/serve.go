@@ -73,7 +73,7 @@ func (v *servings) close() {
 // request's Git-Protocol header; gitstore.ErrFetchProtocol refuses a client
 // that is too old. See gitstore.Repo.ServeRefs.
 func (s *Space) ServeRefs(ctx context.Context, protocol string, w io.Writer) error {
-	return s.serve(ctx, func(ctx context.Context, repo gitstore.Store) error { return repo.ServeRefs(ctx, protocol, w) })
+	return s.serve(ctx, func(ctx context.Context, repo gitstore.Repository) error { return repo.ServeRefs(ctx, protocol, w) })
 }
 
 // ServeFetch answers a git client's POST git-upload-pack: which commit the
@@ -93,14 +93,14 @@ func (s *Space) ServeFetch(ctx context.Context, req io.Reader, w io.Writer) erro
 	if err != nil {
 		return err
 	}
-	return s.serve(ctx, func(ctx context.Context, repo gitstore.Store) error {
+	return s.serve(ctx, func(ctx context.Context, repo gitstore.Repository) error {
 		return repo.ServeFetch(ctx, body, w, s.servedTip)
 	})
 }
 
 // serve runs f with the repository and a context that also ends when the
 // space is closed.
-func (s *Space) serve(ctx context.Context, f func(context.Context, gitstore.Store) error) error {
+func (s *Space) serve(ctx context.Context, f func(context.Context, gitstore.Repository) error) error {
 	if s.evicted || s.cm == nil {
 		return errors.New("the space is evicted")
 	}
@@ -111,7 +111,11 @@ func (s *Space) serve(ctx context.Context, f func(context.Context, gitstore.Stor
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(s.ctx, cancel)()
-	return f(ctx, s.cm.git.r())
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return err
+	}
+	return f(ctx, repo)
 }
 
 // heldTip is what fetches are shown while the space is being connected.
@@ -127,7 +131,7 @@ type heldTip struct {
 func (s *Space) holdTip(ctx context.Context) (release func()) {
 	s.cm.runMu.Lock()
 	defer s.cm.runMu.Unlock()
-	tip, err := s.cm.git.r().ServedTip(ctx)
+	tip, err := s.cm.git.servedTip(ctx)
 	s.held.Store(&heldTip{tip, err})
 	return func() { s.held.Store(nil) }
 }
@@ -142,13 +146,22 @@ func (s *Space) servedTip(ctx context.Context) (gitstore.ServedTip, error) {
 		s.cm.runMu.Unlock()
 		return h.tip, h.err
 	}
-	tip, err := s.cm.git.r().ServedTip(ctx)
+	tip, err := s.cm.git.servedTip(ctx)
 	s.cm.runMu.Unlock()
 	// Connected meanwhile: what was read may be a commit waiting for its push.
 	if r := s.rem.Load(); r != nil {
 		return acceptedTip(r)
 	}
 	return tip, err
+}
+
+// servedTip is what the repository itself says.
+func (g *gitRepo) servedTip(ctx context.Context) (gitstore.ServedTip, error) {
+	repo, err := g.git()
+	if err != nil {
+		return gitstore.ServedTip{}, err
+	}
+	return repo.ServedTip(ctx)
 }
 
 // acceptedTip is the last commit the remote is known to have. Never the

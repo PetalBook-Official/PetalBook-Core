@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 	"sync/atomic"
 )
 
@@ -139,6 +140,22 @@ func (x *Index) MemoryCost() int64 {
 	cache := min(-x.wcache.Load()*1024, size)
 	readers := int64(x.db.Stats().OpenConnections + x.aux.Stats().OpenConnections)
 	return connBytes + cache + readers*readerBytes + x.pages.Load()*pageBytes
+}
+
+// bulkCache is the writer's cache size during a big sync (KiB, negative).
+func (l Limits) bulkCache() int64 {
+	if l.BulkCacheKiB > 0 {
+		return -int64(l.BulkCacheKiB)
+	}
+	return bigWriteCacheKiB
+}
+
+// readers is how many files are read at the same time.
+func (l Limits) readers() int {
+	if l.Readers > 0 {
+		return l.Readers
+	}
+	return runtime.GOMAXPROCS(0)
 }
 
 // setWriteCache sets the writer's cache size (KiB, negative), on the writer's

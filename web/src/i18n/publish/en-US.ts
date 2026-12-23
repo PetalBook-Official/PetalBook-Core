@@ -97,6 +97,9 @@ export const publishEn: PublishMessages = {
         taken: 'The branch already has a file there that this server did not write, so it was left alone.',
         changed: 'Someone changed the file after this server wrote it, so it was left alone.',
         too_large: 'Too large for GitHub Pages, so it was left out.',
+        unavailable:
+          'The server cannot read this attachment at the moment, so it is off the site for now. The server keeps trying and puts it back by itself once it can be read.',
+        missing: 'The place that keeps the attachments no longer has this file, so it was left out.',
       },
       guide: {
         title: 'Set up GitHub Pages publishing',

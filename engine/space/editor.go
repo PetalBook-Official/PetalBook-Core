@@ -122,6 +122,10 @@ func (s *Space) readEditors() {
 	if s.ctx.Err() != nil {
 		return
 	}
+	repo, err := s.cm.git.versions()
+	if err != nil {
+		return // no history to read them from
+	}
 	dirs := s.cm.git.dirs
 	mark := logMark(dirs.git)
 	commit, seen, err := s.idx.EditorsMark()
@@ -137,7 +141,6 @@ func (s *Space) readEditors() {
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, 2*time.Minute)
 	defer cancel()
-	repo := s.cm.git.r()
 	pages, err := s.idx.PagePaths()
 	if err != nil {
 		s.log.Warn("could not list the pages to read their last editors", "error", err)

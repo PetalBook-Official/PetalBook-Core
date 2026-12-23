@@ -2,6 +2,7 @@ import { act } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { EditorToolbar } from './EditorToolbar'
+import { LinkBox } from './LinkBox'
 import { TableControls } from './table/TableControls'
 import { cellAtSelection } from './table/tableOps'
 import { cleanup, click, cursorIn, markdownOf, mount, pageEditor, settle } from './pageTestKit'
@@ -18,6 +19,8 @@ const item = (label: string) => all('[role^="menuitem"]').find((el) => el.textCo
 const key = (el: Element, k: string) =>
   act(async () => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })))
 
+const noPickers = { pickImage: () => {}, pickFile: () => {} }
+
 afterEach(cleanup)
 
 // A closed menu stays in the page until its closing animation ends.
@@ -26,7 +29,13 @@ const closed = () => expect.poll(() => all('[role^="menuitem"]').length).toBe(0)
 async function toolbar(markdown: string, setup?: (e: Editor) => void) {
   const editor = pageEditor(markdown)
   setup?.(editor)
-  const view = await mount(editor, <EditorToolbar editor={editor} />)
+  const view = await mount(
+    editor,
+    <>
+      <EditorToolbar editor={editor} pickers={noPickers} />
+      <LinkBox editor={editor} />
+    </>,
+  )
   return { editor, view }
 }
 
@@ -165,11 +174,12 @@ describe('the block buttons', () => {
 describe('the toolbar', () => {
   const labels = () => all('[role="toolbar"] button').map((el) => el.getAttribute('aria-label'))
 
-  it('holds the groups in order: history, text style, marks, lists, insert, more, and the + button', async () => {
+  it('holds the tools in order: + first, then history, text style, marks, lists, inserts, and "…" last', async () => {
     const { editor, view } = await toolbar('正文\n')
     cursorIn(editor, '正')
     await settle()
     expect(labels()).toEqual([
+      '插入',
       '撤销',
       '重做',
       '段落样式: 正文',
@@ -192,23 +202,25 @@ describe('the toolbar', () => {
       '行内公式',
       '公式块',
       '脚注',
+      '今天的日期',
       '清除格式',
-      '插入',
+      '更多',
     ])
     await view.unmount()
   })
 
-  it('has the Table button only while the cursor is in a table', async () => {
+  it('has the table’s menu where the Table button is, while the cursor is in a table', async () => {
     const { editor, view } = await toolbar(`${SOURCE}\n正文\n`)
     cursorIn(editor, '正文')
     await settle()
+    const at = labels().indexOf('插入表格')
     expect(labels()).not.toContain('表格')
     cursorIn(editor, '1')
     await settle()
-    expect(labels().at(-1)).toBe('表格')
+    expect(labels()[at]).toBe('表格')
     cursorIn(editor, '正文')
     await settle()
-    expect(labels()).not.toContain('表格')
+    expect(labels()[at]).toBe('插入表格')
     await view.unmount()
   })
 
@@ -316,7 +328,7 @@ describe('the handles at the edges of a table', () => {
     const view = await mount(
       editor,
       <>
-        <EditorToolbar editor={editor} />
+        <EditorToolbar editor={editor} pickers={noPickers} />
         <TableControls editor={editor} />
       </>,
     )

@@ -80,7 +80,7 @@ func buildTemplate() ([]byte, error) {
 	}
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, "index.db")
-	x, err := open(path, templateRoot)
+	x, err := open(path, templateRoot, Limits{})
 	if err != nil {
 		return nil, err
 	}

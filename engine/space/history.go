@@ -107,7 +107,7 @@ func decodeCursor(s string) (histCursor, error) {
 // when the walk along one path ends in the commit that added it, the commit is
 // searched for a file it deleted that carried this page's id, and the walk
 // goes on along that path. Such a version is an edit, not the page's creation.
-func (s *Space) walk(ctx context.Context, repo gitstore.Store, id, rel, head string, limit int, cur *histCursor) ([]gitstore.Version, *histCursor, error) {
+func (s *Space) walk(ctx context.Context, repo gitstore.Versions, id, rel, head string, limit int, cur *histCursor) ([]gitstore.Version, *histCursor, error) {
 	accept := belongs(id)
 	q := gitstore.HistoryQuery{Start: head, Path: rel, Accept: accept}
 	if cur != nil {
@@ -229,7 +229,10 @@ func (s *Space) History(ctx context.Context, id string, limit int, cursor string
 		}
 		cur = &c
 	}
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.versions()
+	if err != nil {
+		return nil, "", &NotCachedError{Err: err}
+	}
 	head := repo.Head(ctx)
 	if head == "" {
 		return []HistoryItem{}, "", nil
@@ -276,7 +279,10 @@ func (s *Space) Version(ctx context.Context, id, commit string) (*VersionPage, e
 	if err != nil {
 		return nil, err
 	}
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.versions()
+	if err != nil {
+		return nil, &NotCachedError{Err: err}
+	}
 	if repo.CommitOf(ctx, commit) != commit { // not an object of this repository, or not a commit
 		return nil, ErrNoVersion
 	}
