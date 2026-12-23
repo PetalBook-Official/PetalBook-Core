@@ -104,6 +104,21 @@ describe('the announcement bar', () => {
     expect(bar()).toBeNull()
   })
 
+  it('stands in the notification center with a megaphone, badged when critical, and opens its text there', async () => {
+    await open([critical()])
+    await click(document.querySelector('[data-slot="bell"]'))
+    const row = () => document.querySelector<HTMLElement>('[data-slot="bell-panel"] [data-slot="notification"]')
+    await settle(() => row() !== null, 'the row')
+    expect(row()!.textContent).toContain('请更新设备')
+    expect(row()!.querySelector('[data-slot="notification-level"]')!.textContent).toBe(tan.kinds.critical)
+    await click(row())
+    await settle(
+      () => document.querySelector('[data-slot="announcement-text"]')?.textContent?.includes('请尽快更新') ?? false,
+      'the text',
+    )
+    await settle(() => m!.fx.data.announcements[0]!.read.length === 1, 'read')
+  })
+
   it('opens the text on "View", with "Got it" for a critical one, which closes the bar', async () => {
     await open([critical()])
     await settle(() => bar() !== null, 'the bar')

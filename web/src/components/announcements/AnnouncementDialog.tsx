@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { ApiError } from '@/api/client'
 import { useAnnouncement, useCloseBar } from '@/api/announcements'
 import { useBars } from '@/api/hooks'
@@ -9,12 +10,13 @@ import { tan } from '@/i18n/announcements'
 import { absoluteTime } from '@/lib/time'
 import { closeAnnouncement, useOpenAnnouncement } from './open'
 import { NoticeText } from './NoticeText'
-import { useState } from 'react'
 
 // One announcement's text, in a dialog (a sheet on a phone). Opening it marks it read; a critical one whose bar still
 // runs has "Got it", which closes the bar too.
 export function AnnouncementDialog() {
   const id = useOpenAnnouncement()
+  // Signed out, or gone with the app: nothing is left asking to be opened.
+  useEffect(() => closeAnnouncement, [])
   // The last one asked for stays drawn while the dialog leaves.
   const [last, setLast] = useState(id)
   if (id !== null && id !== last) setLast(id)
