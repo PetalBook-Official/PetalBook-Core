@@ -3166,7 +3166,7 @@ export interface CaptchaContextSettings {
   failures: number
 }
 export interface SecurityNotice {
-  code: 'secret_unreadable' | 'passkey_host_changed' | (string & {})
+  code: 'secret_unreadable' | 'passkey_host_changed' | 'passkeys_off_public_url' | (string & {})
   message: string
   slug?: string
   field?: string

@@ -11575,25 +11575,28 @@ Counting only: nothing is limited or refused because of it.
   server wrote it, and a path is removed only while the branch still holds
   what was written. A file that was in the branch already with exactly the
   content the site has is recorded as adopted and never removed, by a later push
-  or when the target is turned off. The record is also written, as it will be
-  if the push lands, before the branch is moved, and again after: a crash between
-  leaves a record that may list files not there yet (removing a missing path does
-  nothing), never files that cannot be removed. Any other path is left alone and reported in
+  or when the target is turned off. The record is also written
+  before the branch is moved, with the old name of each replaced file beside the
+  new one until the move is known to have happened. After a push that did not
+  finish, the next push or removal first reads the branch at those paths and
+  records what is there; a file someone else changed meanwhile is left alone.
+  Any other path is left alone and reported in
   `githubPages.notPublished` (`taken`: the branch has a file there, or a file
   stands where a folder is wanted, that the server did not write; `changed`:
   the server wrote it and someone changed it; `too_large`; `missing`: an
   attachment that the place it is kept in does not have any more;
   `unavailable`: an attachment that could not be read at the moment and that the
   site does not have, so the pages that link to it have its name as text), with
-  the page it is the page of. A push never waits for an attachment. One that
-  cannot be read but is on the branch already, as the server wrote it, stays
-  there and is not listed. It does not stay when its contents are known to have
+  the page it is the page of. A push waits fifteen seconds at most, in all,
+  for attachments the server has to fetch; the rest count as not readable for now
+  and are fetched meanwhile. One that cannot be read but is on the branch already,
+  with the content the server recorded, stays there and is not listed. It does not stay when its contents are known to have
   changed since, or when that cannot be told (its repository cannot be opened,
   or its file cannot be read): it is then removed and listed as `unavailable`.
-  Meanwhile the push is tried again in the background, after a minute at first
-  and an hour at most: `state` is `waiting`, there is no `lastError`, and nothing
-  is committed when nothing changed. After a day the owners are told once
-  (`publishing_failed`).
+  Meanwhile those attachments are asked for again in the background, after a
+  minute at first and an hour at most, and the site is pushed when that changes
+  something: `state` is `waiting` and there is no `lastError`. The owners are told
+  once of each attachment that stays away for a day (`publishing_failed`).
   Slugs that start with a dot cannot be a page's (`400 invalid`),
   and `CNAME`, `.nojekyll` and `index.html` cannot either.
 - **Size**: a file over 100 MiB, and whatever would take the site past 1 GiB
@@ -20579,7 +20582,10 @@ What the policy means now, and the captcha's keys; nothing of the policy itself:
   who can still sign in if every provider fails.
 - `notices`: things the administrators should know, each `{"code", "message"}`:
   `secret_unreadable` (a stored secret cannot be opened with this server's key,
-  with `slug` or `field`), `passkey_host_changed`.
+  with `slug` or `field`), `passkey_host_changed`,
+  `passkeys_off_public_url` (passkeys are off because the public URL has no host
+  name over `https`, while someone has a passkey or must use one; that
+  requirement is not enforced).
 
 #### `PUT /api/admin/security`
 
