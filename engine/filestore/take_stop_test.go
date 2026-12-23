@@ -18,6 +18,9 @@ type taken struct {
 	before func(t *testing.T, d *device)
 	files  []File
 	want   map[string]string
+	// undone is a file that was deleted before the set, whose deletion ends with
+	// it, and its text.
+	undone, text string
 }
 
 // kind is how a set comes: what differs or every file, and how many files are
@@ -67,6 +70,14 @@ var taking = []taken{
 		want: with(seeds, "Alder.md", "", "Alder.md/Elm.md", pageText(idE, "Elm", "elm\n"))},
 	{name: "beside an edited page", before: edited, files: []File{has("Alder.md", pageText(idA, "Alder", "two\n")), has("Birch.md", pageText(idB, "Birch", "two\n"))},
 		want: with(seeds, "Alder.md", pageText(idA, "Alder", "mine\n"), "Birch.md", pageText(idB, "Birch", "two\n"))},
+	{name: "the page where a second file was deleted", before: func(t *testing.T, d *device) {
+		d.receive(commit(1), "", allOf(with(seeds, "Wood/Alder.md", pageText(idA, "Alder", "theirs\n")))...)
+		d.takeIn()
+		if err := d.drop("Wood/Alder.md"); err != nil {
+			t.Fatal(err)
+		}
+	}, files: []File{goneFrom("Alder.md"), has("Wood/Alder.md", pageText(idA, "Alder", "two\n"))},
+		want: with(seeds, "Alder.md", "", "Wood/Alder.md", pageText(idA, "Alder", "two\n")), undone: "Wood/Alder.md", text: pageText(idA, "Alder", "theirs\n")},
 }
 
 // A stop at any moment of a set that comes, of the process or of the power,
@@ -89,6 +100,10 @@ func TestAStopWhileTakingIn(t *testing.T) {
 			c.before(t, d)
 		}
 		before, unsent := d.files(), d.unsent()
+		after, back := unsent, before // back: with the deletion undone, and no more
+		if c.undone != "" {
+			after, back = "", with(before, c.undone, c.text)
+		}
 		r := d.record()
 		k.receive(d, c)
 		d.takeIn()
@@ -112,13 +127,13 @@ func TestAStopWhileTakingIn(t *testing.T) {
 					t.Fatalf("%s: %v", where, err)
 				}
 				files := p.files()
-				if was, is := same(before, files), same(c.want, files); was != nil && is != nil && !cu.noDB && (k.batch == 0 || !eachOfOne(files, before, c.want)) {
+				if was, is := same(before, files), same(c.want, files); was != nil && is != nil && same(back, files) != nil && !cu.noDB && (k.batch == 0 || !eachOfOne(files, back, c.want)) {
 					t.Fatalf("%s: neither before nor after: %v; %v", where, was, is)
 				}
 				if err := same(files, p.listed()); err != nil {
 					t.Fatalf("%s: in the store: %v", where, err)
 				}
-				if got := p.unsent(); got != unsent {
+				if got := p.unsent(); got != unsent && got != after {
 					t.Fatalf("%s: not sent: %q, not %q", where, got, unsent)
 				}
 				p.finish(all, c.files)
@@ -126,7 +141,7 @@ func TestAStopWhileTakingIn(t *testing.T) {
 					t.Fatalf("%s: when it was ended: %v", where, err)
 				}
 				p.is(c.want)
-				if got := p.unsent(); got != unsent {
+				if got := p.unsent(); got != after {
 					t.Fatalf("%s: not sent at the end: %q", where, got)
 				}
 				if es, _ := os.ReadDir(filepath.Join(p.dir, "kept")); len(es) > 0 && !cu.noDB {
@@ -186,6 +201,9 @@ func TestAFailureWhileTakingIn(t *testing.T) {
 				c.before(t, d)
 			}
 			unsent := d.unsent()
+			if c.undone != "" {
+				unsent = ""
+			}
 			at, step := 0, ""
 			d.fail = func(name string) error {
 				if at++; at == n+1 {

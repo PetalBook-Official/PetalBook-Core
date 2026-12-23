@@ -134,7 +134,7 @@ func (s *Store) planSet(ctx context.Context) (*placing, error) {
 	}
 	pl.loose = loose != ""
 	known := lastKnown(all, waiting)
-	items := s.items(files, all, waiting, set.Whole && set.Since == "" && !set.Begun)
+	items, undo := s.items(files, all, waiting, set.Whole && set.Since == "" && !set.Begun)
 	if err := s.sizes(ctx, items); err != nil {
 		return nil, err
 	}
@@ -175,6 +175,9 @@ func (s *Store) planSet(ctx context.Context) (*placing, error) {
 			return nil, err
 		}
 	}
+	if err := s.undelete(ctx, undo); err != nil {
+		return nil, err
+	}
 	pl.todo = together(s.fold, items, all)
 	pl.idle = set.Commit == "" && len(items) == 0
 	if !set.Whole {
@@ -201,7 +204,7 @@ func lastKnown(had []row, waiting map[key]theirs) map[key]string {
 
 // items finds out which file each line is about. all says that what no line
 // names is gone.
-func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool) []*item {
+func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool) (out []*item, undo []row) {
 	was := make(map[key]row, len(had))
 	for _, r := range had {
 		was[r.key] = r
@@ -247,22 +250,43 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 			rest = append(rest, f)
 		}
 	}
+	// left says that no page with this id is any more where the server had one.
+	left := func(k key, path string) bool {
+		p, ok := known[k]
+		if !ok || p == path {
+			return true
+		}
+		who, there := listed[p]
+		return gone[p] || there && who != k.page() || all && !there
+	}
+	var deleted []File // second files, here, and that is not sent; the database may have lost them
 	for _, f := range rest {
 		pk, fk := pageKey(f.Page), fileKey(f.Path)
 		switch old, ok := at[f.Path]; {
 		case f.Page == "" || !isPage(f.Path):
 			pk = fk
+		case (!ok || old == fk) && s.recs[fk] != nil && s.recs[fk].To.none() && !s.onItsWay(fk) && s.unused(f.Path, fk, had):
+			deleted = append(deleted, f)
+			continue
 		case ok && old == fk && (s.recs[fk] != nil || s.held[fk.fileName()] != nil):
 			pk = fk // it is known by its path, and not sent
 		case items[pk] != nil:
 			pk = fk // a second one with this id
-		default:
-			if p, ok := known[pk]; ok && p != f.Path {
-				who, there := listed[p]
-				if left := gone[p] || there && who != f.Page || all && !there; !left {
-					pk = fk
-				}
-			}
+		case !left(pk, f.Path):
+			pk = fk
+		}
+		put(pk, f)
+	}
+	for _, f := range deleted {
+		// A path holds one file: with the page there, the second one that was
+		// there is no more, and its deletion would be of the page.
+		pk, fk := pageKey(f.Page), fileKey(f.Path)
+		if items[pk] != nil || !left(pk, f.Path) {
+			pk = fk
+		} else {
+			r := was[fk]
+			r.key = fk
+			undo = append(undo, r)
 		}
 		put(pk, f)
 	}
@@ -297,7 +321,7 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 			items[k] = i
 		}
 	}
-	out := make([]*item, 0, len(items))
+	out = make([]*item, 0, len(items))
 	for _, i := range items {
 		if i.gone && !i.has && waiting[i.key].side.Path == "" {
 			continue
@@ -310,7 +334,64 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 		}
 		return strings.Compare(string(a.key), string(b.key))
 	})
-	return out
+	return out, undo
+}
+
+// unused says that nothing has taken the place of the file of k since it was
+// deleted: another file there, in other capitals, or a folder.
+func (s *Store) unused(p string, k key, had []row) bool {
+	p = s.fold(p)
+	meets := func(o string) bool {
+		o = s.fold(o)
+		return o == p || strings.HasPrefix(o, p+"/") || strings.HasPrefix(p, o+"/")
+	}
+	for o := range s.at {
+		if meets(o) {
+			return false
+		}
+	}
+	for _, r := range had {
+		if r.here && r.key != k && s.recs[r.key] == nil && meets(r.side.Path) {
+			return false
+		}
+	}
+	return true
+}
+
+// undelete takes back deletions that are not sent: the record goes, and the
+// file is there again as the server had it, which PutRight sees to after a stop
+// in between. Hold mu.
+func (s *Store) undelete(ctx context.Context, rs []row) error {
+	for _, r := range rs {
+		was := s.halfway.Swap(true)
+		if err := os.Remove(s.recordPath(r.key)); err != nil && !gone(err) {
+			return err
+		}
+		s.forget(r.key)
+		if err := osfile.SyncDir(s.opt.Unsent); err != nil {
+			return err
+		}
+		if err := s.step("deletion undone"); err != nil {
+			return err
+		}
+		if r.here {
+			if data, ok, err := getText(ctx, s.db, r.side.Blob); err != nil {
+				return err
+			} else if ok {
+				if err := s.place(r.side, data); err != nil {
+					return err
+				}
+				if err := s.settled([]string{r.side.Path}); err != nil {
+					return err
+				}
+			}
+		}
+		if err := s.step("file back"); err != nil {
+			return err
+		}
+		s.halfway.Store(was)
+	}
+	return nil
 }
 
 // sizes has every item that is to be a file say how long its text is: a file that
