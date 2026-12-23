@@ -295,13 +295,8 @@ describe('an administrator opens a space they are not a member of', () => {
     })
     localStorage.setItem('pb.space', space)
     // Said to wait: the client does not ask once more by itself.
-    fx.fail(
-      'GET',
-      `/api/admin/spaces/${space}`,
-      503,
-      { code: 'internal', message: 'it broke' },
-      { times: 1, headers: { 'Retry-After': '60' } },
-    )
+    const asked = `/api/admin/spaces/${space}`
+    fx.fail('GET', asked, 503, { code: 'internal', message: 'it broke' }, { headers: { 'Retry-After': '60' } })
     window.history.pushState({}, '', `/s/${space}/recent`)
     const { default: App } = await import('@/App')
     host = document.createElement('div')
@@ -315,6 +310,11 @@ describe('an administrator opens a space they are not a member of', () => {
     await settle(() => retry() !== undefined, 'the error')
     expect(text()).not.toContain(t.editor.spaceMissing)
     expect(localStorage.getItem('pb.space')).toBe(space)
+    // A part that is drawn late may ask once more, and the failure stays: it is not asked without end.
+    await act(async () => new Promise((r) => setTimeout(r, 300)))
+    expect(retry()).toBeDefined()
+    expect(fx.requests.filter((r) => r.url === asked).length).toBeLessThanOrEqual(2)
+    fx.clear()
     await click(retry())
     await settle(() => text().includes('另一个'), 'the space')
   })

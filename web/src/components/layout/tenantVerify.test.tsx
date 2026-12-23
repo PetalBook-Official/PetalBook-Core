@@ -12,6 +12,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
+import { installFakeShell } from '@/testing/fakeShell'
 
 // An organization that asks more of the session than it has proved (docs/api.md, "Security rules per
 // organization"): the switcher marks it with a lock, choosing it opens the verification step, and a request the
@@ -139,14 +140,13 @@ describe('an organization that needs verification', () => {
     expect(switcher()!.textContent).toContain('Acme')
   })
 
-  it('puts three ways one under another (two stay side by side), the way on first and Cancel last', async () => {
+  it('lets three ways wrap, Cancel first and the way on last', async () => {
     ;(globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential = function () {}
     await boot(scene({ ...SSO, methods: ['sso', 'passkey'] }))
     await click(await openPlaces())
     await settle(() => button(t.tenantVerify.usePasskey) !== null, 'the ways')
     const footer = document.querySelector('[data-slot="dialog-footer"]')!
-    // A column on every width: three buttons do not fit in a row of a dialog this wide.
-    expect(footer.className).toContain('sm:flex-col-reverse')
+    expect(footer.className).not.toContain('flex-col')
     expect([...footer.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       t.tenantVerify.cancel,
       t.tenantVerify.usePasskey,
@@ -271,5 +271,30 @@ describe('an organization that needs verification', () => {
     await boot(scene(SSO), '/?verify_error=different_account')
     await settle(() => text().includes(t.tenantVerify.errors.different_account), 'the reason')
     expect(window.location.search).toBe('')
+  })
+
+  it('in a phone app, where no passkey can be used, points to a new sign-in only when that serves', async () => {
+    const shell = installFakeShell({ platform: 'ios' })
+    try {
+      await boot(scene({ ...PASSKEY, code: 'session_expired_for_tenant' }))
+      await click(await openPlaces())
+      await settle(() => text().includes(t.tenantVerify.passkeyUnsupportedInApp), 'the note')
+      expect(text()).toContain(t.tenantVerify.signInAgain)
+      expect(button(t.tenantVerify.usePasskey)).toBeNull()
+    } finally {
+      shell.remove()
+    }
+  })
+
+  it('in a phone app says that emergency access cannot be used, beside single sign-on', async () => {
+    const shell = installFakeShell({ platform: 'ios' })
+    try {
+      await boot(scene({ ...SSO, emergency: true }))
+      await click(await openPlaces())
+      await settle(() => text().includes(t.tenantVerify.emergencyInApp), 'the note')
+      expect(text()).not.toContain(t.tenantVerify.passkeyUnsupportedInApp)
+    } finally {
+      shell.remove()
+    }
   })
 })

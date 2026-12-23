@@ -412,7 +412,7 @@ function CaptureForm({
         <Reveal open={!!error}>
           <FormMessage>{error}</FormMessage>
         </Reveal>
-        <DialogFooter className="flex-row items-center justify-between">
+        <DialogFooter className="items-center justify-between">
           <div className="flex items-center gap-2">
             <input
               ref={picker}
@@ -430,6 +430,8 @@ function CaptureForm({
               type="button"
               variant="ghost"
               size="icon"
+              // Its picture on the edge of the field above.
+              className="max-md:-ml-2.5"
               disabled={pending}
               onClick={() => picker.current?.click()}
               aria-label={t.capture.addImage}

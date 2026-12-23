@@ -25,9 +25,16 @@ const broken = failed(new ApiError(500, 'internal', 'boom'))
 const at = '2026-12-23T12:00:00Z'
 const noop = () => undefined
 
-const markup = (snapshot: SaveSnapshot, draftSafe: boolean) =>
+const markup = (snapshot: SaveSnapshot, draftSafe: boolean, kept = true) =>
   renderToStaticMarkup(
-    <SaveIndicator snapshot={snapshot} draftSafe={draftSafe} savedAt={at} onRetry={noop} onOpenConflict={noop} />,
+    <SaveIndicator
+      snapshot={snapshot}
+      draftSafe={draftSafe}
+      kept={kept}
+      savedAt={at}
+      onRetry={noop}
+      onOpenConflict={noop}
+    />,
   )
 
 describe('SaveIndicator when the remote cannot be reached', () => {
@@ -51,6 +58,14 @@ describe('SaveIndicator when the remote cannot be reached', () => {
   it('says the text is still on this device when the server has not got it', () => {
     expect(markup(failed(new ApiError(503, 'unavailable', 'x')), false)).toContain('暂存在此设备上')
   })
+  it.each(['unavailable', 'network', 'quota_exceeded', 'file_too_large'] as const)(
+    'text this device refused to keep is said to be on this page alone (%s)',
+    (code) => {
+      const html = markup(failed(new ApiError(0, code, 'x')), false, false)
+      expect(html).toContain(t.editor.save.notKept)
+      expect(html).toContain(t.editor.save.notKeptHint)
+    },
+  )
   it('other errors keep their words', () => {
     expect(markup(broken, true)).toContain('保存失败')
   })
@@ -69,6 +84,7 @@ async function show(snapshot: SaveSnapshot) {
         <SaveIndicator
           snapshot={snapshot}
           draftSafe={false}
+          kept
           savedAt={at}
           onRetry={onRetry}
           onOpenConflict={onOpenConflict}
@@ -161,7 +177,7 @@ describe('what a screen reader hears of saving', () => {
     function Probe() {
       const [snapshot, setSnapshot] = useState<SaveSnapshot>({ state: 'saved' })
       set = setSnapshot
-      return <SaveNews snapshot={snapshot} draftSafe={false} savedAt={at} />
+      return <SaveNews snapshot={snapshot} draftSafe={false} kept savedAt={at} />
     }
     await act(async () => root!.render(<Probe />))
     to = (s) => act(async () => set(s))

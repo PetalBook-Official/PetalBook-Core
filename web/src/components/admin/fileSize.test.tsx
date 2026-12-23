@@ -57,6 +57,7 @@ describe('the message of a file that is over the limit', () => {
       <SaveIndicator
         snapshot={{ state: 'error', error: refusal(2048, 5120, '页') }}
         draftSafe={false}
+        kept
         savedAt="2026-12-23T12:00:00Z"
         onRetry={() => undefined}
         onOpenConflict={() => undefined}

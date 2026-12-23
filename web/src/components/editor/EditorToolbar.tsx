@@ -164,7 +164,7 @@ function TableMenu({ editor, disabled }: { editor: Editor; disabled: boolean }) 
       >
         <Table2 />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" collisionPadding={8} className="min-w-64 max-w-[calc(100vw-1rem)]">
+      <DropdownMenuContent align="start" className="min-w-64 max-w-[calc(100vw-1rem)]">
         <RowItems editor={editor} cell={cell} />
         <DropdownMenuSeparator />
         <ColumnItems editor={editor} cell={cell} />
@@ -546,7 +546,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
               >
                 <MoreHorizontal />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-64 max-w-[calc(100vw-1rem)]" collisionPadding={8}>
+              <DropdownMenuContent align="end" className="min-w-64 max-w-[calc(100vw-1rem)]">
                 {hidden.map((id, i) => (
                   <div key={id} className="contents">
                     {i > 0 && <DropdownMenuSeparator />}

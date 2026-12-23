@@ -16,9 +16,9 @@ import { keepMadeFor } from '@/lib/currentTenant'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
 import { t } from '@/i18n'
-import { cn } from 'cn'
 import type { Place } from './TenantProvider'
 import { Reveal } from '@/components/ui/motion'
+import { canUsePasskeys, inShell } from '@/lib/shell'
 
 // The verification an organization asks of a session before it is entered (docs/api.md, "Security rules per
 // organization"): its single sign-on, or a passkey, taken in the session the person already has. Their personal
@@ -43,10 +43,12 @@ const titleOf = (place: Place): string => {
 }
 
 // What the step says under its title: that nothing else is affected, or, when no step can be taken here, what is.
-const helpOf = (place: Place): string => {
+const helpOf = (place: Place, steps: Steps): string => {
   const v = place.verify
   if (v?.code === 'tenant_disabled') return t.tenantVerify.disabledHelp
   if (!v || v.methods.length === 0) return t.tenantVerify.signInAgain
+  // A new sign-in serves for this one, also where no passkey can be used.
+  if (steps.passkeyOnly && v.code === 'session_expired_for_tenant') return t.tenantVerify.signInAgain
   return t.tenantVerify.unaffected
 }
 
@@ -55,6 +57,8 @@ interface Steps {
   error: string | null
   // The person has no passkey to present: the step offers the way to their security settings.
   noPasskey: boolean
+  // The only way on is a passkey, which cannot be used here.
+  passkeyOnly: boolean
   sso: (() => void) | null
   passkey: (() => void) | null
   // Emergency entry, for an emergency account of the organization (a separate request from the verification).
@@ -89,62 +93,67 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
             })
         }
       : null
-  const passkey = v?.methods.includes('passkey')
-    ? () => {
-        if (tenantHost) return goToAppForPasskey(tenantHost)
-        if (!passkeysSupported()) {
-          setError(t.tenantVerify.passkeyUnsupported)
-          return
-        }
-        setBusy(true)
-        setError(null)
-        setNoPasskey(false)
-        const madeFor = keepMadeFor()
-        void (async () => {
-          try {
-            const { ceremony, options } = await api.verifyPasskeyBegin(place.id)
-            const credential = await getCredential(options as Record<string, unknown>)
-            await madeFor(() => api.verifyPasskeyFinish(ceremony, credential))
-            await verified()
-          } catch (e) {
-            if (e instanceof ApiError && e.code === 'no_passkey') setNoPasskey(true)
-            else if (e instanceof ApiError) setError(e.message)
-            else if (passkeyFailure(e) !== 'canceled') setError(t.tenantVerify.failed)
-          } finally {
-            setBusy(false)
+  const passkey =
+    v?.methods.includes('passkey') && canUsePasskeys()
+      ? () => {
+          if (tenantHost) return goToAppForPasskey(tenantHost)
+          if (!passkeysSupported()) {
+            setError(inShell() ? t.tenantVerify.passkeyUnsupportedInApp : t.tenantVerify.passkeyUnsupported)
+            return
           }
-        })()
-      }
-    : null
+          setBusy(true)
+          setError(null)
+          setNoPasskey(false)
+          const madeFor = keepMadeFor()
+          void (async () => {
+            try {
+              const { ceremony, options } = await api.verifyPasskeyBegin(place.id)
+              const credential = await getCredential(options as Record<string, unknown>)
+              await madeFor(() => api.verifyPasskeyFinish(ceremony, credential))
+              await verified()
+            } catch (e) {
+              if (e instanceof ApiError && e.code === 'no_passkey') setNoPasskey(true)
+              else if (e instanceof ApiError) setError(e.message)
+              else if (passkeyFailure(e) !== 'canceled') setError(t.tenantVerify.failed)
+            } finally {
+              setBusy(false)
+            }
+          })()
+        }
+      : null
   // The emergency way in: password already given in this session, and a passkey for this request only. It is its own
   // call: presenting a passkey for the verification never becomes it.
-  const emergency = v?.emergency
-    ? () => {
-        if (tenantHost) return goToAppForPasskey(tenantHost)
-        if (!passkeysSupported()) {
-          setError(t.tenantVerify.passkeyUnsupported)
-          return
-        }
-        setBusy(true)
-        setError(null)
-        setNoPasskey(false)
-        const madeFor = keepMadeFor()
-        void (async () => {
-          try {
-            const { ceremony, options } = await api.emergencyBegin(place.id)
-            const credential = await getCredential(options as Record<string, unknown>)
-            await madeFor(() => api.emergencyFinish(ceremony, credential))
-            await verified()
-          } catch (e) {
-            if (e instanceof ApiError) setError(e.message)
-            else if (passkeyFailure(e) !== 'canceled') setError(t.tenantVerify.failed)
-          } finally {
-            setBusy(false)
+  const emergency =
+    v?.emergency && canUsePasskeys()
+      ? () => {
+          if (tenantHost) return goToAppForPasskey(tenantHost)
+          if (!passkeysSupported()) {
+            setError(inShell() ? t.tenantVerify.passkeyUnsupportedInApp : t.tenantVerify.passkeyUnsupported)
+            return
           }
-        })()
-      }
-    : null
-  return { busy, error, noPasskey, sso, passkey, emergency }
+          setBusy(true)
+          setError(null)
+          setNoPasskey(false)
+          const madeFor = keepMadeFor()
+          void (async () => {
+            try {
+              const { ceremony, options } = await api.emergencyBegin(place.id)
+              const credential = await getCredential(options as Record<string, unknown>)
+              await madeFor(() => api.emergencyFinish(ceremony, credential))
+              await verified()
+            } catch (e) {
+              if (e instanceof ApiError) setError(e.message)
+              else if (passkeyFailure(e) !== 'canceled') setError(t.tenantVerify.failed)
+            } finally {
+              setBusy(false)
+            }
+          })()
+        }
+      : null
+  // A step that needs a passkey is not offered where none can be used; with no other way on, that is said.
+  const needsPasskey = v?.methods.includes('passkey') || v?.emergency || v?.emergencyPassword
+  const passkeyOnly = !canUsePasskeys() && !sso && !!needsPasskey
+  return { busy, error, noPasskey, passkeyOnly, sso, passkey, emergency }
 }
 
 // The buttons that take a step: the single sign-on first (the way on, on the right), a passkey beside it.
@@ -153,19 +162,13 @@ function Ways({ place, steps }: { place: Place; steps: Steps }) {
   return (
     <>
       {steps.passkey && (
-        <Button
-          type="button"
-          variant={steps.sso ? 'outline' : 'default'}
-          className="h-11 sm:h-10"
-          disabled={steps.busy}
-          onClick={steps.passkey}
-        >
+        <Button type="button" variant={steps.sso ? 'outline' : 'default'} disabled={steps.busy} onClick={steps.passkey}>
           <KeyRound className="size-4" />
           {t.tenantVerify.usePasskey}
         </Button>
       )}
       {steps.sso && (
-        <Button type="button" className="h-11 sm:h-10" disabled={steps.busy} onClick={steps.sso}>
+        <Button type="button" disabled={steps.busy} onClick={steps.sso}>
           {provider ? t.tenantVerify.continueWith(provider) : t.tenantVerify.continueSSO}
         </Button>
       )}
@@ -176,10 +179,17 @@ function Ways({ place, steps }: { place: Place; steps: Steps }) {
 // Emergency access, apart from the verification: what it is and what it costs, then the button.
 function Emergency({ place, steps }: { place: Place; steps: Steps }) {
   // An emergency account whose session was not signed in with the password: one line that says what to do.
-  if (!steps.emergency && place.verify?.emergencyPassword)
+  if (!steps.emergency && place.verify?.emergencyPassword && canUsePasskeys())
     return (
       <p className="text-sm text-muted-foreground" data-slot="emergency-password">
         {t.tenantVerify.emergencyPassword}
+      </p>
+    )
+  // Beside single sign-on, which may be what fails (without it, passkeyOnly says this already).
+  if (!canUsePasskeys() && !steps.passkeyOnly && (place.verify?.emergency || place.verify?.emergencyPassword))
+    return (
+      <p className="text-sm text-muted-foreground" data-slot="emergency-unusable">
+        {t.tenantVerify.emergencyInApp}
       </p>
     )
   if (!steps.emergency) return null
@@ -194,13 +204,7 @@ function Emergency({ place, steps }: { place: Place; steps: Steps }) {
         {t.tenantVerify.emergencyTitle}
       </h2>
       <p className="text-sm text-muted-foreground">{t.tenantVerify.emergencyHelp}</p>
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 sm:h-10 sm:self-start"
-        disabled={steps.busy}
-        onClick={steps.emergency}
-      >
+      <Button type="button" variant="outline" className="self-start" disabled={steps.busy} onClick={steps.emergency}>
         {t.tenantVerify.useEmergency}
       </Button>
     </section>
@@ -210,6 +214,7 @@ function Emergency({ place, steps }: { place: Place; steps: Steps }) {
 function Notes({ steps, toSecurity }: { steps: Steps; toSecurity: () => void }) {
   return (
     <>
+      {steps.passkeyOnly && <p className="text-sm">{t.tenantVerify.passkeyUnsupportedInApp}</p>}
       <Reveal open={!!steps.error}>
         <p role="alert" className="text-sm text-destructive">
           {steps.error}
@@ -246,19 +251,13 @@ export function VerifyDialog({
       <DialogContent showCloseButton={false} className="flex flex-col sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="break-words">{titleOf(place)}</DialogTitle>
-          <DialogDescription>{helpOf(place)}</DialogDescription>
+          <DialogDescription>{helpOf(place, steps)}</DialogDescription>
         </DialogHeader>
         <Notes steps={steps} toSecurity={toSecurity} />
         <Emergency place={place} steps={steps} />
-        {/* Three ways to go on do not fit in a row of a dialog this wide: they stand one under another, the way on
-            first, Cancel last. Two stay side by side, Cancel on the left. */}
-        <DialogFooter className={cn(steps.passkey && steps.sso ? 'sm:flex-col-reverse' : 'sm:flex-wrap')}>
-          <Button
-            type="button"
-            variant="outline"
-            className={cn('h-11 sm:h-10', !(steps.passkey && steps.sso) && 'sm:mr-auto')}
-            onClick={onClose}
-          >
+        {/* The way on is last; what does not fit in the row wraps. */}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
             {t.tenantVerify.cancel}
           </Button>
           <Ways place={place} steps={steps} />
@@ -291,20 +290,10 @@ export function VerifyGate({
       <div className="flex w-full max-w-md min-w-0 flex-col gap-4 rounded-xl border bg-card p-6 pb-fade">
         <Lock className="size-6 text-muted-foreground" aria-hidden />
         <h1 className="text-lg font-semibold break-words">{titleOf(place)}</h1>
-        <p className="text-sm text-muted-foreground">{helpOf(place)}</p>
+        <p className="text-sm text-muted-foreground">{helpOf(place, steps)}</p>
         <Notes steps={steps} toSecurity={toSecurity} />
-        <div
-          className={cn(
-            'flex flex-col-reverse gap-2',
-            steps.passkey && steps.sso ? '' : 'sm:flex-row sm:flex-wrap sm:justify-end',
-          )}
-        >
-          <Button
-            type="button"
-            variant="outline"
-            className={cn('h-11 sm:h-10', !(steps.passkey && steps.sso) && 'sm:mr-auto')}
-            onClick={onHome}
-          >
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onHome}>
             {t.tenantVerify.goHome}
           </Button>
           <Ways place={place} steps={steps} />

@@ -42,15 +42,6 @@
     .bar-strip[data-scrolled]::after {
         opacity: 1;
     }
-    /* What is in it has 12 px at its ends by itself. Where the screen's corners are round, or a camera is beside it, it
-       takes the rest; the ground still reaches the edge. */
-    .bar-ends {
-        padding-inline: max(
-                0px,
-                calc(max(var(--corner), var(--safe-left)) - var(--bar-l, 0px) - var(--main-l) - 0.75rem)
-            )
-            max(0px, calc(max(var(--corner), var(--safe-right)) - var(--main-r) - 0.75rem));
-    }
     /* A page with no top bar: what scrolls under the strip of the system's status goes in the same way, not at an edge. */
     html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
         --fade: min(1.125rem, var(--safe-top));

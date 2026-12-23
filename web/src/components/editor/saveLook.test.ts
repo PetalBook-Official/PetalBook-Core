@@ -24,10 +24,14 @@ async function load(lang: 'zh-CN' | 'en-US') {
     big: error(413, 'file_too_large', 'x', { limit: 2048, size: 5120, name: 'a' }),
     other: error(500, 'internal', 'boom'),
   }
-  const look = (state: SaveState, more: { e?: keyof typeof errors; draftSafe?: boolean; local?: boolean } = {}) =>
+  const look = (
+    state: SaveState,
+    more: { e?: keyof typeof errors; draftSafe?: boolean; kept?: boolean; local?: boolean } = {},
+  ) =>
     saveLook({
       snapshot: { state, ...(more.e ? { error: errors[more.e] } : {}) },
       draftSafe: more.draftSafe ?? false,
+      kept: more.kept ?? true,
       local: more.local ?? false,
       savedAt: new Date(NOW).toISOString(),
       now: NOW,
@@ -93,6 +97,7 @@ describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
       saveLook({
         snapshot: { state: 'saved' },
         draftSafe: true,
+        kept: true,
         local: false,
         savedAt: new Date(NOW + ms).toISOString(),
         now: NOW,
@@ -106,5 +111,23 @@ describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
     const { look } = await load(lang)
     expect(look('error', { e: 'other' }).text).toContain('boom')
     expect(look('error', { e: 'big' }).text).toContain('2 KB')
+  })
+})
+
+describe('text that this device could not keep', () => {
+  it.each(['zh-CN', 'en-US'] as const)('is said to be on the open page alone (%s)', async (lang) => {
+    const { look, t } = await load(lang)
+    for (const state of ['dirty', 'storing', 'error'] as const) {
+      const l = look(state, { kept: false, ...(state === 'error' ? { e: 'offline' as const } : {}) })
+      expect([l.icon, l.tone]).toEqual(['triangle-alert', 'destructive'])
+      expect(l.text).toContain(t.editor.save.notKept)
+      expect(l.text).toContain(t.editor.save.notKeptHint)
+      expect(l.action).toBe(state === 'error' ? 'retry' : undefined)
+    }
+  })
+
+  it('changes nothing while the server has all of it', async () => {
+    const { look, t } = await load('en-US')
+    expect(look('saved', { kept: false, draftSafe: true }).text).not.toContain(t.editor.save.notKept)
   })
 })

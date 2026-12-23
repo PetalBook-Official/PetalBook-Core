@@ -14,7 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
 import { inPlace } from '@/lib/place'
-import { saveLook, type SaveIcon, type SaveLook } from './saveLook'
+import { saveLook, textLost, type SaveIcon, type SaveLook } from './saveLook'
 
 const ICONS: Record<SaveIcon, typeof CloudCheck> = {
   'cloud-check': CloudCheck,
@@ -36,6 +36,8 @@ interface State {
   snapshot: SaveSnapshot
   // The server holds everything that was typed (nothing is only on this device).
   draftSafe: boolean
+  // False when this device's storage refused the text: the open page alone has it.
+  kept: boolean
   // When what the server has was written.
   savedAt: string
 }
@@ -144,7 +146,9 @@ export function SaveNews(state: State) {
   if (news.seen !== snapshot.state + kind) {
     const next = { ...news, seen: snapshot.state + kind }
     if (kind !== '') {
-      if (kind !== news.kind) Object.assign(next, { kind, alert: look(state).text, status: '', waiting: true })
+      // Text that nothing keeps has a notice of its own (EditorSession), which is announced.
+      const alert = textLost(snapshot, state.draftSafe, state.kept) ? '' : look(state).text
+      if (kind !== news.kind) Object.assign(next, { kind, alert, status: '', waiting: true })
     } else if (snapshot.state === 'saved' || snapshot.state === 'drafted') {
       if (news.waiting) Object.assign(next, { kind: '', alert: '', status: look(state).text, waiting: false })
     } else {

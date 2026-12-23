@@ -1,6 +1,7 @@
 import { useCallback, useContext, useMemo, useState } from 'react'
 import { matchPath, parsePath, useLocation, useNavigate } from 'react-router'
-import { HeldSpace, rememberSpace, useActiveSpace } from '@/api/hooks'
+import { HeldSpace, rememberSpace, useActiveSpace, useSession } from '@/api/hooks'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { settingsPath, type SectionId } from './sections'
 
 // Carried in the location state of the settings address: where the person was,
@@ -9,11 +10,13 @@ export interface SettingsState {
   from?: string
   // The space they are of, once a section was changed in them (useHeldSettingsSpace).
   space?: string
+  // The page was opened from the list of a narrow window, which is the entry before it.
+  list?: boolean
 }
 
 // Opens the settings dialog on a section (the first one there is, without one).
 // Moving between sections replaces the entry, so a single "back" or Close
-// leaves settings whatever was visited inside.
+// leaves settings whatever was visited inside. In a narrow window the list has an entry of its own under the page.
 export function useOpenSettings() {
   const navigate = useNavigate()
   const { replace, state } = useSettingsLink()
@@ -22,6 +25,14 @@ export function useOpenSettings() {
       void navigate(section ? settingsPath(section, space) : '/settings', { state, replace }),
     [navigate, state, replace],
   )
+}
+
+// The way in that names no page ("Settings"): the list in a narrow window, the person's first page in a wide one.
+export function useOpenSettingsFront() {
+  const open = useOpenSettings()
+  const narrow = useIsMobile()
+  const accounts = useSession().data?.mode === 'accounts'
+  return useCallback(() => open(narrow ? undefined : accounts ? 'profile' : 'preferences'), [open, narrow, accounts])
 }
 
 // For a link into the settings, what `useOpenSettings` does for a button: where to come back to is kept, and a move

@@ -343,11 +343,14 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
           <GroupRoles id={group.id} name={group.name} />
           <GroupSpaces group={group} />
         </DialogBody>
-        <DialogFooter className="sm:justify-between">
-          <Button type="button" variant="outline" className="text-danger-text" onClick={() => setAsking(true)}>
+        <DialogFooter>
+          <Button type="button" variant="outline" className="mr-auto text-danger-text" onClick={() => setAsking(true)}>
             {ta.delete}
           </Button>
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={close}>
+              {ta.close}
+            </Button>
             <Button
               type="submit"
               form={DETAILS_FORM}
@@ -355,9 +358,6 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
               aria-busy={update.isPending || undefined}
             >
               {update.isPending ? ta.saving : ta.save}
-            </Button>
-            <Button type="button" variant="outline" onClick={close}>
-              {ta.close}
             </Button>
           </div>
         </DialogFooter>

@@ -2,8 +2,6 @@
 // @ts-expect-error: a test runs in Node, whose types the app does not load
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { topBarFrame, topBarPanelFrame } from '@/components/layout/topBarStyles'
-import { editorStrip } from '@/components/layout/frames'
 
 // The bars that float on a touch screen (bars.css): what no layout is needed to hold.
 
@@ -67,15 +65,5 @@ describe('the floating bars', () => {
     expect(forced).toMatch(/\.bar-strip::after\s*\{\s*content: none/)
     expect(forced).toMatch(/outline: 1px solid CanvasText/)
     expect(forced).toMatch(/background-color: Highlight/)
-  })
-
-  it('keep the first and the last button clear of round corners and cameras, and the ground does not', () => {
-    for (const side of ['--safe-right', '--corner']) expect(topBarFrame).toContain(`var(${side})`)
-    expect(topBarFrame).toMatch(/pl-\[max\(0\.75rem,[^\]]*--row-l/)
-    expect(topBarPanelFrame).toContain('var(--corner)')
-    expect(editorStrip).toContain('bar-ends')
-    const ends = /\.bar-ends\s*\{([^}]*)\}/.exec(by['@media (pointer: coarse)']!)![1]!
-    for (const v of ['--corner', '--safe-left', '--safe-right']) expect(ends).toContain(`var(${v})`)
-    expect(ends).not.toMatch(/margin|(?<!padding-)inset/)
   })
 })

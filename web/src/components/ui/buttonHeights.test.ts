@@ -25,20 +25,9 @@ const ALLOWED: { file: string; has: string; reason: string }[] = [
     reason: 'the bar above a phone keyboard exists on a touch screen only; its keys are 44 px on purpose',
   },
   {
-    file: '/src/components/settings/SettingsRoute.tsx',
-    has: 'size-11',
-    reason: 'the menu button of the phone layout (md:hidden); the file is being changed on another branch',
-  },
-  {
     file: '/src/pages/auth/MailPages.tsx',
     has: 'h-10',
     reason: 'the single sign-in link of the sign-up page: a button in a column with its 40 px fields',
-  },
-  {
-    file: '/src/components/auth/ReverifyDialog.tsx',
-    has: '-10',
-    reason:
-      'the re-verification dialog is a sign-in form: its buttons match its own fields, which are 40 px on a phone',
   },
   {
     file: '/src/components/auth/EmailCodeStep.tsx',
@@ -66,11 +55,6 @@ const ALLOWED: { file: string; has: string; reason: string }[] = [
     file: '/src/components/auth/PasskeyButton.tsx',
     has: '-10',
     reason: 'the passkey button of the sign-in form: a full-width row under the 40 px fields',
-  },
-  {
-    file: '/src/components/layout/TenantVerify.tsx',
-    has: '-10',
-    reason: 'the re-verification of a sign-in (password, passkey, single sign-on): the sign-in form in a dialog',
   },
 ]
 
@@ -205,6 +189,10 @@ describe('the controls of a row', () => {
       visit(sf)
     }
     expect(bad).toEqual([])
+  })
+  it('has one look for the way back in a bar, not that of a button there', () => {
+    const own = Object.entries(sources).filter(([, s]) => /className=\{topBar(Text)?Button\}[^<]*<ArrowLeft\b/.test(s))
+    expect(own.map(([path]) => path)).toEqual([])
   })
   it('has the view bar and the files filter in icon size, not icon-lg', () => {
     expect(sources['/src/components/views/ViewBar.tsx']).not.toContain('icon-lg')

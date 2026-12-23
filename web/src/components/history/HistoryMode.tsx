@@ -339,7 +339,7 @@ export default function HistoryMode({
     <div className="flex min-h-0 flex-1">
       <div className="min-w-0 flex-1">
         {/* Only this row stays in view: on a phone there is no room for more. */}
-        <BarStrip under={underWindow} className="bar-ends sticky top-(--topbar-h) z-20 bg-background/95 backdrop-blur">
+        <BarStrip under={underWindow} className="bar-clear sticky top-(--topbar-h) z-20 bg-background/95 backdrop-blur">
           <div className={`${HISTORY_COLUMN} flex items-center gap-2 py-2`}>
             <Button variant="outline" size="sm" onClick={onClose}>
               <ArrowLeft />

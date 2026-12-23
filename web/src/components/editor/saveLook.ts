@@ -25,9 +25,15 @@ export interface SaveLook {
   action?: 'retry' | 'resolve'
 }
 
+// Neither the server nor this device's storage has all of what was typed.
+export function textLost(snapshot: SaveSnapshot, draftSafe: boolean, kept: boolean): boolean {
+  return !kept && !draftSafe && ['dirty', 'storing', 'error'].includes(snapshot.state)
+}
+
 export function saveLook({
   snapshot,
   draftSafe,
+  kept,
   savedAt,
   local,
   now = Date.now(),
@@ -35,6 +41,8 @@ export function saveLook({
   snapshot: SaveSnapshot
   // The server (or the engine) holds everything that was typed.
   draftSafe: boolean
+  // This device's storage has the text too.
+  kept: boolean
   savedAt: string
   local: boolean
   now?: number
@@ -58,6 +66,16 @@ export function saveLook({
   const failed = (tone: SaveLook['tone'], text: string, action?: SaveLook['action']) =>
     look('cloud-alert', 'triangle-alert', tone, text, action)
   const off = (text: string) => look('cloud-off', 'triangle-alert', 'warning', text, 'retry')
+
+  // What was typed is on the open page alone: more urgent than why it was refused, and no sentence may say otherwise.
+  if (textLost(snapshot, draftSafe, kept))
+    return look(
+      'triangle-alert',
+      'triangle-alert',
+      'destructive',
+      t.fmt.labeled(s.notKept, s.notKeptHint),
+      snapshot.state === 'error' ? 'retry' : undefined,
+    )
 
   switch (snapshot.state) {
     case 'saved':

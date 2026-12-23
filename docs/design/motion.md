@@ -91,8 +91,11 @@ A change of theme or palette touches every element. A transition on each of them
 | A phone's editing bar with no keyboard on the screen | 250 ms, `ease-enter` | 150 ms, `ease-leave` |
 | Top bar, while a phone held sideways is typed on | 200 ms, `ease-move` | 200 ms, `ease-move` |
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
+| A page of the settings over their list (narrower than 768 px) | 250 ms, `ease-move`, from the right | 200 ms, `ease-leave`, to the right |
 
 A dialog whose code is read when it is asked for opens when it is there, with its own motion.
+
+The list of the settings stays under the page that covers it, so it is where it was when the page goes; the row of that page has the focus and is marked for a second. A step back or forward that the browser has drawn itself (a swipe, `lib/swiped`) has no motion of the app's, and neither has one of a browser that does not say whether it did.
 
 ### The button of the sidebar
 

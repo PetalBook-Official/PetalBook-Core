@@ -86,10 +86,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn(
-        '-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end phone:flex-row phone:flex-wrap phone:p-3 phone:*:flex-1',
-        className,
-      )}
+      className={cn('dialog-foot -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 phone:py-3', className)}
       {...props}
     />
   )
