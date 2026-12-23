@@ -54,6 +54,13 @@
 //  - Every store and every local copy says which edits its text contains
 //    (editMark.ts), so that when the page is next opened a copy the browser was
 //    late to write is recognized as older than what the server has.
+//  - What another try can change (no answer, a fault of the server's own, too many
+//    requests) is tried again by itself: after 1 s, then twice as long each time, up
+//    to a minute, each wait up to half longer at random, and never before the time
+//    the server names. There is one timer, the same that typing uses, so typing
+//    makes no more tries. None goes out while the server cannot be reached, while the
+//    tab has been hidden for long, or once the editor is left. A try is no blind
+//    repeat: it asks what the server holds, then stores the text as it is by then.
 //  - Only one store is ever outstanding without an answer: after one, the next
 //    step is to ask the server what it holds.
 //  - A notice that another tab changed the page while a request is out is kept
@@ -104,6 +111,17 @@ export interface Draft extends Fields {
 export interface SaveSnapshot {
   state: SaveState
   error?: Error
+  // With `error`: the controller tries again by itself. `soon`: so shortly after the first failure that it is no news
+  // yet. `offline`: once the server can be reached.
+  again?: 'soon' | 'later' | 'offline'
+}
+
+// What the text got from others: the versions of the page after `from`, up to `upTo`. `own`: the one among them that is
+// the person's own save.
+export interface Merge {
+  from: string
+  upTo: string
+  own?: string
 }
 
 // What the server holds as the caller's draft, as far as this controller knows.
@@ -200,6 +218,11 @@ export interface SaveControllerOptions {
   // Another tab or device changed the server's copy and nothing is unsaved
   // here: the page as the server has it now.
   onExternalChange?: (page: Page) => void
+  // What was just shown (onExternalChange) is the person's text merged with what others saved.
+  onMerge?: (merge: Merge) => void
+  // Whether the server can be reached, as far as is known: nothing is tried again while it cannot (see noticeAway).
+  reachable?: () => boolean
+  random?: () => number
   now?: () => number
   // The file was written (by us or, as far as we can tell, by the server).
   onCommitted?: (page: Page) => void
@@ -222,6 +245,18 @@ export const DEFAULT_DRAFT_MAX_WAIT_MS = 2000
 // twentieth of the time, up to a limit.
 const MAX_WAIT_WORK = 20
 const MAX_WAIT_LIMIT_MS = 30_000
+
+// Trying again after a failure: the first wait, doubled each time up to the longest.
+const RETRY_FIRST_MS = 1000
+export const RETRY_LONGEST_MS = 60_000
+// The longest a server is believed that names a time (in seconds).
+const RETRY_AFTER_MOST = 24 * 60 * 60
+// A failure is no news while the next try comes within this time of the first one.
+const SOON_MS = 10_000
+// A tab hidden for longer tries nothing until it is looked at.
+export const HIDDEN_LIMIT_MS = 5 * 60_000
+// Of the server's faults, those that another try does not change: not made for this, or no room.
+const FOR_GOOD = [501, 505, 507]
 
 // How long the next write waits after an edit at `now`: the pause, but no longer than until `longest` after `since`,
 // the first edit that is still to be written. Never outside 0 to `pause`, whatever the clock did in between.
@@ -556,9 +591,15 @@ export class SaveController {
   private headerSaved: PageMeta = {}
   // The headers of the last stores, by the mark each was sent with.
   private sentHeaders: { mark: string; meta: PageMeta }[] = []
-  // Consecutive failed attempts to reach the server, and when the next one may start.
+  // Consecutive failed attempts that are tried again, and when the next one may start; of that, what the server asked for.
   private failures = 0
   private backoffUntil = 0
+  private notBefore = 0
+  // The last of them, and when the first was. Set until something is stored.
+  private trouble: { error: Error; since: number } | null = null
+  private hiddenAt: number | undefined
+  // What the text was on when others' changes were first merged with it and could not be shown, for the typing.
+  private mergedFrom: string | undefined
   // Bumped by anything that changes what this controller knows or is about to
   // tell the server; a slow answer to an older question is not applied.
   private activity = 0
@@ -660,9 +701,10 @@ export class SaveController {
     this.refused = !kept
     this.notify()
   }
-  private set(state: SaveState, error?: Error) {
-    if (this.snapshot.state === state && this.snapshot.error === error) return
-    this.snapshot = { state, error }
+  private set(state: SaveState, error?: Error, again?: SaveSnapshot['again']) {
+    const now = this.snapshot
+    if (now.state === state && now.error === error && now.again === again) return
+    this.snapshot = { state, error, ...(again ? { again } : {}) }
     this.listeners.forEach((l) => l())
   }
   private notify() {
@@ -684,16 +726,96 @@ export class SaveController {
   private fail(e: unknown) {
     const err = e instanceof Error ? e : new Error(String(e))
     if (isUnauthenticated(err)) this.authLost = true
-    if (err instanceof ApiError && err.code === 'network') {
-      this.failures++
-      this.backoffUntil = this.clock() + Math.min(1000 * 2 ** (this.failures - 1), 30_000)
-    }
     // A failed "save version" is repeated by retry, not by the next autosave.
     if (this.wantCommit) {
       this.retryCommit = true
       this.wantCommit = false
     }
-    this.set('error', err)
+    if (!this.worthTrying(err)) {
+      this.recovered()
+      return this.set('error', err)
+    }
+    const now = this.clock()
+    const random = this.opts.random ?? Math.random
+    const pause = Math.min(RETRY_FIRST_MS * 2 ** this.failures++, RETRY_LONGEST_MS) * (1 + random() / 2)
+    const asked = Math.min(err.waits ?? err.retryAfter ?? 0, RETRY_AFTER_MOST) * 1000 * (1 + random() / 4)
+    this.notBefore = now + asked
+    this.backoffUntil = now + Math.max(pause, asked)
+    this.trouble = { error: err, since: this.trouble?.since ?? now }
+    this.waitAgain()
+  }
+
+  // --- trying again ---
+  // Whether another try can change it. A version refused because the remote is away is left to the server, which has the
+  // draft and writes it when the remote is back.
+  private worthTrying(e: Error): e is ApiError {
+    if (!(e instanceof ApiError)) return false
+    if (e.code === 'unavailable' && !this.owes()) return false
+    return (
+      e.code === 'network' ||
+      e.code === 'timeout' ||
+      e.status === 408 ||
+      e.status === 429 ||
+      (e.status >= 500 && !FOR_GOOD.includes(e.status))
+    )
+  }
+  // Something the server does not have yet, besides a version.
+  private owes(): boolean {
+    return this.hasUnsaved() || this.forceStore || this.pendingDelete !== null
+  }
+  private recovered() {
+    this.failures = 0
+    this.backoffUntil = 0
+    this.notBefore = 0
+    this.trouble = null
+  }
+  private reachable(): boolean {
+    return this.opts.reachable?.() ?? true
+  }
+  private hiddenLong(): boolean {
+    return this.hiddenAt !== undefined && this.clock() - this.hiddenAt > HIDDEN_LIMIT_MS
+  }
+
+  // After a failure: the next try is set, or waits for the server to be reached. An editor that is left, or stopped for
+  // a move or a delete, tries nothing.
+  private waitAgain() {
+    const { trouble } = this
+    if (!trouble) return
+    this.clearTimer()
+    if (this.closed) return this.set('error', trouble.error)
+    if (!this.reachable()) return this.set('error', trouble.error, 'offline')
+    this.timer = setTimeout(() => this.due(), Math.max(0, this.backoffUntil - this.clock()))
+    this.set('error', trouble.error, this.backoffUntil - trouble.since <= SOON_MS ? 'soon' : 'later')
+  }
+
+  // The timer: a pause in typing, or the wait after a failure.
+  private due() {
+    this.timer = undefined
+    const { trouble } = this
+    if (trouble) {
+      if (!this.reachable()) return this.set('error', trouble.error, 'offline')
+      if (this.hiddenLong()) return this.set('error', trouble.error, 'later')
+      if (this.retryCommit) this.wantCommit = true
+    }
+    void this.kick()
+  }
+
+  // What waits after a failure goes now, if its time has come.
+  private goOn() {
+    if (!this.trouble || this.closed || this.running || this.conflict) return
+    if (this.clock() < this.backoffUntil) return this.waitAgain()
+    this.clearTimer()
+    this.due()
+  }
+
+  // The server cannot be reached: what waits after a failure waits for noticeOnline.
+  noticeAway() {
+    if (this.trouble && !this.closed && !this.running && !this.conflict) this.waitAgain()
+  }
+
+  // The tab is not looked at from here on.
+  noticeHidden() {
+    this.hiddenAt ??= this.clock()
   }
 
   // --- input ---
@@ -718,13 +840,13 @@ export class SaveController {
       this.opts.maxWaitMs ?? DEFAULT_MAX_WAIT_MS,
       Math.min(MAX_WAIT_WORK * this.pageWork, MAX_WAIT_LIMIT_MS),
     )
-    // After failures the next attempt waits (1 s, 2 s, 4 s … up to 30 s), so a long
-    // offline stretch is not a request per typing pause; going online resets it.
+    // After failures the next attempt keeps its time (see fail), so a long offline
+    // stretch is not a request per typing pause; going online resets it.
     const wait = Math.max(
       waitFor(this.opts.debounceMs ?? DEFAULT_DEBOUNCE_MS, longest, this.unsentSince, now),
       this.backoffUntil - now,
     )
-    this.timer = setTimeout(() => void this.flush(), wait)
+    this.timer = setTimeout(() => this.due(), wait)
   }
 
   private clearTimer() {
@@ -901,17 +1023,20 @@ export class SaveController {
   // conflict. One request per return to the tab, and none while there is text
   // still to store: that goes through the loop, which finds out by itself.
   noticeVisible() {
-    this.noticeOnline()
+    this.hiddenAt = undefined
+    // A request that got no answer is made again at once; after a fault of the server's the wait goes on.
+    if (this.trouble?.error instanceof ApiError && this.trouble.error.code === 'network') this.noticeOnline()
+    else this.goOn()
     if (this.closed || this.running || this.conflict || this.hasUnsaved() || this.uncertain || this.state === 'error')
       return
     void this.refresh()
   }
 
-  // The browser is back online.
+  // The server can be reached again, or the browser is back online. Only what the server asked for is still waited for.
   noticeOnline() {
-    this.backoffUntil = 0
-    if (this.state === 'error' && this.snapshot.error instanceof ApiError && this.snapshot.error.code === 'network')
-      void this.retry()
+    this.failures = 0
+    this.backoffUntil = this.notBefore
+    this.goOn()
   }
 
   private async refresh(again = 1) {
@@ -941,8 +1066,11 @@ export class SaveController {
     // caller raises that as the conflict it is.
     if (!this.hasUnsaved() && !this.uncertain) {
       // The editor is replaced with the server's page, so what is adopted is what is shown.
+      const from = this.mergedFrom ?? this.lineage
       this.resetTo(page)
       this.opts.onExternalChange?.(page)
+      const own = page.committed?.merged && page.committed.rev
+      if (own || page.draft?.merged) this.opts.onMerge?.({ from, upTo: page.rev, ...(own ? { own } : {}) })
       return
     }
     // Otherwise the one decision. (A `proceed` is then carried out by the loop.)
@@ -1058,6 +1186,8 @@ export class SaveController {
   flushKeepalive() {
     // The local draft first: it is what survives if the request below does not.
     this.persistNow()
+    // After a failure this device has the text, and the next try keeps its time.
+    if (this.trouble && this.keptHere && (this.clock() < this.backoffUntil || !this.reachable())) return
     this.clearTimer()
     if (this.closed || this.conflict) return
     if (this.running) {
@@ -1111,6 +1241,7 @@ export class SaveController {
     this.closed = false
     this.detached = false
     live.add(this)
+    if (!this.running && !this.conflict) this.waitAgain()
   }
   // Drop whatever is unsaved for good (the page has been deleted).
   discard() {
@@ -1129,6 +1260,7 @@ export class SaveController {
     this.conflict = info
     this.conflictBase = base
     this.clearTimer()
+    this.recovered()
     // The person's text is not on the server in a form that survives the choice
     // (the other side may replace or delete the draft that holds it), so while
     // the conflict is open it counts as unsaved and the browser keeps it.
@@ -1406,6 +1538,8 @@ export class SaveController {
     this.setOurs([])
     this.uncertain = false
     this.clearTimer()
+    this.recovered()
+    this.mergedFrom = undefined
     this.unsentSince = undefined
     this.frozen = undefined
     // Replaces the editor's text with this page, so what is adopted is what is shown.
@@ -1452,8 +1586,9 @@ export class SaveController {
     if (this.pendingDelete) return 'delete'
     if (this.forceStore || this.hasUnsaved()) {
       // Typed while a request was out: the debounce timer stores it once the
-      // person pauses.
-      return this.timer !== undefined ? 'none' : 'store'
+      // person pauses. (Not in the middle of a try after a failure, whose question
+      // has been answered: that goes on with the text as it is now.)
+      return this.timer !== undefined && !this.trouble ? 'none' : 'store'
     }
     if (this.wantCommit && this.serverDraft && !this.stale) return 'commit'
     // Asked to commit with nothing to commit: done.
@@ -1467,6 +1602,7 @@ export class SaveController {
       for (let guard = 0; guard < 12; guard++) {
         const step = this.nextStep()
         if (step === 'none') break
+        const asks = step === 'store' && this.uncertain
         const r =
           step === 'delete'
             ? await this.deleteStep()
@@ -1474,8 +1610,8 @@ export class SaveController {
               ? await this.storeStep()
               : await this.commitStep()
         if (r === 'stop') break
-        this.failures = 0
-        this.backoffUntil = 0
+        // That the server says what it holds does not mean that it stores again.
+        if (!asks || !this.owes()) this.recovered()
       }
     } finally {
       this.running = false
@@ -1725,7 +1861,10 @@ export class SaveController {
     let sameAsFile: boolean
     // A store that was sent and never answered: before anything else, find out what
     // the server holds. (Offline the question fails too, so nothing new is sent.)
-    if (this.uncertain) return this.observe(seq)
+    if (this.uncertain) {
+      this.set('storing')
+      return this.observe(seq)
+    }
     const prev = this.serverDraft?.version ?? ''
     const started = this.clock()
     // The body is the editor's own writing: not one nobody edited, nor one typed as Markdown.
@@ -1903,6 +2042,8 @@ export class SaveController {
     // what others saved: the file is not the text in the editor plus nothing.
     const rewritten = textRev !== page.rev
     const typing = this.hasUnsaved()
+    const mergedFrom = this.mergedFrom ?? this.lineage
+    this.mergedFrom = typing && (merged || this.mergedFrom) ? mergedFrom : undefined
     this.file = file
     this.textBase = undefined
     this.lineage = page.rev
@@ -1936,7 +2077,10 @@ export class SaveController {
     this.settle()
     // Nothing typed: the editor takes the file as the server wrote it, so the old
     // link is not sent back by the next edit.
-    if (rewritten && !typing && !this.detached) this.opts.onExternalChange?.(merged ? { ...file, merged } : file)
+    if (rewritten && !typing && !this.detached) {
+      this.opts.onExternalChange?.(merged ? { ...file, merged } : file)
+      if (merged) this.opts.onMerge?.({ from: mergedFrom, upTo: page.rev, own: page.rev })
+    }
   }
 }
 

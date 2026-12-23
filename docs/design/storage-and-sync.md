@@ -143,6 +143,27 @@ somebody who pauses often already makes. The factor of 20 keeps the conversion
 to Markdown, half a second for 200,000 characters, under a twentieth of the
 page's time.
 
+**When a store fails** (`web/src/editor/saveController.ts`). A refusal that another
+try does not change (401, 403, 404, 413, 501, 505, 507; a 409 is a question to the
+person) is said and not repeated. No answer, 408, 429 and every other 5xx are tried
+again while the page is open:
+
+- after 1 second, then 2, 4, 8 … up to 60, each up to half longer at random, and
+  never before the time in `Retry-After`;
+- one try at a time and one timer, the one typing uses, so typing makes no more
+  tries, nor does hiding and showing the window;
+- not while the server cannot be reached ([connection.md](connection.md)): it goes on
+  when it can; not in a window hidden for more than 5 minutes: it goes on when it is
+  looked at; not after the page was left, which sends once more as always;
+- each try first asks what the server holds, since the failed one may have landed,
+  and then stores the text as it is by then on the base it has by then. Whatever is
+  newer there is met as at any store;
+- a version ("Save version") that failed is tried in the same way, unless the remote
+  is away (`unavailable`): the server has the draft and writes it later.
+
+The browser's copy stays until the server has the text. After a reload the page opens
+with it and stores it.
+
 **Which of two texts is newer.** On opening a page there may be the file, the
 draft on the server and the copy in the browser, and after a crash the copy may
 be from before stores the server has. Clocks do not decide it, since they differ
@@ -399,7 +420,7 @@ the server's phase 3 milestone document.
   have: it goes out on `textRev` and is merged again. With nothing typed the
   editor takes the merged page block by block, so the caret, the scroll position
   and the undo history stay the person's own; undo never takes out what others
-  wrote.
+  wrote. The save state says it ([editor-and-frontend.md](editor-and-frontend.md), 8.3).
 
 ### 4.7 Two devices using the same repository of their own (owner, 2026-11-23)
 

@@ -240,12 +240,20 @@ here). The UI supports Chinese and English from the first phase.
   capsule on a phone, after the path on a wider window, at the start of a peek's
   actions, and there while the history is open. A cloud is a server, a laptop this
   computer; the shape, not the color, tells offline from a failure. Offline is only a
-  server that cannot be reached: any 5xx answer is a failure, and the text goes again
-  with the next typing or "Try again". A press says the
+  server that cannot be reached: any 5xx answer is a failure. What another try can
+  change is tried again by itself ([storage-and-sync.md](storage-and-sync.md), 4.4),
+  and the sentence says so, with "Try now". For the first 10 seconds or so that is no
+  news: the icon says "on its way", unless this device could not keep the text. A try
+  is shown only when it takes longer than 0.6 seconds. A press says the
   state in one sentence, with "Try again" or "Resolve…" where there is something to
   do, and leaves the keyboard up. A screen reader hears a failure or a conflict as it
-  comes and the save after it, not autosaves. A state shows for a second at least,
-  so that typing does not make it flicker.
+  comes and the save after it, not autosaves and not the tries. A state shows for a
+  second at least, so that typing does not make it flicker.
+- That others' changes were merged into the text is said there too, never by a notice
+  over the text: another icon, and in its sentence who changed the page and when (from
+  the page's history, read when it is opened; no name where the history does not tell).
+  A screen reader hears it once. It goes when it has been read, or after 30 seconds in
+  which it could be seen; a failure or a conflict comes before it.
 - Focus mode: hide the side columns and leave only the text.
 
 ### 8.4 Folder view

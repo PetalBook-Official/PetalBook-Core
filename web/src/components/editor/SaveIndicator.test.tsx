@@ -298,3 +298,34 @@ describe('the name of a saved page’s button', () => {
     expect(popover()!.textContent).not.toBe(t.editor.save.upToDateName)
   })
 })
+
+describe('a failure that is tried again by itself', () => {
+  const again = (code: 'internal' | 'network', a: SaveSnapshot['again']): SaveSnapshot => ({
+    ...failed(new ApiError(code === 'network' ? 0 : 500, code, 'x')),
+    again: a,
+  })
+
+  it('offers to try now', async () => {
+    const w = await live(again('internal', 'later'))
+    await tap(w.icon)
+    await opened()
+    expect(popover()!.textContent).toContain(t.editor.save.waiting)
+    expect(action()!.textContent).toBe(t.editor.save.retryNow)
+    await click(action())
+    expect(w.onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('is heard once, whatever the server answers meanwhile, and again when it is saved', async () => {
+    const w = await live({ state: 'saved' })
+    await w.to(again('internal', 'later'))
+    expect(heard('alert')).toBe(t.editor.save.waiting)
+    const node = host!.querySelector('[role="alert"]')!.firstChild
+    await w.to(again('network', 'later'))
+    expect(host!.querySelector('[role="alert"]')!.firstChild).toBe(node)
+    await w.to(again('network', 'offline'))
+    expect(heard('alert')).toBe(t.editor.save.noNetwork)
+    await w.to({ state: 'drafted' })
+    expect(heard('alert')).toBe('')
+    expect(heard('status')).not.toBe('')
+  })
+})

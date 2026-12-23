@@ -73,6 +73,8 @@ class Browser {
   asked: ConflictInfo[] = []
   controller!: SaveController
   offline = false
+  // The server answers every write with a fault.
+  faulty = false
   private readonly w: World
   constructor(w: World) {
     this.w = w
@@ -90,6 +92,7 @@ class Browser {
     const { draft, ...file } = page
     const online = <T>(f: () => T) =>
       this.offline ? Promise.reject(new ApiError(0, 'network', '')) : new Promise<T>((r) => r(f()))
+    const write = <T>(f: () => T) => (this.faulty ? Promise.reject(new ApiError(500, 'internal', '')) : online(f))
     const fields = { title: 'T', subtitle: '', source: [], tags: [] }
     const c = new SaveController({
       page: file,
@@ -101,7 +104,7 @@ class Browser {
       normalizeBody: same,
       drafts: draftStoreFor(REF, this.storage),
       api: {
-        putDraft: (_id, input) => online(() => this.w.call('PUT', '/draft', input)),
+        putDraft: (_id, input) => write(() => this.w.call('PUT', '/draft', input)),
         deleteDraft: (_id, v, rev) => online(() => this.w.call('DELETE', `/draft?version=${v}&rev=${rev}`)),
         commit: (_id, version) => online(() => this.w.call('POST', '/commit', { version })),
         getPage: () => online(() => this.w.get()),
@@ -143,6 +146,30 @@ class Browser {
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
+
+describe('a text the server failed to take', () => {
+  it('stays on the device through a reload, and goes to the server by itself once that works again', async () => {
+    const w = world()
+    const b = new Browser(w).open()
+    b.faulty = true
+    await b.store('typed while the server fails')
+    await wait(20_000)
+    expect(w.get().draft).toBeUndefined()
+    // Loaded again, twice, with the server still failing.
+    for (let i = 0; i < 2; i++) {
+      b.kill(new Map(b.storage.data))
+      expect(b.plan.kind).toBe('local')
+      expect(b.text).toBe('typed while the server fails')
+      await wait(20_000)
+    }
+    expect(loadDraft(REF, b.storage)?.confirmed).toBeUndefined()
+    b.faulty = false
+    await wait(60_000)
+    expect(w.get().draft?.body).toBe('typed while the server fails\n')
+    expect(b.controller.state).toBe('drafted')
+    expect(b.asked).toEqual([])
+  })
+})
 
 describe('after the browser was killed, a copy on disk older than the draft on the server', () => {
   it('is known to be older: the newest text is shown and nothing is asked', async () => {

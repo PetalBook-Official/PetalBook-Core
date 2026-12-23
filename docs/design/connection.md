@@ -49,6 +49,7 @@ The limits are in `api/limits.ts`. A request ends when its first byte, its next 
 
 - What is on screen and could not be read is read again by itself: after 15 seconds, a minute, then every 5 minutes, and at once when the state becomes good. `Retry-After` is kept, with up to a quarter more.
 - When the server was away, every window comes back at the same moment. So a screen with nothing on it asks at once, one that shows something within 15 seconds, unsent text goes within 5, and event streams open after 1 to 5 seconds. After a failure of one's own network, or a press, nothing waits. A draft or a preference that is stored by itself is no press.
+- A draft that got no answer, or a fault of the server's, while the server can be reached is tried again after growing waits ([storage-and-sync.md](storage-and-sync.md), 4.4).
 
 ## Few connections
 

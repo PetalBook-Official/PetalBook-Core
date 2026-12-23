@@ -62,6 +62,7 @@ import {
   waitForSaves,
   type ConflictInfo,
   type Fields,
+  type Merge,
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
 import type { SourceHandle } from '@/source/SourceEditor'
@@ -137,6 +138,7 @@ import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
 import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
+import { MERGE_VERSIONS, useMergeNews } from '@/components/editor/mergeNews'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
 import { SystemFields } from '@/components/editor/SystemFields'
@@ -441,6 +443,7 @@ export function EditorSession({
   // Called when another tab or device changed the server's copy and this one has
   // nothing unsaved.
   const [reload] = useState(() => new LateBound<[Page]>())
+  const [mergeShown] = useState(() => new LateBound<[Merge]>())
   // What the person's listings name the page by now: the draft's label while there is one, else the file's. A listing
   // is read again only when what is stored or dropped changes it.
   const listedAs = useRef<string | null>(null)
@@ -464,6 +467,8 @@ export function EditorSession({
             ? restore.token
             : undefined,
         onExternalChange: reload.call,
+        onMerge: mergeShown.call,
+        reachable: () => connection.state() !== 'away',
         read: live.read,
         api: {
           putDraft: (id, input, opts) => client.putDraft(id, input, opts),
@@ -516,9 +521,12 @@ export function EditorSession({
   // order, so the unsaved content is captured while the editor still exists.
   useEffect(() => {
     controller.attach()
+    if (document.visibilityState === 'hidden') controller.noticeHidden()
     const onHidden = () => {
-      if (document.visibilityState === 'hidden') controller.flushKeepalive()
-      else controller.noticeVisible() // back in view: retry a failed step, or see what changed elsewhere
+      if (document.visibilityState === 'hidden') {
+        controller.noticeHidden()
+        controller.flushKeepalive()
+      } else controller.noticeVisible() // back in view: retry a failed step, or see what changed elsewhere
     }
     const onPageHide = () => controller.flushKeepalive()
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -550,6 +558,9 @@ export function EditorSession({
       clearTimeout(late)
       late = setTimeout(onOnline, serverWasAway ? Math.random() * 5_000 : 0)
     })
+    const offAway = connection.subscribe(() => {
+      if (connection.state() === 'away') controller.noticeAway()
+    })
     window.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('visibilitychange', onHidden)
@@ -558,6 +569,7 @@ export function EditorSession({
       window.removeEventListener('online', onOnline)
       clearTimeout(late)
       offBack()
+      offAway()
       window.removeEventListener('keydown', onKeyDown)
       const done = controller.detach()
       watchLeave(done, controller, initial.id, controller.keptHere ? null : rescueWhole.current())
@@ -1101,7 +1113,6 @@ export function EditorSession({
         live.bodyChanged()
         if (plan.kind === 'conflict') controller.enterConflict(plan.info, false)
       }
-      if (fresh.merged || fresh.draft?.merged || fresh.committed?.merged) toast(t.editor.merged, { id: 'merged' })
       // At once, not after a pause: a keystroke in between would be on the old text.
       if (parked) sv.noteRichChange({ fields: true, now: true })
     })
@@ -1310,7 +1321,24 @@ export function EditorSession({
     if (shown) arrive([shown])
   }, [mode, historyOpen, pageScroller, richScroller])
   // Where the text is, as the page shows it: calmer than what it is.
-  const { shown: shownSave, retrying, ask } = useAskedRetry(snapshot)
+  const {
+    shown: shownSave,
+    retrying,
+    trying,
+    ask,
+  } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
+  const [readHistory] = useState(
+    () => () => client.history(initial.id, { limit: MERGE_VERSIONS }).then((list) => list.items),
+  )
+  // Not over the text while the top bar is away: it is said when the bar is back.
+  const { show: showMerge, ...merged } = useMergeNews(
+    low || shownSave.state === 'error' || shownSave.state === 'conflict',
+    readHistory,
+  )
+  useEffect(() => {
+    mergeShown.bind(showMerge)
+    return () => mergeShown.bind(null)
+  }, [mergeShown, showMerge])
   const saveState = {
     snapshot: shownSave,
     draftSafe: !controller.hasUnsaved(),
@@ -1318,6 +1346,8 @@ export function EditorSession({
     savedAt: controller.savedAt,
     headerBroken: sv.broken,
     retrying,
+    trying,
+    merge: merged.news,
   }
   const saveIcon = readOnly ? null : (
     <SaveIndicator
@@ -1327,6 +1357,7 @@ export function EditorSession({
         void controller.retry()
       }}
       onOpenConflict={() => setConflictOpen(true)}
+      onReading={merged.onReading}
     />
   )
   // Not safe yet: a failure, a conflict, or still on its way.

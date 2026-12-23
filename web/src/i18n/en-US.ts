@@ -342,6 +342,15 @@ export const en: Messages = {
         'The storage on this device is full (it may hold other people’s unsaved texts) or not available. Keep this page open, and copy what matters first.',
       retry: 'Try again',
       retrying: 'Trying again…',
+      waiting:
+        'Cannot save to the server right now. The latest changes are kept on this device and are sent again automatically.',
+      waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on the server.',
+      trying: 'Trying again. The latest changes are still kept on this device.',
+      tryingDrafted: 'Trying to save the version again. The draft is on the server.',
+      retryNow: 'Try now',
+      merged: 'Other changes to this page were merged in',
+      mergedText: 'This page was also changed while you were editing. Those changes are merged in here.',
+      mergedBy: (name, when) => `${name}, ${when}`,
     },
     saveVersion: 'Save version',
     saveVersionHint: 'Write the draft to the page and update the list (⌘S / Ctrl+S)',
@@ -370,7 +379,6 @@ export const en: Messages = {
     moveFailed: 'Could not move the page',
     deleted: 'Page deleted',
     deleteFailed: 'Could not delete the page',
-    merged: 'Changes made by others were added to this page',
     leaveConflict:
       'This page has an unresolved conflict. Your text is not lost: it is kept as a draft, and you choose which copy to keep the next time you open the page. Leave now?',
     leaveNotKept:
@@ -1930,6 +1938,10 @@ export const en: Messages = {
       failedDrafted: 'Could not save the version. The draft is on this computer.',
       faultKept:
         'Could not save. The latest changes are still on this computer and are saved again when you type on, or with “Try again”.',
+      waiting: 'Cannot save right now. The latest changes are kept on this computer and are saved again automatically.',
+      waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on this computer.',
+      trying: 'Trying again. The latest changes are still kept on this computer.',
+      tryingDrafted: 'Trying to save the version again. The draft is on this computer.',
     },
     commitDraftHint:
       'Your content is kept as a draft on this computer and is not lost. When the remote is back, it is written to the page. Until then “Save version” will not succeed.',
