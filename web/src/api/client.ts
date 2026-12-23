@@ -8,7 +8,13 @@ import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { noteRestoring } from '@/lib/restoring'
-import { adoptCurrentPersonId, currentPersonId, personOfRequest } from '@/lib/currentPerson'
+import {
+  actingPersonId,
+  adoptCurrentPersonId,
+  currentPersonId,
+  personOfRequest,
+  setShownWhileUnknown,
+} from '@/lib/currentPerson'
 import { currentTenantId, keepMadeFor, runInTenant, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 import { tcn } from '@/i18n/connection'
 
@@ -409,6 +415,7 @@ export function watchShownPerson(shown: () => string | null): () => void {
   return () => void (shownPerson = () => null)
 }
 const apart = () => !signedOut && viewAsId() === null && shownPerson() !== null && shownPerson() !== currentPersonId()
+setShownWhileUnknown(() => (apart() ? shownPerson() : null))
 let puttingRight: Promise<void> | null = null
 // Fails when the session cannot be read; the next request asks again.
 function putRight(): Promise<void> {
@@ -738,8 +745,9 @@ export async function ensureFresh(): Promise<boolean> {
   let state: ReverifyState
   try {
     state = await api.reverifyState()
-  } catch {
-    return true
+  } catch (e) {
+    // Refused as nobody's, or as no longer the one's who pressed: nothing that was to follow may.
+    return !isUnauthenticated(e)
   }
   if (state.fresh) return true
   return reverifyHost({ methods: state.methods, signin: state.signin })
@@ -783,10 +791,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const scope = scopeOfRequest(opts.signal)
   const method = opts.method ?? 'GET'
   const barePath = path.split('?')[0]
-  // Whom it is for: the person it is bound to (lib/currentPerson), else whoever is signed in now. A read of the session
-  // is bound to nobody: it is what says who that is.
+  // Whom it is for, however often it is sent: the person it is bound to (lib/currentPerson), else whose it is now. A
+  // read of the session is bound to nobody, as it is what says who is signed in, and so are a step of signing in and
+  // what is made in the browser's name (`anyone`): neither is the shown person's.
   const bound = barePath === '/session' ? null : personOfRequest(opts.signal, opts.who)
-  const who = bound ?? currentPersonId()
+  const who = bound ?? (opts.anyone || SIGN_IN_PATHS.test(barePath) ? currentPersonId() : actingPersonId())
   const kind = kindOf(method, barePath, opts.blob !== undefined, opts.body)
   const write = method !== 'GET'
   const body = opts.blob ?? (opts.body === undefined ? (write ? '{}' : undefined) : JSON.stringify(opts.body))
@@ -930,8 +939,7 @@ async function send<T>(s: Sending): Promise<T> {
       throw unsent
     }
     if (!signedOut && namesAnother()) await checkPerson().catch(notSent)
-    // While the tab does not know who is signed in, what a page asks is asked by the person it shows.
-    const who = s.who ?? (apart() && currentPersonId() === null && !opts.anyone ? shownPerson() : null)
+    const who = s.who
     // Whether that is the one signed in is asked before the request is refused or sent.
     if (who !== null && who === shownPerson()) await putRight().catch(notSent)
     // What was made for a person who is not the one signed in now is not sent in the other's name.

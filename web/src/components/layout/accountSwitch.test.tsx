@@ -1265,3 +1265,119 @@ it.each([
   expect(session?.user?.id).toBe(emil.id)
   expect(session?.hold ?? null).toBeNull()
 })
+
+// --- done on a page that shows one person while the tab does not know who is signed in --------------------
+
+function passkeyPrompt() {
+  vi.stubGlobal('PublicKeyCredential', class {})
+  const create = vi.fn(async () => ({ toJSON: () => ({ id: 'made-here', response: {} }) }))
+  Object.defineProperty(navigator, 'credentials', { configurable: true, value: { create } })
+  return create
+}
+const noPasskeyPrompt = () => {
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(navigator, 'credentials')
+}
+const passkeyCalls = (fx: FixtureServer) => fx.requests.filter((r) => r.url.startsWith('/api/account/passkeys/'))
+
+it('a passkey asked for on a page left so is not registered for another who signed in since', async () => {
+  const create = passkeyPrompt()
+  const said = vi.spyOn(toast, 'success')
+  const fx = await boot(withOthers, '/settings/security')
+  const add = () => button(ts.passkeys.add)
+  await settle(() => add() !== null, 'the passkeys')
+  await wait(500)
+  const before = fx.data.auth.reverify
+  await signInAgainAndStay(fx)
+  fx.data.auth.reverify = before
+  const emil = fx.data.auth.users.at(-1)!
+  await become(fx, emil.id)
+  await click(add())
+  await settle(() => text().includes(t.auth.otherPerson(emil.name)), 'the other person')
+  await wait(800)
+  expect({ calls: passkeyCalls(fx), prompts: create.mock.calls.length }).toEqual({ calls: [], prompts: 0 })
+  expect(said).not.toHaveBeenCalled()
+  noPasskeyPrompt()
+})
+
+it('the check before a high-risk action does not let it go on when another person has signed in', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  const before = fx.data.auth.reverify
+  await signInAgainAndStay(fx)
+  fx.data.auth.reverify = before
+  await become(fx, fx.data.auth.users.at(-1)!.id)
+  const { ensureFresh } = await import('@/api/client')
+  let fresh: boolean | undefined
+  await act(async () => void (fresh = await ensureFresh()))
+  expect(fresh).toBe(false)
+})
+
+// The first answer to PATCH /api/account is lost on the way, once `letGo` is called.
+function loseAccountAnswer() {
+  const through = globalThis.fetch
+  const tried: string[] = []
+  let letGo!: () => void
+  const until = new Promise<void>((r) => (letGo = r))
+  globalThis.fetch = async (input, init) => {
+    const answer = await through(input, init)
+    if (init?.method !== 'PATCH' || !String(input).endsWith('/api/account') || tried.push(String(input)) > 1)
+      return answer
+    await until
+    throw new TypeError('Failed to fetch')
+  }
+  return { tried, letGo: () => act(async () => letGo()) }
+}
+
+it('a write sent again for want of an answer is not sent in the name of the next person', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  const me = fx.data.auth.signedIn!
+  await signInAgainAndStay(fx)
+  await become(fx, me)
+  const { api } = await import('@/api/client')
+  const answer = loseAccountAnswer()
+  let ended: unknown
+  await act(async () => {
+    void api.updateAccount({ name: 'For the first' }).then(
+      () => (ended = 'made'),
+      (e: unknown) => (ended = e),
+    )
+  })
+  await settle(() => answer.tried.length === 1, 'the write')
+  const emil = fx.data.auth.users.at(-1)!
+  const name = emil.name
+  await become(fx, emil.id)
+  await answer.letGo()
+  await settle(() => ended !== undefined, 'the end of the write')
+  expect(answer.tried).toHaveLength(1)
+  expect(emil.name).toBe(name)
+})
+
+it.each([
+  ['the same person', false],
+  ['another person', true],
+])('a sign-out pressed on a page left so reads the session first: %s signed in since', async (_, other) => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  const me = fx.data.auth.signedIn!
+  await signInAgainAndStay(fx)
+  const next = other ? fx.data.auth.users.at(-1)!.id : me
+  await become(fx, next)
+  const n = fx.requests.length
+  await signOut()
+  await wait(500)
+  const urls = fx.requests.slice(n).map((r) => r.url)
+  const out = urls.indexOf('/api/logout')
+  if (other) {
+    expect(out).toBe(-1)
+    expect(fx.data.auth.signedIn).toBe(next)
+  } else {
+    expect(urls.slice(0, out)).toContain('/api/session')
+    expect(fx.data.auth.signedIn).toBeNull()
+    expect(at()).toBe('/login')
+  }
+})
