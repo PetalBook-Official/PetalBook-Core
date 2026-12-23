@@ -715,6 +715,22 @@ describe('what is told of a merge', () => {
     expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev4', own: 'rev4' })
   })
 
+  it('is told also when the save after the typing was merged with nothing more', async () => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut()
+    t.edit({ title: 'AB' })
+    await t.answerCommit({ rev: 'rev3', textRev: 'mine', merged: true })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut()
+    await t.answerCommit({ rev: 'rev4', textRev: 'mine2' })
+    expect(t.onExternalChange).toHaveBeenCalledTimes(1)
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev4', own: 'rev4' })
+  })
+
   it('has no save of the person’s own where the server shows their draft merged', async () => {
     const t = setup()
     t.edit({ title: 'A' })
