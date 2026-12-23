@@ -64,7 +64,8 @@ export default function IconPickerBody({
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col gap-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-base"
+      // In a low window, or over a keyboard, the dialog scrolls before the icons are gone.
+      className="-m-1 flex min-h-56 flex-1 flex-col gap-3 overflow-y-auto p-1 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-base"
       data-slot="icon-picker"
     >
       <input

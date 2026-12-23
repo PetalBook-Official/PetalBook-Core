@@ -113,6 +113,23 @@ describe('TopBar', () => {
     expect(bar.dataset.fold).toBe('3')
   })
 
+  it('folds further when its end runs into the room kept at its side, as beside the status of the system', async () => {
+    const kept = document.head.appendChild(document.createElement('style'))
+    kept.textContent = 'header { padding-right: 156px }'
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const step = Number(this.closest('header')?.dataset.fold ?? 0)
+      return new DOMRect(0, 0, this.tagName === 'HEADER' ? 600 : 600 - 60 * step, 56)
+    })
+    try {
+      expect((await mount([500, 500, 500, 500, 500], 600)).dataset.fold).toBe('3')
+    } finally {
+      rects.mockRestore()
+      kept.remove()
+    }
+  })
+
   it('measures again when the title changes size, not only the bar and its actions', async () => {
     const watched: Element[] = []
     const callbacks: ResizeObserverCallback[] = []

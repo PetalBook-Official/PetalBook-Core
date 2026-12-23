@@ -63,7 +63,7 @@ export function RenameFieldDialog({
               autoFocus
               value={key}
               onChange={(e) => setKey(e.target.value)}
-              className="h-10 rounded-lg border bg-transparent px-3 font-mono outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="h-10 min-w-0 rounded-lg border bg-transparent px-3 font-mono outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             />
           </label>
           <Reveal open={!!error}>

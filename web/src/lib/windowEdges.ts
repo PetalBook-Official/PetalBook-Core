@@ -72,7 +72,8 @@ let layers = 0
 
 function look() {
   const vv = window.visualViewport
-  const page = root().clientHeight
+  // What is fixed to the window goes down with its bottom when a browser hides its own bar; <html> alone does not.
+  const page = Math.max(root().clientHeight, window.innerHeight)
   // The scale takes out a zoom with two fingers.
   const hidden = told ?? (vv ? page - vv.height * vv.scale : 0)
   const now = hidden > KEYBOARD_MIN ? Math.round(hidden) : 0
