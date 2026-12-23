@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   BookOpen,
@@ -57,6 +57,7 @@ import { useManualOrder } from '@/components/views/useManualOrder'
 import { chunk } from '@/lib/chunk'
 import { MANUAL, MAX_ORDER } from '@/lib/manualOrder'
 import { useWorkingCopy } from '@/components/views/useWorkingCopy'
+import { BarPageTitle } from '@/components/layout/BarPageTitle'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
@@ -67,7 +68,7 @@ import { PinnedSection } from '@/components/files/PinnedSection'
 import { useFileOps } from '@/components/files/FileOps'
 import { SelectionBar } from '@/components/files/SelectionBar'
 import { type BulkSelect } from '@/components/files/BulkSelection'
-import { childFolders, itemKey, type FileItem } from '@/lib/folders'
+import { baseName, childFolders, itemKey, parentOf, type FileItem } from '@/lib/folders'
 import { CREATED, type Day } from '@/lib/dateViews'
 import { loadView, saveView, viewKey, type ListViewMode } from '@/lib/listView'
 import {
@@ -735,6 +736,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     write && scope && dateKey !== '' && dateKey !== CREATED && !creating
       ? (day: Day) => void newPage({ [dateKey]: day })
       : undefined
+  const folderTitle = useRef<HTMLHeadingElement>(null)
+  const folderName =
+    source.kind === 'folder' && source.folder !== '' ? baseName(source.folder) : (ops?.spaceName ?? t.nav.rootFolder)
   const icon = PAGE_ICONS[source.kind === 'recent' ? 'recent' : source.kind === 'tag' ? 'tags' : 'search']
   const empty = emptyText(source, write)
   const treeReady = source.kind !== 'folder' || !ops || ops.ready
@@ -753,6 +757,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   return (
     <PeekProvider order={peekOrder}>
       <TopBar
+        up={source.kind === 'folder' && source.folder !== '' ? urls.folder(parentOf(source.folder)) : urls.home()}
         // What can be done with a selection takes the place of the listing's own controls, and back.
         actionsKey={selection.keys.size > 0 && ops && selectable ? 'selection' : 'listing'}
         actions={
@@ -850,9 +855,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
         }
       >
         {source.kind === 'folder' ? (
-          // While something is selected the count takes the trail's place on a phone (the selection bar).
+          // While something is selected the count takes this place on a phone (the selection bar).
           <div className={`flex min-w-0 ${selection.keys.size > 0 && ops && selectable ? 'fold-3:hidden' : ''}`}>
-            <Breadcrumbs folder={source.folder} />
+            {phone ? <BarPageTitle of={folderTitle} text={folderName} /> : <Breadcrumbs folder={source.folder} />}
           </div>
         ) : (
           <BarTitle icon={icon}>{title}</BarTitle>
@@ -875,6 +880,16 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             className={`mx-auto w-full flex-1 px-2 py-4 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' || ranged ? 'max-w-[96rem]' : 'max-w-3xl'}`}
           >
             {above && <div className="mb-2">{above}</div>}
+            {/* A narrow window has no path: the folder says its name here, and in the bar once this has gone under it. */}
+            {source.kind === 'folder' && phone && (
+              <h1
+                ref={folderTitle}
+                data-slot="folder-title"
+                className="mb-3 px-2 text-2xl font-semibold tracking-tight wrap-anywhere"
+              >
+                {folderName}
+              </h1>
+            )}
             {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
               wraps when there is no room, so a phone does not spend a row on a lone "+". */}
             <div

@@ -139,14 +139,52 @@ describe('a document page on a phone', () => {
     expect(where()).toBe(at)
   })
 
-  it('draws it as a bare button of 36 px with an icon of 24', async () => {
+  it('draws it as a circle of 36 px, with the icon of the other buttons on a touch screen', async () => {
     app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
     await editor()
     const classes = backs()[0].className.split(' ')
     expect(classes).toContain('size-9')
     expect(classes).toContain('touch-hit')
+    expect(classes).toContain('bar-button')
+    expect(classes).toContain('max-md:rounded-full')
     expect(classes.filter((c) => /(^|:)border/.test(c))).toEqual([])
-    expect(backs()[0].querySelector('svg')!.getAttribute('class')).toContain('size-6')
+    expect(backs()[0].querySelector('svg')!.getAttribute('class')).toContain('pointer-coarse:size-5')
+  })
+})
+
+describe('a folder on a phone', () => {
+  const path = (folder: string) => `/f${folder ? `/${folder.split('/').map(encodeURIComponent).join('/')}` : ''}`
+  const nested = (fx: FixtureServer) => fx.data.spaces[0].pages.find((p) => p.folder.includes('/'))!.folder
+
+  it.each([
+    ['with a finger', true],
+    ['with a mouse', false],
+  ])('has Back alone, no path and no button of the sidebar, and its name over the list (%s)', async (_, coarse) => {
+    let folder = ''
+    app = await openApp((fx) => `${base(fx)}${path((folder = nested(fx)))}`, { coarse })
+    await settle(() => document.querySelector('[data-slot="folder-title"]') !== null, 'the name')
+    const name = folder.split('/').at(-1)
+    expect(document.querySelector('[data-slot="folder-title"]')!.textContent).toBe(name)
+    expect(document.querySelector('header [data-slot="bar-page-title"]')!.textContent).toBe(name)
+    expect(backs()).toHaveLength(1)
+    expect(toggle()).toBeNull()
+    expect(document.querySelector(`nav[aria-label="${t.manage.trail}"]`)).toBeNull()
+  })
+
+  it('goes to the folder above when nothing is before it', async () => {
+    let folder = ''
+    app = await openApp((fx) => `${base(fx)}${path((folder = nested(fx)))}`)
+    await settle(() => document.querySelector('[data-slot="folder-title"]') !== null, 'the folder')
+    window.history.replaceState({ ...window.history.state, idx: 0 }, '')
+    await click(backs()[0])
+    const above = folder.slice(0, folder.lastIndexOf('/'))
+    await settle(() => where() === `${base(app!.fx)}${path(above)}`, 'the folder above')
+  })
+
+  it('keeps its path on a wide screen', async () => {
+    app = await openApp((fx) => `${base(fx)}${path(nested(fx))}`, { width: 1024 })
+    await settle(() => document.querySelector(`header nav[aria-label="${t.manage.trail}"]`) !== null, 'the path')
+    expect(document.querySelector('[data-slot="folder-title"]')).toBeNull()
   })
 })
 
@@ -218,7 +256,6 @@ describe('the bar’s title on a phone’s page without Back', () => {
   it.each([
     ['home', (fx: FixtureServer) => `${base(fx)}/`],
     ['a list', (fx: FixtureServer) => `${base(fx)}/recent`],
-    ['the top folder', (fx: FixtureServer) => `${base(fx)}/f`],
   ])('is in the middle of the whole bar (%s)', async (_, path) => {
     app = await openApp(path)
     await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
@@ -230,6 +267,7 @@ describe('the bar’s title on a phone’s page without Back', () => {
   it.each([
     ['a document', 390, (fx: FixtureServer) => `${base(fx)}/p/${inFolder(fx).id}`],
     ['To-dos', 390, () => '/todos'],
+    ['a folder', 390, (fx: FixtureServer) => `${base(fx)}/f`],
     ['a list on a wide screen', 768, (fx: FixtureServer) => `${base(fx)}/recent`],
   ])('is not so on %s', async (_, width, path) => {
     app = await openApp(path, { width })

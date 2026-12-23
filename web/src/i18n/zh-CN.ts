@@ -534,6 +534,7 @@ export const zhCN = {
   pageMenu: {
     label: '页面操作',
     search: '搜索操作',
+    goToFolder: '前往所在文件夹',
     placeholder: '搜索操作…',
     empty: '没有匹配的操作',
     results: (n: number) => `${n} 个操作`,
@@ -549,9 +550,9 @@ export const zhCN = {
     keywords: {
       openFull: '展开 全屏 完整页面',
       newTab: '新标签页 新窗口',
+      goToFolder: '文件夹 目录 上级 位置 路径',
       history: '版本 修订 历史 记录 恢复',
       backlinks: '反向链接 引用 链接 被引用',
-      favorite: '收藏 星标 书签',
       saveVersion: '保存 提交 快照 存一版',
       pin: '置顶 固定 顶部',
       icon: '图标 颜色 表情 符号',

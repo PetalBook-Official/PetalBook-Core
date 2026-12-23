@@ -1171,15 +1171,18 @@ In an app the shell draws it natively; in a browser the web draws it
   when `bar` changes, the web works out `visible` again and sends it. The shell
   tells nothing else apart.
 - **A document page**, reading or editing, has no bar at the bottom: Search and New
-  are in the page's "…" menu there, right after the path. New is dimmed, with the
-  reason, where nothing can be written. (With a bar at the side they are in that,
-  and not in the menu.) The shell hides its own when `visible` is false there, and sends `insets` without its
-  height.
+  are in the page's "…" menu there, right after "Go to folder". New is dimmed, with
+  the reason, where nothing can be written. (With a bar at the side they are in that,
+  and not in the menu.) The shell hides its own when `visible` is false there, and
+  sends `insets` without its height.
 - **The top left of a document** is one Back, in a browser as in the apps: to the
   page before in the app, else to the page's folder, at the top level to the
   space's home; an open dialog, search or history view closes first. There is no
-  sidebar button and no path: the path is at the head of the page's "…" menu, and
-  the page's name is beside Back, on a touch screen in a capsule of its own, once the big title has scrolled out of view.
+  sidebar button and no path; "Go to folder" is the first item of the page's "…"
+  menu. The page's name is beside Back, on a touch screen in a capsule of its own,
+  once the big title has scrolled out of view. **A folder** has the same, with its
+  name over the list, and Back leads to the folder above where nothing is before it;
+  the bar at the bottom stays.
   To-dos and Drop have the same Back beside the sidebar's button. A phone's pages
   without Back have their title in the middle of the bar.
 - **What a press does** is the web's part, the same in both: another entry comes back
@@ -1187,7 +1190,7 @@ In an app the shell draws it natively; in a browser the web draws it
   first page, and from there to the top.
 - **Shell without `nav.bar`**: the web draws its own bar.
 - **The sidebar on a phone** has only the space, its places and its folders, and
-  the web has no button for it where the shell draws the bar, nor on a document. Everything in it is
+  the web has no button for it where the shell draws the bar, nor on a document or a folder. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the
   administration, help and the appearance from Me (`/me`).
 

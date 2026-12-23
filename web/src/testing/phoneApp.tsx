@@ -23,6 +23,7 @@ export function setWidth(width: number, coarse = touched) {
     const matches = () => {
       let query = asked
       const max = /max-width:\s*(\d+)px/.exec(query)
+      const low = /max-height:\s*(\d+)px/.exec(query)
       const min = /min-width:\s*(\d+)px/.exec(query)
       if (query.startsWith('(pointer: coarse)')) {
         if (!touched) return false
@@ -30,6 +31,7 @@ export function setWidth(width: number, coarse = touched) {
       }
       return (
         !/pointer|hover|motion|scheme/.test(query) &&
+        (!low || window.innerHeight <= Number(low[1])) &&
         (!max || window.innerWidth <= Number(max[1])) &&
         (!min || window.innerWidth >= Number(min[1]))
       )

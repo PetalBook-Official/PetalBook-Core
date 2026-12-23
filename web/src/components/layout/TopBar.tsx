@@ -7,7 +7,7 @@ import { BackButton, useCanGoBack } from './BackButton'
 import { useBarMove } from './topBarMove'
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { isDocumentPath, isHomePath } from '@/lib/navEntries'
+import { isDocumentPath, isFolderPath, isHomePath } from '@/lib/navEntries'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { FOLD_MAX, pickFold } from './topBarFold'
@@ -42,7 +42,7 @@ const underPanel: Under = (bar) => ({ box: beside(bar), window: false })
 // title and actions beside it, and at the end the downloads of a shell that keeps them and the bell of the notification
 // center. The bar never runs over: it measures itself and folds its controls step by step (see topBarFold) until they fit, whatever the width of the page
 // beside the sidebar and whatever the words in it.
-// Below 768 px a document page has Back at the start in the place of the sidebar's button and of the path, and a wide
+// Below 768 px a document or a folder has Back at the start in the place of the sidebar's button and of the path, and a wide
 // screen that is mainly touched shows the same Back after that button on a page that can go back, never on home. It is
 // the first thing in the title's place.
 // The `panel` variant heads a side panel (a peek): the same folding, without the sidebar toggle, the downloads or the
@@ -99,14 +99,15 @@ export function TopBar({
   const coarse = useCoarsePointer()
   const canGoBack = useCanGoBack()
   const doc = isDocumentPath(pathname)
+  // What has a path on a wide screen has Back alone on a narrow one, whatever it is worked with.
+  const backOnly = doc || isFolderPath(pathname) || ownBack
   // A window without a title bar has its own Back and Forward in the group of its buttons (WindowButtons).
-  const back =
-    !panel && !titleBar.on && (phone ? doc || ownBack : coarse && !isHomePath(pathname) && (doc || canGoBack))
+  const back = !panel && !titleBar.on && (phone ? backOnly : coarse && !isHomePath(pathname) && (doc || canGoBack))
   // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
   const grab = titleBar.on && !titleBar.banner && !panel
 
   // A phone's page with no Back has its title in the middle.
-  const centered = phone && !panel && !titleBar.on && !doc && !ownBack
+  const centered = phone && !panel && !titleBar.on && !backOnly
   // What the fit tells where Back and the name stand (topBarMove).
   const kept = useRef<() => void>(() => {})
 
@@ -115,6 +116,8 @@ export function TopBar({
     if (!el) return
     let shown = -1
     const fit = () => {
+      // With less motion every change of size still takes a moment (index.css): not while it is measured.
+      el.dataset.measuring = ''
       const step = pickFold((s) => {
         el.dataset.fold = String(s)
         countGroups(el)
@@ -133,6 +136,7 @@ export function TopBar({
       }, FOLD_MAX)
       el.dataset.fold = String(step)
       countGroups(el)
+      delete el.dataset.measuring
       if (step !== shown) {
         shown = step
         setFold(step)
@@ -171,7 +175,8 @@ export function TopBar({
           })
         : null
     if (head) parts?.observe(head, { childList: true })
-    if (name) parts?.observe(name, { childList: true })
+    // (Deep: a trail that gets more names keeps the size of its box where the names already fill it.)
+    if (name) parts?.observe(name, { childList: true, subtree: true })
     return () => {
       cancelAnimationFrame(frame)
       watch.disconnect()

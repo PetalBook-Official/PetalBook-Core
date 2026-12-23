@@ -39,4 +39,6 @@ export function activeEntry(pathname: string): NavId {
 // A document's own address, reading or editing (not its print view). On a phone such a page has Back and nothing else at
 // the top left, and no bar at the bottom.
 export const isDocumentPath = (pathname: string) => /^\/s\/[^/]+\/p\/[^/]+\/?$/.test(pathname)
+// A folder's list, the top one too: Back alone on a phone as well, and the bar at the bottom stays.
+export const isFolderPath = (pathname: string) => /^\/s\/[^/]+\/f(\/.*)?$/.test(pathname)
 export const isHomePath = (pathname: string) => pathname === '/' || /^\/s\/[^/]+\/?$/.test(pathname)

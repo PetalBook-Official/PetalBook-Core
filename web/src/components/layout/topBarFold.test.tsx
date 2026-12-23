@@ -123,6 +123,74 @@ describe('TopBar', () => {
     expect(bar.dataset.fold).toBe('3')
   })
 
+  it('fits again when a part deep in the title comes, though no box changes its size', async () => {
+    const real = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    // The trail gets more names (a page that became wider): it needs one step more.
+    const names = () => document.querySelectorAll('[data-testid=trail] li').length
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.dataset.slot === 'bar-title' && names() > 1 && this.closest('header')!.dataset.fold === '0' ? 200 : 0
+    })
+    restore = () => scroll.mockRestore()
+    host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    const draw = (parts: string[]) =>
+      act(async () =>
+        root.render(
+          <MemoryRouter>
+            <TopBar>
+              <nav data-testid="trail">
+                <ol>
+                  {parts.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ol>
+              </nav>
+            </TopBar>
+          </MemoryRouter>,
+        ),
+      )
+    try {
+      await draw(['a'])
+      expect(host.querySelector('header')!.dataset.fold).toBe('0')
+      await draw(['a', 'b', 'c'])
+      await act(async () => new Promise((r) => setTimeout(r, 60)))
+      expect(host.querySelector('header')!.dataset.fold).toBe('1')
+    } finally {
+      globalThis.ResizeObserver = real
+    }
+  })
+
+  it('says that it measures while it does, so that no transition is under way, and not after', async () => {
+    const seen: boolean[] = []
+    const bar = await mount([700, 640, 590, 520, 450], 600)
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.tagName === 'HEADER') seen.push(this.hasAttribute('data-measuring'))
+      return 0
+    })
+    const again = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(again)
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <TopBar>title</TopBar>
+        </MemoryRouter>,
+      ),
+    )
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every(Boolean)).toBe(true)
+    expect(bar.hasAttribute('data-measuring')).toBe(false)
+    expect(again.querySelector('header')!.hasAttribute('data-measuring')).toBe(false)
+    await act(async () => root.unmount())
+    again.remove()
+  })
+
   it('measures again when the title changes size, not only the bar and its actions', async () => {
     const watched: Element[] = []
     const callbacks: ResizeObserverCallback[] = []

@@ -102,7 +102,9 @@ It stands in the head of the open sidebar, or in the top bar while the sidebar i
 
 On a phone, and on a wider screen that is mainly touched, Back and the page's name go from where they stood to where they stand in 200 ms, `ease-move`: from a list, whose title is in the middle, to a document, whose name is beside Back, and back again, and within one bar when Back or the sidebar's button comes or goes. Back that was not there comes from 8 px to the left; a name that was not there fades in. Each page draws a bar of its own, so the bar that leaves says where the two were and the next one starts them there; a motion that is under way goes on. A mouse on a wide screen, and less motion, see them in place at once.
 
-A document's name beside Back comes when its big title has scrolled out of view and goes when it is back, in 200 ms, fading and rising 4 px; with less motion it is there or not.
+A document's or a folder's name beside Back comes when its big title has scrolled out of view and goes when it is back, in 200 ms, fading and rising 4 px; with less motion it is there or not.
+
+The star of a page fills with its color, and empties, in 200 ms; with less motion at once.
 
 ### Steps
 

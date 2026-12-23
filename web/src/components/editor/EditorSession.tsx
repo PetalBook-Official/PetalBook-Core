@@ -1302,7 +1302,7 @@ export function EditorSession({
                 <StarButton
                   target={{ kind: 'page', target: page.id }}
                   labels={{ add: t.fav.addPage, remove: t.fav.removePage }}
-                  className={`${topBarButton} ${hideFrom[FOLD.extras]}`}
+                  className={topBarButton}
                 />
                 {remindAvailable && !historyOpen && (
                   <ReminderBell
@@ -1332,7 +1332,7 @@ export function EditorSession({
                     onFocus={() => void readAhead(loadHistory)}
                     title={t.history.openHint}
                     aria-label={t.history.open}
-                    className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
+                    className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
                   >
                     <History />
                     <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
@@ -1384,7 +1384,7 @@ export function EditorSession({
           {peek ? (
             <PeekControls frame={peek} id={initial.id} />
           ) : phone ? (
-            // On a phone the path is in the page's menu, and the bar has the page's name once the big one is gone.
+            // A narrow window has no path (the menu goes to the folder), and the bar has the page's name once the big one is gone.
             <BarPageTitle
               of={titleRef}
               // The tools are out of sight, and cover nothing, while the keyboard has a bar of its own.

@@ -3,6 +3,7 @@ import {
   Download,
   Flag,
   ExternalLink,
+  Folder,
   FolderInput,
   Globe,
   GlobeLock,
@@ -20,7 +21,6 @@ import {
   Maximize2,
   Save,
   Search,
-  Star,
   Trash2,
 } from 'lucide-react'
 import { useNavigate } from 'react-router'
@@ -28,7 +28,6 @@ import { toast } from 'sonner'
 import {
   useCanExport,
   useCan,
-  useCanFavorite,
   usePage,
   usePinPage,
   usePublishPage,
@@ -37,7 +36,6 @@ import {
   useUrls,
 } from '@/api/hooks'
 import { ActionMenu, type ActionGroup, type ActionItem } from '@/components/ui/action-menu'
-import { useToggleFavorite } from '@/components/favorites/StarButton'
 import { useFileOps } from '@/components/files/FileOps'
 import { useBarFold } from '@/components/layout/TopBar'
 import { FOLD } from '@/components/layout/topBarFold'
@@ -57,7 +55,6 @@ import { useSearchDialog } from '@/components/search/SearchDialog'
 import { tnav } from '@/i18n/nav'
 import { navLabel } from '@/lib/navEntries'
 import { useShellBarPlace } from '@/lib/windowEdges'
-import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
@@ -145,19 +142,16 @@ export function PageMenu({
   const fold = useBarFold()
   const search = useSearchDialog()
   const capture = useQuickCapture()
-  // A phone has no bar at the bottom of a document (BottomBar): these two of it are here. A shell's bar at the side stays.
-  const narrow = useIsMobile()
-  const barPlace = useShellBarPlace()
-  const barAway = narrow && barPlace !== 'side' && !peek
+  // A phone has no bar at the bottom of a document (BottomBar): Search and New are here. A shell's bar at the side stays.
   const phone = useIsMobile()
+  const barPlace = useShellBarPlace()
+  const barAway = phone && barPlace !== 'side' && !peek
   const space = useSpaceId()
   const urls = useUrls()
   const ops = useFileOps()
   const data = usePage(space, page).data
   const pin = usePinPage()
   const unpin = useUnpinPage()
-  const canFavorite = useCanFavorite()
-  const favorite = useToggleFavorite(canFavorite ? { kind: 'page', target: page } : null)
   const publish = usePublishPage()
   // Making a page public is a commit of its header, and the manage role's alone (publish.page).
   const canPublish = useCan('manage') && !readOnly && !!data
@@ -187,6 +181,15 @@ export function PageMenu({
       icon: <ExternalLink />,
       onSelect: () => void window.open(urls.page(page), '_blank', 'noopener'),
     },
+    // A narrow window has no path in its bar: the one step up from it that Back does not promise.
+    folder: phone &&
+      !peek && {
+        id: 'folder',
+        label: t.pageMenu.goToFolder,
+        keywords: `${bothLabels((m) => m.pageMenu.goToFolder)} ${bothWords('goToFolder')}`,
+        icon: <Folder />,
+        onSelect: () => void navigate(urls.folder(folder)),
+      },
     search: barAway && {
       id: 'search',
       label: navLabel('search'),
@@ -217,15 +220,6 @@ export function PageMenu({
         keywords: `${bothLabels((m) => m.pageLinks.backlinksOpen)} ${bothLabels((m) => m.pageLinks.backlinksClose)} ${bothWords('backlinks')}`,
         icon: <Link2 />,
         onSelect: onBacklinks,
-      },
-    favorite: fold >= FOLD.extras &&
-      canFavorite && {
-        id: 'favorite',
-        label: favorite.on ? t.fav.removePage : t.fav.addPage,
-        keywords: `${bothLabels((m) => m.fav.addPage)} ${bothLabels((m) => m.fav.removePage)} ${bothWords('favorite')}`,
-        icon: <Star className={favorite.on ? 'fill-amber-400 text-amber-500' : ''} />,
-        disabled: favorite.busy,
-        onSelect: favorite.toggle,
       },
     // The bell of the bar does it on a wide screen; a phone's bar has none, and a bar that folded it away has it here.
     remind: !!onRemind &&
@@ -352,14 +346,13 @@ export function PageMenu({
   }
   const only = (...ids: string[]) => ids.map((id) => actions[id]).filter((a): a is ActionItem => !!a)
   const groups: ActionGroup[] = [
-    { id: 'go', actions: only('search', 'new') },
+    { id: 'go', actions: only('folder', 'search', 'new') },
     { id: 'open', actions: only('openFull', 'newTab') },
     {
       id: 'page',
       actions: only(
         'history',
         'backlinks',
-        'favorite',
         'remind',
         'save',
         'pin',
@@ -396,12 +389,6 @@ export function PageMenu({
         emptyLabel={t.pageMenu.empty}
         resultsLabel={t.pageMenu.results}
         groups={groups}
-        // A phone's bar has no path: it is here. A peek has none to show.
-        header={
-          phone && !peek
-            ? (close) => <Breadcrumbs folder={folder} full currentLast={false} onFollow={close} />
-            : undefined
-        }
         onOpen={read}
         trigger={{ label: t.editor.more, className: topBarButton, children: <MoreHorizontal /> }}
         footer={(close) =>

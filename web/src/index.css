@@ -489,6 +489,9 @@
         transition-delay: 0ms !important;
         scroll-behavior: auto !important;
     }
+    [data-measuring] * {
+        transition: none !important;
+    }
 }
 
 /* ---- the writing surface ----

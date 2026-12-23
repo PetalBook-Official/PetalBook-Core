@@ -5,10 +5,11 @@
 //
 // The order is the same in every bar, so a person finds the same things in the menu in every place:
 //   1  the words on buttons and statuses give way to their icons, and the sort choice goes into the menu;
-//   2  extra controls (the star, the links, a new folder) go into the "..." menu;
+//   2  the controls used least (the links, the reminder, the history, a new folder) go into the "..." menu;
 //   3  a group of switches (the views, the editing modes) becomes one button that opens the same choices;
-//   4  the remaining secondary buttons (history, save a version) go into the menu, and the title keeps only its last
-//      part. The primary action (icon only by now) and the bell are never folded.
+//   4  the remaining secondary buttons (save a version) go into the menu, and the title keeps only its last
+//      part. The primary action (icon only by now), the way back, a page's star, the "..." and the bell are
+//      never folded.
 
 export const FOLD_MAX = 4
 

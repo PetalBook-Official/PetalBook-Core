@@ -401,7 +401,6 @@ describe('the page menu, when the bar is narrow', () => {
     expect(labels()).toEqual([
       t.history.open,
       t.pageLinks.backlinksOpen,
-      t.fav.addPage,
       ttd.page.action,
       t.editor.saveVersion,
       t.pins.pin,
@@ -428,7 +427,6 @@ describe('the page menu, when the bar is narrow', () => {
     expect(labels()).toEqual([
       t.history.open,
       t.pageLinks.backlinksOpen,
-      t.fav.addPage,
       ttd.page.action,
       t.pins.pin,
       t.icons.menu,
@@ -509,16 +507,6 @@ describe('the page menu, when the bar is narrow', () => {
     await settle(() => locationText().endsWith('/print'), 'the print view address')
     expect(q('[data-slot="export-dialog"]')).toBeNull()
   })
-
-  it('names the star by what it does now', async () => {
-    restore.push(barWidth([500, 500, 500, 500, 500], 100))
-    await openEditorPage('正文')
-    await open()
-    await click(options().find((o) => o.textContent === t.fav.addPage)!)
-    await closed()
-    await open()
-    await settle(() => labels().includes(t.fav.removePage), 'the line that takes it off')
-  })
 })
 
 describe('the page menu for someone who cannot write', () => {
@@ -531,7 +519,6 @@ describe('the page menu for someone who cannot write', () => {
     expect(labels()).toEqual([
       t.history.open,
       t.pageLinks.backlinksOpen,
-      t.fav.addPage,
       ttd.page.action,
       t.exporting.menu,
       // Whoever can read a page of a shared space can report it.
@@ -565,7 +552,7 @@ describe('the page menu on a phone', () => {
     expect(sheet.contains(document.activeElement)).toBe(true)
     // The arrows work from there too.
     await press(sheet, 'ArrowDown')
-    expect(activeText()).toBe(t.history.open)
+    expect(activeText()).toBe(t.pageMenu.goToFolder)
   })
 
   it('runs an action by a tap and closes', async () => {
@@ -729,7 +716,6 @@ describe('the page menu in a peek', () => {
       t.peek.expand,
       t.manage.openNewTab,
       t.history.open,
-      t.fav.addPage,
       t.editor.saveVersion,
       t.pins.pin,
       t.icons.menu,

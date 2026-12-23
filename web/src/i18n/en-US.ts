@@ -540,6 +540,7 @@ export const en: Messages = {
   pageMenu: {
     label: 'Page actions',
     search: 'Search actions',
+    goToFolder: 'Go to folder',
     placeholder: 'Search actions…',
     empty: 'No matching action',
     results: (n: number) => (n === 1 ? '1 action' : `${n} actions`),
@@ -555,9 +556,9 @@ export const en: Messages = {
     keywords: {
       openFull: 'expand maximize fullscreen full page',
       newTab: 'window tab external',
+      goToFolder: 'folder directory parent location path',
       history: 'versions revisions changes previous restore log',
       backlinks: 'links references mentions linked',
-      favorite: 'favorite star bookmark sidebar',
       saveVersion: 'commit snapshot write checkpoint',
       pin: 'top sticky fix',
       icon: 'emoji colour color symbol picture',

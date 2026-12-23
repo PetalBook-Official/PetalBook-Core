@@ -37,7 +37,7 @@ export const topBarStatus = 'inline-flex h-9 items-center gap-1 text-xs text-mut
 /** The way back of a page: the arrow alone, 36 px (44 to touch), with a ground only under a pointer or a press; on a touch
  *  screen a circle as the others are (bars.css), with an icon of 20 px. Else its icon is 24. */
 export const topBarBack =
-  'bar-button relative inline-flex size-9 shrink-0 touch-hit items-center justify-center rounded-lg text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent'
+  'bar-button relative inline-flex size-9 shrink-0 touch-hit items-center justify-center rounded-lg max-md:rounded-full text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent'
 /** A phone's bar whose page has no Back: the title in the middle of the whole bar. Three columns, the sides as wide as
  *  what stands in them and equal while there is room, so that a title that fits is exactly in the middle; a longer one
  *  takes the free room, moves off the middle and is then cut. Columns cannot overlap: it is never over a button. (The

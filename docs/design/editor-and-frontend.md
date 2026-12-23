@@ -399,9 +399,12 @@ out under it. A computer keeps its lines and its bordered buttons. All of it is 
 stylesheet, `web/src/bars.css`.
 
 - **Three parts.** The way back or the button of the sidebar, the title, and the
-  buttons at the end. A document on a phone has Back, then its name in a capsule
-  once the big title has gone under the bar, then the buttons; no button of the
-  sidebar and no path. A wide screen has the sidebar's button, Back and the path. A button alone is a circle of 36 px. Buttons that belong
+  buttons at the end. Under 768 px, touched or not, a document (its
+  source and history too) and a folder have Back alone at the start: no path anywhere
+  and no button of the sidebar. The name comes beside Back, on a touch screen in a
+  capsule of its own, once the big title has gone under the bar; a folder has its
+  name over its list for that. A wide touch screen has the sidebar's button, Back and
+  the path. A button alone is a circle of 36 px. Buttons that belong
   together share one capsule (`BarGroup`): 38 px high, buttons of 36 px with 4 px
   between them and 5 px at the ends, with no border or ground of their own. The bell
   is a circle, and shares a capsule with the downloads where there are any. A status
@@ -418,8 +421,11 @@ stylesheet, `web/src/bars.css`.
   From there it fades out over 18 px, so that nothing shows between or beside the
   capsules and nothing is cut off at an edge. The fade is there only while something
   has scrolled under the bar, and comes and goes in 200 ms.
-- **Folding** is the same as anywhere (`topBarFold`): the capsule gets shorter as the
-  bar folds, down to the "…" alone, and the way back always stays.
+- **Folding** is the same as anywhere (`topBarFold`), by the room the bar has and not by
+  the device. First the words of the buttons go. Then the buttons used least go into the
+  "…" menu: a document's links, reminder and history. Then the reading and editing
+  switch becomes one button, and last "Save version" goes into the menu. The star, that
+  one button, "…" and Back always stay, and the title is cut with an ellipsis.
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's
   color for it.
