@@ -340,8 +340,10 @@ func (w *joined) answer(p *phone, c sentChange, pages []OnItsWay, res *space.App
 	// it has said all there is to say, and the answer is old.
 	tip := p.coming().Tip
 	late := tip == res.Commit || len(w.ask(space.ChangesRequest{Since: tip, At: tip, Ask: []string{res.Commit}}).start.Asked) > 0
-	s.mu.Lock()
 	err := func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.folds() // finds out, for unused
 		waiting, err := allTheirs(ctx, s.db)
 		if err != nil {
 			return err
@@ -509,7 +511,6 @@ func (w *joined) answer(p *phone, c sentChange, pages []OnItsWay, res *space.App
 		}
 		return s.undelete(ctx, undo)
 	}()
-	s.mu.Unlock()
 	w.must(err, "the answer")
 	w.must(s.Settled(ctx, c.id), "settled")
 	p.old = append(p.old, c)
