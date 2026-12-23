@@ -95,7 +95,7 @@ type Credential struct {
 type Space struct {
 	ID, Name string
 	Root     string
-	// Separate keeps the attachments outside the repository, in Assets.
+	// Separate keeps the attachments outside the repository (Asset reads them).
 	Separate bool
 	MaxFile  int64
 	assets   *assetStore
@@ -117,7 +117,7 @@ type Server struct {
 	access   map[[2]string]Access // person, space
 	removals map[string]bool      // space
 	deleted  map[string]bool      // space
-	applies  map[string][]byte
+	applies  map[string]answered
 	staged   map[string][]byte
 	faults   map[string][]Fault
 	count    map[string]int
@@ -139,7 +139,7 @@ type Server struct {
 func New(t testing.TB) *Server {
 	t.Helper()
 	s := &Server{t: t, mark: localapi.NewIdentity(), deleted: map[string]bool{}, spaces: map[string]*Space{}, creds: map[string]*Credential{}, access: map[[2]string]Access{}, removals: map[string]bool{},
-		applies: map[string][]byte{}, staged: map[string][]byte{}, faults: map[string][]Fault{}, count: map[string]int{}, unsent: map[string]int{}, copies: map[string]string{},
+		applies: map[string]answered{}, staged: map[string][]byte{}, faults: map[string][]Fault{}, count: map[string]int{}, unsent: map[string]int{}, copies: map[string]string{},
 		reached: map[[2]string]bool{}, keptBy: map[[2]string]bool{}, FilesLimit: 32 << 20}
 	mux := http.NewServeMux()
 	for pattern, r := range map[string]struct {
@@ -249,7 +249,7 @@ func (s *Server) Next(route string, f ...Fault) {
 func (s *Server) ForgetApplies() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.applies = map[string][]byte{}
+	s.applies = map[string]answered{}
 }
 
 // DropStaged drops the staged files, as the server does after a day.
@@ -329,6 +329,20 @@ func (s *Server) AddSpace(id, name, person string, separate bool) *Space {
 	s.mu.Unlock()
 	s.Grant(person, id, "ok")
 	return sp
+}
+
+// Asset is an attachment that is kept outside the repository, by its path in the
+// space; nil when there is none.
+func (p *Space) Asset(rel string) []byte {
+	rel, ok := strings.CutPrefix(rel, "assets/")
+	if !ok || p.assets == nil {
+		return nil
+	}
+	if _, ok = p.assets.Lookup(rel); !ok {
+		return nil
+	}
+	b, _ := os.ReadFile(filepath.Join(p.assets.dir, filepath.FromSlash(rel)))
+	return b
 }
 
 func (p *Space) open(first bool) {
@@ -817,6 +831,49 @@ func (s *Server) stage(w http.ResponseWriter, r *http.Request, _ *Credential) {
 	w.WriteHeader(http.StatusOK)
 }
 
+// sentFile is a file of an apply.
+type sentFile struct {
+	Page, Path, SHA256 string
+	Content            *string
+	Deleted            bool
+	Base               *struct{ Commit, Path, Blob, Change, Content string }
+}
+
+// answered is the answer to a change, and what the change was.
+type answered struct {
+	of   string
+	body []byte
+}
+
+// meant is what a change says, whatever the order of its files and whether a
+// content that is the base's was sent with it: an honest repeat is the same.
+func meant(files []sentFile) string {
+	var of []string
+	for _, f := range files {
+		what, base := "", []string(nil)
+		if b := f.Base; b != nil {
+			blob := b.Blob
+			if b.Change != "" {
+				blob = gitstore.BlobID([]byte(b.Content))
+			}
+			what, base = blob, []string{b.Commit, b.Path, blob, b.Change}
+		}
+		at := f.Path
+		switch {
+		case f.Deleted:
+			at, what = "", ""
+		case f.Content != nil:
+			what = gitstore.BlobID([]byte(*f.Content))
+		case f.SHA256 != "":
+			what = "sha256 " + f.SHA256
+		}
+		line, _ := json.Marshal([]any{f.Page, at, f.Deleted, what, base})
+		of = append(of, string(line))
+	}
+	slices.Sort(of)
+	return strings.Join(of, "\n")
+}
+
 func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	sp, done, ok := s.enter(w, r, c, true)
 	if !ok {
@@ -826,12 +883,7 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	var in struct {
 		Form   int
 		Change string
-		Files  []struct {
-			Page, Path, SHA256 string
-			Content            *string
-			Deleted            bool
-			Base               *struct{ Commit, Path, Blob, Change, Content string }
-		}
+		Files  []sentFile
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		deny(w, 400, "invalid", "")
@@ -845,22 +897,28 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	s.mu.Lock()
 	was := s.applies[key]
 	s.mu.Unlock()
-	if was != nil {
+	of := meant(in.Files)
+	if was.body != nil {
 		// The answer that was kept holds while its commit is there: a server put
 		// back to an older state may still have the answer, and not the text.
 		var a struct{ Commit string }
-		if json.Unmarshal(was, &a) != nil || !sp.has(a.Commit) {
-			was = nil
+		if json.Unmarshal(was.body, &a) != nil || !sp.has(a.Commit) {
+			was.body = nil
 		}
 	}
-	if was != nil {
+	if was.body != nil {
+		if was.of != of {
+			deny(w, 409, "conflict", "")
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
-		w.Write(was)
+		w.Write(was.body)
 		return
 	}
 	var files []space.ApplyFile
 	var assets []space.AssetFile
-	for _, f := range in.Files {
+	apart := map[int]string{} // the attachments the space does not keep itself, by their place
+	for i, f := range in.Files {
 		a := space.ApplyFile{Page: f.Page, Path: f.Path, Delete: f.Deleted}
 		if f.Content != nil {
 			a.Data = []byte(*f.Content)
@@ -887,12 +945,23 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 			at = f.Base.Path
 		}
 		if rel, ok := strings.CutPrefix(at, "assets/"); ok && sp.Separate {
+			if !space.ValidAssetPath(at) {
+				deny(w, 400, "invalid", at)
+				return
+			}
+			apart[i] = at
 			if !f.Deleted {
 				assets = append(assets, space.AssetFile{Rel: rel, Data: a.Data})
 			}
 			continue
 		}
 		files = append(files, a)
+	}
+	for _, f := range assets { // all of them are looked at before the first is stored
+		if had, ok := sp.assets.Lookup(f.Rel); ok && had.ID != gitstore.BlobID(f.Data) {
+			deny(w, 409, "conflict", "assets/"+f.Rel)
+			return
+		}
 	}
 	if len(assets) > 0 {
 		if err := sp.assets.Put(r.Context(), assets, gitstore.Identity{}, gitstore.Identity{}); err != nil {
@@ -911,6 +980,8 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 			named = append(named, map[string]any{"page": f.Page, "path": f.Path})
 		}
 		writeJSON(w, 409, map[string]any{"error": "base_unknown", "message": "Refused.", "files": named})
+	case errors.Is(err, space.ErrApplyReused):
+		deny(w, 409, "conflict", "")
 	case errors.Is(err, space.ErrApplyTooLarge):
 		deny(w, 413, "change_too_large", "")
 	case errors.As(err, &large):
@@ -929,7 +1000,17 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 			conflicts = append(conflicts, x)
 		}
 		out := []any{}
-		for _, f := range res.Files {
+		rest := res.Files
+		for i := range in.Files {
+			if at, ok := apart[i]; ok {
+				// As it is there now: a deletion leaves it to the cleanup of what no
+				// page shows.
+				had, there := sp.assets.Lookup(strings.TrimPrefix(at, "assets/"))
+				out = append(out, map[string]any{"page": "", "path": at, "blob": had.ID, "deleted": !there})
+				continue
+			}
+			f := rest[0]
+			rest = rest[1:]
 			m := map[string]any{"page": f.Page, "path": f.Path, "blob": f.Blob, "deleted": f.Deleted}
 			if f.Text != nil {
 				m["content"] = string(f.Text)
@@ -938,7 +1019,7 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 		}
 		b, _ := json.Marshal(map[string]any{"commit": res.Commit, "files": out, "conflicts": conflicts, "written": res.Written})
 		s.mu.Lock()
-		s.applies[key] = b
+		s.applies[key] = answered{of, b}
 		s.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(b)

@@ -3,6 +3,7 @@ package copies_test
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -308,5 +309,115 @@ func TestContractTheFormOfApply(t *testing.T) {
 		if code != 400 || !strings.Contains(string(b), `"form_unknown"`) || sp.Tip() != tip {
 			t.Errorf("%v: %d %s", form, code, b)
 		}
+	}
+}
+
+// stage sends the bytes of an attachment ahead, and is the hash it goes by.
+func (d *phone) stage(data string) string {
+	d.t.Helper()
+	sum := fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
+	req, err := http.NewRequest("PUT", d.srv.URL+"/api/app/blobs/"+sum, strings.NewReader(data))
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+d.tok)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		d.t.Fatalf("staging: %d", resp.StatusCode)
+	}
+	return sum
+}
+
+// Attachments that a space keeps outside its repository: the server puts them
+// there itself, all of them checked before the first is stored, and before the
+// pages. They are answered like every file, and changes does not list them.
+func TestContractAttachmentsKeptApart(t *testing.T) {
+	t.Parallel()
+	srv := copiestest.New(t)
+	sp := srv.AddSpace("SPACE00001", "Notes", "bo", true)
+	d := &phone{t, srv, srv.Token("bo")}
+	photo, other := d.stage("photo"), d.stage("another photo")
+	page := obj{"page": "AAAAAAAAA1", "path": "A.md", "content": pageOf("AAAAAAAAA1", "A", "a")}
+	at := "assets/AAAAAAAAA1/photo.jpg"
+	stored := func(p string) string {
+		return string(sp.Asset(p))
+	}
+	tip := sp.Tip()
+	for _, bad := range []string{"assets/../A.jpg", "assets/x/../../../A.jpg", "assets/.x.jpg", "assets/x\\y.jpg", "assets//x.jpg", "assets/", "assets/x\u0001.jpg"} {
+		code, a := d.apply(sp, "chg-0", obj{"path": at, "sha256": photo}, obj{"path": bad, "sha256": photo}, page)
+		if code != 400 || a["error"] != "invalid" || a["path"] != bad || stored(at) != "" || sp.Tip() != tip {
+			t.Errorf("%q: %d %v, stored %q", bad, code, a, stored(at))
+		}
+	}
+	files := []obj{{"path": at, "sha256": photo}, page}
+	code, a := d.apply(sp, "chg-1", files...)
+	if code != 200 || stored(at) != "photo" {
+		t.Fatalf("%d %v, stored %q", code, a, stored(at))
+	}
+	named, _ := a["files"].([]any)
+	if len(named) != 2 {
+		t.Fatalf("%v", named)
+	}
+	if f := named[0].(obj); f["path"] != at || f["blob"] != gitstore.BlobID([]byte("photo")) || f["deleted"] != false || named[1].(obj)["path"] != "A.md" {
+		t.Errorf("%v", named)
+	}
+	if _, l := d.changes(sp, ""); l.files["A.md"] == nil || l.files[at] != nil {
+		t.Errorf("%v", l.files)
+	}
+	tip = sp.Tip()
+	// Nothing is put over what is there, and the pages are not written either.
+	code, b := d.apply(sp, "chg-2", obj{"path": at, "sha256": other}, obj{"page": "AAAAAAAAA2", "path": "B.md", "content": pageOf("AAAAAAAAA2", "B", "b")})
+	if code != 409 || b["error"] != "conflict" || b["path"] != at || stored(at) != "photo" || sp.Tip() != tip {
+		t.Errorf("%d %v, stored %q", code, b, stored(at))
+	}
+	// A deletion leaves it: the server cannot know that no other page shows it.
+	blob := gitstore.BlobID([]byte("photo"))
+	code, b = d.apply(sp, "chg-3", obj{"path": at, "deleted": true, "base": obj{"commit": tip, "path": at, "blob": blob}}, obj{"page": "AAAAAAAAA2", "path": "B.md", "content": pageOf("AAAAAAAAA2", "B", "b")})
+	if named, _ = b["files"].([]any); code != 200 || len(named) != 2 || named[0].(obj)["deleted"] != false || named[0].(obj)["blob"] != blob || stored(at) != "photo" {
+		t.Errorf("%d %v", code, b)
+	}
+	// The answer that is kept needs no staged bytes. Without it they are missed,
+	// though the change was made: that is asked first.
+	d.srv.DropStaged()
+	if code, again := d.apply(sp, "chg-1", files...); code != 200 || fmt.Sprint(again) != fmt.Sprint(a) {
+		t.Errorf("%d %v", code, again)
+	}
+	d.srv.ForgetApplies()
+	if code, b := d.apply(sp, "chg-1", files...); code != 400 || b["error"] != "blob_unknown" || b["path"] != at {
+		t.Errorf("%d %v", code, b)
+	}
+	if _, l := d.changes(sp, "change=chg-1&contents=none"); l.start["change"] != a["commit"] {
+		t.Errorf("%v", l.start)
+	}
+	d.stage("photo")
+	if code, again := d.apply(sp, "chg-1", files...); code != 200 || fmt.Sprint(again["files"], again["commit"]) != fmt.Sprint(a["files"], a["commit"]) {
+		t.Errorf("%d %v", code, again)
+	}
+}
+
+// The id of a change is not taken for another one, with the record of its answer
+// there and without; the same files in another order are the same change.
+func TestContractTheIDOfAnotherChange(t *testing.T) {
+	t.Parallel()
+	d, sp := newPhone(t)
+	a := obj{"page": "AAAAAAAAA1", "path": "A.md", "content": pageOf("AAAAAAAAA1", "A", "a")}
+	b := obj{"page": "AAAAAAAAA2", "path": "B.md", "content": pageOf("AAAAAAAAA2", "B", "b")}
+	_, first := d.apply(sp, "chg-1", a, b)
+	c := obj{"page": "AAAAAAAAA3", "path": "C.md", "content": pageOf("AAAAAAAAA3", "C", "c")}
+	for _, record := range []bool{true, false} {
+		if code, re := d.apply(sp, "chg-1", c); code != 409 || re["error"] != "conflict" || re["path"] != nil && re["path"] != "" {
+			t.Errorf("record %v: %d %v", record, code, re)
+		}
+		if code, re := d.apply(sp, "chg-1", b, a); code != 200 || re["commit"] != first["commit"] {
+			t.Errorf("record %v, another order: %d %v", record, code, re)
+		}
+		d.srv.ForgetApplies()
+	}
+	if code, _ := d.apply(sp, "chg-2", c); code != 200 {
+		t.Errorf("with an id of its own: %d", code)
 	}
 }
