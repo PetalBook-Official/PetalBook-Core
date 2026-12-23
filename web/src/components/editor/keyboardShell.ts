@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import type { Editor } from '@tiptap/core'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
+import { toolbarOf } from './block/BlockHandleLayer'
 
 // While the bar above a phone's keyboard is up, the editor's page is laid out inside what the keyboard leaves in
 // view, and nothing of it is placed by script while the page scrolls.
@@ -190,4 +192,54 @@ export function useKeyboardShell(
   useLayoutEffect(() => {
     wasOpen.current = keyboard
   }, [keyboard])
+}
+
+const reveals = new WeakMap<Editor, () => void>()
+// Brings the line with the cursor into view, a frame from now, while the page is in its shell (useCaretInView).
+export const revealCaret = (editor: Editor) => reveals.get(editor)?.()
+
+// The line with the cursor stays in view when the page's scroller gets shorter under it: the keyboard opening (the
+// shell taking the page in), the phone turning, and when a sheet comes up over the end of the page. Typing and the
+// block's moves scroll it into view themselves (the editor scrolls the scroller, whose bottom is the top of the bar),
+// so this runs only on those changes of size, never on a scroll. With the format bar at the top of the page, the line
+// is kept below that bar, which lies over the start of the scroller.
+export function useCaretInView(editor: Editor, on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    let frame = 0
+    const scroller = editor.view.dom.closest<HTMLElement>('[data-keyboard-scroller]')
+    const show = () => {
+      if (editor.isDestroyed || !scroller) return
+      let caret: { top: number; bottom: number }
+      try {
+        caret = editor.view.coordsAtPos(editor.state.selection.head)
+      } catch {
+        return
+      }
+      const box = scroller.getBoundingClientRect()
+      const toolbar = toolbarOf(editor)
+      const under =
+        toolbar && getComputedStyle(toolbar).visibility !== 'hidden' ? toolbar.getBoundingClientRect().bottom : 0
+      // A sheet that is up covers the end of the page: the line is kept above it, where there is room.
+      const sheet = document.querySelector('[data-keyboard-list]:not(.hidden)')?.getBoundingClientRect()
+      const bottom = sheet && sheet.height > 0 ? Math.min(box.bottom, sheet.top) : box.bottom
+      const below = caret.bottom - (bottom - 8)
+      const above = Math.max(box.top, under) + 8 - caret.top
+      if (below > 0) scroller.scrollTop += below
+      else if (above > 0) scroller.scrollTop -= above
+    }
+    reveals.set(editor, () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(show)
+    })
+    // At once, before the new size is painted: a frame later the line would be seen to move a second time.
+    // (Where there is no ResizeObserver, a test environment say, only the list opening is followed.)
+    const ro = !scroller || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(show)
+    if (scroller) ro?.observe(scroller)
+    return () => {
+      reveals.delete(editor)
+      cancelAnimationFrame(frame)
+      ro?.disconnect()
+    }
+  }, [editor, on])
 }

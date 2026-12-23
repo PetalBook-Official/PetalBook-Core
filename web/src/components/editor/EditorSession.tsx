@@ -600,6 +600,8 @@ export function EditorSession({
   // the page is written in (KeyboardBar).
   const touchPhone = useTouchPhone()
   const keyboardBar = useKeyboardBar(editor, touchPhone) && !readOnly
+  // Whether the page is laid out inside what the keyboard leaves (keyboardShell.ts).
+  const shell = keyboardBar
   // The role can change while the page is open (the list of spaces is read again).
   useEffect(() => {
     if (editor) setEditableQuietly(editor, !readOnly)
@@ -845,15 +847,15 @@ export function EditorSession({
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   // In a peek the shell takes the panel's place, not the listing's.
   // Typing on a phone held sideways leaves the page two or three lines: the top bar goes away meanwhile.
-  const low = useLowView() && keyboardBar
-  useKeyboardShell(shellRef, pageScroller, keyboardBar, low, peek?.frameRef)
+  const low = useLowView() && shell
+  useKeyboardShell(shellRef, pageScroller, shell, low, peek?.frameRef)
   // In a peek the page scrolls in the panel, not the window: what is placed against the text (the bubble over a
   // selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself while on).
   useEffect(() => {
     const el = pageScroller.current
-    if (!inPeek || keyboardBar || !el) return
+    if (!inPeek || shell || !el) return
     return forwardScroll(el)
-  }, [inPeek, keyboardBar])
+  }, [inPeek, shell])
   const sourceRef = useRef<SourceHandle>(null)
   const [narrowTo, setNarrowTo] = useState<EditMode>('rich')
   // Side by side on a screen too narrow for it shows one side: the editor,
@@ -1536,7 +1538,7 @@ export function EditorSession({
                     className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
-                      <EditorToolbar editor={editor} held={keyboardBar} />
+                      <EditorToolbar editor={editor} held={shell} />
                     </div>
                   </BarStrip>
                 )}
@@ -1666,7 +1668,7 @@ export function EditorSession({
                       <EditorContent editor={editor} className="relative" />
                       {!readOnly && (
                         <>
-                          <SelectionBubble editor={editor} bar={keyboardBar} />
+                          <SelectionBubble editor={editor} bar={shell} />
                           <PageLinkPicker
                             editor={editor}
                             space={space}
@@ -1676,7 +1678,7 @@ export function EditorSession({
                           <LinkPopover editor={editor} />
                           <ImagePopover editor={editor} />
                           <TableControls editor={editor} />
-                          <EditorTools editor={editor} bar={keyboardBar ? barSlot : null} />
+                          <EditorTools editor={editor} bar={keyboardBar ? barSlot : null} shell={shell} />
                         </>
                       )}
                     </>

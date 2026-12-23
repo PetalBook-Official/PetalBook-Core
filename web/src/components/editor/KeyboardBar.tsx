@@ -11,6 +11,7 @@ import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
 import { keepFocus } from './keepFocus'
+import { revealCaret } from './keyboardShell'
 import { SWIPED, useEditTools } from './editTools'
 import { BarButton, ToolButton } from './ToolRow'
 import { useTableTiles, type Tile } from './table/tableTiles'
@@ -83,48 +84,6 @@ export function useKeyboardBar(editor: Editor | null, always = false): boolean {
     return () => clearTimeout(timer)
   }, [always, editing, settled])
   return !!editor && editing && (keyboard || (always && settled)) && editor.isEditable
-}
-
-// The line with the cursor stays in view when the page's scroller gets shorter under it: the keyboard opening (the
-// shell taking the page in), the phone turning, and when a sheet comes up over the end of the page. Typing and the block's moves
-// scroll it into view themselves (the editor scrolls the scroller, whose bottom is the top of the bar), so this
-// runs only on those changes of size, never on a scroll.
-function useCaretInView(editor: Editor, sheetOpen: boolean) {
-  const reveal = useRef(() => {})
-  useEffect(() => {
-    let frame = 0
-    const scroller = editor.view.dom.closest<HTMLElement>('[data-keyboard-scroller]')
-    const show = () => {
-      if (editor.isDestroyed || !scroller) return
-      let caret: { top: number; bottom: number }
-      try {
-        caret = editor.view.coordsAtPos(editor.state.selection.head)
-      } catch {
-        return
-      }
-      const box = scroller.getBoundingClientRect()
-      // A sheet that is up covers the end of the page: the line is kept above it, where there is room.
-      const sheet = document.querySelector('[data-keyboard-list]:not(.hidden)')?.getBoundingClientRect()
-      const bottom = sheet && sheet.height > 0 ? Math.min(box.bottom, sheet.top) : box.bottom
-      const below = caret.bottom - (bottom - 8)
-      const above = box.top + 8 - caret.top
-      if (below > 0) scroller.scrollTop += below
-      else if (above > 0) scroller.scrollTop -= above
-    }
-    reveal.current = () => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(show)
-    }
-    // At once, before the new size is painted: a frame later the line would be seen to move a second time.
-    // (Where there is no ResizeObserver, a test environment say, only the list opening is followed.)
-    const ro = !scroller || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(show)
-    if (scroller) ro?.observe(scroller)
-    return () => {
-      cancelAnimationFrame(frame)
-      ro?.disconnect()
-    }
-  }, [editor])
-  useEffect(() => reveal.current(), [sheetOpen])
 }
 
 // A sheet goes down as it came up. What was in it is gone the moment it closes (the `/` menu takes its list away,
@@ -269,7 +228,8 @@ export function KeyboardBar({
   // (A hardware keyboard's Ctrl+/ on a touch device asks for it too; a mouse has the menu beside the block.)
   const blockOpen = asked === 'bar' || (asked === 'keyboard' && !fine)
   const sheetOpen = slashOpen || blockOpen
-  useCaretInView(editor, sheetOpen)
+  // A sheet covers the end of the page: the line with the cursor is brought above it.
+  useEffect(() => revealCaret(editor), [editor, sheetOpen])
   const root = useRef<HTMLDivElement>(null)
   const row = useRef<HTMLDivElement>(null)
   useBarMotion(row)

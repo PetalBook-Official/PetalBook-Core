@@ -3,7 +3,8 @@ import { act, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
-import { SHELL_ATTR, useKeyboardShell } from './keyboardShell'
+import type { Editor } from '@tiptap/core'
+import { revealCaret, SHELL_ATTR, useCaretInView, useKeyboardShell } from './keyboardShell'
 
 // Where the keyboard shell is placed: across the room the page has in the flow (its parent), or, for an editor in a
 // panel, across the panel that hosts it.
@@ -316,5 +317,55 @@ describe('the page as the keyboard shell takes it in', () => {
       await settle()
       expect(asked).toHaveLength(0)
     })
+  })
+})
+
+describe('the line with the cursor', () => {
+  // A scroller from 0 to 400 with the format bar stuck under its top, 56 to 100, and an editor whose cursor is at `at`.
+  async function caret(at: number, on: boolean, shown = true) {
+    let top = 500
+    const scroller = document.createElement('div')
+    scroller.setAttribute('data-keyboard-scroller', '')
+    scroller.getBoundingClientRect = () => new DOMRect(0, 0, 800, 400)
+    Object.defineProperty(scroller, 'scrollTop', { get: () => top, set: (n: number) => void (top = n) })
+    const toolbar = document.createElement('div')
+    toolbar.setAttribute('data-editor-toolbar', '')
+    toolbar.style.visibility = shown ? '' : 'hidden'
+    toolbar.getBoundingClientRect = () => new DOMRect(0, 56, 800, 44)
+    const dom = document.createElement('div')
+    scroller.append(toolbar, dom)
+    document.body.append(scroller)
+    const editor = {
+      isDestroyed: false,
+      view: { dom, coordsAtPos: () => ({ top: at, bottom: at + 20, left: 0, right: 0 }) },
+      state: { selection: { head: 1 } },
+    } as unknown as Editor
+    function Probe() {
+      useCaretInView(editor, on)
+      return null
+    }
+    const root = createRoot(document.body.appendChild(document.createElement('div')))
+    await act(async () => root.render(<Probe />))
+    unmount = () => act(() => root.unmount())
+    await act(async () => {
+      revealCaret(editor)
+      await new Promise((r) => requestAnimationFrame(r))
+    })
+    return top
+  }
+
+  it('is brought from under the format bar at the top of the page', async () => {
+    expect(await caret(70, true)).toBe(500 - (100 + 8 - 70))
+  })
+
+  it('is left where it is below that bar, and where the bar is out of sight', async () => {
+    expect(await caret(150, true)).toBe(500)
+    unmount!()
+    document.body.innerHTML = ''
+    expect(await caret(70, true, false)).toBe(500)
+  })
+
+  it('is not moved while the page is not laid out for the keyboard', async () => {
+    expect(await caret(390, false)).toBe(500)
   })
 })

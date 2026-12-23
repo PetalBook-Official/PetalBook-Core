@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { BlockHandleLayer } from './block/BlockHandleLayer'
 import { KeyboardBar } from './KeyboardBar'
+import { useCaretInView } from './keyboardShell'
 import { LinkBox } from './LinkBox'
 import { blockHandleOf } from './block/BlockHandle'
 import { SlashMenu } from './slash/SlashMenu'
@@ -28,8 +29,10 @@ function Announcer({ editor }: { editor: Editor }) {
 // What the page editor draws over its text besides the pickers and popovers of its own: the `/` menu, the handle
 // beside a block, the bar above a phone's keyboard, and the file inputs the menu opens. Mounted only where the
 // page can be written. `bar` is where the bar is drawn while it is up (see useKeyboardBar; the last row of the page's
-// shell, keyboardShell.ts), null while it is not: the `/` menu is then drawn in the list above it.
-export function EditorTools({ editor, bar }: { editor: Editor; bar: HTMLElement | null }) {
+// shell, keyboardShell.ts), null while it is not: the `/` menu is then drawn in the list above it. `shell` says the
+// page is laid out inside what the keyboard leaves, with the bar or without.
+export function EditorTools({ editor, bar, shell }: { editor: Editor; bar: HTMLElement | null; shell: boolean }) {
+  useCaretInView(editor, shell)
   const { pickImage, pickFile, inputs } = useFilePickers(editor)
   const [dock, setDock] = useState<HTMLElement | null>(null)
   return (
