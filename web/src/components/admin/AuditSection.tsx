@@ -409,7 +409,7 @@ function Range({
     else set({ from: rangeFrom(r), to: '' }, r)
   }
   const btn = (pressed: boolean) =>
-    `h-full min-w-0 px-2.5 text-sm outline-none phone:px-2 transition-colors first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
+    `h-full min-w-0 px-2.5 text-sm outline-none transition-colors first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
   return (
     <div
       role="group"
