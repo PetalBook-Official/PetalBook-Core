@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { pageIsServed, useServerOrigin } from '@/lib/publicAddress'
 import { limits } from '@/api/limits'
+import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 
 // Where an MCP client is pointed, and what this server offers it (docs/api.md, "MCP" and "OAuth for MCP clients").
 //
@@ -41,7 +42,7 @@ function within(signal: AbortSignal): AbortSignal {
 async function discover(signal: AbortSignal): Promise<string | null> {
   const r = await fetch('/.well-known/oauth-protected-resource/mcp', {
     signal: within(signal),
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', [CLIENT_HEADER]: clientHeader() },
   })
   if (!r.ok) return null
   const doc = (await r.json().catch(() => null)) as { resource?: unknown } | null
@@ -55,7 +56,12 @@ async function discover(signal: AbortSignal): Promise<string | null> {
 }
 
 async function served(signal: AbortSignal): Promise<boolean> {
-  const r = await fetch('/mcp', { method: 'GET', signal: within(signal), cache: 'no-store' })
+  const r = await fetch('/mcp', {
+    method: 'GET',
+    signal: within(signal),
+    cache: 'no-store',
+    headers: { [CLIENT_HEADER]: clientHeader() },
+  })
   return r.status === 405
 }
 

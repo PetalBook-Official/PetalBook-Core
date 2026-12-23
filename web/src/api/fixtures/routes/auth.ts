@@ -2,6 +2,7 @@
 // passkeys, registration, password reset, OAuth consent; and the few reads every page makes at start (meta, settings). A login signs in the person named, whatever password came; a refusal is for `fx.fail`.
 
 import { settleAvatars } from '../data/avatars.ts'
+import { madeUsername } from '../usernames.ts'
 import type { ConsentInfo, JoinStatus, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
 import type { AuthData, FixtureData } from '../data/model.ts'
 import { memberInfo } from '../data/archive.ts'
@@ -78,13 +79,16 @@ function signIn(d: FixtureData, u: UserRec, headers: Headers | null): SignInAnsw
 // A new account takes after the demo person of its role: what that role holds is declared in data/people.ts.
 const BASE = { admin: DEMO_ADMIN, member: DEMO_MEMBER, viewer: DEMO_VIEWER }
 function accountFrom(c: Ctx, role: keyof typeof BASE): UserRec {
-  const { username, name, email = '', password = '' } = c.body
+  const { name, email = '', password = '' } = c.body
+  const username = madeUsername(c.data.auth.users, name)
   return {
     ...BASE[role],
     id: newId(c.data, '01FU'),
     username,
     name: name || username,
     email,
+    // Only a link or a code that reached the address verifies it.
+    emailVerified: false,
     password,
     siteAdmin: false,
   }
@@ -165,7 +169,6 @@ export const authRoutes: Route[] = [
       return {
         role: inv.role,
         expires: '2099-01-01T00:00:00Z',
-        username: '',
         name: '',
         email: '',
         tenant: inv.tenant ?? null,
@@ -359,7 +362,7 @@ export const authRoutes: Route[] = [
           throw new Refusal(404, 'not_found', 'That link is not valid.')
         return reply(202, { request: waiting })
       }
-      return signIn(c.data, add(a.users, accountFrom(c, 'member')), c.headers)
+      return signIn(c.data, add(a.users, { ...accountFrom(c, 'member'), emailVerified: true }), c.headers)
     },
   ],
   [
@@ -422,19 +425,6 @@ export const authRoutes: Route[] = [
       const t = a.emailSignups[String(c.body.ticket ?? '')]
       if (!t || t.expires < c.now()) throw new Refusal(404, 'signup_expired', 'This sign-up has expired.')
       requireAgreement(c)
-      const given = String(c.body.username ?? '').trim()
-      if (given && a.users.some((u) => u.username === given))
-        throw new Refusal(409, 'exists', 'That username is taken.')
-      let username = given
-      if (!username) {
-        const base =
-          t.email
-            .slice(0, t.email.indexOf('@'))
-            .toLowerCase()
-            .replace(/[^a-z0-9._-]/g, '') || 'user'
-        username = base
-        for (let n = 2; a.users.some((u) => u.username === username); n++) username = `${base}${n}`
-      }
       delete a.emailSignups[String(c.body.ticket)]
       const join = a.joinDomains[domainOf(t.email)]
       if (join?.mode === 'request') {
@@ -442,7 +432,6 @@ export const authRoutes: Route[] = [
         const status: JoinStatus = {
           state: 'pending',
           tenant: join.tenant,
-          username,
           email: t.email,
           created: rfc3339(c.now()),
           expires: rfc3339(c.now() + 30 * 86_400_000),
@@ -452,7 +441,7 @@ export const authRoutes: Route[] = [
         return reply(202, { request: status })
       }
       const made = add(a.users, {
-        ...accountFrom({ ...c, body: { username, name: c.body.name, email: t.email } }, 'member'),
+        ...accountFrom({ ...c, body: { name: c.body.name, email: t.email } }, 'member'),
         emailVerified: true,
       })
       return reply(201, { ...signIn(c.data, made, c.headers), ...(join ? { joined: join.tenant } : {}) })

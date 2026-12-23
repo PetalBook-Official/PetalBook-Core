@@ -2393,3 +2393,38 @@ html[data-bottom-bar="away"] {
         --bar-h: 48px;
     }
 }
+
+/* ---- the parts of a version distribution (components/stats/marks) ----
+   Plain colors; a shape over each only where color cannot be relied on. */
+.pb-shape-overlay {
+    display: none;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+    .pb-mark {
+        forced-color-adjust: none;
+    }
+    .pb-shape-overlay {
+        display: inline;
+    }
+    .pb-shape-falling {
+        background-image: repeating-linear-gradient(45deg, transparent 0 2.5px, var(--color-card) 2.5px 4px);
+    }
+    .pb-shape-rising {
+        background-image: repeating-linear-gradient(-45deg, transparent 0 2.5px, var(--color-card) 2.5px 4px);
+    }
+    .pb-shape-level {
+        background-image: repeating-linear-gradient(0deg, transparent 0 2.5px, var(--color-card) 2.5px 4px);
+    }
+    .pb-shape-upright {
+        background-image: repeating-linear-gradient(90deg, transparent 0 2.5px, var(--color-card) 2.5px 4px);
+    }
+    .pb-shape-dots {
+        background-image: radial-gradient(circle, var(--color-card) 1.1px, transparent 1.5px);
+        background-size: 4px 4px;
+    }
+    .pb-shape-grid {
+        background-image:
+            repeating-linear-gradient(0deg, transparent 0 3px, var(--color-card) 3px 4px),
+            repeating-linear-gradient(90deg, transparent 0 3px, var(--color-card) 3px 4px);
+    }
+}

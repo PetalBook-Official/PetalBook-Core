@@ -1669,7 +1669,10 @@ holds one interface for each line of app versions that is still supported:
 **Versions:**
 
 - Every call the shell or the engine makes to the server sends
-  `PetalBook-Client: desktop/<app version> (bridge 1; engine <version>)`.
+  `PetalBook-Client: desktop/<app version> (os <os>; bridge 1; engine <version>)`,
+  and the web interface sends the same header with `web <build>` (docs/api.md,
+  "What a client says it is, and request numbers"). It says what to show and
+  count, and is never used for a permission.
 - `GET /api/meta` gains `api` (an integer that rises when a route used by apps
   changes incompatibly) and `clients`:
   `{"desktop": {"min": "0.4.0", "latest": "0.5.2"}}`, read from the site's

@@ -5,6 +5,7 @@
 // by notification.
 
 import type { FeedbackDetail, FeedbackItem, FeedbackKind, FeedbackTo } from '../../types.ts'
+import { clientOf } from '../clients.ts'
 import { DEMO_SHOT, type FeedbackRec } from '../data/feedback.ts'
 import { actingTenant, HOME_ID } from '../places.ts'
 import { newId, paged, reply, Refusal, rfc3339, type Ctx, type Route } from '../kit.ts'
@@ -164,6 +165,7 @@ function send(c: Ctx) {
       ? {
           // The build's version goes on feedback to the site only (docs/api.md, "Feedback").
           ...(to === 'site' ? { version: 'fixture' } : {}),
+          client: clientOf(c.headers),
           userAgent: (c.headers?.get('user-agent') ?? 'fixture').slice(0, 300),
           ...(b.screen ? { screen: b.screen } : {}),
           ...(b.language ? { language: b.language } : {}),

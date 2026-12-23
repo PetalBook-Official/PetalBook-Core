@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dialog'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
+import { SignedInDevices } from './SignedInDevices'
 import { SignInMethods } from './SignInMethods'
 import { SECTION_STACK } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
@@ -79,6 +80,7 @@ function Sections({ account }: { account: AccountInfo }) {
         )}
       </Reveal>
       <SignInMethods account={account} onPassword={() => setPasswordOpen(true)} />
+      <SignedInDevices />
       <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
         <DialogContent>
           <DialogHeader>

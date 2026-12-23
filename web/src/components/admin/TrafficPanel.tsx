@@ -1,29 +1,28 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Copy, Download, ExternalLink, Globe, GlobeLock, PanelRight, RefreshCw } from 'lucide-react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Copy, ExternalLink, Globe, GlobeLock, PanelRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { adminApi, trafficKey, usePublishingTraffic, useTenants, type TrafficParams } from '@/api/admin'
 import { useSession } from '@/api/hooks'
-import type {
-  PublishTraffic,
-  TrafficPeriod,
-  TrafficSite,
-  TrafficSiteInfo,
-  TrafficSort,
-  TrafficState,
-} from '@/api/types'
-import { FormNotice } from '@/components/auth/Field'
+import type { TrafficPeriod, TrafficSite, TrafficSiteInfo, TrafficSort, TrafficState } from '@/api/types'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
+import { ChangeCell } from '@/components/stats/ChangeCell'
+import { saveFile } from '@/components/stats/csv'
+import { ListTools } from '@/components/stats/ListTools'
+import { PeriodSwitch } from '@/components/stats/PeriodSwitch'
+import { ReadFailed } from '@/components/stats/ReadFailed'
+import { RefreshFailed } from '@/components/stats/RefreshFailed'
+import { Sparkline } from '@/components/stats/Sparkline'
+import { StatTilesSkeleton } from '@/components/stats/StatTiles'
+import { useDrawerParam } from '@/components/stats/useDrawerParam'
+import { useKeptAnswer } from '@/components/stats/useKeptAnswer'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
 import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Arrive } from '@/components/ui/motion'
-import { Segmented } from '@/components/ui/segmented'
 import { Skeleton } from '@/components/ui/skeleton'
 import { lang, t } from '@/i18n'
-import { tc } from '@/i18n/console'
 import { tp } from '@/i18n/publish'
 import { can } from '@/lib/access'
 import { formatBytes } from '@/lib/bytes'
@@ -35,17 +34,15 @@ import { RowActionsMenu } from './RowActionsMenu'
 import { StatusDot } from './StatusDot'
 import { TakedownDialog } from './TakedownDialog'
 import { useAcrossSite } from './TenantScope'
-import { changeOf, changeWords } from './traffic/change'
-import { csvName, saveFile, trafficCsv } from './traffic/csv'
+import { changeWordsOf, sparkSummary } from './traffic/words'
+import { csvName, trafficCsv } from './traffic/csv'
 import { copyAddress, liftError, openSite, takenDownText, titleOf } from './traffic/site'
-import { Sparkline } from './traffic/Sparkline'
 import { TrafficChart } from './traffic/TrafficChart'
 import { TrafficDrawer } from './traffic/TrafficDrawer'
 import { TrafficSummary } from './traffic/TrafficSummary'
 import { useLiftTakedown } from './useLiftTakedown'
 
 const words = tp.traffic
-const PERIODS: TrafficPeriod[] = ['today', 'days7', 'days30']
 // The most the server lists at once: what an export asks for.
 const EXPORT_PAGE = 200
 const clock = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' })
@@ -56,17 +53,6 @@ const isSort = (v: string): v is TrafficSort =>
 const percentOf = (part: number, whole: number) => {
   const share = whole > 0 ? (part / whole) * 100 : 0
   return share > 0 && share < 0.5 ? words.underOne : `${Math.round(share)}%`
-}
-
-function ReadFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div data-slot="traffic-summary-error" className="rounded-lg border p-6 text-center text-sm text-muted-foreground">
-      <p>{t.fmt.labeled(words.loadFailed, message)}</p>
-      <Button type="button" variant="outline" className="mt-3" onClick={onRetry}>
-        {tc.table.retry}
-      </Button>
-    </div>
-  )
 }
 
 // The public sites' traffic (docs/api.md, "Traffic of public sites"): the figures and the days of the chosen period,
@@ -92,15 +78,6 @@ export function TrafficPanel() {
   }
   // Every figure of the page is of one answer of this list (each has the totals and the days of every site).
   const traffic = usePublishingTraffic(list)
-  // The last answer that was read: what stays on the page when the next one, or reading it again, fails.
-  const [kept, setKept] = useState<{ data: PublishTraffic; at: number }>()
-  const fresh = traffic.isPlaceholderData ? undefined : traffic.data
-  if (fresh && (fresh !== kept?.data || traffic.dataUpdatedAt !== kept.at))
-    setKept({ data: fresh, at: traffic.dataUpdatedAt })
-  // Why the last try failed, said until the next one has its answer.
-  const [failure, setFailure] = useState('')
-  const failed = traffic.isError ? traffic.error.message : traffic.isFetching ? failure : ''
-  if (failed !== failure) setFailure(failed)
   const me = useSession().data?.user
   const manage = can(me, 'tenant.spaces.manage')
   const across = useAcrossSite()
@@ -111,45 +88,9 @@ export function TrafficPanel() {
   const [down, setDown] = useState<TrafficSiteInfo | null>(null)
 
   // The drawer is in the address, so that Back closes it and a link opens it.
-  const [params, setParams] = useSearchParams()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const open = params.get('site') ?? ''
-  const show = (space: string) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        next.set('site', space)
-        return next
-      },
-      { state: { trafficDrawer: true } },
-    )
-  // Going back has been asked for and the address has not changed yet: asking again would go two pages back.
-  const leaving = useRef(false)
-  useLayoutEffect(() => {
-    leaving.current = false
-  }, [location.key])
-  const close = () => {
-    // Opened from here: going back is what Back does. Opened by a link: the address just loses the site.
-    if ((location.state as { trafficDrawer?: boolean } | null)?.trafficDrawer) {
-      if (leaving.current) return
-      leaving.current = true
-      void navigate(-1)
-    } else
-      setParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          next.delete('site')
-          return next
-        },
-        { replace: true },
-      )
-  }
+  const { open, show, close } = useDrawerParam('site')
 
-  const data = traffic.data ?? kept?.data
-  // What is on show is not the answer to what is asked: the next one is on its way, or could not be read.
-  const stale = data !== undefined && (traffic.isPlaceholderData || !traffic.data)
-  const dimmed = `transition-opacity duration-fast ${stale ? 'opacity-60' : ''}`
+  const { data, readAt: keptAt, stale, failed, dimmed } = useKeptAnswer(traffic)
   const total = data?.total.now.sent ?? 0
   const dates = data?.series.map((d) => d.day) ?? []
   // The period of the numbers on show, which are the old ones while the next are on their way.
@@ -220,23 +161,16 @@ export function TrafficPanel() {
       <span className="sr-only">{words.share(percentOf(s.now.sent, total))}</span>
     </div>
   )
-  const change = (s: TrafficSite): ReactNode => {
-    if (!s.before || shownPeriod === 'days30') return null
-    const c = changeOf(s.now.sent, s.before.sent)
-    const said = changeWords(c, shownPeriod)
-    // No share to show: the words of the tiles.
-    if (c.direction === 0 || c.percent === null)
-      return <span className="block text-xs whitespace-normal text-muted-foreground">{said}</span>
-    return (
-      <span className="tabular-nums" title={said}>
-        <span aria-hidden="true">
-          {c.direction > 0 ? '↑ ' : '↓ '}
-          {c.percent}
-        </span>
-        <span className="sr-only">{said}</span>
-      </span>
+  const change = (s: TrafficSite): ReactNode =>
+    s.before &&
+    shownPeriod !== 'days30' && (
+      <ChangeCell
+        now={s.now.sent}
+        before={s.before.sent}
+        underOne={words.underOne}
+        words={changeWordsOf(shownPeriod)}
+      />
     )
-  }
 
   const actions = (s: TrafficSite) => (
     <RowActionsMenu
@@ -347,56 +281,38 @@ export function TrafficPanel() {
       header: words.spark,
       min: 104,
       priority: 5,
-      cell: (s) => <Sparkline days={s.days} dates={dates} />,
+      cell: (s) => <Sparkline days={s.days} summary={sparkSummary(dates)} />,
     },
   ]
 
   const narrowed = q !== '' || state !== ''
   const phone = usePhone()
-  const readAt = kept && (
+  const readAt = keptAt !== undefined && (
     <span data-slot="traffic-read-at" className="text-xs text-muted-foreground tabular-nums">
-      {words.readAt(clock.format(kept.at))}
+      {words.readAt(clock.format(keptAt))}
     </span>
   )
   const retry = () => void traffic.refetch()
 
   return (
-    <div className="@container/traffic flex min-w-0 flex-col gap-4">
-      <Segmented
-        label={words.period}
-        value={period}
-        onChange={(v) => setPeriod(v as TrafficPeriod)}
-        options={PERIODS.map((p) => ({ value: p, label: words.periods[p] }))}
-        className="w-full sm:w-72"
-      />
+    <div className="@container/stats flex min-w-0 flex-col gap-4">
+      <PeriodSwitch label={words.period} names={words.periods} value={period} onChange={setPeriod} />
       {!data && traffic.isError ? (
-        <ReadFailed message={traffic.error.message} onRetry={retry} />
+        <ReadFailed
+          slot="traffic-summary-error"
+          message={t.fmt.labeled(words.loadFailed, traffic.error.message)}
+          onRetry={retry}
+        />
       ) : (
         <>
-          <FormNotice stale={traffic.isFetching} attempt={traffic.errorUpdateCount}>
-            {data && failed ? (
-              <span className="flex flex-wrap items-center justify-between gap-2">
-                <span>{t.fmt.labeled(words.refreshFailed, failed)}</span>
-                <Button type="button" variant="outline" className="text-foreground" onClick={retry}>
-                  {tc.table.retry}
-                </Button>
-              </span>
-            ) : (
-              ''
-            )}
-          </FormNotice>
+          <RefreshFailed
+            message={data && failed ? t.fmt.labeled(words.refreshFailed, failed) : ''}
+            fetching={traffic.isFetching}
+            attempt={traffic.errorUpdateCount}
+            onRetry={retry}
+          />
           <div data-slot="traffic-summary" aria-busy={(stale && traffic.isFetching) || undefined} className={dimmed}>
-            <Arrive
-              waiting={
-                !data && (
-                  <div data-slot="traffic-skeleton" className="grid grid-cols-2 gap-2 @2xl/traffic:grid-cols-4">
-                    {[0, 1, 2, 3].map((i) => (
-                      <Skeleton key={i} className="h-24 sm:h-28" />
-                    ))}
-                  </div>
-                )
-              }
-            >
+            <Arrive waiting={!data && <StatTilesSkeleton slot="traffic-skeleton" />}>
               {data && <TrafficSummary data={data} />}
             </Arrive>
           </div>
@@ -423,35 +339,17 @@ export function TrafficPanel() {
                       placeholder: words.searchPlaceholder,
                     }}
                     trailing={
-                      <>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          title={words.export}
-                          // Its icon alone on a phone: the filter and the tools are one line there.
-                          size={phone ? 'icon' : 'default'}
-                          busy={exporting && words.exporting}
-                          disabled={!data || data.count === 0}
-                          onClick={() => void exportAll()}
-                        >
-                          <Download aria-hidden="true" />
-                          <span className={phone ? 'sr-only' : undefined}>{words.export}</span>
-                        </Button>
-                        {!phone && readAt}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={words.refresh}
-                          title={words.refresh}
-                          onClick={retry}
-                        >
-                          <RefreshCw
-                            aria-hidden="true"
-                            className={traffic.isFetching ? 'animate-spin motion-reduce:animate-none' : ''}
-                          />
-                        </Button>
-                      </>
+                      <ListTools
+                        phone={phone}
+                        exportLabel={words.export}
+                        exporting={exporting && words.exporting}
+                        exportDisabled={!data || data.count === 0}
+                        onExport={() => void exportAll()}
+                        readAt={readAt}
+                        refreshLabel={words.refresh}
+                        refreshing={traffic.isFetching}
+                        onRefresh={retry}
+                      />
                     }
                     help={
                       <>
@@ -507,7 +405,7 @@ export function TrafficPanel() {
                         <span className="tabular-nums">{s.now.views.toLocaleString()}</span>
                       </p>
                     </div>
-                    <Sparkline days={s.days} dates={dates} />
+                    <Sparkline days={s.days} summary={sparkSummary(dates)} />
                   </div>
                 ),
                 actions,
