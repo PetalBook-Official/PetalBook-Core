@@ -1,6 +1,7 @@
 package space
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -42,8 +43,13 @@ const (
 	baseMemoryText = 1 << 20
 	baseReadTime   = 10 * time.Second
 	// How often a save is merged before the person is asked, when the file is
-	// another one each time.
-	mergeTries = 4
+	// another one each time: as many times as mergeTries, and up to mergeTriesMost
+	// while all of it has taken less than mergeQuick, as it does for most pages.
+	mergeTries     = 4
+	mergeTriesMost = 16
+	mergeQuick     = time.Second
+	// How long a save waits for the merges of others in the same page.
+	mergeTurn = 2 * time.Second
 )
 
 type mergeBases struct {
@@ -55,6 +61,52 @@ type mergeBases struct {
 
 	mu  sync.Mutex
 	mem []baseText // the one used last at the end
+	// turns are the pages with saves being merged, see turn.
+	turns map[string]*mergeTurns
+}
+
+// mergeTurns is whose turn it is to merge a save of one page: the one that has
+// put something into ch. n are all that have it or wait for it.
+type mergeTurns struct {
+	ch chan struct{}
+	n  int
+}
+
+// turn waits until no other save of page id is being merged, and done ends it.
+// When several people save one page at the same moment each of their merges
+// would otherwise find the file changed by another one, until a person is asked
+// for nothing. Only saves that have to be merged with this very page wait, and
+// not for longer than mergeTurn: whoever has waited that long goes on without.
+func (b *mergeBases) turn(id string) (done func()) {
+	b.mu.Lock()
+	t := b.turns[id]
+	if t == nil {
+		t = &mergeTurns{ch: make(chan struct{}, 1)}
+		if b.turns == nil {
+			b.turns = map[string]*mergeTurns{}
+		}
+		b.turns[id] = t
+	}
+	t.n++
+	b.mu.Unlock()
+	timer := time.NewTimer(mergeTurn)
+	defer timer.Stop()
+	mine := false
+	select {
+	case t.ch <- struct{}{}:
+		mine = true
+	case <-timer.C:
+	}
+	return func() {
+		if mine {
+			<-t.ch
+		}
+		b.mu.Lock()
+		if t.n--; t.n == 0 {
+			delete(b.turns, id)
+		}
+		b.mu.Unlock()
+	}
 }
 
 type baseText struct {
@@ -352,4 +404,46 @@ func (s *Space) MergeDraft(id, baseRev string, meta page.Meta, body string, show
 		}
 	}
 	return d
+}
+
+// HasText is the page as its file is now, and whether that has all that a text
+// based on baseRev says: a save of it would change nothing. TextRev and Merged
+// are then those of the answer to such a save, and what is typed on the text
+// can be based on TextRev.
+func (s *Space) HasText(id, baseRev string, meta page.Meta, body string) (*Page, bool, error) {
+	if p, same, err := s.Equivalent(id, baseRev, meta, body); err != nil || same {
+		return p, same, err
+	}
+	rel, data, mtime, err := s.load(id, true)
+	if err != nil {
+		return nil, false, err
+	}
+	p := s.pageFrom(rel, data, mtime)
+	m, ok, err := s.mergeSave(id, rel, baseRev, s.mergeBase(id, baseRev), data, meta, body)
+	if err != nil || !ok {
+		return p, false, err
+	}
+	doc := page.Parse(data)
+	if !page.MetaEqual(m.meta, doc.Meta()) {
+		return p, false, nil
+	}
+	doc.SetBody(m.body)
+	if !bytes.Equal(s.withIDs(rel, doc.Bytes()), data) {
+		return p, false, nil
+	}
+	s.standsFor(p, m.sent, baseRev)
+	p.Merged = p.TextRev != p.Rev
+	return p, true, nil
+}
+
+// standsFor sets the TextRev of p, the answer to a text that made the file sent,
+// and keeps that as a base unless it is the file or the base that was found.
+func (s *Space) standsFor(p *Page, sent []byte, baseRev string) {
+	p.TextRev = page.Rev(sent)
+	if p.TextRev == p.Rev || p.TextRev == baseRev {
+		return
+	}
+	if err := s.mb.keep(p.ID, sent); err != nil {
+		s.log.Warn("could not keep the text of a draft; what is typed on it may have to be chosen", "error", err)
+	}
 }

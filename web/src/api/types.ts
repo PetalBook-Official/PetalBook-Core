@@ -448,6 +448,8 @@ export interface DraftInput extends SavePageInput {
   prev: string
   // Which edits the text contains (editor/editMark.ts); the version of the stored draft ends in it, after a dot.
   mark?: string
+  // The person was shown the file at `baseRev` beside this text and chose the text.
+  chosen?: true
 }
 
 // --- page types (docs/api.md, "Page types") ----------------------------------------

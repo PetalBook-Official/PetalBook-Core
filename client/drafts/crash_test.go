@@ -93,7 +93,18 @@ func TestADraftAppliedBeforeACrashIsNotMergedAgain(t *testing.T) {
 				// Chosen over the file, it is a draft like any other.
 				cur, _ := f.sp.Get(p.ID)
 				d := f.draft(p)
-				if s := f.stored(p, d.Version, cur.Rev, with); s.Stale {
+				put := func(prev string, chosen bool) *Stored {
+					s, err := f.svc.PutText(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, p.ID, Text{Prev: prev, BaseRev: cur.Rev, Meta: p.Meta, Body: with, Chosen: chosen})
+					if err != nil {
+						t.Fatal(err)
+					}
+					return s
+				}
+				// (Being on the file as it is does not say so: it may be what the draft started from.)
+				if s = put(d.Version, false); !s.Stale {
+					t.Fatal("not chosen, it is a draft like any other")
+				}
+				if s = put(s.Version, true); s.Stale {
 					t.Fatal("chosen, it is still stale")
 				}
 				f.clk.t = f.clk.t.Add(time.Hour)

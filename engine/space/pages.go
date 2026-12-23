@@ -601,6 +601,9 @@ func (s *Space) Save(by Author, id, baseRev string, meta page.Meta, body string)
 	}
 	s.refresh(id)
 	var with *preparedMerge
+	var began time.Time
+	done := func() {}
+	defer func() { done() }()
 	for n := 0; ; n++ {
 		p, err := mutate(s, by, func(tx *txn) (*Page, error) {
 			return s.saveLocked(tx, id, baseRev, with, meta, body)
@@ -609,7 +612,10 @@ func (s *Space) Save(by Author, id, baseRev string, meta page.Meta, body string)
 		if !errors.As(err, &need) {
 			return p, err
 		}
-		if n == mergeTries {
+		if n == 0 {
+			done = s.mb.turn(id)
+			began = time.Now()
+		} else if n >= mergeTriesMost || n >= mergeTries && time.Since(began) > mergeQuick {
 			return nil, &ConflictError{Current: need.current}
 		}
 		if with, err = s.prepareMerge(id, baseRev, meta, body); err != nil {
@@ -896,8 +902,13 @@ func (s *Space) Equivalent(id, baseRev string, meta page.Meta, body string) (*Pa
 		return nil, false, invalidf("%v.", err)
 	}
 	doc.SetBody(body)
-	same := bytes.Equal(s.withIDs(rel, s.rebaseFile(s.rb.chain(id, baseRev), doc.Bytes())), data) && old.Title() == newMeta.Title()
-	return s.pageFrom(rel, data, mtime), same, nil
+	sent := doc.Bytes()
+	same := bytes.Equal(s.withIDs(rel, s.rebaseFile(s.rb.chain(id, baseRev), sent)), data) && old.Title() == newMeta.Title()
+	p := s.pageFrom(rel, data, mtime)
+	if same {
+		s.standsFor(p, sent, baseRev)
+	}
+	return p, same, nil
 }
 
 // Move puts a page in another folder, creating it if needed. A folder that

@@ -67,7 +67,7 @@ func TestTheCommittedRecordCarriesTheMarkOfTheDraft(t *testing.T) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
 		meta := page.Meta{{Key: "title", Value: "T"}}
-		st1, err := f.svc.PutMarked(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, p.ID, "", p.Rev, "abc-2", meta, "two\n")
+		st1, err := f.svc.PutText(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, p.ID, Text{BaseRev: p.Rev, Mark: "abc-2", Meta: meta, Body: "two\n"})
 		if err != nil || !strings.HasSuffix(st1.Version, ".abc-2") {
 			t.Fatalf("%+v %v", st1, err)
 		}

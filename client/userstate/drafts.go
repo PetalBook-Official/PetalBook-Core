@@ -32,36 +32,43 @@ type Draft struct {
 	Held    bool // could not be applied; the sweeper skips it until it is stored again
 	// Applying is a draft whose text was about to be written to the file (see
 	// ApplyDraft), and that is still there: unless that is going on now, nobody
-	// knows whether it was written. It is held as well.
+	// knows whether it was written, nor what became of the text in the file
+	// since. Only UnapplyDraft, a store that is Chosen and the removal of the
+	// draft end it.
 	Applying bool
-	// FileRev is what PutDraft is told of the file's rev now. It is input only: a
-	// draft that replaces an Applying one stays Applying unless it is on that rev.
-	FileRev string
-	Due     time.Time // when the sweeper should apply it
+	// Chosen is input of PutDraft only: the person had this text and the file at
+	// BaseRev in front of them and chose the text, so it does not matter any more
+	// what became of the one it replaces.
+	Chosen bool
+	Due    time.Time // when the sweeper should apply it
 }
 
-// The due time of a held draft says nothing, so it marks one that is Applying:
-// until the sweeper has looked at it, and from then on.
+// The column applying: 0, or that the draft is Applying, until the sweeper has
+// looked at it and from then on. (The index drafts_applying has the first.)
 const (
-	dueApplying = -1
-	dueLookedAt = -2
+	applyingNow      = 1 // ApplyDraft
+	applyingLookedAt = 2 // LookedAt
 )
 
-// DraftCols are the columns of a draft, in the order ScanDraft reads them.
-const DraftCols = `space_id, page_id, user_id, version, base_rev, meta, body, created, updated, held, due`
+// ErrApplying is the answer of PutDraft for a draft that is Applying.
+var ErrApplying = errors.New("the draft on the server may be in the file already")
 
-// ScanDraft reads a draft from a row of DraftCols.
-func ScanDraft(sc interface{ Scan(...any) error }) (*Draft, error) {
+// DraftCols are the columns of a draft, in the order ScanDraft reads them.
+const DraftCols = `space_id, page_id, user_id, version, base_rev, meta, body, created, updated, held, due, applying`
+
+// ScanDraft reads a draft from a row of DraftCols, and what the query has after
+// them into more.
+func ScanDraft(sc interface{ Scan(...any) error }, more ...any) (*Draft, error) {
 	var d Draft
-	var created, updated, held, due int64
-	if err := sc.Scan(&d.SpaceID, &d.PageID, &d.UserID, &d.Version, &d.BaseRev, &d.Meta, &d.Body, &created, &updated, &held, &due); err != nil {
+	var created, updated, held, due, applying int64
+	if err := sc.Scan(append([]any{&d.SpaceID, &d.PageID, &d.UserID, &d.Version, &d.BaseRev, &d.Meta, &d.Body, &created, &updated, &held, &due, &applying}, more...)...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
 	d.Created, d.Updated, d.Held, d.Due = fromMS(created), fromMS(updated), held != 0, fromMS(due)
-	d.Applying = d.Held && due < 0
+	d.Applying = applying != 0
 	return &d, nil
 }
 
@@ -227,6 +234,10 @@ func SetDraftRaceHook(fn func()) { testHookAfterDraftRead = fn }
 // so the "at most max after the first change" rule counts from the first
 // change; a new base or a held draft starts the count again. idle and max
 // decide when it falls due.
+//
+// A draft that is Applying is replaced only when the caller says how: by one
+// that is Chosen, or by one that is Applying too, which stays held. Otherwise
+// the answer is ErrApplying and nothing is stored.
 func PutDraft(ctx context.Context, q Q, d Draft, prev string, idle, max time.Duration) (Draft, error) {
 	old, err := GetDraft(ctx, q, d.SpaceID, d.PageID, d.UserID)
 	if errors.Is(err, ErrNotFound) {
@@ -238,33 +249,37 @@ func PutDraft(ctx context.Context, q Q, d Draft, prev string, idle, max time.Dur
 	if (prev == "" && old != nil) || (prev != "" && (old == nil || old.Version != prev)) {
 		return Draft{}, &DraftConflict{Current: old}
 	}
+	if d.Chosen || old == nil || !old.Applying {
+		d.Applying = false
+	} else if !d.Applying {
+		return Draft{}, ErrApplying
+	}
+	d.Held = d.Applying
 	d.Created = d.Updated
 	if old != nil && old.BaseRev == d.BaseRev && !old.Held {
 		d.Created = old.Created
 	}
 	d.Version = newVersion()
-	d.Applying = old != nil && old.Applying && d.BaseRev != d.FileRev
-	d.Held = d.Applying
 	if d.Mark != "" {
 		d.Version += "." + d.Mark
 	}
 	d.Due = dueTime(d.Created, d.Updated, idle, max)
-	held, due := 0, ms(d.Due)
+	held, applying := 0, 0
 	if d.Applying {
-		held, due = 1, dueLookedAt
+		held, applying = 1, applyingLookedAt
 	}
 	if testHookAfterDraftRead != nil {
 		testHookAfterDraftRead()
 	}
 	var res sql.Result
 	if old == nil {
-		res, err = q.Exec(ctx, `INSERT INTO drafts(`+DraftCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+		res, err = q.Exec(ctx, `INSERT INTO drafts(`+DraftCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0)
 			ON CONFLICT (space_id, page_id, user_id) DO NOTHING`,
 			d.SpaceID, d.PageID, d.UserID, d.Version, d.BaseRev, d.Meta, d.Body, ms(d.Created), ms(d.Updated), ms(d.Due))
 	} else {
-		res, err = q.Exec(ctx, `UPDATE drafts SET version = ?, base_rev = ?, meta = ?, body = ?, created = ?, updated = ?, held = ?, due = ?
+		res, err = q.Exec(ctx, `UPDATE drafts SET version = ?, base_rev = ?, meta = ?, body = ?, created = ?, updated = ?, held = ?, due = ?, applying = ?
 			WHERE space_id = ? AND page_id = ? AND user_id = ? AND version = ?`,
-			d.Version, d.BaseRev, d.Meta, d.Body, ms(d.Created), ms(d.Updated), held, due, d.SpaceID, d.PageID, d.UserID, prev)
+			d.Version, d.BaseRev, d.Meta, d.Body, ms(d.Created), ms(d.Updated), held, ms(d.Due), applying, d.SpaceID, d.PageID, d.UserID, prev)
 	}
 	if err != nil {
 		return Draft{}, err
@@ -326,32 +341,29 @@ func HoldDraft(ctx context.Context, q Q, spaceID, pageID, userID, version string
 // it is: should the process end before the draft is removed, the next one knows
 // that the file may have had this text already. Only that version is marked.
 func ApplyDraft(ctx context.Context, q Q, d *Draft) error {
-	_, err := q.Exec(ctx, `UPDATE drafts SET held = 1, due = ? WHERE space_id = ? AND page_id = ? AND user_id = ? AND version = ?`, dueApplying, d.SpaceID, d.PageID, d.UserID, d.Version)
-	return err
+	return setApplying(ctx, q, d, `applying = 1`)
 }
 
-// UnapplyDraft takes the mark of ApplyDraft back: the text of d, the draft as it
-// was read before it, was not written.
+// UnapplyDraft takes the mark of ApplyDraft back: the text of d was not written.
 func UnapplyDraft(ctx context.Context, q Q, d *Draft) error {
-	held := 0
-	if d.Held {
-		held = 1
-	}
-	_, err := q.Exec(ctx, `UPDATE drafts SET held = ?, due = ? WHERE space_id = ? AND page_id = ? AND user_id = ? AND version = ?`, held, ms(d.Due), d.SpaceID, d.PageID, d.UserID, d.Version)
-	return err
+	return setApplying(ctx, q, d, `applying = 0`)
 }
 
 // LookedAt says that the sweeper has nothing more to find out about a draft
-// that is Applying: a person has to look at it.
+// that is Applying: a person has to look at it, so it is held.
 func LookedAt(ctx context.Context, q Q, d *Draft) error {
-	_, err := q.Exec(ctx, `UPDATE drafts SET due = ? WHERE space_id = ? AND page_id = ? AND user_id = ? AND version = ? AND held = 1 AND due = ?`, dueLookedAt, d.SpaceID, d.PageID, d.UserID, d.Version, dueApplying)
+	return setApplying(ctx, q, d, `applying = 2, held = 1`)
+}
+
+func setApplying(ctx context.Context, q Q, d *Draft, set string) error {
+	_, err := q.Exec(ctx, `UPDATE drafts SET `+set+` WHERE space_id = ? AND page_id = ? AND user_id = ? AND version = ?`, d.SpaceID, d.PageID, d.UserID, d.Version)
 	return err
 }
 
 // ApplyingDrafts are up to limit drafts that are Applying and were not looked at:
-// one lookup in the (held, due) index.
+// one lookup in the index drafts_applying.
 func ApplyingDrafts(ctx context.Context, q Q, limit int) ([]Draft, error) {
-	return draftsWhere(ctx, q, `held = 1 AND due = ? LIMIT ?`, dueApplying, limit)
+	return draftsWhere(ctx, q, `applying = 1 LIMIT ?`, limit)
 }
 
 // DelayDraft pushes the due time of a draft that failed for a reason that may pass.
@@ -361,9 +373,9 @@ func DelayDraft(ctx context.Context, q Q, spaceID, pageID, userID, version strin
 }
 
 // DueDrafts returns up to limit drafts that are due at now, oldest first: one
-// range scan of the (held, due) index.
+// range scan of the (held, due) index. One that is Applying is not due.
 func DueDrafts(ctx context.Context, q Q, now time.Time, limit int) ([]Draft, error) {
-	return draftsWhere(ctx, q, `held = 0 AND due <= ? ORDER BY due LIMIT ?`, ms(now), limit)
+	return draftsWhere(ctx, q, `held = 0 AND due <= ? AND applying = 0 ORDER BY due LIMIT ?`, ms(now), limit)
 }
 
 func draftsWhere(ctx context.Context, q Q, where string, args ...any) ([]Draft, error) {

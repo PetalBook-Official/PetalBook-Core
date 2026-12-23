@@ -697,6 +697,100 @@ describe('a save the server merged', () => {
     expect('icon' in t.puts()[0].input.meta).toBe(false)
   })
 
+  // The server applied my draft, and somebody took just my paragraph out again: the file is what it was when I began.
+  describe('a draft that was committed, and the page is back at the rev it was typed on', () => {
+    const mine = 'one\n\ntwo\n\nthree, mine\n'
+    const typed = 'one\n\ntwo, mine\n\nthree, mine\n'
+    const done = { version: 'ver1', rev: 'revD', textRev: 'revD' }
+    const gone = (t: ReturnType<typeof setup>, over: Partial<Page> = {}) =>
+      t.last('put').reject(new ApiError(409, 'conflict', '', { ...start, ...over }, undefined, null))
+    const stored = async () => {
+      const t = setup(opts)
+      t.edit({ body: mine })
+      await vi.advanceTimersByTimeAsync(1500)
+      await t.answerPut()
+      t.edit({ body: typed })
+      await vi.advanceTimersByTimeAsync(1500)
+      return t
+    }
+
+    it('what is typed on goes out on the text that was committed, so the paragraph stays out', async () => {
+      const t = await stored()
+      gone(t, { committed: done })
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(t.onConflict).not.toHaveBeenCalled()
+      expect(t.puts()[2].input).toMatchObject({ prev: '', baseRev: 'revD', body: typed })
+    })
+
+    it('also when the file is an older text of mine', async () => {
+      const t = setup(opts)
+      t.edit({ body: 'one\n\ntwo, mine\n' })
+      await vi.advanceTimersByTimeAsync(1500)
+      await t.answerPut()
+      t.edit({ body: typed })
+      await vi.advanceTimersByTimeAsync(1500)
+      await t.answerPut()
+      t.edit({ body: `${typed}\nfour, mine\n` })
+      await vi.advanceTimersByTimeAsync(1500)
+      gone(t, { rev: 'revO', body: 'one\n\ntwo, mine\n', committed: { ...done, version: 'ver2' } })
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(t.puts()[3].input.baseRev).toBe('revD')
+    })
+
+    it('a server that does not remember what became of the draft: the person is asked', async () => {
+      const t = await stored()
+      gone(t)
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(t.puts()).toHaveLength(2)
+      expect(t.onConflict).toHaveBeenCalledTimes(1)
+    })
+
+    it('a store that was never answered, and was committed: the person is asked', async () => {
+      const t = setup(opts)
+      t.edit({ body: mine })
+      await vi.advanceTimersByTimeAsync(1500)
+      const version = `ver7.${t.puts()[0].input.mark}`
+      t.last('put').reject(new ApiError(0, 'network', ''))
+      t.edit({ body: typed })
+      await vi.advanceTimersByTimeAsync(5000)
+      t.last('get').resolve({ ...start, committed: { ...done, version } })
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(t.puts()).toHaveLength(1)
+      expect(t.onConflict).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('a draft that may have been in the file already is asked about, and kept only by choice', async () => {
+    const t = setup(opts)
+    const mine = 'one\n\ntwo\n\nthree, mine\n'
+    t.edit({ body: mine })
+    await vi.advanceTimersByTimeAsync(1500)
+    // The file is at the very rev it was typed on, and the draft is stale all the same.
+    await t.answerPut({ stale: true })
+    t.last('get').resolve(afterStore(t.puts()[0], 'ver1', start))
+    await t.settle()
+    expect(t.onConflict).toHaveBeenCalledTimes(1)
+    expect(t.puts()).toHaveLength(1)
+    expect(t.puts()[0].input.chosen).toBeUndefined()
+    void t.c.keepMine()
+    await t.settle()
+    expect(t.puts()[1].input).toMatchObject({ prev: 'ver1', baseRev: 'rev1', body: mine, chosen: true })
+    // Never answered, and it did not land: the choice was made.
+    t.last('put').reject(new ApiError(0, 'network', ''))
+    await t.settle()
+    void t.c.retry()
+    await t.settle()
+    t.last('get').resolve(afterStore(t.puts()[0], 'ver1', start))
+    await t.settle()
+    expect(t.onConflict).toHaveBeenCalledTimes(1)
+    expect(t.puts()[2].input.chosen).toBe(true)
+    await t.answerPut()
+    // It counts for that text only.
+    t.edit({ body: `${mine}\nfour\n` })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()[3].input.chosen).toBeUndefined()
+  })
+
   it('text that cannot be merged after all is asked about once, not sent again and again', async () => {
     const t = setup(opts)
     t.edit({ body: 'one\n\ntwo, mine\n' })
@@ -1079,14 +1173,17 @@ describe('every request names the draft it means', () => {
     expect(t.c.hasUnsaved()).toBe(true)
   })
 
-  it('a store refused with no draft there and the file unchanged (the draft was deleted elsewhere): stored again', async () => {
+  it('a store refused with no draft there and the file unchanged (deleted elsewhere, or committed by a server that has restarted): asked', async () => {
     const t = setup({ draft: serverDraft() })
     t.setContent({ title: '草稿标题', body: '草稿正文\n' })
     t.edit({ title: '又改了' })
     await vi.advanceTimersByTimeAsync(1500)
     t.last('put').reject(refused(null, page()))
     await t.settle()
-    expect(t.onConflict).not.toHaveBeenCalled()
+    // Stored on the file, what somebody took out of a committed draft would be back.
+    expect(t.onConflict).toHaveBeenCalledTimes(1)
+    void t.c.keepMine()
+    await t.settle()
     expect(t.puts()).toHaveLength(2)
     expect(t.puts()[1].input.prev).toBe('')
   })

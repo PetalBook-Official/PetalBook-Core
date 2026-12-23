@@ -7,6 +7,8 @@
 //   - each paragraph ends as a text that nobody has changed since: nothing is lost, nothing old or deleted returns;
 //   - there is only one such text: of two made from the same one, somebody was asked;
 //   - people who keep to paragraphs of their own are not asked at all.
+// With crashes the server also stops between writing a draft to the file and removing it, and forgets what it had
+// applied. Then more is asked, but nothing is lost and nothing returns.
 // A failure prints its seed and steps: MERGE_SEED=<seed> replays it alone. MERGE_FROM and MERGE_RUNS say which seeds.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -60,7 +62,8 @@ const mergeText = (b: Text, o: Text, t: Text): Text | null => {
 class Server {
   texts: Text[] = []
   file!: Text
-  draft: (Text & { version: string; baseRev: string }) | null = null
+  // `applying`: written to the file, perhaps, by a process that ended before it removed the draft.
+  draft: (Text & { version: string; baseRev: string; applying?: boolean }) | null = null
   done: { version: string; rev: string; textRev: string; merged?: true } | undefined
   n = 0
   constructor(t: Text) {
@@ -78,14 +81,17 @@ class Server {
     return base === this.at() ? t : mergeText(this.texts[+base.slice(3)], t, this.file)
   }
   page = (): Page => ({ id: ID, path: 'a.md', folder: '', rev: this.at(), updated: 'u', ...this.file })
-  stored = (): PageDraft | null =>
-    this.draft && { ...this.draft, updated: 'u', stale: this.draft.baseRev !== this.at() }
+  stored = (): PageDraft | null => {
+    if (!this.draft) return null
+    const { applying, ...d } = this.draft
+    return { ...d, updated: 'u', stale: !!applying || d.baseRev !== this.at() }
+  }
   committed = () => (!this.draft && this.done ? { committed: this.done } : {})
   conflict = () =>
     new ApiError(409, 'conflict', '', { ...this.page(), ...this.committed() }, undefined, this.stored() as never)
   get(): Page {
     const d = this.stored()
-    const m = d?.stale ? this.merged(d.baseRev, d) : null
+    const m = d?.stale && !this.draft!.applying ? this.merged(d.baseRev, d) : null
     return {
       ...this.page(),
       ...this.committed(),
@@ -99,10 +105,13 @@ class Server {
     }
   }
   put(i: DraftInput) {
+    const chosen = i.chosen && i.baseRev === this.at()
+    if ((this.draft?.version ?? '') === i.prev && this.draft?.applying && !chosen) this.settle()
     if ((this.draft?.version ?? '') !== i.prev) throw this.conflict()
-    this.draft = { version: `v${++this.n}.${i.mark}`, baseRev: i.baseRev, meta: i.meta, body: i.body }
+    const applying = !!this.draft?.applying && !chosen
+    this.draft = { version: `v${++this.n}.${i.mark}`, baseRev: i.baseRev, meta: i.meta, body: i.body, applying }
     this.done = undefined
-    const stale = this.merged(i.baseRev, i) === null
+    const stale = applying || this.merged(i.baseRev, i) === null
     return { version: this.draft.version, baseRev: i.baseRev, updated: 'u', stale }
   }
   remove(version: string, rev: string) {
@@ -113,6 +122,7 @@ class Server {
     const d = this.draft
     if (!d || d.version !== version) throw this.conflict()
     const m = this.merged(d.baseRev, d)
+    if (d.applying && (!m || this.rev(m) !== this.at())) throw this.conflict()
     if (!m) throw this.conflict()
     this.file = m
     this.draft = null
@@ -122,7 +132,21 @@ class Server {
     return { ...this.page(), textRev, ...merged }
   }
   sweep() {
-    if (this.draft && this.merged(this.draft.baseRev, this.draft)) this.commit(this.draft.version)
+    if (this.draft?.applying) this.settle()
+    else if (this.draft && this.merged(this.draft.baseRev, this.draft)) this.commit(this.draft.version)
+  }
+  // A draft that may be in the file goes when the file has all it says.
+  settle() {
+    const { version, baseRev } = this.draft!
+    const m = this.merged(baseRev, this.draft!)
+    if (m && this.rev(m) === this.at()) this.commit(version)
+  }
+  // The process ends while the draft is applied, before it is removed, and another one starts.
+  crash() {
+    const d = this.draft
+    this.sweep()
+    if (d && !this.draft) this.draft = { ...d, applying: true }
+    this.done = undefined
   }
   save(base: string, t: Text): Page {
     const m = this.merged(base, t)
@@ -156,12 +180,16 @@ function random(seed: number) {
 }
 
 // Answers how the sequence ended: with the texts as they have to be, or with a question.
-async function run(seed: number, apart: boolean): Promise<'done' | 'asked'> {
+async function run(seed: number, apart: boolean, crashes = false): Promise<'done' | 'asked'> {
   const rnd = random(seed)
+  // (Drawn apart, so that a seed without crashes is the same sequence.)
+  const bad = random(seed ^ 0x5bd1e995)
   const pick = <T>(xs: T[]) => xs[Math.floor(rnd() * xs.length)]
   const log: string[] = []
   const fail = (what: string): never => {
-    throw new Error(`${what}\n  seed ${seed}${apart ? ' (apart)' : ''}\n    ${log.join('\n    ')}`)
+    throw new Error(
+      `${what}\n  seed ${seed}${apart ? ' (apart)' : ''}${crashes ? ' (crashes)' : ''}\n    ${log.join('\n    ')}`,
+    )
   }
   const start = new Map(['a1', 'a2', 'b1', 'b2', 'c1'].map((k) => [k, `${k}:0`]))
   const s = new Server({ meta: { id: ID, title: 'title:0', status: 'status:0' }, body: write(start) })
@@ -356,8 +384,36 @@ async function run(seed: number, apart: boolean): Promise<'done' | 'asked'> {
       log.push('A: save version')
       void c.commit()
     } else if (r < 0.82) {
-      log.push('server commits')
-      s.sweep()
+      if (crashes && bad() < 0.5) {
+        log.push('the server crashes')
+        const had = parse(s.file.body)
+        if (bad() < 0.3) {
+          s.sweep()
+          s.done = undefined
+        } else s.crash()
+        // Often somebody takes out at once just what the draft had added: the file is what it was before.
+        if (bad() < 0.6) {
+          const m = parse(s.file.body)
+          for (const [k, v] of [...m])
+            if (!had.has(k)) {
+              change('B', k, v, true)
+              m.delete(k)
+            }
+          s.file = { ...s.file, body: write(m) }
+          log.push(`      file ${s.at()}`)
+          // And the author types on before anything else happens.
+          if (bad() < 0.7) {
+            const marked = !!s.draft?.applying && s.draft.baseRev === s.at() && !fault && !gate
+            typing()
+            await settle(6000)
+            // Asked at once, not stored again and again until something else happens.
+            if (marked && !asked) fail('nobody asked about a draft that was taken out of the file')
+          }
+        }
+      } else {
+        log.push('server commits')
+        s.sweep()
+      }
     } else if (r < 0.86) {
       log.push('in view again')
       c.noticeVisible()
@@ -413,7 +469,7 @@ async function run(seed: number, apart: boolean): Promise<'done' | 'asked'> {
   stop()
   c.discard()
   if (asked) {
-    if (apart && !allowed) fail('asked, though each kept to paragraphs of their own')
+    if (apart && !allowed && !crashes) fail('asked, though each kept to paragraphs of their own')
     return 'asked'
   }
   const there = new Map<string, string>([...parse(s.file.body)])
@@ -447,11 +503,22 @@ describe('two people in one page', () => {
     ? [only]
     : Array.from({ length: Number(process.env.MERGE_RUNS ?? 400) }, (_, i) => i + Number(process.env.MERGE_FROM ?? 1))
 
-  it.each([true, false])(
-    'lose nothing and bring nothing back (each in their own paragraphs: %s)',
-    async (apart) => {
+  // (The order that seed 700091 found, by name, is in saveController.test.ts: "a draft that was committed, and the page
+  // is back at the rev it was typed on".)
+  it('a draft that was committed and taken out again does not return', async () => {
+    for (const seed of [700091]) await run(seed, false)
+  })
+
+  it.each([
+    [true, false],
+    [false, false],
+    [true, true],
+    [false, true],
+  ])(
+    'lose nothing and bring nothing back (each in their own paragraphs: %s, crashes: %s)',
+    async (apart, crashes) => {
       const ends = { done: 0, asked: 0 }
-      for (const seed of seeds) ends[await run(seed, apart)]++
+      for (const seed of seeds) ends[await run(seed, apart, crashes)]++
       if (only) return
       // Not by asking all the time.
       expect(ends.done / seeds.length).toBeGreaterThan(apart ? 0.6 : 0.1)

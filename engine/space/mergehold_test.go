@@ -67,7 +67,7 @@ func TestAPageThatChangesDuringEveryMergeAsks(t *testing.T) {
 	}
 	_, err := s.Save(ann, p.ID, p.Rev, p.Meta, "One.\n\nTwo, by Ann.\n")
 	var ce *ConflictError
-	if !errors.As(err, &ce) || ce.Current.Rev != last.Rev || merges != mergeTries {
+	if !errors.As(err, &ce) || ce.Current.Rev != last.Rev || merges < mergeTries || merges > mergeTriesMost {
 		t.Fatalf("%d merges, %v", merges, err)
 	}
 }

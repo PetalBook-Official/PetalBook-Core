@@ -362,8 +362,9 @@ the server's phase 3 milestone document.
   its lines, so that nothing is there twice or comes back.
 - **Cost.** The base is read and the merge is made without the space's lock: the
   save is tried, finds that it has to be merged, and is made again with the
-  result, which counts only for the file it was made with (four times, then it is
-  a conflict). A merge has a bound in steps and time (`work.go`). What the parser
+  result, which counts only for the file it was made with (four times, or up to
+  sixteen within a second, then it is a conflict). Saves to be merged with one
+  page take turns, so that people who save at once do not outrun each other. A merge has a bound in steps and time (`work.go`). What the parser
   takes long for (deep nesting, wide tables, long runs of definitions) is
   estimated from one pass over the text and refused before it is parsed.
 - **The base** is a Git blob, found by its rev. The
@@ -379,13 +380,19 @@ the server's phase 3 milestone document.
   typing. Every store on an old base merges to find out; the last few bases stay
   in memory for that. `GET` shows such a draft merged, and the sweep applies it.
   A list of drafts (`GetMany`) merges nothing.
-- **A crash between writing a draft and removing it.** The draft is marked before
-  its file is written (`userstate.ApplyDraft`: held, with a due time that is no
-  time). One that is found marked is never merged: made again from its old base
-  it would bring back what somebody took out in between. The first sweep removes
-  it if the file has all it says; otherwise it waits, stale, for its person. A
-  crash before the write leaves the same mark, and then a question that was not
-  needed.
+- **A draft that was written and is still there** (a crash, or its removal
+  failed). It is marked before its file is written, in a column of its own
+  (`drafts.applying`, `userstate.ApplyDraft`), and one found marked is never merged:
+  made again from its old base it would bring back what somebody took out in
+  between. If the file has all it says it goes, at the next sweep, commit or
+  store, and the answer names the rev of its own text, which may lack what others
+  wrote. Otherwise it waits, stale, for its person. A delay, a hold, new timings
+  and a store leave the mark; it ends when the save failed (nothing was written),
+  when the person chose the text over the file (`chosen`) and with the draft. A
+  crash before the write leaves it too, and then a question that was not needed.
+- **A page that is back at an old rev** proves nothing: a rev is the content. The
+  app therefore goes by what became of its draft (`committed`), not by whether the
+  rev moved, and asks when the server does not remember.
 - **History.** The commit is the saver's and holds only their changes: the other
   person's commit is already there, or is made first (commits are by author).
 - **Web.** Nothing changes on screen while there is typing the server does not

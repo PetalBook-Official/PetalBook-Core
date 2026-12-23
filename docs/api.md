@@ -6020,7 +6020,9 @@ the `409` it would be without it, and nothing is written. It is a `409` when:
   every save;
 - one of the texts is over 2 MiB, has lists and quotes more than 32 deep, or
   would take more than about a second to compare (a table of a million cells);
-- the file changed again during each of four merges;
+- the file changed again during each of the merges: four, or up to sixteen while
+  they take less than a second together. Saves of one page that have to be merged
+  take turns, so several people who save at once are not asked for that;
 - the text of `baseRev` is not known.
 
 A `baseRev` is known when that version of this page was committed: several saves
@@ -6248,8 +6250,11 @@ typing on two devices cannot silently replace one draft with the other:
   stale; whoever types need not know until it is committed. A draft the server
   was writing to the file when it stopped (a crash) is stale too, if the file
   does not have all it says: its text may have been in the file and taken out
-  since, so it is not merged again. It is a draft like any other once it is
-  stored on the file's current `rev`.
+  since, so it is not merged again. A store never changes that by the way, also
+  not one on the file's current `rev` (which may be the very one the draft
+  started from): the new text is kept and is stale. Only `chosen` does (below).
+  When the file does have all the older draft says, the store is answered with
+  `409` and `committed`, like one that meets a draft the server applied.
 - `409 conflict` with `{"error": "conflict", "message": "…", "draft": {…} or null, "current": {/* page */}, "committed": {…}}`
   when the caller's draft on the server is not version `prev`: there is
   another one (`draft`, in the shape `GET` gives), or there is none any more
@@ -6267,6 +6272,11 @@ the answer, in `draft`, and in `committed` once the server has applied the
 draft. The part before the dot is random and has no dot. The version of a draft
 stored without a mark has none, whatever the one it replaced had. For
 comparing, in `prev` and in `?version=`, a version is still one opaque string.
+
+`chosen` is optional: `true` when the person was shown the file at `baseRev`
+beside this text and chose the text. It makes a difference only for a draft that
+is stale because it may have been in the file, and only while the file is at
+`baseRev`: the draft is then one like any other.
 
 The app's marks are entries joined by `_`, each an editor's random id and, in
 base 36, how often its text had changed when it was read: `k3f9x2ab-1f`. An
@@ -6318,8 +6328,11 @@ itself after the idle time, or on a commit): its `version`, the `rev` of the
 file it made, and the `textRev` of the answer to a commit ("Typing during a
 save"; `rev` when nothing was rewritten or merged; `merged` is left out when it
 was no merge). A client whose last stored draft was that
-`version` knows that its own text is in the file: it takes the answer as that of
-its own commit, and text typed since goes out with `baseRev = textRev`. When
+`version` knows that its own text was written to the file: it takes the answer as that of
+its own commit, and text typed since goes out with `baseRev = textRev`. That
+holds whatever `current.rev` is, also when it is the rev the client has known all
+along: then somebody has taken the text out again, and stored on that rev it
+would be back. When
 `current.rev` is no longer `committed.rev`, others have saved the page since,
 and that store is merged with it ("Merging on save"). Any other case is a change
 made by someone else. The server keeps this record in memory only, for at most 10 000
@@ -6329,7 +6342,7 @@ stores or deletes a draft of the page again; a client that gets no
 conflict that was none.
 
 To get past a stale draft the app shows both versions and then either deletes
-the draft, or stores it again with the current rev as `baseRev`.
+the draft, or stores it again with the current rev as `baseRev` and `chosen`.
 
 `DELETE …/draft` takes an optional `?version=`; when given and the caller's
 draft is another version, or there is none any more (the server committed it

@@ -568,6 +568,10 @@ export class SaveController {
   // gave up). The version, not a flag: whatever draft the controller comes to hold
   // later is never deleted in its place.
   private pendingDelete: string | null = null
+  // The version whose delete was sent and never answered.
+  private lostDelete: string | null = null
+  // The rev of the file the person chose their text over, until that is stored.
+  private chosenOver: string | null = null
   private wantCommit = false
   private retryCommit = false
   private keepaliveOnce = false
@@ -1188,6 +1192,7 @@ export class SaveController {
       // fields this app does not show come from the file as it is now.
       this.file = info.theirs
       this.lineage = info.theirs.rev
+      this.chosenOver = info.theirs.rev
     }
     this.forceStore = true
     this.set('dirty')
@@ -1509,6 +1514,7 @@ export class SaveController {
         this.pendingDelete = null
         return this.diverged({ file: e.current, draft: e.draft }, this.editSeq, true)
       }
+      this.lostDelete = version
       this.fail(e)
       return 'stop'
     }
@@ -1610,6 +1616,7 @@ export class SaveController {
   // refused to delete a draft, which is asked for when the text is the file: what
   // is there now was typed on that file since.
   private diverged(server: { file: Page; draft: PageDraft | null }, seq: number, emptied = false): StepResult {
+    const lost = this.uncertain ? this.sentHeaders.at(-1)?.mark : undefined
     this.uncertain = false
     if (!this.detached) this.persistNow()
     const { draft: _d, committed: swept, ...file } = server.file
@@ -1635,6 +1642,9 @@ export class SaveController {
         ours: this.knownOurs(),
         // (Of a draft whose text is not known nothing can go on.)
         draftVersion: this.wentOnFrom() ? this.serverDraft!.version : null,
+        heldVersion: this.serverDraft?.version === this.lostDelete ? null : this.serverDraft?.version,
+        lost,
+        chosen: this.chosenOver === file.rev,
         mark: this.frozen ? this.frozenMark : this.mark(),
         textBase: this.typedOn()?.base,
       },
@@ -1781,7 +1791,11 @@ export class SaveController {
     this.uncertain = true
     this.pageWork = this.clock() - started
     try {
-      receipt = await this.opts.api.putDraft(this.file.id, { ...input, prev, mark: formatMark(mark) }, { keepalive })
+      receipt = await this.opts.api.putDraft(
+        this.file.id,
+        { ...input, prev, mark: formatMark(mark), ...(this.chosenOver === input.baseRev ? { chosen: true } : {}) },
+        { keepalive },
+      )
     } catch (e) {
       if (isConflict(e) && e.draft !== undefined && e.current)
         return this.diverged({ file: e.current, draft: e.draft }, seq)
@@ -1796,6 +1810,7 @@ export class SaveController {
       // 200: the server checked `prev` was its draft and the file was still at baseRev.
       this.serverDraft = stored
       this.stale = false
+      this.chosenOver = null
       // Answered, with `prev` checked: every earlier store was replaced by this one, so only
       // this one can still be committed behind our back. The list stays short.
       this.setOurs([oursOf(sent.baseRev, sent)])

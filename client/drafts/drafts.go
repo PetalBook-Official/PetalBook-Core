@@ -289,7 +289,7 @@ type Stored struct {
 // space.ErrNotFound for a page that does not exist and *space.InvalidError for
 // content that a save would refuse.
 func (s *Service) Put(ctx context.Context, sp *space.Space, spaceID, userID, pageID, prev, baseRev string, meta page.Meta, body string) (*Stored, error) {
-	return s.PutMarked(ctx, sp, spaceID, userID, pageID, prev, baseRev, "", meta, body)
+	return s.PutText(ctx, sp, spaceID, userID, pageID, Text{Prev: prev, BaseRev: baseRev, Meta: meta, Body: body})
 }
 
 // maxMark is the longest mark a draft is stored with.
@@ -310,15 +310,35 @@ func validMark(mark string) bool {
 	return true
 }
 
-// PutMarked is Put with the client's mark of the text ("" for none), which the
-// version of the stored draft ends in (docs/api.md, "Drafts").
-func (s *Service) PutMarked(ctx context.Context, sp *space.Space, spaceID, userID, pageID, prev, baseRev, mark string, meta page.Meta, body string) (*Stored, error) {
+// Text is what a store of a draft sends (docs/api.md, "Drafts").
+type Text struct {
+	Prev, BaseRev string
+	Meta          page.Meta
+	Body          string
+	// Mark is the client's mark of the text, "" for none: the version of the
+	// stored draft ends in it.
+	Mark string
+	// Chosen: the person was shown the file at BaseRev beside this text and chose
+	// the text.
+	Chosen bool
+}
+
+// PutText is Put with all that a store can say.
+//
+// A draft that may have been written to the file already, by a process that
+// ended before it removed it, is not simply replaced. When the file has its text
+// it is removed, and the answer is the *Conflict of a draft that was committed.
+// Otherwise the new text is stored and is stale, whatever the file is at now:
+// somebody took the older one out of it. Only Chosen, on the file as it is,
+// makes a draft like any other of it.
+func (s *Service) PutText(ctx context.Context, sp *space.Space, spaceID, userID, pageID string, t Text) (*Stored, error) {
+	meta, body := t.Meta, t.Body
 	// PostgreSQL cannot store a NUL in text; refuse it on every database so a
 	// draft behaves the same wherever the server runs.
 	if strings.IndexByte(body, 0) >= 0 {
 		return nil, &space.InvalidError{Msg: "A draft cannot contain a NUL character."}
 	}
-	if !validMark(mark) {
+	if !validMark(t.Mark) {
 		return nil, &space.InvalidError{Msg: "The mark of a draft is at most 200 lower-case letters, digits, hyphens and underscores."}
 	}
 	mj, err := meta.MarshalJSON()
@@ -328,7 +348,7 @@ func (s *Service) PutMarked(ctx context.Context, sp *space.Space, spaceID, userI
 	if s.beforeLock != nil {
 		s.beforeLock()
 	}
-	d, cur, err := s.put(ctx, sp, spaceID, userID, pageID, prev, baseRev, mark, string(mj), meta, body)
+	d, cur, err := s.put(ctx, sp, spaceID, userID, pageID, t, string(mj))
 	if err != nil {
 		return nil, err
 	}
@@ -343,22 +363,33 @@ func (s *Service) PutMarked(ctx context.Context, sp *space.Space, spaceID, userI
 	return &Stored{Version: d.Version, BaseRev: d.BaseRev, Updated: d.Updated, Stale: stale}, nil
 }
 
-// put is the part of PutMarked under the page's lock: the draft as it is
+// put is the part of PutText under the page's lock: the draft as it is
 // stored, and the page.
-func (s *Service) put(ctx context.Context, sp *space.Space, spaceID, userID, pageID, prev, baseRev, mark, mj string, meta page.Meta, body string) (*userstate.Draft, *space.Page, error) {
+func (s *Service) put(ctx context.Context, sp *space.Space, spaceID, userID, pageID string, t Text, mj string) (*userstate.Draft, *space.Page, error) {
 	l := s.lock(spaceID, pageID, userID)
 	l.Lock()
 	defer l.Unlock()
 	s.enter(l, spaceID, pageID)
 	// Checked under the lock: a page deleted, or a file saved, while this store
 	// waited is seen as it is now (no draft for a deleted page; a true "stale").
-	cur, err := sp.CheckDraft(pageID, meta, body)
+	cur, err := sp.CheckDraft(pageID, t.Meta, t.Body)
 	if err != nil {
 		return nil, nil, err
 	}
-	d, err := userstate.PutDraft(ctx, s.db.Q(), userstate.Draft{
-		FileRev: cur.Rev, SpaceID: spaceID, PageID: pageID, UserID: userID, BaseRev: baseRev, Meta: mj, Body: body, Mark: mark, Updated: s.now().UTC().Truncate(time.Millisecond),
-	}, prev, s.cfg.Idle, s.cfg.Max)
+	in := userstate.Draft{
+		SpaceID: spaceID, PageID: pageID, UserID: userID, BaseRev: t.BaseRev, Meta: mj, Body: t.Body, Mark: t.Mark,
+		Chosen: t.Chosen && t.BaseRev == cur.Rev, Updated: s.now().UTC().Truncate(time.Millisecond),
+	}
+	d, err := userstate.PutDraft(ctx, s.db.Q(), in, t.Prev, s.cfg.Idle, s.cfg.Max)
+	if errors.Is(err, userstate.ErrApplying) {
+		if in.Applying, err = s.stillApplying(ctx, sp, spaceID, userID, pageID, l); err != nil {
+			return nil, nil, err
+		}
+		if cur, err = sp.Get(pageID); err != nil {
+			return nil, nil, err
+		}
+		d, err = userstate.PutDraft(ctx, s.db.Q(), in, t.Prev, s.cfg.Idle, s.cfg.Max)
+	}
 	var dc *userstate.DraftConflict
 	if errors.As(err, &dc) {
 		return nil, nil, s.conflict(spaceID, pageID, userID, dc.Current, cur)
@@ -368,6 +399,28 @@ func (s *Service) put(ctx context.Context, sp *space.Space, spaceID, userID, pag
 	}
 	s.applied.drop(appliedKey(spaceID, pageID, userID))
 	return &d, cur, nil
+}
+
+// stillApplying looks at the draft a store met that may be in the file already:
+// true when it is still there and a person has to look, false when it is gone.
+// Hold the page's lock l.
+func (s *Service) stillApplying(ctx context.Context, sp *space.Space, spaceID, userID, pageID string, l *sync.Mutex) (bool, error) {
+	d, err := userstate.GetDraft(ctx, s.db.Q(), spaceID, pageID, userID)
+	if errors.Is(err, userstate.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !d.Applying {
+		return false, nil
+	}
+	_, err = s.applyUnder(ctx, sp, d, l)
+	var ce *space.ConflictError
+	if errors.As(err, &ce) {
+		return true, nil
+	}
+	return false, err
 }
 
 func (s *Service) conflict(spaceID, pageID, userID string, d *userstate.Draft, cur *space.Page) error {
@@ -788,18 +841,17 @@ func (s *Service) applyUnder(ctx context.Context, sp *space.Space, d *userstate.
 	defer s.applying(d)()
 	var p *space.Page
 	if d.Applying {
-		if p, err = sp.Get(d.PageID); err == nil {
-			if m := sp.MergeDraft(d.PageID, d.BaseRev, meta, d.Body, false); m == nil || m.TextRev != p.Rev || m.Rev != p.Rev {
-				err = &space.ConflictError{Current: p}
-			}
+		var has bool
+		if p, has, err = sp.HasText(d.PageID, d.BaseRev, meta, d.Body); err == nil && !has {
+			err = &space.ConflictError{Current: p}
 		}
 	} else {
 		p, err = s.saveMarked(ctx, sp, by, d, meta, l)
-	}
-	var ce *space.ConflictError
-	if errors.As(err, &ce) {
-		if cur, same, eerr := sp.Equivalent(d.PageID, d.BaseRev, meta, d.Body); eerr == nil && same {
-			p, err = cur, nil
+		var ce *space.ConflictError
+		if errors.As(err, &ce) {
+			if cur, same, eerr := sp.Equivalent(d.PageID, d.BaseRev, meta, d.Body); eerr == nil && same {
+				p, err = cur, nil
+			}
 		}
 	}
 	if err != nil {
@@ -813,7 +865,7 @@ func (s *Service) applyUnder(ctx context.Context, sp *space.Space, d *userstate.
 	ok, err := userstate.DeleteDraftVersion(bk, s.db.Q(), d.SpaceID, d.PageID, d.UserID, d.Version)
 	if err != nil {
 		s.unlooked.Store(true)
-		return nil, err
+		return nil, &notRemovedError{err}
 	}
 	if ok {
 		// Only when this draft was the one removed: if it was stored again
@@ -827,6 +879,13 @@ func (s *Service) applyUnder(ctx context.Context, sp *space.Space, d *userstate.
 	s.forget(d)
 	return p, nil
 }
+
+// notRemovedError is a draft whose text is in the file and that could not be
+// removed: it is tried again.
+type notRemovedError struct{ err error }
+
+func (e *notRemovedError) Error() string { return "the draft could not be removed: " + e.err.Error() }
+func (e *notRemovedError) Unwrap() error { return e.err }
 
 // saveMarked saves draft d, marked while the file is written. (One that was
 // stored again meanwhile is not there to be marked, nor to be found again.)
@@ -915,8 +974,10 @@ func (s *Service) settleOne(ctx context.Context, d userstate.Draft) (done bool) 
 	if !cur.Applying || cur.Version != d.Version {
 		return true
 	}
-	if _, err = s.applyUnder(ctx, sp, cur, l); err == nil {
-		return true
+	_, err = s.applyUnder(ctx, sp, cur, l)
+	var nr *notRemovedError
+	if err == nil || errors.As(err, &nr) {
+		return err == nil
 	}
 	bk, cancel := bookkeeping(ctx)
 	defer cancel()
@@ -1067,7 +1128,7 @@ func (s *Service) sweepOne(ctx context.Context, d userstate.Draft, now time.Time
 	s.enter(l, d.SpaceID, d.PageID)
 	// The user may have committed or replaced it since the query.
 	cur, err := userstate.GetDraft(ctx, s.db.Q(), d.SpaceID, d.PageID, d.UserID)
-	if err != nil || cur.Held || cur.Due.After(now) {
+	if err != nil || cur.Held || cur.Applying || cur.Due.After(now) {
 		return false
 	}
 	_, err = s.applyUnder(ctx, sp, cur, l)

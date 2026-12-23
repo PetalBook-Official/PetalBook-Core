@@ -26,17 +26,24 @@
 //
 // Definitions
 //   moved       server.file.rev != known.fileRev
-//   swept       there is no draft, the file moved, and the server's `committed` is
-//               the version known.draftVersion: the server applied our own last
-//               draft (others may have saved the file since)
+//   swept       there is no draft, and the server's `committed` is the version
+//               known.draftVersion: the server applied our own last draft (others
+//               may have saved the file since, and also taken it back to the very
+//               rev known.fileRev: a rev is the content and says nothing of what
+//               happened in between)
+//   vanished    there is no draft, and the one we had may have been applied: it is
+//               gone and the server does not remember it (it has restarted), or
+//               `committed` is a store of ours that was never answered
 //   fileOurs    the server file's whole content is in known.ours
 //   draftOurs   the server draft's whole content and base rev are in known.ours, or
 //               it is the version known.draftVersion
 //   behind      the server shows its draft merged with what others saved since, so
 //               its content is nobody's, and that draft's edits are all in the
 //               editor's text: the text comes after it
-//   refused     the draft there is ours, on known.textBase, and stale: storing on
-//               that rev was tried, and cannot be merged
+//   refused     the draft there is ours and stale, on known.textBase (storing on
+//               that rev was tried, and cannot be merged) or on the file's own rev
+//               (it may have been in the file and taken out since), and the person
+//               has not chosen it over the file
 //
 // Rules, first match wins
 //   #  draft     file          editor          decision
@@ -44,6 +51,7 @@
 //                                                                      the text's own rev
 //   1  present   any           any             draft not ours        -> conflict-draft
 //   1b none      swept         any                                   -> committed
+//   1d vanished  any           differs                               -> conflict-file
 //   1c ours      moved, not    undone (nothing typed is left)        -> behind
 //                ours
 //   2  any       moved, not    any                                   -> conflict-file
@@ -105,6 +113,13 @@ export interface Known {
   fileRev: string
   ours: Ours[]
   draftVersion?: string | null
+  // The version of the draft last seen on the server, also when its text is not known; not when its delete was asked
+  // for and never answered.
+  heldVersion?: string | null
+  // The mark of a store that was never answered.
+  lost?: string
+  // The person chose this text over the file as it is now.
+  chosen?: boolean
   mark?: Mark
   textBase?: string
 }
@@ -173,11 +188,22 @@ export function reconcile(known: Known, server: ServerView, editor: EditorView):
   if (d && !draftOurs)
     return { kind: 'conflict-draft', afterFile: d.stale || (moved && !fileOurs) || known.textBase !== undefined }
   const c = server.committed
-  if (!d && moved && !fileOurs && c && known.draftVersion && c.version === known.draftVersion)
+  // Whatever the file is now, also the very one the text was typed on: what is not in it has been taken out since.
+  if (!d && c && known.draftVersion && c.version === known.draftVersion)
     return { kind: 'committed', textRev: c.textRev || c.rev }
+  // Applied as well, or so it may be, but not known from which text to go on: stored on the file, what somebody took
+  // out would be back.
+  if (!d && !editor.equalsFile) {
+    const asIs = c && fileOurs && c.rev === server.file.rev && (c.textRev || c.rev) === c.rev
+    if (known.heldVersion && !(moved && fileOurs)) return { kind: 'conflict-file' }
+    if (known.lost && c?.version.endsWith(`.${known.lost}`) && !asIs) return { kind: 'conflict-file' }
+  }
   if (moved && !fileOurs && d && editor.undone) return { kind: 'behind' }
   if (moved && !fileOurs) return { kind: 'conflict-file' }
   if (!moved && d?.stale && d.baseRev === known.textBase) return { kind: 'conflict-file' }
+  // On the file as it is and stale: it may have been in the file and taken out again (a crash while it was applied).
+  if (!moved && d?.stale && d.baseRev === server.file.rev && !known.chosen && !editor.equalsFile)
+    return { kind: 'conflict-file' }
   if (!d)
     return editor.equalsFile
       ? { kind: 'holds', where: 'file', adoptFile: moved }
