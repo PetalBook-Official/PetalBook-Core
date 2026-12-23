@@ -25,6 +25,7 @@ import { useConsoleScopes } from './ScopeSelector'
 import { AuditDrawer, OrgLink } from './AuditDrawer'
 import { AuditHelpDialog } from './AuditHelp'
 import { AuditPurgeDialog } from './AuditPurge'
+import { TenantFilter } from './TenantFilter'
 import {
   actorOf,
   auditTone,
@@ -292,17 +293,15 @@ export function AuditSection() {
           placeholder={ta.actorPlaceholder}
           onChange={(v) => set({ actor: v })}
         />
-        {site && tenants.length > 1 && (
-          <FilterChip
-            name="tenant"
-            label={ta.tenant}
-            allLabel={ta.allTenants}
-            value={filters.tenant}
-            options={tenants.map((x) => ({ value: x.id, label: x.name }))}
-            onChange={(v) => set({ tenant: v })}
-          />
-        )}
       </ListToolbar>
+      {/* Under the toolbar, not among its chips: on a phone they are a strip that scrolls, which would cut the list. */}
+      {site && tenants.length > 1 && (
+        <TenantFilter
+          value={filters.tenant}
+          name={tenants.find((x) => x.id === filters.tenant)?.name ?? filters.tenant}
+          onPick={(v) => set({ tenant: v })}
+        />
+      )}
       <Reveal open={!!(customOpen || rangeOf(filters, rangeParam) === 'custom')}>
         {(customOpen || rangeOf(filters, rangeParam) === 'custom') && <Custom filters={filters} set={set} />}
       </Reveal>
