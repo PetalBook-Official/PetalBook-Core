@@ -846,7 +846,8 @@ export const fileRoutes: Route[] = [
   ],
 
   // The organization a space is in (a link to a space of another organization of the person's): only for a space the
-  // person is in, in an organization they are an active member of; any other is a space that does not exist.
+  // person may read, in an organization they are an active member of; any other is a space that does not exist. An
+  // administrator of its organization who may not read it is told so.
   [
     'GET',
     '/api/spaces/:space/tenant',
@@ -854,8 +855,14 @@ export const fileRoutes: Route[] = [
       const s = spaceOf(c)
       const who = c.data.auth.signedIn
       const tenant = tenantOfSpace(s)
-      const active = who && membershipsOf(c.data, who).some((m) => m.id === tenant && m.state === 'active')
+      const active = who ? membershipsOf(c.data, who).find((m) => m.id === tenant && m.state === 'active') : undefined
       const readable = s.info.role !== '' || withSharing(c.data, s, s.info).permissions.includes('read')
+      if (!readable && active?.role === 'admin')
+        throw new Refusal(
+          403,
+          'no_permission',
+          'Your role in this space does not allow that; it needs the read permission.',
+        )
       if (!readable || (tenant !== HOME_ID && !active)) throw new Refusal(404, 'not_found', 'No such space.')
       return { tenant }
     },

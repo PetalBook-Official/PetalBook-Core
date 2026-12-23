@@ -2718,7 +2718,8 @@ never merged into one ranked list.
 personal space). It exists so that a link to `/s/{space}` of an organization other than the
 current one can open it there without asking every organization. It is a space route that
 reads nothing of the space (index only, so an evicted space is not restored): it needs the
-`read` permission. A person who is not a member of the space is told `404 not_found` "No
+`read` permission, which everyone in the organization has in a space that is open to it (see
+"Sharing: a space open to its organization"). A person who may not read the space is told `404 not_found` "No
 such space.", exactly as for a space that does not exist (an administrator of the space's
 own organization who cannot read it gets the `403 no_permission` every space route gives
 them). A person who is not an active member of the space's organization (suspended, or
