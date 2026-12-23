@@ -180,7 +180,8 @@ func (s *Space) FavoriteLabels(refs []FavRef) ([]FavLabel, error) {
 			}
 			out[i] = l
 		default:
-			out[i] = FavLabel{Name: r.Target, Missing: true}
+			// A kind of a later version: whether it is there cannot be told.
+			out[i] = FavLabel{Name: r.Target}
 		}
 	}
 	return out, nil

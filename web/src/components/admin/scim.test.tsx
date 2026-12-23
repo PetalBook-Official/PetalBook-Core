@@ -72,9 +72,17 @@ const buttonIn = (root: ParentNode | null, label: string) =>
     (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
   ) ?? null) as HTMLButtonElement | null
 const form = () => document.querySelector<HTMLElement>('[data-slot="scim-make"]')!
+const opener = () => document.querySelector<HTMLButtonElement>('[data-add="scim"]')!
+const dialog = () => form().closest<HTMLElement>('[role="dialog"]')!
+const ask = async () => {
+  if (form()) return
+  await click(opener())
+  await settle(() => form() !== null, 'the dialog')
+}
 const make = async (name: string) => {
+  await ask()
   await type(form().querySelector('input')!, name)
-  await click(buttonIn(form(), tscim.make.submit))
+  await click(buttonIn(dialog(), tscim.make.submit))
 }
 const refusal = (code: string) =>
   ((content === 'en-US' ? apiErrorsEn : apiErrorsZhCN) as Record<string, unknown>)[code] as string
@@ -176,7 +184,15 @@ describe("an organization's SCIM provisioning", () => {
     expect(t.textContent).toContain('Entra ID')
     expect(t.querySelector('[data-slot="scim-prefix"]')!.textContent).toBe(`${secret.slice(0, 12)}…`)
     expect(t.textContent).not.toContain(secret)
-    expect((form().querySelector('input') as HTMLInputElement).value).toBe('')
+    // The dialog is gone, the secret is on the page: a click beside it takes nothing away.
+    expect(form()).toBeNull()
+    await settle(() => document.activeElement === opener(), 'focus back on the button')
+    await click(document.body)
+    expect(document.querySelector('[data-slot="scim-fresh"]')).not.toBeNull()
+    await ask()
+    expect(form().querySelector('input')!.value).toBe('')
+    await click(buttonIn(dialog(), tscim.tokens.cancel))
+    await settle(() => form() === null, 'the dialog closes')
     // Done hides it; reading the page again does not bring it back.
     await click(buttonIn(fresh, tscim.fresh.done))
     expect(document.querySelector('[data-slot="scim-fresh"]')).toBeNull()
@@ -213,7 +229,9 @@ describe("an organization's SCIM provisioning", () => {
     await make('Fifth')
     await settle(() => document.querySelectorAll('[data-slot="scim-token"]').length === 5, 'five')
     // Full: no more asked for.
-    expect(form().querySelector('input')!.disabled).toBe(true)
+    expect(opener().getAttribute('aria-disabled')).toBe('true')
+    await click(opener())
+    expect(form()).toBeNull()
     expect(document.querySelector('[data-slot="scim-full"]')!.textContent).toBe(tscim.tokens.full(5))
     // A server that counts another (a token made elsewhere meanwhile) answers scim_token_limit.
     await m!.unmount()
@@ -224,10 +242,14 @@ describe("an organization's SCIM provisioning", () => {
     await make('Sixth')
     await settle(() => alertText(form()) !== '', 'the refusal')
     expect(alertText(form())).toBe(refusal('scim_token_limit'))
+    expect(form().querySelector('input')!.value).toBe('Sixth')
   })
 
   it('does not offer to make a token for a name that is empty', async () => {
     await open()
-    expect(buttonIn(form(), tscim.make.submit)!.disabled).toBe(true)
+    expect(panel().querySelector('input[type="text"], input:not([type])')).toBeNull()
+    await ask()
+    await settle(() => document.activeElement === form().querySelector('input'), 'focus in the field')
+    expect(buttonIn(dialog(), tscim.make.submit)!.disabled).toBe(true)
   })
 })

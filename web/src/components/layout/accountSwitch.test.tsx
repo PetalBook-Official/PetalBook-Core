@@ -817,7 +817,9 @@ it('a passkey is not registered for the person who signed in while the page chec
 it('signing out does not end the session of a person who signed in while it saved', async () => {
   const fx = await boot(withOthers)
   await settle(() => at().startsWith('/s/'), 'the app')
-  await wait(500)
+  // The page does not wait for ever for the person's file, and before it is read nothing is sent.
+  const { syncedPrefs } = await import('@/lib/syncedPrefs')
+  await settle(() => syncedPrefs()!.status().hydrated, 'the preferences')
   const { prefsStore } = await import('@/lib/prefsStore')
   await act(async () => prefsStore().write('pb.table.x', { w: 1 }))
   const saving = gate('PATCH', /^\/api\/prefs/)

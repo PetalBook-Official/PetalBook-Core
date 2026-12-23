@@ -1,11 +1,12 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
-import { Copy, Plus, RefreshCw, ShieldCheck, Trash2, TriangleAlert } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
+import { Copy, RefreshCw, ShieldCheck, Trash2, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { useDomainChange, useTenantDomains, useTenantSettings } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { useConfirm } from '@/api/manage'
 import type { AuthProvider, DomainCheck, DomainJoinMode, JoinOffPlanLine, OfferedSSO, TenantDomain } from '@/api/types'
-import { FormNotice } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
+import { AddButton, FormDialog } from '@/components/people/FormDialog'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -30,7 +31,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
@@ -90,7 +90,12 @@ export function DomainsSection({
   if (q.isError) return <ErrorState error={q.error} message={td.loadFailed} onRetry={() => void q.refetch()} />
   const cool = (d: TenantDomain) => secondsUntil(until(d), now)
   return (
-    <SettingsSection title={td.title} description={td.help} id={`domains-${tenant}`}>
+    <SettingsSection
+      title={td.title}
+      description={td.help}
+      id={`domains-${tenant}`}
+      actions={<ClaimDomain tenant={tenant} />}
+    >
       <Reveal open={!!off}>
         {off && (
           <p role="status" className="text-sm break-words text-muted-foreground" data-slot="feature-off">
@@ -98,7 +103,6 @@ export function DomainsSection({
           </p>
         )}
       </Reveal>
-      <ClaimForm tenant={tenant} />
       {q.data.domains.length === 0 && (
         <p className="pb-fade text-sm text-muted-foreground" data-slot="domains-empty">
           {td.empty}
@@ -124,19 +128,19 @@ export function DomainsSection({
   )
 }
 
-function ClaimForm({ tenant }: { tenant: string }) {
+function ClaimDomain({ tenant }: { tenant: string }) {
   const change = useDomainChange(tenant)
+  const [open, setOpen] = useState(false)
   const [domain, setDomain] = useState('')
   const [error, setError] = useState('')
-  const id = useId()
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const submit = () => {
     setError('')
     change.mutate(
       { op: 'claim', domain: domain.trim() },
       {
         onSuccess: (d) => {
           setDomain('')
+          setOpen(false)
           if (d) toast.success(td.add.added(d.display))
         },
         onError: (err) => setError(explain(err)),
@@ -144,11 +148,31 @@ function ClaimForm({ tenant }: { tenant: string }) {
     )
   }
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-1.5" data-slot="domain-claim">
-      <Label htmlFor={id}>{td.add.label}</Label>
-      <div className="flex min-w-0 flex-col gap-2 @xl:flex-row">
-        <Input
-          id={id}
+    <>
+      <AddButton
+        data-add="domain"
+        onClick={() => {
+          setError('')
+          setOpen(true)
+        }}
+      >
+        {td.add.title}
+      </AddButton>
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={td.add.title}
+        description={td.add.help}
+        cancel={td.remove.cancel}
+        submit={change.isPending ? td.add.adding : td.add.submit}
+        busy={change.isPending}
+        disabled={domain.trim() === ''}
+        onSubmit={submit}
+        error={error}
+        slot="domain-claim"
+      >
+        <Field
+          label={td.add.label}
           value={domain}
           onChange={(e) => setDomain(e.target.value)}
           placeholder={td.add.placeholder}
@@ -156,16 +180,10 @@ function ClaimForm({ tenant }: { tenant: string }) {
           autoCapitalize="none"
           spellCheck={false}
           inputMode="url"
-          className="min-w-0 text-base @xl:max-w-sm sm:text-sm"
           aria-invalid={error ? true : undefined}
         />
-        <Button type="submit" disabled={change.isPending || domain.trim() === ''}>
-          <Plus aria-hidden="true" />
-          {change.isPending ? td.add.adding : td.add.submit}
-        </Button>
-      </div>
-      <FormNotice>{error}</FormNotice>
-    </form>
+      </FormDialog>
+    </>
   )
 }
 

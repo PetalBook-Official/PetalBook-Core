@@ -1,10 +1,14 @@
+import { useRef, useState } from 'react'
 import { Info } from 'lucide-react'
 import { useAdminStatus } from '@/api/admin'
 import type { ServerStatus } from '@/api/types'
+import { LicensesDialog } from '@/components/licenses/OpenSourceLicenses'
+import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { zonedTime } from '@/lib/time'
 import { tc } from '@/i18n/console'
+import { tl } from '@/i18n/licenses'
 
 const tv = tc.version
 
@@ -24,9 +28,13 @@ function Badge({ s, collapsed }: { s: ServerStatus; collapsed: boolean }) {
     [tv.commit, build.commit ? (build.modified ? `${build.commit} (${tv.modified})` : build.commit) : tv.unknown],
     [build.timeKind === 'build' ? tv.buildTime : tv.commitTime, build.time ? zonedTime(build.time) : tv.unknown],
   ]
+  const [popover, setPopover] = useState(false)
+  const [licenses, setLicenses] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
-    <Popover>
+    <Popover open={popover} onOpenChange={setPopover}>
       <PopoverTrigger
+        ref={trigger}
         data-slot="version-badge"
         aria-label={tv.label(s.version)}
         title={tv.label(s.version)}
@@ -51,7 +59,20 @@ function Badge({ s, collapsed }: { s: ServerStatus; collapsed: boolean }) {
             </div>
           ))}
         </dl>
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto min-h-7 self-start px-0 text-xs touch-hit"
+          data-slot="licenses-open"
+          onClick={() => {
+            setPopover(false)
+            setLicenses(true)
+          }}
+        >
+          {tl.title}
+        </Button>
       </PopoverContent>
+      <LicensesDialog open={licenses} onOpenChange={setLicenses} finalFocus={trigger} />
     </Popover>
   )
 }

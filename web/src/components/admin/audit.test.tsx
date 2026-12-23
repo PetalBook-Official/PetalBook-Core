@@ -337,6 +337,17 @@ describe('the filters of the audit log page', () => {
       expect(q('[data-chip="user"]')!.hasAttribute('data-set')).toBe(true)
     })
 
+    it('names the client a sign-in came from', async () => {
+      await open('/admin/audit', (d) => {
+        for (const r of d.admin.audit)
+          if (r.kind === 'login') r.detail = { ...r.detail, client: 'desktop.windows', clientVersion: '1.2.0' }
+      })
+      await settle(() => tr().length === 5, 'the rows')
+      await click(tr().find((r) => r.dataset.category === 'signins')!)
+      await settle(() => q('[data-slot="audit-drawer"]') !== null, 'the drawer')
+      expect(q('[data-slot="audit-client"]')!.textContent).toContain('PetalBook for Windows 1.2.0')
+    })
+
     it('narrows by time with presets that send a time, and Custom keeps the days they set', async () => {
       await open('/admin/audit')
       expect(q('#audit-from')).toBeNull()

@@ -183,12 +183,16 @@ describe('Create account', () => {
     expect(dlg()!.textContent).not.toContain(d.linkTitle)
   })
 
-  it('needs a username before it asks the server', async () => {
+  it('needs no username: without one the server makes it from the name', async () => {
     await open()
     await click(button(tc.users.create))
     await settle(() => dlg() !== null, 'the dialog')
-    expect(button(d.submit, dlg()!).disabled).toBe(true)
-    expect(posts()).toHaveLength(0)
+    await type(input(d.name), 'Li Wen')
+    await click(button(d.submit, dlg()!))
+    await settle(() => dlg()!.textContent!.includes(d.linkTitle), 'the link')
+    expect(JSON.parse(posts()[0].body!)).toMatchObject({ name: 'Li Wen' })
+    expect(JSON.parse(posts()[0].body!).username).toBeUndefined()
+    expect(m!.fx.data.auth.users.at(-1)!.username).toMatch(/^li-wen-\d{5}$/)
   })
 
   it('inside an organization the tenant is the scope: no tenant to pick', async () => {

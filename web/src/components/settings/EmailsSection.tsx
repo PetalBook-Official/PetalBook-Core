@@ -70,6 +70,9 @@ export function EmailList({ emails }: { emails: AccountEmail[] }) {
   )
 }
 
+// Hide My Email of Apple: an address that says nothing of whose it is and stops when the person ends the forwarding.
+const isAppleRelay = (email: string) => email.toLowerCase().endsWith('@privaterelay.appleid.com')
+
 const errorText = (err: unknown) => {
   if (!(err instanceof ApiError)) return tm.account.failed
   if (err.code === 'mail_not_configured') return tm.account.notConfigured
@@ -221,6 +224,11 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
           )
         })}
       </Rows>
+      <Reveal open={mailOn && emails.some((e) => e.primary && isAppleRelay(e.email))}>
+        <p className="text-sm text-muted-foreground" data-slot="relay-hint">
+          {tm.emails.relayHelp}
+        </p>
+      </Reveal>
       <Reveal open={emails.some((e) => e.pending)}>
         <p className="text-xs text-muted-foreground">{tm.emails.pendingHelp}</p>
       </Reveal>

@@ -317,7 +317,6 @@ function TestOutcome() {
           result.email ? `${result.email} (${result.emailTrusted ? tp.testVerified : tp.testUnverified})` : '—',
         ],
         [tp.testName, result.name || '—'],
-        [tp.testUsername, result.username || '—'],
         ...(result.unresolved.length > 0
           ? ([[tp.testUnresolved, result.unresolved.join(', ')]] as [string, ReactNode][])
           : []),
@@ -636,7 +635,6 @@ interface F {
     entityId: string
     email: string
     name: string
-    username: string
     nameIdFormat: string
     signRequests: boolean
     allowIdpInitiated: boolean
@@ -653,7 +651,6 @@ interface F {
     email: string
     emailVerified: string
     name: string
-    username: string
     clientId: string
     secret: string | null
   }
@@ -690,7 +687,6 @@ const blank = (): F => ({
     entityId: '',
     email: 'mail',
     name: 'displayName',
-    username: 'uid',
     nameIdFormat: '',
     signRequests: false,
     allowIdpInitiated: false,
@@ -707,7 +703,6 @@ const blank = (): F => ({
     email: 'email',
     emailVerified: '',
     name: '',
-    username: '',
     clientId: '',
     secret: null,
   },
@@ -748,7 +743,6 @@ function formOf(p: AuthProvider): F {
       entityId: p.saml.entityId,
       email: p.saml.attributes.email,
       name: p.saml.attributes.name,
-      username: p.saml.attributes.username,
       nameIdFormat: p.saml.nameIdFormat,
       signRequests: p.saml.signRequests,
       allowIdpInitiated: p.saml.allowIdpInitiated,
@@ -855,8 +849,8 @@ function inputOf(f: F, was: AuthProvider | null): ProviderInput {
     if (!b || s.metadataUrl !== b.metadataUrl) block.metadataUrl = s.metadataUrl.trim()
     if (!b || s.metadataXml !== b.metadataXml) block.metadataXml = s.metadataXml
     if (!b || s.entityId !== b.entityId) block.entityId = s.entityId.trim()
-    if (!b || s.email !== b.email || s.name !== b.name || s.username !== b.username)
-      block.attributes = { email: s.email.trim(), name: s.name.trim(), username: s.username.trim() }
+    if (!b || s.email !== b.email || s.name !== b.name)
+      block.attributes = { email: s.email.trim(), name: s.name.trim() }
     if (!b || s.nameIdFormat !== b.nameIdFormat) block.nameIdFormat = s.nameIdFormat.trim()
     if (!b || s.signRequests !== b.signRequests) block.signRequests = s.signRequests
     if (!b || s.allowIdpInitiated !== b.allowIdpInitiated) block.allowIdpInitiated = s.allowIdpInitiated
@@ -875,7 +869,7 @@ function inputOf(f: F, was: AuthProvider | null): ProviderInput {
     if (!b || o.clientId !== b.clientId) block.clientId = o.clientId.trim()
     if (o.secret !== null) block.clientSecret = o.secret
     const fields: NonNullable<NonNullable<ProviderInput['oauth2']>['fields']> = {}
-    for (const k of ['subject', 'email', 'emailVerified', 'name', 'username'] as const)
+    for (const k of ['subject', 'email', 'emailVerified', 'name'] as const)
       if (!b || o[k] !== b[k]) fields[k] = o[k].trim()
     if (Object.keys(fields).length) block.fields = fields
     if (Object.keys(block).length || !was) out.oauth2 = block
@@ -1635,13 +1629,6 @@ function SamlFields({ f, set, initial }: Sub) {
           autoComplete="off"
           spellCheck={false}
         />
-        <Field
-          label={tp.saml.attrUsername}
-          value={s.username}
-          onChange={(e) => up({ username: e.target.value })}
-          autoComplete="off"
-          spellCheck={false}
-        />
       </div>
       <Field
         label={tp.saml.nameIdFormat}
@@ -1902,7 +1889,6 @@ function OAuth2Fields({ f, set, initial }: Sub) {
         {text(to.email, 'email')}
         {text(to.emailVerified, 'emailVerified', to.emailVerifiedHelp)}
         {text(to.name, 'name')}
-        {text(to.username, 'username')}
       </fieldset>
     </>
   )

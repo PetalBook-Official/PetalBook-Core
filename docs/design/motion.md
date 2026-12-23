@@ -43,6 +43,7 @@ Fades use `ease-out`. Arriving content travels 8 px, no more. Another duration o
 | Busy | `<Button busy>` | keeps its full color and its place, takes no second press; the spinner comes after 300 ms. A button as wide as its words takes `busy={waiting && 'Saving…'}`: it keeps its words and its width, the spinner takes their place, and the text is for screen readers |
 | Appear | the first card of `Steps join` | a surface whose room is already there: its content fades in from 8 px below |
 | Fade | `pb-fade`, `<Swap on>` | content that takes the place of other content, or that appears where nothing was and moves nothing |
+| Sweep | `pb-sweep` | a ring that arrives is drawn once around, 250 ms, `ease-enter`; with less motion it is there at once |
 | Arrive | the shapes of `skeletons.tsx`, `<Skeleton>`, `<Arrive waiting>` | the content fades in where its placeholder was (below) |
 | Open | `useOpening(on)` | a page, a tab or a view that takes the place of another fades in, also when it is there at once |
 | Rows | `<Rows>` | a list whose rows come, go and change places (below) |

@@ -219,6 +219,20 @@ const subscribeBeside = (cb: () => void) => {
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
 
+// A conflict is open, or text never reached the server: leaving asks first. (Signed out: the sign-in page takes over, and
+// the browser keeps the text.)
+function unsent(c: SaveController): boolean {
+  const s = c.getSnapshot()
+  return s.state === 'conflict' || (s.state === 'error' && !isUnauthenticated(s.error))
+}
+
+// What that question says. `lost`: source text that does not read and could not be stored.
+function leaveMessage(c: SaveController, lost: boolean): string {
+  if (lost) return t.modes.leaveBroken
+  if (!c.keptHere && c.hasUnsaved()) return t.editor.leaveNotKept
+  return c.state === 'conflict' ? t.editor.leaveConflict : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
+}
+
 function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; onChange: (m: EditMode) => void }) {
   const modes = [
     ['rich', t.modes.rich, Type],
@@ -492,6 +506,9 @@ export function EditorSession({
   // text of the source view that does not read, which that view holds whole.
   const rescueWhole = useRef<() => (() => void) | null>(() => null)
 
+  // The person said yes to the app's own question: the browser does not ask it again.
+  const agreed = useRef(false)
+
   // Declared before useEditor on purpose: React runs cleanups in declaration
   // order, so the unsaved content is captured while the editor still exists.
   useEffect(() => {
@@ -503,6 +520,7 @@ export function EditorSession({
     const onPageHide = () => controller.flushKeepalive()
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       controller.persistNow()
+      if (agreed.current) return
       // Text the server has not confirmed (typed, failed, in conflict) asks
       // first. The local draft keeps it either way; a draft the server holds is
       // committed by the server itself, so closing is fine.
@@ -723,8 +741,6 @@ export function EditorSession({
     })
   }
 
-  // Leaving with a conflict open, or with text that never reached the server,
-  // asks first. (Signed out: the sign-in page takes over, and the browser keeps the text.)
   // Source text whose header does not read, if any (set once the source view exists).
   const brokenNow = useRef<() => RawSource | null>(() => null)
   // The last attempt to leave found such text and could not store it.
@@ -732,11 +748,16 @@ export function EditorSession({
   // Signing out asks before it ends the session, and the navigation after it is not asked about again.
   useEffect(
     () =>
-      onMayLeave(() => {
-        const text = brokenNow.current()
-        return text === null || setAsideSource(ref, text).stored || window.confirm(t.modes.leaveBroken)
-      }),
-    [ref],
+      onMayLeave(
+        () => {
+          const text = brokenNow.current()
+          const lost = text !== null && !setAsideSource(ref, text).stored
+          if (!lost && !unsent(controller)) return true
+          return (agreed.current = window.confirm(leaveMessage(controller, lost)))
+        },
+        () => (agreed.current = false),
+      ),
+    [ref, controller],
   )
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     if (!isAsking()) return false
@@ -755,19 +776,11 @@ export function EditorSession({
     // leaving ask first: it would be gone.
     const text = brokenNow.current()
     lostOnLeave.current = text !== null && !setAsideSource(ref, text).stored
-    const s = controller.getSnapshot()
-    return lostOnLeave.current || s.state === 'conflict' || (s.state === 'error' && !isUnauthenticated(s.error))
+    return lostOnLeave.current || unsent(controller)
   })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    const message = lostOnLeave.current
-      ? t.modes.leaveBroken
-      : !controller.keptHere && controller.hasUnsaved()
-        ? t.editor.leaveNotKept
-        : controller.state === 'conflict'
-          ? t.editor.leaveConflict
-          : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
-    if (window.confirm(message)) blocker.proceed()
+    if (window.confirm(leaveMessage(controller, lostOnLeave.current))) blocker.proceed()
     else blocker.reset()
   }, [blocker, controller])
 
@@ -1014,7 +1027,7 @@ export function EditorSession({
   // closing the tab asks first (the browser keeps the text for next time).
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!hasProblem()) return
+      if (!hasProblem() || agreed.current) return
       e.preventDefault()
       e.returnValue = ''
     }

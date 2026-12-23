@@ -107,7 +107,8 @@ describe('the download icon', () => {
     expect(ring()!.getAttribute('data-indeterminate')).toBe('true')
     await send('paused', 0.3)
     expect(icon()!.getAttribute('aria-label')).toBe(names.paused)
-    expect(host!.querySelector('[data-mark="paused"]')).not.toBeNull()
+    // Two solid bars, not their outlines.
+    expect(host!.querySelector('[data-mark="paused"]')!.getAttribute('fill')).toBe('currentColor')
     await send('attention', 0.3)
     expect(icon()!.getAttribute('aria-label')).toBe(names.attention)
     expect(host!.querySelector('[data-mark="attention"]')).not.toBeNull()

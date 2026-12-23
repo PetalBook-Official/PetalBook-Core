@@ -88,6 +88,8 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
   useCloseWatcher(open !== null && phone, close)
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
+      // The editor takes ⌘K for its link box: a handled key is not the search's too.
+      if (e.defaultPrevented) return
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
       // Not while a settings or other dialog has the screen.
       if (otherDialogOpen()) return

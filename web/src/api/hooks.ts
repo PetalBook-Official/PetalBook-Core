@@ -1,6 +1,6 @@
 // TanStack Query hooks over the API client.
 
-import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useMatch } from 'react-router'
 import {
   keepPreviousData,
@@ -152,6 +152,7 @@ export const keys = {
   connectionOwners: (provider: string) => ['connections', provider, 'owners'] as const,
   connectionRepos: (provider: string, which: string) => ['connections', provider, 'repos', which] as const,
   // A space an administrator opens without being a member of it.
+  soughtSpace: (space: string) => ['spaceSought', space] as const,
   viewedSpace: (space: string) => ['admin', 'spaces', 'view', space] as const,
   // A space open to its organization that is not in the list, and the list of those that are open.
   openedSpace: (space: string) => ['openedSpace', space] as const,
@@ -322,12 +323,25 @@ const LAST_SPACE_KEY = 'pb.space'
 // The space this tab chose last. The storage is shared with other tabs, whose choice must not move what is open here: a tab
 // that has chosen none takes the stored one the first time it asks, and keeps it ('' when there was none: the first space).
 let tabChoice: string | null = null
-export const tabSpace = () => (tabChoice ??= lastSpace() ?? '')
+export const tabSpace = () => {
+  if (tabChoice === null) {
+    tabChoice = lastSpace() ?? ''
+    tabChoiceOrg = stored(LAST_SPACE_ORG_KEY)
+  }
+  return tabChoice
+}
+// The organization that choice was made in, null when it is not known: a space that is only open to its organization is
+// in no list that would tell.
+const LAST_SPACE_ORG_KEY = 'pb.space.org'
+let tabChoiceOrg: string | null = null
+const orgNow = () => currentTenantId() ?? ''
 export function rememberSpace(id: string) {
   if (viewAsId() !== null) return // a view's space is the person's, not this browser's last one
   tabChoice = id
+  tabChoiceOrg = orgNow()
   try {
     localStorage.setItem(LAST_SPACE_KEY, id)
+    localStorage.setItem(LAST_SPACE_ORG_KEY, tabChoiceOrg)
   } catch {
     // Blocked storage: the next visit starts from the first space.
   }
@@ -337,14 +351,17 @@ export function rememberSpace(id: string) {
 export function forgetSpace(id: string) {
   if (tabChoice === id) tabChoice = null
   try {
-    if (localStorage.getItem(LAST_SPACE_KEY) === id) localStorage.removeItem(LAST_SPACE_KEY)
+    if (localStorage.getItem(LAST_SPACE_KEY) !== id) return
+    localStorage.removeItem(LAST_SPACE_KEY)
+    localStorage.removeItem(LAST_SPACE_ORG_KEY)
   } catch {
     // Blocked storage: nothing was kept.
   }
 }
-export function lastSpace(): string | null {
+export const lastSpace = () => stored(LAST_SPACE_KEY)
+function stored(key: string): string | null {
   try {
-    return localStorage.getItem(LAST_SPACE_KEY)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
@@ -359,6 +376,71 @@ export function useRouteSpace(): string | null {
 // What has no space in its address and must not change under the person (the open settings) holds the one it was opened
 // on, in place of the one used last.
 export const HeldSpace = createContext<string | null>(null)
+
+// A space that is named and is not in the list this tab has may have been shared with the person since the list was
+// read: the list is read once more for that id, so that it is in it, and until that read ends nothing says the space is
+// missing. (Its address may answer first, useOpenedSpace; single-user mode and the engine have no such address.) A query, so
+// that all who ask share the read and it is made once for each id; an id the list has had is marked as read, for one
+// that leaves a list was just looked for.
+function useSoughtSpace(id: string | null, list: ReturnType<typeof useSpaces>) {
+  const qc = useQueryClient()
+  const listed = !!list.data?.spaces.some((s) => s.id === id)
+  const seeks = !!id && !!list.data && !listed
+  const key = keys.soughtSpace(id ?? '')
+  const q = useQuery({
+    queryKey: key,
+    enabled: seeks,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retryOnMount: useUnwatched(key),
+    queryFn: async () => {
+      await qc.refetchQueries({ queryKey: keys.spaces })
+      // Another change asked for the list again meanwhile, which ends the read above early: that one is waited for.
+      if (qc.getQueryState(keys.spaces)?.fetchStatus === 'fetching')
+        await qc.refetchQueries({ queryKey: keys.spaces }, { cancelRefetch: false })
+      const read = qc.getQueryState(keys.spaces)
+      if (read?.status === 'error') throw read.error
+      return true
+    },
+  })
+  // A list read since a failed one has answered too: the read is not made again, which would take an open page away.
+  const answered = q.isError && !!list.data && list.dataUpdatedAt > q.errorUpdatedAt
+  useEffect(() => {
+    const mark = keys.soughtSpace(id ?? '')
+    if (id && (answered || (listed && qc.getQueryData(mark) === undefined))) qc.setQueryData(mark, true)
+  }, [id, listed, answered, qc])
+  return {
+    seeking: seeks && q.data === undefined && !q.isError,
+    // A list read since the failure has answered. A read of it that failed after one that did not takes nothing away.
+    unread: seeks && q.data === undefined && q.isError && q.errorUpdatedAt >= list.dataUpdatedAt ? q : null,
+  }
+}
+
+// Where a space that the current organization's list does not have is being looked for among the person's other
+// organizations (components/spaces/SettingsSpacePlace): until that ends it is not known to be missing.
+export const SpaceElsewhere = createContext<{
+  space: string
+  pending: boolean
+  failed: Error | null
+  retry: () => void
+} | null>(null)
+
+// The space of open settings that is being gone to in another organization: outside the settings, where SpaceElsewhere
+// does not reach, it counts as still looked for, so that no page of it is drawn behind them.
+let spaceAway: string | null = null
+const awayListeners = new Set<() => void>()
+function setSpaceAway(space: string | null) {
+  spaceAway = space
+  awayListeners.forEach((fn) => fn())
+}
+export function holdSpaceAway(space: string): () => void {
+  setSpaceAway(space)
+  return () => setSpaceAway(null)
+}
+const onSpaceAway = (fn: () => void) => {
+  awayListeners.add(fn)
+  return () => void awayListeners.delete(fn)
+}
 
 // The space whose pages are shown: the one in the address, else the one `of` or a HeldSpace names, else (on the
 // account pages, which have none) the one this tab used last if it still exists, else the first. A space that is named
@@ -380,19 +462,33 @@ export function useActiveSpace(of: string | null = null): {
   // A space that is named (or, without a name, the one used last) and is not
   // the person's own may still be one an administrator can open.
   const listed = mine.some((s) => s.id === wanted)
-  const elsewhere = !!list.data && !!wanted && !listed
+  const { seeking, unread } = useSoughtSpace(named, list)
+  const outside = !!list.data && !!wanted && !listed
   // A space open to the person's organization is opened by its address without being in the list. Whether an
   // administrator may manage it is asked only once it is known not to be one.
-  const byOrganization = useOpenedSpace(wanted, elsewhere)
-  const opened = byOrganization.isEnabled ? byOrganization.data : null
-  const viewed = useViewedSpace(wanted, elsewhere && opened === null)
+  const byOrganization = useOpenedSpace(wanted, outside)
+  const answer = byOrganization.isEnabled ? byOrganization.data : null
+  // The address answers for a space of any of the person's organizations: one that nothing names (the one used last) is
+  // opened by it only where it was used, or the tab would be taken to where it is.
+  const opened = answer && !named && tabChoiceOrg !== orgNow() ? null : answer
+  const viewed = useViewedSpace(wanted, outside && answer === null)
+  const place = useContext(SpaceElsewhere)
+  const elsewhere = !listed && place?.space === wanted ? place : null
+  const away = useSyncExternalStore(onSpaceAway, () => spaceAway)
+  const gone = !listed && !elsewhere && !!wanted && away === wanted
   // A view the server says is open adds the permission to read, and nothing else.
   const open = !!openView(viewed.data?.view)
+  // It is not used for a space that is in the list after all, nor while the list is being read for it or could not be:
+  // that may yet show the space to be the person's own, and the administrator's way in is not a member's.
+  const way = listed || seeking || unread ? undefined : viewed.data
   const seen =
-    viewed.data && open && !viewed.data.permissions.includes('read')
-      ? { ...viewed.data, permissions: [...viewed.data.permissions, 'read' as const] }
-      : viewed.data
-  const other = listed ? null : (opened ?? seen)
+    way && open && !way.permissions.includes('read')
+      ? { ...way, permissions: [...way.permissions, 'read' as const] }
+      : way
+  // Its address answers for a space of another organization too. While the settings are still looking for where it is,
+  // or could not go there, it is not opened here (components/spaces/SettingsSpacePlace).
+  const notHere = !!elsewhere && (elsewhere.pending || !!elsewhere.failed)
+  const other = listed || notHere ? null : (opened ?? seen)
   const spaces = other ? [...mine, other] : mine
   const id = named ?? (wanted && spaces.some((s) => s.id === wanted) ? wanted : (spaces[0]?.id ?? null))
   // What is already there is not lost by a later read of it that fails. (A query that is not asked any more keeps its
@@ -402,15 +498,32 @@ export function useActiveSpace(of: string | null = null): {
       ? list
       : listed || opened
         ? null
-        : opened === undefined
+        : answer === undefined
           ? byOrganization
           : viewed.data === undefined
             ? viewed
             : null
-  const failed = asked?.error
-    ? { message: asked.error.message, error: asked.error, retry: () => void asked.refetch() }
+  // That the space could not be gone to says more than what asking for it here said.
+  const broken = elsewhere?.failed
+    ? { error: elsewhere.failed, refetch: elsewhere.retry }
+    : asked?.error || listed || opened
+      ? asked
+      : unread
+  const failed = broken?.error
+    ? { message: broken.error.message, error: broken.error, retry: () => void broken.refetch() }
     : null
-  return { id, spaces, resolving: list.isPending || byOrganization.isLoading || viewed.isLoading, failed }
+  return {
+    id,
+    spaces,
+    resolving:
+      list.isPending ||
+      (seeking && !opened) ||
+      byOrganization.isLoading ||
+      viewed.isLoading ||
+      !!elsewhere?.pending ||
+      gone,
+    failed,
+  }
 }
 
 // A space the person can open and does not have in their list: one that is open to their organization. Kept in its own
@@ -2414,6 +2527,15 @@ export function usePutAutoCleanup() {
 }
 
 // Public pages (docs/api.md, "Public pages"): how the space is published, and the public pages it has.
+export function useSpaceTraffic() {
+  const space = useSpaceId()
+  return useQuery({
+    queryKey: ['space', space, 'publishing', 'traffic'] as const,
+    queryFn: ({ signal }) => spaceApi(space).publishingTraffic(signal),
+    staleTime: 30_000,
+    enabled: space !== '',
+  })
+}
 export function usePublishing(enabled = true) {
   const space = useSpaceId()
   return useQuery({

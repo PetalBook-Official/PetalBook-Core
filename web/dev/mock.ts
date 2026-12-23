@@ -9,6 +9,7 @@ import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
 import { seedTraffic } from '../src/api/fixtures/data/traffic.ts'
+import { seedUsage, seedUsageVersions } from '../src/api/fixtures/data/usage.ts'
 import { seedOrgFeedback } from '../src/api/fixtures/data/feedback.ts'
 import { seedOrgReports, seedSiteReports } from '../src/api/fixtures/data/reports.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
@@ -210,6 +211,8 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
 //                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
 //   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Spaces, Public traffic); otherwise a few have
+//   MOCK_USAGE=empty|off|many  the usage overview (Administration, Users, Usage) has counted nothing yet, or is switched off;
+//                    otherwise it has two months of made-up counts
 //   MOCK_DROP=empty  the drop area (中转站) has nothing in it; otherwise it has a few items of every kind. The live stream is
 //                    served too: a change in one tab shows in another
 //   MOCK_EXPORTS=jobs  the person has exports made in the background (My exports: one of each state), and a folder or a space
@@ -438,7 +441,15 @@ function seedAccounts(d: FixtureData) {
   // Public sites and what they sent; with MOCK_ORGS one of them is Acme's (but not with MOCK_MOVES, which counts
   // Acme's spaces).
   const acme = process.env.MOCK_ORGS === '1' && !process.env.MOCK_MOVES ? '01TNACMEXX' : undefined
-  if (process.env.MOCK_TRAFFIC !== 'empty') seedTraffic(d, acme)
+  if (process.env.MOCK_TRAFFIC !== 'empty') {
+    seedTraffic(d, acme)
+    // The first space's own, for its publishing settings (MOCK_PUBLISH=1 gives it a public name).
+    d.admin.traffic.push({ space: d.spaces[0]!.info.id, days: d.admin.traffic[0]!.days })
+  }
+  // Who used which client. MOCK_USAGE=empty: nothing counted yet; off: the setting usage.overview is off.
+  if (process.env.MOCK_USAGE !== 'empty') seedUsage(d.admin.usage)
+  if (process.env.MOCK_USAGE === 'many') seedUsageVersions(d.admin.usage)
+  if (process.env.MOCK_USAGE === 'off') d.admin.settings.find((s) => s.key === 'usage.overview')!.site.value = false
   seedAttachments(d)
   seedSchedule(d)
   // The to-dos with reminders point at the pages of the schedule folder, so they come after it.
@@ -585,7 +596,6 @@ function seedAccounts(d: FixtureData) {
   }
   if (process.env.MOCK_EMAILS === '1') {
     d.auth.forgot = true
-    d.features['accounts.multipleEmails'] = true
     Object.assign(d.auth.users[0], { email: 'admin@example.test', emailVerified: true })
     d.area.account.emails.push({
       email: 'work@example.test',
@@ -756,11 +766,11 @@ function seedAccounts(d: FixtureData) {
       }
       // Two people asked to join Acme by an address on its domain: the members page says they wait.
       if (slug === 'acme')
-        d.admin.joinRequests[id] = ['bo.li', 'carla.ng'].map((username, i) => ({
+        d.admin.joinRequests[id] = ['bo.li', 'carla.ng'].map((name, i) => ({
           id: `01JRWAIT0${i + 1}`,
-          username,
-          name: username,
-          email: `${username}@acme.example`,
+          username: '',
+          name,
+          email: `${name}@acme.example`,
           domain: 'acme.example',
           state: 'pending' as const,
           created: '2026-11-30T08:00:00Z',
@@ -990,7 +1000,6 @@ function seedAccounts(d: FixtureData) {
     )
     if (methods.length === 0) throw new Error('MOCK_REVERIFY is a list of passkey, password, email and signin')
     d.auth.forgot = true
-    d.features['accounts.multipleEmails'] = true
     Object.assign(d.auth.users[0], { email: 'admin@example.test', emailVerified: true })
     d.auth.reverify = reverifyData({
       methods,
@@ -1006,7 +1015,6 @@ function seedAccounts(d: FixtureData) {
     d.auth.joinWaiting['demo-join'] = {
       state: 'pending',
       tenant: { slug: 'acme', name: 'Acme Corporation International (Asia Pacific)' },
-      username: 'margaret.oconnor-whitfield',
       email: 'margaret.oconnor-whitfield@engineering.acme.example',
       created: '2026-11-27T08:00:00Z',
       expires: '2026-12-27T08:00:00Z',

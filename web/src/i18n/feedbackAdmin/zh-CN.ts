@@ -31,6 +31,7 @@ export const feedbackAdminZhCN = {
     diag: {
       version: '应用版本',
       userAgent: '客户端',
+      build: '界面版本',
       screen: '屏幕尺寸',
       language: '语言',
     },

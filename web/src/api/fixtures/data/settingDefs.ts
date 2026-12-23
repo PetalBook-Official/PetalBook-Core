@@ -198,7 +198,7 @@ const DEFS: SiteSetting[] = [
     key: 'accounts.multipleEmails',
     kind: 'boolean',
     layers: ['site', 'tenant'],
-    site: { value: false, lower: { mode: 'allow' } },
+    site: { value: true, lower: { mode: 'allow' } },
   },
   { key: 'mail.useSite', kind: 'boolean', layers: ['site', 'tenant'], site: { value: true, lower: { mode: 'allow' } } },
   {
@@ -610,6 +610,14 @@ const DEFS: SiteSetting[] = [
     layers: ['site', 'tenant'],
     choices: ['en-US', 'zh-CN'],
     site: { value: 'en-US', lower: { mode: 'allow' } },
+  },
+  // Whether the usage overview counts anything (docs/api.md, "Usage overview").
+  {
+    key: 'usage.overview',
+    kind: 'boolean',
+    layers: ['site'],
+    serverWide: 'the counts are of the whole server',
+    site: { value: true, lower: { mode: 'allow' } },
   },
 ]
 

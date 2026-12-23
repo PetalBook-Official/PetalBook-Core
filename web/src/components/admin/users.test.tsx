@@ -431,6 +431,19 @@ describe("a person's sessions and connected accounts", () => {
     expect(text()).toContain(tc.person.sessions.none)
   })
 
+  it('names each device by its client, with the user agent in the title', async () => {
+    await open('/admin', (d) => {
+      const amy = addPerson(d, 'amy')
+      const client = { platform: 'desktop', os: 'macos', browser: '', version: '1.2.0', build: 'b' }
+      d.admin.people[amy.id] = { sessions: [{ ...session('s1'), client }], links: [], passkeys: [] }
+      return `/admin/user/${amy.id}/sessions`
+    })
+    await settle(() => document.querySelectorAll('[data-slot="sessions"] li').length === 1, 'the session')
+    const name = document.querySelector('[data-slot="sessions"] li [title]')!
+    expect(name.textContent).toBe('PetalBook for macOS 1.2.0')
+    expect(name.getAttribute('title')).toBe('Firefox')
+  })
+
   it('ends every session at once, after asking', async () => {
     await open('/admin', (d) => {
       const amy = addPerson(d, 'amy')

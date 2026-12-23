@@ -85,10 +85,14 @@ export const signinZhCN = {
     intro: (email: string) => `账号将使用邮箱${lead(email)}${email}。`,
     joins: (org: string) => `账号将加入组织「${org}」。`,
     name: '姓名（可选）',
-    username: '用户名（可选）',
-    usernameHelp: '留空则根据邮箱地址生成。',
     submit: '创建账号',
     submitting: '正在创建……',
+  },
+  // 账号没有已验证的邮箱：进入应用之前告知登录用的用户名。
+  accountMade: {
+    title: '账号已创建',
+    body: (username: string) => `请使用 ${username} 登录。可以在账号设置中更改。`,
+    go: '继续',
   },
   // Coming back after a session ended (docs/api.md, "Why a session ended").
   ended: {
@@ -164,6 +168,8 @@ export const signinZhCN = {
     empty: '还没有通行密钥。',
     add: '添加通行密钥',
     adding: '正在添加……',
+    proceed: '继续',
+    confirmPrompt: '请在弹出的提示中确认。',
     nameLabel: '通行密钥的名称',
     nameHelp: '用于区分设备，例如「MacBook」或「手机」。',
     defaultName: '通行密钥',

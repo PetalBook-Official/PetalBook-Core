@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Fingerprint, KeyRound, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
@@ -36,7 +36,8 @@ interface Action {
   // What a screen reader hears for the item: the action and the method.
   aria: string
   icon: ReactNode
-  onClick: () => void
+  // `from` is the "…" button, for what the action opens to give focus back to (its item is gone by then).
+  onClick: (from: HTMLElement | null) => void
   disabled?: boolean
   destructive?: boolean
 }
@@ -181,7 +182,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
               label: ts.passkeys.rename,
               aria: t.fmt.labeled(ts.passkeys.rename, name),
               icon: <Pencil aria-hidden="true" />,
-              onClick: () => passkeyActions.rename(passkey),
+              onClick: (from) => passkeyActions.rename(passkey, from),
             },
             {
               id: 'delete',
@@ -232,8 +233,8 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
             </li>
           ))}
         </Rows>
-        <div className="hidden @min-[560px]/methods:block" data-slot="methods-table">
-          <table className="w-full table-fixed border-collapse overflow-hidden rounded-lg border text-sm">
+        <div className="hidden overflow-hidden rounded-lg border @min-[560px]/methods:block" data-slot="methods-table">
+          <table className="w-full table-fixed border-collapse text-sm">
             <caption className="sr-only">{ts.methods.title}</caption>
             <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>
@@ -298,24 +299,27 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
             </Button>
           </div>
         </Reveal>
-        {/* The providers are asked for after the account: their buttons open their room. */}
-        <Reveal open={linkable.length > 0}>
-          <div className="grid grid-cols-1 gap-2 @xl:max-w-sm">
-            {linkable.map((p) => (
-              <Button
-                key={`${p.kind}/${p.slug}`}
-                type="button"
-                variant="outline"
-                className="max-w-full min-w-0 justify-self-start gap-2"
-                onClick={() => void link(p)}
-              >
-                <ProviderIcon icon={p.icon} />
-                <span className="min-w-0 truncate">{ts.identities.link(p.name)}</span>
-              </Button>
-            ))}
-          </div>
-        </Reveal>
-        <AddPasskey account={account} />
+        {/* One column of buttons: the same room between every two of them. */}
+        <div className="flex flex-col gap-2" data-slot="methods-add-buttons">
+          {/* The providers are asked for after the account: their buttons open their room. */}
+          <Reveal open={linkable.length > 0}>
+            <div className="grid grid-cols-1 gap-2 @xl:max-w-sm">
+              {linkable.map((p) => (
+                <Button
+                  key={`${p.kind}/${p.slug}`}
+                  type="button"
+                  variant="outline"
+                  className="max-w-full min-w-0 justify-self-start gap-2"
+                  onClick={() => void link(p)}
+                >
+                  <ProviderIcon icon={p.icon} />
+                  <span className="min-w-0 truncate">{ts.identities.link(p.name)}</span>
+                </Button>
+              ))}
+            </div>
+          </Reveal>
+          <AddPasskey account={account} className="max-w-full self-start gap-2" />
+        </div>
       </div>
       {passkeyActions.dialogs}
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
@@ -340,11 +344,13 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
 
 // A method's actions, in the table and on the card alike: one "…" menu, the actions as its items (44 px to touch).
 function RowMenu({ row }: { row: Row }) {
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button
+            ref={trigger}
             type="button"
             variant="outline"
             size="icon-sm"
@@ -362,7 +368,7 @@ function RowMenu({ row }: { row: Row }) {
             disabled={a.disabled}
             variant={a.destructive ? 'destructive' : undefined}
             aria-label={a.aria}
-            onClick={a.onClick}
+            onClick={() => a.onClick(trigger.current)}
           >
             {a.icon}
             {a.label}

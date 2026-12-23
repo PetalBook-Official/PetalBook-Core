@@ -1,14 +1,21 @@
 // What a favorite is, in the app's terms: where it goes, what it is called, and the order moves.
 
-import type { Favorite, FavoriteRef } from '@/api/types'
+import type { Favorite, FavoriteKind, FavoriteRef } from '@/api/types'
 import type { SpaceUrls } from './urls'
 import { t } from '@/i18n'
 
 const VIEW = /^(folder|tag):(.*)#([^#]+)$/s
 
-// Where the favorite leads; null for one that is gone.
+// A later server may keep kinds that this app does not know.
+const KINDS: Record<FavoriteKind, true> = { page: true, folder: true, view: true }
+export const knownKind = (f: FavoriteRef): boolean => Object.hasOwn(KINDS, f.kind)
+
+// One of an unknown kind is shown if it has a title, or is gone and can be cleared; either way it stays in the list.
+export const shownFavorite = (f: Favorite): boolean => knownKind(f) || f.missing || !!f.name
+
+// Where the favorite leads; null for one that is gone, or of an unknown kind.
 export function favoriteHref(f: Favorite, urls: SpaceUrls): string | null {
-  if (f.missing) return null
+  if (f.missing || !knownKind(f)) return null
   if (f.kind === 'page') return urls.page(f.target)
   if (f.kind === 'folder') return urls.folder(f.target)
   const m = VIEW.exec(f.target)

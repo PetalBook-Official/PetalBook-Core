@@ -59,6 +59,21 @@ describe('a space open to its organization', () => {
     expect(names(fx)).toContain('手册')
   })
 
+  it('says where it is to who may read it, and an administrator who may not is told so', () => {
+    const fx = start()
+    const space = openedSpace(fx, ORG)
+    const where = () => fx.call('GET', `/api/spaces/${space.info.id}/tenant`)
+    const me = fx.data.admin.members[ORG][0]
+    for (const role of ['admin', 'member'] as const) {
+      me.role = role
+      expect(where().body).toEqual({ tenant: ORG })
+    }
+    delete space.access
+    expect(where()).toMatchObject({ status: 404, body: { error: 'not_found' } })
+    me.role = 'admin'
+    expect(where()).toMatchObject({ status: 403, body: { error: 'no_permission' } })
+  })
+
   it('is gone while the settings close it, and back when they do not', () => {
     const fx = start()
     const id = openedSpace(fx, ORG, 'edit').info.id

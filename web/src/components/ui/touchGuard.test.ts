@@ -20,6 +20,8 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 4,
     why: 'rows of the switcher (a row has its phone and its touch class), and its menu item',
   },
+  'components/ui/filter-chip.tsx': { max: 1, why: 'rows of a menu' },
+  'components/admin/usage/SpreadRing.tsx': { max: 1, why: 'rows of the version list (the whole row is the target)' },
   'components/ui/dropdown-menu.tsx': { max: 4, why: 'rows of a menu' },
   'components/ui/context-menu.tsx': { max: 1, why: 'rows of a menu' },
   'components/ui/action-menu.tsx': { max: 2, why: 'rows of the action list and its search field' },
@@ -46,6 +48,10 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
   'components/admin/reports/CloseDialog.tsx': { max: 1, why: 'label rows of checkboxes' },
   'components/admin/ReportsPanel.tsx': { max: 1, why: 'the two lines of a table cell, which clips a larger tap area' },
   'components/feedback/FeedbackDialog.tsx': { max: 3, why: 'label rows of checkboxes' },
+  'components/favorites/SidebarFavorites.tsx': {
+    max: 1,
+    why: 'a row of the sidebar that is no link: as tall as the links',
+  },
   'components/files/SetFieldDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/AppSidebar.tsx': {
     max: 7,

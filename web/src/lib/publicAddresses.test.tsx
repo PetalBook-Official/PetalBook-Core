@@ -261,6 +261,21 @@ describe('in a browser', () => {
   })
 })
 
+describe('the questions about /mcp', () => {
+  it('say which client asks, as every request of the person’s server does', async () => {
+    m = await mount(<Endpoint />, { signIn: true, fixtures: { mode: 'accounts', data: server } })
+    await settle(() => document.querySelector('output') !== null, 'the answers')
+    const asked = vi.spyOn(globalThis, 'fetch')
+    await act(async () => void (await m!.qc.resetQueries({ queryKey: ['mcp'] })))
+    await settle(() => asked.mock.calls.length >= 2, 'both asked')
+    for (const path of ['/.well-known/oauth-protected-resource/mcp', '/mcp']) {
+      const call = asked.mock.calls.find(([url]) => url === path)!
+      expect(new Headers(call[1]?.headers).get('PetalBook-Client')).toMatch(/^web\//)
+    }
+    asked.mockRestore()
+  })
+})
+
 describe('leadsElsewhere', () => {
   it('knows the own address, and does not throw at one that is still being typed', () => {
     expect(leadsElsewhere('/settings')).toBe(false)

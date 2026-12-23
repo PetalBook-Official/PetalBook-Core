@@ -13,6 +13,8 @@ The web app talks to the server only through this API.
 - Times are RFC 3339 strings in UTC (`2026-11-21T08:30:00Z`). `created` in a
   page's header is a date (`2026-11-21`).
 - Errors: a non-2xx status and `{"error": "<code>", "message": "<for people>"}`.
+  The server adds `request`, the request's number (see "What a client says it is,
+  and request numbers").
   `message` is an English sentence (a capital first, a full stop last) for people
   who use the API and read logs; it is not a contract and may change. A client
   decides by `error`, and the web app shows its own text in the language of the
@@ -166,6 +168,52 @@ place, and the first ends with `408 timeout`.
 with no more than 30 seconds between two bytes. Where no session is needed, a
 request has 30 seconds in all. A body that takes longer is refused with `408
 timeout`: nothing was changed, and the request can be sent again.
+
+## What a client says it is, and request numbers
+
+The web app, and a native shell for the requests it makes itself, send with
+every request:
+
+`PetalBook-Client: <platform>/<version> (os <os>; bridge <n>; web <build>)`
+
+- `platform`: `web`, `desktop`, `ios` or `android`. `os`: `windows`, `macos`,
+  `linux`, `ios`, `android`, `chromeos` or `other`.
+- `version` is the app's (`shell.info`), for `web` the interface build; `web` is
+  the interface build; `bridge` is sent in a shell only. A version or build is 1
+  to 32 of `0-9 A-Z a-z . + -`, starting with a letter or a digit; `unknown`
+  says that it is not known yet.
+- The whole header is at most 200 bytes. The parts in the parentheses come in
+  any order, each at most once; a part the server does not know is ignored.
+
+A header that is missing, given twice, too long or malformed reads as unknown:
+it is never an error and never written down as it was sent. **It is used for
+diagnosis and counts only, never for a permission, a lifetime or a limit**:
+anybody can write it. For the platform `web` the server works out the browser
+(`chrome`, `edge`, `firefox`, `safari`, `opera`, `other`) from the
+`User-Agent`; its version is not read.
+
+Where the API answers with a client, it is
+`{"platform", "os", "browser", "version", "build"}` (strings, `""` when not
+known), or `null` when nothing is known.
+
+**Request numbers.** Every answer of the API carries `PetalBook-Request-Number`:
+10 characters of Crockford's base 32, random, made by the server; one a client
+sends is ignored. An error body says it again as `request`. (It is not
+`PetalBook-Request`, the id of a write.)
+
+**Log lines.** A request that failed (5xx), was refused (4xx, except `401`, `429`
+and requests that match no route) or took longer than 2 seconds gets one line of
+the server's log with its number, the client (`platform.os`), the version, the
+route's pattern, the status and the duration, and nothing else: no path, query,
+person, address, title, search words, token or `User-Agent`. Streams, uploads,
+imports, downloads, exports and MCP are not slow for taking long. A request the
+client gave up (it went away before the answer) gets a line only for being
+slow; one that a deadline or the shutdown of the server ended gets its own.
+
+**With a session** the server keeps the client: when the session starts, or with
+the first request that says it; a version that was not known is filled in at
+once, any other change at most once an hour. It goes when the session does, and
+is in the person's account data.
 
 ## Languages
 
@@ -700,7 +748,8 @@ on). A browser on the server uses the address of its page.
 
 `role` is `admin`, `member` or `viewer` (see "The viewer role"). `username` is 2–32 characters of `a-z`, `0-9`,
 `.`, `_`, `-`, starting with a letter or digit; it is stored in lower case and
-upper case in a request is folded. `email` may be empty. It never decides which
+upper case in a request is folded, and one `@` before it is dropped (the app
+shows a username as `@tang`). See "Usernames" below. `email` may be empty. It never decides which
 account an identity signs in to, with one exception the administrators switch on
 per provider (see "Which account an identity signs in to"), and then only when
 `emailVerified` is `true`: the address came from a provider that vouched for it,
@@ -718,6 +767,42 @@ them alone (`PATCH /api/users/{id}`) or for their role (the 安全 settings,
 `true` for everyone of a required role; `PATCH` changes only the person's own
 mark. See "When a passkey is required".
 
+#### Usernames
+
+A username is a public, unique id: what tells two people of the same name apart.
+People are found and invited by their address, and nobody is asked for a
+username when they sign up.
+
+**It is made by the server**, for everybody who comes in themselves (set-up,
+registration, a mailed code, an invite, single sign-on, SCIM, an approved
+request to join) and for an account made by an administrator or on the command
+line without one: the display name's accents dropped, its Latin letters and
+digits in lower case joined with `-`, at most 20 characters (`user` when fewer
+than two are left), then `-` and a random number of five digits that nobody of that name has:
+`li-wen-48213`, `user-70364`. After three that are taken the number has eight
+digits. It is **never** made from the address,
+`preferred_username`, a UPN or anything else a provider says but the name. An
+account without a display name has its username for one.
+
+**Changing it** (`PATCH /api/account`): once in 30 days, and the first change of
+the one the server made is free. Sooner is `409 username_change_limit` with
+`nextAt` (RFC 3339), and nothing of the request is done. An administrator
+(`PATCH /api/users/{id}`) changes it at any time, which leaves the person's own
+time as it was. Closing a report with `clear_profile` starts the 30 days.
+
+**The old username is free at once**, for anybody, and so is that of a purged
+account; nothing is kept of it. Whoever takes it gets a name and nothing else:
+memberships, tokens, shares and authorship go by the account's id.
+
+**Reserved**: `admin`, `administrator`, `guest`, `local`, `petalbook`, `root`,
+`security`, `support`, `system` and all that begin with `deleted-` cannot be
+chosen in the app or given by an administrator (`400 username_reserved`). An
+account that has one keeps it and signs in with it; the command line may give
+one.
+
+**A display name is no address**: a `name` that holds something of the form `x@y`
+is `400 invalid` wherever one is typed. One that a provider sends is left out.
+
 #### The author of a commit
 
 What a person changes in a space is committed in their name. The author in Git
@@ -725,7 +810,7 @@ is their display name and an address the server makes, never their own, whether
 it is verified or not:
 
 ```
-Li Wen <01JD3K8Q7Z+li-wen-k7m2q@users.petalbook.invalid>
+Li Wen <01JD3K8Q7Z+li-wen-48213@users.petalbook.invalid>
 ```
 
 It is the account's id, `+`, the username at that time, and a domain that can
@@ -980,7 +1065,7 @@ for approval ends with a link back to the sign-in page.
 
 `POST /api/auth/email/finish` signs in, or, for an address no account has where
 registration would take it, answers the sign-up, which the page asks for an
-optional name and username and, when the site has them, the terms
+optional name and, when the site has them, the terms
 (`POST /api/auth/email/signup`). A domain whose organization approves its new
 people answers the request, and the page says it waits for the administrators.
 
@@ -990,14 +1075,15 @@ Creates the first administrator. Works only while there are no users; after
 that `409 exists`.
 
 ```json
-{"token": "…", "username": "kazuha", "name": "Kazuha", "password": "…", "captcha": {"id": "…", "answer": "…"}}
+{"token": "…", "name": "Kazuha", "password": "…", "captcha": {"id": "…", "answer": "…"}}
 ```
 
 `token` is the setup token the server prints in its log at start-up while
 there are no users (it also prints a link of the form
 `<public url>/setup#<token>`). Wrong token: `403 forbidden`, counted as a
-failure of the address. `name` defaults to the username. `captcha` is needed
-only when the `setup` context asks for one (see "Captcha"). `201` with
+failure of the address. The username is made from the `name` and is in the
+answer: with no address on the account it is what the person signs in with.
+`captcha` is needed only when the `setup` context asks for one (see "Captcha"). `201` with
 `{"user": {…}}` and a session cookie. The user gets a personal space.
 
 ### `POST /api/login`
@@ -1033,8 +1119,8 @@ order, and stops at the first refusal:
 5. The password, against the stored hash (or a dummy hash for a username nobody
    has, so both take as long).
 6. A wrong password (or no such user, or a user with no password) counts one
-   failure against the address, the username and the pair. If the username or
-   the pair has now reached the cap: `429 rate_limited`; otherwise
+   failure against the address, the identifier as typed (see "Failure caps")
+   and the pair. If the identifier or the pair has now reached the cap: `429 rate_limited`; otherwise
    `401 unauthenticated`. A disabled user is `401 unauthenticated` too, when
    the site's `accounts.disabledData` is off, or the password is wrong, or the
    account would be held (below): the message is the same in every case. While
@@ -1044,7 +1130,7 @@ order, and stops at the first refusal:
    (`ssoOnly`, see "Security settings"): `403 local_login_refused`; a passkey is
    required and the user has one: `403 passkey_required` (the page offers the
    passkey button).
-8. Success clears the username's and the pair's failures and gives back the
+8. Success clears the identifier's and the pair's failures and gives back the
    address's. A user who must have a passkey and has none gets the session with
    `hold: "passkey"`.
 
@@ -1202,13 +1288,11 @@ verified now is who it signs in):
 #### `POST /api/auth/email/signup`
 
 ```json
-{"ticket": "…", "name": "Ann", "username": "ann", "acceptTerms": true, "lang": "en-US"}
+{"ticket": "…", "name": "Ann", "acceptTerms": true, "lang": "en-US"}
 ```
 
-Makes the account a ticket is for and signs it in. `username` is optional:
-without it one is made from the address (its local part, with a number added
-when it is taken); a name that is given is held to the usual rules
-(`400 invalid`, `409 exists`). `name` is optional (the username without it).
+Makes the account a ticket is for and signs it in. `name` is optional (without
+it the account has its username for one, `user-` and a random number).
 `acceptTerms` must be `true` (`400 terms_required`): the terms the ticket named, or
 the content rules. A
 ticket that is unknown, expired or used is `404 signup_expired`; it is used up
@@ -1592,9 +1676,8 @@ For `intent: login`, in this order:
    provider from their account settings).
 3. When the registration mode of the tenant the account would land in is
    `open` (see "Registration"): a new member account (the
-   `name` claim; the username from `preferred_username` or the
-   part of `email` before `@`, made valid and unique; for SAML, the attributes
-   the provider maps). Its `email` is the provider's address, verified (by
+   `name` claim, or for SAML the attribute the provider maps; the username is
+   made from it, see "Usernames"). Its `email` is the provider's address, verified (by
    `provider:<slug>`) when the sign-in vouches for it, and then taken from an
    account that holds it unverified; left out when another account keeps it,
    or when it is outside ASCII while `users.emailNonAscii` is off. Never the
@@ -1627,19 +1710,18 @@ switched on by itself:
 
 | Context | Form | Counted failures |
 |---|---|---|
-| `login` | `POST /api/login` | wrong passwords, by address and by username |
+| `login` | `POST /api/login` | wrong passwords, by address and by the identifier as typed |
 | `invite` | `POST /api/invites/check`, `POST /api/invites/accept` | the address's failures |
 | `setup` | `POST /api/setup` | the address's failures |
 | `forgot` | `POST /api/password/forgot` (from 3.3; see "Password reset") | the address's failures |
 | `register` | `POST /api/register` (from 3.3; see "Registration") | the address's failures |
 
 Each context asks for a captcha either `always` or `after_failures` (the
-default, after 3): once the address, or for `login` the username, has that many
+default, after 3): once the address, or for `login` the identifier, has that many
 failures in the current window. The `login` count is by the identifier as typed
 (trimmed and lower-cased; an address counts as an address), whether it is a
 username, an address that belongs to an account or one that belongs to nobody,
-so what `GET /api/captcha?account=` answers never tells which is which. It is
-separate from the lockout, which counts by account. Passkey sign-in and single
+so what `GET /api/captcha?account=` answers never tells which is which. Passkey sign-in and single
 sign-on have no captcha.
 
 #### `GET /api/captcha?ctx={context}&account={username}&tenant={slug}`
@@ -1695,9 +1777,15 @@ starts of single sign-on keep their own allowance (30 a minute per address).
 
 **Failure caps** (`limits.maxFailures`, 10 by default, in a window of
 `limits.windowMinutes`, 15 by default). Failures are counted three ways: by
-address, by username, and by the pair. A window starts at a key's first failure
+address, by the identifier as typed, and by the pair. The identifier is
+trimmed, lower-cased and without the `@` before a username; an address is
+compared as addresses are. It is counted **as typed and never under the account
+it finds**: a wrong password for somebody's address does not count for their
+username, nor the other way round, because a refusal of one after failures
+with the other would tell that the two are one person. So an account with an
+address and a username has two counts. A window starts at a key's first failure
 and ends `windowMinutes` later. The address's count is checked before any hash
-or token is looked at; the username's and the pair's only after the password
+or token is looked at; the identifier's and the pair's only after the password
 turned out wrong. Over a cap: `429 rate_limited`, `Retry-After` until the
 window ends. Wrong setup and invite tokens count against the address.
 
@@ -1706,13 +1794,13 @@ is locked for `lockout.minutes` (15 by default, 1 to 10,080), however the window
 goes on, and the lock is checked before the password. `lockout.scope` decides
 which key is locked:
 
-- `ip_account` (the default, and the one to use): the address and the username
+- `ip_account` (the default, and the one to use): the address and the identifier
   together. Someone elsewhere cannot lock a person out, and an office behind one
   address is not locked out for one person's mistakes.
-- `ip`: the address, for every username.
-- `account`: the username, from every address. This refuses the right password
-  for the length of the lock, so anyone who knows a username can keep that
-  person out. The security page says so next to the choice and asks to confirm.
+- `ip`: the address, for every identifier.
+- `account`: the identifier, from every address. This refuses the right password
+  for the length of the lock, so anyone who knows a username or an address can keep that
+  person from signing in with it. The security page says so next to the choice and asks to confirm.
 
 A locked attempt is `429 rate_limited` with `Retry-After` until the lock ends,
 and is recorded in the audit log.
@@ -1791,16 +1879,17 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 |---|---|---|
 | `connection_provider_changed` | a provider was configured, changed or removed (administrators; secrets as `"changed"`) | `provider`, `type` |
 | `account_connected`, `account_disconnected` | a person connected or disconnected an account of a provider | `provider`, `login` |
-| `login` | a session was started. The row's `actor` and `user` are both the person who signed in (a refused sign-in, `login_failed`, has no `actor`) | `method` (`password`, `passkey`, `email_code`, `oidc`, `saml`, `github`), `provider` (slug), `created` (an account was made) |
+| `login` | a session was started. The row's `actor` and `user` are both the person who signed in (a refused sign-in, `login_failed`, has no `actor`) | `method` (`password`, `passkey`, `email_code`, `oidc`, `saml`, `github`), `provider` (slug), `created` (an account was made), `client` (such as `desktop.windows` or `web.chrome`, when the request said it), `clientVersion` (apps only) |
 | `email_code_sent` | a sign-in code was mailed (`POST /api/auth/email/begin`; written after the answer) | `email` (as stored), `purpose` (`signin`, with the account as `user`; `signup`) |
 | `saml_logout` | a SAML identity provider's logout request ended sessions (category `signins`; one row per person, and one with no person when it found none) | `provider` (slug), `sessions` (how many), `by` (`identity_provider`) |
 | `provider_saml_key`, `tenant_provider_saml_key` | the rotation of a SAML provider's signing key moved | `slug`, `step` (`started`, `finished`, `cancelled`) |
-| `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `bad_code` (a mailed code; written at most once a minute per address), `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has; no `actor`. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written |
+| `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `bad_code` (a mailed code; written at most once a minute per address), `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has; no `actor`. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written; `client` and `clientVersion` as for `login` |
 | `rate_limited` | a key first went over the per-minute limit or a failure cap in a window (once per key and window, not per request) | `limit` (`per_minute`, `ip`, `username`, `pair`) |
 | `lockout` | a key was locked | `scope`, `minutes` |
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
 | `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`) |
-| `sessions_ended` | a site administrator ended a person's session or all of them | `by` (`admin`), `count` |
+| `sessions_ended` | a site administrator ended a person's session or all of them, or a person ended their own | `by` (`admin`, `self`), `count` |
+| `sessions_viewed` | a site administrator looked at another person's sessions; at most once an hour for the two; the audit log shows it to the site's administrators only, and the person's own account data has it too, saying only that an administrator looked | |
 | `passkey_added`, `passkey_removed` | a passkey was registered or deleted | `passkey`, `by` (`user`, `admin`) |
 | `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`) |
 | `secret_changed` | a secret of the site or of a tenant was set or cleared (see "Secrets") | `name`, `scope` (`site`, `tenant`), `change` (`set`, `cleared`); never the value. The captcha's secret and the mail password also write it, through their own forms, as `setting_changed` with `key` `captcha.secret` and `to` `"changed"`, and `mail_changed` |
@@ -1816,7 +1905,7 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `domain_missing`, `domain_lapsed` | the daily recheck first did not find a verified domain's record; 7 days later still not, and the claim lapsed (with a notification) | `domain`, `check`; `domain`, `missingSince`, `check` |
 | `domain_assigned`, `domain_unassigned` | a site administrator moved a verified domain to the tenant, or away from it (each tenant's row names only the domain) | `domain` |
 | `join_auto` | an address of a domain whose join is `auto` confirmed its registration: the account is in the tenant (3.6 d5); or an account that exists was put in by it at sign-in, when it verified such an address, or when it asked (3.7) | `username`, `email`, `domain`; `role` (3.7) |
-| `join_requested` | a request to join was filed (with a notification to the tenant's administrators): a confirmed registration of a domain that asks, a registration or a single sign-on or a domain's join held for approval (5.14), an account asking, or an account's automatic join held at its sign-in | `request`, `username`, `email`, `domain` |
+| `join_requested` | a request to join was filed (with a notification to the tenant's administrators): a confirmed registration of a domain that asks, a registration or a single sign-on or a domain's join held for approval (5.14), an account asking, or an account's automatic join held at its sign-in | `request`, `username` (`""` while there is no account; so in the rows below), `email`, `domain` |
 | `join_approved`, `join_denied` | an administrator approved (the account is made; with a notification to it) or denied a request | `request`, `username`, `email`, `domain`; `role` (approved) |
 | `join_withdrawn` | the person withdrew their request from the waiting page | `request`, `username`, `email`, `domain` |
 | `join_cancelled` | a waiting request was canceled because its domain went (one row each) | `request`, `username`, `email`, `domain`, `reason` (`join_off`, `removed`, `lapsed`, `moved`) |
@@ -1835,6 +1924,8 @@ The codes of this section, besides those of "Conventions":
 |---|---|---|
 | `captcha_failed` | 400 | a captcha was required and missing, wrong, expired or used, or a third-party check failed |
 | `rate_limited` | 429 | the per-minute limit, a failure cap or a lockout; `Retry-After` in seconds |
+| `username_change_limit` | 409 | the person changed their username within 30 days (`PATCH /api/account`); `nextAt` says when they may again |
+| `username_reserved` | 400 | a username that cannot be chosen (see "Usernames") |
 | `local_login_refused` | 403 | `ssoOnly` is in effect and a non-administrator signed in with a password or a passkey, or accepted an invite with a password |
 | `passkey_required` | 403 | the password was right but this person must use a passkey; or the session is held until a passkey is registered |
 | `passkey_failed` | 401 (sign-in), 400 (registration) | the ceremony is unknown or expired, or the credential did not verify |
@@ -1904,9 +1995,11 @@ that the user has no linked account at.
 `{"user": {…}}`. `lang` is the account's language (see "Languages"): read
 loosely, stored as a registry tag, `400 invalid` when it reads as no language;
 it is not audited and sends no message. A changed `email` makes `emailVerified` `false` (ask for the
-link with `POST /api/account/email/verify`); the old address is sent a note. A
-changed `username` is as at sign-up (`409 exists` when taken); the old one signs
-in no more. Each change is audited as `user_changed` with `old`.
+link with `POST /api/account/email/verify`); the old address is sent a note, and
+stays on the account as another address when it was verified (see "More than one
+email address"). A changed `username` is `409 exists` when taken, `400 username_reserved`, and at most
+once in 30 days (`409 username_change_limit` with `nextAt`; see "Usernames"); the
+old one signs in no more. Each change is audited as `user_changed` with `old`.
 
 An `email` that **another account holds unverified** is not refused (whoever proves
 an address owns it). The account keeps its address, a link goes to the new one
@@ -1998,6 +2091,24 @@ changed then, the repository tokens included. `404 not_found` for one the person
 does not have. Whether it may go and its removal are one step, and the
 repository tokens it holds go with it; the platform is asked to revoke the
 grant afterwards (best effort). Linking again afterwards works. `DELETE /api/account/links/{id}/repos` drops only the tokens.
+
+### Signed-in devices
+
+A person's own sessions: each is one sign-in of an app or a browser. There is no
+device id or fingerprint. An API token is answered `403 token_scope`; a view as a
+person and the session of a disabled account do not reach these. No
+re-verification is asked.
+
+- `GET /api/account/sessions`: `{"sessions": [{"id", "client", "userAgent",
+  "method", "created", "lastUsed", "current"}]}`, the one used last first.
+- `DELETE /api/account/sessions/{id}`: `204`; `404 not_found` for a session
+  that is not the caller's. The current one may be ended too.
+- `DELETE /api/account/sessions`: ends all but the current one, `200
+  {"ended": n}`.
+
+A browser whose session was ended is answered `401` with
+`signed_out_elsewhere`. `sessions_ended` is written with `by: "self"` and
+`count`.
 
 ### Account passkeys
 
@@ -2237,7 +2348,7 @@ as for a person who does not exist, so nothing tells them the page is there.
 
 #### `GET /api/users/{id}/sessions`
 
-`{"sessions": [{"id", "userAgent", "method", "created", "lastUsed"}]}`, the one used
+`{"sessions": [{"id", "userAgent", "method", "created", "lastUsed", "client"}]}`, the one used
 last first (a person keeps at most a few). `userAgent` is the browser's name for
 itself, cut to 200 bytes, `""` when it sent none; `method` is how they signed in:
 `password`, `passkey`, `sso:{provider slug}`, `invite`, `registration` or `setup`
@@ -2246,7 +2357,12 @@ keeps, never the cookie. A session held until the person registers a passkey has
 `"held": true`. The session of the request itself (the administrator looking at
 their own page) has `"current": true`, so a client can mark it "this device" and
 ask before it is ended. The server does not know where a sign-in came from, so there is no
-place.
+place. `client` is what the client said it is (see "What a client says it is, and
+request numbers"), `null` when it said nothing. Looking at another person's list is
+written to the audit log as `sessions_viewed`, at most once an hour for each
+administrator and person. The log shows these rows to the site's administrators;
+the person finds them in their own account data (see "Download my account data"),
+which says that an administrator looked and not who.
 
 #### `DELETE /api/users/{id}/sessions/{session}`
 
@@ -2299,8 +2415,8 @@ administrator confirms it or the person does. From milestone 3.1 the body may al
 "Server storage", "Exemptions").
 
 Editing a person (an administrator's page of them). The body may also have
-`name` (1 to 100 characters) and `username` (as at sign-up; `409 exists` when
-taken, also by a retired name). A site administrator edits anyone; changing
+`name` (1 to 100 characters) and `username` (`409 exists` when
+taken, `400 username_reserved`; at any time, see "Usernames"). A site administrator edits anyone; changing
 another site administrator needs `site.admins.manage`; a tenant administrator
 edits only the people of their own tenant (`404` for another tenant's) and never
 a site administrator (`403 forbidden`). `emailMode` says what to do with a new
@@ -2364,13 +2480,14 @@ in the tenant.
  "tenant": "01JD3M9RTE", "siteAdmin": false, "lang": "en-US"}
 ```
 
-Only `username` is required. `name` defaults to the username; `role` is `member`
+Every field is optional. Without a `username` one is made from the `name` (see
+"Usernames"); `name` defaults to the username; `role` is `member`
 (the default), `viewer` or `admin`; `lang` (a language, see "Languages") is the
 account's language: the message sent to the person is in it, and so are the
 names of their personal space and its inbox. Left out, the account's `lang` is
 `""` (the first sign-in gives it one), and the message and the names are in the
-default language in effect for the account's organization. The rules are sign-up's: the username
-as in `POST /api/invites/accept` (`409 exists` when taken, or retired), the address
+default language in effect for the account's organization. A `username` that is given
+is `409 exists` when taken and `400 username_reserved` when it is; the address is
 as in "Email as the unique UPN" (`409 email_taken` when any account holds it,
 verified or not).
 
@@ -2465,8 +2582,8 @@ neither used nor expired.
 ### `POST /api/invites/check` (public)
 
 `{"token": "…", "captcha": {…}}`. `200` with
-`{"role": "member", "expires": "…", "username": "", "name": "", "email": ""}`
-(the last three are what the invite fills in: see `POST /api/admin/tenants`; an
+`{"role": "member", "expires": "…", "name": "", "email": ""}`
+(the last two are what the invite fills in: see `POST /api/admin/tenants`; an
 ordinary invite has them empty), or `404 not_found` for a token that is
 unknown, used or expired (a failure of the address). `captcha` as for the
 `invite` context. The answer also has `tenant` (`{"id", "slug", "name"}`, or
@@ -2475,17 +2592,17 @@ unknown, used or expired (a failure of the address). `captcha` as for the
 ### `POST /api/invites/accept` (public)
 
 ```json
-{"token": "…", "username": "tang", "name": "Tang", "password": "…", "captcha": {…}}
+{"token": "…", "name": "Tang", "password": "…", "captcha": {…}}
 ```
 
 `201` with `{"user": {…}}` and a session cookie; the user gets a personal
 space. `409 sign_in_required` when the invite was sent to an address a live
 account holds verified: it is for that person, who signs in to the account and
 accepts it there (`POST /api/account/invites/accept`, "Joining as an account"
-below); it is told to the holder of the link only. A `username` or `name` left empty (or out) takes what the invite fills
-in; the invite's `email`, if it has one, becomes the account's (not verified).
-`404 not_found` for a bad token, `409 exists` when the username is
-taken (the invite stays usable). While `ssoOnly` is in effect, an invite for
+below); it is told to the holder of the link only. A `name` left empty (or out) takes what the invite fills
+in; the username is made from it, and is in the answer: with no address on the
+account it is what the person signs in with. The invite's `email`, if it has one, becomes the account's (not verified).
+`404 not_found` for a bad token. While `ssoOnly` is in effect, an invite for
 the `member` role cannot be accepted with a password: `403 local_login_refused`
 (the page offers the providers instead, which accept it with
 `intent: "invite"`); an account made that way could never sign in.
@@ -2673,7 +2790,8 @@ never merged into one ranked list.
 personal space). It exists so that a link to `/s/{space}` of an organization other than the
 current one can open it there without asking every organization. It is a space route that
 reads nothing of the space (index only, so an evicted space is not restored): it needs the
-`read` permission. A person who is not a member of the space is told `404 not_found` "No
+`read` permission, which everyone in the organization has in a space that is open to it (see
+"Sharing: a space open to its organization"). A person who may not read the space is told `404 not_found` "No
 such space.", exactly as for a space that does not exist (an administrator of the space's
 own organization who cannot read it gets the `403 no_permission` every space route gives
 them). A person who is not an active member of the space's organization (suspended, or
@@ -8006,6 +8124,10 @@ the index and the settings in one go: no page file is read.
   puts the favorites in that order: those named first, the rest after in the
   order they had; names that are not favorites are ignored. Answers the list.
 
+A favorite of a kind a server does not know (kept by a later version) is listed
+with `missing: false` and its target as `name`. `DELETE` and `PUT …/order` take
+it; one that is not on the list is `400 invalid`, and none can be added.
+
 Moving or renaming a folder (see `POST …/folders/move`) changes, once it has
 succeeded, the paths of the favorites of every person in the space: of the
 folder, of the folders below it, and of the saved views of those folders. A
@@ -9333,8 +9455,9 @@ and tested:
   and is at most 300 characters; a path with a query or a fragment is
   refused (`400 invalid`), the web app cuts them off first, and cuts a
   path that is longer (as it is written, percent-encoded) to 300 characters. `diagnostics:
-  true` adds `{"version"?, "userAgent", "screen", "language"}`: the server
-  writes `userAgent` (the request's, cut to 300 characters) and, only on
+  true` adds `{"version"?, "userAgent", "client", "screen", "language"}`: the
+  server writes `client` (see "What a client says it is, and request numbers"),
+  `userAgent` (the request's, cut to 300 characters) and, only on
   feedback to the `site`, `version` (its own): feedback to an organization is
   read by its administrators, who are not told the build (see "Meta"), so it
   carries none and a reader copes with its absence; the client sends the other two beside it (`"screen":
@@ -9643,8 +9766,8 @@ daily cleanup. The only administrator of the site is the one exception.
     themselves. A site administrator's account needs `site.admins.manage` as
     anywhere.
   - `clear_profile` removes the picture and sets username and name to one generated
-    neutral name (`user-` and 8 characters), which `username` in the result and the
-    notice say. The sessions stay. The person can choose a name again.
+    neutral name (`user-` and a random number), which `username` in the result and the
+    notice say. The sessions stay. The person can choose a name again, and a username after 30 days.
   - `clear_profile` and `disable_account` change how a person signs in: the call is
     `403 reverify_required` before anything is done when the session is not fresh.
 
@@ -10280,8 +10403,8 @@ and tested:
   an account's credentials or addresses.
 - **Making a person**: the address is `userName`, on a verified domain of the
   organization (`400 invalidValue` otherwise); the person is the account that
-  holds it verified, or a new account (username from the address, made unique;
-  the address verified with `verifiedBy` `scim`; no password). An address another
+  holds it verified, or a new account (`displayName` as the name, the username
+  made from it; the address verified with `verifiedBy` `scim`; no password). An address another
   account holds only unverified does not block this: the new account takes it,
   as a confirmed sign-up does, and the claim goes. The role is the
   organization's `domains.joinRole` (member unless it says viewer), never
@@ -10518,7 +10641,7 @@ its discovery), no redirect followed, an answer of at most 1 MiB, 10 seconds.
   document (`userinfo_endpoint`, an `https` address; a provider made from a
   template has none). It is asked, once, with the access token, only when the ID
   token lacks something the provider's configuration needs: the address
-  (`email`), a name (neither `name` nor `preferred_username`), the
+  (`email`), a name (`name`), the
   verification of the address (`email_verified`, except for an Entra ID
   provider, which never sends it and whose addresses are never trusted for it),
   or, with groups on (sync, `allow` or `adminGroups`), the groups claim (not
@@ -11396,6 +11519,8 @@ Counting only: nothing is limited or refused because of it.
   caller's scope; else `404`) is one site: the item above without `now`, `before` and `days`, with `"day"`,
   `"today"`, `"yesterday"`, `"days7"`, `"days30"` (each N) and `"series"` (as above, of this site). A space that
   never sent anything answers with zeros.
+- `GET /api/spaces/{space}/publishing/traffic` (who manages the space) is the same answer for the caller's own
+  space. An opening is an opening, never a visitor: nobody is told apart.
 
 ### GitHub Pages
 
@@ -11599,6 +11724,98 @@ Counting only: nothing is limited or refused because of it.
 A reader's request is one file read (plus one attachment read). Rendering
 happens once per commit of a public page, in the background after the commit,
 not in the request that saved it. The publish store holds HTML only.
+
+## Usage by platform and version
+
+How many people and devices used which platform and version of the client.
+**Counts only, for the site's administrators** (`site.status.read`); an
+organization's console has nothing of it, as in a small organization a count
+names somebody. A device is a sign-in; there is no device id. An app or a
+browser that also opened an organization's own address has a sign-in there too:
+it is one device on the day it went there, and one for each address on the days
+after. API tokens, MCP and the sessions of disabled accounts are not counted.
+
+A session is counted on its first use of a UTC day, and again under a new
+version it says that day, once under each version however often it changes. A
+person is counted once a day under each client, however many sessions they use. A platform or version that was counted as
+unknown and is said later the same day is moved. At most 200 versions a day are
+kept apart, more are counted as `other`. The counts are kept 13 months. The site
+setting `usage.overview` (default on) turns counting off; what was counted goes
+by its age, and a session used only while it was off is in no figure.
+
+`GET /api/admin/usage/clients?period=today|days7|days30` (default `today`;
+`400 invalid` otherwise). With the setting off: `{"enabled": false}`. Else:
+
+```
+{"enabled": true, "since": "2026-12-01" | null, "day": "…", "period": "…",
+ "total": {"now": N, "before": N | null},
+ "series": [{"day", "people", "devices", "appDevices", "browserDevices"}],
+ "clients": [{"client", "now": {"people", "devices"}, "before": {…} | null,
+              "days": [30 numbers], "firstSeen": "…"}],
+ "versions": [{"client", "version", …the same…, "state": "new" | "leaving" | ""}]}
+```
+
+- `N` is `{"people", "devices", "appPeople", "browserPeople"}`. `since` is the
+  first day with a count. `series` and `days` (people) are 30 days, the oldest
+  first.
+- A `client` is `desktop.windows|macos|linux|other`, `ios`, `android`,
+  `web.chrome|edge|firefox|safari|opera|other` or `unknown`. Only apps have
+  `versions`; `unknown` is the version of an app that did not say it.
+- For 7 and 30 days, people are those with a session of the client counted in
+  the period and devices those sessions, never less than the highest single day.
+  A session that changed its version is under the version it has now.
+- `before` is yesterday, the 7 days before or the 30 days before; `null` when
+  there is no count of it (nobody was counted yesterday, say, as the setting was
+  off).
+- `clients` and `versions` are those used in the last 30 days, the most people
+  first. `new`: first counted within the last 7 days, while the counts are older
+  than that. `leaving`: used in the last 30 days, and with no people in the last 7.
+
+### Versions of a platform
+
+Who is, and was, on which version of an app. `GET /api/admin/usage/versions?client=&from=&to=`, with the same
+permission as `/api/admin/usage/clients`.
+
+**The state of a day** is every person who used an app within the 30 days that end with the day, once per client, at
+the version of the sign-in of that client they used last (used at the same moment: the higher version), and every
+such sign-in once, at its own version. Restricted sessions and sign-ins that are gone (signed out) are not in it.
+This is a different count from the periods above, which go by the days a session was counted.
+
+The server writes the state of a day after it has ended, once; a written day does not change. A sign-in used
+between midnight and the writing counts with what it says then, a small error. A day that was missed (the server
+was not running, or counting was off) is not made up later, and a day on which the hourly look found
+`usage.overview` off has no state. Until a first day has been written, a day with nobody on any app is not written
+(it may be one before the server); after that, such a day is written with nobody. The days are kept 13 months. At most 200 versions a day are kept apart, over all
+clients, those with the most people (then the newer); the rest are summed under `other` of their client.
+
+**The order of versions** is decided by the server alone: 1 to 4 numbers compared as numbers, missing ones 0 (`1.2`
+is `1.2.0`); a pre-release is older than its release, by the rules of semantic versioning; what follows `+` does not
+count. What is no version number, `unknown` and `other` cannot be compared.
+
+- `client`: `desktop.windows|macos|linux|other`, `ios` or `android`; left out, the one with the most people now
+  (then by name). A platform nobody uses is no error.
+- `from`, `to`: UTC days (`YYYY-MM-DD`), both included; both left out, the last 30 days. A given `from` before
+  `since` is moved up to it (with nothing kept yet, to today), and never past `to`.
+- `400 invalid`: a `client` that is no app platform, a malformed day, only one of `from` and `to`, `from` after
+  `to`, or `to` after today.
+
+With the setting off: `{"enabled": false}`. Else:
+
+```
+{"enabled": true, "client": "desktop.windows" | "", "today": "…", "from": "…", "to": "…",
+ "since": "…" | null,
+ "clients": [{"client", "people", "devices"}],
+ "versions": [{"version", "rank": 1 | null}],
+ "days": [{"day", "counted": true, "people": [], "devices": []}]}
+```
+
+- `client` is `""` when no app was ever used. `since` is the first day whose state is kept.
+- `clients`: the platforms with their people now, the most first; those only seen on kept days have 0.
+- `versions`: every version of this client on any kept day or now, whatever the range. `rank` 1 is the newest,
+  equal versions share a rank and no rank is left out; `null` cannot be compared. The ranked ones come first, then
+  by text. At most 200, those that had the most people, and the rest under `other`.
+- `days`: each day of the range, the oldest first, with numbers in the order of `versions`. A day that was not
+  counted has `counted: false` and empty arrays. Today is worked out from the sign-ins as they are.
 
 ## Preferences
 
@@ -11909,7 +12126,7 @@ petalbook token revoke --space DIR [--state-dir DIR] [--database URL] ID|PREFIX
 
 The three flags that find the state database are those of `petalbook draft`.
 For a server in accounts mode, `--data DIR [--database URL]` with
-`--user USERNAME` lists or revokes that user's tokens (for an administrator who
+`--user EMAIL|USERNAME` lists or revokes that person's tokens (for an administrator who
 cannot sign in); tokens in accounts mode are created through the app.
 
 - `create`: `--access` defaults to `read`, `--expires` to `90d` (`Nd` with `N`
@@ -12728,18 +12945,16 @@ spaces or pages.
 Site administrators; `403 feature_off` while `features.tenancy` is `false`.
 
 ```json
-{"slug": "acme", "name": "Acme", "admin": {"username": "wu", "name": "Wu", "email": "wu@acme.example"}}
+{"slug": "acme", "name": "Acme", "admin": {"name": "Wu", "email": "wu@acme.example"}}
 ```
 
 `201` with the tenant. `admin` is optional: when given, the answer also has an
 `invite` (as `POST /api/invites` answers, role `admin`, 7 days) for the first
 administrator of the tenant; the link is shown once, and nothing is mailed.
-The invite **fills in** the form that accepts it: it has `username` (normalized
-as a username is), `name` and `email` (each `""` when not given), `POST
-/api/invites/check` answers them (below), and the account the invite makes gets
-the `email` (not verified). Each of the three may be left out, `username`
-too: the person then picks one when they accept (`POST /api/invites/accept`
-needs it). They are checked as `POST /api/invites` checks them (an ASCII
+The invite **fills in** the form that accepts it: it has `name` and `email`
+(each `""` when not given), `POST /api/invites/check` answers them (below), and
+the account the invite makes gets the `email` (not verified). Either may be left
+out. They are checked as `POST /api/invites` checks them (an ASCII
 address with something on both sides of the `@`, a name of 1 to 100 characters
 with no control characters), before the tenant is made: `400 invalid` for one
 that is not valid, and no tenant is made. `409 exists` for a slug taken, `409 slug_reserved` for a reserved one (admin, api, support, petalbook, login and the like);
@@ -12787,8 +13002,8 @@ tenants.
 ### Features
 
 A **feature** is a whole thing a tenant may or may not have: a boolean setting
-named `features.*` (and `mail.ownSender` and `accounts.multipleEmails`, which
-are off by default), on unless a rule, a plan or the tenant says otherwise (see "Settings by layer"). Every route of the API says in
+named `features.*` (and `mail.ownSender`, which is off by default, and
+`accounts.multipleEmails`), on unless a rule, a plan or the tenant says otherwise (see "Settings by layer"). Every route of the API says in
 the server's route table which feature it belongs to, or that it belongs to
 none, and one check answers for all of them: **while the caller's tenant does
 not have the feature, the route is `403 feature_off` before its handler runs**
@@ -12814,8 +13029,7 @@ not have the feature, the route is `403 feature_off` before its handler runs**
   chooses, so the route declares none);
   `POST /api/admin/tenants` (`features.tenancy`);
   `POST /api/account/emails`, `…/emails/verify`, `…/emails/primary` and
-  `DELETE /api/account/emails/{email}` (`accounts.multipleEmails`, a feature
-  that is off by default);
+  `DELETE /api/account/emails/{email}` (`accounts.multipleEmails`);
   `POST`/`DELETE /api/admin/spaces/{space}/view` (`features.adminView`, through
   its key). Checks that depend on more than the switch stay where they are: a
   token or an OAuth access token is refused with `feature_off` (also at `/mcp`)
@@ -12914,7 +13128,7 @@ that have a tenant layer, and those with layers `["site"]` that a site
 administrator may set for one tenant (`forTenant: true` in `GET
 /api/admin/settings`: `storage.assets.ownStorageExempt`, `exports.days`). A
 site-only setting that must be the same for every tenant says why in
-`serverWide` there (`recycle.days`, `exports.maxBytes`, `users.reuseUsernames`,
+`serverWide` there (`recycle.days`, `exports.maxBytes`,
 `users.emailNonAscii`, `accounts.disabledData`) and is not in this list.
 
 **The default organization (`0000000000`) has no layer of its own: it follows
@@ -13192,7 +13406,7 @@ reset"), and takes the same `?tenant=`, so the sign-in page shows the links.
 #### `POST /api/register`
 
 ```json
-{"tenant": "default", "username": "tang", "name": "Tang", "email": "tang@example.com",
+{"tenant": "default", "name": "Tang", "email": "tang@example.com",
  "password": "…", "acceptTerms": true, "captcha": {"id": "…", "answer": "…"}, "lang": "zh-CN"}
 ```
 
@@ -13206,17 +13420,14 @@ The server checks, in this order, and stops at the first refusal:
    instead, under `open` and `invite`; under `closed` the join is off; see
    "Joining an organization".
 3. The `register` captcha context: `400 captcha_failed`.
-4. The fields: `400 invalid` (username form as for a User, name 1 to 80
-   characters, the password rule of "Signing in", an address of at most 254
+4. The fields: `400 invalid` (name 1 to 80 characters and no address, the password rule of "Signing in", an address of at most 254
    bytes, ASCII only, that parses as one plain `local@domain`; see "Email
    addresses are ASCII").
 5. `registration.domains` not empty and the address's domain not in it (a
    domain also allows its subdomains): `400 email_domain_not_allowed`.
 6. `acceptTerms` not `true`: `400 terms_required` (the terms, or with no terms
    address the content rules; see "Reports and content rules").
-7. The username taken by an account or by a pending registration:
-   `409 exists`. (Usernames are not secret: they are shown to fellow members.)
-8. The tenant's registrations in the last hour at `registration.perHour`, or
+7. The tenant's registrations in the last hour at `registration.perHour`, or
    1,000 pending: `429 rate_limited`.
 
 Then `202` with `{"sent": true}`, **always the same** whether or not a message
@@ -13224,15 +13435,14 @@ goes out, so the answer never tells whether an address has an account:
 
 - if an enabled account of the tenant already has this verified address (not
   verified by a tenant administrator alone, see "Password reset"), no account
-  is made: the username is held for 24 hours by a registration whose link is
-  never sent, as it would be for a free address, so asking for the same
-  username again answers `409 exists` either way; and the account's stored
+  is made: a registration whose link is never sent is stored, as for a free
+  address, so the work is the same either way; and the account's stored
   address (not the one typed) gets "you already have an account" with a link
   to reset the password;
 - if the address got 3 messages of this server in the last hour, or the caller's
   address 5, nothing is sent (and nothing is said);
-- otherwise a **pending registration** is stored (the password already hashed,
-  the username reserved) and the address gets a link
+- otherwise a **pending registration** is stored (the password already
+  hashed) and the address gets a link
   `<public url>/register/confirm#<token>`, valid 24 hours.
 
 The account is made only when the link is followed: an address nobody controls
@@ -13250,8 +13460,8 @@ domain asks for approval makes no account and answers `202 {"request": …}`
 `404 not_found` for a token unknown, used or expired (a failure of the
 address); `403 invite_required` or `403 registration_closed` when the mode
 tightened since (pending registrations are not honored after it: the mode is
-asked again here); `409 people_limit` when the tenant is full; `409 exists` when the username
-was taken in between by an administrator. `registered` goes to the audit log.
+asked again here); `409 people_limit` when the tenant is full. The username is
+made here, from the name. `registered` goes to the audit log.
 
 #### Organizations people create themselves
 
@@ -13300,7 +13510,7 @@ every tenant's rows as before.
   (`perPerson` 0, the server's 1,000 tenants, `perHour`, 1,000 pending) are
   checked before anything is written (`perHour` is counted again at confirm, from the
   organizations made in the last hour: `403 org_limit`); over one the answer is still `202`, no
-  username or slug is held, and the address gets a message that says no
+  slug is held, and the address gets a message that says no
   organization was made.
 - `POST /api/register/confirm` makes, **in one transaction**, the tenant
   (`origin: "self"`, `createdBy` the new person, the plan of `orgCreation.plan`)
@@ -13399,7 +13609,7 @@ the account's `email` is no longer the one it was sent to.
 
 #### More than one email address
 
-Behind the layered setting `accounts.multipleEmails` (a feature, off by
+Behind the layered setting `accounts.multipleEmails` (a feature, on by
 default: the site allows, restricts or locks it, and a tenant decides inside).
 While it is on, a person may have up to 10 addresses on their account. One is
 the **primary**: the UPN, shown as the account's `email`, where notices go.
@@ -13424,6 +13634,20 @@ address"), and the rule of who holds an address applies to each.
   addresses; `400 invalid`, `400 email_not_ascii`, `409 mail_not_configured`;
   `429 rate_limited` by the mail caps (3 messages an hour to an address, 5 an
   hour from one caller).
+- **The first address.** On an account without any address (the first
+  administrator, an account made with a username alone), the first one whose
+  link is followed becomes the primary one, whether it was a row or a claim. An account that
+  loses an unverified primary to whoever proved it has its oldest verified
+  address as the primary again.
+- **A new primary typed in the profile** (`PATCH /api/account` with an `email`):
+  it is the primary at once, unverified until its link is followed. The old
+  primary, when the person holds it verified, stays as another address and
+  goes on signing in; one that was not verified is replaced. Typing an address
+  the account already holds verified, or another spelling of the same mailbox,
+  makes it the primary, verified as it was. `409 email_limit` when the account
+  has 10 addresses already; `409 primary_email` for `""` while it has others;
+  `409 last_method` when a verified address would go and nothing else signs the
+  person in.
 - **Verify again.** `POST /api/account/emails/verify` with `{"email", "lang"}`
   sends a new link (the earlier link of that address stops working; links of
   the account's other addresses keep working). `202`. The primary is
@@ -13436,6 +13660,8 @@ address"), and the rule of who holds an address applies to each.
   primary stays as another address. The new and the old primary are told.
 - **Remove.** `DELETE /api/account/emails/{email}`: `204`, with the links sent
   to it; for a pending claim it withdraws the claim (its link stops working). Never the primary: `409 primary_email` (make another primary first).
+  `409 last_method` for the last address the person holds verified when nothing
+  else signs them in (no password, passkey or linked sign-in that works).
   The primary is told, and the removed address when it was verified.
 - Every add, confirmation, primary change and removal is audited:
   `email_added`, `email_verified` (with `primary`), `email_primary_changed`
@@ -13446,14 +13672,25 @@ address"), and the rule of who holds an address applies to each.
   the primary or another (`POST /api/login`'s `username` may be an address;
   `POST /api/password/forgot`'s `login`). A reset link sent to an address
   stops working once the account no longer signs in by it.
+- **Giving something to an address** (`POST /api/spaces/{space}/members/batch`,
+  `POST /api/admin/groups/{group}/members/batch`, `POST /api/admin/members/batch`)
+  finds only the person who holds it verified (not one only a tenant
+  administrator marked). An address somebody only typed is as one nobody has:
+  `not_found`, or invited by the last of the three.
+- **An Apple relay address** (`@privaterelay.appleid.com`) is an address like
+  any other and may be the primary; the client suggests adding another.
 - **An organization's domain requirement** (with the organization part of
   3.6) is met by any address the account
   holds verified in one of its domains (or below one), not only the primary.
-- **Off** (the default, or turned off later): the account has its primary
+- **Off** (turned off by an administrator): the account has its primary
   address only, as before. Addresses added while it was on are kept, but not
   shown (`GET /api/account`, `GET /api/users/{id}`), not used to sign in or
   reset, and their links do not confirm them; the four routes above answer
-  `403 feature_off`. Turned on again, they are back as they were.
+  `403 feature_off`. Turned on again, they are back as they were. An account
+  belongs to the person, not to an organization: turned off for an organization
+  alone, the four routes answer so in its sessions, while what is listed and
+  what signs in follow the server's own value. Off for the server is off in
+  every organization, whatever it chose.
 
 #### Email addresses are ASCII
 
@@ -13476,7 +13713,7 @@ says `forgot: true` when it is on.
 #### `POST /api/password/forgot`
 
 Public. `{"tenant": "default", "login": "tang", "captcha": {…}, "lang": "zh-CN"}`.
-`login` is a username or an email address. Checks: the address's requests this
+`login` is an email address or a username (with or without its `@`). Checks: the address's requests this
 minute (`429 rate_limited`), on (`403 password_reset_off`), the `forgot`
 captcha context (`400 captcha_failed`). Then `202 {"sent": true}`, always the
 same, and answered before anything is looked up: finding the account, making
@@ -13846,8 +14083,7 @@ quotas follow it.
 - Group names unique per tenant: the unique `name_key` becomes unique
   `(tenant_id, name_key)`.
 - New: `layered_settings` (layer, layer id, key, value, lower, updated).
-- Added by the second part: `registrations` (pending: id, tenant, username
-  unique, name, email, the password as a hash, the SHA-256 of the token, the
+- Added by the second part: `registrations` (pending: id, tenant, name, email, the password as a hash, the SHA-256 of the token, the
   terms accepted as JSON, created, expires), `email_tokens` (the SHA-256 of the
   token, kind `verify` or `reset`, user, address, created, expires, used) and what
   a person agreed to (`terms_acceptances`, 5.14; first the column
@@ -13859,8 +14095,7 @@ quotas follow it.
   people), and the columns `users.quota` (JSON, `''` for none), `spaces.page_count`,
   `spaces.usage_bytes` (what the last measurement found; the 1.7 `size_bytes` is
   its first value), `spaces.usage_user` (whom the space is counted for now, so a
-  hand-over moves exactly what was added; indexed), and `invites.username`,
-  `invites.name`, `invites.email` (what the invite fills in).
+  hand-over moves exactly what was added; indexed), and `invites.name`, `invites.email` (what the invite fills in).
 
 ### What the first part of 3.3 does and does not do
 
@@ -14530,10 +14765,7 @@ Their username stays taken while they are in the recycle bin.
   the person's data.
 - **Usernames.** A deleted person's username stays taken (the row keeps it, so
   the unique key refuses it, and `GET /api/…` lookups by username do not find
-  them). `users.reuseUsernames` is read at invites (when one is made with a
-  username), registration, accepting an invite and a sign-in that makes an account; with `never` and a
-  retired name those answer `409 exists`, and a sign-in picks the next free
-  form. A sign-in by an SSO identity of a deleted person is refused (`disabled`),
+  them). A sign-in by an SSO identity of a deleted person is refused (`disabled`),
   never turned into a new account.
 - The daily sweep deletes a tombstone when no audit row (as actor or subject), no
   invite (made or used), no recycle item, no export and no space names it.
@@ -14553,18 +14785,12 @@ Their username stays taken while they are in the recycle bin.
   refers to any more (the audit log's 90 days are the usual last reference).
   Git history is never rewritten: commits keep the author name and address
   they were made with.
-- **The username after a purge.** Purging frees the email address (it is
-  personal data) and, by default, the username. Whether a username may be taken
-  again is the site setting `users.reuseUsernames` (site only): `after_purge`
-  (default; anyone may take it once the person is purged, never while they are
-  in the recycle bin) or `never`. Every purge records the username, case folded,
-  in `retired_usernames` whatever the setting, so switching to `never` later
-  also protects the names purged before; with `never`, a retired name answers
-  `409 exists` wherever a username is chosen (invites, registration, renames,
-  a sign-in, which then picks the next free form as 2.8 does). What is
-  stored by id (memberships, authors in the records, audit rows) never follows
-  a name; a `@mention` or link written as a username in page text points to the
-  new holder.
+- **The username after a purge.** Purging frees the email address and the
+  username, and nothing is kept of either: anyone may take them once the person
+  is purged, never while they are in the recycle bin. What is stored by id
+  (memberships, authors in the records, audit rows) never follows a name; a
+  `@mention` or link written as a username in page text points to the new
+  holder.
 
 ### Deleting your own account
 
@@ -14604,7 +14830,7 @@ The rules:
 5. **The address is released** when the account is purged, that is, when the
    deletion is carried out (not when it is asked for): during the 7 days the
    address is still the person's, and signing in with it cancels the deletion.
-   The username follows `users.reuseUsernames` as for any purge.
+   The username is free from then on, as after any purge.
 6. **Blockers**, checked when the person asks and again when the deletion is
    carried out:
    - `last_admin`: the last enabled site administrator, or the last one with a
@@ -15479,7 +15705,7 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 | `exports.diskShare` | limit, 1 to 50 (percent) | site (server-wide: the share of the disk's free room all exports may take) | 10 | — |
 | `exports.activePerPerson`, `exports.keptPerPerson` | limits, 1 to 100 and 1 to 1,000 | site (a site administrator may set them for one tenant) | 2, 5 | — |
 | `exports.bytesPerPerson` | limit in bytes, 1 MiB to 1 PiB | site (a site administrator may set it for one tenant) | 2 GiB | — |
-| `users.reuseUsernames` | choice `after_purge`, `never` | site (server-wide) | `after_purge` | — |
+
 | `accounts.disabledData` | boolean | site (server-wide: a disabled account is the server's, not an organization's) | `true` | — |
 | `storage.siteBudget` | bytes or `null` (80% of the disk) | site | `null` | — |
 | `storage.advanced.*` | see "Settings: `storage.siteBudget`, `storage.advanced`" | site; tenant for the evict and archive days and prefetch | balanced | `tighten` for the tenant fields |
@@ -15500,8 +15726,7 @@ SQLite and PostgreSQL.
   indexes above.
 - `exports` (id, tenant_id, made_by, spaces JSON, state, bytes, path, created,
   expires).
-- `retired_usernames` (the case-folded name, purged at), primary key on the
-  name; read only when `users.reuseUsernames` is `never`.
+
 - Every store method that lists users excludes deleted ones; the 3.3 scope test
   gains a check that no listing of `users` forgets it.
 - Archive and pressure: `spaces.archived_at`, `spaces.keep`, `spaces.opens_30d`
@@ -16402,7 +16627,7 @@ The inventory's (a) items, and the reasons that matter for security:
   3.5's site storage budget and pressure settings (which replace 3.1's cache
   and eviction settings; tenants tune only the fields marked tenant), `storage.modes.available`, the
   recycle bin's retention and the exports' limits of 3.5,
-  `users.reuseUsernames`, the outbound cap below, the list of public mail
+  the outbound cap below, the list of public mail
   domains, the manual domain-check cap, `--max-upload` and `--max-import` as
   ceilings.
 - **Unique usernames and email addresses**: sign-in names no tenant, so both
@@ -16705,7 +16930,7 @@ way to sign in), and an account without a password adds one with
      "userinfoEndpoint": "https://discord.com/api/users/@me",
      "scopes": ["identify", "email"],
      "authMethod": "client_secret_basic",
-     "fields": {"subject": "id", "email": "email", "emailVerified": "verified", "name": "global_name", "username": "username"},
+     "fields": {"subject": "id", "email": "email", "emailVerified": "verified", "name": "global_name"},
      "clientId": "…", "clientSecret": "…"}}
   ```
 
@@ -17836,8 +18061,9 @@ removes a mode, or the tenant changes its target:
 
 From 3.6 the email address is the main way in; the username stays.
 
-- **The username** is still the unique handle and id people see: `@mentions`,
-  commit authors, links, member lists. Nothing about it changes.
+- **The username** is a public, unique id in the second place: it tells two
+  people of one name apart, and signs in as before. The server makes it (see
+  "Usernames").
 - **The email address is unique on the server**, among all accounts (enabled,
   disabled, and deleted ones in the recycle bin, until they are purged),
   verified or not. Every address of every account is a row of `user_emails`
@@ -17873,10 +18099,9 @@ From 3.6 the email address is the main way in; the username stays.
 - **`POST /api/login`** takes `{"identifier": "tang@acme.example", "password": "…"}`;
   `identifier` is an email address (it contains `@`) or a username; it
   replaces 2.8's `username` field. The checks and their
-  order are those of "Signing in": the per-username failure counts and the
-  lockout key on the account when one is found, else on the identifier as
-  typed in lower case, so an address and a username of the same account share
-  one count. A wrong address answers like a wrong username (a dummy hash, the
+  order are those of "Signing in": the failure counts and the
+  lockout go by the identifier as typed (see "Failure caps"), so an address and a
+  username of the same account have a count each. A wrong address answers like a wrong username (a dummy hash, the
   same `401`). An address finds the account that holds it verified.
 - **The sign-in page** asks for "email or username" (email first in the label
   and the placeholder), then `POST /api/auth/discover` decides whether it goes
@@ -18019,9 +18244,8 @@ Following the link (`POST /api/register/confirm`) asks the domain's mode again:
   `"joined": {"slug": "acme", "name": "Acme"}`, so the page says which
   organization it joined. Audited as `registered` and `join_auto`.
 - **(c) `request`**: no account: the registration becomes a **join request**,
-  `202 {"request": JoinStatus}`, and nobody is signed in. The request holds the
-  username (registration answers `409 exists` for it) for **30 days**; then it
-  expires and the username is free. One address has one waiting request per
+  `202 {"request": JoinStatus}`, and nobody is signed in. The request waits for
+  **30 days**; then it expires. One address has one waiting request per
   tenant (`409 join_pending`), and makes at most **3 requests a day**, in all
   tenants, counted without a `+tag` of the address (`bob+x@` is `bob@`;
   `429 rate_limited` with `Retry-After`). A tenant holds at most 1,000 waiting
@@ -18034,7 +18258,7 @@ Following the link (`POST /api/register/confirm`) asks the domain's mode again:
   `registration.domains`.
 
 ```json
-{"state": "pending", "tenant": {"slug": "acme", "name": "Acme"}, "username": "bob",
+{"state": "pending", "tenant": {"slug": "acme", "name": "Acme"},
  "email": "bob@acme.example", "created": "2026-11-27T09:00:00Z",
  "expires": "2026-12-27T09:00:00Z", "decidedAt": null}
 ```
@@ -18063,8 +18287,7 @@ for, a subdomain, a domain with mode `off` or a tenant without
 - `request`: no account and no session: the identity is kept in a join request
   (as a password sign-up's request, without a password), and the callback
   redirects to `/register/waiting#<token>`, the same waiting page; the token is
-  the request's capability. The username comes from the claims, with a number
-  added when taken. Approving makes the account **linked to that identity**
+  the request's capability. Approving makes the account **linked to that identity**
   (no password; the person signs in through the provider), with
   `409 provider_unavailable` if the provider is gone or the tenant no longer
   allows it (`signin.social`, or `ssoOnly`). Asking again while a request waits
@@ -18082,7 +18305,7 @@ token, which stays the request's capability):
   `404 not_found` for a token that is not one. Held to the address's minute and
   failures, as the other links.
 - `POST /api/register/request/withdraw` `{"token"}`: withdraws a waiting
-  request: `200` with the JoinStatus, the username is free again;
+  request: `200` with the JoinStatus;
   `409 join_decided` when it is not waiting. Audited as `join_withdrawn`.
 
 **The tenant's administrators** (`tenant.users.manage`, and `features.domains` of the tenant in the path, for
@@ -18103,34 +18326,31 @@ as for one that does not exist):
   canceled or expired); `409 tenant_disabled` while the tenant is disabled;
   `409 sso_required` while the tenant requires its
   single sign-on (no password account is made: deny it, and the person signs in
-  through the SSO); `409 exists` or `409 email_taken` when the username or the
-  address was taken meanwhile. For a request made with a social sign-in:
+  through the SSO); `409 email_taken` when the address was taken meanwhile. For a request made with a social sign-in:
   `409 conflict` ("That account is linked to another person.") when its identity
   has meanwhile been linked to another account (the request stays waiting; deny
   it), and `409 provider_unavailable` when the provider is gone or the tenant
-  no longer allows it. The account's username takes a number when the one asked
-  for was taken meanwhile, and the mail names the account made, in the language
+  no longer allows it. The account's username is made from the name
+  asked with, and the mail names it, in the language
   of the sign-in's `Accept-Language`. Audited as `join_approved`.
-- `POST …/join-requests/{id}/deny`: the username is free again, and the person
-  is mailed that it was not approved. `200` with the JoinRequest. Audited as
+- `POST …/join-requests/{id}/deny`: the person is mailed that it was not
+  approved. `200` with the JoinRequest. Audited as
   `join_denied`.
 
 ```json
-{"id": "01JDQ…", "username": "bob", "name": "Bob", "email": "bob@acme.example",
+{"id": "01JDQ…", "username": "bob-52907", "name": "Bob", "email": "bob@acme.example",
  "domain": "acme.example", "state": "approved", "created": "2026-11-27T09:00:00Z",
  "expires": "2026-12-27T09:00:00Z", "decidedAt": "2026-11-27T10:00:00Z",
  "decidedBy": {"id": "01JDP…", "name": "Ann"}, "user": "01JDQ…"}
 ```
 
+`username` is that of the account that asks (see "Joining and leaving, as built") or that the approval made, and `""` while there is no account: a
+request holds none. `name` is the address, or the provider's label, of somebody
+who gave no name.
+
 A request that is no longer waiting keeps no password hash, and is deleted 30
 days after it ended (the daily sweep, which also writes the expired ones
 `expired`).
-
-Known item (left as it is in 3.6 d5): the hold of the username ends at the
-moment the request expires, while its row still reads `pending` (with its
-password hash) until the daily sweep writes it `expired`; in that window the
-username can be registered again, and the request can no longer be approved
-(`409 join_decided`).
 
 **(d) Joining through the tenant's SSO.** A tenant's SSO provider makes the
 account in its tenant at first sign-in when the tenant's `registration.mode` is
@@ -18195,8 +18415,7 @@ own organization**.
 
 - `GET /api/register` answers `createTenant: true`. `POST /api/register` takes
   `{"organisation": {"name": "Acme", "slug": "acme"}}` beside the 3.3 fields;
-  the slug is held while the registration waits for its confirmation (as the
-  username is).
+  the slug is held while the registration waits for its confirmation.
 - Confirming the address makes the tenant, then the account in it with
   `role: "admin"` (not `siteAdmin`), with a personal space. The new tenant
   starts with the site's defaults, the plan `tenant.selfService.plan` (site
@@ -18624,8 +18843,8 @@ SQLite and PostgreSQL.
   `users.emailNonAscii` (bool, site only, default `false`); `users.role` accepts `viewer`;
   `users.role_source` (`manual` or `idp`); `tenants.created_by` (self-service).
 - Joining: `tenant_join` (tenant, domain mode, default role); `join_requests`
-  (id, tenant, username, name, email, password hash, via, state, created,
-  expires; unique pending username, index `(tenant_id, state, created DESC)`);
+  (id, tenant, name, email, password hash, via, state, created,
+  expires; index `(tenant_id, state, created DESC)`);
   `groups.admins` and `jit` live in the provider's settings JSON, as
   `groups.map` does.
 - Single-user mode: none of this; the settings resolve site → space → person.
@@ -20432,7 +20651,7 @@ never returned: `hasSecret` says whether one is stored.
  "entityId": "https://notes.example.com/api/auth/saml/campus/metadata",
  "acsUrl": "https://notes.example.com/api/auth/saml/campus/acs",
  "metadataPath": "/api/auth/saml/campus/metadata",
- "attributes": {"email": "mail", "name": "displayName", "username": "uid"},
+ "attributes": {"email": "mail", "name": "displayName"},
  "nameIdFormat": "", "signRequests": false, "allowIdpInitiated": false, "certificate": "-----BEGIN CERTIFICATE-----…", "certificateExpires": "2036-11-23T00:00:00Z",
  "singleLogout": true, "sloUrl": "https://notes.example.com/api/auth/saml/campus/slo", "idpSloUrl": "https://idp.example/slo",
  "nextCertificate": "", "nextCertificateExpires": "", "rotationStarted": "",
@@ -20453,7 +20672,7 @@ from the metadata. `entityId` defaults to the metadata address shown. The
 signing key and certificate are made by the server when the provider is
 created (RSA 2048, 10 years); the key is never shown. `nameIdFormat` `""` lets
 the identity provider choose (transient is refused at sign-in). `attributes`
-name where the email, display name and username come from. The subject of the
+name where the email and display name come from. The subject of the
 linked account is the `NameID`, which need not be an address (`persistent` is
 recommended: an address can change). The address is the account's UPN and is
 required: it is read from `attributes.email` (`mail` when empty), else taken
@@ -20545,7 +20764,7 @@ nothing is made, linked or signed in. The browser comes back to
 `/admin/security/providers?sso_error=<code>` when the sign-in failed (for
 instance `saml_no_email`). `GET` answers what the provider said, once, to the
 administrator who ran it and for five minutes:
-`{"result": {"subject", "email", "emailTrusted", "name", "username", "unresolved", "at"}}`, or
+`{"result": {"subject", "email", "emailTrusted", "name", "unresolved", "at"}}`, or
 `{"result": null}`. `emailTrusted` is whether the trust rules would verify the
 address. `unresolved` is the list of configured paths of a custom OAuth 2.0
 provider that found nothing in the userinfo answer (`[]` for any other kind).

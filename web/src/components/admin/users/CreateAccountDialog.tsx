@@ -54,13 +54,13 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (busy || username.trim() === '') return
+    if (busy) return
     setBusy(true)
     setError('')
     try {
       const res = await inScope(() =>
         adminApi.createAccount({
-          username: username.trim(),
+          username: username.trim() || undefined,
           name: name.trim() || undefined,
           email: email.trim() || undefined,
           role,
@@ -89,16 +89,6 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
               <DialogTitle>{d.title}</DialogTitle>
               <DialogDescription>{d.help}</DialogDescription>
             </DialogHeader>
-            <Field
-              label={d.username}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              maxLength={32}
-              requiredMark
-            />
             <Field label={d.name} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
             <Field
               label={d.email}
@@ -107,6 +97,16 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="off"
+            />
+            <Field
+              label={d.username}
+              help={d.usernameHelp}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={32}
             />
             <div className="grid items-start grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
@@ -161,7 +161,7 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
               <Button type="button" variant="outline" onClick={onClose}>
                 {d.cancel}
               </Button>
-              <Button type="submit" disabled={busy || username.trim() === ''}>
+              <Button type="submit" disabled={busy}>
                 {busy ? <Spinner /> : <UserPlus aria-hidden="true" />}
                 {busy ? d.creating : d.submit}
               </Button>

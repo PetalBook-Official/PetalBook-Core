@@ -64,6 +64,7 @@ import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
 import { MY_EXPORTS_PATH } from '@/components/settings/sections'
 import { chunk, CodeWait } from '@/lib/chunk'
 import { SettingsRoute } from '@/lib/preload'
+import { SettingsSpacePlace } from '@/components/spaces/SettingsSpacePlace'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { clientOfTenant } from '@/lib/tenantClient'
@@ -406,7 +407,16 @@ const router = createOrgRouter([
           // the first one) when the address is its own. A route of its own would take the page away behind it.
           {
             path: '*',
-            element: <AppPages routes={pages} dialog={<SettingsRoute />} />,
+            element: (
+              <AppPages
+                routes={pages}
+                dialog={
+                  <SettingsSpacePlace>
+                    <SettingsRoute />
+                  </SettingsSpacePlace>
+                }
+              />
+            ),
           },
         ],
       },

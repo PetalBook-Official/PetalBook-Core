@@ -84,10 +84,14 @@ export const signinEn: SigninMessages = {
     intro: (email: string) => `The account uses the email address ${email}.`,
     joins: (org: string) => `The account joins the organization “${org}”.`,
     name: 'Name (optional)',
-    username: 'Username (optional)',
-    usernameHelp: 'Left empty, one is made from the email address.',
     submit: 'Create account',
     submitting: 'Creating…',
+  },
+  // An account without a verified address: what it signs in with, said before the app opens.
+  accountMade: {
+    title: 'Account created',
+    body: (username: string) => `Sign in with ${username}. You can change it in the account settings.`,
+    go: 'Continue',
   },
   // Coming back after a session ended (docs/api.md, "Why a session ended").
   ended: {
@@ -174,6 +178,8 @@ export const signinEn: SigninMessages = {
     empty: 'No passkeys yet.',
     add: 'Add a passkey',
     adding: 'Adding…',
+    proceed: 'Continue',
+    confirmPrompt: 'Confirm in the prompt that appears.',
     nameLabel: 'Name of the passkey',
     nameHelp: 'Tells devices apart, such as “MacBook” or “Phone”.',
     defaultName: 'Passkey',

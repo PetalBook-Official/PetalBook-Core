@@ -99,6 +99,15 @@ export const zhCN = {
     failed: '来源预设保存失败',
   },
   // Icons and colors of folders and pages (3.10).
+  longList: {
+    noMatch: '没有匹配的结果。',
+    showMore: (n: number) => `再显示 ${n} 个`,
+    showLess: '收起',
+    members: '搜索成员',
+    groups: '搜索用户组',
+    organizations: '搜索组织',
+    options: '搜索选项',
+  },
   icons: {
     menu: '图标和颜色',
     title: '图标和颜色',
@@ -163,6 +172,7 @@ export const zhCN = {
     missingHelp: '此项已被删除或移走，可清除。',
     clear: '清除',
     clearLabel: (name: string) => `清除失效的收藏：${name}`,
+    removeLabel: (name: string) => `取消收藏：${name}`,
     moveUp: '上移',
     moveDown: '下移',
     moveUpLabel: (name: string) => `上移：${name}`,
@@ -1345,7 +1355,6 @@ export const zhCN = {
   auth: {
     otherPerson: (name: string) => `此设备上已登录其他账号，现在显示「${name}」的内容。`,
     username: '用户名',
-    usernameHelp: '2 到 32 个字符：小写字母、数字和 . _ -，以字母或数字开头',
     name: '显示名称',
     nameOptional: '显示名称（可选）',
     password: '密码',
@@ -1388,7 +1397,6 @@ export const zhCN = {
     expires: (when: string) => `有效期至 ${when}`,
     submit: '创建账号',
     submitting: '正在创建…',
-    taken: '该用户名已被使用，请更换。',
   },
   settings: {
     title: '设置',

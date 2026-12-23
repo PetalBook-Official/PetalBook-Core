@@ -144,6 +144,23 @@ func (h *Handlers) answerFavorites(c *Call, err error) {
 	WriteJSON(c.W, http.StatusOK, out)
 }
 
+func knownFavorite(kind string) bool {
+	return kind == userstate.FavPage || kind == userstate.FavFolder || kind == userstate.FavView
+}
+
+// laterFavorites are the caller's favorites of kinds that a later version
+// made: they can be moved and taken off, and none can be made.
+func (h *Handlers) laterFavorites(ctx context.Context, userID, spaceID string) (map[favRefBody]bool, error) {
+	favs, err := userstate.ListFavorites(ctx, h.state.Q(), userID, spaceID)
+	out := map[favRefBody]bool{}
+	for _, f := range favs {
+		if !knownFavorite(f.Kind) {
+			out[favRefBody{f.Kind, f.Target}] = true
+		}
+	}
+	return out, err
+}
+
 // DeleteFavorite is DELETE …/favorites: it takes one favorite off the list;
 // one that is not there is not an error. What is asked for is named in the
 // query: kind and target. The target is taken as it is stored, so one whose
@@ -151,14 +168,23 @@ func (h *Handlers) answerFavorites(c *Call, err error) {
 func (h *Handlers) DeleteFavorite(c *Call) {
 	v := c.R.URL.Query()
 	kind, target := v.Get("kind"), v.Get("target")
-	if (kind != userstate.FavPage && kind != userstate.FavFolder && kind != userstate.FavView) || target == "" {
+	ctx, userID, spaceID := c.R.Context(), c.UserID, c.Space.ID
+	known := knownFavorite(kind)
+	if !known {
+		kept, err := h.laterFavorites(ctx, userID, spaceID)
+		if err != nil {
+			h.fail(c.W, err)
+			return
+		}
+		known = kept[favRefBody{kind, target}]
+	}
+	if !known || target == "" {
 		WriteError(c.W, http.StatusBadRequest, "invalid", "Kind (page, folder or view) and target say which favorite.")
 		return
 	}
 	if !membersOnly(c) {
 		return
 	}
-	ctx, userID, spaceID := c.R.Context(), c.UserID, c.Space.ID
 	err := h.state.Tx(ctx, "", func(q userstate.Q) error {
 		_, err := userstate.RemoveFavorite(ctx, q, userID, spaceID, kind, target)
 		return err
@@ -187,15 +213,23 @@ func (h *Handlers) PutFavoritesOrder(c *Call) {
 	if !membersOnly(c) {
 		return
 	}
+	ctx, userID, spaceID := c.R.Context(), c.UserID, c.Space.ID
+	var later map[favRefBody]bool
 	items := make([]userstate.Favorite, len(req.Items))
 	for i, it := range req.Items {
-		if it.Kind != userstate.FavPage && it.Kind != userstate.FavFolder && it.Kind != userstate.FavView {
+		if !knownFavorite(it.Kind) && later == nil {
+			var err error
+			if later, err = h.laterFavorites(ctx, userID, spaceID); err != nil {
+				h.fail(c.W, err)
+				return
+			}
+		}
+		if !knownFavorite(it.Kind) && !later[it] {
 			WriteError(c.W, http.StatusBadRequest, "invalid", "Kind must be page, folder or view.")
 			return
 		}
 		items[i] = userstate.Favorite{Kind: it.Kind, Target: it.Target}
 	}
-	ctx, userID, spaceID := c.R.Context(), c.UserID, c.Space.ID
 	err := h.state.Tx(ctx, userID, func(q userstate.Q) error {
 		return userstate.OrderFavorites(ctx, q, userID, spaceID, items)
 	})

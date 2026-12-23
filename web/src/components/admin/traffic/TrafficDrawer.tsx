@@ -10,47 +10,20 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { tc } from '@/i18n/console'
 import { tp } from '@/i18n/publish'
-import { formatBytes } from '@/lib/bytes'
 import { StatusDot } from '../StatusDot'
 import { useLiftTakedown } from '../useLiftTakedown'
+import { SiteFigures } from './SiteFigures'
 import { copyAddress, liftError, takenDownText, titleOf } from './site'
 import { TrafficChart } from './TrafficChart'
 
 const words = tp.traffic
 const td = words.drawer
-const PERIODS = ['today', 'yesterday', 'days7', 'days30'] as const
 
 // Where All spaces is from the traffic's own address, in the site's console or an organization's.
 const allSpaces = (path: string, name: string) => ({
   pathname: path.replace(/\/traffic\/?$/, '/all'),
   search: name ? `?q=${encodeURIComponent(name)}` : '',
 })
-
-function Figures({ site }: { site: PublishSiteTraffic }) {
-  return (
-    <div data-slot="site-figures" className="grid grid-cols-2 gap-2">
-      {PERIODS.map((period) => (
-        <div key={period} data-period={period} className="min-w-0 rounded-lg border bg-card p-3">
-          <h3 className="text-xs text-muted-foreground">{td.periods[period]}</h3>
-          <p className="mt-0.5 text-lg leading-tight font-semibold break-words tabular-nums">
-            <span className="sr-only">{words.sent} </span>
-            {formatBytes(site[period].sent)}
-          </p>
-          <dl className="mt-1 space-y-0.5 text-xs">
-            {(['views', 'pictures', 'downloads'] as const).map((m) => (
-              <div key={m} className="flex flex-wrap justify-between gap-x-2">
-                <dt className="text-muted-foreground">{words[m]}</dt>
-                <dd className="tabular-nums">
-                  {m === 'views' ? site[period][m].toLocaleString() : formatBytes(site[period][m])}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      ))}
-    </div>
-  )
-}
 
 function Body({
   site,
@@ -114,7 +87,7 @@ function Body({
           </div>
         )}
       </dl>
-      <Figures site={site} />
+      <SiteFigures site={site} />
       <TrafficChart series={site.series} period={period} />
       <div className="flex flex-wrap gap-2">
         {manage && !site.down && site.slug && (
@@ -210,8 +183,8 @@ export function TrafficDrawer({
             <Skeleton className="h-4 w-1/2" />
             <Skeleton className="h-4 w-3/4" />
             <div className="grid grid-cols-2 gap-2">
-              {PERIODS.map((p) => (
-                <Skeleton key={p} className="h-28" />
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-28" />
               ))}
             </div>
             <Skeleton className="h-56" />

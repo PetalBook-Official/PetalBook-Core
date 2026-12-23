@@ -20,6 +20,8 @@ export const domainsZhCN = {
   add: {
     label: '域名',
     placeholder: 'example.com',
+    title: '认领域名',
+    help: '仅对所填域名本身有效，子域名须分别认领。',
     submit: '认领',
     adding: '正在认领…',
     added: (domain: string) => `已认领 ${domain}。发布下面的一条记录，然后点击「立即检查」。`,
@@ -131,14 +133,14 @@ export const domainsZhCN = {
   // 关闭加入方式或移除域名会取消正在等待的申请（domain_join_off）。
   joinOff: {
     title: (domain: string) => `取消 ${domain} 上等待中的申请？`,
-    body: (n: number) => `有 ${n} 份加入申请正在等待处理。继续操作将取消这些申请，不会创建账号，用户名也会释放。`,
+    body: (n: number) => `有 ${n} 份加入申请正在等待处理。继续操作将取消这些申请，不会创建账号。`,
     loading: '正在统计等待中的申请…',
     confirm: '继续',
     cancel: '返回',
   },
   requests: {
     title: '加入申请',
-    help: '申请加入的用户：使用已验证域名的邮箱，或在新成员需批准时自行发起申请。批准后对方才能加入（新账号此时才创建），并以邮件通知；拒绝时也会通知，用户名随之释放。',
+    help: '申请加入的用户：使用已验证域名的邮箱，或在新成员需批准时自行发起申请。批准后对方才能加入（新账号此时才创建），并以邮件通知；拒绝时也会通知。',
     loadFailed: '无法读取加入申请',
     empty: '没有等待中的申请。',
     emptyAll: '尚无任何申请。',
@@ -160,10 +162,10 @@ export const domainsZhCN = {
     deny: '拒绝',
     approveLabel: (username: string) => `批准 ${username}`,
     denyLabel: (username: string) => `拒绝 ${username}`,
-    approved: (username: string) => `已批准 ${username}，账号已创建`,
-    denied: (username: string) => `已拒绝 ${username}`,
-    denyTitle: (username: string) => `拒绝 ${username} 的申请？`,
-    denyBody: '不会创建账号，对方将收到邮件通知，用户名也会释放。',
+    approved: (name: string) => `已批准 ${name}，账号已创建`,
+    denied: (name: string) => `已拒绝 ${name}`,
+    denyTitle: (name: string) => `拒绝 ${name} 的申请？`,
+    denyBody: '不会创建账号，对方将收到邮件通知。',
     cancel: '取消',
   },
   // 关闭一项正在使用的功能之前（change_capabilities）。

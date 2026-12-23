@@ -107,7 +107,7 @@ function Badge({ state }: { state: UnderWay['state'] }) {
 }
 
 function Mark({ state }: { state: Downloads['state'] }) {
-  if (state === 'paused') return <Pause data-mark="paused" className="size-3!" />
+  if (state === 'paused') return <Pause data-mark="paused" fill="currentColor" strokeWidth={1} className="size-3!" />
   if (state === 'active') return <Download className="size-3.5!" />
   // With no ring round it, it is as large as the bell.
   if (state === 'idle') return <Download className="size-[18px]! pointer-coarse:size-5!" />

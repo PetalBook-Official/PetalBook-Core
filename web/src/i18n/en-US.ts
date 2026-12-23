@@ -98,6 +98,15 @@ export const en: Messages = {
     failed: 'Could not save the source presets',
   },
   // Icons and colors of folders and pages (3.10).
+  longList: {
+    noMatch: 'Nothing matches.',
+    showMore: (n: number) => `Show ${n} more`,
+    showLess: 'Show fewer',
+    members: 'Search members',
+    groups: 'Search groups',
+    organizations: 'Search organizations',
+    options: 'Search options',
+  },
   icons: {
     menu: 'Icon and color',
     title: 'Icon and color',
@@ -162,6 +171,7 @@ export const en: Messages = {
     missingHelp: 'This one is gone (deleted or moved away). You can clear it.',
     clear: 'Clear',
     clearLabel: (name: string) => `Clear the unavailable favorite: ${name}`,
+    removeLabel: (name: string) => `Remove from favorites: ${name}`,
     moveUp: 'Move up',
     moveDown: 'Move down',
     moveUpLabel: (name: string) => `Move up: ${name}`,
@@ -1370,7 +1380,6 @@ export const en: Messages = {
   auth: {
     otherPerson: (name) => `Another account has signed in on this device. You now see the content of “${name}”.`,
     username: 'Username',
-    usernameHelp: '2 to 32 characters: lowercase letters, digits and . _ -, starting with a letter or digit',
     name: 'Display name',
     nameOptional: 'Display name (optional)',
     password: 'Password',
@@ -1415,7 +1424,6 @@ export const en: Messages = {
     expires: (when) => `Valid until ${when}`,
     submit: 'Create account',
     submitting: 'Creating…',
-    taken: 'That username is taken. Try another.',
   },
   settings: {
     title: 'Settings',

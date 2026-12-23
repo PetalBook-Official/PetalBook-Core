@@ -1,15 +1,23 @@
 {
  "DELETE /api/account/emails/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/account/grants/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
+ },
+ "DELETE /api/account/sessions/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "DELETE /api/account/tokens/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/daily/apis/{} 200": {
   "apis": [
@@ -80,7 +88,8 @@
  },
  "DELETE /api/admin/daily/apis/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/daily/lines 200": {
   "apis": [],
@@ -136,21 +145,25 @@
  },
  "DELETE /api/admin/daily/lines 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/groups/{} 409": {
   "error": "string",
   "mappings": "number",
   "message": "string",
+  "request?": "string",
   "spaces": "number"
  },
  "DELETE /api/admin/groups/{}/members/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/plans/{} 409": {
   "error": "string",
   "message": "string",
+  "request?": "string",
   "tenants": "number"
  },
  "DELETE /api/admin/recycle/{} 202": {
@@ -181,11 +194,13 @@
  },
  "DELETE /api/admin/recycle/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/recycle/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/secrets/{} 200": {
   "secrets": [
@@ -197,7 +212,8 @@
  },
  "DELETE /api/admin/spaces/default 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/spaces/{} 200": {
   "bytes": "number",
@@ -226,42 +242,51 @@
  "DELETE /api/admin/spaces/{} 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/spaces/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/spaces/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/storage/bucket 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/storage/bucket 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/storage/site-target 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/storage/site-target 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/tenants/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/tenants/{}/captcha 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/tenants/{}/daily/apis/quotes 200": {
   "apis": [
@@ -338,19 +363,22 @@
  "DELETE /api/admin/tenants/{}/daily/apis/quotes 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/tenants/{}/mail 403": {
   "error": "string",
   "feature": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/tenants/{}/roles/{} 409": {
   "error": "string",
   "groups": "number",
   "members": "number",
   "message": "string",
+  "request?": "string",
   "spaces": "number"
  },
  "DELETE /api/admin/tenants/{}/secrets/{} 200": {
@@ -364,19 +392,23 @@
  "DELETE /api/admin/tenants/{}/storage/target 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/tenants/{}/storage/target 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/admin/tokens/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/groups/{}/members/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/favorites 200": {
   "items": [
@@ -395,27 +427,33 @@
  },
  "DELETE /api/spaces/default/favorites 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/folders 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/folders 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/folders 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/members/local 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/pages/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/pages/{}/draft 409": {
   "committed?": {
@@ -439,8 +477,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -448,7 +484,9 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "draft": {
    "$or": [
@@ -468,7 +506,8 @@
    ]
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/tags 200": {
   "pages": "number",
@@ -477,18 +516,21 @@
  },
  "DELETE /api/spaces/default/tags 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/tags 409": {
   "current": {
    "pages": "number"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/templates/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/templates/{} 409": {
   "current": {
@@ -506,11 +548,13 @@
    "rev": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/types/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/default/types/{} 409": {
   "current": {
@@ -536,11 +580,13 @@
    "title": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/added 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/favorites 200": {
   "items": [
@@ -559,35 +605,43 @@
  },
  "DELETE /api/spaces/{}/favorites 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/folders 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/folders 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/folders 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/members/{} 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/members/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/pages/{} 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/pages/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/pages/{}/draft 409": {
   "committed?": {
@@ -611,8 +665,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -620,7 +672,9 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "draft": {
    "$or": [
@@ -640,11 +694,13 @@
    ]
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/remote/assets 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/tags 200": {
   "pages": "number",
@@ -653,26 +709,31 @@
  },
  "DELETE /api/spaces/{}/tags 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/tags 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/tags 409": {
   "current": {
    "pages": "number"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/templates/{} 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/templates/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/templates/{} 409": {
   "current": {
@@ -690,15 +751,18 @@
    "rev": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/types/task 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/types/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/spaces/{}/types/{} 409": {
   "current": {
@@ -724,7 +788,8 @@
    "title": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/users/{} 200": {
   "bytes": "number",
@@ -762,6 +827,7 @@
  "DELETE /api/users/{} 409": {
   "error": "string",
   "message": "string",
+  "request?": "string",
   "spaces": [
    {
     "id": "string",
@@ -771,7 +837,8 @@
  },
  "DELETE /api/users/{}/links/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "DELETE /api/users/{}/sessions 200": {
   "ended": "number"
@@ -779,11 +846,13 @@
  "DELETE /api/users/{}/sessions 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "DELETE /api/users/{}/sessions/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/account 200": {
   "canUnlink": "boolean",
@@ -841,15 +910,18 @@
  "GET /api/account 401": {
   "error": "string",
   "message": "string",
-  "reason?": "string"
+  "reason?": "string",
+  "request?": "string"
  },
  "GET /api/account 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/account 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/account/deletion 200": {
   "blockers": [
@@ -896,7 +968,8 @@
  },
  "GET /api/account/grants 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/account/links 200": {
   "links": [],
@@ -924,11 +997,37 @@
  },
  "GET /api/account/passkeys 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/account/passkeys 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
+ },
+ "GET /api/account/sessions 200": {
+  "sessions": [
+   {
+    "client": {
+     "$or": [
+      "null",
+      {
+       "browser": "string",
+       "build": "string",
+       "os": "string",
+       "platform": "string",
+       "version": "string"
+      }
+     ]
+    },
+    "created": "string",
+    "current": "boolean",
+    "id": "string",
+    "lastUsed": "string",
+    "method": "string",
+    "userAgent": "string"
+   }
+  ]
  },
  "GET /api/account/tokens 200": {
   "tokens": [
@@ -955,7 +1054,8 @@
  },
  "GET /api/account/tokens 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/account/usage 200": {
   "bytes": {
@@ -976,11 +1076,13 @@
  },
  "GET /api/account/usage 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/access 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/audit 200": {
   "items": [
@@ -1040,10 +1142,6 @@
      "files?": "number",
      "folder?": "string",
      "format?": "string",
-     "held?": "boolean",
-     "id?": "string",
-     "note?": "string",
-     "outcome?": "string",
      "from?": {
       "$or": [
        "null|string",
@@ -1113,8 +1211,10 @@
      "fromName?": "string",
      "group?": "string",
      "groups?": "number",
+     "held?": "boolean",
      "history?": "boolean",
      "host?": "string",
+     "id?": "string",
      "item?": "string",
      "job?": "string",
      "join?": "string",
@@ -1131,11 +1231,13 @@
       "string"
      ],
      "newTenant?": "boolean",
+     "note?": "string",
      "old?": {
       "disabled?": "boolean",
       "remoteExempt?": "boolean"
      },
      "origin?": "string",
+     "outcome?": "string",
      "ownerGroups?": "null",
      "page?": "string",
      "password?": "string",
@@ -1365,20 +1467,24 @@
  },
  "GET /api/admin/audit 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/audit 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/audit 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/audit/download 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/audit/kinds 200": {
   "categories": [
@@ -1399,7 +1505,8 @@
  },
  "GET /api/admin/capabilities 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/daily 200": {
   "apis": [
@@ -1474,11 +1581,13 @@
  },
  "GET /api/admin/daily 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/daily 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/daily/lines 200": {
   "lines": [
@@ -1611,6 +1720,7 @@
     "timeKind": "string"
    },
    "database": "string",
+   "diskFreeBytes?": "number",
    "memory": {
     "budget": "number",
     "used": "number"
@@ -1627,8 +1737,7 @@
    },
    "startedAt": "string",
    "uptimeSeconds": "number",
-   "version": "string",
-   "diskFreeBytes?": "number"
+   "version": "string"
   },
   "tenant?": {
    "id": "string",
@@ -1638,11 +1747,13 @@
  "GET /api/admin/dashboard 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/dashboard 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/domains 200": {
   "domains": [
@@ -1721,7 +1832,8 @@
  "GET /api/admin/exports 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/feedback 200": {
   "items": [
@@ -1790,11 +1902,13 @@
  "GET /api/admin/github/installations 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/grants 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/groups 200": {
   "items": [
@@ -1816,7 +1930,8 @@
  "GET /api/admin/groups 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/groups/{} 200": {
   "admins": "number",
@@ -1832,7 +1947,8 @@
  },
  "GET /api/admin/groups/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/groups/{}/members 200": {
   "items": [
@@ -1890,7 +2006,8 @@
  "GET /api/admin/jobs 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/jobs/{} 200": {
   "job": {
@@ -1916,7 +2033,8 @@
  },
  "GET /api/admin/jobs/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/mail 200": {
   "enabled": "boolean",
@@ -1942,7 +2060,8 @@
  "GET /api/admin/mail 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/permissions 200": {
   "permissions": [
@@ -1957,11 +2076,13 @@
  "GET /api/admin/permissions 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/permissions 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/plans 200": {
   "plans": [
@@ -1985,7 +2106,8 @@
  "GET /api/admin/plans 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/plans/{} 200": {
   "description": "string",
@@ -2003,7 +2125,8 @@
  },
  "GET /api/admin/plans/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/provider-templates 200": {
   "templates": [
@@ -2030,11 +2153,13 @@
  "GET /api/admin/providers 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/providers 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/publishing/traffic 200": {
   "count": "number",
@@ -2115,7 +2240,8 @@
  },
  "GET /api/admin/publishing/traffic 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/publishing/traffic/{} 200": {
   "day": "string",
@@ -2173,7 +2299,8 @@
  },
  "GET /api/admin/publishing/traffic/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/recycle 200": {
   "items": [
@@ -2214,7 +2341,8 @@
  "GET /api/admin/recycle 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/reports 200": {
   "items": [
@@ -2293,7 +2421,8 @@
  "GET /api/admin/reports 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/reports/{} 200": {
   "actions": [
@@ -2385,7 +2514,8 @@
  "GET /api/admin/reports/{} 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/reports/{}/copies/{} 200": {
   "name?": "string",
@@ -2407,11 +2537,13 @@
  },
  "GET /api/admin/scopes 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/scopes 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/secrets 200": {
   "secrets": [
@@ -2425,16 +2557,19 @@
  "GET /api/admin/secrets 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/security 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/security 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/settings 200": {
   "settings": [
@@ -2507,7 +2642,8 @@
  "GET /api/admin/settings 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/spaces 200": {
   "items": [
@@ -2550,18 +2686,18 @@
     "sizeAt": "null|string",
     "sizeBytes": "null|number",
     "storage": {
+     "archivedAt": "null|string",
      "assetCacheBytes": "number",
      "assets": "string",
      "cache": "string",
      "cloneBytes": "number",
      "exempt": "boolean",
      "indexBytes": "number",
+     "kept": "boolean",
      "lastUsed": "string",
+     "mode": "string",
      "pinned": "boolean",
      "remote": "null",
-     "kept": "boolean",
-     "archivedAt": "null|string",
-     "mode": "string",
      "target": "string"
     },
     "sync": "string",
@@ -2581,20 +2717,24 @@
  },
  "GET /api/admin/spaces 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/spaces 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/spaces 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/spaces/default 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/spaces/{} 200": {
   "counted": "boolean",
@@ -2635,18 +2775,18 @@
   "sizeAt": "null",
   "sizeBytes": "null",
   "storage": {
+   "archivedAt": "null|string",
    "assetCacheBytes": "number",
    "assets": "string",
    "cache": "string",
    "cloneBytes": "number",
    "exempt": "boolean",
    "indexBytes": "number",
+   "kept": "boolean",
    "lastUsed": "string",
+   "mode": "string",
    "pinned": "boolean",
    "remote": "null",
-   "kept": "boolean",
-   "archivedAt": "null|string",
-   "mode": "string",
    "target": "string"
   },
   "sync": "string",
@@ -2664,11 +2804,13 @@
  "GET /api/admin/spaces/{} 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/spaces/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/spaces/{}/deletion 200": {
   "assetsRemote": {
@@ -2729,12 +2871,12 @@
    "restoresWaiting": "number",
    "siteBudget": "null|number",
    "spaces": {
+    "archived": "number",
     "evicted": "number",
     "full": "number",
     "local": "number",
     "partial": "number",
-    "restoring": "number",
-    "archived": "number"
+    "restoring": "number"
    }
   },
   "uptimeSeconds": "number",
@@ -2744,11 +2886,13 @@
  "GET /api/admin/status 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/status 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/storage 200": {
   "affected": {
@@ -2798,7 +2942,8 @@
  "GET /api/admin/storage 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/storage/bucket 200": {
   "bucket": "null"
@@ -2806,7 +2951,8 @@
  "GET /api/admin/storage/bucket 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/storage/people 200": {
   "items": [
@@ -2838,12 +2984,14 @@
  },
  "GET /api/admin/storage/people 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/storage/people 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/storage/people/{} 200": {
   "connected": "boolean",
@@ -2893,18 +3041,18 @@
     "sizeAt": "null",
     "sizeBytes": "null",
     "storage": {
+     "archivedAt": "null|string",
      "assetCacheBytes": "number",
      "assets": "string",
      "cache": "string",
      "cloneBytes": "number",
      "exempt": "boolean",
      "indexBytes": "number",
+     "kept": "boolean",
      "lastUsed": "string",
+     "mode": "string",
      "pinned": "boolean",
      "remote": "null",
-     "kept": "boolean",
-     "archivedAt": "null|string",
-     "mode": "string",
      "target": "string"
     },
     "sync": "string",
@@ -2929,7 +3077,8 @@
  },
  "GET /api/admin/storage/people/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/storage/site-target 200": {
   "old": [],
@@ -2938,7 +3087,8 @@
  "GET /api/admin/storage/site-target 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants 200": {
   "count": "number",
@@ -2985,12 +3135,14 @@
  },
  "GET /api/admin/tenants 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{} 200": {
   "created": "string",
@@ -3040,11 +3192,13 @@
  },
  "GET /api/admin/tenants/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/capabilities 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/captcha 200": {
   "enabled": "boolean",
@@ -3056,7 +3210,8 @@
  "GET /api/admin/tenants/{}/captcha 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/daily 200": {
   "apis": [
@@ -3134,7 +3289,8 @@
  "GET /api/admin/tenants/{}/daily 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/domains 200": {
   "domains": [
@@ -3181,7 +3337,8 @@
  },
  "GET /api/admin/tenants/{}/limits 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/mail 200": {
   "enabled": "boolean",
@@ -3204,7 +3361,8 @@
   "error": "string",
   "feature": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/providers 200": {
   "addresses": {
@@ -3216,7 +3374,8 @@
  },
  "GET /api/admin/tenants/{}/providers/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/roles 200": {
   "builtIn?": [
@@ -3273,7 +3432,8 @@
  },
  "GET /api/admin/tenants/{}/roles 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/roles/{} 200": {
   "holders": {
@@ -3489,7 +3649,8 @@
  "GET /api/admin/tenants/{}/settings 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/storage/moves 200": {
   "effective": {
@@ -3503,7 +3664,8 @@
  "GET /api/admin/tenants/{}/storage/moves 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/storage/target 200": {
   "old": [],
@@ -3512,7 +3674,8 @@
  "GET /api/admin/tenants/{}/storage/target 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/storage/usage 200": {
   "allocatedBytes": "null|number",
@@ -3528,7 +3691,8 @@
  "GET /api/admin/tenants/{}/storage/usage 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/tenants/{}/welcome 200": {
   "caps": {
@@ -3595,16 +3759,19 @@
  },
  "GET /api/admin/tokens 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/tokens 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/tokens 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/usage 200": {
   "items": [
@@ -3642,16 +3809,111 @@
  },
  "GET /api/admin/usage 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/admin/usage 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/admin/usage 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
+ },
+ "GET /api/admin/usage/clients 200": {
+  "clients": [
+   {
+    "before": "null",
+    "client": "string",
+    "days": [
+     "number"
+    ],
+    "firstSeen": "string",
+    "now": {
+     "devices": "number",
+     "people": "number"
+    }
+   }
+  ],
+  "day": "string",
+  "enabled": "boolean",
+  "period": "string",
+  "series": [
+   {
+    "appDevices": "number",
+    "browserDevices": "number",
+    "day": "string",
+    "devices": "number",
+    "people": "number"
+   }
+  ],
+  "since": "null|string",
+  "total": {
+   "before": "null",
+   "now": {
+    "appPeople": "number",
+    "browserPeople": "number",
+    "devices": "number",
+    "people": "number"
+   }
+  },
+  "versions": []
+ },
+ "GET /api/admin/usage/clients 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/admin/usage/versions 200": {
+  "client": "string",
+  "clients": [
+   {
+    "client": "string",
+    "devices": "number",
+    "people": "number"
+   }
+  ],
+  "days": [
+   {
+    "counted": "boolean",
+    "day": "string",
+    "devices": [
+     "number"
+    ],
+    "people": [
+     "number"
+    ]
+   }
+  ],
+  "enabled": "boolean",
+  "from": "string",
+  "since": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "to": "string",
+  "today": "string",
+  "versions": [
+   {
+    "rank": {
+     "$or": [
+      "null",
+      "number"
+     ]
+    },
+    "version": "string"
+   }
+  ]
+ },
+ "GET /api/admin/usage/versions 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "GET /api/admin/users/{}/deletion 200": {
   "blockers": [],
@@ -3743,23 +4005,28 @@
  },
  "GET /api/auth/providers 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/avatars/spaces/default 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/avatars/spaces/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/avatars/users/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/captcha 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/drop 200": {
   "expiryDays": "number",
@@ -3789,15 +4056,18 @@
  },
  "GET /api/drop 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/drop/events 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/drop/{}/file 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/exports 200": {
   "items": [
@@ -3832,7 +4102,8 @@
  "GET /api/exports 401": {
   "error": "string",
   "message": "string",
-  "reason": "string"
+  "reason": "string",
+  "request?": "string"
  },
  "GET /api/exports/{} 200": {
   "bytes": "number",
@@ -3854,7 +4125,8 @@
  },
  "GET /api/exports/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/groups 200": {
   "groups": [
@@ -3867,7 +4139,8 @@
  },
  "GET /api/groups 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/groups/{} 200": {
   "admins": "number",
@@ -3884,11 +4157,13 @@
  },
  "GET /api/groups/{} 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/groups/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/groups/{}/members 200": {
   "items": [
@@ -3922,16 +4197,19 @@
  },
  "GET /api/invites 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/invites 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/invites 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/meta 200": {
   "maxImport": "number",
@@ -4031,26 +4309,31 @@
  },
  "GET /api/notifications 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/notifications 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/notifications 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/notifications/unread 200": {
   "count": "number"
  },
  "GET /api/notifications/unread 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/oauth/consent 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/people 200": {
   "people": [
@@ -4063,7 +4346,8 @@
  },
  "GET /api/people 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/prefs 200": {
   "personal": "boolean",
@@ -4084,7 +4368,8 @@
  },
  "GET /api/prefs 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/register 200": {
   "domainJoin": "boolean",
@@ -4113,6 +4398,14 @@
       ],
       "path": "string",
       "pinned?": "boolean",
+      "public": {
+       "$or": [
+        "null",
+        {
+         "url": "string"
+        }
+       ]
+      },
       "source": [
        "string"
       ],
@@ -4123,15 +4416,7 @@
       "title?": "string",
       "type": "string",
       "untitled": "boolean",
-      "updated": "string",
-      "public": {
-       "$or": [
-        "null",
-        {
-         "url": "string"
-        }
-       ]
-      }
+      "updated": "string"
      }
     ],
     "items": [
@@ -4150,6 +4435,14 @@
       ],
       "path": "string",
       "pinned?": "boolean",
+      "public": {
+       "$or": [
+        "null",
+        {
+         "url": "string"
+        }
+       ]
+      },
       "source": [
        "string"
       ],
@@ -4160,15 +4453,7 @@
       "title?": "string",
       "type": "string",
       "untitled": "boolean",
-      "updated": "string",
-      "public": {
-       "$or": [
-        "null",
-        {
-         "url": "string"
-        }
-       ]
-      }
+      "updated": "string"
      }
     ],
     "more": "boolean",
@@ -4198,7 +4483,8 @@
  },
  "GET /api/search 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/session 200": {
   "defaultLanguage": "string",
@@ -4207,6 +4493,7 @@
    "password": "boolean"
   },
   "mode": "string",
+  "restricted?": "boolean",
   "setup": "boolean",
   "token": "null",
   "user": {
@@ -4214,15 +4501,9 @@
     "null",
     {
      "avatar?": {
-      "$or": [
-       {
-        "colour": "number",
-        "initials": "string"
-       },
-       {
-        "url": "string"
-       }
-      ]
+      "colour?": "number",
+      "initials?": "string",
+      "url?": "string"
      },
      "created?": "string",
      "current?": "string",
@@ -4255,8 +4536,7 @@
    "viewer": {
     "name": "string"
    }
-  },
-  "restricted?": "boolean"
+  }
  },
  "GET /api/session/reverify 200": {
   "addresses": [],
@@ -4271,7 +4551,8 @@
  },
  "GET /api/session/reverify 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/settings 200": {
   "contact": "string",
@@ -4291,8 +4572,8 @@
    "features.ownDaily": "boolean",
    "features.ownGithub": "boolean",
    "features.ownSso": "boolean",
-   "features.scim": "boolean",
    "features.passkeys": "boolean",
+   "features.scim": "boolean",
    "features.tenancy": "boolean",
    "features.tenantAudit": "boolean",
    "features.tokens": "boolean",
@@ -4388,15 +4669,18 @@
  "GET /api/spaces 401": {
   "error": "string",
   "message": "string",
-  "reason?": "string"
+  "reason?": "string",
+  "request?": "string"
  },
  "GET /api/spaces 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/appearance 200": {
   "folders": [
@@ -4485,7 +4769,8 @@
  },
  "GET /api/spaces/default/checks 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/daily 200": {
   "count?": "number",
@@ -4503,14 +4788,6 @@
      "id": "string",
      "label": "string",
      "path": "string",
-     "source": [],
-     "tags": [
-      "string"
-     ],
-     "title": "string",
-     "type": "string",
-     "untitled": "boolean",
-     "updated": "string",
      "public": {
       "$or": [
        "null",
@@ -4518,7 +4795,15 @@
         "url": "string"
        }
       ]
-     }
+     },
+     "source": [],
+     "tags": [
+      "string"
+     ],
+     "title": "string",
+     "type": "string",
+     "untitled": "boolean",
+     "updated": "string"
     }
    ]
   },
@@ -4526,11 +4811,13 @@
  },
  "GET /api/spaces/default/daily 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/daily/prefs 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/daily/settings 200": {
   "daily": {
@@ -4554,11 +4841,13 @@
  },
  "GET /api/spaces/default/export 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/export 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/export/plan 200": {
   "bytes": "number",
@@ -4568,11 +4857,13 @@
  },
  "GET /api/spaces/default/export/plan 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/export/plan 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/favorites 200": {
   "items": [
@@ -4591,19 +4882,23 @@
  },
  "GET /api/spaces/default/files/assets/{}/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/files/{}/config 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/files/{}/files/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/members 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages 200": {
   "drafts?": [
@@ -4644,6 +4939,14 @@
       ]
      }
     },
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    },
     "rev?": "string",
     "source": [
      "string"
@@ -4655,15 +4958,7 @@
     "title?": "string",
     "type": "string",
     "untitled": "boolean",
-    "updated": "string",
-    "public": {
-     "$or": [
-      "null",
-      {
-       "url": "string"
-      }
-     ]
-    }
+    "updated": "string"
    }
   ],
   "items": [
@@ -4704,6 +4999,14 @@
       ]
      }
     },
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    },
     "rev?": "string",
     "source": [
      "string"
@@ -4715,15 +5018,7 @@
     "title?": "string",
     "type": "string",
     "untitled": "boolean",
-    "updated": "string",
-    "public": {
-     "$or": [
-      "null",
-      {
-       "url": "string"
-      }
-     ]
-    }
+    "updated": "string"
    }
   ],
   "next": "string",
@@ -4739,6 +5034,14 @@
     "label": "string",
     "path": "string",
     "pinned": "boolean",
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    },
     "source": [
      "string"
     ],
@@ -4749,29 +5052,23 @@
     "title?": "string",
     "type": "string",
     "untitled": "boolean",
-    "updated": "string",
-    "public": {
-     "$or": [
-      "null",
-      {
-       "url": "string"
-      }
-     ]
-    }
+    "updated": "string"
    }
   ],
   "pinsRev?": "string"
  },
  "GET /api/spaces/default/pages 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages 409": {
   "current": {
    "pinsRev": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/groups 200": {
   "empty": "number",
@@ -4785,15 +5082,18 @@
  },
  "GET /api/spaces/default/pages/groups 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/nope/history 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/nope/versions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/{} 200": {
   "body": "string",
@@ -4869,8 +5169,6 @@
   ],
   "path": "string",
   "pinned?": "boolean",
-  "rev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -4878,11 +5176,14 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "updated": "string"
  },
  "GET /api/spaces/default/pages/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/{}/backlinks 200": {
   "items": [
@@ -4899,11 +5200,13 @@
  },
  "GET /api/spaces/default/pages/{}/backlinks 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/{}/backlinks 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/{}/headings 200": {
   "items": [
@@ -4929,11 +5232,13 @@
  },
  "GET /api/spaces/default/pages/{}/history 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/{}/history 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/{}/links 200": {
   "items": [
@@ -4954,15 +5259,18 @@
  },
  "GET /api/spaces/default/pages/{}/links 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/{}/versions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/{}/versions/ffffffffffffffffffffffffffffffffffffffff 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/pages/{}/versions/{} 200": {
   "author": "string",
@@ -4982,11 +5290,13 @@
  },
  "GET /api/spaces/default/pages/{}/versions/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/remote 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/sources 200": {
   "sources": [
@@ -5047,7 +5357,8 @@
  },
  "GET /api/spaces/default/templates/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/default/tree 200": {
   "folders": [
@@ -5134,7 +5445,8 @@
  },
  "GET /api/spaces/default/views 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/open 200": {
   "next": "string",
@@ -5159,7 +5471,8 @@
  },
  "GET /api/spaces/open 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{} 200": {
   "space": {
@@ -5213,7 +5526,8 @@
  },
  "GET /api/spaces/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/appearance 200": {
   "folders": [
@@ -5302,7 +5616,8 @@
  },
  "GET /api/spaces/{}/checks 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/daily 200": {
   "count?": "number",
@@ -5320,14 +5635,6 @@
      "id": "string",
      "label": "string",
      "path": "string",
-     "source": [],
-     "tags": [
-      "string"
-     ],
-     "title": "string",
-     "type": "string",
-     "untitled": "boolean",
-     "updated": "string",
      "public": {
       "$or": [
        "null",
@@ -5335,7 +5642,15 @@
         "url": "string"
        }
       ]
-     }
+     },
+     "source": [],
+     "tags": [
+      "string"
+     ],
+     "title": "string",
+     "type": "string",
+     "untitled": "boolean",
+     "updated": "string"
     }
    ]
   },
@@ -5347,7 +5662,8 @@
  },
  "GET /api/spaces/{}/daily 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/daily/prefs 200": {
   "allowed": {
@@ -5398,11 +5714,13 @@
  },
  "GET /api/spaces/{}/export 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/export 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/export/plan 200": {
   "bytes": "number",
@@ -5412,11 +5730,13 @@
  },
  "GET /api/spaces/{}/export/plan 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/export/plan 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/favorites 200": {
   "items": [
@@ -5435,15 +5755,18 @@
  },
  "GET /api/spaces/{}/files/assets/{}/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/files/{}/config 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/files/{}/files/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/members 200": {
   "general": {
@@ -5491,11 +5814,13 @@
  },
  "GET /api/spaces/{}/members 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/members 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/members/effective 200": {
   "general": {
@@ -5571,6 +5896,14 @@
       ]
      }
     },
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    },
     "rev?": "string",
     "source": [
      "string"
@@ -5582,15 +5915,7 @@
     "title?": "string",
     "type": "string",
     "untitled": "boolean",
-    "updated": "string",
-    "public": {
-     "$or": [
-      "null",
-      {
-       "url": "string"
-      }
-     ]
-    }
+    "updated": "string"
    }
   ],
   "items": [
@@ -5631,6 +5956,14 @@
       ]
      }
     },
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    },
     "rev?": "string",
     "source": [
      "string"
@@ -5642,15 +5975,7 @@
     "title?": "string",
     "type": "string",
     "untitled": "boolean",
-    "updated": "string",
-    "public": {
-     "$or": [
-      "null",
-      {
-       "url": "string"
-      }
-     ]
-    }
+    "updated": "string"
    }
   ],
   "next": "string",
@@ -5666,6 +5991,14 @@
     "label": "string",
     "path": "string",
     "pinned": "boolean",
+    "public": {
+     "$or": [
+      "null",
+      {
+       "url": "string"
+      }
+     ]
+    },
     "source": [
      "string"
     ],
@@ -5676,41 +6009,38 @@
     "title?": "string",
     "type": "string",
     "untitled": "boolean",
-    "updated": "string",
-    "public": {
-     "$or": [
-      "null",
-      {
-       "url": "string"
-      }
-     ]
-    }
+    "updated": "string"
    }
   ],
   "pinsRev?": "string"
  },
  "GET /api/spaces/{}/pages 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages 409": {
   "current": {
    "pinsRev": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/groups 200": {
   "empty": "number",
@@ -5724,15 +6054,18 @@
  },
  "GET /api/spaces/{}/pages/groups 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/nope/history 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/nope/versions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{} 200": {
   "body": "string",
@@ -5808,8 +6141,6 @@
   ],
   "path": "string",
   "pinned?": "boolean",
-  "rev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -5817,19 +6148,24 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "updated": "string"
  },
  "GET /api/spaces/{}/pages/{} 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{} 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{}/backlinks 200": {
   "items": [
@@ -5846,11 +6182,13 @@
  },
  "GET /api/spaces/{}/pages/{}/backlinks 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{}/backlinks 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{}/headings 200": {
   "items": [
@@ -5876,11 +6214,13 @@
  },
  "GET /api/spaces/{}/pages/{}/history 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{}/history 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{}/links 200": {
   "items": [
@@ -5901,7 +6241,8 @@
  },
  "GET /api/spaces/{}/pages/{}/links 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{}/todo 200": {
   "emailAllowed": "boolean",
@@ -5965,11 +6306,13 @@
  },
  "GET /api/spaces/{}/pages/{}/versions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{}/versions/ffffffffffffffffffffffffffffffffffffffff 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/pages/{}/versions/{} 200": {
   "author": "string",
@@ -5989,7 +6332,8 @@
  },
  "GET /api/spaces/{}/pages/{}/versions/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/people 200": {
   "people": [
@@ -6002,11 +6346,13 @@
  },
  "GET /api/spaces/{}/people 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/publishing 200": {
   "githubPages": "null",
   "next": "string",
+  "notPublished": "number",
   "pages": [
    {
     "id": "string",
@@ -6043,20 +6389,65 @@
    "githubPages": "boolean",
    "site": "boolean"
   },
-  "url": "string",
-  "notPublished": "number"
+  "url": "string"
  },
  "GET /api/spaces/{}/publishing/name 200": {
   "available": "boolean",
   "reason?": "string"
  },
+ "GET /api/spaces/{}/publishing/traffic 200": {
+  "day": "string",
+  "days30": {
+   "downloads": "number",
+   "pictures": "number",
+   "sent": "number",
+   "views": "number"
+  },
+  "days7": {
+   "downloads": "number",
+   "pictures": "number",
+   "sent": "number",
+   "views": "number"
+  },
+  "down": "boolean",
+  "downBy": "null",
+  "icon": "null",
+  "name": "string",
+  "series": [
+   {
+    "day": "string",
+    "downloads": "number",
+    "pictures": "number",
+    "sent": "number",
+    "views": "number"
+   }
+  ],
+  "slug": "string",
+  "space": "string",
+  "tenant": "string",
+  "today": {
+   "downloads": "number",
+   "pictures": "number",
+   "sent": "number",
+   "views": "number"
+  },
+  "url": "string",
+  "yesterday": {
+   "downloads": "number",
+   "pictures": "number",
+   "sent": "number",
+   "views": "number"
+  }
+ },
  "GET /api/spaces/{}/remote 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/remote/assets 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/roles 200": {
   "roles": [
@@ -6114,7 +6505,8 @@
  },
  "GET /api/spaces/{}/sharing 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/sources 200": {
   "sources": [
@@ -6175,14 +6567,16 @@
  },
  "GET /api/spaces/{}/templates/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/tenant 200": {
   "tenant": "string"
  },
  "GET /api/spaces/{}/tenant 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/tree 200": {
   "folders": [
@@ -6195,15 +6589,18 @@
  },
  "GET /api/spaces/{}/tree 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/tree 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/tree 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/spaces/{}/types 200": {
   "bindings": [
@@ -6281,7 +6678,8 @@
  },
  "GET /api/spaces/{}/views 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/todos 200": {
   "emailAllowed": "boolean",
@@ -6289,40 +6687,15 @@
    {
     "access": "string",
     "created": "string",
-    "done": {
-     "$or": [
-      "null",
-      "string"
-     ]
-    },
+    "done": "null|string",
     "email": "boolean",
     "emailAllowed": "boolean",
-    "firedAt": {
-     "$or": [
-      "null",
-      "string"
-     ]
-    },
+    "firedAt": "null|string",
     "id": "string",
     "late": "boolean",
-    "page": {
-     "$or": [
-      "null",
-      "string"
-     ]
-    },
-    "pageTitle": {
-     "$or": [
-      "null",
-      "string"
-     ]
-    },
-    "remindAt": {
-     "$or": [
-      "null",
-      "string"
-     ]
-    },
+    "page": "null|string",
+    "pageTitle": "null|string",
+    "remindAt": "null|string",
     "repeat": "null",
     "rev": "number",
     "space": {
@@ -6343,29 +6716,25 @@
  },
  "GET /api/todos 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/todos/due 200": {
   "count": "number"
  },
  "GET /api/todos/due 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/users 200": {
   "next": "string",
   "users": [
    {
     "avatar": {
-     "$or": [
-      {
-       "colour": "number",
-       "initials": "string"
-      },
-      {
-       "url": "string"
-      }
-     ]
+     "colour?": "number",
+     "initials?": "string",
+     "url?": "string"
     },
     "created": "string",
     "disabled": "boolean",
@@ -6396,33 +6765,31 @@
  },
  "GET /api/users 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/users 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/users 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/users 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/users/{} 200": {
   "user": {
    "avatar": {
-    "$or": [
-     {
-      "colour": "number",
-      "initials": "string"
-     },
-     {
-      "url": "string"
-     }
-    ]
+    "colour?": "number",
+    "initials?": "string",
+    "url?": "string"
    },
    "created": "string",
    "disabled": "boolean",
@@ -6453,11 +6820,13 @@
  "GET /api/users/{} 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/users/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/users/{}/links 200": {
   "links": []
@@ -6465,7 +6834,8 @@
  "GET /api/users/{}/links 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/users/{}/memberships 200": {
   "groups": [],
@@ -6481,11 +6851,24 @@
  "GET /api/users/{}/memberships 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/users/{}/sessions 200": {
   "sessions": [
    {
+    "client": {
+     "$or": [
+      "null",
+      {
+       "browser": "string",
+       "build": "string",
+       "os": "string",
+       "platform": "string",
+       "version": "string"
+      }
+     ]
+    },
     "created": "string",
     "id": "string",
     "lastUsed": "string",
@@ -6497,24 +6880,20 @@
  "GET /api/users/{}/sessions 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "GET /api/users/{}/sessions 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/account 200": {
   "user": {
    "avatar": {
-    "$or": [
-     {
-      "colour": "number",
-      "initials": "string"
-     },
-     {
-      "url": "string"
-     }
-    ]
+    "colour?": "number",
+    "initials?": "string",
+    "url?": "string"
    },
    "created": "string",
    "disabled": "boolean",
@@ -6536,11 +6915,14 @@
  },
  "PATCH /api/account 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/account 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "nextAt?": "string",
+  "request?": "string"
  },
  "PATCH /api/admin/feedback/{} 200": {
   "closed": {
@@ -6599,7 +6981,8 @@
  },
  "PATCH /api/admin/groups/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/admin/groups/{}/members/{} 200": {
   "added": "string",
@@ -6612,7 +6995,8 @@
  },
  "PATCH /api/admin/groups/{}/members/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/admin/plans/{} 200": {
   "affected": [],
@@ -6646,7 +7030,8 @@
  },
  "PATCH /api/admin/plans/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/admin/reports/{} 200": {
   "actions": [
@@ -6794,11 +7179,13 @@
  },
  "PATCH /api/admin/tenants/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/admin/tenants/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/admin/tenants/{}/domains/{} 200": {
   "checkedAt": "null|string",
@@ -6836,15 +7223,18 @@
  },
  "PATCH /api/admin/tenants/{}/domains/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/admin/tenants/{}/domains/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/admin/tenants/{}/domains/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/admin/tenants/{}/roles/{} 200": {
   "role": {
@@ -6863,7 +7253,8 @@
  },
  "PATCH /api/admin/tenants/{}/roles/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/drop/{} 200": {
   "bytes": "number",
@@ -6889,22 +7280,26 @@
  },
  "PATCH /api/groups/{}/members/{} 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/prefs 200": {
   "personal": "boolean"
  },
  "PATCH /api/prefs 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/default 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/default/members/local 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/default/pages/{}/props 200": {
   "body": "string",
@@ -6928,8 +7323,6 @@
    "title": "string"
   },
   "path": "string",
-  "rev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -6937,15 +7330,19 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "updated": "string"
  },
  "PATCH /api/spaces/default/pages/{}/props 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/default/pages/{}/props 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/default/pages/{}/props 409": {
   "current": {
@@ -6969,8 +7366,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -6978,10 +7373,13 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{} 200": {
   "added": "boolean",
@@ -7031,15 +7429,18 @@
  },
  "PATCH /api/spaces/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{} 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{}/groups/{} 200": {
   "groupId": "string",
@@ -7055,7 +7456,8 @@
  },
  "PATCH /api/spaces/{}/groups/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{}/members/{} 200": {
   "name": "string",
@@ -7069,19 +7471,23 @@
  },
  "PATCH /api/spaces/{}/members/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{}/members/{} 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{}/members/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{}/members/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{}/pages/{}/props 200": {
   "body": "string",
@@ -7105,8 +7511,6 @@
    "title": "string"
   },
   "path": "string",
-  "rev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -7114,19 +7518,24 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "updated": "string"
  },
  "PATCH /api/spaces/{}/pages/{}/props 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{}/pages/{}/props 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{}/pages/{}/props 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/spaces/{}/pages/{}/props 409": {
   "current": {
@@ -7150,8 +7559,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -7159,48 +7566,26 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/todos/{} 200": {
   "access": "string",
   "created": "string",
-  "done": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
+  "done": "null|string",
   "email": "boolean",
   "emailAllowed": "boolean",
-  "firedAt": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
+  "firedAt": "null|string",
   "id": "string",
   "late": "boolean",
-  "page": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
-  "pageTitle": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
-  "remindAt": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
+  "page": "null|string",
+  "pageTitle": "null|string",
+  "remindAt": "null|string",
   "repeat": "null",
   "rev": "number",
   "space": {
@@ -7219,43 +7604,19 @@
  "PATCH /api/todos/{} 409": {
   "error": "string",
   "message": "string",
+  "request?": "string",
   "todo": {
    "access": "string",
    "created": "string",
-   "done": {
-    "$or": [
-     "null",
-     "string"
-    ]
-   },
+   "done": "null|string",
    "email": "boolean",
    "emailAllowed": "boolean",
-   "firedAt": {
-    "$or": [
-     "null",
-     "string"
-    ]
-   },
+   "firedAt": "null|string",
    "id": "string",
    "late": "boolean",
-   "page": {
-    "$or": [
-     "null",
-     "string"
-    ]
-   },
-   "pageTitle": {
-    "$or": [
-     "null",
-     "string"
-    ]
-   },
-   "remindAt": {
-    "$or": [
-     "null",
-     "string"
-    ]
-   },
+   "page": "null|string",
+   "pageTitle": "null|string",
+   "remindAt": "null|string",
    "repeat": "null",
    "rev": "number",
    "space": {
@@ -7275,15 +7636,9 @@
  "PATCH /api/users/{} 200": {
   "user": {
    "avatar": {
-    "$or": [
-     {
-      "colour": "number",
-      "initials": "string"
-     },
-     {
-      "url": "string"
-     }
-    ]
+    "colour?": "number",
+    "initials?": "string",
+    "url?": "string"
    },
    "created": "string",
    "disabled": "boolean",
@@ -7311,24 +7666,29 @@
  },
  "PATCH /api/users/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/users/{} 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PATCH /api/users/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/users/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/deletion 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/deletion 409": {
   "blockers": [
@@ -7338,29 +7698,26 @@
    }
   ],
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/emails 403": {
   "error": "string",
   "feature": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/emails 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/emails/primary 200": {
   "user": {
    "avatar": {
-    "$or": [
-     {
-      "colour": "number",
-      "initials": "string"
-     },
-     {
-      "url": "string"
-     }
-    ]
+    "colour?": "number",
+    "initials?": "string",
+    "url?": "string"
    },
    "created": "string",
    "disabled": "boolean",
@@ -7382,7 +7739,8 @@
  },
  "POST /api/account/emails/primary 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/export 202": {
   "job": {
@@ -7405,20 +7763,24 @@
  },
  "POST /api/account/export 429": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/github/install 409": {
   "error": "string",
   "message": "string",
-  "provider": "string"
+  "provider": "string",
+  "request?": "string"
  },
  "POST /api/account/password 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/password 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/tokens 201": {
   "secret": "string",
@@ -7444,11 +7806,13 @@
  },
  "POST /api/account/tokens 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/account/tokens 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/audit/purge 200": {
   "before": "string",
@@ -7480,7 +7844,8 @@
  },
  "POST /api/admin/audit/purge 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/bulk 202": {
   "job": {
@@ -7506,11 +7871,13 @@
  },
  "POST /api/admin/bulk 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/bulk 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/confirm 200": {
   "blockers": [],
@@ -7536,20 +7903,24 @@
  },
  "POST /api/admin/confirm 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/confirm 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/confirm 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/confirm 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/daily/lines/preview 200": {
   "lines": [
@@ -7562,7 +7933,8 @@
  },
  "POST /api/admin/daily/lines/preview 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/daily/try 200": {
   "message": "string",
@@ -7571,7 +7943,8 @@
  },
  "POST /api/admin/domains/{}/assign 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/exports 202": {
   "job": {
@@ -7580,12 +7953,7 @@
    "created": "string",
    "done": "number",
    "error": "string",
-   "expires": {
-    "$or": [
-     "null",
-     "string"
-    ]
-   },
+   "expires": "null|string",
    "failed": [],
    "id": "string",
    "kind": "string",
@@ -7613,11 +7981,13 @@
  },
  "POST /api/admin/groups 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/groups 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/groups/{}/members 200": {
   "added": "number",
@@ -7628,16 +7998,19 @@
   "message": "string",
   "missing": [
    "string"
-  ]
+  ],
+  "request?": "string"
  },
  "POST /api/admin/groups/{}/members 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/mail/test 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/plans 201": {
   "description": "string",
@@ -7663,36 +8036,43 @@
  },
  "POST /api/admin/plans 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/plans 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/plans 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/providers 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/providers/github/check 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/providers/github/check 409": {
   "error": "string",
   "message": "string",
-  "provider": "string"
+  "provider": "string",
+  "request?": "string"
  },
  "POST /api/admin/providers/github/manifest 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/recycle/{}/restore 200": {
   "left?": [
@@ -7713,15 +8093,9 @@
    ],
    "user?": {
     "avatar": {
-     "$or": [
-      {
-       "colour": "number",
-       "initials": "string"
-      },
-      {
-       "url": "string"
-      }
-     ]
+     "colour?": "number",
+     "initials?": "string",
+     "url?": "string"
     },
     "created": "string",
     "disabled": "boolean",
@@ -7761,27 +8135,33 @@
  },
  "POST /api/admin/reports/close 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/default/disable 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/default/enable 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/default/size 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/default/takeover 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/default/transfer 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/archive 202": {
   "cache": "string",
@@ -7790,46 +8170,56 @@
  "POST /api/admin/spaces/{}/archive 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/archive 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/archive 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/disable 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/disable 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/enable 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/enable 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/evict 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/evict 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/publishing/takedown 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/restore 202": {
   "cache": "string",
@@ -7838,15 +8228,18 @@
  "POST /api/admin/spaces/{}/restore 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/restore 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/restore 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/size 200": {
   "sizeAt": "string",
@@ -7855,37 +8248,45 @@
  "POST /api/admin/spaces/{}/size 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/size 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/takeover 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/takeover 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/takeover 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/transfer 403": {
   "error": "string",
   "message": "string",
-  "permission?": "string"
+  "permission?": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/transfer 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/transfer 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/spaces/{}/view 200": {
   "space": "string",
@@ -7893,34 +8294,41 @@
  },
  "POST /api/admin/spaces/{}/view 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/storage/bucket/check 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/storage/bucket/check 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/storage/site-target/check 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/storage/site-target/check 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/storage/site-target/rebuild 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/storage/site-target/rebuild 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants 201": {
   "created": "string",
@@ -7937,8 +8345,7 @@
    "role": "string",
    "siteAdmin": "boolean",
    "tenant": "string",
-   "token": "string",
-   "username": "string"
+   "token": "string"
   },
   "logo": {
    "$or": [
@@ -7973,30 +8380,36 @@
  },
  "POST /api/admin/tenants 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants 403": {
   "error": "string",
   "feature": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/captcha/test 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/captcha/test 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/daily/try 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/domains 201": {
   "checkedAt": "null",
@@ -8028,11 +8441,13 @@
  },
  "POST /api/admin/tenants/{}/domains 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/domains 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/domains/{}/code 200": {
   "checkedAt": "string",
@@ -8100,25 +8515,30 @@
  },
  "POST /api/admin/tenants/{}/domains/{}/verify 429": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/join-requests/{}/approve 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/mail/test 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/mail/test 403": {
   "error": "string",
   "feature": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/providers 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/roles 201": {
   "role": {
@@ -8141,11 +8561,13 @@
  "POST /api/admin/tenants/{}/storage/target/check 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/tenants/{}/storage/target/check 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/users 201": {
   "expires": "string",
@@ -8154,15 +8576,9 @@
   "signIn": "string",
   "user": {
    "avatar": {
-    "$or": [
-     {
-      "colour": "number",
-      "initials": "string"
-     },
-     {
-      "url": "string"
-     }
-    ]
+    "colour?": "number",
+    "initials?": "string",
+    "url?": "string"
    },
    "created": "string",
    "disabled": "boolean",
@@ -8184,16 +8600,19 @@
  },
  "POST /api/admin/users 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/users 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/admin/users 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/users/{}/view-as 200": {
   "id": "string",
@@ -8201,7 +8620,8 @@
  },
  "POST /api/admin/users/{}/view-as 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/admin/welcome/builtin 200": {
   "created": "boolean",
@@ -8280,15 +8700,18 @@
  },
  "POST /api/auth/discover 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/auth/oidc/company/start 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/auth/passkey/begin 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/drop 201": {
   "bytes": "number",
@@ -8305,7 +8728,8 @@
  },
  "POST /api/drop 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/drop/files 201": {
   "bytes": "number",
@@ -8327,7 +8751,8 @@
  },
  "POST /api/email/confirm 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/feedback 201": {
   "id": "string"
@@ -8343,7 +8768,8 @@
  },
  "POST /api/groups/{}/members 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/invites 201": {
   "created": "string",
@@ -8356,26 +8782,22 @@
  },
  "POST /api/invites 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/invites 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "POST /api/invites/accept 201": {
   "hold": "null",
   "user": {
    "avatar": {
-    "$or": [
-     {
-      "colour": "number",
-      "initials": "string"
-     },
-     {
-      "url": "string"
-     }
-    ]
+    "colour?": "number",
+    "initials?": "string",
+    "url?": "string"
    },
    "created": "string",
    "current": "string",
@@ -8410,15 +8832,18 @@
  },
  "POST /api/invites/accept 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/invites/accept 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/invites/accept 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/invites/check 200": {
   "email": "string",
@@ -8434,26 +8859,21 @@
      "slug": "string"
     }
    ]
-  },
-  "username": "string"
+  }
  },
  "POST /api/invites/check 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/login 200": {
   "hold": "null|string",
+  "restricted?": "boolean",
   "user": {
    "avatar": {
-    "$or": [
-     {
-      "colour": "number",
-      "initials": "string"
-     },
-     {
-      "url": "string"
-     }
-    ]
+    "colour?": "number",
+    "initials?": "string",
+    "url?": "string"
    },
    "created": "string",
    "current": "string",
@@ -8476,58 +8896,68 @@
    },
    "tenants": [],
    "username": "string"
-  },
-  "restricted?": "boolean"
+  }
  },
  "POST /api/login 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/login 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/logout 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/notifications/read 200": {
   "unread": "number"
  },
  "POST /api/notifications/read 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/notifications/read-all 200": {
   "unread": "number"
  },
  "POST /api/notifications/read-all 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/notifications/read-all 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/oauth/consent 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/password/forgot 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/password/reset 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/register 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/register/request 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/reports 201": {
   "respondHours": "number",
@@ -8535,11 +8965,13 @@
  },
  "POST /api/reports 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/reports 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/session/reverify/password 200": {
   "addresses": [],
@@ -8554,15 +8986,18 @@
  },
  "POST /api/session/reverify/password 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/setup 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/setup 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces 201": {
   "added": "boolean",
@@ -8606,22 +9041,26 @@
  },
  "POST /api/spaces 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces 403": {
   "error": "string",
   "limit": "number",
   "message": "string",
   "quota": "string",
+  "request?": "string",
   "used": "number"
  },
  "POST /api/spaces 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces 409": {
   "error": "string",
   "message": "string",
+  "request?": "string",
   "require": "string"
  },
  "POST /api/spaces/default/attachments/cleanup 200": {
@@ -8642,7 +9081,8 @@
  },
  "POST /api/spaces/default/attachments/cleanup 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/attachments/restore 200": {
   "restored": [
@@ -8654,15 +9094,18 @@
  },
  "POST /api/spaces/default/attachments/restore 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/attachments/restore 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/attachments/restore 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/checks/fix 200": {
   "body": "string",
@@ -8682,8 +9125,6 @@
    "title": "string"
   },
   "path": "string",
-  "rev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -8691,15 +9132,19 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "updated": "string"
  },
  "POST /api/spaces/default/checks/fix 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/checks/fix 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/checks/fix 409": {
   "current": {
@@ -8722,8 +9167,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -8731,10 +9174,13 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/favorites 200": {
   "items": [
@@ -8753,37 +9199,44 @@
  },
  "POST /api/spaces/default/favorites 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/favorites 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/folders 201": {
   "path": "string"
  },
  "POST /api/spaces/default/folders 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/folders 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/folders/move 200": {
   "path": "string"
  },
  "POST /api/spaces/default/folders/move 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/folders/move 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/folders/move 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/folders/pins 200": {
   "folder": "string",
@@ -8794,18 +9247,21 @@
  },
  "POST /api/spaces/default/folders/pins 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/folders/pins 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/folders/pins 409": {
   "current": {
    "max": "number"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/import 200": {
   "files": "number",
@@ -8814,15 +9270,18 @@
  },
  "POST /api/spaces/default/import 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/import 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/members 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/pages 201": {
   "body": "string",
@@ -8891,8 +9350,6 @@
    "string"
   ],
   "path": "string",
-  "rev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -8900,11 +9357,14 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "updated": "string"
  },
  "POST /api/spaces/default/pages 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/pages/batch 200": {
   "changed?": "number",
@@ -8912,11 +9372,13 @@
  },
  "POST /api/spaces/default/pages/batch 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/pages/batch 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/pages/batch 422": {
   "error": "string",
@@ -8940,22 +9402,26 @@
  },
  "POST /api/spaces/default/pages/{}/assets 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/pages/{}/assets 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/pages/{}/assets 413": {
   "error": "string",
   "limit": "number",
   "message": "string",
   "name": "string",
+  "request?": "string",
   "size": "number"
  },
  "POST /api/spaces/default/pages/{}/assets 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/pages/{}/commit 200": {
   "body": "string",
@@ -8993,9 +9459,6 @@
    "string"
   ],
   "path": "string",
-  "rev": "string",
-  "textRev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -9003,15 +9466,20 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "textRev": "string",
+  "updated": "string"
  },
  "POST /api/spaces/default/pages/{}/commit 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/pages/{}/commit 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/pages/{}/commit 409": {
   "committed?": {
@@ -9035,8 +9503,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -9044,7 +9510,9 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "draft": {
    "$or": [
@@ -9064,7 +9532,8 @@
    ]
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/pages/{}/move 200": {
   "body": "string",
@@ -9082,8 +9551,6 @@
    "title": "string"
   },
   "path": "string",
-  "rev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -9091,11 +9558,14 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "updated": "string"
  },
  "POST /api/spaces/default/pages/{}/move 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/reindex 200": {
   "ms": "number",
@@ -9103,11 +9573,13 @@
  },
  "POST /api/spaces/default/remote/key 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/remote/sync 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/tags/rename 200": {
   "color?": "string",
@@ -9120,18 +9592,21 @@
  },
  "POST /api/spaces/default/tags/rename 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/tags/rename 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/tags/rename 409": {
   "current": {
    "pages": "number"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/types/{}/rename-field 200": {
   "pages": "number",
@@ -9161,11 +9636,13 @@
  },
  "POST /api/spaces/default/types/{}/rename-field 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/types/{}/rename-field 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/default/types/{}/rename-field 409": {
   "current": {
@@ -9185,7 +9662,8 @@
    "title": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/attachments/cleanup 200": {
   "commit": "null|string",
@@ -9205,7 +9683,8 @@
  },
  "POST /api/spaces/{}/attachments/cleanup 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/attachments/restore 200": {
   "restored": [
@@ -9217,15 +9696,18 @@
  },
  "POST /api/spaces/{}/attachments/restore 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/attachments/restore 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/attachments/restore 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/checks/fix 200": {
   "body": "string",
@@ -9245,8 +9727,6 @@
    "title": "string"
   },
   "path": "string",
-  "rev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -9254,15 +9734,19 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "updated": "string"
  },
  "POST /api/spaces/{}/checks/fix 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/checks/fix 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/checks/fix 409": {
   "current": {
@@ -9285,8 +9769,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -9294,10 +9776,13 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/exports 202": {
   "job": {
@@ -9320,11 +9805,13 @@
  },
  "POST /api/spaces/{}/exports 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/exports 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/favorites 200": {
   "items": [
@@ -9343,41 +9830,49 @@
  },
  "POST /api/spaces/{}/favorites 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/favorites 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/folders 201": {
   "path": "string"
  },
  "POST /api/spaces/{}/folders 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/folders 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/folders 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/folders/move 200": {
   "path": "string"
  },
  "POST /api/spaces/{}/folders/move 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/folders/move 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/folders/move 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/folders/pins 200": {
   "folder": "string",
@@ -9388,22 +9883,26 @@
  },
  "POST /api/spaces/{}/folders/pins 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/folders/pins 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/folders/pins 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/folders/pins 409": {
   "current": {
    "max": "number"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/groups 201": {
   "groupId": "string",
@@ -9418,15 +9917,18 @@
  },
  "POST /api/spaces/{}/groups 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/groups 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/groups 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/import 200": {
   "files": "number",
@@ -9435,11 +9937,13 @@
  },
  "POST /api/spaces/{}/import 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/import 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/members 201": {
   "name": "string",
@@ -9454,19 +9958,23 @@
  },
  "POST /api/spaces/{}/members 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/members 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/members 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/members 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/members/batch 200": {
   "dryRun": "boolean",
@@ -9491,11 +9999,13 @@
  },
  "POST /api/spaces/{}/members/batch 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/members/batch 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages 201": {
   "body": "string",
@@ -9564,8 +10074,6 @@
    "string"
   ],
   "path": "string",
-  "rev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -9573,19 +10081,24 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "updated": "string"
  },
  "POST /api/spaces/{}/pages 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/batch 200": {
   "changed?": "number",
@@ -9593,15 +10106,18 @@
  },
  "POST /api/spaces/{}/pages/batch 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/batch 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/batch 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/batch 422": {
   "error": "string",
@@ -9625,22 +10141,26 @@
  },
  "POST /api/spaces/{}/pages/{}/assets 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/{}/assets 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/{}/assets 413": {
   "error": "string",
   "limit": "number",
   "message": "string",
   "name": "string",
+  "request?": "string",
   "size": "number"
  },
  "POST /api/spaces/{}/pages/{}/assets 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/{}/commit 200": {
   "body": "string",
@@ -9678,9 +10198,6 @@
    "string"
   ],
   "path": "string",
-  "rev": "string",
-  "textRev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -9688,15 +10205,20 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "textRev": "string",
+  "updated": "string"
  },
  "POST /api/spaces/{}/pages/{}/commit 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/{}/commit 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/{}/commit 409": {
   "committed?": {
@@ -9720,8 +10242,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -9729,7 +10249,9 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "draft": {
    "$or": [
@@ -9749,7 +10271,8 @@
    ]
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/{}/move 200": {
   "body": "string",
@@ -9767,8 +10290,6 @@
    "title": "string"
   },
   "path": "string",
-  "rev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -9776,15 +10297,19 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "updated": "string"
  },
  "POST /api/spaces/{}/pages/{}/move 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/pages/{}/move 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/reindex 200": {
   "ms": "number",
@@ -9792,11 +10317,13 @@
  },
  "POST /api/spaces/{}/reindex 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/remote/assets/move 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/remote/assets/move-back 409": {
   "error": "string",
@@ -9808,11 +10335,13 @@
  },
  "POST /api/spaces/{}/storage/move 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/storage/move 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/tags/rename 200": {
   "color?": "string",
@@ -9825,22 +10354,26 @@
  },
  "POST /api/spaces/{}/tags/rename 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/tags/rename 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/tags/rename 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/tags/rename 409": {
   "current": {
    "pages": "number"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/types/{}/rename-field 200": {
   "pages": "number",
@@ -9870,11 +10403,13 @@
  },
  "POST /api/spaces/{}/types/{}/rename-field 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/types/{}/rename-field 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/spaces/{}/types/{}/rename-field 409": {
   "current": {
@@ -9894,45 +10429,21 @@
    "title": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/todos 201": {
   "access": "string",
   "created": "string",
-  "done": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
+  "done": "null|string",
   "email": "boolean",
   "emailAllowed": "boolean",
-  "firedAt": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
+  "firedAt": "null|string",
   "id": "string",
   "late": "boolean",
-  "page": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
-  "pageTitle": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
-  "remindAt": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
+  "page": "null|string",
+  "pageTitle": "null|string",
+  "remindAt": "null|string",
   "repeat": "null",
   "rev": "number",
   "space": {
@@ -9950,22 +10461,26 @@
  },
  "POST /api/todos 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/todos 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/todos/email 200": {
   "changed": "number"
  },
  "POST /api/todos/email 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/users/{}/password 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/account/avatar 200": {
   "avatar": {
@@ -9976,19 +10491,23 @@
   "error": "string",
   "limit": "number",
   "message": "string",
-  "reason": "string"
+  "reason": "string",
+  "request?": "string"
  },
  "PUT /api/account/avatar 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/account/avatar 422": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/daily 405": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/daily/apis/{} 200": {
   "apis": [
@@ -10066,11 +10585,13 @@
   "error": "string",
   "field?": "string",
   "header?": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/daily/apis/{} 401": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/daily/lines 200": {
   "apis": [],
@@ -10127,24 +10648,29 @@
  },
  "PUT /api/admin/daily/lines 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/daily/lines 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/mail 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/mail 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/secrets/nothing 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/secrets/{} 200": {
   "secrets": [
@@ -10157,16 +10683,19 @@
  },
  "PUT /api/admin/secrets/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/secrets/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/security 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/settings/{} 200": {
   "affected?": "number",
@@ -10213,20 +10742,24 @@
  },
  "PUT /api/admin/settings/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/settings/{} 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/settings/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/settings/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/spaces/{}/storage 200": {
   "counted": "boolean",
@@ -10267,18 +10800,18 @@
   "sizeAt": "null",
   "sizeBytes": "null",
   "storage": {
+   "archivedAt": "null|string",
    "assetCacheBytes": "number",
    "assets": "string",
    "cache": "string",
    "cloneBytes": "number",
    "exempt": "boolean",
    "indexBytes": "number",
+   "kept": "boolean",
    "lastUsed": "string",
+   "mode": "string",
    "pinned": "boolean",
    "remote": "null",
-   "kept": "boolean",
-   "archivedAt": "null|string",
-   "mode": "string",
    "target": "string"
   },
   "sync": "string",
@@ -10288,29 +10821,35 @@
  "PUT /api/admin/spaces/{}/storage 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/storage 405": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/storage/bucket 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/storage/bucket 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/storage/site-target 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/storage/site-target 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/captcha 200": {
   "enabled": "boolean",
@@ -10321,12 +10860,14 @@
  },
  "PUT /api/admin/tenants/{}/captcha 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/captcha 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/daily/apis/quotes 200": {
   "apis": [
@@ -10403,12 +10944,14 @@
  },
  "PUT /api/admin/tenants/{}/daily/apis/quotes 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/daily/apis/quotes 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/daily/providers/hitokoto 200": {
   "apis": [
@@ -10490,7 +11033,8 @@
  "PUT /api/admin/tenants/{}/daily/providers/hitokoto 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/logo 200": {
   "logo": {
@@ -10500,11 +11044,13 @@
  "PUT /api/admin/tenants/{}/logo 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/logo 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/mail 200": {
   "enabled": "boolean",
@@ -10525,13 +11071,15 @@
  },
  "PUT /api/admin/tenants/{}/mail 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/mail 403": {
   "error": "string",
   "feature": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/plan 200": {
   "cleared": [
@@ -10569,16 +11117,19 @@
  },
  "PUT /api/admin/tenants/{}/plan 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/plan 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/plan 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/secrets/{} 200": {
   "secrets": [
@@ -10592,11 +11143,13 @@
  "PUT /api/admin/tenants/{}/secrets/{} 403": {
   "error": "string",
   "feature": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/secrets/{} 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/settings/{} 200": {
   "choices?": [
@@ -10658,30 +11211,36 @@
  },
  "PUT /api/admin/tenants/{}/settings/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/settings/{} 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/settings/{} 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/storage/target 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/storage/target 403": {
   "error": "string",
   "message": "string",
-  "permission": "string"
+  "permission": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/storage/target 409": {
   "error": "string",
   "message": "string",
-  "provider": "string"
+  "provider": "string",
+  "request?": "string"
  },
  "PUT /api/admin/tenants/{}/storage/target 501": {
   "error": "string",
@@ -10692,22 +11251,26 @@
  },
  "PUT /api/drop/expiry 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/drop/expiry 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/session/tenant 200": {
   "current": "string"
  },
  "PUT /api/session/tenant 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/session/tenant 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/attachments/auto-cleanup 200": {
   "days": "null|number",
@@ -10726,11 +11289,13 @@
  },
  "PUT /api/spaces/default/attachments/auto-cleanup 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/daily/prefs 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/daily/settings 200": {
   "daily": {
@@ -10764,11 +11329,13 @@
  },
  "PUT /api/spaces/default/daily/settings 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/daily/settings 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/favorites/order 200": {
   "items": [
@@ -10787,7 +11354,8 @@
  },
  "PUT /api/spaces/default/favorites/order 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/folders/pins 200": {
   "folder": "string",
@@ -10798,7 +11366,8 @@
  },
  "PUT /api/spaces/default/folders/pins 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/folders/pins 409": {
   "current": {
@@ -10808,7 +11377,8 @@
    "rev": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/folders/style 200": {
   "color?": "string",
@@ -10817,11 +11387,13 @@
  },
  "PUT /api/spaces/default/folders/style 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/folders/style 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/folders/type 200": {
   "folder": "string",
@@ -10829,11 +11401,13 @@
  },
  "PUT /api/spaces/default/folders/type 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/folders/type 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/icon 200": {
   "icon": {
@@ -10844,21 +11418,25 @@
  },
  "PUT /api/spaces/default/icon 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/icon 413": {
   "error": "string",
   "limit": "number",
   "message": "string",
-  "reason": "string"
+  "reason": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/icon 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/icon 422": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/pages/{} 200": {
   "body": "string",
@@ -10901,9 +11479,6 @@
    "string"
   ],
   "path": "string",
-  "rev": "string",
-  "textRev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -10911,11 +11486,15 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "textRev": "string",
+  "updated": "string"
  },
  "PUT /api/spaces/default/pages/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/pages/{} 409": {
   "current": {
@@ -10934,8 +11513,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -10943,14 +11520,18 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/pages/{} 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/pages/{}/draft 200": {
   "baseRev": "string",
@@ -10960,11 +11541,13 @@
  },
  "PUT /api/spaces/default/pages/{}/draft 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/pages/{}/draft 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/pages/{}/draft 409": {
   "committed?": {
@@ -10988,8 +11571,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -10997,7 +11578,9 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "draft": {
    "$or": [
@@ -11017,11 +11600,13 @@
    ]
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/pages/{}/draft 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/sources/presets 200": {
   "presets": {
@@ -11039,15 +11624,18 @@
  },
  "PUT /api/spaces/default/tags/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/tags/{} 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/templates/con 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/templates/defaults 200": {
   "folders": {
@@ -11059,11 +11647,13 @@
  },
  "PUT /api/spaces/default/templates/defaults 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/templates/defaults 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/templates/{} 200": {
   "body": "string",
@@ -11081,7 +11671,8 @@
  },
  "PUT /api/spaces/default/templates/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/templates/{} 409": {
   "current?": {
@@ -11099,7 +11690,8 @@
    "rev": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/types/{} 200": {
   "fields": [
@@ -11133,7 +11725,8 @@
  },
  "PUT /api/spaces/default/types/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/types/{} 409": {
   "current": {
@@ -11167,7 +11760,8 @@
    "title": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/views 200": {
   "rev": "string",
@@ -11205,11 +11799,13 @@
  },
  "PUT /api/spaces/default/views 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/views 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/default/views 409": {
   "current": {
@@ -11247,11 +11843,13 @@
    ]
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/added 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/attachments/auto-cleanup 200": {
   "days": "null|number",
@@ -11270,7 +11868,8 @@
  },
  "PUT /api/spaces/{}/attachments/auto-cleanup 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/daily/prefs 200": {
   "allowed": {
@@ -11301,7 +11900,8 @@
  },
  "PUT /api/spaces/{}/daily/prefs 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/daily/settings 200": {
   "daily": {
@@ -11335,11 +11935,13 @@
  },
  "PUT /api/spaces/{}/daily/settings 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/daily/settings 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/favorites/order 200": {
   "items": [
@@ -11358,7 +11960,8 @@
  },
  "PUT /api/spaces/{}/favorites/order 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/folders/pins 200": {
   "folder": "string",
@@ -11369,11 +11972,13 @@
  },
  "PUT /api/spaces/{}/folders/pins 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/folders/pins 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/folders/pins 409": {
   "current": {
@@ -11383,7 +11988,8 @@
    "rev": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/folders/style 200": {
   "color?": "string",
@@ -11392,11 +11998,13 @@
  },
  "PUT /api/spaces/{}/folders/style 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/folders/style 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/folders/type 200": {
   "folder": "string",
@@ -11404,15 +12012,18 @@
  },
  "PUT /api/spaces/{}/folders/type 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/folders/type 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/folders/type 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/icon 200": {
   "icon": {
@@ -11423,21 +12034,25 @@
  },
  "PUT /api/spaces/{}/icon 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/icon 413": {
   "error": "string",
   "limit": "number",
   "message": "string",
-  "reason": "string"
+  "reason": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/icon 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/icon 422": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{} 200": {
   "body": "string",
@@ -11467,24 +12082,21 @@
    },
    "odd?": "boolean",
    "points?": "number",
+   "publish?": "boolean",
    "series?": "string",
+   "slug?": "string",
    "status?": "string",
    "tags?": [
     "string"
    ],
    "title?": "string",
    "数字?": "number",
-   "空?": "string",
-   "publish?": "boolean",
-   "slug?": "string"
+   "空?": "string"
   },
   "partialProps?": [
    "string"
   ],
   "path": "string",
-  "rev": "string",
-  "textRev": "string",
-  "updated": "string",
   "public": {
    "$or": [
     "null",
@@ -11492,15 +12104,20 @@
      "url": "string"
     }
    ]
-  }
+  },
+  "rev": "string",
+  "textRev": "string",
+  "updated": "string"
  },
  "PUT /api/spaces/{}/pages/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{} 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{} 409": {
   "current": {
@@ -11519,8 +12136,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -11528,14 +12143,18 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{} 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{}/draft 200": {
   "baseRev": "string",
@@ -11545,15 +12164,18 @@
  },
  "PUT /api/spaces/{}/pages/{}/draft 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{}/draft 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{}/draft 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{}/draft 409": {
   "committed?": {
@@ -11577,8 +12199,6 @@
     "title": "string"
    },
    "path": "string",
-   "rev": "string",
-   "updated": "string",
    "public": {
     "$or": [
      "null",
@@ -11586,7 +12206,9 @@
       "url": "string"
      }
     ]
-   }
+   },
+   "rev": "string",
+   "updated": "string"
   },
   "draft": {
    "$or": [
@@ -11606,11 +12228,13 @@
    ]
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{}/draft 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{}/publish 200": {
   "publish": "boolean",
@@ -11619,49 +12243,26 @@
  },
  "PUT /api/spaces/{}/pages/{}/publish 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{}/publish 409": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/pages/{}/todo 200": {
   "access": "string",
   "created": "string",
-  "done": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
+  "done": "null|string",
   "email": "boolean",
   "emailAllowed": "boolean",
-  "firedAt": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
+  "firedAt": "null|string",
   "id": "string",
   "late": "boolean",
-  "page": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
-  "pageTitle": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
-  "remindAt": {
-   "$or": [
-    "null",
-    "string"
-   ]
-  },
+  "page": "null|string",
+  "pageTitle": "null|string",
+  "remindAt": "null|string",
   "repeat": "null",
   "rev": "number",
   "space": {
@@ -11680,6 +12281,7 @@
  "PUT /api/spaces/{}/publishing 200": {
   "githubPages": "null",
   "next": "string",
+  "notPublished": "number",
   "pages": [],
   "publish": {
    "fields": [
@@ -11700,24 +12302,27 @@
    "githubPages": "boolean",
    "site": "boolean"
   },
-  "url": "string",
-  "notPublished": "number"
+  "url": "string"
  },
  "PUT /api/spaces/{}/publishing 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/remote 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/remote 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/remote/assets 409": {
   "error": "string",
   "message": "string",
+  "request?": "string",
   "require": "string"
  },
  "PUT /api/spaces/{}/sharing 200": {
@@ -11762,11 +12367,13 @@
  },
  "PUT /api/spaces/{}/sharing 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/sharing 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/sharing 409": {
   "current?": {
@@ -11800,7 +12407,8 @@
    }
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/sources/presets 200": {
   "presets": {
@@ -11818,7 +12426,8 @@
  },
  "PUT /api/spaces/{}/tags/blue 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/tags/{} 200": {
   "color?": "string",
@@ -11826,15 +12435,18 @@
  },
  "PUT /api/spaces/{}/tags/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/tags/{} 415": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/templates/con 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/templates/defaults 200": {
   "folders": {
@@ -11846,15 +12458,18 @@
  },
  "PUT /api/spaces/{}/templates/defaults 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/templates/defaults 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/templates/defaults 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/templates/{} 200": {
   "body": "string",
@@ -11872,11 +12487,13 @@
  },
  "PUT /api/spaces/{}/templates/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/templates/{} 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/templates/{} 409": {
   "current?": {
@@ -11894,11 +12511,13 @@
    "rev": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/types/task 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/types/{} 200": {
   "fields": [
@@ -11932,7 +12551,8 @@
  },
  "PUT /api/spaces/{}/types/{} 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/types/{} 409": {
   "current": {
@@ -11966,7 +12586,8 @@
    "title": "string"
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/views 200": {
   "rev": "string",
@@ -12004,15 +12625,18 @@
  },
  "PUT /api/spaces/{}/views 400": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/views 403": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/views 404": {
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  },
  "PUT /api/spaces/{}/views 409": {
   "current": {
@@ -12050,6 +12674,7 @@
    ]
   },
   "error": "string",
-  "message": "string"
+  "message": "string",
+  "request?": "string"
  }
 }

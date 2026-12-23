@@ -1,4 +1,5 @@
 import type { AuditFilters, AuditItem } from '@/api/types'
+import { clientIdName } from '@/lib/clientInfo'
 import { lang } from '@/i18n'
 import { tsec } from '@/i18n/security'
 
@@ -88,6 +89,14 @@ export function nameIndex(rows: readonly AuditItem[], me?: { id: string; name: s
   if (me) names.set(me.id, me.name)
   for (const r of rows) if (r.user && r.username && !names.has(r.user)) names.set(r.user, r.username)
   return names
+}
+
+// The client a sign-in came from, by name: the detail keeps "desktop.windows" or "web.chrome", and an app's version.
+export function clientOfDetail(detail: AuditItem['detail']): string {
+  const id = detail?.client
+  if (typeof id !== 'string' || !id) return ''
+  const version = typeof detail?.clientVersion === 'string' ? ` ${detail.clientVersion}` : ''
+  return clientIdName(id) + version
 }
 
 export const shortId = (id: string): string => id.slice(0, 8)
