@@ -8,6 +8,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogTitle } from '@/components/
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { leaveBy } from './layers'
 import { createOrgRouter, rewriteAddress, writeAddressOrg } from './orgAddress'
 
@@ -1180,5 +1181,268 @@ describe('a wider screen with a mouse', () => {
     await back()
     expect(shown()).toEqual([])
     expect(at()).toBe('two')
+  })
+})
+
+// A shell that has `nav.layers` goes back itself: a layer has no step, the shell is told whether any is open, and its
+// own gesture arrives as `nav.back` with the moment the finger came down.
+describe('a shell that goes back itself', () => {
+  let shell: FakeShell | undefined
+  afterEach(async () => {
+    // Unmounted first: what is released is still told to this shell.
+    if (root) await act(async () => root!.unmount())
+    root = undefined
+    shell?.remove()
+    shell = undefined
+  })
+
+  const inShell = (more: { calls?: string[]; events?: string[] } = {}) => {
+    shell = installFakeShell({ platform: 'ios', calls: ['nav.layers'], events: ['nav.back'], ...more })
+  }
+  const start = async () => {
+    inShell()
+    return boot()
+  }
+  const told = () =>
+    shell!.calls.filter((c) => c.name === 'nav.layers').map((c) => (c.payload as { open: boolean }).open)
+  const navBack = async (began?: number) => {
+    await act(async () => shell!.emit('nav.back', began === undefined ? {} : { began }))
+    await still()
+  }
+  // A finger comes down now; what the page does next is later than that.
+  const fingerDown = async () => {
+    const began = Date.now()
+    await wait(5)
+    return began
+  }
+  const swipe = async () => navBack(await fingerDown())
+  const point = (type: string) =>
+    act(
+      async () =>
+        void window.dispatchEvent(
+          Object.assign(new Event(type), { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 4 }),
+        ),
+    )
+
+  it('is told at load, when a layer opens and when the last one closes, and at no other time', async () => {
+    await start()
+    expect(told()).toEqual([false])
+    await press('open a')
+    await press('open b')
+    expect(told()).toEqual([false, true])
+    await press('done b')
+    await press('done')
+    expect(told()).toEqual([false, true, false])
+    await swipe()
+    expect(at()).toBe('two')
+    expect(told()).toEqual([false, true, false])
+  })
+
+  it.each([
+    ['open a', 'a'],
+    ['open sheet', 'sheet'],
+    ['open menu', 'menu'],
+    ['open popover', 'popover'],
+  ])('closes what "%s" opened by nav.back, with no step of the history', async (button, name) => {
+    await start()
+    const before = window.history.length
+    await press(button)
+    expect(shown()).toEqual([name])
+    expect(step()).toBe(0)
+    expect(window.history.length).toBe(before)
+    await swipe()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+    expect(asked).toBe(0)
+    expect(told()).toEqual([false, true, false])
+    await back()
+    expect(at()).toBe('one')
+  })
+
+  it('closes one layer for each nav.back', async () => {
+    await start()
+    await press('open a')
+    await press('open b')
+    await swipe()
+    expect(shown()).toEqual(['a'])
+    expect(told()).toEqual([false, true])
+    await swipe()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('leaves a layer that refuses to close, and the page', async () => {
+    await start()
+    await press('open a')
+    refuse = true
+    await swipe()
+    expect(shown()).toEqual(['a'])
+    expect(at()).toBe('two')
+    expect(told()).toEqual([false, true])
+    refuse = false
+    await swipe()
+    expect(shown()).toEqual([])
+  })
+
+  it('closes a question over a layer first', async () => {
+    asks = true
+    await start()
+    await press('open a')
+    expect(step()).toBe(0)
+    ask = true
+    await swipe()
+    expect(shown()).toEqual(['a', 'b'])
+    await swipe()
+    expect(shown()).toEqual(['a'])
+    expect(told()).toEqual([false, true])
+  })
+
+  it.each([
+    ['the layer under it', ['open a', 'open b'], 'done b'],
+    ['the page', ['open a'], 'done'],
+  ])('does nothing more when the touch that began the gesture closed a layer: %s stays', async (_, opened, close) => {
+    await start()
+    for (const button of opened) await press(button)
+    const began = await fingerDown()
+    await press(close)
+    await navBack(began)
+    expect(shown()).toEqual(opened.length > 1 ? ['a'] : [])
+    expect(at()).toBe('two')
+    // The next gesture is its own.
+    await swipe()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('closes only one when nav.back comes before the end of the touch', async () => {
+    await start()
+    await press('open a')
+    await press('open b')
+    const began = await fingerDown()
+    await point('pointerdown')
+    await press('done b')
+    await point('touchstart')
+    await navBack(began)
+    await point('pointercancel')
+    await point('touchcancel')
+    await still()
+    expect(shown()).toEqual(['a'])
+    expect(at()).toBe('two')
+  })
+
+  it('takes a nav.back with no moment for the topmost layer, however lately one closed', async () => {
+    await start()
+    await press('open a')
+    await press('open b')
+    await press('done b')
+    await navBack()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('is not told of no layer between a menu and the dialog it opens', async () => {
+    await start()
+    await press('open menu')
+    await press('to a')
+    expect(shown()).toEqual(['a'])
+    expect(told()).toEqual([false, true])
+  })
+
+  it('is told at once of a layer that opens while a step of the history is on its way', async () => {
+    await start()
+    // There is no such entry: it is waited for in vain.
+    await act(async () => void away(7))
+    await press('open a')
+    expect(told()).toEqual([false, true])
+  })
+
+  it.each([
+    ['a page gone to from a layer', '/three' as const, 'three'],
+    ['`navigate(-1)` with a layer open', -1 as const, 'one'],
+  ])('is told that none is open after %s', async (_, to, page) => {
+    await start()
+    await press('open a')
+    await act(async () => void away(to as string))
+    await still()
+    expect(at()).toBe(page)
+    expect(told()).toEqual([false, true, false])
+    if (page === 'three') {
+      await back()
+      expect(at()).toBe('two')
+      expect(step()).toBe(0)
+    }
+  })
+
+  it('is told again when the page is come back to as it was left', async () => {
+    await start()
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    await still()
+    expect(told()).toEqual([false, false])
+  })
+
+  it('is told on a wide screen that is touched too, and of nothing with a mouse there', async () => {
+    width = 1280
+    coarse = true
+    await start()
+    await press('open a')
+    expect(step()).toBe(0)
+    expect(told()).toEqual([false, true])
+    await swipe()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+    coarse = false
+    await press('open a')
+    expect(step()).toBe(0)
+    expect(told()).toEqual([false, true, false])
+  })
+
+  it.each([
+    ['narrow', 'wide', 400, 1280],
+    ['wide', 'narrow', 1280, 400],
+  ])('keeps being told of a layer opened %s when the window becomes %s, until it closes', async (_a, _b, from, to) => {
+    width = from
+    coarse = true
+    await start()
+    await press('open a')
+    width = to
+    // (A pointer may come with the wide window: what is open stays the shell's to close.)
+    coarse = to < 768
+    window.dispatchEvent(new Event('resize'))
+    await still()
+    expect(told()).toEqual([false, true])
+    await swipe()
+    expect(shown()).toEqual([])
+    expect(told()).toEqual([false, true, false])
+    expect(at()).toBe('two')
+  })
+
+  it('goes by nothing that a clock set back has put in the future', async () => {
+    await start()
+    await press('open a')
+    await press('open b')
+    await press('done b')
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 60_000)
+    await navBack(now - 60_000)
+    clock.mockRestore()
+    expect(shown()).toEqual([])
+    await press('open a')
+    await navBack(Date.now() + 60_000)
+    expect(shown()).toEqual([])
+  })
+
+  it.each([
+    ['the call', { events: [] }],
+    ['the event', { calls: [] }],
+  ])('has steps as before in a shell that lists only %s', async (_, without) => {
+    inShell(without)
+    await boot()
+    await press('open a')
+    expect(step()).toBe(1)
+    await navBack()
+    expect(shown()).toEqual(['a'])
+    expect(told()).toEqual([])
+    await back()
+    expect(shown()).toEqual([])
   })
 })

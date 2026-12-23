@@ -997,6 +997,8 @@ them on desktop):
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
 | `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. `visible` is false on a document page too |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
+| `nav.layers` | call | `{open}`: a boolean; at load and on every change (§7.6) | While `open` is true the shell goes back itself, with its own gesture in place of the web view's |
+| `nav.back` | event | `{began?}`: milliseconds since 1970, a whole number; once for each completed gesture (§7.6) | The web closes the topmost layer |
 | `insets` | event | `{top, right, bottom, left}`, in CSS pixels, again on every change | Safe areas where `env(safe-area-inset-*)` is not enough. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
@@ -1181,6 +1183,37 @@ In an app the shell draws it natively; in a browser the web draws it
   first page, and from there to the top. A document is not a place that is come
   back to: an entry leads to the last page in it that had the bar.
 - **Shell without `nav.bar`**: the web draws its own bar.
+- **Back with a layer open** (a dialog, a sheet, a menu, a popover, the search,
+  the version history). In a browser, and in a shell that does not list both
+  `nav.layers` and `nav.back` (Android goes back through the web view's history),
+  each layer under 768 px, or on a touch screen, is a step of the history, and
+  the system's back closes the topmost. In a shell that lists both the shell goes
+  back itself, and there a layer is no step of the history. The web view's
+  gesture skips entries made without a touch, such as a search opened from the
+  bar the shell draws, and shows the page it goes to while the finger moves.
+  - `nav.layers {open}` is sent once at load, then on every change. `open` is true
+    while there is a layer that `nav.back` would close; a menu that gives way to
+    the dialog it opens is no change. A new document counts as not told, so the
+    shell starts each one, also after its process ended, as with `open` false.
+  - While `open` is true the shell turns the web view's back gesture off and uses
+    its own gesture from the edge, the one on the side the system's reading
+    direction goes back from. There is no forward gesture then. While `open` is
+    false, or before the first call, the web view's gesture works as always.
+  - A completed gesture sends `nav.back` once; one that is given up sends nothing.
+    The web closes the topmost layer. A layer that refuses (it is submitting, or
+    asks first) stays, and the page does not move.
+  - **One gesture, one effect.** `began` is when the finger came down. The touch
+    that begins the gesture may itself close a layer (a press beside a menu): the
+    web ignores a `nav.back` when a layer closed at or after `began`. Without
+    `began` (a screen reader's gesture, a key), or with one later than the web's
+    own clock, the topmost layer is closed.
+  - The width does not matter on a touch screen: a tablet and a phone on its side
+    are as a phone upright. In a window from 768 px with a mouse a layer has never
+    been a step, and `open` stays false. A layer that was told of stays so until
+    it closes, whatever the window becomes meanwhile.
+  - A layer that opens while the web view's own gesture is under way, or before
+    the first `nav.layers` has arrived, may not stop that gesture from leaving the
+    page.
 - **The sidebar on a phone** has only the space, its places and its folders, and
   the web has no button for it where the shell draws the bar, nor on a document. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
+import { onNavBack, setNavLayers, shellGoesBack } from './shell'
 
 // On a narrow screen, and on a wide one that is touched, every open layer (a dialog, a sheet, a menu, a popover, the
 // search, the version history) is a step of the browser's history, so that the system's back closes the topmost one and
@@ -21,6 +22,12 @@ import { flushSync } from 'react-dom'
 //    WKWebView tells the page that it was lifted when the system takes it over, and goes back when the finger really
 //    is lifted: any time later. So the step such a touch leaves over is not taken back until something shows that the
 //    touch is over (`held`): a back takes it, a click says that it was a tap, or the person touches or types again.
+//
+// An app's shell may go back itself (`nav.layers` and `nav.back`, docs/design/apps.md §7.6). There a layer
+// has no step: WebKit's swipe skips an entry made without a touch, and shows the page it goes to while the finger
+// moves. The shell is told whether such a layer is open (`tell`), turns WebKit's gesture off while one is, and sends
+// `nav.back` for its own (`shellBack`). With no entry, neither rule above comes into it. Instead of rule 2: a gesture
+// that began before a layer closed has had its effect, and closes no other.
 
 const BY_TOUCH = '(max-width: 767px), (pointer: coarse)'
 
@@ -30,6 +37,8 @@ interface Layer {
   // may ask first. With two, the step that is left when it stays open is one the person did touch the page on, and back,
   // pressed again before anything else is touched, comes to it, and the browser does not go to the page before.
   steps: number
+  // It has no step, and the shell closes it. Said when it opens, and kept when the window becomes wide.
+  told: boolean
   // The entry of the history it was opened on: known once nothing is on its way (`settle`), since a page that is being
   // left may be come back to. A layer that is still open on another page has no step there.
   page: string | null
@@ -62,6 +71,10 @@ let askedFor: number | undefined
 let moving = false
 let gaveUp: ReturnType<typeof setTimeout> | undefined
 let asked = false
+// What the shell was last told (`nav.layers`), and when a layer last closed that the system's back could have closed.
+let said: boolean | undefined
+let wentAt = -Infinity
+let offBack: (() => void) | null = null
 let waiting: (() => void)[] = []
 // Entries under an open layer whose page changed its own address meanwhile (a filter in a popover): written when come to.
 const owed = new Map<string, { state: State; url: string }>()
@@ -97,7 +110,8 @@ const trace = import.meta.env.VITE_TRACE_LAYERS
 
 const stateNow = () => (win?.history.state ?? {}) as State
 const keyOf = (s: State) => s.key ?? 'default'
-const byTouch = () => typeof win?.matchMedia === 'function' && win.matchMedia(BY_TOUCH).matches
+const matches = (query: string) => typeof win?.matchMedia === 'function' && win.matchMedia(query).matches
+const byTouch = () => matches(BY_TOUCH)
 const count = (of: Layer[]) => of.reduce((n, l) => n + (l.page === pageKey && !l.closing ? l.steps : 0), 0)
 
 // Between the steps of a page. The entries are there, so it arrives; should the browser drop it all the same, what waits
@@ -146,9 +160,12 @@ function onFailed() {
   clearTimeout(failed)
   failed = setTimeout(isStill)
 }
-// Come back to as it was left.
+// Come back to as it was left. A shell takes it for a new document, which has told it nothing.
 function onShow(e: Event) {
-  if ((e as PageTransitionEvent).persisted) isStill()
+  if (!(e as PageTransitionEvent).persisted) return
+  isStill()
+  said = undefined
+  changed()
 }
 
 function goneBy() {
@@ -230,8 +247,17 @@ function flush() {
   settle()
 }
 
+// Tells a shell that goes back itself whether there is a layer for it, when that changes, and once at first.
+function tell() {
+  if (!shellGoesBack()) return
+  const some = layers.some((l) => l.told && !l.closing)
+  if (some !== said) setNavLayers((said = some))
+}
+
 function settle() {
   asked = false
+  // Not held up by the history: a layer the shell closes has no step.
+  tell()
   if (!win || moving || waiting.length > 0) return
   for (const l of layers) l.page ??= pageKey
   const want = count(layers)
@@ -275,6 +301,27 @@ function owe(keys: string[]) {
   const all = [...new Set([...(under ?? []), ...keys])]
   for (const key of all) owed.set(key, { state: { ...state, under: all }, url: win!.location.href })
   win!.history.replaceState({ ...state, layer, under: all }, '')
+}
+
+// Tells a layer to close, the way its own buttons do. False: it stayed.
+function shut(layer: Layer) {
+  layer.closing = true
+  flushSync(layer.close)
+  if (!open.has(layer)) return true
+  layer.closing = false
+  return false
+}
+
+// The shell's own gesture, or VoiceOver's: it closes the topmost layer, one with a step as its own button would, and
+// never touches the history. `began` is when the finger came down: what has closed since was closed by that touch
+// (a press beside a menu), and was what the gesture was for.
+function shellBack(began?: number) {
+  trace?.('nav.back', { began, wentAt })
+  if (began !== undefined && began <= wentAt && wentAt <= Date.now()) return
+  const top = [...layers].reverse().find((l) => l.told && !l.closing)
+  if (!top) return
+  shut(top)
+  changed()
 }
 
 function onPop(e: Event) {
@@ -323,24 +370,22 @@ function onPop(e: Event) {
   for (const top of [...were].reverse()) {
     if (count(were) <= depth) break
     if (top.page !== pageKey) continue
-    top.closing = true
-    flushSync(top.close)
     // It stayed: it gets its steps again.
-    if (open.has(top)) {
-      top.closing = false
-      break
-    }
+    if (!shut(top)) break
   }
   flush()
 }
 
 /** Says that a layer is open; what it returns says that it is closed. */
 export function openLayer(close: () => void, asks = false): () => void {
-  const layer: Layer = { close, steps: byTouch() ? (asks ? 2 : 1) : 0, page: null, closing: false }
+  const told = byTouch() && shellGoesBack()
+  const steps = !told && byTouch() ? (asks ? 2 : 1) : 0
+  const layer: Layer = { close, steps, told, page: null, closing: false }
   layers = [...layers, layer]
   open.add(layer)
   changed()
   return () => {
+    if (layer.told) wentAt = Date.now()
     open.delete(layer)
     layers = layers.filter((l) => l !== layer)
     changed()
@@ -382,7 +427,10 @@ export function throughLayers(w: Window) {
   waiting = []
   owed.clear()
   moving = asked = leaving = edge = false
-  held = returning = askedFor = undefined
+  held = returning = askedFor = said = undefined
+  wentAt = -Infinity
+  offBack?.()
+  offBack = shellGoesBack() ? onNavBack(shellBack) : null
   goneBy()
   down.clear()
   clearTimeout(failed)

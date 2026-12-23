@@ -107,6 +107,19 @@ export function onInsets(handler: (bottom: number) => void): (() => void) | null
   })
 }
 
+// A shell that lists both goes back itself while a layer is open (apps.md §7.6, lib/layers): it is told whether one
+// is, and sends `nav.back` for its own gesture, with when the finger came down (ms since 1970; not there for a gesture
+// without a finger).
+export const shellGoesBack = () => has('nav.layers') && hasEvent('nav.back')
+export const setNavLayers = (open: boolean) => void call('nav.layers', { open })
+export function onNavBack(handler: (began?: number) => void): (() => void) | null {
+  if (!hasEvent('nav.back')) return null
+  return current()!.on('nav.back', (payload) => {
+    const began = (payload as { began?: unknown } | null)?.began
+    handler(typeof began === 'number' && Number.isFinite(began) ? began : undefined)
+  })
+}
+
 // The downloads are the shell's (apps.md §7.7): it keeps the list and draws it, and the web draws an icon that opens it.
 export const keepsDownloads = () => has('downloads.show') && hasEvent('downloads.changed')
 export function onDownloadsChanged(handler: (payload: unknown) => void): (() => void) | null {
