@@ -199,9 +199,12 @@ func TestANewRepositoryIsFlushed(t *testing.T) {
 	needGit(t)
 	for _, flush := range []bool{true, false} {
 		dir := filepath.Join(t.TempDir(), "repo")
+		var mu sync.Mutex
 		got := map[string]string{} // what the file had when it was flushed
 		broken := ""
 		defer WatchFlush(dir, func(name string) error {
+			mu.Lock()
+			defer mu.Unlock()
 			rel, _ := filepath.Rel(dir, name)
 			if rel = filepath.ToSlash(rel); rel == broken {
 				return errors.New("broken")
