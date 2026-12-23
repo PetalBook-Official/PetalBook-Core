@@ -8,19 +8,32 @@ import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table'
 import { TaskList, TaskItem } from '@tiptap/extension-list'
 import { MappedImage, type ResolveSrc } from './imageView'
 import { CjkBold, CjkCode, CjkItalic, CjkStrike } from './inputRules'
-import { parser } from './processors'
+import { blockParser } from './processors'
 import type { MdNode } from './types'
 
-// Whether the Markdown layer reads `value` as one piece of HTML: a block of its own, or a chip inside a line.
+// One piece of HTML inside a line, as CommonMark has it: a tag, a comment, an instruction, a declaration or CDATA.
+// A pattern and not the parser, whose time on pasted text has no useful bound.
+const INLINE_HTML = new RegExp(
+  '^<(?:' +
+    [
+      `[A-Za-z][A-Za-z0-9-]*(?:[ \\t\\r\\n]+[A-Za-z_:][\\w.:-]*(?:[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:[^ \\t\\r\\n"'=<>\`]+|'[^']*'|"[^"]*"))?)*[ \\t\\r\\n]*/?>`,
+      '/[A-Za-z][A-Za-z0-9-]*[ \\t\\r\\n]*>',
+      '!--(?:-?>|(?:(?!-->)[\\s\\S])*-->)',
+      '\\?(?:(?!\\?>)[\\s\\S])*\\?>',
+      '![A-Za-z][^>]*>',
+      '!\\[CDATA\\[(?:(?!\\]\\]>)[\\s\\S])*\\]\\]>',
+    ].join('|') +
+    ')$',
+)
+
+// Whether `value` is one piece of HTML: a chip inside a line, or a block of its own.
 function isHtml(value: string, inline: boolean): boolean {
+  // A blank line would end the paragraph a chip is in.
+  if (inline) return INLINE_HTML.test(value) && !/\n[ \t]*\r?\n/.test(value)
   // Cheap first, for large pastes.
-  if (!(inline ? /^<[\s\S]*>$/ : /^ {0,3}</).test(value)) return false
-  // A chip is read after some text: alone, many tags would be a block.
-  const { children } = parser.parse(inline ? `x ${value}` : value) as MdNode
-  if (children?.length !== 1) return false
-  if (!inline) return children[0].type === 'html'
-  const [, html, more] = children[0].children ?? []
-  return html?.type === 'html' && html.value === value && !more
+  if (!/^ {0,3}</.test(value)) return false
+  const { children } = blockParser.parse(value) as MdNode
+  return children?.length === 1 && children[0].type === 'html'
 }
 
 // Raw HTML is kept verbatim and shown as an opaque chip/block.
@@ -118,9 +131,9 @@ export const EscapedDollar = Mark.create({
   parseHTML: () => [{ tag: 'span[data-escaped-dollar]' }],
   renderHTML: () => ['span', { 'data-escaped-dollar': '' }, 0],
 })
-// A footnote label Markdown can write: no spaces or brackets.
+// A footnote label that survives being written: no spaces, brackets, backslashes, pipes or `&`.
 const footnoteTag = (tag: string, attribute: string) => () => [
-  { tag, getAttrs: (el: HTMLElement) => (/^[^\s[\]]+$/.test(el.getAttribute(attribute) ?? '') ? null : false) },
+  { tag, getAttrs: (el: HTMLElement) => (/^[^\s[\]\\|&]+$/.test(el.getAttribute(attribute) ?? '') ? null : false) },
 ]
 const FootnoteRef = Node.create({
   name: 'footnoteRef',

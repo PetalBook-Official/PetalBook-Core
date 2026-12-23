@@ -301,3 +301,8 @@ export const mathToMarkdown = {
   ],
   handlers: { math: mathBlock, inlineMath, escapedDollar: escapedDollarHandler },
 }
+
+// A formula on one line, for a table cell. A TeX comment runs to the end of its line: it is left out, or it would
+// take what followed it along.
+export const texOnOneLine = (value: string) =>
+  value.replace(/(?<!\\)((?:\\\\)*)%.*(?:\r\n?|\n)/g, '$1 ').replace(/\r\n?|\n/g, ' ')

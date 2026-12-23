@@ -7,6 +7,7 @@
 import { Extension, InputRule } from '@tiptap/core'
 import { Fragment, Slice, type Node as PMNode, type ResolvedPos, type Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { texOnOneLine } from '@/markdown/math'
 
 export function inTableCell($pos: ResolvedPos): boolean {
   for (let d = $pos.depth; d > 0; d--) {
@@ -23,7 +24,7 @@ const RULE = /^(?:---|—-|___\s|\*\*\*\s)$/
 // HTML are joined by line breaks, and a formula stays one, in its `$$` form on one line.
 function inlineOf(schema: Schema, block: PMNode): PMNode[] {
   if (block.type.name === 'mathBlock') {
-    const value = String(block.attrs.value).replace(/\r?\n/g, ' ')
+    const value = texOnOneLine(String(block.attrs.value))
     return [schema.nodes.mathInline.create({ value, display: true })]
   }
   const out: PMNode[] = []

@@ -34,6 +34,18 @@ export const parser = unified()
   .use(remarkCjkFriendlyStrike, { singleTilde: false })
   .use(remarkMath)
 
+// Reads which blocks a text is, and nothing inside them: for text of unknown origin, which the constructs within a
+// line can make very slow to read.
+export const blockParser = unified()
+  .use(remarkParse)
+  .use(function blocksOnly(this: Processor) {
+    const data = this.data() as { micromarkExtensions?: unknown[] }
+    const inline = ['attention', 'autolink', 'characterEscape', 'characterReference', 'codeText', 'htmlText']
+    ;(data.micromarkExtensions ??= []).push({
+      disable: { null: [...inline, 'labelStartImage', 'labelStartLink', 'labelEnd'] },
+    })
+  })
+
 export const printer = unified()
   .use(remarkGfm, { singleTilde: false, tablePipeAlign: false })
   .use(remarkCjkFriendly)

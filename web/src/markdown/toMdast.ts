@@ -1,7 +1,7 @@
 // editor document (ProseMirror JSON) -> mdast.
 
 import type { DocJSON, MdNode } from './types'
-import { mathSpanEnd } from './math'
+import { mathSpanEnd, texOnOneLine } from './math'
 
 // An empty paragraph has no Markdown form of its own; a line holding only this
 // HTML tag stands for it, and fromMdast.ts turns it back.
@@ -168,7 +168,8 @@ function leaf(node: DocJSON, lineStart = false): MdNode | MdNode[] {
     case 'rawInline':
       return { type: 'html', value: node.attrs!.value }
     case 'footnoteRef':
-      return { type: 'footnoteReference', identifier: node.attrs!.id, label: node.attrs!.id }
+      // No `label`: it would be written as it is, with the backslashes the id still holds.
+      return { type: 'footnoteReference', identifier: node.attrs!.id }
     default:
       throw new Error(`no Markdown form for inline node "${node.type}"`)
   }
@@ -257,7 +258,6 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false } = {}): M
         out.push({
           type: 'footnoteDefinition',
           identifier: node.attrs!.id,
-          label: node.attrs!.id,
           children: blocksToMdast(node.content),
         })
         break
@@ -276,7 +276,7 @@ function oneLine(node: MdNode): MdNode {
     const value = node.value.replace(/\r\n?|\n/g, ' ')
     return { ...node, value: value.replace(/\\[\\|]|\|/g, (m: string) => (m === '|' ? '\\|' : m)) }
   }
-  if (node.type === 'inlineMath') return { ...node, value: node.value.replace(/\r\n?|\n/g, ' ') }
+  if (node.type === 'inlineMath') return { ...node, value: texOnOneLine(node.value) }
   return node.children ? { ...node, children: node.children.map(oneLine) } : node
 }
 
