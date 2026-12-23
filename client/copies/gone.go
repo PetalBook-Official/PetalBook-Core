@@ -83,6 +83,7 @@ func (g goneCount) until(now time.Time) time.Time {
 // the copy as it is then. h is an answer to the copy's own sign-in or, when that
 // has ended, to another of the account.
 func (s *Service) heard(ctx context.Context, r row, h Head) (row, error) {
+	s.noteUnknown(r, h)
 	gone := h.State == HeadGone
 	if !gone && (!r.Gone.held() || !decideHead(situation{Space: r.Space}, h).Known) || h.Space != r.Space {
 		return r, nil
@@ -123,6 +124,22 @@ func (s *Service) heard(ctx context.Context, r row, h Head) (row, error) {
 		r = now
 	}
 	return r, nil
+}
+
+// noteUnknown keeps whether h is understood, to be shown.
+func (s *Service) noteUnknown(r row, h Head) {
+	if h.Space != r.Space {
+		return
+	}
+	unknown := !decideHead(situation{Space: r.Space}, h).Known
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.copies[r.ID]; c != nil {
+		if c.unknown && !unknown {
+			c.fails, c.due = 0, c.notBefore // at once, but for a wait that was asked for
+		}
+		c.unknown = unknown
+	}
 }
 
 // onlyHere is unsentIn, but for a copy that may be the last one of its space all
