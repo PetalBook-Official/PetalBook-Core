@@ -129,11 +129,56 @@ func (s *Space) load(id string, resync bool) (rel string, data []byte, mtime tim
 		if rel, data, mtime, ok := try(); ok {
 			return rel, data, mtime, nil
 		}
+		// The sync tells a changed file by its size and mtime, which files
+		// exchanged outside the server can share.
+		if s.rereadExchanged(id) {
+			if rel, data, mtime, ok := try(); ok {
+				return rel, data, mtime, nil
+			}
+		}
 		if _, still := s.idx.PathByID(id); still {
 			s.idx.Remove(id) // the row points at a file that is not this page
 		}
 	}
 	return "", nil, time.Time{}, ErrNotFound
+}
+
+// rereadExchanged is for a row that a sync kept although its file is not that
+// page. It follows the mistake (the file at id's path holds another page, whose
+// own path holds a third, and so on until it comes round) and reads those files
+// into the index again in one write, whatever their size and mtime say. Only
+// the files of that chain are read. It reports whether it did.
+func (s *Space) rereadExchanged(id string) bool {
+	if s.evicted {
+		return false
+	}
+	var stale []string
+	seen := map[string]bool{}
+	for {
+		rel, ok := s.idx.PathByID(id)
+		if !ok || seen[rel] {
+			break
+		}
+		data, _, err := s.readFile(rel)
+		if err != nil {
+			break
+		}
+		held := page.Parse(data).Meta().ID()
+		if held == id {
+			break
+		}
+		seen[rel] = true
+		stale = append(stale, rel)
+		id = held
+	}
+	if len(stale) == 0 {
+		return false
+	}
+	if _, err := s.idx.Refresh(s.src, stale, nil); err != nil {
+		s.log.Warn("re-reading exchanged files failed", "error", err)
+		return false
+	}
+	return true
 }
 
 // refresh makes sure the index knows where page id is before a write takes the

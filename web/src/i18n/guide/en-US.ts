@@ -14,6 +14,7 @@ export const guideEn: GuideMessages = {
   copied: 'Copied',
   copyFailed: 'Could not copy: select it and copy it yourself.',
   newTab: '(opens in a new tab)',
+  newTabInApp: '(opens outside the app)',
   test: 'Test the connection',
   testing: 'Testing…',
   testOk: 'The connection works.',

@@ -63,6 +63,7 @@ import {
 import { lang, t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { tm } from '@/i18n/mail'
+import { canUsePasskeys } from '@/lib/shell'
 import { useAuthTenant } from './authTenant'
 
 // The sentence for a `?sso_error=` code. Own keys only: a code like `constructor` is not a message.
@@ -88,7 +89,7 @@ function loginHref(ret: string, other: boolean, tenant?: string | null, extra?: 
 // Whether the person's last way of signing in can still be used here.
 function usable(m: LastMethod, p: AuthProviders): boolean {
   if (m.type === 'password') return p.local
-  if (m.type === 'passkey') return p.passkey
+  if (m.type === 'passkey') return p.passkey && canUsePasskeys()
   if (m.type === 'email') return !!p.emailCode
   return p.sso && p.providers.some((x) => x.kind === m.kind && x.slug === m.slug)
 }
@@ -657,7 +658,7 @@ function LoginForm({
   // Also called with nothing as another try begins. An account that needs a passkey still does after one that failed.
   const passkeyFailed = (m: string) => (m ? setError(m) : hold())
   // On an organization's own host the server says no passkeys: they are the app host's, and the button goes there.
-  const canPasskey = providers.passkey || tenantHost !== undefined
+  const canPasskey = canUsePasskeys() && (providers.passkey || tenantHost !== undefined)
   const passkey = (tile: boolean) =>
     canPasskey && (
       <PasskeyButton
@@ -889,7 +890,12 @@ function LoginForm({
       <Reveal open={passkeyOnly}>
         <div className="grid gap-2 rounded-md border bg-muted/40 p-3" role="status">
           <p className="text-sm font-medium">{ts.login.passkeyRequired}</p>
-          <p className="text-xs text-muted-foreground">{ts.login.passkeyRequiredHelp}</p>
+          <p className="text-xs text-muted-foreground">
+            {canUsePasskeys() ? ts.login.passkeyRequiredHelp : ts.login.passkeyRequiredInApp}
+          </p>
+          {!canUsePasskeys() && !!(sso || found) && (
+            <p className="text-xs text-muted-foreground">{ts.login.passkeyRequiredOtherInApp}</p>
+          )}
         </div>
       </Reveal>
       {mode === 'sso_first' && !formOpen && (

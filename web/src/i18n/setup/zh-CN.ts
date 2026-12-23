@@ -5,7 +5,7 @@ export const setupZhCN = {
     intro: '按步骤连接。如果已安装应用，可使用「高级」直接授权。',
     ready: {
       title: (name: string) => `先在 ${name} 上登录`,
-      body: (name: string) => `在此浏览器中登录 ${name}，使用你要连接的账号。组织中的仓库需要组织所有者同意。`,
+      body: (name: string) => `请使用要连接的账号登录 ${name}。组织中的仓库需要组织所有者同意。`,
       open: (name: string) => `打开 ${name}`,
     },
     app: {
@@ -247,7 +247,7 @@ export const setupZhCN = {
     },
     install: {
       title: '将站点的 GitHub 应用安装到这个组织',
-      body: '打开站点的 GitHub 应用页面（在「连接」中配置的那个），点击「Install」，选择这个组织，仓库范围选择「所有仓库」。安装完成后，浏览器地址栏末尾的数字即为安装编号，例如 …/installations/12345678 中的 12345678，请记录下来。',
+      body: '打开站点的 GitHub 应用页面（在「连接」中配置的那个），点击「Install」，选择这个组织，仓库范围选择「所有仓库」。安装完成后，所在页面网址末尾的数字即为安装编号，例如 …/installations/12345678 中的 12345678，请记录下来。',
     },
     id: {
       title: '填写安装编号',

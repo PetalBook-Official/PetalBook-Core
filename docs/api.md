@@ -12614,7 +12614,10 @@ automatically at start-up when it is missing or does not match the files.
 
 The server does not watch the file system. Edits, additions, deletions and
 moves made outside it show up in listings, search, the tree and tags after a
-restart or a reindex. Reaching a page by id repairs the index sooner: a `GET`,
+restart or a reindex. A restart tells a changed file by its size and
+modification time, so files exchanged outside the server that agree in both
+keep their old places in listings until a lookup by id finds the mistake, or a
+reindex. Reaching a page by id repairs the index sooner: a `GET`,
 `PUT`, move or `DELETE` of an id whose file is no longer where the index
 expects it re-reads the files at once, and an id the index has never seen
 triggers a re-read at most once every 2 seconds (in between, the answer is

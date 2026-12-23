@@ -94,7 +94,7 @@ export const githubEn = {
     failed: 'Could not connect to GitHub',
     errors: {
       denied: 'You did not allow it on GitHub.',
-      expired: 'The attempt took too long, or was not started from this browser. Try again.',
+      expired: 'The attempt took too long, or was not started from here. Try again.',
       provider_error: 'GitHub refused the request or could not be reached. Try again.',
       installed:
         'The App was installed, but GitHub did not ask you to authorize it. Use “Already installed? Authorize only”.',
@@ -275,7 +275,7 @@ export const githubEn = {
   device: {
     open: 'Connect with a code',
     title: 'Connect GitHub with a code',
-    help: 'For where GitHub cannot send the browser back to this server. Enter the code on GitHub and approve there; this page notices.',
+    help: 'For where GitHub cannot redirect back to this server. Enter the code on GitHub and approve there; this page notices.',
     starting: 'Asking GitHub for a code…',
     code: 'Your code',
     copy: 'Copy',
@@ -351,7 +351,7 @@ export const githubEn = {
     startFailed: 'Could not start installing',
     returned: {
       denied: 'You did not allow it on GitHub.',
-      expired: 'The attempt took too long, or was not started from this browser. Try again.',
+      expired: 'The attempt took too long, or was not started from here. Try again.',
       provider_error: 'GitHub refused the request or could not be reached. Try again.',
       requested: 'The organization’s owners must approve the installation on GitHub first. Try again once they have.',
       forbidden:
@@ -419,7 +419,7 @@ export const githubEn = {
     pendingLost:
       'It could not be kept. Open the App on GitHub, create a private key for it, and enter its details below by hand.',
     returned: {
-      expired: 'The attempt took too long, or was not started from this browser. Try again.',
+      expired: 'The attempt took too long, or was not started from here. Try again.',
       provider_error:
         'GitHub did not hand over the App, or it could not be saved. If it was created on GitHub, delete it there and try again, or enter its details below.',
       app_in_use: 'Spaces still sync through the App, or users are connected, so it was not replaced.',

@@ -8,7 +8,7 @@ import SettingsRoute from '@/components/settings/SettingsRoute'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { useMcpEndpoint } from '@/lib/mcpEndpoint'
-import { publicOrigin, usePublicPageAddress } from '@/lib/publicAddress'
+import { leadsElsewhere, publicOrigin, usePublicPageAddress } from '@/lib/publicAddress'
 import { tp } from '@/i18n/people'
 import { tt } from '@/i18n/tenants'
 import { t } from '@/i18n'
@@ -273,5 +273,15 @@ describe('the questions about /mcp', () => {
       expect(new Headers(call[1]?.headers).get('PetalBook-Client')).toMatch(/^web\//)
     }
     asked.mockRestore()
+  })
+})
+
+describe('leadsElsewhere', () => {
+  it('knows the own address, and does not throw at one that is still being typed', () => {
+    expect(leadsElsewhere('/settings')).toBe(false)
+    expect(leadsElsewhere('https://github.com/new')).toBe(true)
+    expect(leadsElsewhere('mailto:ann@example.com')).toBe(true)
+    for (const typed of ['https://my host/x', 'https://git.example.com:99999/x'])
+      expect(leadsElsewhere(typed)).toBe(true)
   })
 })
