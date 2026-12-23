@@ -319,18 +319,7 @@ export const zhCN = {
       failedDrafted: '版本保存失败，草稿已在服务器上。',
       conflicted: '有冲突，你的更改尚未保存。',
       resolve: '解决…',
-      saved: '版本已保存',
-      drafted: '草稿已保存',
-      dirty: '未保存的更改',
-      storing: '正在存草稿…',
-      committing: '正在保存版本…',
-      error: '保存失败',
-      offline: '离线，未保存',
-      signedOut: '需要重新登录',
       retry: '重试',
-      conflict: '有冲突，未保存',
-      draftedHint:
-        '草稿已保存在服务器上，页面文件尚未更新。离开此页面、点击「保存版本」或等待片刻后，服务器会写入文件。',
     },
     saveVersion: '保存版本',
     saveVersionHint: '把草稿写入页面并在列表里更新（⌘S / Ctrl+S）',
@@ -1761,10 +1750,8 @@ export const zhCN = {
       write:
         '无法连接远端仓库，或此空间已暂停写入。本次操作未执行，已有内容未受影响。请稍后重试；如果问题持续，请空间所有者在「空间设置」中检查同步状态。',
       commit: '无法连接远端，内容未丢失',
-      commitDraft: '无法连接远端，草稿已保存在服务器',
       commitDraftHint:
         '你的内容已作为草稿保存在服务器上，不会丢失。远端恢复后，服务器会将其写入页面。在此之前「保存版本」不会成功。',
-      commitLocal: '无法连接远端，内容仍在本机',
       commitLocalHint: '最新的内容尚未发送到服务器，暂存在此设备上，不会丢失。',
     },
   },
@@ -1862,8 +1849,6 @@ export const zhCN = {
     commitDraftHint:
       '你的内容已作为草稿保存在这台电脑上，不会丢失。远端恢复后会写入页面。在此之前「保存版本」不会成功。',
     commitLocalHint: '最新的内容尚未保存，暂存在这台电脑上，不会丢失。',
-    draftedHint:
-      '草稿已保存在这台电脑上，页面文件尚未更新。离开此页面、点击「保存版本」或等待片刻后，PetalBook 会写入文件。',
     leaveFailed: '内容未能保存。输入的内容仍会保留，下次打开此页面时可继续使用。',
     leaveDrafted: '页面文件尚未更新，但草稿已保存在这台电脑上，稍后会写入文件。',
     recoverHelp: '页面已不存在，但上次输入的内容仍保留在这台电脑上。可将其恢复为一个新页面。',

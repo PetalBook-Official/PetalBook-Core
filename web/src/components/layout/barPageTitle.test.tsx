@@ -168,3 +168,62 @@ describe('the page’s name beside Back', () => {
       expect(classes).toContain(c)
   })
 })
+
+// With something at its end (the save state), the capsule stays for that, and the name opens out before it.
+describe('the name with something at its end', () => {
+  async function withEnd() {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const title = document.createElement('div')
+    const of = { current: title }
+    await act(async () =>
+      root.render(
+        <header>
+          <BarPageTitle of={of} text="Name" end={<button data-end>state</button>} />
+        </header>,
+      ),
+    )
+    const capsule = host.querySelector<HTMLElement>('[data-slot="bar-page-title"]')!
+    const words = () =>
+      [...capsule.querySelectorAll('span')].find((s) => s.textContent === 'Name' && !s.children.length)!
+    const scroll = (away: boolean) =>
+      act(async () =>
+        Seeing.all
+          .at(-1)!
+          .say(
+            [{ isIntersecting: !away, boundingClientRect: { bottom: away ? 0 : 300 } } as IntersectionObserverEntry],
+            {} as IntersectionObserver,
+          ),
+      )
+    return { capsule, words, scroll, end: () => capsule.querySelector<HTMLElement>('[data-end]')! }
+  }
+  const classes = (el: Element) => el.className.split(' ')
+
+  it('has the end seen before and after, and the words only after', async () => {
+    const w = await withEnd()
+    for (const away of [false, true]) {
+      await w.scroll(away)
+      expect(classes(w.capsule)).not.toContain('invisible')
+      expect(w.end().closest('.invisible')).toBeNull()
+      expect(classes(w.words()).includes('invisible')).toBe(!away)
+    }
+  })
+
+  it('opens from the end to the name and the end, at once with less motion', async () => {
+    const w = await withEnd()
+    const column = w.words().parentElement!
+    expect(classes(column)).toContain('grid-cols-[minmax(0,0fr)]')
+    expect(classes(column)).toContain('motion-reduce:transition-none')
+    await w.scroll(true)
+    expect(classes(column)).toContain('grid-cols-[minmax(0,1fr)]')
+  })
+
+  it('cuts the name and never the end', async () => {
+    const w = await withEnd()
+    expect(classes(w.words())).toContain('truncate')
+    expect(classes(w.capsule)).not.toContain('truncate')
+    expect(w.words().contains(w.end())).toBe(false)
+    expect(classes(w.end().parentElement!)).toContain('shrink-0')
+  })
+})

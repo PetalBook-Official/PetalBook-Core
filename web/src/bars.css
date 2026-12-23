@@ -114,6 +114,10 @@
         padding-inline: 0.875rem;
         line-height: 2.25rem;
     }
+    /* With the save state at its end it is a circle of that alone until the name opens out. */
+    [data-slot="bar-page-title"][data-end] {
+        padding-inline: 0;
+    }
 
     /* Buttons that belong together share one ground: 38 px round buttons of 36. */
     [data-slot="bar-actions"] {

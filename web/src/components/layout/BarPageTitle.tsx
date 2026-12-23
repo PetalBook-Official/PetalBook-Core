@@ -1,20 +1,23 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 // A page's name in the top bar of a phone, beside Back: there while the big title has scrolled out of view, gone while it
 // can be seen. It is always in place, unseen, and cut with an ellipsis, so that its coming and going changes nothing of
 // the bar's fit. On a touch screen it is a capsule of its own (bars.css). `of` is the big title; `under` is what is stuck
 // under the bar and covers the page too (the editor's tools), if there is such a thing now; `within` is the scroller the
-// page scrolls in, while it is not the window.
+// page scrolls in, while it is not the window. `end` stays whether the title is away or not (a page's save state): the
+// capsule is then that alone, and opens out for the name.
 export function BarPageTitle({
   of,
   under,
   within,
   text,
+  end,
 }: {
   of: RefObject<HTMLElement | null>
   under?: HTMLElement | null
   within?: RefObject<HTMLElement | null> | null
   text: string
+  end?: ReactNode
 }) {
   const [away, setAway] = useState(false)
   const self = useRef<HTMLSpanElement>(null)
@@ -54,11 +57,24 @@ export function BarPageTitle({
     }
   }, [of, under, within])
 
+  const words = 'text-[0.9375rem]/5 font-semibold'
+  if (end)
+    return (
+      <span ref={self} data-slot="bar-page-title" data-end="" className="flex max-w-full min-w-0 items-center">
+        {/* A column from nothing to as wide as the name: it grows from the end's side, and a long name is cut. */}
+        <span
+          className={`grid min-w-0 transition-[grid-template-columns] duration-base ease-move motion-reduce:transition-none ${away ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,0fr)]'}`}
+        >
+          <span className={`${words} truncate ${away ? 'pl-3.5 pointer-fine:pl-0' : 'invisible'}`}>{text}</span>
+        </span>
+        <span className="flex shrink-0">{end}</span>
+      </span>
+    )
   return (
     <span
       ref={self}
       data-slot="bar-page-title"
-      className={`max-w-full min-w-0 truncate text-[0.9375rem]/5 font-semibold transition-[opacity,translate,visibility] duration-base motion-reduce:transition-none ${away ? '' : 'invisible translate-y-1 opacity-0'}`}
+      className={`max-w-full min-w-0 truncate ${words} transition-[opacity,translate,visibility] duration-base motion-reduce:transition-none ${away ? '' : 'invisible translate-y-1 opacity-0'}`}
     >
       {text}
     </span>

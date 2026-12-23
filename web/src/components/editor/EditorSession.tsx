@@ -46,7 +46,6 @@ import {
   type ConflictInfo,
   type Fields,
 } from '@/editor/saveController'
-import type { SaveSnapshot } from '@/editor/saveController'
 import type { SourceHandle } from '@/source/SourceEditor'
 import {
   dropOldSource,
@@ -79,7 +78,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { arrive } from '@/components/ui/arrive'
-import { Reveal, useOpening } from '@/components/ui/motion'
+import { Reveal } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { chunk } from '@/lib/chunk'
 import { setEditableQuietly } from '@/components/editor/editable'
@@ -121,7 +120,8 @@ import { headingAnchorsOf } from '@/components/editor/headingAnchors'
 import { findLink, LinkReport, pageLinksOf, type PageLinkTarget } from '@/components/editor/pageLinks'
 import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
-import { SaveIndicator } from '@/components/editor/SaveIndicator'
+import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
+import { useCalmSave } from '@/components/editor/useCalmSave'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
 import { SystemFields } from '@/components/editor/SystemFields'
@@ -280,9 +280,6 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string) {
 
 // What scrolls under a bar of the editor: the source text, the rich pane beside it, the panel of a peek, or the page (which
 // does so in the window, or in its own scroller while the bar at the bottom is up).
-// Without the top bar (`low`) only these are still said.
-const LOUD = new Set<SaveSnapshot['state']>(['dirty', 'error', 'conflict'])
-
 const underNothing: Under = () => null
 const underSource: Under = (bar) => ({
   box: bar.closest('[data-editor-shell]')?.querySelector('.cm-scroller'),
@@ -1237,8 +1234,18 @@ export function EditorSession({
       shown = was.mode === 'rich' ? sourcePane.current : was.mode === 'source' ? richScroller.current : null
     if (shown) arrive([shown])
   }, [mode, historyOpen, pageScroller, richScroller])
-  // What became of the text, said in the bar.
-  const saveStatus = useOpening<HTMLDivElement>(snapshot.state)
+  // Where the text is, as the page shows it: calmer than what it is (useCalmSave).
+  const shownSave = useCalmSave(snapshot)
+  const saveState = { snapshot: shownSave, draftSafe: !controller.hasUnsaved(), savedAt: controller.savedAt }
+  const saveIcon = readOnly ? null : (
+    <SaveIndicator
+      {...saveState}
+      onRetry={() => void controller.retry()}
+      onOpenConflict={() => setConflictOpen(true)}
+    />
+  )
+  // Not safe yet: a failure, a conflict, or still on its way.
+  const unsafe = shownSave.state !== 'saved' && shownSave.state !== 'drafted'
 
   // "Save version" has something to do when there is text or a draft that is
   // not the file yet, and the request is not already out.
@@ -1256,18 +1263,14 @@ export function EditorSession({
         data-low={low || undefined}
         className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-0 data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-(--vvh) data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
       >
-        {/* What the bar says that must not go unseen: that the text is not saved, or that nothing gets through. */}
-        {low && LOUD.has(snapshot.state) && (
+        {!readOnly && <SaveNews {...saveState} />}
+        {/* What the bar says that must not go unseen: that the text is not saved yet, or that nothing gets through. */}
+        {low && unsafe && (
           <div
             data-slot="low-status"
-            className="absolute top-[calc(var(--app-top)+0.25rem)] right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) px-3 py-1.5 shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in"
+            className="absolute top-[calc(var(--app-top)+0.25rem)] right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in"
           >
-            <SaveIndicator
-              snapshot={snapshot}
-              draftSafe={!controller.hasUnsaved()}
-              onRetry={() => void controller.retry()}
-              onOpenConflict={() => setConflictOpen(true)}
-            />
+            {saveIcon}
           </div>
         )}
         <TopBar
@@ -1277,27 +1280,21 @@ export function EditorSession({
           onBack={historyOpen ? () => setHistoryOpen(false) : undefined}
           actions={
             <>
-              {/* Status, not buttons: plain text on the same 40 px line, and only the icon where the bar is narrow. */}
-              <div
-                ref={saveStatus}
-                data-slot="bar-status"
-                onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
-                className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px] fold-1:[&>button]:min-h-10 fold-1:[&>button]:min-w-10 fold-1:[&>button]:justify-center`}
-              >
-                {readOnly ? (
+              {/* A peek's name is in the page: its save state starts the actions. */}
+              {peek && saveIcon && <BarGroup>{saveIcon}</BarGroup>}
+              {/* A status, not a button: plain text on the same line, and only the icon where the bar is narrow. */}
+              {readOnly && (
+                <div
+                  data-slot="bar-status"
+                  onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
+                  className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px]`}
+                >
                   <span className="inline-flex items-center gap-1 text-xs" title={t.permissions.readOnlyNote}>
                     <Lock className="size-3.5" />
                     {t.permissions.readOnly}
                   </span>
-                ) : (
-                  <SaveIndicator
-                    snapshot={snapshot}
-                    draftSafe={!controller.hasUnsaved()}
-                    onRetry={() => void controller.retry()}
-                    onOpenConflict={() => setConflictOpen(true)}
-                  />
-                )}
-              </div>
+                </div>
+              )}
               <BarGroup>
                 <StarButton
                   target={{ kind: 'page', target: page.id }}
@@ -1391,9 +1388,13 @@ export function EditorSession({
               under={keyboardBar ? null : toolbar}
               within={keyboardBar ? pageScroller : null}
               text={fields.title.trim() || t.editor.untitled}
+              end={saveIcon}
             />
           ) : (
-            <Breadcrumbs folder={page.folder} currentLast={false} />
+            <>
+              <Breadcrumbs folder={page.folder} currentLast={false} />
+              {saveIcon}
+            </>
           )}
         </TopBar>
 

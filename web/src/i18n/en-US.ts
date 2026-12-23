@@ -320,18 +320,7 @@ export const en: Messages = {
       failedDrafted: 'Could not save the version. The draft is on the server.',
       conflicted: 'There is a conflict. Your changes are not saved.',
       resolve: 'Resolve…',
-      saved: 'Version saved',
-      drafted: 'Draft saved',
-      dirty: 'Unsaved changes',
-      storing: 'Saving draft…',
-      committing: 'Saving version…',
-      error: 'Could not save',
-      offline: 'Offline, not saved',
-      signedOut: 'Sign in again',
       retry: 'Try again',
-      conflict: 'Conflict, not saved',
-      draftedHint:
-        'The draft is on the server; the page file has not changed yet. The server writes it to the file when you leave this page, choose “Save version”, or after a short wait.',
     },
     saveVersion: 'Save version',
     saveVersionHint: 'Write the draft to the page and update the list (⌘S / Ctrl+S)',
@@ -1807,10 +1796,8 @@ export const en: Messages = {
       write:
         'The remote repository is unreachable, or writing to this space is paused. This action was not carried out, and nothing existing was lost. Try again later; if it keeps happening, ask the owner of the space to check the sync status in “Space settings”.',
       commit: 'Remote unreachable, nothing lost',
-      commitDraft: 'Remote unreachable, draft kept on the server',
       commitDraftHint:
         'Your content is on the server as a draft and is not lost. When the remote is back, the server writes it to the page. Until then “Save version” will not succeed.',
-      commitLocal: 'Remote unreachable, content kept on this device',
       commitLocalHint: 'The latest content has not reached the server yet. It is kept on this device and is not lost.',
     },
   },
@@ -1908,8 +1895,6 @@ export const en: Messages = {
     commitDraftHint:
       'Your content is kept as a draft on this computer and is not lost. When the remote is back, it is written to the page. Until then “Save version” will not succeed.',
     commitLocalHint: 'The latest content has not been saved yet. It is kept on this computer and is not lost.',
-    draftedHint:
-      'The draft is saved on this computer; the page file has not changed yet. PetalBook writes it to the file when you leave this page, choose “Save version”, or after a short wait.',
     leaveFailed: 'Could not save. Your text is kept and will be used the next time you open this page.',
     leaveDrafted:
       'The page file has not been updated, but your draft is saved on this computer and will be written to the file shortly.',

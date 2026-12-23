@@ -52,18 +52,18 @@ describe('the message of a file that is over the limit', () => {
     expect(failureText(refusal(2048, 5120, 'street.jpg'))).toBe(text)
   })
 
-  it('shows in the place that says whether the page is saved, with the limit and that the text is still here', () => {
+  it('is the sentence of the save state, with the limit and the file’s name', () => {
     const html = renderToStaticMarkup(
       <SaveIndicator
         snapshot={{ state: 'error', error: refusal(2048, 5120, '页') }}
         draftSafe={false}
+        savedAt="2026-12-23T12:00:00Z"
         onRetry={() => undefined}
         onOpenConflict={() => undefined}
       />,
     )
-    expect(html).toContain(tg.size.saveShort('2 KB'))
     expect(html).toContain(tg.size.tooLarge('页', '2 KB', '5 KB'))
-    expect(html).not.toContain(t.editor.save.error)
+    expect(html).not.toContain(t.editor.save.failed)
   })
 })
 
