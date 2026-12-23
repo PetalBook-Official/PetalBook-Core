@@ -14,6 +14,7 @@ import {
 import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { t } from '@/i18n'
+import { useMouseOnTouch } from '@/lib/lastPointer'
 import { COMMANDS, canTurnInto, isCurrent, labelOf, turnInto } from '../slash/commands'
 import { openSlashMenu, slashOf } from '../slash/slashTrigger'
 import { shortcutText } from '../shortcuts'
@@ -23,8 +24,9 @@ import { BLOCK_MIME, actOnBlock, blockHandleOf, endBlockDrag, outlineBlock, star
 
 // What stands in the left margin of the block under the pointer: a `+` that adds a block below and a grip that opens
 // the block's menu and drags the block. Drawn in a layer above the page, not in the document, only for a pointer
-// that hovers; a touch screen has the bar above the keyboard. The block's menu by the keyboard (Mod-/) is there for
-// every pointer: on a touch screen with a keyboard of its own it opens beside the block with the cursor.
+// that hovers (on a touch screen, a mouse attached to it); a finger has the bar above the keyboard. The block's menu by
+// the keyboard (Mod-/) is there for every pointer: on a touch screen with a keyboard of its own it opens beside the
+// block with the cursor.
 
 const WIDTH = 44
 const HEIGHT = 24
@@ -33,6 +35,8 @@ const TEXT = 'p, h1, h2, h3, h4, h5, h6'
 interface Layout {
   top: number
   left: number
+  // There is no margin for it: it lies over the start of the text.
+  over: boolean
 }
 
 // The nearest ancestor that scrolls vertically.
@@ -69,7 +73,9 @@ function place(editor: Editor, el: HTMLElement): Layout | null {
   if (top + HEIGHT < clipTop || top > (clip?.bottom ?? window.innerHeight)) return null
   // A table has handles of its own on its left edge: this one is beside them.
   const table = el.classList.contains('tableWrapper') || el instanceof HTMLTableElement
-  return { top, left: Math.max((clip?.left ?? 0) + 2, edge - WIDTH - 2 - (table ? 24 : 0)) }
+  const least = (clip?.left ?? 0) + 2
+  const left = edge - WIDTH - 2 - (table ? 24 : 0)
+  return { top, left: Math.max(least, left), over: left < least }
 }
 
 export const canTurn = (block: Block) =>
@@ -78,11 +84,13 @@ export const canTurn = (block: Block) =>
 // `bar` says the bar above a phone's keyboard is up: on a touch screen the bar itself has the block's actions then.
 export function BlockHandleLayer({ editor, bar = false }: { editor: Editor; bar?: boolean }) {
   const fine = useFinePointer()
-  return <Handles editor={editor} hover={fine} keys={fine || !bar} />
+  const mouse = useMouseOnTouch()
+  return <Handles editor={editor} hover={fine || mouse} touch={!fine} keys={fine || !bar} />
 }
 
-// `hover`: the handle is drawn beside the block under the pointer. `keys`: Mod-/ opens the menu here.
-function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys: boolean }) {
+// `hover`: the handle is drawn beside the block under the pointer, `touch`: which is a mouse on a touch screen. `keys`:
+// Mod-/ opens the menu here.
+function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolean; touch: boolean; keys: boolean }) {
   const hovered = useRef<HTMLElement | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const groupRef = useRef<HTMLDivElement>(null)
@@ -90,8 +98,9 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
   const dragging = useRef(false)
   // What is drawn: the element of the block the handle is for, and where the handle goes.
   const [shown, setShown] = useState<{ el: HTMLElement; layout: Layout } | null>(null)
-  // The block of the open menu: it stays where it is while the menu is open, whatever the pointer does.
-  const [menu, setMenu] = useState<{ block: Block } | null>(null)
+  // The block of the open menu, and whether the + was beside the grip: both stay where they are while the menu is open,
+  // whatever the pointer does (a finger on the menu takes the mouse away).
+  const [menu, setMenu] = useState<{ block: Block; plus: boolean } | null>(null)
   const menuRef = useRef(menu)
   useEffect(() => {
     menuRef.current = menu
@@ -118,14 +127,16 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
         el = dom instanceof HTMLElement ? dom : null
       } else if (hovered.current?.isConnected) el = hovered.current
       const layout = el && blockOfElement(editor, el) ? place(editor, el) : null
-      const next = el && layout ? { el, layout } : null
+      // With no margin beside the text the handle lies over the box of a to-do, which is to be ticked there.
+      const covers = touch && !menuRef.current && layout?.over && el?.matches('li[data-checked]')
+      const next = el && layout && !covers ? { el, layout } : null
       setShown((prev) =>
         prev?.el === next?.el && prev?.layout.top === next?.layout.top && prev?.layout.left === next?.layout.left
           ? prev
           : next,
       )
     })
-  }, [editor])
+  }, [editor, touch])
 
   useEffect(() => {
     const root = editor.view.dom
@@ -180,7 +191,7 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
   }, [editor, refresh, hover])
 
   const open = (block: Block) => {
-    setMenu({ block })
+    setMenu({ block, plus: hover })
     refresh()
   }
   const close = useCallback(() => {
@@ -193,7 +204,7 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
   // Mod-/ asks for the menu of the block with the cursor.
   if (asked === 'keyboard' && !menu && keys) {
     const block = selectedBlock(editor.state)
-    if (block) setMenu({ block })
+    if (block) setMenu({ block, plus: hover })
   }
   useEffect(() => {
     if (asked === 'keyboard') refresh()
@@ -266,10 +277,12 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
           }, 300)
         }}
       >
-        {hover && (
+        {(hover || menu?.plus) && (
           <button
             type="button"
             tabIndex={-1}
+            // For a mouse only: the tap area of a touch screen would lie over the grip beside it.
+            data-touch-free
             aria-label={t.block.add}
             title={t.block.add}
             onMouseDown={(e) => e.preventDefault()}
@@ -293,6 +306,7 @@ function Handles({ editor, hover, keys }: { editor: Editor; hover: boolean; keys
               <span
                 role="button"
                 tabIndex={-1}
+                data-touch-free
                 draggable={hover}
                 // Without a pointer that hovers there is no handle to see: only where the menu opens from.
                 aria-hidden={hover ? undefined : true}

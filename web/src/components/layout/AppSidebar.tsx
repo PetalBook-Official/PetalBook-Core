@@ -786,6 +786,8 @@ function TagLink({
       {openMenu && (
         <button
           type="button"
+          // For a mouse and the keyboard: the tap area of a touch screen would lie over the tag's own link.
+          data-touch-free
           aria-label={t.tagColor.more(tag)}
           title={t.tagColor.menu(tag)}
           onClick={(e) => openMenu(e.currentTarget)}

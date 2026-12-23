@@ -26,6 +26,23 @@
    screen (`pointer-coarse:`). A mouse matches neither. */
 @custom-variant phone (@media (pointer: coarse) and (width < 48rem));
 
+/* What shows on hover (`hover:`, `group-hover:`, `peer-hover:`): as Tailwind has it for a main pointer that hovers, and on
+   a touch screen with a mouse attached only while <html> says that the last pointer was the mouse (lib/lastPointer), so
+   that a tap by a finger leaves nothing looking hovered. Tailwind cannot turn a variant of two rules round: `not-hover:`
+   and `not-group-hover:` make no style at all. */
+@custom-variant hover {
+    &:hover {
+        @media (hover: hover) {
+            @slot;
+        }
+    }
+    &:hover:where([data-hovers] *) {
+        @media (hover: none) and (any-hover: hover) {
+            @slot;
+        }
+    }
+}
+
 @theme inline {
     /* The scale of a touch screen: a row, its padding, the gap between sections and above a page. */
     --spacing-row: 2.75rem;
