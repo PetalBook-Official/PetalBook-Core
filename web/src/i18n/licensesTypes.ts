@@ -4,4 +4,6 @@ export interface LicensesMessages {
   loading: string
   failed: string
   retry: string
+  search: string
+  noMatch: string
 }

@@ -1,9 +1,11 @@
-import { useId, useState, type RefObject } from 'react'
+import { useId, useRef, useState, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Arrive, Reveal } from '@/components/ui/motion'
+import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { tl } from '@/i18n/licenses'
 
 // The copyright lines and license texts of what the app is made of. The build writes the file (dev/licenses.ts); it is
@@ -46,22 +48,31 @@ export function LicensesDialog({
   // Where the focus goes on closing, when what opened the dialog is gone by then.
   finalFocus?: RefObject<HTMLElement | null>
 }) {
+  const field = useRef<HTMLInputElement>(null)
+  // With a mouse the search has the focus; on a touch screen that would open the keyboard unasked, so the dialog has it.
+  const fine = useFinePointer()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent scroll className="sm:max-w-xl" data-slot="licenses-dialog" finalFocus={finalFocus}>
+      <DialogContent
+        scroll
+        // One height, so a search that shortens the list does not move the dialog.
+        className="h-[min(44rem,calc(100dvh-2rem))] sm:max-w-xl"
+        data-slot="licenses-dialog"
+        initialFocus={() => (fine ? field.current : (field.current?.closest<HTMLElement>('[role="dialog"]') ?? true))}
+        finalFocus={finalFocus}
+      >
         <DialogHeader>
           <DialogTitle className="pr-8">{tl.title}</DialogTitle>
           <DialogDescription>{tl.description}</DialogDescription>
         </DialogHeader>
-        <DialogBody>
-          <List />
-        </DialogBody>
+        <List field={field} />
       </DialogContent>
     </Dialog>
   )
 }
 
-function List() {
+function List({ field }: { field: RefObject<HTMLInputElement | null> }) {
+  const [text, setText] = useState('')
   const list = useQuery({
     queryKey: ['third-party-licenses'],
     queryFn: async () => {
@@ -72,24 +83,49 @@ function List() {
     staleTime: Infinity,
     retry: false,
   })
-  if (list.isError && !list.isFetching) {
-    return (
-      <div role="alert" className="grid justify-items-start gap-2 pb-fade">
-        <p>{tl.failed}</p>
-        <Button variant="outline" className="touch-hit" onClick={() => void list.refetch()}>
-          {tl.retry}
-        </Button>
-      </div>
-    )
-  }
+  const q = text.trim().toLowerCase()
+  const found = list.data?.filter((e) => `${e.name}\n${e.license}`.toLowerCase().includes(q))
   return (
-    <Arrive waiting={!list.data && <p className="text-muted-foreground">{tl.loading}</p>}>
-      <ul className="grid grid-cols-[minmax(0,1fr)]">
-        {list.data?.map((e) => (
-          <Row key={`${e.name}@${e.version}`} entry={e} />
-        ))}
-      </ul>
-    </Arrive>
+    <>
+      {/* Above what scrolls, so it stays. */}
+      <div role="search" className="relative shrink-0">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+        <Input
+          ref={field}
+          type="search"
+          data-ghost-text=""
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={tl.search}
+          aria-label={tl.search}
+          className="pl-8"
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </div>
+      <DialogBody>
+        {list.isError && !list.isFetching ? (
+          <div role="alert" className="grid justify-items-start gap-2 pb-fade">
+            <p>{tl.failed}</p>
+            <Button variant="outline" className="touch-hit" onClick={() => void list.refetch()}>
+              {tl.retry}
+            </Button>
+          </div>
+        ) : (
+          <Arrive waiting={!list.data && <p className="text-muted-foreground">{tl.loading}</p>}>
+            {found?.length === 0 && <p className="text-muted-foreground">{tl.noMatch}</p>}
+            <ul className="grid grid-cols-[minmax(0,1fr)]">
+              {found?.map((e) => (
+                <Row key={`${e.name}@${e.version}`} entry={e} />
+              ))}
+            </ul>
+          </Arrive>
+        )}
+      </DialogBody>
+    </>
   )
 }
 

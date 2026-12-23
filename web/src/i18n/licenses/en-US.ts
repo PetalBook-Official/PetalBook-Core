@@ -6,4 +6,6 @@ export const licensesEn: LicensesMessages = {
   loading: 'Loading…',
   failed: 'The list of licenses could not be loaded.',
   retry: 'Try again',
+  search: 'Search by package or license',
+  noMatch: 'No package or license matches.',
 }

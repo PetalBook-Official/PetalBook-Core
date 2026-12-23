@@ -6,4 +6,6 @@ export const licensesZhCN: LicensesMessages = {
   loading: '正在加载…',
   failed: '无法加载许可清单。',
   retry: '重试',
+  search: '按软件包或许可证搜索',
+  noMatch: '没有匹配的软件包或许可证。',
 }
