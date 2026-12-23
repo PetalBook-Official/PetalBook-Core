@@ -48,7 +48,7 @@ release-engine: embed-web
 GOTEST_TIMEOUT ?= 30m
 
 # All the Go tests, under the race detector. A few stress and model tests use a
-# smaller size there (see raceDetector in engine/index and engine/space).
+# smaller size there (see raceDetector in their packages).
 # PKGS narrows the run.
 PKGS ?= ./...
 # The race detector also turns on checkptr, which checks every unsafe pointer
@@ -60,10 +60,10 @@ RACEFLAGS := -race -gcflags=modernc.org/...=-d=checkptr=0
 test:
 	go test $(RACEFLAGS) -timeout $(GOTEST_TIMEOUT) $(PKGS)
 
-# The full-size stress tests: index and space use a smaller size under -race
+# The full-size stress tests: index, space and filestore use a smaller size under -race
 # (raceDetector), so this runs them without it.
 test-fullsize:
-	go test -timeout $(GOTEST_TIMEOUT) ./engine/index ./engine/space
+	go test -timeout $(GOTEST_TIMEOUT) ./engine/index ./engine/space ./engine/filestore
 
 # The tests on a case-folding tmpfs, the way macOS and Windows treat file
 # names (Linux only, needs a kernel with tmpfs casefold and user namespaces).
