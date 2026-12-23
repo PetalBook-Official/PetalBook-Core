@@ -75,6 +75,7 @@ import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvi
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
 import { t } from '@/i18n'
 import { tdr } from '@/i18n/drop'
+import { tps } from '@/i18n/pageSharing'
 import { tn } from '@/i18n/notify'
 import { ttd } from '@/i18n/todos'
 import { navLabel } from '@/lib/navEntries'
@@ -119,6 +120,10 @@ const ConsentPage = lazy(() => import('@/pages/auth/ConsentPage'))
 // The print view of a page: the page alone, with no app around it (it is a route outside AppShell).
 const PrintPage = chunk(() => import('@/pages/PrintPage'))
 const RulesPage = chunk(() => import('@/pages/RulesPage'))
+// A page opened by its link, one shown alone, and the list of those the person opened.
+const LinkPage = chunk(() => import('@/pages/shared/LinkPage'))
+const SharedRoute = chunk(() => import('@/pages/shared/SharedRoute'))
+const SharedWithMePage = chunk(() => import('@/pages/SharedWithMePage'))
 const ReportPage = chunk(() => import('@/pages/ReportPage'))
 const ImportPage = chunk(() => import('@/pages/ImportPage'))
 const CheckPage = chunk(() => import('@/pages/CheckPage'))
@@ -324,6 +329,7 @@ const pages: RouteObject[] = [
     path: 'todos',
     element: later(TodosPage, 'narrow', () => ttd.title, PAGE_ICONS.todos, { back: true, above: <OverTodos /> }),
   },
+  { path: 'shared', element: later(SharedWithMePage, 'narrow', () => tps.shared.title, PAGE_ICONS.shared) },
   // Every space of the person, to find one and to pin it.
   { path: 'spaces', element: later(AllSpacesPage, 'list', () => t.spaces.allSpaces, PAGE_ICONS.spaces) },
   { path: 'admin/*', element: <AdminGate /> },
@@ -370,6 +376,9 @@ const router = createOrgRouter([
   // content rules").
   { path: 'rules', element: later(RulesPage) },
   { path: 'report', element: later(ReportPage) },
+  // Sharing one page (docs/api.md): signed in or not, with nothing of the app around it.
+  { path: 'l/:link', element: later(LinkPage) },
+  { path: 'shared/:space/:id', element: later(SharedRoute) },
   {
     element: <AuthGate />,
     children: [

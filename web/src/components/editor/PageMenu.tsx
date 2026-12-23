@@ -28,6 +28,7 @@ import {
   useCanExport,
   useCan,
   useCanFavorite,
+  useSession,
   usePage,
   usePinPage,
   usePublishPage,
@@ -153,7 +154,9 @@ export function PageMenu({
   const favorite = useToggleFavorite(canFavorite ? { kind: 'page', target: page } : null)
   const publish = usePublishPage()
   // Making a page public is a commit of its header, and the manage role's alone (publish.page).
-  const canPublish = useCan('manage') && !readOnly && !!data
+  // Where there are accounts the switch is in the Share dialog of the page.
+  const single = useSession().data?.mode !== 'accounts'
+  const canPublish = useCan('manage') && !readOnly && !!data && single
   const publicUrl = data?.public?.url
   const [facts, setFacts] = useState<Facts | null>(null)
   const pinned = !!data?.pinned

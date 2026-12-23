@@ -153,7 +153,7 @@ import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { LostAccess } from '@/components/sharing/lostAccess'
 import { LostBar } from '@/components/sharing/LostBar'
 import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
-import { ShareDialog } from '@/components/sharing/ShareDialog'
+import { PageShareDialog } from '@/components/sharing/PageShareDialog'
 import { t } from '@/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
 import { inPlace } from '@/lib/place'
@@ -1725,11 +1725,12 @@ export function EditorSession({
         />
       )}
       {canShare && shared && (
-        <ShareDialog
+        <PageShareDialog
           open={shareOpen}
           onOpenChange={setShareOpen}
           space={shared}
-          page={fields.title.trim() || t.editor.untitled}
+          page={initial.id}
+          title={fields.title.trim() || t.editor.untitled}
         />
       )}
       {!readOnly && (

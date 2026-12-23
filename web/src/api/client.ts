@@ -1151,6 +1151,13 @@ export function fileUrl(space: string, path: string): string {
   return `${API_BASE}/spaces/${enc(space)}/files/${segments.map(enc).join('/')}`
 }
 
+// Where a file of a page shared on its own is (docs/api.md, "Sharing one page, and links"): `path` is what the page's
+// text or cover says, under `files/`.
+export function sharedFileUrl(space: string, page: string, path: string): string {
+  const segments = path.split('/').filter((s) => s !== '')
+  return `${API_BASE}/shared/${enc(space)}/${enc(page)}/files/${segments.map(enc).join('/')}`
+}
+
 // Where an export of the space is downloaded from (docs/api.md, "Exports and downloads"): the address of a plain link
 // with `download`, never fetched into memory, so that the browser streams it to disk. `folder` "" is the whole space.
 export function exportUrl(space: string, scope: ExportScope, format: ExportFormat): string {
@@ -1939,12 +1946,19 @@ export const api = {
   unblockPageOpener: (space: string, page: string, user: string) =>
     request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'DELETE' }),
   // The key goes into the body of this one request and nowhere else.
+  // Quiet, these three: a refusal is about this link or this page, which its own page says, and nothing about the
+  // session or an organization of the app behind it. Nor are they made for an organization.
   openLink: (link: string, key: string) =>
-    request<OpenedLink>(`/links/${enc(link)}/open`, { method: 'POST', body: { key } }),
+    request<OpenedLink>(`/links/${enc(link)}/open`, { method: 'POST', body: { key }, quiet: true, tenant: null }),
   sharedPage: (space: string, page: string, signal?: AbortSignal) =>
-    request<SharedPage | SharedRedirect>(`/shared/${enc(space)}/${enc(page)}`, { signal }),
+    request<SharedPage | SharedRedirect>(`/shared/${enc(space)}/${enc(page)}`, { signal, quiet: true, tenant: null }),
   sharedPageState: (space: string, page: string, signal?: AbortSignal) =>
-    request<SharedPageState | SharedRedirect>(`/shared/${enc(space)}/${enc(page)}/state`, { signal }),
+    request<SharedPageState | SharedRedirect>(`/shared/${enc(space)}/${enc(page)}/state`, {
+      signal,
+      quiet: true,
+      tenant: null,
+      background: true,
+    }),
   sharedPages: (cursor = '', signal?: AbortSignal) =>
     request<SharedList>(`/shared${cursor ? `?cursor=${enc(cursor)}` : ''}`, { signal }),
   leaveSharedPage: (space: string, page: string) =>

@@ -60,6 +60,7 @@ const SHOWN = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|mp3|m4a|ogg|wav|mp4|webm|m
 // window for it would open empty and close again), under the name the server sends; anything else opens a new window.
 export function linkOpening(url: string): { download: '' } | { target: '_blank' } {
   const path = url.split(/[?#]/, 1)[0]!
-  const saved = path.startsWith(`${API_BASE}/spaces/`) && path.includes('/files/') && !SHOWN.test(path)
+  const file = path.startsWith(`${API_BASE}/spaces/`) || path.startsWith(`${API_BASE}/shared/`)
+  const saved = file && path.includes('/files/') && !SHOWN.test(path)
   return saved ? { download: '' } : { target: '_blank' }
 }

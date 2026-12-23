@@ -92,9 +92,9 @@ async function mountSpace(
   )
 }
 
-function Shared({ space, page }: { space: SpaceInfo; page?: string }) {
+function Shared({ space }: { space: SpaceInfo }) {
   const [open, setOpen] = useState(true)
-  return <ShareDialog open={open} onOpenChange={setOpen} space={space} page={page} />
+  return <ShareDialog open={open} onOpenChange={setOpen} space={space} />
 }
 
 describe('the new space dialog where every space is forced open', () => {
@@ -154,19 +154,6 @@ describe('a limited space', () => {
     const org = [...document.querySelectorAll('[role="menuitemradio"]')].at(-1)!
     expect(org.textContent).toBe(tsh.whoOrganization('Acme') + tsh.notAllowedByOrganization)
     expect(org.getAttribute('aria-disabled')).toBe('true')
-  })
-})
-
-describe('the Share dialog of a page', () => {
-  it('says the access is for the whole space', async () => {
-    await mountSpace('read', (s) => <Shared space={s} page="Plan" />)
-    await settle(() => document.querySelector('[data-slot="general-who"]') !== null, 'the access')
-    expect(body()).toContain(tsh.spaceAccess('Team'))
-    expect(body()).toContain(tsh.allPages)
-    expect(document.querySelector('[data-slot="general-who"]')!.getAttribute('aria-label')).toContain('Team')
-    await settle(() => body().includes(tsh.spaceMembers('Team')), 'the members, as one row')
-    expect(body()).toContain(tsh.countByRole(1))
-    expect(document.querySelector('[data-slot="share-people"]')).toBeNull()
   })
 })
 
