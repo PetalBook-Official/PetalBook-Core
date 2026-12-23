@@ -323,12 +323,25 @@ const LAST_SPACE_KEY = 'pb.space'
 // The space this tab chose last. The storage is shared with other tabs, whose choice must not move what is open here: a tab
 // that has chosen none takes the stored one the first time it asks, and keeps it ('' when there was none: the first space).
 let tabChoice: string | null = null
-export const tabSpace = () => (tabChoice ??= lastSpace() ?? '')
+export const tabSpace = () => {
+  if (tabChoice === null) {
+    tabChoice = lastSpace() ?? ''
+    tabChoiceOrg = stored(LAST_SPACE_ORG_KEY)
+  }
+  return tabChoice
+}
+// The organization that choice was made in, null when it is not known: a space that is only open to its organization is
+// in no list that would tell.
+const LAST_SPACE_ORG_KEY = 'pb.space.org'
+let tabChoiceOrg: string | null = null
+const orgNow = () => currentTenantId() ?? ''
 export function rememberSpace(id: string) {
   if (viewAsId() !== null) return // a view's space is the person's, not this browser's last one
   tabChoice = id
+  tabChoiceOrg = orgNow()
   try {
     localStorage.setItem(LAST_SPACE_KEY, id)
+    localStorage.setItem(LAST_SPACE_ORG_KEY, tabChoiceOrg)
   } catch {
     // Blocked storage: the next visit starts from the first space.
   }
@@ -338,14 +351,17 @@ export function rememberSpace(id: string) {
 export function forgetSpace(id: string) {
   if (tabChoice === id) tabChoice = null
   try {
-    if (localStorage.getItem(LAST_SPACE_KEY) === id) localStorage.removeItem(LAST_SPACE_KEY)
+    if (localStorage.getItem(LAST_SPACE_KEY) !== id) return
+    localStorage.removeItem(LAST_SPACE_KEY)
+    localStorage.removeItem(LAST_SPACE_ORG_KEY)
   } catch {
     // Blocked storage: nothing was kept.
   }
 }
-export function lastSpace(): string | null {
+export const lastSpace = () => stored(LAST_SPACE_KEY)
+function stored(key: string): string | null {
   try {
-    return localStorage.getItem(LAST_SPACE_KEY)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
@@ -453,8 +469,8 @@ export function useActiveSpace(of: string | null = null): {
   const byOrganization = useOpenedSpace(wanted, outside)
   const answer = byOrganization.isEnabled ? byOrganization.data : null
   // The address answers for a space of any of the person's organizations: one that nothing names (the one used last) is
-  // not opened by it, or the tab would be taken to where it is.
-  const opened = answer && !named ? null : answer
+  // opened by it only where it was used, or the tab would be taken to where it is.
+  const opened = answer && !named && tabChoiceOrg !== orgNow() ? null : answer
   const viewed = useViewedSpace(wanted, outside && answer === null)
   const place = useContext(SpaceElsewhere)
   const elsewhere = !listed && place?.space === wanted ? place : null

@@ -16,7 +16,12 @@ export function onMayLeave(ask: Question['ask'], stayed?: Question['stayed']): (
   return () => void questions.delete(question)
 }
 
-export const mayLeave = (): boolean => [...questions].every((q) => q.ask())
+// A no takes back the yes that another part was given before.
+export const mayLeave = (): boolean => {
+  const may = [...questions].every((q) => q.ask())
+  if (!may) didNotLeave()
+  return may
+}
 
 export const didNotLeave = (): void => questions.forEach((q) => q.stayed?.())
 

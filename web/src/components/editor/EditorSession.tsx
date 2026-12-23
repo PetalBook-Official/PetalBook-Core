@@ -498,6 +498,9 @@ export function EditorSession({
   // text of the source view that does not read, which that view holds whole.
   const rescueWhole = useRef<() => (() => void) | null>(() => null)
 
+  // The person said yes to the app's own question: the browser does not ask it again.
+  const agreed = useRef(false)
+
   // Declared before useEditor on purpose: React runs cleanups in declaration
   // order, so the unsaved content is captured while the editor still exists.
   useEffect(() => {
@@ -509,6 +512,7 @@ export function EditorSession({
     const onPageHide = () => controller.flushKeepalive()
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       controller.persistNow()
+      if (agreed.current) return
       // Text the server has not confirmed (typed, failed, in conflict) asks
       // first. The local draft keeps it either way; a draft the server holds is
       // committed by the server itself, so closing is fine.
@@ -733,11 +737,15 @@ export function EditorSession({
   // Signing out asks before it ends the session, and the navigation after it is not asked about again.
   useEffect(
     () =>
-      onMayLeave(() => {
-        const text = brokenNow.current()
-        const lost = text !== null && !setAsideSource(ref, text).stored
-        return !lost && !unsent(controller) ? true : window.confirm(leaveMessage(controller, lost))
-      }),
+      onMayLeave(
+        () => {
+          const text = brokenNow.current()
+          const lost = text !== null && !setAsideSource(ref, text).stored
+          if (!lost && !unsent(controller)) return true
+          return (agreed.current = window.confirm(leaveMessage(controller, lost)))
+        },
+        () => (agreed.current = false),
+      ),
     [ref, controller],
   )
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
@@ -1006,7 +1014,7 @@ export function EditorSession({
   // closing the tab asks first (the browser keeps the text for next time).
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!hasProblem()) return
+      if (!hasProblem() || agreed.current) return
       e.preventDefault()
       e.returnValue = ''
     }

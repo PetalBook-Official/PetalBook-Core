@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { markSignedIn } from '@/api/client'
+import { openedSpace } from '@/api/fixtures/data/scenes'
 import { sharedSpace, type FixtureData } from '@/api/fixtures/data/model'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { fixtureFetch } from '@/api/fixtures/fetch'
@@ -301,16 +302,17 @@ describe('unsaved values on the page behind', () => {
 })
 
 describe('an open page whose save failed, behind the settings', () => {
-  it('is asked about before the tab moves, and kept on a no', async () => {
+  const title = () =>
+    document.querySelector<HTMLTextAreaElement>(`[aria-label="${t.editor.titlePlaceholder}"]`) ?? undefined
+  // Typed in the page, and refused by the server; the settings are open over it.
+  async function failed(hosts: Record<string, string>) {
     let page = ''
     const fx = await boot((fx) => {
       const acme = spaceOf(fx, 'Acme 手册')
       const made = fx.call('POST', `/api/spaces/${acme}/pages`, { title: 'Plan', folder: '' })
       page = `/s/${acme}/p/${(made.body as { id: string }).id}`
       return `/o/acme${page}`
-    })
-    const title = () =>
-      document.querySelector<HTMLTextAreaElement>(`[aria-label="${t.editor.titlePlaceholder}"]`) ?? undefined
+    }, hosts)
     await settle(() => !!title(), 'the editor')
     fx.fail('PUT', '/api/spaces/:space/pages/:id/draft', 500, { code: 'internal', message: 'it broke' })
     await act(async () => {
@@ -322,11 +324,45 @@ describe('an open page whose save failed, behind the settings', () => {
     await wait()
     await follow('/o/acme/settings/preferences', page)
     await settle(() => dialog() !== null, 'the settings')
+    return { fx, page }
+  }
+
+  it('is asked about before the tab moves, and kept on a no', async () => {
+    const { fx, page } = await failed({})
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, page, true)
     await settle(() => ask.mock.calls.length > 0, 'the question')
     await settle(() => window.location.pathname === `/o/acme${page}`, 'the page')
     expect(ask).toHaveBeenCalledTimes(1)
     expect(title()!.value).toBe('Typed')
+  })
+  it('is asked about once when another host is the target', async () => {
+    const { fx, page } = await failed(GLOBEX)
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await follow(`/o/acme/settings/general?space=${spaceOf(fx, 'Globex 公告')}`, page, true)
+    await settle(() => assigned.length === 1, 'the handoff')
+    const left = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(left)
+    expect(left.defaultPrevented).toBe(false)
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a space that is only open to the organization, used last', () => {
+  it.each(['/todos', '/drop'])('is still the one of the sidebar at %s', async (path) => {
+    let id = ''
+    await boot((fx) => {
+      const acme = fx.data.spaces.find((s) => s.info.name === 'Acme 手册')!.tenant!
+      id = openedSpace(fx, acme, 'read', 'Open to all').info.id
+      return `/o/acme/s/${id}`
+    })
+    const current = () => document.querySelector('[data-slot="sidebar"]')?.textContent ?? ''
+    await settle(() => current().includes('Open to all'), 'the space')
+    await follow(`/o/acme${path}`, '')
+    await wait()
+    expect(current()).toContain('Open to all')
+    // As after a reload: the choice is read from the storage.
+    expect(localStorage.getItem('pb.space')).toBe(id)
+    expect(localStorage.getItem('pb.space.org')).toBeTruthy()
   })
 })
