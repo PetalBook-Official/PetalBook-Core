@@ -1833,6 +1833,7 @@ export const en: Messages = {
       keptTitle: 'Text kept in this browser',
       keptHelp: (when) =>
         `This was written on ${when} and could not be saved to its page. The page or its space no longer exists, or you can no longer edit it. The text stays in this browser until you discard it.`,
+      keptMore: (n) => `${plural(n, 'more text', 'more texts')} will be shown after this one.`,
       later: 'Not now',
       copy: 'Copy',
       copied: 'Copied',

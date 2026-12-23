@@ -19,7 +19,10 @@ export function RescuedTexts() {
   const session = useSession().data
   const user = session?.user?.id
   const owner = user ?? (session?.mode === 'single' ? 'local' : undefined)
-  const shown = items.filter((item) => (owner ? ownerIs(item, owner) : !item.discard))
+  const mine = items.filter((item) => (owner ? ownerIs(item, owner) : !item.discard))
+  // Of the stored ones one at a time, so that they do not cover the screen: nothing is lost by the others waiting.
+  const kept = mine.filter((item) => item.discard)
+  const shown = [...mine.filter((item) => !item.discard), ...kept.slice(0, 1)]
   // A session that is held reaches nothing yet.
   const ready = !!owner && !session?.hold && !session?.restricted
   useEffect(() => {
@@ -36,16 +39,17 @@ export function RescuedTexts() {
     <Rows
       key={user ?? ''}
       as="div"
-      className="empty:hidden fixed inset-x-0 bottom-(--bottom-inset) z-[60] flex max-h-[80dvh] flex-col gap-2 overflow-y-auto p-2 sm:inset-x-auto sm:right-4 sm:bottom-[calc(var(--bottom-inset)+1rem)] sm:w-[28rem] sm:p-0"
+      className="empty:hidden fixed inset-x-0 bottom-(--bottom-inset) z-[60] flex max-h-[80dvh] flex-col gap-2 overflow-y-auto p-2 sm:inset-x-auto sm:right-0 sm:w-[30rem] sm:p-4"
     >
       {shown.map((item) => (
-        <Rescued key={`${item.ref}\n${item.at}`} item={item} />
+        <Rescued key={`${item.ref}\n${item.at}`} item={item} kept={kept} />
       ))}
     </Rows>
   )
 }
 
-function Rescued({ item }: { item: RescuedText }) {
+// `kept`: all the stored ones that wait, this one among them if it is one.
+function Rescued({ item, kept }: { item: RescuedText; kept: readonly RescuedText[] }) {
   const r = t.modes.rescued
   const [note, setNote] = useState('')
   const copy = async () => {
@@ -62,6 +66,7 @@ function Rescued({ item }: { item: RescuedText }) {
       {item.title && <p className="mt-0.5 truncate text-xs text-muted-foreground">{r.forPage(item.title)}</p>}
       <p className="mt-1 text-xs text-muted-foreground">
         {item.discard ? r.keptHelp(absoluteTime(new Date(item.at).toISOString())) : r.help}
+        {item.discard && kept.length > 1 && <span className="mt-1 block">{r.keptMore(kept.length - 1)}</span>}
       </p>
       <textarea
         readOnly
@@ -75,7 +80,7 @@ function Rescued({ item }: { item: RescuedText }) {
           {r.copy}
         </Button>
         {item.discard && (
-          <Button size="sm" variant="outline" onClick={() => dismissRescued(item)}>
+          <Button size="sm" variant="outline" onClick={() => kept.forEach(dismissRescued)}>
             {r.later}
           </Button>
         )}

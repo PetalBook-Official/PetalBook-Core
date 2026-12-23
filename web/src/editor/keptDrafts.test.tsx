@@ -61,10 +61,15 @@ describe('drafts left over in this browser', () => {
       ;['页面没了', '空间没了', '只能读'].forEach((x, i) => saveDraft(left[i], content(x)))
       ;['页面还在', '别人的'].forEach((x, i) => saveDraft(quiet[i], content(x)))
     })
-    await settle(() => texts().length === 3, 'the three')
+    await settle(() => rescuedTexts().length === 3, 'the three')
     for (const x of ['页面没了', '空间没了', '只能读'])
-      expect(texts().some((v) => v.includes(`title: ${x}`) && v.includes(`${x}的正文`))).toBe(true)
+      expect(rescuedTexts().some((v) => v.text.includes(`title: ${x}`) && v.text.includes(`${x}的正文`))).toBe(true)
+    // One at a time, with how many more there are; put off, all are.
+    expect(texts()).toEqual([rescuedTexts()[0].text])
     expect(document.body.textContent).toContain(t.modes.rescued.keptTitle)
+    expect(document.body.textContent).toContain(t.modes.rescued.keptMore(2))
+    await act(async () => button(t.modes.rescued.later).click())
+    expect(texts()).toEqual([])
     for (const ref of [...left, ...quiet]) expect(loadDraft(ref)).not.toBeNull()
   })
 

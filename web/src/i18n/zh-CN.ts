@@ -312,7 +312,7 @@ export const zhCN = {
       error: '保存失败',
       offline: '离线，未保存',
       notKept: '未保存，浏览器也无法保留',
-      notKeptHint: '浏览器的存储空间已满或不可用。请不要关闭此页面，并先复制重要的内容。',
+      notKeptHint: '浏览器的存储空间已满或不可用。请勿关闭此页面，并先复制重要内容。',
       signedOut: '需要重新登录',
       retry: '重试',
       conflict: '有冲突，未保存',
@@ -1782,6 +1782,7 @@ export const zhCN = {
       keptTitle: '保留在此浏览器中的文字',
       keptHelp: (when: string) =>
         `这些文字写于 ${when}，未能保存到页面。原来的页面或空间已不存在，或你已不能编辑。在你丢弃之前，它们会一直保留在此浏览器中。`,
+      keptMore: (n: number) => `另有 ${n} 份，处理完这一份后显示。`,
       later: '以后再说',
       copy: '复制',
       copied: '已复制',

@@ -437,6 +437,14 @@ export function EditorSession({
       }),
   )
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  // Said in full once: where the bar is narrow its status is an icon alone.
+  const nowhere = snapshot.state === 'error' && !controller.keptHere && controller.hasUnsaved()
+  const nowhereToast = `nowhere-${initial.id}`
+  useEffect(() => {
+    if (!nowhere) return
+    toast.error(t.editor.save.notKept, { id: nowhereToast, description: t.editor.save.notKeptHint, duration: 12_000 })
+    return () => void toast.dismiss(nowhereToast)
+  }, [nowhere, nowhereToast])
   // Reads the whole page as a save would write it (the header with the values as edited, then the body as Markdown),
   // while the editor is there; what it returns holds that in memory for the person to copy. Null: nothing to read, or
   // text of the source view that does not read, which that view holds whole.

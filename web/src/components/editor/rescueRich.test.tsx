@@ -5,6 +5,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Editor } from '@tiptap/core'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { spaceApi } from '@/api/client'
 import { keys } from '@/api/hooks'
 import { sharedSpace } from '@/api/fixtures/data/model'
@@ -175,8 +176,11 @@ describe('the session ends with unsaved text in the rich editor', () => {
     Storage.prototype.setItem = () => {
       throw new DOMException('full', 'QuotaExceededError')
     }
-    await typeInEditor('，没处放的内容')
     globalThis.fetch = () => Promise.reject(new TypeError('offline'))
+    await typeInEditor('，没处放的内容')
+    // Said in full, not by the icon of a narrow bar alone.
+    const said = () => toast.getToasts().some((x) => 'title' in x && x.title === t.editor.save.notKept)
+    await settle(said, 'the notice')
     await m!.unmount()
     m = undefined
     await settle(() => rescuedTexts().length === 1, 'the text')
