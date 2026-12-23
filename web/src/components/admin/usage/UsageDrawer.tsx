@@ -1,4 +1,4 @@
-import { AppWindow, Globe, MonitorSmartphone, Users } from 'lucide-react'
+import { AppWindow, CircleQuestionMark, Globe, MonitorSmartphone, Users } from 'lucide-react'
 import type { UsagePeriod, UsageVersion } from '@/api/types'
 import { absoluteDay } from '@/components/admin/home/format'
 import { DayChart, type ChartMetric } from '@/components/stats/DayChart'
@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { tov } from '@/i18n/usageOverview'
-import { changeWordsOf, entryName, isApp, versionName, type Entry } from './words'
+import { changeWordsOf, entryName, isApp, isBrowser, versionName, type Entry } from './words'
 
 const LIT: Record<UsagePeriod, number> = { today: 1, days7: 7, days30: 30 }
 
@@ -62,8 +62,10 @@ function Body({
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         {isApp(entry) ? (
           <AppWindow aria-hidden="true" className="size-3.5 shrink-0" />
-        ) : (
+        ) : isBrowser(entry) ? (
           <Globe aria-hidden="true" className="size-3.5 shrink-0" />
+        ) : (
+          <CircleQuestionMark aria-hidden="true" className="size-3.5 shrink-0" />
         )}
         {tov.firstSeen} {absoluteDay(entry.firstSeen)}
       </p>
@@ -84,8 +86,10 @@ function Body({
           <ul className="divide-y divide-border/60 rounded-lg border">
             {versions.map((v) => (
               <li key={v.version} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                <span className="flex min-w-0 flex-wrap items-center gap-2 wrap-anywhere">
-                  {versionName(v.version)}
+                <span className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="max-w-full min-w-0 truncate" title={versionName(v.version)}>
+                    {versionName(v.version)}
+                  </span>
                   {v.state && <Badge variant="outline">{tov.states[v.state]}</Badge>}
                 </span>
                 <span className="shrink-0 text-muted-foreground tabular-nums">
@@ -103,12 +107,14 @@ function Body({
 // One platform or version: its figures, its days and, for a platform, its versions. `entry` is undefined while the
 // counts are read, null when they have nothing of that name.
 export function UsageDrawer({
+  open,
   entry,
   versions,
   dates,
   period,
   onClose,
 }: {
+  open: boolean
   entry: Entry | null | undefined
   versions: UsageVersion[]
   dates: string[]
@@ -116,13 +122,15 @@ export function UsageDrawer({
   onClose: () => void
 }) {
   return (
-    <Sheet open onOpenChange={(open) => !open && onClose()}>
+    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         data-slot="usage-drawer"
         className="gap-2 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md"
       >
         <SheetHeader className="pr-12">
-          <SheetTitle className="min-w-0 wrap-anywhere">{entry ? entryName(entry) : tov.drawer.title}</SheetTitle>
+          <SheetTitle className="min-w-0 truncate" title={entry ? entryName(entry) : undefined}>
+            {entry ? entryName(entry) : tov.drawer.title}
+          </SheetTitle>
           <SheetDescription className="sr-only">{tov.drawer.title}</SheetDescription>
         </SheetHeader>
         {entry ? (

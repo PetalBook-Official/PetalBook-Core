@@ -68,4 +68,6 @@ export function seedUsage(store: UsageStore, now = Date.now()) {
   row('ios', '1.3.0', 18, { weekend: 0.9 })
   row('android', '1.3.0', 8, { weekend: 1.1 })
   row('android', 'unknown', 1)
+  // A client that did not say what it is.
+  row('unknown', '', 2)
 }

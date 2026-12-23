@@ -9,7 +9,8 @@ import { actsAsSite } from '../places.ts'
 const LENGTH: Record<UsagePeriod, number> = { today: 1, days7: 7, days30: 30 }
 const REACH: Record<UsagePeriod, number> = { today: 1, days7: 1.25, days30: 1.5 }
 
-const isApp = (client: string) => !client.startsWith('web.')
+const isBrowser = (client: string) => client.startsWith('web.')
+const isApp = (client: string) => !isBrowser(client) && client !== 'unknown'
 
 function overview(c: Ctx): UsageOverview {
   if (!actsAsSite(c)) throw new Refusal(403, 'forbidden', 'Only a site administrator may do that.')
@@ -25,7 +26,8 @@ function overview(c: Ctx): UsageOverview {
     const people = Math.round(Math.max(0, ...days) * REACH[period])
     return { people, devices: Math.round(people * 1.3) }
   }
-  const counted = since !== null && since >= length
+  // As the server: nothing to compare with where nothing was counted then.
+  const counted = since !== null && since >= length && over(rows, length).devices > 0
   const totals = (ago: number): UsageTotals => {
     const all = over(rows, ago)
     const apps = over(
@@ -33,7 +35,7 @@ function overview(c: Ctx): UsageOverview {
       ago,
     ).people
     const browsers = over(
-      rows.filter((r) => !isApp(r.client)),
+      rows.filter((r) => isBrowser(r.client)),
       ago,
     ).people
     return { people: Math.round(all.people * 0.85), devices: all.devices, appPeople: apps, browserPeople: browsers }
@@ -76,11 +78,12 @@ function overview(c: Ctx): UsageOverview {
       const at = USAGE_DAYS - 30 + i
       const sum = (of: UsageRow[]) => of.reduce((n, r) => n + r.people[at], 0)
       const appDevices = Math.round(sum(rows.filter((r) => isApp(r.client))) * 1.2)
-      const browserDevices = Math.round(sum(rows.filter((r) => !isApp(r.client))) * 1.3)
+      const browserDevices = Math.round(sum(rows.filter((r) => isBrowser(r.client))) * 1.3)
+      const unknownDevices = Math.round(sum(rows.filter((r) => r.client === 'unknown')) * 1.2)
       return {
         day: day(29 - i),
         people: Math.round(sum(rows) * 0.85),
-        devices: appDevices + browserDevices,
+        devices: appDevices + browserDevices + unknownDevices,
         appDevices,
         browserDevices,
       }

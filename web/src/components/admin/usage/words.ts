@@ -9,7 +9,9 @@ import { clientIdName } from '@/lib/clientInfo'
 export type Entry = UsageClient | UsageVersion
 
 export const isVersion = (e: Entry): e is UsageVersion => 'version' in e
-export const isApp = (e: Entry) => !e.client.startsWith('web')
+// A client the server could not tell ("unknown") is neither.
+export const isBrowser = (e: Entry) => e.client.startsWith('web')
+export const isApp = (e: Entry) => !isBrowser(e) && e.client !== 'unknown'
 export const versionName = (v: string) => (v === 'unknown' ? tov.unknownVersion : v)
 export const entryName = (e: Entry) =>
   isVersion(e) ? `${clientIdName(e.client)} ${versionName(e.version)}` : clientIdName(e.client)

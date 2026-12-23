@@ -8,6 +8,7 @@ import type { AccountSession } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { useSignOut } from '@/components/layout/useSignOut'
+import { SessionList } from '@/components/sessions/SessionList'
 import { sessionName, SessionRow } from '@/components/sessions/SessionRow'
 import { PanelSkeleton } from '@/components/skeletons'
 import {
@@ -22,7 +23,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
 import { absoluteTime } from '@/lib/time'
@@ -79,8 +79,12 @@ export function SignedInDevices() {
           onRetry={() => void list.refetch()}
         />
       ) : (
-        <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden" data-slot="devices">
-          {sessions.map((s) => (
+        <SessionList
+          items={sessions}
+          textOf={(s) => `${nameOf(s)} ${s.userAgent}`}
+          slot="devices"
+          className="rounded-lg border"
+          render={(s) => (
             <SessionRow
               key={s.id}
               id={s.id}
@@ -94,8 +98,8 @@ export function SignedInDevices() {
                 setEnding(s)
               }}
             />
-          ))}
-        </Rows>
+          )}
+        />
       )}
       {others > 0 && (
         <Button

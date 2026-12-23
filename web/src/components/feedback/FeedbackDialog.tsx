@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
-import { ownClientName } from '@/lib/clientInfo'
+import { ownClientName, webBuild } from '@/lib/clientInfo'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ImagePlus, X } from 'lucide-react'
@@ -345,14 +345,15 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
             <p className="text-muted-foreground">{tfb.diagnostics.help}</p>
             <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
               <dt className="text-muted-foreground">{tfb.diagnostics.userAgent}</dt>
-              <dd
-                className="break-words"
-                data-slot="feedback-client"
-                // The whole user agent is sent beside the name.
-                title={keptAgent(globalThis.navigator?.userAgent ?? '')}
-              >
+              <dd className="break-words" data-slot="feedback-client">
                 {ownClientName() || unknown}
+                {/* The whole user agent is sent beside the name. */}
+                <span className="block break-all text-muted-foreground" data-slot="feedback-agent">
+                  {keptAgent(globalThis.navigator?.userAgent ?? '')}
+                </span>
               </dd>
+              <dt className="text-muted-foreground">{tfb.diagnostics.build}</dt>
+              <dd className="break-words">{webBuild}</dd>
               <dt className="text-muted-foreground">{tfb.diagnostics.screen}</dt>
               <dd className="break-words">{facts.screen || unknown}</dd>
               <dt className="text-muted-foreground">{tfb.diagnostics.language}</dt>

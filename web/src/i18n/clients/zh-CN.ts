@@ -3,11 +3,11 @@
 export const clientsZhCN = {
   app: (system: string) => `PetalBook for ${system}`,
   desktopApp: 'PetalBook 桌面版',
-  browser: '浏览器',
-  otherBrowser: '其他浏览器',
+  browser: '网页端',
+  otherBrowser: '其他网页端',
   unknown: '未知客户端',
   allApps: '全部应用',
-  allBrowsers: '全部浏览器',
+  allBrowsers: '全部网页端',
   request: {
     number: (n: string) => `请求编号 ${n}`,
     copy: '复制详情',
@@ -18,7 +18,7 @@ export const clientsZhCN = {
   },
   devices: {
     title: '已登录的设备',
-    help: '这里列出正在使用你账号登录的应用和浏览器。每项只保存平台、应用版本、登录时间和最近使用时间。',
+    help: '这里列出正在使用你账号登录的应用和网页端。每项保存：平台和系统、应用版本或网页端名称、界面版本、客户端的自我描述（User-Agent）、登录方式、登录时间和最近使用时间。',
     current: '当前设备',
     unknown: '未知设备',
     signedIn: '登录于',
@@ -35,5 +35,8 @@ export const clientsZhCN = {
     endedOthers: (n: number) => `已让 ${n} 台设备退出登录`,
     failed: '无法读取已登录的设备',
     endFailed: '无法让该设备退出登录',
+    viewAll: (n: number) => `查看全部 ${n} 个`,
+    search: '搜索设备',
+    noMatch: '没有符合条件的设备。',
   },
 }

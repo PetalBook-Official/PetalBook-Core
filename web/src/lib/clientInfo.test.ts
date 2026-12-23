@@ -49,7 +49,7 @@ describe('the header', () => {
 })
 
 describe('the names of clients', () => {
-  it('names apps with system and version, browsers with system', () => {
+  it('names apps with system and version, web clients with system', () => {
     expect(clientName(client({ platform: 'desktop', os: 'windows', version: '1.2.0' }))).toBe(
       'PetalBook for Windows 1.2.0',
     )
@@ -57,7 +57,7 @@ describe('the names of clients', () => {
     expect(clientName(client({ platform: 'web', os: 'windows', browser: 'chrome', build: 'x' }))).toBe(
       'Chrome · Windows',
     )
-    expect(clientName(client({ platform: 'web', os: 'other', browser: '' }))).toBe('浏览器')
+    expect(clientName(client({ platform: 'web', os: 'other', browser: '' }))).toBe('网页端')
     expect(clientName(null)).toBe('')
     expect(clientName(client({}))).toBe('')
   })
@@ -66,7 +66,7 @@ describe('the names of clients', () => {
     expect(clientIdName('desktop.macos')).toBe('PetalBook for macOS')
     expect(clientIdName('android')).toBe('PetalBook for Android')
     expect(clientIdName('web.firefox')).toBe('Firefox')
-    expect(clientIdName('web.other')).toBe('其他浏览器')
+    expect(clientIdName('web.other')).toBe('其他网页端')
     expect(clientIdName('unknown')).toBe('未知客户端')
   })
 

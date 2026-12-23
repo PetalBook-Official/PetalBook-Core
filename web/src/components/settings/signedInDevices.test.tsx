@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
-import { byText, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { byText, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // Settings, Security, "Signed-in devices" (docs/api.md, "Client information").
@@ -43,14 +43,14 @@ const three = (d: FixtureData) => {
   }
 }
 
-const open = async () => {
+const open = async (scene = three, shown = 3) => {
   m = await mount(
     <Routes>
       <Route path="/settings/:section?" element={<SettingsRoute />} />
     </Routes>,
-    { entries: ['/settings/security'], signIn: true, fixtures: { mode: 'accounts', data: three } },
+    { entries: ['/settings/security'], signIn: true, fixtures: { mode: 'accounts', data: scene } },
   )
-  await settle(() => rows().length === 3, 'the devices')
+  await settle(() => rows().length === shown, 'the devices')
 }
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="devices"] li')]
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-slot="devices"] li[data-session="${id}"]`)!
@@ -72,6 +72,38 @@ describe('the signed-in devices of one’s own account', () => {
       expect(r.innerHTML).not.toContain('agent-of-')
       expect(r.textContent).not.toMatch(/passkey|通行密钥/i)
     }
+  })
+
+  it('says everything that is kept of a sign-in', async () => {
+    await open()
+    const text = document.querySelector('[data-slot="devices"]')!.closest('section')!.textContent!
+    expect(text).toContain(words.help)
+    expect(words.help).toContain('User-Agent')
+    expect(words.help).toMatch(/interface build|界面版本/)
+    expect(words.help).toMatch(/name of the web client|网页端名称/)
+    expect(words.help).toMatch(/how you signed in|登录方式/)
+    expect(words.help).not.toMatch(/\bonly\b|只保存/)
+  })
+
+  it('shows a few of a hundred, then all of them in a box that can be searched', async () => {
+    const many = (d: FixtureData) => {
+      d.admin.people[d.auth.users[0].id] = {
+        sessions: Array.from({ length: 100 }, (_, i) =>
+          session(`s${i}`, 'desktop', 'windows', '', `1.0.${i}`, i === 99),
+        ),
+        links: [],
+        passkeys: [],
+      }
+    }
+    await open(many, 5)
+    // This device is among the few, wherever it stands in the list.
+    expect(row('s99')).not.toBeNull()
+    expect(document.querySelector('input[type="search"]')).toBeNull()
+    await click(byText('button', words.viewAll(100)))
+    await settle(() => rows().length === 100, 'all')
+    await type(document.querySelector<HTMLInputElement>('input[type="search"]')!, '1.0.42')
+    await settle(() => rows().length === 1, 'the search')
+    expect(row('s42')).not.toBeNull()
   })
 
   it('ends one device after asking', async () => {

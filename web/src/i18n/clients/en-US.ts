@@ -3,11 +3,11 @@ import type { ClientsMessages } from '../clientsTypes.ts'
 export const clientsEn: ClientsMessages = {
   app: (system) => `PetalBook for ${system}`,
   desktopApp: 'PetalBook desktop app',
-  browser: 'Browser',
-  otherBrowser: 'Other browsers',
+  browser: 'Web',
+  otherBrowser: 'Other web clients',
   unknown: 'Unknown client',
   allApps: 'All apps',
-  allBrowsers: 'All browsers',
+  allBrowsers: 'All web clients',
   request: {
     number: (n) => `Request number ${n}`,
     copy: 'Copy details',
@@ -17,7 +17,7 @@ export const clientsEn: ClientsMessages = {
   },
   devices: {
     title: 'Signed-in devices',
-    help: 'The apps and browsers that are signed in to your account. For each one only the platform, the app version, when it signed in and when it was last used are kept.',
+    help: 'The apps and web clients that are signed in to your account. Kept for each: the platform and system, the app version or the name of the web client, the interface build, how the client describes itself (User-Agent), how you signed in, when, and when it was last used.',
     current: 'This device',
     unknown: 'Unknown device',
     signedIn: 'Signed in',
@@ -37,5 +37,8 @@ export const clientsEn: ClientsMessages = {
     endedOthers: (n) => (n === 1 ? '1 device was signed out' : `${n} devices were signed out`),
     failed: 'Could not read the signed-in devices',
     endFailed: 'Could not sign that device out',
+    viewAll: (n) => `View all ${n}`,
+    search: 'Search devices',
+    noMatch: 'No device matches.',
   },
 }

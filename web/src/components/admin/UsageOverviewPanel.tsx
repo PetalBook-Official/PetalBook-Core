@@ -32,7 +32,7 @@ import { groupOfKey } from './settings/categories'
 import { usageCsv } from './usage/csv'
 import { UsageChart } from './usage/UsageChart'
 import { UsageDrawer } from './usage/UsageDrawer'
-import { changeWordsOf, entryId, entryName, isApp, isVersion, sparkSummary, type Entry } from './usage/words'
+import { changeWordsOf, entryId, entryName, isApp, isBrowser, isVersion, sparkSummary, type Entry } from './usage/words'
 
 type Counted = Extract<UsageOverview, { enabled: true }>
 type View = 'clients' | 'versions'
@@ -179,17 +179,19 @@ function Clients({
   const rows = all
     .filter((e) => !q || entryName(e).toLowerCase().includes(q))
     // Every version is an app's: the kind narrows the platforms only, the state the versions only.
-    .filter((e) => view === 'versions' || !kind || isApp(e) === (kind === 'app'))
+    .filter((e) => view === 'versions' || !kind || (kind === 'app' ? isApp(e) : isBrowser(e)))
     .filter((e) => !isVersion(e) || !state || e.state === state)
     .sort((a, b) => (SORTS[sort.key] ?? SORTS.people)(a, b) * (sort.order === 'asc' ? 1 : -1))
   const narrowed = q !== '' || (view === 'clients' ? kind !== '' : state !== '')
   const dates = data?.series.map((d) => d.day) ?? []
   const shownPeriod = data?.period ?? period
 
-  // The drawer's entry, a platform or "platform@version".
-  const opened = open
+  // The drawer's entry, a platform or "platform@version"; what it showed stays while it closes.
+  const [last, setLast] = useState(open)
+  if (open && open !== last) setLast(open)
+  const opened = last
     ? data
-      ? ([...data.clients, ...data.versions].find((e) => entryId(e) === open) ?? null)
+      ? ([...data.clients, ...data.versions].find((e) => entryId(e) === last) ?? null)
       : undefined
     : undefined
 
@@ -235,11 +237,12 @@ function Clients({
       narrowMin: 160,
       sortKey: 'name',
       cell: (e) => (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 whitespace-normal">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <button
             type="button"
+            title={entryName(e)}
             onClick={() => show(entryId(e))}
-            className="relative touch-hit-y rounded-sm text-left font-medium wrap-anywhere underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="relative max-w-full min-w-0 touch-hit-y truncate rounded-sm text-left font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             {entryName(e)}
           </button>
@@ -331,7 +334,9 @@ function Clients({
           render: (e) => (
             <div className="min-w-0 flex-1 space-y-1 py-1">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="min-w-0 font-medium wrap-anywhere">{entryName(e)}</span>
+                <span className="max-w-full min-w-0 truncate font-medium" title={entryName(e)}>
+                  {entryName(e)}
+                </span>
                 {marks(e)}
               </div>
               <p className="text-sm tabular-nums">
@@ -382,15 +387,15 @@ function Clients({
         }
         actions={actions}
       />
-      {open && (
-        <UsageDrawer
-          entry={opened}
-          versions={opened && !isVersion(opened) ? data!.versions.filter((v) => v.client === opened.client) : []}
-          dates={dates}
-          period={shownPeriod}
-          onClose={close}
-        />
-      )}
+      {/* Mounted before it is asked for, so that it slides in. */}
+      <UsageDrawer
+        open={open !== ''}
+        entry={opened}
+        versions={opened && !isVersion(opened) ? data!.versions.filter((v) => v.client === opened.client) : []}
+        dates={dates}
+        period={shownPeriod}
+        onClose={close}
+      />
     </section>
   )
 }

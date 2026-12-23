@@ -256,12 +256,20 @@ function Body({ f }: { f: FeedbackDetail }) {
                   </>
                 )}
                 <dt className="text-muted-foreground">{d.diag.userAgent}</dt>
-                <dd
-                  className="break-words"
-                  title={clientName(f.diagnostics.client) ? f.diagnostics.userAgent : undefined}
-                >
-                  {clientName(f.diagnostics.client) || f.diagnostics.userAgent}
+                <dd className="break-words">
+                  {clientName(f.diagnostics.client)}
+                  <span
+                    className={`block break-all ${clientName(f.diagnostics.client) ? 'text-muted-foreground' : ''}`}
+                  >
+                    {f.diagnostics.userAgent}
+                  </span>
                 </dd>
+                {f.diagnostics.client?.build && (
+                  <>
+                    <dt className="text-muted-foreground">{d.diag.build}</dt>
+                    <dd className="break-words">{f.diagnostics.client.build}</dd>
+                  </>
+                )}
                 {f.diagnostics.screen && (
                   <>
                     <dt className="text-muted-foreground">{d.diag.screen}</dt>

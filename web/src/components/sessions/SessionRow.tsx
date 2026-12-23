@@ -37,7 +37,7 @@ export function SessionRow({
     >
       <div className="min-w-0 flex-1 basis-56">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="min-w-0 text-sm font-medium break-words" title={title || undefined}>
+          <span className="min-w-0 truncate text-sm font-medium" title={title || name}>
             {name}
           </span>
           {badges}

@@ -20,11 +20,11 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Rows } from '@/components/ui/motion'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { PanelSkeleton } from '@/components/skeletons'
+import { SessionList } from '@/components/sessions/SessionList'
 import { sessionName, SessionRow } from '@/components/sessions/SessionRow'
 
 export function methodText(method: string): string {
@@ -87,8 +87,11 @@ export function PersonSessions({ u }: { u: User }) {
               <p className="pb-fade text-sm text-muted-foreground">{tc.person.sessions.none}</p>
             </CardBody>
           )}
-          <Rows className="divide-y divide-border/60 empty:hidden" data-slot="sessions">
-            {sessions.map((s) => (
+          <SessionList
+            items={sessions}
+            textOf={(s) => `${nameOf(s)} ${s.userAgent}`}
+            slot="sessions"
+            render={(s) => (
               <SessionRow
                 key={s.id}
                 id={s.id}
@@ -105,8 +108,8 @@ export function PersonSessions({ u }: { u: User }) {
                 endFor={tc.person.sessions.endFor(nameOf(s))}
                 onEnd={() => setEnding(s)}
               />
-            ))}
-          </Rows>
+            )}
+          />
         </>
       )}
       {error && (

@@ -4,7 +4,7 @@ import { Route, Routes, useNavigate } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { seedUsage, usageRow } from '@/api/fixtures/data/usage'
 import { createFixtureServer } from '@/api/fixtures/server'
-import type { UsageOverview } from '@/api/types'
+import type { UsageClient, UsageOverview } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { tov } from '@/i18n/usageOverview'
@@ -23,6 +23,7 @@ import {
 import { AdminGate } from './AdminGate'
 import { resetChartChoice } from './home/TrendChart'
 import { usageCsv } from './usage/csv'
+import { isApp, isBrowser } from './usage/words'
 
 beforeAll(installDomShims)
 beforeEach(() => {
@@ -125,6 +126,47 @@ describe('the usage overview', () => {
     const row = (id: string) => $(`[data-row="${id}"]`).textContent
     expect(row('desktop.windows@1.2.0')).toContain(tov.states.new)
     expect(row('desktop.windows@1.0.0')).toContain(tov.states.leaving)
+  })
+
+  it('counts an unknown client as neither an app nor a browser, and draws its devices as a part of their own', async () => {
+    const scene = (d: FixtureData) => {
+      small(d)
+      d.admin.usage.rows.push(usageRow('unknown', '', 4, { weekend: 1 }))
+    }
+    expect(isApp({ client: 'unknown' } as UsageClient)).toBe(false)
+    expect(isBrowser({ client: 'unknown' } as UsageClient)).toBe(false)
+    await open(scene)
+    await listed()
+    expect(names()).toContain('unknown')
+
+    const chart = '[data-slot="usage-chart"]'
+    await click(radio(tov.chart.metric, tov.chart.devices))
+    await settle(() => $(`${chart} [data-slot="chart-legend"]`) !== null, 'the legend')
+    expect($(`${chart} [data-slot="chart-legend"]`).textContent).toContain(tov.chart.inUnknown)
+    expect($$(`${chart} [data-part="unknown"]`).length).toBeGreaterThan(0)
+    await click(byText('button', tc.dashboard.chart.showTable))
+    expect($(`${chart} thead`).textContent).toContain(tov.chart.unknownDevices)
+  })
+
+  it('has no part for unknown clients where there is none', async () => {
+    await open()
+    await listed()
+    await click(radio(tov.chart.metric, tov.chart.devices))
+    await settle(() => $('[data-slot="usage-chart"] [data-slot="chart-legend"]') !== null, 'the legend')
+    expect($('[data-slot="usage-chart"] [data-slot="chart-legend"]').textContent).not.toContain(tov.chart.inUnknown)
+  })
+
+  it('compares today with nothing where yesterday was not counted', async () => {
+    const today = (d: FixtureData) => {
+      d.admin.usage.since = 1
+      d.admin.usage.rows.push(usageRow('web.chrome', '', 40, { first: 0, weekend: 1 }))
+    }
+    expect(answer(today).total.before).toBeNull()
+    expect(answer(today).clients[0].before).toBeNull()
+    await open(today)
+    await listed()
+    expect(tile('people')).not.toBeNull()
+    expect(document.querySelector('[data-slot="tile-compare"]')).toBeNull()
   })
 
   it('writes a CSV that no spreadsheet reads as a formula', () => {
