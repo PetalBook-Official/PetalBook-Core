@@ -113,8 +113,8 @@ In an app that sends its back gesture (`nav.backing`, [apps.md §7.6](apps.md#76
 | A layer that would ask first or refuse, and one that is sending | 16 px, or to 98 %; its ground stays | back to its place in 150 ms, then the question |
 | Version history | nothing | the editor fades in, as with its own button |
 
-- Letting go starts at once from where the layer is and takes 200 ms, `ease-enter`. Giving up, or a layer that is still open afterwards, goes back the same way. A finger that takes hold of it again on its way back does so where it is.
-- What moves is a held animation of `transform` and `opacity` that lies over the element's own transitions, so nothing trails behind the finger and nothing is left in the element. The copy of a layer that is unmounted at once goes on from the same place (`exits`, `exitGhost.ts`).
+- Letting go starts at once from where the layer is and takes 200 ms, `ease-enter`. Giving up, or a layer that is still open afterwards, goes back the same way. A finger that takes hold of it again on its way back does so where it is, also from the other edge.
+- What moves is a held animation of `transform` and `opacity` that lies over the element's own transitions, so nothing trails behind the finger and nothing is left in the element. The copy of a layer that is unmounted at once goes on from the same place, scrolled as it was (`exits`, `exitGhost.ts`).
 - With less motion nothing follows the finger, and the layer goes at once when it lets go.
 - A layer from `components/ui` takes part by itself. One drawn by hand gives `useLayer`'s parts its element (`take`) and says which way it goes (`data-back-way`). A dialog whose `asks` is a function follows the finger while there is nothing to lose; `busy` says that it is sending.
 

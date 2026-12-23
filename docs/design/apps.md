@@ -1235,7 +1235,9 @@ In an app the shell draws it natively; in a browser the web draws it
     own clock, the topmost layer is closed.
   - The width does not matter on a touch screen: a tablet and a phone on its side
     are as a phone upright. In a window from 768 px with a mouse a layer has never
-    been a step, and `open` stays false. A layer that was told of stays so until
+    been a step, and `open` stays false, except for a shell that lists
+    `nav.back.state`, which is given every back of the system: there every open
+    layer counts. A layer that was told of stays so until
     it closes, whatever the window becomes meanwhile.
   - A layer that opens while the web view's own gesture is under way, or before
     the first `nav.layers` has arrived, may not stop that gesture from leaving the
@@ -1272,16 +1274,24 @@ In an app the shell draws it natively; in a browser the web draws it
     `shell` where back leads to another page, and `none` where there is nothing in
     the app to go back to; the shell then leaves back to the system. `asks` says
     that the page or the layer would ask first, as far as is known without trying.
+    The shell needs it for pages, and there it is told on every change. For a layer
+    whose answer follows what is typed it is brought up to date only when a finger
+    comes down; how the layer moves is the web's in any case.
   - **Where a shell lists both, `nav.back.state` counts** for what its gesture does,
     and `nav.layers` is sent as well. They never contradict each other: while
-    `open` is true, `does` is `web`; `does` may be `web` with `open` false. A new
-    document counts as not told, as with `nav.layers`: the shell then goes by the
-    web view's history.
+    `open` is true, `does` is `web`; `does` may be `web` with `open` false.
+  - **A new document has told nothing.** Until its first `nav.back.state` the shell
+    keeps its own handling off and leaves back to the system. It never uses the web
+    view's own back, nor asks whether the web view could go back: before the app's
+    first page there may be a sign-in page, or another document. (A shell with
+    `nav.layers` alone starts each document as with `open` false, as above.)
   - The shell goes by the state **as it was when the finger came down**, for the
     whole gesture: a press beside a menu closes it before the gesture is known to be
-    one. The web keeps `does` at `web` for as long as such a touch lasts.
-  - `nav.back` with no layer open is one step back in the web view's history. The
-    rule of `began` holds here too. The shell never goes back by itself.
+    one. The web keeps `does` at `web` for as long as such a touch lasts, or 3 s
+    where the system has taken the touch over and its end is not told.
+  - `nav.back` with no layer open is one step back in the web view's history, and
+    never past the app's first page, also when two come at once. The rule of
+    `began` holds here too. The shell never goes back by itself.
   - **Decided for whole pages, and made with them:** the web sends `nav.page` when
     another entry of the history is on the screen and when its scroll has come to
     rest. `key` names the entry, `scroll` is in CSS pixels, and `scope` is an opaque
@@ -1290,8 +1300,8 @@ In an app the shell draws it natively; in a browser the web draws it
     `nav.page` no picture is kept.
   - After a `nav.back` for a page the web answers with `nav.back.done`: `arrived`
     when the page is there with its content and its scroll, `stayed` when it was not
-    left, `asking` before a question is shown. **Until the web sends it, a shell
-    waits for it no longer than 500 ms.**
+    left, `asking` before a question is shown. **The picture stays until the page's
+    content is there, for 4 s at most.**
 - **The sidebar on a phone** has only the space, its places and its folders, and
   the web has no button for it where the shell draws the bar, nor on a document or a folder. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the
