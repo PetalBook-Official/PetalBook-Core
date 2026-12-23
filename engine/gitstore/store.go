@@ -141,6 +141,27 @@ type Keeper interface {
 	PutRight(ctx context.Context) (moved []string, err error)
 }
 
+// Taker is a Keeper that takes in what the server has. What came is in the store
+// already; what remains is to write the files, under the space's lock.
+type Taker interface {
+	Keeper
+	// Place writes the next few of them, with everything on the disk when it
+	// returns, and is called again until Done. What is not sent is never written
+	// over, nor is a page leave says is in use (a draft): the server's version of
+	// those is kept beside them and is placed by a later call, when they are free.
+	// After an error the space has to be put right (Unsound, PutRight) before the
+	// next change.
+	Place(ctx context.Context, leave func(page string) bool) (Placed, error)
+}
+
+// Placed is what Place has done.
+type Placed struct {
+	// Changed are the files of the folder that are others now.
+	Changed []Change
+	// Done: there is nothing more to place.
+	Done bool
+}
+
 // Noted is a file of a change, as the journal has it.
 type Noted struct {
 	Path string

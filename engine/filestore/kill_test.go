@@ -2,8 +2,10 @@ package filestore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -24,18 +27,31 @@ type device struct {
 	s   *space.Space
 	// step is told each step of the store.
 	step func(name string)
+	// fail, when set, has a step fail.
+	fail func(name string) error
+	// more changes the options, and now is the time.
+	more []func(*Options)
+	now  func() time.Time
 }
 
 func (d *device) root() string { return filepath.Join(d.dir, "pages") }
 
 func (d *device) options() Options {
-	return Options{Root: d.root(), State: filepath.Join(d.dir, "copy"), Unsent: filepath.Join(d.dir, "unsent"), Kept: filepath.Join(d.dir, "kept"),
+	o := Options{Root: d.root(), State: filepath.Join(d.dir, "copy"), Unsent: filepath.Join(d.dir, "unsent"), Kept: filepath.Join(d.dir, "kept"),
 		Space: "space", Owner: "ann", step: func(name string) error {
 			if d.step != nil {
 				d.step(name)
 			}
+			if d.fail != nil {
+				return d.fail(name)
+			}
 			return nil
 		}}
+	o.Now = d.now
+	for _, f := range d.more {
+		f(&o)
+	}
+	return o
 }
 
 func newDevice(t testing.TB) *device { return &device{t: t, dir: t.TempDir()} }
@@ -117,7 +133,7 @@ func (d *device) listed() map[string]string {
 	}
 	for _, e := range ts {
 		data, _, err := d.st.ReadBlob(context.Background(), "HEAD", e.Path)
-		if err != nil {
+		if err != nil && !errors.Is(err, gitstore.ErrMissing) {
 			d.t.Fatalf("%s: %v", e.Path, err)
 		}
 		out[e.Path] = string(data)
@@ -328,7 +344,9 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 				again := !tried[s.name] && slices.Contains([]string{"journaled", "record moved", "files written"}, s.name)
 				tried[s.name] = true
 				for _, c := range s.files.cuts(placed) {
-					n++
+					if n++; leftOut(n) && !again {
+						continue
+					}
 					c.check(t, fmt.Sprintf("%d %s, %s", i, s.name, c.what), wants, again && c.what == "killed")
 					if t.Failed() {
 						return
@@ -337,6 +355,91 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 			}
 			t.Logf("%d stops, %d cuts", len(stops)-first, n)
 		})
+	}
+}
+
+// A change that is refused half way leaves nothing: once that is said no stop
+// brings it back, and one before finds all of it or nothing of it.
+func TestAStopWhileAChangeIsRefused(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("thousands of starts")
+	}
+	skipWithoutADisk(t)
+	for _, c := range changes {
+		for _, at := range []string{"records written", "record moved", "record placed", "records placed"} {
+			t.Run(c.name+" at "+at, func(t *testing.T) {
+				t.Parallel()
+				d := seeded(t).open()
+				if c.before != nil {
+					if err := c.before(d); err != nil {
+						t.Fatal(err)
+					}
+				}
+				before := outcome{d.files(), d.unsent()}
+				whole := d.copyTo(filepath.Join(t.TempDir(), "d")).open()
+				if err := c.after(whole); err != nil {
+					t.Fatal(err)
+				}
+				after := outcome{whole.files(), "?"}
+				between := after
+				if c.name == "rename" { // two transactions: the text first
+					between = outcome{maps.Clone(before.files), "?"}
+					between.files["Alder.md"] = after.files["Alder tree.md"]
+				}
+				r := d.record()
+				d.fail = func(name string) error {
+					if name == at {
+						return errors.New("no space left")
+					}
+					return nil
+				}
+				if err := c.after(d); err == nil {
+					t.Fatal("it was answered")
+				}
+				d.fail = nil
+				d.step("refused")
+				stops := r.end()
+				if err := same(before.files, d.files()); err != nil {
+					t.Fatal(err)
+				}
+				if got := d.unsent(); got != before.unsent {
+					t.Fatalf("not sent: %q, not %q", got, before.unsent)
+				}
+				if i := slices.IndexFunc(stops, func(s stop) bool { return s.name == "journaled" }); c.name == "create" {
+					// Its id is another each time.
+					k := cut{files: stops[i].files.left(nil, "whole")}.put(t, filepath.Join(t.TempDir(), "d")).open()
+					after.files, between.files = k.files(), k.files()
+				}
+				n := 0
+				for i, s := range stops {
+					wants := []outcome{before, between, after}
+					if s.name == "refused" {
+						wants = wants[:1]
+					}
+					for _, c := range s.files.cuts(false) {
+						if n++; leftOut(n) {
+							continue
+						}
+						c.check(t, fmt.Sprintf("%d %s, %s", i, s.name, c.what), wants, false)
+						if t.Failed() {
+							return
+						}
+					}
+				}
+				// The next change is made, and stands.
+				if err := update(d, idD, body("next\n")); err != nil {
+					t.Fatal(err)
+				}
+				want := d.files()
+				d.close()
+				d.open()
+				if err := same(want, d.files()); err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("%d stops, %d cuts", len(stops), n)
+			})
+		}
 	}
 }
 
@@ -373,6 +476,7 @@ func (c cut) check(t *testing.T, where string, wants []outcome, again bool) {
 	defer d.close()
 	files := d.files()
 	var problem error
+	var problems []error
 	for _, w := range wants {
 		if problem = same(w.files, files); problem == nil {
 			got := d.unsent()
@@ -385,11 +489,13 @@ func (c cut) check(t *testing.T, where string, wants []outcome, again bool) {
 			if !ok {
 				problem = fmt.Errorf("not sent: %q, not %q", got, w.unsent)
 			}
+			problems = append(problems, problem)
 			break
 		}
+		problems = append(problems, problem)
 	}
 	if problem != nil {
-		t.Errorf("%s: %v", where, problem)
+		t.Errorf("%s: %v", where, errors.Join(problems...))
 		return
 	}
 	if err := same(files, d.listed()); err != nil {
