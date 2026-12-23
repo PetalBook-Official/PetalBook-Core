@@ -48,6 +48,10 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
   'components/admin/reports/CloseDialog.tsx': { max: 1, why: 'label rows of checkboxes' },
   'components/admin/ReportsPanel.tsx': { max: 1, why: 'the two lines of a table cell, which clips a larger tap area' },
   'components/feedback/FeedbackDialog.tsx': { max: 3, why: 'label rows of checkboxes' },
+  'components/favorites/SidebarFavorites.tsx': {
+    max: 1,
+    why: 'a row of the sidebar that is no link: as tall as the links',
+  },
   'components/files/SetFieldDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/AppSidebar.tsx': {
     max: 7,

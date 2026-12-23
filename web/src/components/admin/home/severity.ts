@@ -35,8 +35,12 @@ export const SEVERITY_UI: Record<Severity, { tone: StatusTone; icon: LucideIcon;
   info: { tone: 'info', icon: Info, bar: 'border-l-info' },
 }
 
+// A later server may answer a kind that this app does not know.
+export const knownAttention = (kind: DashboardKind): boolean => Object.hasOwn(SEVERITY, kind)
+export const severityOf = (kind: DashboardKind): Severity => (knownAttention(kind) ? SEVERITY[kind] : 'info')
+
 // Critical first, then warning, then info; inside a severity the server's order (the sort is stable).
 export function bySeverity(items: DashboardItem[]): DashboardItem[] {
-  const rank = (it: DashboardItem) => SEVERITIES.indexOf(SEVERITY[it.kind])
+  const rank = (it: DashboardItem) => SEVERITIES.indexOf(severityOf(it.kind))
   return [...items].sort((a, b) => rank(a) - rank(b))
 }

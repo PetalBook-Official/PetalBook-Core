@@ -169,6 +169,7 @@ export const en: Messages = {
     missingHelp: 'This one is gone (deleted or moved away). You can clear it.',
     clear: 'Clear',
     clearLabel: (name: string) => `Clear the unavailable favorite: ${name}`,
+    removeLabel: (name: string) => `Remove from favorites: ${name}`,
     moveUp: 'Move up',
     moveDown: 'Move down',
     moveUpLabel: (name: string) => `Move up: ${name}`,

@@ -53,6 +53,7 @@
     "katex": "0.19.1",
     "lowlight": "3.3.0",
     "lucide-react": "^1.83.0",
+    "mdast-util-gfm-footnote": "2.1.0",
     "mdast-util-gfm-table": "2.0.1",
     "mdast-util-gfm-task-list-item": "2.0.1",
     "mermaid": "12.4.0",

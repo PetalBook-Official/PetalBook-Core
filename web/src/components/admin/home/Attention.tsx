@@ -13,7 +13,7 @@ import { StatusBadge } from '../StatusBadge'
 import { absoluteDay, countText } from './format'
 import { HomeCard } from './HomeCard'
 import { rowPath, viewAllKey, viewAllPath } from './kindLinks'
-import { bySeverity, SEVERITIES, SEVERITY, SEVERITY_UI, type Severity } from './severity'
+import { bySeverity, knownAttention, SEVERITIES, SEVERITY_UI, severityOf, type Severity } from './severity'
 import { PILL, PILL_GROUP } from '@/lib/density'
 
 const td = tc.dashboard.attention
@@ -53,6 +53,21 @@ function summary(it: DashboardItem, site: boolean): string {
   return [...shown.map((r) => nameOf(it.kind, r)), ...(rest > 0 ? [td.moreRows(countText(rest, it.more))] : [])].join(
     ' · ',
   )
+}
+
+// The muted line of a kind that is not known: a few names, and how many more. Details and times are codes and dates
+// whose meaning is not known here.
+function otherLine(it: DashboardItem, site: boolean): string {
+  const names = it.sample
+    .map((r) => r.name)
+    .filter(Boolean)
+    .slice(0, NAMES)
+  if (names.length === 0) return ''
+  const tenant = site && it.sample.length === 1 ? it.sample[0].tenant : undefined
+  const rest = it.count - names.length
+  return [...names, tenant ? td.in(tenant.name) : '', rest > 0 ? td.moreRows(countText(rest, it.more)) : '']
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function Sample({
@@ -111,11 +126,13 @@ function Row({
 }) {
   const [open, setOpen] = useState(false)
   const id = useId()
-  const sev = SEVERITY[it.kind]
+  const sev = severityOf(it.kind)
   const ui = SEVERITY_UI[sev]
-  const title = td.kinds[it.kind]
-  const line = summary(it, site)
-  const expandable = it.sample.length > 0
+  // Of an unknown kind a sentence and a few names are shown: nothing to open, nowhere to go.
+  const known = knownAttention(it.kind)
+  const title = known ? td.kinds[it.kind] : td.other
+  const line = known ? summary(it, site) : otherLine(it, site)
+  const expandable = known && it.sample.length > 0
   const head = (
     <>
       {expandable ? (
@@ -230,12 +247,13 @@ export function Attention({ data }: { data: Dashboard }) {
   const [filter, setFilter] = useState<Severity | 'all'>('all')
   const site = data.scope === 'site'
   const { items, checked } = data.attention
-  const names = checked.map((k) => td.kinds[k])
+  const names = checked.filter(knownAttention).map((k) => td.kinds[k])
+  if (names.length < checked.length) names.push(td.otherItems)
   const sorted = bySeverity(items)
-  const n = (s: Severity) => sorted.filter((it) => SEVERITY[it.kind] === s).length
+  const n = (s: Severity) => sorted.filter((it) => severityOf(it.kind) === s).length
   // A filter whose grade has since emptied (the data was refreshed) shows everything.
   const chips = SEVERITIES.filter((s) => n(s) > 0).length > 1
-  const shown = filter === 'all' || n(filter) === 0 ? sorted : sorted.filter((it) => SEVERITY[it.kind] === filter)
+  const shown = filter === 'all' || n(filter) === 0 ? sorted : sorted.filter((it) => severityOf(it.kind) === filter)
   return (
     <HomeCard id="home-attention" slot="home-attention" title={td.title} help={td.help} flush>
       {items.length === 0 ? (
@@ -282,7 +300,11 @@ export function Attention({ data }: { data: Dashboard }) {
                 key={it.kind}
                 it={it}
                 site={site}
-                all={can(me, viewAllKey(it.kind, site)) ? viewAllPath(it.kind, site, path) : null}
+                all={
+                  knownAttention(it.kind) && can(me, viewAllKey(it.kind, site))
+                    ? viewAllPath(it.kind, site, path)
+                    : null
+                }
                 to={(id) => rowPath(it.kind, id, site, path)}
               />
             ))}

@@ -64,6 +64,9 @@ const retireWait = 30 * time.Second
 // copy is not where it was thought to be, the new answer is acted on, once.
 func (s *Service) act(ctx context.Context, id string, v verdict, byHand bool) error {
 	for again := false; ; again = true {
+		if v == (verdict{}) {
+			return errNotUnderstood
+		}
 		err := s.carryOut(ctx, id, v, byHand)
 		if err == nil {
 			return nil
@@ -332,6 +335,14 @@ func (s *Service) ended(ctx context.Context, a *account, cred *credential, e *En
 	if err := s.setEnded(ctx, cred, true, e.Copies); err != nil {
 		return err
 	}
+	// What this sign-in last said of a space is not its word any more.
+	s.mu.Lock()
+	for _, c := range s.copies {
+		if c.Account == a.ID && c.Credential == cred.ID && c.unknown {
+			c.unknown, c.fails, c.due = false, 0, c.notBefore
+		}
+	}
+	s.mu.Unlock()
 	var first error
 	all := e.Copies == RemoveCopies
 	rows := s.rowsOf(a.ID)

@@ -8,6 +8,7 @@ import remarkStringify from 'remark-stringify'
 import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly'
 import remarkCjkFriendlyStrike from 'remark-cjk-friendly-gfm-strikethrough'
+import { gfmFootnoteToMarkdown } from 'mdast-util-gfm-footnote'
 import { gfmTableToMarkdown } from 'mdast-util-gfm-table'
 import { gfmTaskListItemToMarkdown } from 'mdast-util-gfm-task-list-item'
 import { mathSyntax, mathFromMarkdown, mathToMarkdown } from './math'
@@ -34,6 +35,18 @@ export const parser = unified()
   .use(remarkCjkFriendlyStrike, { singleTilde: false })
   .use(remarkMath)
 
+// Reads which blocks a text is, and nothing inside them: for the first line of pasted text, which the constructs
+// within a line can make very slow to read.
+export const blockParser = unified()
+  .use(remarkParse)
+  .use(function blocksOnly(this: Processor) {
+    const data = this.data() as { micromarkExtensions?: unknown[] }
+    const inline = ['attention', 'autolink', 'characterEscape', 'characterReference', 'codeText', 'htmlText']
+    ;(data.micromarkExtensions ??= []).push({
+      disable: { null: [...inline, 'labelStartImage', 'labelStartLink', 'labelEnd'] },
+    })
+  })
+
 export const printer = unified()
   .use(remarkGfm, { singleTilde: false, tablePipeAlign: false })
   .use(remarkCjkFriendly)
@@ -56,6 +69,26 @@ export const printer = unified()
           if (lines.length > 1) lines[1] = lines[1].replace(/(:?)-+(:?)/g, '$1---$2')
           return lines.join('\n')
         },
+      },
+    })
+  })
+  // A label is the source it was read from: escaping it again would make another label of it, and the note would
+  // lose its reference (`[^r&d]`) or grow with each save.
+  .use(function footnoteLabels(this: Processor) {
+    const base = gfmFootnoteToMarkdown().handlers!.footnoteDefinition!
+    const footnoteReference = (node: any, _parent: any, state: any) => {
+      const label: string = node.identifier
+      return `[^${state.stack.includes('tableCell') ? label.replace(/\\[\\|]|\|/g, (m) => (m === '|' ? '\\|' : m)) : label}]`
+    }
+    footnoteReference.peek = () => '['
+    toMarkdownExtensions(this).push({
+      handlers: {
+        footnoteReference,
+        // See `keepReferences` in toMdast.ts.
+        escapedColon: () => '\\:',
+        footnoteDefinition: (node: any, parent: any, state: any, info: any) =>
+          `[^${node.identifier}]` +
+          base({ ...node, identifier: 'x', label: 'x' }, parent, state, info).slice('[^x]'.length),
       },
     })
   })
