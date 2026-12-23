@@ -418,7 +418,7 @@ function tenantMailOf(c: Ctx): TenantMail {
 // The site's storage organization as the server shows it: the one in use (none: null) and the earlier ones.
 function siteTargetsOf(c: Ctx) {
   const s = A(c).siteStorage
-  return { target: s.target, old: [...s.old] }
+  return { target: s.target, old: [...s.old], toDelete: [...s.toDelete] }
 }
 function siteOnly(c: Ctx): void {
   if (!signedIn(c.data).siteAdmin) throw new Refusal(403, 'forbidden', 'site administrators only')
