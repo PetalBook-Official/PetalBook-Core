@@ -59,6 +59,8 @@ beforeEach(() => {
     }),
   )
 })
+const noPickers = { pickImage: () => {}, pickFile: () => {} }
+
 afterEach(async () => {
   await cleanup()
   for (const s of spies.splice(0)) s.mockRestore()
@@ -71,7 +73,7 @@ async function toolbar(markdown: string, width: number) {
   const view = await mount(
     editor,
     <>
-      <EditorToolbar editor={editor} />
+      <EditorToolbar editor={editor} pickers={noPickers} />
       <LinkBox editor={editor} />
     </>,
   )
@@ -545,7 +547,7 @@ describe('a menu of the bar with a keyboard on the screen', () => {
     rowWidth = 1000
     const editor = pageEditor(markdown)
     document.body.appendChild(editor.view.dom.parentElement!)
-    await mount(editor, <EditorToolbar editor={editor} held={up} />)
+    await mount(editor, <EditorToolbar editor={editor} pickers={noPickers} held={up} />)
     editor.view.focus()
     await settle()
     return editor
@@ -578,7 +580,7 @@ describe('a menu of the bar with a keyboard on the screen', () => {
     function Moving() {
       const [is, set] = useState(false)
       away = set
-      return <EditorToolbar editor={editor} held away={is} />
+      return <EditorToolbar editor={editor} pickers={noPickers} held away={is} />
     }
     await mount(editor, <Moving />)
     editor.view.focus()

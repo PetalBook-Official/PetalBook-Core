@@ -953,6 +953,58 @@ describe('a wide bar above the keyboard', () => {
   })
 })
 
+describe('a touch window that becomes a narrow one', () => {
+  const plain = window.matchMedia
+  let narrow = false
+  const watching = new Set<() => void>()
+  beforeEach(() => {
+    narrow = false
+    watching.clear()
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return narrow && query.includes('(max-width: 767px)')
+      },
+      media: query,
+      addEventListener: (_: string, f: () => void) => void watching.add(f),
+      removeEventListener: (_: string, f: () => void) => void watching.delete(f),
+    })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => {
+    window.matchMedia = plain
+  })
+  const narrower = () =>
+    act(async () => {
+      narrow = true
+      watching.forEach((f) => f())
+    })
+  const picker = () => q<HTMLInputElement>('input[type="file"][accept="image/*"]')
+
+  it('gives the focus to the text when the format bar that had it goes', async () => {
+    viewport(900, 900)
+    await openEditorPage('甲\n')
+    await focusEditor()
+    await tick()
+    await act(async () => topToolbar()!.querySelector<HTMLButtonElement>('[aria-label="插入"]')!.focus())
+    await tick()
+    await narrower()
+    await tick()
+    expect(topToolbar()).toBeNull()
+    expect(document.activeElement).toBe(editorOf().view.dom)
+  })
+
+  it('keeps the input that a picture is being chosen with', async () => {
+    viewport(570, 900)
+    await openEditorPage('甲\n')
+    await focusEditor()
+    await settle(() => shell() !== null, 'the shell')
+    const input = picker()!
+    await narrower()
+    await tick()
+    expect(input.isConnected).toBe(true)
+    expect(document.querySelectorAll('input[type="file"][accept="image/*"]')).toHaveLength(1)
+  })
+})
+
 // A touch screen under 768 px, where the page has no format bar at its top.
 describe('on a phone', () => {
   const plain = window.matchMedia

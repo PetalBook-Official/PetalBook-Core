@@ -107,6 +107,7 @@ import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { useLowView } from '@/hooks/use-visual-viewport'
 import { useBarPlace } from '@/components/editor/barPlace'
+import { useFilePickers } from '@/components/editor/useFilePickers'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
@@ -600,6 +601,8 @@ export function EditorSession({
   // at all. (Not for a page that has just become read-only, before the editor is told so.)
   const touchPhone = useTouchPhone()
   const { place, shell } = useBarPlace(editor, !readOnly)
+  // One pair of file inputs for both bars, kept while either comes and goes.
+  const pickers = useFilePickers(editor)
   const keyboardBar = place === 'keyboard'
   // The role can change while the page is open (the list of spaces is read again).
   useEffect(() => {
@@ -1249,6 +1252,7 @@ export function EditorSession({
     (snapshot.state === 'error' && !isUnauthenticated(snapshot.error))
   return (
     <>
+      {pickers.inputs}
       {/* The page's shell. As it is, it is only the column of the page; with the keyboard up it is fixed, as tall as
           what is in view, and the page scrolls in the div below the top bar (keyboardShell.ts). */}
       <div
@@ -1541,7 +1545,7 @@ export function EditorSession({
                     className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
-                      <EditorToolbar editor={editor} held={shell} away={keyboardBar} />
+                      <EditorToolbar editor={editor} pickers={pickers} held={shell} away={keyboardBar} />
                     </div>
                   </BarStrip>
                 )}
@@ -1681,7 +1685,12 @@ export function EditorSession({
                           <LinkPopover editor={editor} />
                           <ImagePopover editor={editor} />
                           <TableControls editor={editor} />
-                          <EditorTools editor={editor} bar={keyboardBar ? barSlot : null} shell={shell} />
+                          <EditorTools
+                            editor={editor}
+                            bar={keyboardBar ? barSlot : null}
+                            shell={shell}
+                            pickers={pickers}
+                          />
                         </>
                       )}
                     </>

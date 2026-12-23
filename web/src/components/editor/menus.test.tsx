@@ -19,6 +19,8 @@ const item = (label: string) => all('[role^="menuitem"]').find((el) => el.textCo
 const key = (el: Element, k: string) =>
   act(async () => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })))
 
+const noPickers = { pickImage: () => {}, pickFile: () => {} }
+
 afterEach(cleanup)
 
 // A closed menu stays in the page until its closing animation ends.
@@ -30,7 +32,7 @@ async function toolbar(markdown: string, setup?: (e: Editor) => void) {
   const view = await mount(
     editor,
     <>
-      <EditorToolbar editor={editor} />
+      <EditorToolbar editor={editor} pickers={noPickers} />
       <LinkBox editor={editor} />
     </>,
   )
@@ -326,7 +328,7 @@ describe('the handles at the edges of a table', () => {
     const view = await mount(
       editor,
       <>
-        <EditorToolbar editor={editor} />
+        <EditorToolbar editor={editor} pickers={noPickers} />
         <TableControls editor={editor} />
       </>,
     )

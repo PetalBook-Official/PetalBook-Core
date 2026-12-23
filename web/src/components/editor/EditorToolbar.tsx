@@ -28,7 +28,7 @@ import { ColumnItems, RowItems, TableItems } from './table/TableMenus'
 import { cellAtSelection, type CellRef } from './table/tableOps'
 import { ToolButton, ToolRow, useToolFit } from './ToolRow'
 import { onToolbarKeyDown, useRovingToolbar } from './toolbarRoving'
-import { useFilePickers } from './useFilePickers'
+import type { useFilePickers } from './useFilePickers'
 
 // The levels the menu offers. Markdown has six, and a page that uses 5 or 6
 // shows and keeps them; they are just not offered for new text.
@@ -112,7 +112,7 @@ export function HeadingMenu({
         <span className="truncate">{label}</span>
         <ChevronDown className="size-3 shrink-0" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent {...props.content} align="start" className="min-w-40">
+      <DropdownMenuContent data-editor-menu="" {...props.content} align="start" className="min-w-40">
         <HeadingLines editor={editor} level={level} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -182,6 +182,7 @@ function TableMenu({
         {word && <span>{word}</span>}
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        data-editor-menu=""
         {...props.content}
         align="start"
         collisionPadding={8}
@@ -202,10 +203,13 @@ const ROWS_WITHOUT_PAGES = ROWS.map((ids) => ids.filter((id) => id !== 'page'))
 // what is done to the block with the cursor.
 export function EditorToolbar({
   editor,
+  pickers,
   held = false,
   away = false,
 }: {
   editor: Editor
+  // The file inputs, which outlast this bar: one is still there when a file has been chosen.
+  pickers: Pick<ReturnType<typeof useFilePickers>, 'pickImage' | 'pickFile'>
   held?: boolean
   // The tools are above the keyboard, and this bar is out of sight: nothing of it stays open.
   away?: boolean
@@ -213,10 +217,9 @@ export function EditorToolbar({
   // A link to a page is written only where the editor has the picker for it.
   const [rowRef, measureRef, fit] = useToolFit('pageLinkPicker' in editor.storage ? ROWS : ROWS_WITHOUT_PAGES)
   useRovingToolbar(rowRef)
-  const files = useFilePickers(editor)
   const [menuOpen, setMenuOpen] = useState(false)
   if (away && menuOpen) setMenuOpen(false)
-  const tools = useEditTools(editor, { seen: (id) => fit.shown(id) || menuOpen, pickers: files })
+  const tools = useEditTools(editor, { seen: (id) => fit.shown(id) || menuOpen, pickers })
   const s = tools.state
   const cell = useEditorState({ editor, selector: ({ editor: e }) => cellAtSelection(e.state) })
 
@@ -251,7 +254,6 @@ export function EditorToolbar({
 
   return (
     <>
-      {files.inputs}
       <div
         ref={rowRef}
         role="toolbar"
@@ -283,6 +285,7 @@ export function EditorToolbar({
               <MoreHorizontal />
             </DropdownMenuTrigger>
             <DropdownMenuContent
+              data-editor-menu=""
               {...moreMenu.content}
               align="end"
               className="min-w-64 max-w-[calc(100vw-1rem)]"

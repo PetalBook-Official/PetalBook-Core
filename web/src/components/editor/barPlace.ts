@@ -94,17 +94,34 @@ export function useBarPlace(editor: Editor | null, writable: boolean): { place: 
   const writing = !!editor && editing && writable && editor.isEditable
   const place = barPlace({ narrow, touch, tall, keyboard, editing: writing, settled })
 
+  // Whether the focus was last in the format bar or a menu of the bar. Without a keyboard on the screen nothing is
+  // being written in then, and the focus is given back to the text all the same when that bar goes.
+  const inBar = useRef(false)
+  useEffect(() => {
+    const at = (e: Event) => {
+      const el = e.target instanceof Element ? e.target : null
+      inBar.current = !!el?.closest('[data-editor-toolbar], [data-editor-menu]')
+    }
+    // (A press elsewhere ends it too: what takes no focus says nothing of it.)
+    document.addEventListener('focusin', at)
+    document.addEventListener('pointerdown', at, true)
+    return () => {
+      document.removeEventListener('focusin', at)
+      document.removeEventListener('pointerdown', at, true)
+    }
+  }, [])
+
   // The bar that goes may have had the focus (a button of it, an open menu): the text takes it, before the check above
   // finds that nothing is being written in.
   const was = useRef(place)
   useLayoutEffect(() => {
     if (was.current === place) return
     was.current = place
-    if (!writing) return
+    if (!editor || !writable || !editor.isEditable || !(writing || inBar.current)) return
     const at = document.activeElement
     const bars = '[data-editor-toolbar], [data-editor-bar] [role="toolbar"], [data-slot="dropdown-menu-content"]'
     if (!at || at === document.body || at.closest(bars)) editor.view.focus()
-  }, [place, writing, editor])
+  }, [place, writing, writable, editor])
 
   return { place, shell: writing && (keyboard || place === 'keyboard') }
 }
