@@ -443,6 +443,12 @@ stylesheet, `web/src/bars.css`.
   switch becomes one button, and last "Save version" and "Share" go into the menu. The star, that
   one button, "…" and Back always stay, and the title is cut with an ellipsis. Share
 
+- **The path** (from 768 px) never cuts a name to a few letters. The bar folds for
+  the current folder's name first. Where the names still do not all fit, the levels
+  in the middle go into "…", then all above the current folder, which stands whole;
+  where even that does not fit no path is drawn, only Back, and a screen reader
+  still has it.
+
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's
   color for it.

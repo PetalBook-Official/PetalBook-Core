@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -95,6 +95,7 @@ async function mount(initial: string, ui: (path: string) => React.ReactNode, opt
 
 beforeEach(() => localStorage.clear())
 afterEach(async () => {
+  vi.restoreAllMocks()
   await act(async () => root.unmount())
   host.remove()
   document.body.innerHTML = ''
@@ -303,34 +304,59 @@ describe('breadcrumbs', () => {
     expect(menuItems()).toEqual(['a', 'b', 'c'])
   })
 
-  // jsdom lays nothing out: the gap a least width left after a short name is checked in a browser.
-  it('give every name a least width, never more than the name, so none is squeezed to a letter', async () => {
+  // jsdom lays nothing out: each letter is 10 px wide here, and the title's place as wide as the test says.
+  const lay = (room: () => number) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.slot === 'bar-name' ? room() : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.tagName === 'OL' ? this.textContent!.length * 10 : 0
+    })
+  }
+  const inBar = () => (
+    <div data-slot="bar-name">
+      <Breadcrumbs folder="middle/current" />
+    </div>
+  )
+  const names = () => [...document.querySelectorAll('nav a')].map((a) => a.textContent)
+
+  it.each([
+    ['all of it', 1000, ['middle', 'current'], false],
+    ['the middle as "…"', 100, ['current'], true],
+  ])('shows %s where there is that much room', async (_, room, last, more) => {
+    lay(() => room)
+    await mount('/s/default/f/middle/current', inBar)
+    await settle(() => document.querySelector('nav') !== null, 'nav')
+    expect(names().slice(-last.length)).toEqual(last)
+    expect(byLabel(t.manage.trailMore) !== null).toBe(more)
+    for (const link of document.querySelectorAll('nav a')) expect(link.getAttribute('tabindex')).toBeNull()
+  })
+
+  it('draws no path where the current folder does not fit whole, and still tells it to a screen reader', async () => {
+    lay(() => 30)
+    await mount('/s/default/f/middle/current', inBar)
+    await settle(() => document.querySelector('nav') !== null, 'nav')
+    const nav = document.querySelector('nav')!
+    expect(nav.querySelector('ol')!.className).toBe('sr-only')
+    // The bar goes on folding for it all the same: were the least width gone, it would unfold and leave still less room.
+    expect(nav.className.split(' ')).toContain('min-w-(--trail-min,0px)')
+    expect(names().slice(1)).toEqual(['middle', 'current'])
+    // Nothing that cannot be seen takes the focus.
+    expect([...nav.querySelectorAll('a')].map((a) => a.tabIndex)).toEqual([-1, -1, -1])
+    expect(byLabel(t.manage.trailMore)).toBeNull()
+  })
+
+  it('cuts no name short of its whole: the current folder has no width of its own', async () => {
     await mount('/s/default/f/a', () => <Breadcrumbs folder="a" />)
     await settle(() => document.querySelector('nav') !== null, 'nav')
-    const items = [...document.querySelectorAll<HTMLElement>('nav li')].filter((li) => li.querySelector('a'))
-    expect(items).toHaveLength(2)
-    // The width comes from an unseen copy of the name, cut off at a few letters: more for the current one.
-    expect(items.map((li) => li.dataset.name)).toEqual(items.map((li) => li.textContent))
-    for (const li of items) {
-      const classes = li.className.split(' ')
-      expect(classes.filter((c) => c.startsWith('min-w-'))).toEqual([])
-      expect(classes).toEqual(expect.arrayContaining(['before:content-[attr(data-name)]', 'before:invisible']))
-      // ...and the link asks for none itself.
-      expect(li.querySelector('a')!.className).toContain('grid-cols-[minmax(0,max-content)]')
-    }
-    expect(items[0].className).toContain('before:max-w-[calc(5ch+0.75rem)]')
-    expect(items[1].className).toContain('before:max-w-[calc(8ch+0.75rem)]')
-    // To a finger a name of two characters is 44 px wide too: more room at its sides, held open in the same way.
-    for (const item of items) expect(item.className).toContain('pointer-coarse:before:px-2')
-    expect(items[0].querySelector('a')!.className).toContain('pointer-coarse:px-2')
-    // Names truncate with an ellipsis inside that width.
-    for (const li of items) expect(li.querySelector('a > span')!.className).toContain('truncate')
-    // On touch the tap area is a box around the link, not the link itself: one made 44 px high would have its text at
-    // the top. (The link cuts nothing, or it would cut that box.)
-    for (const li of items) {
-      expect(li.querySelector('a')!.className).toContain('touch-hit-y')
-      expect(li.querySelector('a')!.className).not.toContain('truncate')
-    }
+    const [first, current] = [...document.querySelectorAll('nav li a')]
+    expect(current!.className).not.toMatch(/max-w-/)
+    expect(current!.querySelector('span')!.className).not.toContain('truncate')
+    // One above it that is very long is cut after many letters.
+    expect(first!.className).toContain('max-w-40')
+    for (const li of document.querySelectorAll('nav li')) expect(li.className).not.toMatch(/shrink-\[/)
+    // To a finger a name of one letter is 44 px wide too.
+    for (const link of [first, current]) expect(link!.className).toContain('pointer-coarse:min-w-11')
   })
 })
 
