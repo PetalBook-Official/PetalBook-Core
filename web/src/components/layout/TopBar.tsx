@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 import { useLocation } from 'react-router'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { DownloadsButton } from '@/components/downloads/DownloadsButton'
-import { topBarCentred, topBarFrame, topBarPanelFrame } from './topBarStyles'
+import { topBarCentered, topBarFrame, topBarPanelFrame } from './topBarStyles'
 import { BackButton, useCanGoBack } from './BackButton'
 import { useBarMove } from './topBarMove'
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
@@ -82,7 +82,7 @@ export function TopBar({
   const grab = titleBar.on && !titleBar.banner && !panel
 
   // A phone's page with no Back has its title in the middle.
-  const centred = phone && !panel && !titleBar.on && !doc && !ownBack
+  const centered = phone && !panel && !titleBar.on && !doc && !ownBack
   // What the fit tells where Back and the name stand (topBarMove).
   const kept = useRef<() => void>(() => {})
 
@@ -145,7 +145,7 @@ export function TopBar({
     }
   }, [controlsAtEnd, grab])
 
-  const keep = useBarMove(bar, `${back} ${centred}`, phone || coarse)
+  const keep = useBarMove(bar, `${back} ${centered}`, phone || coarse)
   useLayoutEffect(() => {
     kept.current = keep
   }, [keep])
@@ -154,9 +154,9 @@ export function TopBar({
     <header
       ref={bar}
       data-fold="0"
-      data-centred={centred ? '' : undefined}
+      data-centered={centered ? '' : undefined}
       data-stands="frame"
-      className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame} ${centred ? topBarCentred : ''}`}
+      className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame} ${centered ? topBarCentered : ''}`}
       {...row}
     >
       {!panel && <WindowButtons where="topbar" />}
@@ -168,7 +168,7 @@ export function TopBar({
         className={
           panel
             ? 'flex shrink-0 items-center gap-2'
-            : centred
+            : centered
               ? 'col-start-2 row-start-1 flex min-w-0 items-center justify-center gap-2'
               : // With Back in it on a phone, the least width is that much more, or no name would be left.
                 `flex flex-1 items-center gap-2 ${phone && back ? 'min-w-40 fold-4:min-w-28' : 'min-w-28 fold-4:min-w-16'}`
@@ -179,7 +179,7 @@ export function TopBar({
         ) : (
           <>
             {back && <BackButton up={up} onBack={onBack} />}
-            <div data-slot="bar-name" className={`flex min-w-0 items-center gap-2 ${centred ? '' : 'flex-1'}`}>
+            <div data-slot="bar-name" className={`flex min-w-0 items-center gap-2 ${centered ? '' : 'flex-1'}`}>
               {children}
             </div>
           </>
@@ -191,7 +191,7 @@ export function TopBar({
         ref={end}
         data-slot="bar-actions"
         data-stands="frame"
-        className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''} ${centred ? 'col-start-3 row-start-1 justify-self-end' : ''}`}
+        className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''} ${centered ? 'col-start-3 row-start-1 justify-self-end' : ''}`}
       >
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && <DownloadsButton />}

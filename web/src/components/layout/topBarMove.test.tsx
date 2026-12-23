@@ -27,7 +27,7 @@ const at = (el: Element) => {
   if (el === bar) return 0
   const slot = (el as HTMLElement).dataset.slot
   if (slot === 'bar-back') return 12
-  if (slot === 'bar-name') return bar!.hasAttribute('data-centred') ? 150 : 56
+  if (slot === 'bar-name') return bar!.hasAttribute('data-centered') ? 150 : 56
   return 0
 }
 

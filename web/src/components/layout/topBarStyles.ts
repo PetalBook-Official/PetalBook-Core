@@ -39,5 +39,5 @@ export const topBarBack =
  *  what stands in them and equal while there is room, so that a title that fits is exactly in the middle; a longer one
  *  takes the free room, moves off the middle and is then cut. Columns cannot overlap: it is never over a button. (The
  *  least widths still overflow a bar that is too narrow, which is what folds it: TopBar.) */
-export const topBarCentred =
+export const topBarCentered =
   'grid! grid-rows-1 grid-cols-[minmax(max-content,1fr)_minmax(7rem,auto)_minmax(max-content,1fr)] fold-4:grid-cols-[minmax(max-content,1fr)_minmax(4rem,auto)_minmax(max-content,1fr)]'

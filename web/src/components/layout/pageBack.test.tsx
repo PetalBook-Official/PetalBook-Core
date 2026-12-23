@@ -212,7 +212,7 @@ describe('To-dos and Drop on a phone', () => {
 })
 
 describe('the bar’s title on a phone’s page without Back', () => {
-  const centred = () => document.querySelector('header[data-fold]')!.hasAttribute('data-centred')
+  const centered = () => document.querySelector('header[data-fold]')!.hasAttribute('data-centered')
   const slot = () => document.querySelector('header [data-slot="bar-title"]')!.className.split(' ')
 
   it.each([
@@ -222,7 +222,7 @@ describe('the bar’s title on a phone’s page without Back', () => {
   ])('is in the middle of the whole bar (%s)', async (_, path) => {
     app = await openApp(path)
     await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
-    expect(centred()).toBe(true)
+    expect(centered()).toBe(true)
     expect(slot()).toContain('justify-center')
     expect(document.querySelector('header[data-fold]')!.className).toContain('grid-cols-')
   })
@@ -234,7 +234,7 @@ describe('the bar’s title on a phone’s page without Back', () => {
   ])('is not so on %s', async (_, width, path) => {
     app = await openApp(path, { width })
     await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
-    expect(centred()).toBe(false)
+    expect(centered()).toBe(false)
     expect(slot()).not.toContain('justify-center')
   })
 })
