@@ -5935,21 +5935,26 @@ the `409` it would be without it, and nothing is written. It is a `409` when:
 - a line that one of them moved or added is one the other moved, added or
   deleted elsewhere: it would be there twice, or come back;
 - the result would have a block that neither text has as it stands and in that
-  kind of place (a code block opened around someone's paragraph, a table row
-  with another number of columns, a list item that would hang under another);
+  kind of place (a code block opened around someone's paragraph, a list item
+  that would hang under another);
+- one changed the head of a table (its first row or the line under it, also when
+  only a name in it) and the other added or changed rows: a row is written for
+  the columns its writer saw;
 - a footnote or link definition would be there twice, or be gone while the text
   names it;
 - both changed the same header field to different values, tags included, or one
   changed `cover` and the other `cover_position`, or a header does not read. The
   header is merged field by field. `publish` and `slug` are the file's, as in
   every save;
-- one of the texts is over 2 MiB;
+- one of the texts is over 2 MiB, has lists and quotes more than 32 deep, or
+  would take more than about a second to compare (a table of a million cells);
+- the file changed again during each of four merges;
 - the text of `baseRev` is not known.
 
 A `baseRev` is known when that version of this page was committed: several saves
 by one person within a few seconds are one commit, so a version in between is
 not. The `textRev` of a merged save, or of a draft shown merged, is known for a
-day, for the last 20 such texts of a page. The server never waits for a remote to find one.
+day, for the last 20 such texts of a page, while the page exists. The server never waits for a remote to find one.
 
 The rules of a save (sizes, header values) are applied to the merged page.
 A file that one person took out of the page stays out: the text of the other,
@@ -5957,7 +5962,8 @@ who still had it, brings it back only where they changed that same paragraph,
 and that is a `409`. A client that repeats a `PUT` whose answer it never got
 reads the page first: what the first one wrote may have been changed since.
 
-A save whose `baseRev` is current costs nothing more. A merge costs two short
+Other pages of the space are saved while one is merged. A save whose `baseRev`
+is current costs nothing more. A merge costs two short
 git commands for a base that is not in memory, and about 1 ms for a page of
 3 KB, 65 ms for one of 350 KB.
 
@@ -6167,7 +6173,11 @@ typing on two devices cannot silently replace one draft with the other:
   because of the server's link rewrites, see "Links between pages") and the
   draft cannot be merged with what the file has now ("Merging on save"): the
   draft is kept, but it cannot be committed as it is. A draft that merges is not
-  stale; whoever types need not know until it is committed.
+  stale; whoever types need not know until it is committed. A draft the server
+  was writing to the file when it stopped (a crash) is stale too, if the file
+  does not have all it says: its text may have been in the file and taken out
+  since, so it is not merged again. It is a draft like any other once it is
+  stored on the file's current `rev`.
 - `409 conflict` with `{"error": "conflict", "message": "…", "draft": {…} or null, "current": {/* page */}, "committed": {…}}`
   when the caller's draft on the server is not version `prev`: there is
   another one (`draft`, in the shape `GET` gives), or there is none any more

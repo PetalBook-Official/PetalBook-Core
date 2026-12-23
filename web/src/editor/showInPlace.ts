@@ -56,7 +56,7 @@ function hunks(a: Fragment, b: Fragment): Hunk[] {
 }
 
 // Makes the content of the node whose content starts at `pos` (in the document as it was) that of `b`.
-function change(tr: Transaction, a: PMNode, b: PMNode, pos: number) {
+function change(tr: Transform, a: PMNode, b: PMNode, pos: number) {
   if (a.isTextblock) {
     const from = a.content.findDiffStart(b.content)
     if (from === null) return
@@ -94,32 +94,37 @@ function change(tr: Transaction, a: PMNode, b: PMNode, pos: number) {
 const blank = (n: PMNode): boolean =>
   n.isText ? !n.text!.trim() : !n.isLeaf && n.children.every((child) => blank(child))
 
-// `next` with what the caret is at and Markdown has no way to write: the empty paragraph (or list item) it is in, or
-// the space before it at the end of a text. `shown` is how the document becomes `next`.
-function withTyping({ doc, selection }: EditorState, next: PMNode, shown: Transform): PMNode {
+// `next` with what the caret is at and Markdown leaves out: the empty paragraph (or list item) it is in at the end, or
+// the space before it at the end of a text. (An empty paragraph that others wrote behind is a `<br>` once it is saved.)
+// Its place in `next` is found from the document without it.
+function withTyping({ doc, selection }: EditorState, next: PMNode): PMNode {
   const $at = selection.$from
-  if (!selection.empty || !$at.parent.isTextblock) return next
-  if (blank($at.parent)) {
+  if (!selection.empty || !$at.parent.isTextblock || blank(doc)) return next
+  let from = $at.pos
+  let to = $at.pos
+  let holder = $at.parent
+  if (blank(holder)) {
     let depth = $at.depth
     while (depth > 1 && $at.node(depth - 1).childCount === 1) depth--
-    const node = $at.node(depth)
-    const was = $at.before(depth)
-    if (shown.doc.nodeAt(shown.mapping.map(was, 1))?.eq(node)) return next
-    // In the middle of what was replaced it comes after what is there now.
-    const { deletedBefore, deletedAfter } = shown.mapping.mapResult(was, -1)
-    const to = shown.mapping.map(was, deletedBefore && deletedAfter ? 1 : -1)
-    const $to = next.resolve(to)
-    const fits =
-      $to.parent.type === $at.node(depth - 1).type && $to.parent.canReplaceWith($to.index(), $to.index(), node.type)
-    return fits ? new Transform(next).insert(to, node).doc : next
+    from = $at.before(depth)
+    to = $at.after(depth)
+    holder = $at.node(depth - 1)
+  } else {
+    if ($at.parentOffset < holder.content.size) return next
+    from -= /\s*$/.exec($at.nodeBefore?.text ?? '')![0].length
+    if (from === to) return next
   }
-  const size = $at.parent.content.size
-  const space = $at.parentOffset === size ? /\s+$/.exec($at.nodeBefore?.text ?? '')?.[0].length : 0
-  if (!space) return next
-  const to = shown.mapping.map($at.pos - space, -1)
-  const $to = next.resolve(to)
-  if (!$to.parent.isTextblock || $to.parentOffset !== $to.parent.content.size) return next
-  return new Transform(next).insert(to, doc.slice($at.pos - space, $at.pos).content).doc
+  const typed = doc.slice(from, to).content
+  const without = new Transform(doc).delete(from, to).doc
+  const shown = new Transform(without)
+  change(shown, without, next, 0)
+  const place = shown.mapping.map(from, -1)
+  const $place = next.resolve(place)
+  const index = $place.index()
+  if ($place.parent.type !== holder.type || !$place.parent.canReplace(index, index, typed)) return next
+  if (holder.isTextblock ? $place.parentOffset < $place.parent.content.size : next.nodeAt(place)?.eq(typed.child(0)))
+    return next
+  return new Transform(next).insert(place, typed).doc
 }
 
 // The first block of the page that is in view, and where. Only for an engine that does not hold the page by itself
@@ -145,15 +150,10 @@ export function showInPlace(editor: Editor, json: DocJSON): void {
   try {
     const next = state.schema.nodeFromJSON(json)
     next.check()
-    const become = (to: PMNode) => {
-      const t = state.tr
-      change(t, state.doc, to, 0)
-      if (!t.doc.eq(to)) throw new Error('not the same document')
-      return t
-    }
-    tr = become(next)
-    const typing = withTyping(state, next, tr)
-    if (typing !== next) tr = become(typing)
+    const to = withTyping(state, next)
+    tr = state.tr
+    change(tr, state.doc, to, 0)
+    if (!tr.doc.eq(to)) throw new Error('not the same document')
   } catch {
     // Not a document this editor can hold as it is: let the editor repair it.
     editor.chain().setMeta('addToHistory', false).setContent(json, { emitUpdate: false }).run()

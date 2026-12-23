@@ -356,22 +356,36 @@ the server's phase 3 milestone document.
   touch (two items of a list, a paragraph added below one that was edited) when
   their order is clear. The result is then read as Markdown: every block must be
   one that one of the two texts has, in the same kind of place. That catches the
-  same paragraph on two lines, a code block opened around text, a table with
-  uneven rows. Text that both moved, or one moved and one deleted, is found by
+  same paragraph on two lines, a code block opened around text. The place of a
+  table row is its table's head, so a row never comes to stand under a head its
+  writer did not see. Text that both moved, or one moved and one deleted, is found by
   its lines, so that nothing is there twice or comes back.
-- **The base** is a Git blob, found by its rev, read before the lock is taken: the
-  save is tried, finds that it needs the base, and is made again with it. The
+- **Cost.** The base is read and the merge is made without the space's lock: the
+  save is tried, finds that it has to be merged, and is made again with the
+  result, which counts only for the file it was made with (four times, then it is
+  a conflict). A merge has a bound in steps and time (`work.go`). What the parser
+  takes long for (deep nesting, wide tables, long runs of definitions) is
+  estimated from one pass over the text and refused before it is parsed.
+- **The base** is a Git blob, found by its rev. The
   file must have the page's id, since any blob can be named. A partial clone
   does not fetch one.
 - **A base that is in no commit** is the text a merged save was sent, or a draft
   that was shown merged: the person may have typed on either. Each is a file in `merge-bases/` of the space's state
   directory, beside the rebase log: a table of the state database would tie the
   space to it, and the engine on a phone has none for it. A day, 20 a page; the
-  name is the content's hash, so a damaged file is no base. Lost, it costs a
-  question.
+  name is the content's hash, so a damaged file is no base. Only the service can
+  read them (0600), and they go with their page. Lost, one costs a question.
 - **Drafts.** A draft that merges is not `stale`, so nobody is interrupted while
   typing. Every store on an old base merges to find out; the last few bases stay
   in memory for that. `GET` shows such a draft merged, and the sweep applies it.
+  A list of drafts (`GetMany`) merges nothing.
+- **A crash between writing a draft and removing it.** The draft is marked before
+  its file is written (`userstate.ApplyDraft`: held, with a due time that is no
+  time). One that is found marked is never merged: made again from its old base
+  it would bring back what somebody took out in between. The first sweep removes
+  it if the file has all it says; otherwise it waits, stale, for its person. A
+  crash before the write leaves the same mark, and then a question that was not
+  needed.
 - **History.** The commit is the saver's and holds only their changes: the other
   person's commit is already there, or is made first (commits are by author).
 - **Web.** Nothing changes on screen while there is typing the server does not

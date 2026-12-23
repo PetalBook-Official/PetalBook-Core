@@ -7,7 +7,7 @@
 //   - each paragraph ends as a text that nobody has changed since: nothing is lost, nothing old or deleted returns;
 //   - there is only one such text: of two made from the same one, somebody was asked;
 //   - people who keep to paragraphs of their own are not asked at all.
-// A failure prints its seed and steps: MERGE_SEED=<seed> replays it alone.
+// A failure prints its seed and steps: MERGE_SEED=<seed> replays it alone. MERGE_FROM and MERGE_RUNS say which seeds.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
@@ -443,7 +443,9 @@ describe('two people in one page', () => {
   beforeEach(() => void vi.useFakeTimers())
   afterEach(() => void vi.useRealTimers())
   const only = Number(process.env.MERGE_SEED ?? 0)
-  const seeds = only ? [only] : Array.from({ length: Number(process.env.MERGE_RUNS ?? 400) }, (_, i) => i + 1)
+  const seeds = only
+    ? [only]
+    : Array.from({ length: Number(process.env.MERGE_RUNS ?? 400) }, (_, i) => i + Number(process.env.MERGE_FROM ?? 1))
 
   it.each([true, false])(
     'lose nothing and bring nothing back (each in their own paragraphs: %s)',

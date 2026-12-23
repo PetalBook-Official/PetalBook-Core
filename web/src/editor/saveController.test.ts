@@ -681,6 +681,22 @@ describe('a save the server merged', () => {
     expect(t.puts()[1].input).toMatchObject({ prev: 'ver2', baseRev: 'rev1', body: 'one\n\ntwo, mine\n' })
   })
 
+  it('an icon that is in the file already is no change of a text on an older rev, also when others wrote besides', async () => {
+    const t = setup({ ...opts, draftFields: { title: 'T', tags: [], others: { status: 'open' } } })
+    const theirs = 'one, theirs\n\ntwo\n'
+    const saved = page({ rev: 'revI', meta: { ...start.meta, icon: 'x' }, body: theirs })
+    await t.c.rebaseOnto(saved, { kind: 'keys', keys: ['icon'] })
+    // The header being edited takes the icon, as the session does it.
+    t.edit({ body: 'one\n\ntwo, mine\n', others: { status: 'open', icon: 'x' } })
+    void t.c.flush()
+    await t.settle()
+    const get = t.calls.find((x) => x.kind === 'get')
+    if (get?.kind === 'get') get.reject(new ApiError(0, 'network', ''))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(t.puts()[0].input.baseRev).toBe('rev1')
+    expect('icon' in t.puts()[0].input.meta).toBe(false)
+  })
+
   it('text that cannot be merged after all is asked about once, not sent again and again', async () => {
     const t = setup(opts)
     t.edit({ body: 'one\n\ntwo, mine\n' })

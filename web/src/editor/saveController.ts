@@ -1726,7 +1726,8 @@ export class SaveController {
       const tb = this.typedOn()
       const base = tb ? { ...this.file, rev: tb.base, meta: tb.meta } : this.file
       const shown = this.serverDraft && !this.stale ? draftAsPage(this.file, this.serverDraft) : base
-      const own = tb ? { ...content, ...ownOthers(content.others, this.headerSaved, tb.meta) } : content
+      // (Also when the file it is in is not known here yet.)
+      const own = { ...content, ...ownOthers(content.others, this.headerSaved, base.meta) }
       input = buildSave(shown, own, () => this.normalize(shown.body))
       // (Nothing but what others changed in the header: still another text than the file's.)
       if (tb && shown === base) input ??= { baseRev: base.rev, meta: base.meta, body: base.body }
