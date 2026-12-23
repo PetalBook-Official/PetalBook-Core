@@ -10,6 +10,8 @@ import { useSpaces } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
@@ -75,7 +77,7 @@ export default function AllSpacesPage() {
   return (
     <>
       <TopBar>
-        <h1 className="truncate text-sm font-medium">{t.spaces.allSpaces}</h1>
+        <BarTitle icon={PAGE_ICONS.spaces}>{t.spaces.allSpaces}</BarTitle>
         {spaces.data && (
           <span className="pb-fade shrink-0 text-xs text-muted-foreground">
             {t.spaces.allSpacesSummary(all.length)}

@@ -11,6 +11,7 @@ import { Field } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
+import { useRefusal } from '@/components/layout/useSpaceState'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { SettingsNote, SettingsSection } from './SettingsParts'
@@ -54,7 +55,7 @@ export function GeneralPanel({ space }: { space: string }) {
 function NameSection({ space, readOnly, why }: { space: SpaceInfo; readOnly: boolean; why?: string }) {
   const update = useUpdateSpace()
   const [value, setValue] = useState(space.name)
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()

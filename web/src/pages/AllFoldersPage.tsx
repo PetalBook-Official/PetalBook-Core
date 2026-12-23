@@ -9,6 +9,8 @@ import { Folder } from 'lucide-react'
 import { useActiveSpace, useTree, useUrls } from '@/api/hooks'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { FOLDER_PAGE_SIZE, folderEntries, searchFolders, type FolderEntry } from '@/lib/folderList'
@@ -68,7 +70,7 @@ export default function AllFoldersPage() {
   return (
     <>
       <TopBar>
-        <h1 className="truncate text-sm font-medium">{t.allFolders.title}</h1>
+        <BarTitle icon={PAGE_ICONS.folders}>{t.allFolders.title}</BarTitle>
         {tree.data && (
           <span className="pb-fade shrink-0 text-xs text-muted-foreground">{t.allFolders.summary(all.length)}</span>
         )}

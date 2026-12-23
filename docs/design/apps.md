@@ -48,12 +48,11 @@ What the owner decided, stated here as decided:
 - **One codebase for the engine and the web content**, in Core. Each platform
   gets a native shell around one shared web content area. When the team later
   splits by platform, each platform may design its own shell (iOS materials,
-  Face ID or fingerprint app lock); what is inside the content area stays
+  Face ID); what is inside the content area stays
   shared.
 - **Phones: a thin native shell around the web app** (owner, 2026-12-21; §9.4).
-  The bottom navigation (§7.6: in a browser the web has the same bar), notifications, share, quick capture, the app lock, the
-  back button and the top bar are native; the web app does everything
-  else. A new feature is written once, for the web. A single screen becomes
+  The bottom navigation (§7.6: in a browser the web has the same bar), notifications, share, quick capture and
+  the system's back are native; the web app does everything else, the top bar included. A new feature is written once, for the web. A single screen becomes
   native later only if it is not good enough on a phone.
 - **Every app is a client of the official server** (owner, 2026-12-21). The first
   start shows sign-in, inside the app. Use without an account stays and is
@@ -69,7 +68,7 @@ What the owner decided, stated here as decided:
   sending files. An app also keeps the last answers it showed, to show them at
   once and renew them (§9.5). That is not an offline copy.
 - **Apps carry no administration**: no site console, no organization console.
-  An app has the person's own management only: account, security, app lock,
+  An app has the person's own management only: account, security,
   preferences, their spaces. Administration stays on the web.
 
 Not in scope: mobile storage and the engine on phones (§9.4 records what
@@ -508,7 +507,7 @@ option 1.
 | Notifications: native notices, the dock or taskbar badge | What is new (the bell's polling), what a notice says |
 | Sign-in: the system browser *for providers and single sign-on*, the redirect listener, the stored credential, renewing the session (§8) | The sign-in page itself, the account pages (profile, security, tokens, sessions) |
 | Updates of the app and of the interface (§10): checking, downloading, verifying, restarting | Offering "Restart to Update" |
-| App lock: covering the window, the system's authentication | Nothing; it does not know |
+| App lock, later (§8.5): covering the window, the system's authentication | Nothing; it does not know |
 | The engine process, and carrying requests (§6.9) | Choosing `/api` or `/device/api` |
 | Deep links and the single instance | Reacting to `nav.open` |
 
@@ -516,7 +515,7 @@ Inside a shell the web hides the entry points of site and organization
 administration; an administration route opened there shows "The
 administration is on the web" with a button that calls `link.openExternal`.
 The person's own pages (account, security, sessions, tokens, spaces,
-preferences) stay. Desktop app lock: §13.
+preferences) stay.
 
 ### 6.6 Git on the desktop
 
@@ -1217,7 +1216,7 @@ See [native-sign-in.md §9](milestones/native-sign-in.md#9-endpoints).
   spaces are untouched. Offline copies stay, read-only, unless their removal was
   asked for.
 
-### 8.5 Step-up, single sign-on, app lock
+### 8.5 Step-up, single sign-on, app lock (later)
 
 - **Step-up.** The account pages in the app ask for re-verification as on the
   web. Password and a mailed code work everywhere; a passkey where the window
@@ -1230,10 +1229,12 @@ See [native-sign-in.md §9](milestones/native-sign-in.md#9-endpoints).
   meets the rule, and the grant records that proof. When the rule is turned on
   later, the gate of browser sessions refuses a grant made without it, for that
   organization only, and the app offers its sign-in.
+- **There is no app lock in the first releases, on any platform.** It is added
+  once the apps are stable. What holds for it then:
 - **App lock gates the interface; it is not the credential.** It covers the
   window at launch and after a chosen idle time and unlocks by the system's
   authentication. The server does not know about it; while locked, the shell asks
-  for no session. Desktop timing: §13.
+  for no session.
 
 ## 9. Offline and sync
 
@@ -1333,8 +1334,8 @@ replaces the wider native part of 2026-12-03 (page lists, search and settings
 were to be native too).
 
 - **Native** in PetalBook-iOS and PetalBook-Android: the bottom navigation (§7.6; the
-  web has the same bar in a phone's browser; in a wide window a sidebar in its place), notifications, share, quick capture, the app lock,
-  the back button and the top bar. For sign-in the native part only opens the
+  web has the same bar in a phone's browser), notifications, share, quick capture
+  and the system's back. The top bar and the sidebar are the web's. For sign-in the native part only opens the
   system's sheets: the browser sheet, the passkey sheet and Apple's.
 - **The web app does everything else**: Core's bundle in a native webview, the
   sign-in page, the page lists, search, settings and the editor included. The web's phone editor
@@ -1342,12 +1343,20 @@ were to be native too).
   removing the system's accessory row (`keyboard.accessory`, §7.2).
 - **A new feature is written once, for the web.** A single screen becomes native
   later only if it is not good enough on a phone.
-- **The iPad is laid out by the width of the window**, not by the device: a
-  narrow window beside another app gets the phone's layout, a wide one the
-  desktop's. In a wide window the shell draws the sidebar, in place of the bottom
-  navigation, and the web hides its own navigation, so there is only one. How the
-  list of spaces and pages, today in the web's own sidebar, is reached there is
-  open.
+- **Laid out by the size of the window, never by the device or how it is held.**
+  The same on iPads, Android tablets, foldables, in split screen and in small
+  floating windows. Under 768 px it is the phone's layout with the native bar at
+  the bottom; from 768 px the web's own sidebar, and no bar.
+  - The window may change at any time: turned, unfolded, split, dragged. The page
+    is not loaded again; what is being typed, the cursor and the scroll stay.
+  - The narrowest window is 320 px. In a low one the line being written stays in
+    view.
+  - Half folded, no menu or dialog lies across the hinge. There is no layout of
+    two pages.
+  - The title bar of a floating window is part of `insets`.
+- **Keyboard, mouse, trackpad and pen work as on a computer**: shortcuts, Tab with
+  a visible focus, Esc, hover, the right button. They can come and go while the
+  app runs. Where the screen also takes touch, targets stay 44 px.
 - **Official store builds connect only to the official server**
   ([native-sign-in.md §2](milestones/native-sign-in.md#2-official-builds-connect-to-the-official-server-only)).
 - **Both store reviews must pass**, Apple's and Google's: what the shell does
@@ -1355,7 +1364,7 @@ were to be native too).
   requirements of
   [native-sign-in.md §8](milestones/native-sign-in.md#8-platform-and-store-requirements)
   hold from the first submission. The native navigation, share sheet,
-  notifications, quick capture and app lock are what guideline 4.2 (more than a
+  notifications and quick capture are what guideline 4.2 (more than a
   repackaged website) is met with.
 - **Until phones have an engine**, pages opened before stay readable without a
   connection (§9.5); nothing can be edited there except the person's own unsent
@@ -1783,8 +1792,7 @@ pinned version against the server (`make contract`).
    show is how, not whether: the Chromium sandbox on distributions that
    restrict user namespaces, the credential store where there is no Secret
    Service, and updates (Electron itself has no updater for Linux).
-5. **No app lock on the desktop in the first release**; it comes with the
-   phone shells.
+5. **No app lock in the first releases**, on the desktop or on phones (§8.5).
 
 The repositories, the early split and the phones are decided in §1.
 

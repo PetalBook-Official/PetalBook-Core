@@ -95,7 +95,7 @@ function useDailyText(now: Date): ReactNode {
           {th.daily.noMatch}{' '}
           <button
             type="button"
-            onClick={() => openSettings('home')}
+            onClick={() => openSettings('home', space)}
             {...settingsPreload}
             className="text-brand underline underline-offset-4"
           >

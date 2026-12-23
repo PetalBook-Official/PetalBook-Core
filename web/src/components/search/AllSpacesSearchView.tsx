@@ -3,6 +3,8 @@ import { Link } from 'react-router'
 import { FileText } from 'lucide-react'
 import { TagColorsScope } from '@/components/TagChip'
 import { Arrive, Rows } from '@/components/ui/motion'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { spaceUrls } from '@/lib/urls'
@@ -19,7 +21,7 @@ export function AllSpacesSearchView({ q, switcher }: { q: string; switcher: Reac
   return (
     <>
       <TopBar>
-        <h1 className="truncate text-sm font-medium">{t.search.title}</h1>
+        <BarTitle icon={PAGE_ICONS.search}>{t.search.title}</BarTitle>
       </TopBar>
       <TagColorsScope>
         <div className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-2 py-4 @xl/main:px-4" data-slot="all-spaces-search">

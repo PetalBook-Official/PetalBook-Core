@@ -48,7 +48,7 @@ function RemoveForm({
   onRemoved: (space: SpaceInfo) => void
 }) {
   const remove = useRemoveSpace()
-  const { gone, told } = useToldByToast()
+  const { told } = useToldByToast()
   const managed = isEngineManaged(space)
   const [deleteFiles, setDeleteFiles] = useState(false)
   const [typed, setTyped] = useState('')
@@ -64,8 +64,6 @@ function RemoveForm({
     setError('')
     try {
       await remove.mutateAsync({ id: space.id, deleteFiles: managed && deleteFiles })
-      // The person has gone to another space meanwhile: they stay there.
-      if (gone.current) return
       onRemoved(space)
       onClose()
     } catch (err) {
