@@ -12,6 +12,7 @@ import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { oa } from '@/i18n/oauth'
 import { keys } from '@/api/hooks'
+import { tcn } from '@/i18n/connection'
 import { tg } from '@/i18n/manage'
 import { click, installDomShims, settle, startView } from '@/testing/harness'
 import { addPage, addPerson, addSpace } from '@/testing/adminScene'
@@ -42,7 +43,13 @@ afterEach(async () => {
 // when the module loads, so each start loads it afresh, with the address already in place.
 async function boot(
   path: string | (() => string),
-  options: { mode: 'single' | 'accounts'; as?: string; scene?: (d: FixtureData) => void },
+  options: {
+    mode: 'single' | 'accounts'
+    as?: string
+    scene?: (d: FixtureData) => void
+    // A network the test cuts: nothing gets an answer while it is down, and `status` refuses what it names.
+    net?: { down: boolean; status?: (url: string) => number | undefined }
+  },
 ): Promise<FixtureServer> {
   const fx = createFixtureServer({ now: () => Date.now(), mode: options.mode, data: (d) => void options.scene?.(d) })
   globalThis.fetch = fixtureFetch(fx)
@@ -53,6 +60,22 @@ async function boot(
       body: JSON.stringify({ identifier: options.as ?? MOCK_ADMIN.username, password: MOCK_ADMIN.password }),
     })
     expect(login.status).toBe(200)
+  }
+  const { net } = options
+  if (net) {
+    const reached = globalThis.fetch
+    globalThis.fetch = (input, init) => {
+      if (net.down) return Promise.reject(new TypeError('failed'))
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+      const status = net.status?.(url)
+      if (!status) return reached(input, init)
+      const body = '{"error":"forbidden_space","message":"Not yours."}'
+      return Promise.resolve(new Response(body, { status, headers: { 'PetalBook-API': '1' } }))
+    }
+    // The looks at the connection, as fast as a test can have them.
+    const { pace } = await import('@/lib/connection')
+    pace.between = 20
+    pace.away = [50]
   }
   window.history.pushState({}, '', typeof path === 'function' ? path() : path)
   const { default: App } = await import('@/App')
@@ -490,5 +513,65 @@ describe('what the app knows of a space it is showing', () => {
       spy.mockRestore()
     }
     await settle(() => text().includes(t.editor.spaceMissing), 'not found')
+  })
+})
+
+describe('without a connection', () => {
+  const space = { id: '', page: '' }
+  const scene = (d: FixtureData) => {
+    const s = addSpace(d, '离线空间')
+    space.id = s.info.id
+    space.page = addPage(s, '未读过的页面', '页面的正文。', { tags: ['留着的标签'] })
+  }
+
+  it('with nothing to show, the whole screen says so, and the app opens by itself when answers come', async () => {
+    const net = { down: true }
+    await boot('/', { mode: 'accounts', net })
+    await settle(() => text().includes(tcn.screen), 'the whole screen')
+    const notice = document.querySelector('[data-slot="error-state"]')!
+    expect(notice.parentElement).toBe(host)
+    expect(notice.querySelector('img')!.getAttribute('src')).toMatch(/^data:image\/svg/)
+    expect(notice.querySelector('h1')!.textContent).toBe(tcn.reach.none.title)
+    expect(text()).not.toContain('登录状态')
+    net.down = false
+    await settle(() => document.querySelector('main') !== null, 'the app')
+  })
+
+  it('a page that was not read says so inside the app, and opens by itself', async () => {
+    const net = { down: false }
+    await boot(() => `/s/${space.id}/recent`, { mode: 'accounts', net, scene })
+    const link = () => document.querySelector<HTMLAnchorElement>(`main a[href$="/p/${space.page}"]`)
+    await settle(() => link() !== null, 'the list')
+    net.down = true
+    await click(link())
+    await settle(() => text().includes(tcn.notKept), 'the notice in the page')
+    expect(document.querySelector('header')).not.toBeNull()
+    expect(document.querySelector('[data-slot="sidebar"]')).not.toBeNull()
+    net.down = false
+    await settle(() => text().includes('页面的正文。'), 'the page')
+  })
+
+  it('keeps a list that was read, and a refusal still takes it away', async () => {
+    const net: { down: boolean; status?: (url: string) => number | undefined } = { down: false }
+    await boot(() => `/s/${space.id}/tags`, { mode: 'accounts', net, scene })
+    await settle(() => text().includes('留着的标签'), 'the tags')
+    // What the pages of the organization are read into.
+    const { activeTenantClient } = await import('@/lib/tenantClient')
+    const again = () => act(async () => void (await activeTenantClient()!.refetchQueries()))
+    const main = () => document.querySelector('main')!.textContent!
+    net.down = true
+    await again()
+    // The read failed, and the page has been drawn with that.
+    expect(
+      activeTenantClient()!
+        .getQueryCache()
+        .findAll({ predicate: (q) => q.state.status === 'error' }),
+    ).not.toEqual([])
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+    expect(main()).toContain('留着的标签')
+    net.down = false
+    net.status = (url) => (url.includes('/tags') ? 403 : undefined)
+    await again()
+    await settle(() => main().includes(t.tags.loadFailed), 'the refusal')
   })
 })

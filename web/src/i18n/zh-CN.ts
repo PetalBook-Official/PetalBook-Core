@@ -1365,7 +1365,6 @@ export const zhCN = {
     or: '或',
     failed: '操作失败',
     wait: (seconds: number) => (seconds < 60 ? `${seconds} 秒` : `${Math.ceil(seconds / 60)} 分钟`),
-    loadFailed: '无法读取登录状态',
   },
   login: {
     title: '登录',

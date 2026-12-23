@@ -8,6 +8,7 @@ import { NavLink } from 'react-router'
 import { Folder } from 'lucide-react'
 import { useActiveSpace, useTree, useUrls } from '@/api/hooks'
 import { ErrorState } from '@/components/common'
+import { isLost } from '@/lib/failure'
 import { ListSkeleton } from '@/components/skeletons'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
@@ -35,8 +36,15 @@ export default function AllFoldersPage() {
 
   let body
   if (tree.isPending) body = <ListSkeleton />
-  else if (tree.isError)
-    body = <ErrorState error={tree.error} message={t.allFolders.loadFailed} onRetry={() => void tree.refetch()} />
+  else if (tree.isError && (!tree.data || !isLost(tree.error)))
+    body = (
+      <ErrorState
+        place="list"
+        error={tree.error}
+        message={t.allFolders.loadFailed}
+        onRetry={() => void tree.refetch()}
+      />
+    )
   else if (all.length === 0)
     body = <p className="py-16 text-center text-sm text-muted-foreground">{t.allFolders.empty}</p>
   else

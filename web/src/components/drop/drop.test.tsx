@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { connection } from '@/api/exchange'
+import { api, ApiError } from '@/api/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
@@ -109,6 +110,16 @@ const png = (name = 'image.png') =>
   new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0])], name, { type: 'image/png' })
 
 describe('what the page shows', () => {
+  it('a list that could not be read is one part among the others of the page', async () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    vi.spyOn(api, 'drop').mockRejectedValue(new ApiError(500, 'internal', 'Broken.'))
+    m = await mount(page, { entries: ['/drop'], signIn: true, fixtures: { mode: 'accounts', empty: true } })
+    await settle(() => document.querySelector('[data-slot="error-state"]') !== null, 'the failure')
+    // Not the tall block of a page that is all list.
+    expect(document.querySelector('[data-slot="error-state"]')!.className).not.toContain('min-h-')
+    vi.restoreAllMocks()
+  })
+
   it('lists the pinned item first, then the newest, with the room used and the expiry', async () => {
     await boot()
     expect(rows()[0].dataset.drop_item ?? rows()[0].getAttribute('data-drop-item')).toBe('01FDROP001')

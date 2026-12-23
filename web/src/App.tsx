@@ -38,6 +38,7 @@ import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
 import { AppShell } from '@/components/layout/AppShell'
 import { TitleStrip } from '@/components/layout/AppMenuButton'
+import { TopBar } from '@/components/layout/TopBar'
 import { BareShell } from '@/components/layout/BareShell'
 import { AppPages } from '@/components/layout/AppPages'
 import { ErrorState, PageFallback } from '@/components/common'
@@ -238,7 +239,8 @@ function AuthGate() {
   if (session.isError && !session.data)
     return (
       <ErrorState
-        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
+        place="screen"
+        message={session.error.message}
         onRetry={() => void session.refetch()}
         error={session.error}
       />
@@ -282,7 +284,17 @@ function ToLastSpace() {
   // It leads to the home of a space: that is what stands here meanwhile.
   if (spaces.isPending) return <HomeWaiting />
   if (spaces.isError && !spaces.data)
-    return <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+    return (
+      <>
+        <TopBar />
+        <ErrorState
+          place="page"
+          error={spaces.error}
+          message={spaces.error.message}
+          onRetry={() => void spaces.refetch()}
+        />
+      </>
+    )
   const list = spaces.data.spaces
   const last = lastSpace()
   const space = list.find((s) => s.id === last) ?? list[0]

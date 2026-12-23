@@ -1391,7 +1391,6 @@ export const en: Messages = {
     failed: 'That did not work',
     wait: (seconds) =>
       seconds < 60 ? plural(seconds, 'second', 'seconds') : plural(Math.ceil(seconds / 60), 'minute', 'minutes'),
-    loadFailed: 'Could not read the sign-in state',
   },
   login: {
     title: 'Sign in',

@@ -14,6 +14,7 @@ import { linkOpening } from '@/lib/fileAddress'
 import { daysSince } from '@/lib/time'
 import type { Problem, ProblemKind } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
+import { isLost } from '@/lib/failure'
 import { ListSkeleton } from '@/components/skeletons'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
@@ -102,8 +103,10 @@ export default function CheckPage() {
 
   let body
   if (checks.isPending) body = <ListSkeleton />
-  else if (checks.isError)
-    body = <ErrorState error={checks.error} message={ct.loadFailed} onRetry={() => void checks.refetch()} />
+  else if (checks.isError && (!checks.data || !isLost(checks.error)))
+    body = (
+      <ErrorState place="list" error={checks.error} message={ct.loadFailed} onRetry={() => void checks.refetch()} />
+    )
   else {
     const counts = checks.data.pages[0].counts
     const items = checks.data.pages.flatMap((page) => page.items)

@@ -9,6 +9,7 @@ import { MoreHorizontal } from 'lucide-react'
 import { useActiveSpace, useTags, useUrls } from '@/api/hooks'
 import type { TagInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
+import { isLost } from '@/lib/failure'
 import { ListSkeleton } from '@/components/skeletons'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
@@ -65,8 +66,10 @@ export default function TagsPage() {
 
   let body
   if (tags.isPending) body = <ListSkeleton />
-  else if (tags.isError)
-    body = <ErrorState error={tags.error} message={t.tags.loadFailed} onRetry={() => void tags.refetch()} />
+  else if (tags.isError && (!tags.data || !isLost(tags.error)))
+    body = (
+      <ErrorState place="list" error={tags.error} message={t.tags.loadFailed} onRetry={() => void tags.refetch()} />
+    )
   else if (all.length === 0) body = <p className="py-16 text-center text-sm text-muted-foreground">{t.tags.empty}</p>
   else
     body = (
