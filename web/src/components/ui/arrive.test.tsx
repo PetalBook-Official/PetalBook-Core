@@ -685,6 +685,36 @@ describe('a page that is opened', () => {
     }
   })
 
+  it('takes along what stands in the page, and what comes while it is on its way, in step', async () => {
+    function List({ page, rows }: { page: string; rows?: boolean }) {
+      const root = useOpening<HTMLDivElement>(page, undefined, () => come)
+      return (
+        <div ref={root}>
+          <header data-stands="frame" key={`bar ${page}`}>
+            <p id="back" data-stands="all" />
+          </header>
+          <div key={page}>
+            <h1 id="name">{page}</h1>
+            <div id="views" data-stands="all" />
+            {rows ? <ul id="rows" /> : <Skeleton />}
+          </div>
+        </div>
+      )
+    }
+    await show(<List page="one" rows />)
+    await show(<List page="two" />)
+    expect(travels()).toEqual(['skeleton', 'name', 'views'])
+    // What stood does not fade as well.
+    expect(played.filter((p) => p.frames[0].opacity === 0).map((p) => p.el.id)).toEqual(['name'])
+    played.find((p) => p.el.id === 'name')!.motion.currentTime = 80
+    await show(<List page="two" rows />)
+    const rows = played.filter((p) => p.el.id === 'rows')
+    expect(rows.map((p) => [p.frames[0], p.motion.currentTime])).toEqual([
+      [{ opacity: 0 }, 0],
+      [{ translate: '24px 0' }, 80],
+    ])
+  })
+
   it('has no motion where the browser has drawn it, nor with less motion', async () => {
     await show(<Pages page="one" />)
     come.still = true

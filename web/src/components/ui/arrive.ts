@@ -202,7 +202,10 @@ function begin(el: Element, at = 0, from?: string) {
     ? flow(el, { opacity: 0, translate: from }, { ms: MS.base, ease: EASE.move })
     : flow(el, { opacity: 0 }, { ms: MS.base, ease: 'ease-out' })
   if (at > 0) motion.currentTime = at
-  if (from) keepWidth(el, motion)
+  if (from) {
+    keepWidth(el, motion)
+    if (at === 0) travel = { el, motion, from }
+  }
   begun.push({ el, motion, from })
 }
 
@@ -221,6 +224,17 @@ function keepWidth(el: Element, motion: Animation) {
     page.style.overflowX = ''
   }
   motion.finished.then(done, done)
+}
+
+// The page that is on its way. What stands in it, and what comes into it meanwhile, goes with it from where it is.
+let travel: { el: Element; motion: Animation; from: string } | null = null
+function goAlong(el: Element) {
+  if (!travel?.el.isConnected || travel.motion.playState !== 'running') return
+  if (el.closest('main') !== travel.el.closest('main')) return
+  if (begun.some((b) => b.from && b.motion.playState === 'running' && b.el.contains(el)) || holdsFixed(el)) return
+  const motion = flow(el, { translate: travel.from }, { ms: MS.base, ease: EASE.move })
+  motion.currentTime = Number(travel.motion.currentTime ?? 0)
+  keepWidth(el, motion)
 }
 
 // Something in it is fixed to the window, and would go with it, and be placed by it, if it were moved.
@@ -275,6 +289,7 @@ export function arrive(els: Element[], began?: number, moving = true, from?: str
   const moves = moving && motionOk() && !covered()
   const parts: Element[] = []
   const travels = new Set<Element>()
+  const along: Element[] = []
   let waits = false
   const look = (el: Element, inBar = false) => {
     if (since.has(el)) {
@@ -290,7 +305,11 @@ export function arrive(els: Element[], began?: number, moving = true, from?: str
       return
     }
     const stands = el.getAttribute('data-stands')
-    if (stands === 'all' || el.hasAttribute('data-motion-ghost')) return
+    if (el.hasAttribute('data-motion-ghost')) return
+    if (stands === 'all') {
+      if (!inBar) along.push(el)
+      return
+    }
     if (stands === 'name' && named.text !== '' && el.textContent.startsWith(named.text)) {
       if (moves && named.opacity < 1) flow(el, { opacity: named.opacity }, { ms: MS.base, ease: 'ease-out' })
       // What is new beside it (a count) comes in by itself.
@@ -309,7 +328,9 @@ export function arrive(els: Element[], began?: number, moving = true, from?: str
       for (const c of el.children) look(c)
     else {
       parts.push(el)
-      if (from && !inBar && getComputedStyle(el).position !== 'fixed') travels.add(el)
+      if (inBar) return
+      if (!from) along.push(el)
+      else if (getComputedStyle(el).position !== 'fixed') travels.add(el)
     }
   }
   els.forEach((el) => look(el, el.parentElement?.closest('[data-stands]') != null))
@@ -323,6 +344,7 @@ export function arrive(els: Element[], began?: number, moving = true, from?: str
     // What was waited for comes while the copy is still going.
     if (began !== undefined) meetCover()
   }
+  if (moves) along.slice(0, MOST).forEach(goAlong)
   if (motionOk() && moving) settleFades(moves ? parts : els)
 }
 
