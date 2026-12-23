@@ -44,12 +44,35 @@ describe('the button of the sidebar on a touch screen', () => {
     expect(classes(toggle())).toEqual(
       expect.arrayContaining([
         'pointer-coarse:size-9',
-        'pointer-coarse:bg-primary/14',
-        'pointer-coarse:text-primary',
+        'pointer-coarse:[&&&&&]:bg-primary/14',
+        'pointer-coarse:[&&&&&]:text-primary',
         'pointer-coarse:[&>svg]:size-5!',
       ]),
     )
     expect(classes(toggle())).not.toContain('pointer-coarse:border-input')
+  })
+
+  it('says whether the sidebar is open, and looks to a mouse as it does shut', async () => {
+    app = await bootApp({})
+    await ready()
+    await setOpen(false)
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    const name = toggle().getAttribute('aria-label')
+    await setOpen(true)
+    expect(toggle().getAttribute('aria-expanded')).toBe('true')
+    expect(toggle().getAttribute('aria-label')).toBe(name)
+    // What the plain button shows while something it opened is there is for menus.
+    expect(classes(toggle())).toContain('aria-expanded:bg-transparent')
+    expect(classes(toggle())).not.toContain('aria-expanded:bg-muted')
+  })
+
+  it('says on a phone whether the drawer is open', async () => {
+    app = await bootApp({ phone: true })
+    await settle(() => q('header[data-fold] button[data-slot="sidebar-trigger"]') !== null, 'the page')
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    const button = toggle()
+    await act(async () => button.click())
+    expect(button.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('goes on from how and where the other one stood, for a finger alone', async () => {
@@ -132,13 +155,15 @@ describe('the buttons of the bar on a touch screen', () => {
       expect.arrayContaining([
         'pointer-coarse:w-11',
         'touch-hit-y',
-        'pointer-coarse:before:size-[30px]',
+        'pointer-coarse:before:size-7.5',
         'pointer-coarse:before:m-auto',
         'pointer-coarse:before:bg-muted',
         'pointer-coarse:bg-transparent',
       ]),
     )
     expect(topBarGroupItem(false)).not.toContain('before:bg-muted')
+    // It grows with the text, as the icon in it does: 30 px that stay are too small for an icon at 200%.
+    expect(on).toContain('pointer-coarse:h-7.5')
   })
 })
 

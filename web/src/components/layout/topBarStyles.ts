@@ -23,11 +23,11 @@ export const topBarTextButton = `${base} h-9 touch-hit gap-1.5 px-3 text-sm font
 /** The bordered group of a segmented switch; add `flex` or a container-query `display` to show it. */
 export const topBarGroup = 'items-center rounded-lg border border-input p-0.5'
 const SEGMENT =
-  'pointer-coarse:isolate pointer-coarse:before:absolute pointer-coarse:before:inset-0 pointer-coarse:before:-z-1 pointer-coarse:before:m-auto pointer-coarse:before:size-[30px] pointer-coarse:before:rounded-md pointer-coarse:before:transition-colors'
+  'pointer-coarse:isolate pointer-coarse:before:absolute pointer-coarse:before:inset-0 pointer-coarse:before:-z-1 pointer-coarse:before:m-auto pointer-coarse:before:size-7.5 pointer-coarse:before:rounded-md pointer-coarse:before:transition-colors'
 /** One item of the group (30 px tall and 44 px wide to touch, so the group is as tall as a button: the tap area is 44 px tall by touch-hit-y, and as wide as the item);
  *  the chosen one is filled, on a touch screen as a square of 30 px in the middle of its 44 (::before, as ::after is the tap
- *  area). */
+ *  area), and there it grows with the text, as its icon does. */
 export const topBarGroupItem = (on: boolean) =>
-  `flex size-[30px] pointer-coarse:w-11 touch-hit-y items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 ${SEGMENT} ${on ? 'bg-muted text-foreground pointer-coarse:bg-transparent pointer-coarse:before:bg-muted' : 'text-muted-foreground hover:text-foreground'}`
+  `flex size-[30px] pointer-coarse:h-7.5 pointer-coarse:w-11 touch-hit-y items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 ${SEGMENT} ${on ? 'bg-muted text-foreground pointer-coarse:bg-transparent pointer-coarse:before:bg-muted' : 'text-muted-foreground hover:text-foreground'}`
 /** A status in the bar (not a button): the same line as the buttons, plain text, no border. */
 export const topBarStatus = 'inline-flex h-9 items-center gap-1 text-xs text-muted-foreground'

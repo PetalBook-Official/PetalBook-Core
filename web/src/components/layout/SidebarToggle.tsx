@@ -20,8 +20,15 @@ type Where = 'sidebar' | 'topbar'
 const LOOK: Record<Where, string> = {
   topbar:
     'pointer-coarse:rounded-lg pointer-coarse:border-input pointer-coarse:bg-background pointer-coarse:max-sm:border-transparent',
-  sidebar: 'pointer-coarse:rounded-lg pointer-coarse:bg-primary/14 pointer-coarse:text-primary',
+  // (`&&&&&`: it stays on under a mouse too, on a touch screen that has one; the plain button's hover is stronger than one
+  // class.)
+  sidebar:
+    'pointer-coarse:rounded-lg pointer-coarse:[&&&&&]:bg-primary/14 pointer-coarse:[&&&&&]:hover:bg-primary/20 pointer-coarse:[&&&&&]:text-primary',
 }
+// The plain button is filled while what it opened is there, which is for menus: the sidebar stays open, and to a mouse its
+// button looks as it does shut, also under the pointer.
+const PLAIN =
+  'aria-expanded:bg-transparent aria-expanded:hover:bg-muted aria-expanded:active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_8%)] dark:aria-expanded:hover:bg-muted/50 dark:aria-expanded:active:bg-muted'
 const SIZE: Record<Where, string> = {
   topbar: 'size-9 shrink-0',
   sidebar: 'shrink-0 pointer-coarse:[&>svg]:size-5!',
@@ -43,7 +50,7 @@ function goOn(el: HTMLButtonElement, where: Where) {
 }
 
 export function SidebarToggle({ where, className }: { where: Where; className?: string }) {
-  const { isMobile, state } = useSidebar()
+  const { isMobile, state, openMobile } = useSidebar()
   // A phone's shell that draws the bar has no drawer: what is in it is on Home and on "Me" too.
   const drawer = isMobile && !has('nav.bar')
   const visible =
@@ -73,7 +80,8 @@ export function SidebarToggle({ where, className }: { where: Where; className?: 
     <SidebarTrigger
       ref={take}
       aria-label={t.nav.toggleSidebar}
-      className={`${LOOK[where]} ${className ?? SIZE[where]}`}
+      aria-expanded={isMobile ? openMobile : state === 'expanded'}
+      className={`${PLAIN} ${LOOK[where]} ${className ?? SIZE[where]}`}
       onClick={hand}
     />
   )
