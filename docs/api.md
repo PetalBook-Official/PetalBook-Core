@@ -3741,6 +3741,16 @@ token to the App, or back. The server connects before answering:
 remote cannot be reached or refuses the credential (nothing is changed, and
 `message` says which).
 
+A space whose old versions are not all on the server (a partial clone) is made
+whole from the repository it still follows before anything is pushed to an empty
+one. When that cannot be done the answer is `409 history_incomplete`: `message`
+names up to five of the files concerned, the content is complete, and nothing is
+changed. The space can be written to while its history is uploaded; it is held
+only for the switch. Before the switch the caller's right to manage the space is
+asked again, and the new repository must hold what was pushed: if somebody else
+wrote to it meanwhile, the answer is `409 conflict` and nothing there is
+overwritten.
+
 ### `DELETE /api/spaces/{space}/remote`
 
 `204`. The space becomes local, with everything it has; the credential is
