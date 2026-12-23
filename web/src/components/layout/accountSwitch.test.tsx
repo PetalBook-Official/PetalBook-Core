@@ -12,6 +12,7 @@ import type { SessionInfo } from '@/api/types'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
 import { tp } from '@/i18n/people'
+import { tr as trv } from '@/i18n/reverify'
 import { tr } from '@/i18n/roles'
 import { ts } from '@/i18n/signin'
 import { addPerson, addRole, tenancyOn } from '@/testing/adminScene'
@@ -1113,4 +1114,97 @@ it('a profile saved by one person, answered after another signed in elsewhere, i
     id: emil.id,
     name: emil.name,
   })
+})
+
+// Signs out from the verification dialog's "sign in again", and stays on the page (as the browser's Back brings it
+// back, or a "stay" to its question about unsaved work).
+async function signInAgainAndStay(fx: FixtureServer) {
+  const { api } = await import('@/api/client')
+  const { reverifyLeave } = await import('@/components/auth/ReverifyDialog')
+  const { reverifyData } = await import('@/api/fixtures/routes/reverify')
+  const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
+  fx.data.auth.reverify = reverifyData({ stale: true, methods: ['signin'], signin: [] })
+  await act(async () => {
+    void api.makePrimaryEmail('a@example.test').catch(() => undefined)
+  })
+  const again = () => button(trv.signInAgain)
+  await settle(() => again() !== null, 'the dialog')
+  await click(again())
+  await settle(() => to.mock.calls.length === 1, 'the navigation')
+  await click(button(trv.cancel))
+}
+async function refreshShown() {
+  const { activeTenantClient } = await import('@/lib/tenantClient')
+  await act(async () => void activeTenantClient()!.invalidateQueries({ queryKey: ['spaces'] }))
+}
+
+it('a page left to sign in again, and come back to, goes on for the person who did', async () => {
+  const fx = await boot(twoOrgs)
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  await wait(500)
+  const me = fx.data.auth.signedIn!
+  await signInAgainAndStay(fx)
+  await become(fx, me)
+  await refreshShown()
+  const { currentUserId } = await import('@/api/client')
+  await settle(() => currentUserId() === me, 'the person')
+  const from = fx.requests.length
+  await refreshShown()
+  await settle(() => fx.requests.slice(from).some((r) => r.url === '/api/spaces'), 'the list')
+  expect(at()).toMatch(/^\/o\/acme\/s\//)
+})
+
+it('the same, with nobody signed in since, leads to the sign-in page', async () => {
+  const fx = await boot(twoOrgs)
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  await wait(500)
+  await signInAgainAndStay(fx)
+  await refreshShown()
+  await settle(() => at().startsWith('/login'), 'the sign-in page')
+})
+
+it('the same, with another person signed in since, shows theirs', async () => {
+  const fx = await boot((d) => {
+    twoOrgs(d)
+    withOthers(d)
+  })
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  await wait(500)
+  await signInAgainAndStay(fx)
+  const emil = fx.data.auth.users.at(-1)!
+  await become(fx, emil.id)
+  await refreshShown()
+  await settle(() => text().includes(t.auth.otherPerson(emil.name)), 'the other person')
+})
+
+it.each([
+  ['the end of a session', 401, 'unauthenticated'],
+  ['a passkey asked for', 403, 'passkey_required'],
+  ['a new password asked for', 403, 'password_change_required'],
+] as const)('%s, said late to one person, is not taken for the next', async (_, status, code) => {
+  const fx = await boot((d) => {
+    twoOrgs(d)
+    withOthers(d)
+  })
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  await wait(500)
+  const { spaceApi, isSignedOut } = await import('@/api/client')
+  fx.fail('POST', '/api/spaces/:space/folders', status, { code }, { times: 1 })
+  const { tried, letGo } = gate('POST', /\/folders$/, holdAnswer)
+  await act(async () => {
+    void spaceApi(fx.data.spaces[0].info.id)
+      .createFolder('x')
+      .catch(() => undefined)
+  })
+  await settle(() => tried.length === 1, 'the request')
+  const emil = fx.data.auth.users.at(-1)!
+  await become(fx, emil.id)
+  await settle(() => text().includes(t.auth.otherPerson(emil.name)), 'the other person')
+  await letGo()
+  await wait(500)
+  const { activeTenantClient } = await import('@/lib/tenantClient')
+  expect(isSignedOut()).toBe(false)
+  const session = activeTenantClient()?.getQueryData<SessionInfo>(['session'])
+  expect(session?.user?.id).toBe(emil.id)
+  expect(session?.hold ?? null).toBeNull()
 })

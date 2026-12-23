@@ -303,7 +303,10 @@ export function onNextPerson(fn: () => void): () => void {
   nextPersonListeners.add(fn)
   return () => void nextPersonListeners.delete(fn)
 }
+// Counts what this tab learned of who is signed in: an answer asked for before the last of it is out of date.
+let learned = 0
 export function rememberUser(id: string | null) {
+  learned++
   adoptCurrentPersonId(id)
   if (id !== null && viewAsId() === null) {
     const next = lastUser !== null && lastUser !== id
@@ -365,8 +368,9 @@ function checkPerson(): Promise<void> {
     do {
       asked = false
       // Read for no organization: the next person may be none of the one this tab is in, which is a 404.
+      const before = learned
       const s = await api.session(undefined, { tenant: null })
-      if (!s.user) markSignedOut(undefined)
+      if (!s.user && learned === before) markSignedOut(undefined)
     } while (asked && !signedOut && (readMarker() === undefined || namesAnother()))
   })().finally(() => {
     checking = null
@@ -393,6 +397,33 @@ function personChanged(session: SessionInfo & { user: User }) {
   rememberUser(session.user.id)
   markSignedIn()
   otherPersonListeners.forEach((fn) => fn(session))
+}
+
+// Puts right a tab that shows one person while it knows of another, or of nobody: what it shows asks in the name of the
+// first, every such request is refused here, and no answer would ever tell. A page brought back by the browser's Back
+// after a sign-out that left it is one. `shown`: whom the app shows. The refusal asks the session, one read at a time.
+let shownPerson: () => string | null = () => null
+export function watchShownPerson(shown: () => string | null): () => void {
+  shownPerson = shown
+  return () => void (shownPerson = () => null)
+}
+let puttingRight = false
+async function putRight() {
+  const apart = () => !signedOut && viewAsId() === null && shownPerson() !== null && shownPerson() !== currentPersonId()
+  if (puttingRight || !apart()) return
+  puttingRight = true
+  try {
+    const before = learned
+    const { user, ...s } = await api.session(undefined, { tenant: null })
+    if (user) {
+      if (shownPerson() !== null && shownPerson() !== user.id && currentPersonId() === user.id)
+        personChanged({ ...s, user })
+    } else if (learned === before && apart()) markSignedOut(undefined)
+  } catch {
+    // The next refused request asks again.
+  } finally {
+    puttingRight = false
+  }
 }
 
 // Looks for another person when another tab says one signed in, and when this tab is looked at again (a frozen or
@@ -899,8 +930,9 @@ async function send<T>(s: Sending): Promise<T> {
       })
     // What was made for a person who is not the one signed in now is not sent in the other's name.
     // A step of signing in (a sign-out above all) goes out also when the session is gone.
-    if ((signedOut && !isSignIn) || (s.who !== null && s.who !== currentPersonId()))
-      throw new ApiError(401, 'unauthenticated', t.errors.signedOut)
+    const another = s.who !== null && s.who !== currentPersonId()
+    if (another) void putRight()
+    if ((signedOut && !isSignIn) || another) throw new ApiError(401, 'unauthenticated', t.errors.signedOut)
   }
   // A file goes out as its bytes: every fetch implementation sends those the
   // same way, which cannot be said of a Blob made by another library.
@@ -966,6 +998,8 @@ async function send<T>(s: Sending): Promise<T> {
       reason?: unknown
       tenant?: unknown
     }
+    // What is refused of one person's request says nothing of the session of the next.
+    const theirs = s.who === null || s.who === currentPersonId()
     // An organization's gate, not the session's end nor a hold: its answer names the organization.
     const gated = typeof err.tenant === 'string' && err.tenant !== '' && GATE_CODES.includes(err.error ?? '')
     if (err.error === 'forbidden' && err.reason !== 'outranked' && !USER_LEVEL_403.test(barePath)) {
@@ -974,10 +1008,10 @@ async function send<T>(s: Sending): Promise<T> {
       throw new ApiError(res.status, 'forbidden', message)
     }
     if (gated) gateListeners.forEach((fn) => fn(err.tenant as string))
-    if (res.status === 401 && !isSignIn && !gated) markSignedOut(endedReasonOf(err.reason))
-    if (res.status === 403 && err.error === 'passkey_required' && !isSignIn && !gated)
+    if (res.status === 401 && theirs && !isSignIn && !gated) markSignedOut(endedReasonOf(err.reason))
+    if (res.status === 403 && theirs && err.error === 'passkey_required' && !isSignIn && !gated)
       holdListeners.forEach((fn) => fn('passkey'))
-    if (res.status === 403 && err.error === 'terms_required' && !isSignIn) {
+    if (res.status === 403 && theirs && err.error === 'terms_required' && !isSignIn) {
       const terms = asTermsNeeded(json)
       // An organization's terms cover that organization: a late refusal of one the tab has left says nothing here, and
       // neither does one of a request that named none (made before the tab knew its organization, so answered for the
@@ -986,7 +1020,7 @@ async function send<T>(s: Sending): Promise<T> {
       const here = tenant === currentTenantId() && (tenant !== null || viewAsId() !== null)
       if (terms?.layer === 'site' || here || barePath === '/session/tenant') setTermsNeeded(terms)
     }
-    if (res.status === 403 && err.error === 'password_change_required' && !isSignIn)
+    if (res.status === 403 && theirs && err.error === 'password_change_required' && !isSignIn)
       holdListeners.forEach((fn) => fn('password'))
     if (err.error === 'unavailable') unavailableListeners.forEach((fn) => fn(tenant))
     if (err.error === 'view_as_ended' && viewAsId() !== null) viewAsEndedListeners.forEach((fn) => fn())

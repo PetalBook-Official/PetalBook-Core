@@ -21,6 +21,7 @@ import {
   onUnavailable,
   onViewAsEnded,
   watchPerson,
+  watchShownPerson,
 } from '@/api/client'
 import {
   applyOtherPerson,
@@ -416,6 +417,7 @@ export default function App() {
   )
   // Another person signed in in another tab: this one shows their app, and nothing of the one before.
   useEffect(() => watchPerson(), [])
+  useEffect(() => watchShownPerson(() => queryClient.getQueryData<SessionInfo>(keys.session)?.user?.id ?? null), [])
   // The notices of one person and the space they had open here are not those of the next who signs in without a load.
   useEffect(
     () =>
