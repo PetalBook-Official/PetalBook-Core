@@ -843,16 +843,18 @@ describe('a wide bar above the keyboard', () => {
     ])
   })
 
-  // The box of a finger and the clear border in it are the format bar's everywhere (bars.css).
-  const finger = ['pointer-coarse:size-(--bar-tool)', 'pointer-coarse:border-(length:--bar-inset)']
+  // The box of a finger is the format bar's; the boxes lie side by side, and the clear border in each leaves 8 px
+  // between two as drawn (bars.css).
+  const finger = ['pointer-coarse:size-(--bar-tool)', 'pointer-coarse:border-(length:--bar-inset-touching)']
 
   it('gives each button of the row that holds what fits the box of a finger, as the format bar at the top has', async () => {
     wide = 600
     await up('甲\n')
     for (const label of ['撤销', '粗体', '这一块的操作', '收起键盘'])
       expect(byLabel(label).className.split(' '), label).toEqual(expect.arrayContaining(finger))
-    // The two at the end are apart as the others are.
-    expect(byLabel('收起键盘').parentElement!.className.split(' ')).toContain('gap-0.5')
+    // No gap between two boxes: in the row, and at its end.
+    for (const label of ['撤销', '收起键盘'])
+      expect(byLabel(label).parentElement!.className.split(' '), label).toContain('gap-0')
   })
 
   it('gives each button of the swiped row the same', async () => {
@@ -860,6 +862,8 @@ describe('a wide bar above the keyboard', () => {
     await up('甲\n')
     for (const button of bar()!.querySelectorAll('button'))
       expect(button.className.split(' ')).toEqual(expect.arrayContaining(finger))
+    for (const label of ['撤销', '收起键盘'])
+      expect(byLabel(label).parentElement!.className.split(' '), label).toContain('gap-0')
   })
 
   it('has its text style menu closed when the row that had it is swiped, and after', async () => {

@@ -77,6 +77,8 @@ describe('the floating bars', () => {
     // A clear border inside each button's box, on both sides of the 2 px between two boxes (`gap-0.5`).
     const inset = Number(/--bar-inset: (\d+)px;/.exec(css)![1])
     expect(2 * inset + 2).toBe(8)
+    // Above the keyboard the boxes touch, so that a phone's row shows as many as it can.
+    expect(2 * Number(/--bar-inset-touching: (\d+)px;/.exec(css)![1])).toBe(8)
     expect(css).toMatch(/\n {4}\.bar-capsule button \{[^}]*border: var\(--bar-inset\) solid transparent;/)
   })
 

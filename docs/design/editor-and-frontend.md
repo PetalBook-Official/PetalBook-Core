@@ -340,8 +340,10 @@ tools in the shared order, leaving one at a time as at the top; what has left is
 lists, quote and code block are in "Turn into" already). Either way every tool is
 in the row or in one of the two sheets, and at the end are "…" and "Done", which
 puts the keyboard away. Both rows are one Tab stop with arrows, Home and End. To
-a finger a button of the bar, here as at the top, is a box of 44 px with 2 px to
-the next, drawn 3 px inside it: 8 px between two as drawn (`bars.css`).
+a finger a button of the bar is a box of 44 px, here as at the top, and two
+buttons are 8 px apart as drawn (`bars.css`): at the top with 2 px between the
+boxes, above the keyboard with the boxes touching, so that a phone's row shows six
+at 375 px and four at 320. The fade says that the row goes on.
 
 A sheet comes up from the bottom over the row: `+` (or a typed `/`) lists what can
 be inserted, "…" has the actions of the block with the cursor, which is outlined

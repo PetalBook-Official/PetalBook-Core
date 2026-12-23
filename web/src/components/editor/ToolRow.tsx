@@ -64,9 +64,10 @@ export function BarButton({
   )
 }
 
-// A button above the keyboard on a touch screen: the box and the clear border of the format bar at the top (bars.css).
+// A button above the keyboard on a touch screen: the box of the format bar at the top, with a clear border for boxes
+// that touch (bars.css).
 // (The rows cut what overflows them, so a box laid around a smaller button, as `touch-hit` does, would be cut.)
-export const touchPlace = 'pointer-coarse:size-(--bar-tool) pointer-coarse:border-(length:--bar-inset)'
+export const touchPlace = 'pointer-coarse:size-(--bar-tool) pointer-coarse:border-(length:--bar-inset-touching)'
 
 // "Mod-k" as ARIA writes it.
 const keysOf = (shortcut: string) =>
@@ -209,7 +210,9 @@ export function useToolFit(groups: Groups, { from = 0, pad = 0 }: { from?: numbe
       ;(el.hasAttribute('data-words') ? found.worded : found.size)[el.dataset.tool!] = el.offsetWidth
       total += el.offsetWidth
     }
-    const gap = parseFloat(pass ? getComputedStyle(pass).columnGap : '') || GAP
+    // (No gap at all is an answer too.)
+    const read = parseFloat(pass ? getComputedStyle(pass).columnGap : '')
+    const gap = Number.isNaN(read) ? GAP : read
     found.gap = gap
     const sep = pass?.querySelector<HTMLElement>('[data-sep]')
     if (sep && sep.offsetWidth > 0) found.between = sep.offsetWidth + 2 * gap
@@ -304,7 +307,8 @@ export function ToolRow({
           ref={measure}
           aria-hidden
           inert
-          className="pointer-events-none invisible fixed top-0 left-0 flex items-center gap-0.5"
+          // (With the row's own classes: the gap between its tools is read from here.)
+          className={cn('pointer-events-none invisible fixed top-0 left-0 flex items-center gap-0.5', className)}
         >
           {fit.groups.flat().map((id) => (
             <Fragment key={id}>{draw(id, { word: false, measure: true })}</Fragment>

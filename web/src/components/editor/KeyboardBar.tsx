@@ -363,7 +363,7 @@ function MainRow({
   const hasTiles = sheetTools(gone, s.table).length > 0
   // Always in reach, at the end: more for this block, and the keyboard away.
   const end = (narrow: boolean) => (
-    <div className="flex shrink-0 items-center gap-0.5 border-l px-1">
+    <div className="flex shrink-0 items-center gap-0 border-l px-1">
       <BarButton
         editor={editor}
         label={t.keyboardBar.block}
@@ -413,7 +413,7 @@ function MainRow({
   }
   return (
     <>
-      <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="pl-1" />
+      <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="gap-0 pl-1" />
       {end(true)}
     </>
   )
@@ -427,7 +427,7 @@ function SwipedRow({ children }: { children: ReactNode }) {
   // That the row goes on past the edge has to show (swipeHint.ts).
   useSwipeHint(fade)
   return (
-    <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0.5 px-1`}>
+    <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0 px-1`}>
       {children}
     </div>
   )
