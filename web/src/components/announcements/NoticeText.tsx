@@ -1,5 +1,4 @@
 import { createElement, useMemo, type ReactNode } from 'react'
-import { Link } from 'react-router'
 
 // An announcement's text as the server rendered it (docs/api.md, "Announcements": "The text"). It is not put in as it
 // is: it is read, and only the elements the contract names are made again, with no attribute but a list's start and a
@@ -30,11 +29,12 @@ function build(node: Node, key: number, onNavigate?: () => void): ReactNode {
   if (tag === 'BR') return <br key={key} />
   if (tag === 'A') {
     const href = node.getAttribute('href') ?? ''
+    // Opened by its href as the server rendered it: no path is worked out here.
     if (inApp(href))
       return (
-        <Link key={key} to={href} className={LINK} onClick={onNavigate}>
+        <a key={key} href={href} className={LINK} onClick={onNavigate}>
           {children}
-        </Link>
+        </a>
       )
     if (leaves(href))
       return (
@@ -51,10 +51,7 @@ function build(node: Node, key: number, onNavigate?: () => void): ReactNode {
 }
 
 export function NoticeText({ html, lang, onNavigate }: { html: string; lang?: string; onNavigate?: () => void }) {
-  const nodes = useMemo(
-    () => [...new DOMParser().parseFromString(html, 'text/html').body.childNodes],
-    [html],
-  )
+  const nodes = useMemo(() => [...new DOMParser().parseFromString(html, 'text/html').body.childNodes], [html])
   return (
     <div lang={lang} className="min-w-0 space-y-3 text-sm break-words">
       {nodes.map((n, i) => build(n, i, onNavigate))}

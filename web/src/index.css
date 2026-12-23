@@ -2197,6 +2197,11 @@ html[data-floating-bar] .pb-connection {
     @page {
         margin: 18mm;
     }
+    /* Paper has no announcement bar (components/announcements/AnnouncementBar.tsx), and keeps no room for one. */
+    html[data-announcing] {
+        --viewas-h: 0px;
+        --app-top: var(--safe-top);
+    }
     /* Nothing is kept free for the bar of a phone. */
     :root {
         --bottom-inset: 0px !important;
@@ -2460,13 +2465,5 @@ html[data-bottom-bar="away"] {
         background-image:
             repeating-linear-gradient(0deg, transparent 0 3px, var(--color-card) 3px 4px),
             repeating-linear-gradient(90deg, transparent 0 3px, var(--color-card) 3px 4px);
-    }
-}
-
-/* Paper has no announcement bar (components/announcements/AnnouncementBar.tsx), and keeps no room for one. */
-@media print {
-    html[data-announcing] {
-        --viewas-h: 0px;
-        --app-top: var(--safe-top);
     }
 }

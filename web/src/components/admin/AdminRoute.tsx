@@ -17,6 +17,9 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminLayout } from './AdminLayout'
+import { chunk } from '@/lib/chunk'
+import { useAdminAnnouncement } from '@/api/announcements'
+import { tan } from '@/i18n/announcements'
 import { DefaultSettings } from './DefaultSettings'
 import { AdminPage } from './AdminPage'
 import { emergencyNav, HOME_KEYS, NAV, navFor, type NavSection, type NavTab } from './adminNav'
@@ -24,6 +27,11 @@ import { useConsoleFeature } from './useConsoleFeature'
 import { useRolesAccess } from './roles/useRolesAccess'
 import { useScopesState } from './ScopeSelector'
 import { GROUP_IDS, groupOfCategory } from './settings/categories'
+
+// An announcement's page is a chunk of its own, as the other large pages are.
+const AnnouncementPage = chunk<{ id: string }>(() =>
+  import('./announcements/AnnouncementPage').then((m) => ({ default: m.AnnouncementPage })),
+)
 
 // The server counts overdue reports up to here, which stands for this many or more.
 const OVERDUE_MAX = 100
@@ -202,6 +210,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // A tenant's own page: `/admin/tenants/<id>/<tab>`; the section's own pages are tenants, plans and domains.
   const ofTenant =
     site && first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains'].includes(second)
+  // One announcement's own page: `/admin/announcements/<id>`.
+  const ofAnnouncement = site && first === 'announcements' && second !== undefined && second !== 'announcements'
   // The console's own address is the home (when it is offered); the first section otherwise.
   const section = person ? sections.find((s) => s.key === 'users') : sections.find((s) => s.key === (first ?? 'home'))
   const tabs = section?.tabs ?? []
@@ -222,7 +232,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const personRow = useUserRow(second ?? '', person)
   const tenantRow = useTenantOverview(second ?? '', ofTenant)
   // The frame is one width for every page; a page that is a form keeps its own readable width inside it.
-  const tab = person || ofTenant ? undefined : (tabs.find((x) => x.key === second) ?? tabs[0])
+  const tab = person || ofTenant || ofAnnouncement ? undefined : (tabs.find((x) => x.key === second) ?? tabs[0])
+  const announced = useAdminAnnouncement(second ?? '', ofAnnouncement)
+  const announcedTitle = announced.data ? announced.data.texts[announced.data.lang]?.title || tan.list.untitled : ''
   useDocumentTitle(
     `${(person || ofTenant ? named?.label : tab && tabs.length > 1 && tab.label !== named?.label ? `${tab.label} · ${named?.label}` : named?.label) ?? tc.title} · ${tc.title} · ${t.appName}`,
   )
@@ -259,7 +271,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     // A person's page is their account's, which only the site's administrators act on: an organization's console lists
     // its members and has no page of a person (3.7).
     if (person && scope !== null) return <Redirect to={path('users')} replace />
-    if (!person && !ofTenant && second !== undefined && tab?.key !== second)
+    if (!person && !ofTenant && !ofAnnouncement && second !== undefined && tab?.key !== second)
       return <Redirect to={path(section.key)} replace />
     if (!person && !ofTenant && third !== undefined) return <Redirect to={path(section.key, tab?.key)} replace />
   }
@@ -289,7 +301,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
           ? (personRow.data?.user.name ?? tc.crumbPerson)
           : ofTenant
             ? (tenantRow.data?.tenant.name ?? tc.crumbTenant)
-            : undefined
+            : ofAnnouncement
+              ? announcedTitle
+              : undefined
       }
       // Acting beyond one's own rights says so, and leads out to the organization's page: a site administrator's entry from
       // the list or the search, or a scope where something is held across the site only. Whoever administers the
@@ -301,11 +315,13 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       }
     >
       {/* Keyed: nothing typed or asked for one person or organization stays on another's page. */}
-      <Arriving of={person || ofTenant ? (second ?? '') : ''}>
+      <Arriving of={person || ofTenant || ofAnnouncement ? (second ?? '') : ''}>
         {!reading && person ? (
           <PersonPage key={second} id={second} tab={third} />
         ) : !reading && ofTenant ? (
           <TenantPage key={second} id={second} tab={third} />
+        ) : !reading && ofAnnouncement ? (
+          <AnnouncementPage key={second} id={second} waiting={<AdminContentSkeleton content="form" />} />
         ) : (
           <AdminPage
             title={named?.label ?? tc.title}

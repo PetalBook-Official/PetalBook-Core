@@ -60,7 +60,8 @@ export function markRead(c: Ctx, id: string) {
   if (u && a && !a.read.includes(u.id)) a.read.push(u.id)
 }
 
-const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const escape = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g
 const okLink = (href: string) => /^(https:\/\/|mailto:|\/(?!\/))/.test(href)
 
@@ -147,8 +148,7 @@ const full = (a: AnnouncementRec) => ({
 
 const one = (c: Ctx) => find(c.data.announcements, (a) => a.id === c.params.id, 'the announcement')
 const inState = (a: AnnouncementRec, state: AnnouncementRec['state']) => {
-  if (a.state !== state)
-    throw new Refusal(409, 'announcement_state', 'Not possible in this state.', { state: a.state })
+  if (a.state !== state) throw new Refusal(409, 'announcement_state', 'Not possible in this state.', { state: a.state })
   return a
 }
 const people = (c: Ctx) => c.data.auth.users.length
@@ -162,6 +162,8 @@ export function confirmAnnouncement(c: Ctx) {
     find(c.data.announcements, (x) => x.id === c.body.announcement, 'the announcement'),
     'draft',
   )
+  if (typeof c.body.rev !== 'number') throw new Refusal(400, 'invalid', 'rev is required.')
+  if (c.body.rev !== a.rev) throw new Refusal(409, 'conflict', 'It was changed.')
   const problems = problemsOf({ ...a, audience: 'all', mail: false })
   if (problems.length) throw new Refusal(400, 'announcement_problems', 'It cannot be sent yet.', { problems })
   const token = newId(c.data, 'c_')
@@ -221,9 +223,7 @@ export const announcementRoutes: Route[] = [
     'POST',
     '/api/admin/announcements',
     (c) => {
-      const from = c.body.from
-        ? find(c.data.announcements, (a) => a.id === c.body.from, 'the announcement')
-        : undefined
+      const from = c.body.from ? find(c.data.announcements, (a) => a.id === c.body.from, 'the announcement') : undefined
       const lang = current(c.data.auth)?.lang || 'en-US'
       const a = announcement({ id: newId(c.data, 'an_'), updated: c.now(), lang: from?.lang ?? lang })
       applyInput(a, from ? { ...from, audience: 'all', mail: false } : c.body)
@@ -272,8 +272,7 @@ export const announcementRoutes: Route[] = [
     '/api/admin/announcements/:id/send',
     (c) => {
       const a = inState(one(c), 'draft')
-      if (made(c).get(c.body.confirm) !== `${a.id} ${a.rev}`)
-        throw new Refusal(409, 'confirm_stale', 'Confirm again.')
+      if (made(c).get(c.body.confirm) !== `${a.id} ${a.rev}`) throw new Refusal(409, 'confirm_stale', 'Confirm again.')
       made(c).delete(c.body.confirm)
       const me = current(c.data.auth)!
       a.state = 'live'

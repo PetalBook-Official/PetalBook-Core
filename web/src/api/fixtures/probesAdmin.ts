@@ -1,6 +1,7 @@
 // The calls that check the administration routes against the recorded shapes (shapes.test.ts): each route called the
 // way the console calls it, on data that has something in it. The seed is added to the server first.
 
+import { announcement, sentAnnouncement } from './data/announcements'
 import { sharedSpace } from './data/model.ts'
 import type { FixtureServer } from './server.ts'
 import { newDomain } from './routes/admin.ts'
@@ -121,8 +122,29 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
 
 type Call = [method: string, path: string, body?: unknown | (() => unknown)]
 
+const draftBody = (rev: number, body = 'Text') => ({
+  rev,
+  kind: 'important',
+  audience: 'all',
+  bar: true,
+  barDays: 7,
+  mail: false,
+  lang: 'en-US',
+  texts: { 'en-US': { title: 'Draft', body }, 'zh-CN': { title: '草稿', body: '正文' } },
+})
+
 export function adminProbes(fx: FixtureServer): Call[] {
   const d = fx.data
+  d.announcements.push(
+    sentAnnouncement(
+      'an_01LIVE',
+      'important',
+      ['维护', '[状态](https://status.example.com)'],
+      ['Maintenance', 'Soon.'],
+    ),
+    announcement({ id: 'an_01SPARE' }),
+    announcement({ id: 'an_01DRAFT', texts: { 'en-US': { title: 'Draft', body: 'Text' } } }),
+  )
   seedSiteFeedback(d.admin.feedback.items)
   seedSiteReports(d.admin.reports.items, Date.parse('2026-12-21T08:00:00Z'))
   const at = '2026-11-20T08:00:00Z'
@@ -449,6 +471,34 @@ export function adminProbes(fx: FixtureServer): Call[] {
   ]
   const R = `${T}/roles`
   return [
+    // the announcements: what a person reads and closes, then writing, sending and withdrawing
+    ['GET', '/api/notifications/unread'],
+    ['GET', '/api/notifications?kind=announcement'],
+    ['GET', '/api/announcements/an_01LIVE'],
+    ['POST', '/api/announcements/an_01LIVE/close'],
+    ['GET', '/api/admin/announcements?state=live'],
+    ['GET', '/api/admin/announcements/an_01LIVE'],
+    ['POST', '/api/admin/announcements', { from: 'an_01LIVE' }],
+    ['DELETE', '/api/admin/announcements/an_01SPARE'],
+    ['PUT', '/api/admin/announcements/an_01DRAFT', draftBody(1)],
+    [
+      'POST',
+      '/api/admin/announcements/preview',
+      { ...draftBody(2), texts: { 'en-US': { title: 'x', body: '<b>no</b>' } } },
+    ],
+    [
+      'POST',
+      '/api/admin/announcements/an_01DRAFT/send',
+      () => ({
+        confirm: fx.call('POST', '/api/admin/confirm', {
+          action: 'send_announcement',
+          announcement: 'an_01DRAFT',
+          rev: 2,
+        }).body.confirm,
+      }),
+    ],
+    ['PATCH', '/api/admin/announcements/an_01LIVE/bar', { until: '2000-01-01T00:00:00Z' }],
+    ['POST', '/api/admin/announcements/an_01LIVE/withdraw'],
     // the check page
     ['GET', '/api/spaces/default/checks'],
     ['POST', '/api/spaces/default/checks/fix', { kind: 'no_id', path: 'Notes/x.md', baseRev: 'r1' }],

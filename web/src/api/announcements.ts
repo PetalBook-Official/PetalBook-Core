@@ -37,10 +37,11 @@ export const announcementsApi = {
   remove: (id: string) => request<void>(`${admin}/${enc(id)}`, { method: 'DELETE' }),
   preview: (input: AnnouncementInput, signal?: AbortSignal) =>
     request<AnnouncementPreview>(`${admin}/preview`, { method: 'POST', body: input, signal }),
-  confirm: (announcement: string) =>
+  // `rev` is the revision of the draft on the screen: another one saved meanwhile is a 409 conflict.
+  confirm: (announcement: string, rev: number) =>
     request<AnnouncementConfirm>('/admin/confirm', {
       method: 'POST',
-      body: { action: 'send_announcement', announcement },
+      body: { action: 'send_announcement', announcement, rev },
     }),
   send: (id: string, confirm: string) =>
     request<AdminAnnouncement>(`${admin}/${enc(id)}/send`, { method: 'POST', body: { confirm } }),
@@ -102,8 +103,9 @@ export function useInfiniteAnnouncements(params: AnnouncementListParams) {
   })
 }
 
-export function useAdminAnnouncement(id: string) {
+export function useAdminAnnouncement(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: announcementKeys.one(id),
     queryFn: ({ signal }) => announcementsApi.get(id, signal),
     staleTime: 10_000,

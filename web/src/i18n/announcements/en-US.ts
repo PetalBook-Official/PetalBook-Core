@@ -88,7 +88,10 @@ export const announcementsEn: AnnouncementMessages = {
     saved: 'Saved.',
     discard: 'Discard',
     saveFailed: 'The changes could not be saved.',
-    conflict: 'This announcement was changed elsewhere. Load it again before editing.',
+    conflict:
+      'Someone else changed this announcement, so yours was not saved. Loading the new version drops what you have not saved.',
+    changedElsewhere:
+      'Someone else changed this announcement in the meantime. This is the new version; check it before sending.',
     reload: 'Load again',
     more: 'More actions',
     remove: 'Delete draft',
@@ -129,7 +132,6 @@ export const announcementsEn: AnnouncementMessages = {
     final: 'The text cannot be changed after it is sent.',
     cancel: 'Cancel',
     submit: 'Send',
-    stale: 'The draft changed while you were confirming. Check it and confirm again.',
     failed: 'It could not be sent.',
     sent: 'The announcement was sent.',
     loading: 'Counting recipients…',

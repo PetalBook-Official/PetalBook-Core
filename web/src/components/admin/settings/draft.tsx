@@ -145,7 +145,7 @@ function inPageOrder(ids: Iterable<string>): string[] {
 
 // Closing the tab, and going elsewhere in the app, ask first while something is changed. The in-app check needs a data
 // router (App's is one).
-function LeaveGuard({ count }: { count: number }) {
+export function LeaveGuard({ count }: { count: number }) {
   const router = useContext(UNSAFE_DataRouterContext)
   const left = useRef(count)
   useEffect(() => {

@@ -61,8 +61,7 @@ export const notifyRoutes: Route[] = [
     '/api/notifications/read-all',
     (c) => {
       for (const i of c.data.area.notifications) if (!c.body.kind || i.kind === c.body.kind) i.read = true
-      if (!c.body.kind || c.body.kind === 'announcement')
-        for (const i of announcementItems(c)) markRead(c, i.ref)
+      if (!c.body.kind || c.body.kind === 'announcement') for (const i of announcementItems(c)) markRead(c, i.ref)
       return { unread: unread(all(c)) }
     },
   ],

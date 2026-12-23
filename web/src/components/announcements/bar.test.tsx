@@ -32,7 +32,8 @@ const page = (
   </Routes>
 )
 
-const important = () => sentAnnouncement('an_01A', 'important', ['周六维护', '暂停两小时。'], ['Maintenance', 'Two hours.'])
+const important = () =>
+  sentAnnouncement('an_01A', 'important', ['周六维护', '暂停两小时。'], ['Maintenance', 'Two hours.'])
 const critical = () => sentAnnouncement('an_01B', 'critical', ['请更新设备', '请尽快更新。'], ['Update', 'Soon.'])
 
 async function open(scene: AnnouncementRec[]) {
