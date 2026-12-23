@@ -27,7 +27,7 @@ export const peopleZhCN = {
   adding: '正在添加……',
   addedN: (n: number) => `已添加 ${n} 个`,
   csv: {
-    help: '每行一人。列：用户名或邮箱、角色。请先检查，确认无误后再添加。文件仅在你的浏览器中读取。',
+    help: '每行一人。列：用户名或邮箱、角色。请先检查，确认无误后再添加。文件仅在此设备上读取。',
     helpTenant:
       '每行一人。列：邮箱或用户名、角色、姓名、组（多个组用分号隔开）。已有账号的用户将加入组，新的邮箱将收到邀请。',
     chooseFile: '选择文件',
@@ -126,9 +126,6 @@ export const peopleZhCN = {
     emailPending: (email: string) =>
       `已向 ${email} 发送一封含链接的邮件。点击链接后邮箱才会更改；在此之前，账号仍使用原来的邮箱。`,
     emailNotSent: '邮箱已更改，但验证邮件未发出（未配置邮件，或发信过于频繁）。',
-    password: '密码',
-    passwordNote: '密码在「安全」中修改，需先输入当前密码。',
-    goSecurity: '前往安全设置',
   },
   // The picture of the person (settings, Profile) and the logo of an organization (its settings).
   picture: {

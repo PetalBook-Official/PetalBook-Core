@@ -3,6 +3,8 @@
 // ArrayBuffers. The browser's own converters are used when it has them, and a
 // manual one stands in when it does not.
 
+import { canUsePasskeys } from './shell'
+
 type Json = Record<string, unknown>
 
 export function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> {
@@ -82,6 +84,7 @@ export function credentialToJSON(cred: PublicKeyCredential): Json {
 }
 
 export const passkeysSupported = () =>
+  canUsePasskeys() &&
   typeof navigator !== 'undefined' &&
   !!navigator.credentials &&
   typeof (globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential !== 'undefined'
@@ -102,9 +105,10 @@ export async function getCredential(options: Json): Promise<Json> {
   return credentialToJSON(cred as PublicKeyCredential)
 }
 
-export async function createCredential(options: Json): Promise<Json> {
+export async function createCredential(options: Json, signal?: AbortSignal): Promise<Json> {
   const cred = await navigator.credentials.create({
     publicKey: creationOptionsFromJSON((options.publicKey as Json | undefined) ?? options),
+    signal,
   })
   if (!cred) throw new DOMException('no credential', 'NotAllowedError')
   return credentialToJSON(cred as PublicKeyCredential)

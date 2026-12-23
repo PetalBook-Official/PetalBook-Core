@@ -42,7 +42,7 @@ import { useBarFold } from '@/components/layout/TopBar'
 import { FOLD } from '@/components/layout/topBarFold'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { failureText } from '@/lib/failure'
-import { printsHere } from '@/lib/shell'
+import { printsHere, inShell, inPhoneApp } from '@/lib/shell'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
@@ -173,13 +173,14 @@ export function PageMenu({
       icon: <Maximize2 />,
       onSelect: () => peek.onExpand(),
     },
-    newTab: !!peek && {
-      id: 'newTab',
-      label: t.manage.openNewTab,
-      keywords: `${bothLabels((m) => m.manage.openNewTab)} ${bothWords('newTab')}`,
-      icon: <ExternalLink />,
-      onSelect: () => void window.open(urls.page(page), '_blank', 'noopener'),
-    },
+    newTab: !!peek &&
+      !inPhoneApp() && {
+        id: 'newTab',
+        label: inShell() ? t.manage.openNewTabInApp : t.manage.openNewTab,
+        keywords: `${bothLabels((m) => (inShell() ? m.manage.openNewTabInApp : m.manage.openNewTab))} ${bothWords('newTab')}`,
+        icon: <ExternalLink />,
+        onSelect: () => void window.open(urls.page(page), '_blank', 'noopener'),
+      },
     history: {
       id: 'history',
       label: t.history.open,

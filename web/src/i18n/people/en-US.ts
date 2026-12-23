@@ -29,7 +29,7 @@ export const peopleEn: PeopleMessages = {
   adding: 'Adding…',
   addedN: (n: number) => `Added ${n}`,
   csv: {
-    help: 'One person per row. Columns: username or email, role. Check first, then add. The file is read in your browser only.',
+    help: 'One person per row. Columns: username or email, role. Check first, then add. The file is read on this device only.',
     helpTenant:
       'One person per row. Columns: email or username, role, name, groups (separate several with semicolons). People who have an account are put into the groups; a new address is invited.',
     chooseFile: 'Choose a file',
@@ -133,9 +133,6 @@ export const peopleEn: PeopleMessages = {
       `We sent a link to ${email}. The address changes when you follow it; until then your address stays as it is.`,
     emailNotSent:
       'The address was changed, but the verification email was not sent (mail is not set up, or sending is capped).',
-    password: 'Password',
-    passwordNote: 'The password is changed under Security, and asks for the current one.',
-    goSecurity: 'Go to Security',
   },
   picture: {
     menu: 'Picture options',

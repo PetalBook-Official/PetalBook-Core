@@ -155,3 +155,43 @@ describe('the groups a person administers', () => {
     await settle(() => text().includes(ta.errors.restricted), 'the refusal')
   })
 })
+
+describe('a person in a hundred groups with long names', () => {
+  const name = (i: number) =>
+    `The working group for very long names, number ${String(i).padStart(3, '0')}, of all teams`
+  const hundred = (d: FixtureData) => {
+    const me = d.auth.users[0]
+    for (let i = 1; i <= 100; i++) addGroup(d, name(i), 'local', { members: [me.id], adminIds: i <= 12 ? [me.id] : [] })
+  }
+
+  it('shows six on the profile and all of them, searchable, in a dialog', async () => {
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: { mode: 'accounts', data: hundred },
+      entries: ['/settings/profile'],
+    })
+    await settle(() => document.querySelector('[data-slot="my-groups"]') !== null, 'the groups')
+    expect(document.querySelectorAll('[data-slot="my-groups"] li')).toHaveLength(6)
+    const rows = () => document.querySelectorAll('[data-slot="all-groups"] li')
+    expect(rows()).toHaveLength(0)
+    const total = m.fx.data.admin.groups.filter((g) => g.members.includes(m!.fx.data.auth.users[0].id)).length
+    await click(button(tg.account.all(total)))
+    await settle(() => rows().length === total, 'all of them')
+    await type(document.querySelector<HTMLInputElement>('[data-slot="all-groups"] input')!, 'number 042')
+    expect([...rows()].map((li) => li.querySelector('[title]')!.getAttribute('title'))).toEqual([name(42)])
+  })
+
+  it('searches the groups one administers on the Groups page, from ten on', async () => {
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: { mode: 'accounts', data: hundred },
+      entries: ['/settings/groups'],
+    })
+    await settle(() => document.querySelector('#my-group-pick') !== null, 'the choice')
+    const options = () => document.querySelectorAll('#my-group-pick option')
+    expect(options().length).toBeGreaterThanOrEqual(12)
+    await type(document.querySelector<HTMLInputElement>(`input[aria-label="${tg.account.search}"]`)!, 'number 007')
+    // The one asked for, and the one picked, which stays.
+    expect(options()).toHaveLength(2)
+  })
+})

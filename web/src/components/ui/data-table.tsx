@@ -1185,10 +1185,11 @@ function TableSettings<T>({
         <ListFilter className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 max-w-[calc(100vw-1rem)] gap-3 p-3">
-        <div className="grid gap-1">
+        {/* One column that may be narrower than a long name, which is then cut. */}
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
           <h3 className="text-sm font-medium">{tc.table.columns}</h3>
           <p className="text-xs text-muted-foreground">{tc.table.columnsHelp}</p>
-          <ul className="mt-1 grid gap-0.5">
+          <ul className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-0.5">
             {all.map((c, i) => (
               <li key={c.id} className="flex items-center gap-1">
                 <label className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-sm">

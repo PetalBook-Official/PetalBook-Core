@@ -60,6 +60,74 @@ func TestSwapOfFilesOutsideTheServerRecoversWithoutReindex(t *testing.T) {
 	}
 }
 
+// The scan tells a changed file by its size and mtime. Two files exchanged by
+// renames can agree in both (times are only as fine as the file system gives
+// them, and archives and copies keep them), so a lookup that finds another page
+// at the indexed path reads again every file that row's mistake leads to.
+func TestFilesExchangedWithEqualSizeAndTimeAreFoundById(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	// Each case moves the content of file i to the path of file to[i].
+	for name, to := range map[string][]int{"two swapped": {1, 0}, "three rotated": {1, 2, 0}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			s := openAt(t, root)
+			// Titles and bodies of one length, so the files are of one size.
+			var pages []*Page
+			for _, n := range []string{"Gamma", "Delta", "Omega"}[:len(to)] {
+				pages = append(pages, mustCreate(t, s, "", meta("title", n), strings.ToLower(n)+"\n"))
+			}
+			r := s.Root()
+			when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+			var size int64
+			for i, p := range pages {
+				abs := filepath.Join(r, p.Path)
+				if err := os.Chtimes(abs, when, when); err != nil {
+					t.Fatal(err)
+				}
+				fi, err := os.Stat(abs)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if i > 0 && fi.Size() != size {
+					t.Fatalf("the files differ in size: %d, %d", size, fi.Size())
+				}
+				size = fi.Size()
+			}
+			s.Reindex() // the index records these times
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i, p := range pages {
+				must(os.Rename(filepath.Join(r, p.Path), filepath.Join(r, fmt.Sprintf("t%d", i))))
+			}
+			for i := range pages {
+				must(os.Rename(filepath.Join(r, fmt.Sprintf("t%d", i)), filepath.Join(r, pages[to[i]].Path)))
+			}
+
+			check := func(s *Space) {
+				t.Helper()
+				for i, p := range pages {
+					got, err := s.Get(p.ID)
+					if err != nil || got.Body != p.Body || got.Path != pages[to[i]].Path {
+						t.Fatalf("Get(%s): %v %+v", p.Meta.Title(), err, got)
+					}
+				}
+				if probs, _ := s.Problems(); len(probs) != 0 {
+					t.Fatalf("%+v", probs)
+				}
+			}
+			check(s)
+			s.Close()
+			check(openAt(t, root))
+		})
+	}
+}
+
 func TestDuplicateBecomesAPageWhenTheTwinIsDeleted(t *testing.T) {
 	t.Parallel()
 	s := open(t)

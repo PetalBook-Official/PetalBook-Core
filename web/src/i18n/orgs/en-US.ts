@@ -10,7 +10,7 @@ export const orgsEn: OrgsMessages = {
   title: 'Organizations',
   intro:
     'Your account is yours. Joining or leaving an organization changes your place in it, and nothing about your account.',
-  mine: 'Organizations you are in',
+  mine: 'Your organizations',
   none: 'You are not in any organization yet.',
   suspended: 'Suspended',
   leave: 'Leave',
@@ -35,7 +35,7 @@ export const orgsEn: OrgsMessages = {
   name: 'Name of the organization',
   slug: 'Address',
   slugHelp: '2 to 32 characters: lower-case letters, digits and hyphens.',
-  create: 'Create the organization',
+  create: 'Create',
   created: (name: string) => `${name} was created.`,
   createFailed: 'Could not create the organization.',
   leaveTitle: (name: string) => `Leave ${name}?`,

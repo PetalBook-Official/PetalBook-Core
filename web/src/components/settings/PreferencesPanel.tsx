@@ -13,8 +13,10 @@ import { content, isLang, lang, languages, setLanguage, t } from '@/i18n'
 import { BrowserNotifySetting } from '@/components/notifications/BrowserNotifySetting'
 import { tn } from '@/i18n/notify'
 import { ModeControl } from '@/components/layout/ModeControl'
+import { OpenSourceLicenses } from '@/components/licenses/OpenSourceLicenses'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { SECTION_STACK_Y } from '@/lib/density'
+import { inShell } from '@/lib/shell'
 
 // Per-browser preferences: how the app looks, the language, and two choices
 // the editor reads. Nothing here goes to the server.
@@ -179,11 +181,14 @@ export function PreferencesPanel() {
         </SettingsRows>
       </SettingsSection>
 
-      <SettingsSection title={tn.title}>
-        <SettingsRows>
-          <BrowserNotifySetting />
-        </SettingsRows>
-      </SettingsSection>
+      {/* The web's notices: no app can show them, and the web asks no shell to. */}
+      {!inShell() && (
+        <SettingsSection title={tn.title}>
+          <SettingsRows>
+            <BrowserNotifySetting />
+          </SettingsRows>
+        </SettingsSection>
+      )}
 
       <SettingsSection title={t.prefs.homeTitle}>
         <SettingsRows>
@@ -199,6 +204,8 @@ export function PreferencesPanel() {
           </SettingsRow>
         </SettingsRows>
       </SettingsSection>
+
+      <OpenSourceLicenses />
     </div>
   )
 }

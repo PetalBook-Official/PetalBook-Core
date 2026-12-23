@@ -12,6 +12,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
+import { installFakeShell } from '@/testing/fakeShell'
 
 // An organization that asks more of the session than it has proved (docs/api.md, "Security rules per
 // organization"): the switcher marks it with a lock, choosing it opens the verification step, and a request the
@@ -271,5 +272,30 @@ describe('an organization that needs verification', () => {
     await boot(scene(SSO), '/?verify_error=different_account')
     await settle(() => text().includes(t.tenantVerify.errors.different_account), 'the reason')
     expect(window.location.search).toBe('')
+  })
+
+  it('in a phone app, where no passkey can be used, points to a new sign-in only when that serves', async () => {
+    const shell = installFakeShell({ platform: 'ios' })
+    try {
+      await boot(scene({ ...PASSKEY, code: 'session_expired_for_tenant' }))
+      await click(await openPlaces())
+      await settle(() => text().includes(t.tenantVerify.passkeyUnsupportedInApp), 'the note')
+      expect(text()).toContain(t.tenantVerify.signInAgain)
+      expect(button(t.tenantVerify.usePasskey)).toBeNull()
+    } finally {
+      shell.remove()
+    }
+  })
+
+  it('in a phone app says that emergency access cannot be used, beside single sign-on', async () => {
+    const shell = installFakeShell({ platform: 'ios' })
+    try {
+      await boot(scene({ ...SSO, emergency: true }))
+      await click(await openPlaces())
+      await settle(() => text().includes(t.tenantVerify.emergencyInApp), 'the note')
+      expect(text()).not.toContain(t.tenantVerify.passkeyUnsupportedInApp)
+    } finally {
+      shell.remove()
+    }
   })
 })

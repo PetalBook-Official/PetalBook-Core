@@ -32,6 +32,7 @@ import { useDebounced } from '@/lib/useDebounced'
 import { useCloseWatcher } from '@/hooks/use-close-watcher'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
+import { inShell, inPhoneApp } from '@/lib/shell'
 import {
   AllSpacesEmpty,
   AllSpacesFooter,
@@ -86,6 +87,8 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
   useCloseWatcher(open !== null && phone, close)
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
+      // The editor takes ⌘K for its link box: a handled key is not the search's too.
+      if (e.defaultPrevented) return
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
       // Not while a settings or other dialog has the screen.
       if (otherDialogOpen()) return
@@ -182,7 +185,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 
   const open = (row: { space: string; page: PageSummary }, newTab: boolean) => {
     const to = spaceUrls(row.space).page(row.page.id)
-    if (newTab) {
+    // A phone app has one window: the page opens here.
+    if (newTab && !inPhoneApp()) {
       window.open(to, '_blank', 'noopener')
       return
     }
@@ -389,8 +393,12 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               {t.search.hintMove}
               <Kbd>↵</Kbd>
               {t.search.hintOpen}
-              <Kbd>{isMac ? '⌘↵' : 'Ctrl+↵'}</Kbd>
-              {t.search.hintNewTab}
+              {!inPhoneApp() && (
+                <>
+                  <Kbd>{isMac ? '⌘↵' : 'Ctrl+↵'}</Kbd>
+                  {inShell() ? t.search.hintNewTabInApp : t.search.hintNewTab}
+                </>
+              )}
               <Kbd>Esc</Kbd>
               {t.search.hintClose}
             </span>

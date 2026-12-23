@@ -20,6 +20,8 @@ export const domainsZhCN = {
   add: {
     label: '域名',
     placeholder: 'example.com',
+    title: '认领域名',
+    help: '仅对所填域名本身有效，子域名须分别认领。',
     submit: '认领',
     adding: '正在认领…',
     added: (domain: string) => `已认领 ${domain}。发布下面的一条记录，然后点击「立即检查」。`,

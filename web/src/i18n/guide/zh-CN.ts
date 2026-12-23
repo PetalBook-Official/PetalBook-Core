@@ -13,6 +13,7 @@ export const guideZhCN = {
   copied: '已复制',
   copyFailed: '复制失败，请选中后手动复制。',
   newTab: '（在新标签页打开）',
+  newTabInApp: '（在 App 外打开）',
   test: '测试连接',
   testing: '正在测试…',
   testOk: '连接正常。',

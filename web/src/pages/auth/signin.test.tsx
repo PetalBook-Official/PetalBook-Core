@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { installFakeShell } from '@/testing/fakeShell'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -427,6 +428,17 @@ describe('signing in with a passkey', () => {
     vi.stubGlobal('navigator', { ...navigator, credentials: { get }, languages: ['zh-CN'], language: 'zh-CN' })
   }
 
+  it('there is no button in a phone app, whose web view can use no passkey of the server', async () => {
+    const shell = installFakeShell({ platform: 'ios' })
+    try {
+      await open('/login')
+      await settle(() => text().includes(t.auth.password), 'the form')
+      expect(buttonWith(ts.login.passkeyButton)).toBeUndefined()
+    } finally {
+      shell.remove()
+    }
+  })
+
   it('the button is there when passkeys work, and not when they do not', async () => {
     await open('/login')
     await settle(() => buttonWith(ts.login.passkeyButton) !== undefined, 'the button')
@@ -562,6 +574,9 @@ describe('a session held until a passkey is registered', () => {
     vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {})
     vi.stubGlobal('navigator', { ...navigator, credentials: { create }, languages: ['zh-CN'], language: 'zh-CN' })
     await click(buttonWith(ts.passkeys.add))
+    const proceed = () => document.querySelector<HTMLElement>('button[form="add-passkey-form"]')
+    await settle(() => proceed() !== null, 'the dialog for the name')
+    await click(proceed()!)
     await settle(() => !text().includes(ts.held.title), 'the hold lifted')
     expect(create).toHaveBeenCalled()
     await settle(
