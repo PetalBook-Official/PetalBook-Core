@@ -50,6 +50,7 @@ import { ttd } from '@/i18n/todos'
 import { todosEn } from '@/i18n/todos/en-US'
 import { todosZhCN } from '@/i18n/todos/zh-CN'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
@@ -365,6 +366,12 @@ export function PageMenu({
         emptyLabel={t.pageMenu.empty}
         resultsLabel={t.pageMenu.results}
         groups={groups}
+        // A phone's bar has no path: it is here. A peek has none to show.
+        header={
+          phone && !peek
+            ? (close) => <Breadcrumbs folder={folder} full currentLast={false} onFollow={close} />
+            : undefined
+        }
         onOpen={read}
         trigger={{ label: t.editor.more, className: topBarButton, children: <MoreHorizontal /> }}
         footer={(close) =>

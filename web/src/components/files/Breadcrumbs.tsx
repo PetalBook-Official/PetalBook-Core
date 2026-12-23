@@ -14,9 +14,22 @@ import { useDropTarget } from './useDropTarget'
 // Space › folder › subfolder, each a link and each a place to drop files onto.
 // A name gives way to an ellipsis, first the ones above, the last one last (it shrinks a hundredth as fast), but never
 // below a few letters: past that the bar folds its controls instead (TopBar).
+// `full` is the path as a phone's page menu has it: every part, on as many lines as it takes, each row 44 px, and no
+// place to drop onto.
 // A long trail folds its middle into "…". On a phone only the last one stays, the place itself: two names never
 // fit beside the bar's buttons there, and the ones above are a tap away under "…".
-export function Breadcrumbs({ folder, currentLast = true }: { folder: string; currentLast?: boolean }) {
+export function Breadcrumbs({
+  folder,
+  currentLast = true,
+  full = false,
+  onFollow,
+}: {
+  folder: string
+  currentLast?: boolean
+  full?: boolean
+  // A link was followed.
+  onFollow?: () => void
+}) {
   const ops = useFileOps()
   // A phone, or a page too narrow beside the sidebar.
   const phone = useIsMobile()
@@ -24,13 +37,19 @@ export function Breadcrumbs({ folder, currentLast = true }: { folder: string; cu
   const mobile = phone || narrow
   const spaceName = ops?.spaceName ?? t.nav.rootFolder
   const all = crumbsOf(folder, spaceName)
-  const { start, hidden, end } = mobile ? collapseCrumbs(all, 0, 1, 1) : collapseCrumbs(all, 1, 2)
+  const { start, hidden, end } = full
+    ? { start: all, hidden: [], end: [] }
+    : mobile
+      ? collapseCrumbs(all, 0, 1, 1)
+      : collapseCrumbs(all, 1, 2)
   const last = all[all.length - 1].path
-  const show = (c: Crumb) => <CrumbLink key={c.path} crumb={c} current={currentLast && c.path === last} />
+  const show = (c: Crumb) => (
+    <CrumbLink key={c.path} crumb={c} current={currentLast && c.path === last} full={full} onFollow={onFollow} />
+  )
 
   return (
     <nav aria-label={t.manage.trail} className="min-w-0">
-      <ol className="flex min-w-0 items-center gap-0.5 text-sm">
+      <ol className={`flex min-w-0 items-center gap-0.5 text-sm ${full ? 'flex-wrap gap-y-0' : ''}`}>
         {start.map((c, i) => (
           <Fragment key={c.path}>
             {i > 0 && <Sep />}
@@ -88,19 +107,36 @@ function HiddenLink({ crumb, ...props }: { crumb: Crumb }) {
   )
 }
 
-function CrumbLink({ crumb, current }: { crumb: Crumb; current: boolean }) {
+function CrumbLink({
+  crumb,
+  current,
+  full,
+  onFollow,
+}: {
+  crumb: Crumb
+  current: boolean
+  full: boolean
+  onFollow?: () => void
+}) {
   const urls = useUrls()
   const ops = useFileOps()
   const drop = useDropTarget(crumb.path, ops?.index, (items, target) => void ops?.moveTo(items, target))
   return (
     <li
-      className={`${current ? 'min-w-[calc(8ch+0.75rem)] shrink-[0.01]' : 'min-w-[calc(5ch+0.75rem)] shrink-[8]'}`}
-      {...drop.props}
+      className={
+        full
+          ? 'max-w-full min-w-0'
+          : current
+            ? 'min-w-[calc(8ch+0.75rem)] shrink-[0.01]'
+            : 'min-w-[calc(5ch+0.75rem)] shrink-[8]'
+      }
+      {...(full ? {} : drop.props)}
     >
       <Link
         to={urls.folder(crumb.path)}
         aria-current={current ? 'page' : undefined}
-        className={`${TEXT_LINK} block max-w-40 rounded-md px-1.5 py-0.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 @xl/main:max-w-56 ${drop.over ? 'bg-primary/15 text-primary ring-2 ring-primary/40' : 'hover:bg-muted'} ${current ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+        onClick={onFollow}
+        className={`${TEXT_LINK} ${full ? 'flex min-h-11 max-w-full items-center' : 'block max-w-40 py-0.5 @xl/main:max-w-56'} rounded-md px-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${drop.over ? 'bg-primary/15 text-primary ring-2 ring-primary/40' : 'hover:bg-muted'} ${current ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
       >
         {/* The text is cut inside the link: a link that cuts its overflow would cut its tap box. */}
         <span className="block truncate">{crumb.name}</span>
