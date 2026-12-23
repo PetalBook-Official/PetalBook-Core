@@ -17,15 +17,20 @@ let root: Root | undefined
 let host: HTMLElement
 let width = 390
 let coarse = false
+let reduced = false
 const listeners = new Set<() => void>()
 beforeEach(() => {
   width = 390
-  coarse = false
+  coarse = reduced = false
   asks = ask = block = false
   vi.stubGlobal('matchMedia', (q: string) => ({
     get matches() {
       const max = /max-width: (\d+)px/.exec(q)
-      return (!!max && width <= Number(max[1])) || (coarse && q.includes('(pointer: coarse)'))
+      return (
+        (!!max && width <= Number(max[1])) ||
+        (coarse && q.includes('(pointer: coarse)')) ||
+        (reduced && q.includes('reduced-motion'))
+      )
     },
     addEventListener: (_: string, f: () => void) => listeners.add(f),
     removeEventListener: (_: string, f: () => void) => listeners.delete(f),
@@ -756,6 +761,266 @@ describe('a finger on the page', () => {
     await wait(3200)
     expect(step()).toBe(0)
     expect(at()).toBe('two')
+  }, 15_000)
+})
+
+// iOS's own swipe from the edge, as WKWebView has it: the touch closes a menu as a press beside it does, the page is told
+// that the finger was lifted when the system took it over, and the system goes back when it really is.
+describe('a swipe from the edge that the page is told was lifted', () => {
+  const point = (type: string, clientX: number, more = {}) =>
+    act(
+      async () =>
+        void window.dispatchEvent(
+          Object.assign(new Event(type), { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX, ...more }),
+        ),
+    )
+  // The press closes the topmost layer; the page then has the end of the touch.
+  const begin = async (close = 'done', x = 4) => {
+    await point('pointerdown', x)
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === close)!.click())
+    await point('touchstart', x)
+  }
+  const end = async (x = 4) => {
+    await point('pointerup', x)
+    await point('touchend', x)
+  }
+  const stayedOnce = async () => {
+    await still()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+    expect(step()).toBe(0)
+    expect(asked).toBe(0)
+    await back()
+    expect(at()).toBe('one')
+  }
+
+  it.each([
+    ['at once', 0, false],
+    ['a moment later', 4, false],
+    ['when the finger was held for long', 1500, false],
+    ['with reduced motion', 4, true],
+  ])('goes back once: %s', async (_, ms, less) => {
+    reduced = less
+    await boot()
+    await press('open a')
+    await begin()
+    await end()
+    await wait(ms)
+    window.history.back()
+    await stayedOnce()
+  })
+
+  it('goes back once when back comes before the end of the touch', async () => {
+    await boot()
+    await press('open a')
+    await begin()
+    await back()
+    await end()
+    await stayedOnce()
+  })
+
+  it('leaves the layer under the one it closed', async () => {
+    await boot()
+    await press('open a')
+    await press('open b')
+    await begin('done b')
+    await end()
+    await wait(4)
+    await back()
+    expect(shown()).toEqual(['a'])
+    expect(step()).toBe(1)
+    await back()
+    await stayedOnce()
+  })
+
+  it('goes back once when the page is touched again before a slow back arrives', async () => {
+    await boot()
+    await press('open a')
+    await begin()
+    await end()
+    await point('pointerdown', 200)
+    await point('touchstart', 200)
+    await end(200)
+    await wait(20)
+    window.history.back()
+    await stayedOnce()
+  })
+
+  it.each([
+    ['touch', () => point('pointerdown', 200)],
+    ['touch at the edge', () => point('pointerdown', 4)],
+    ['key', () => point('keydown', 0)],
+  ])('that came to nothing has its step taken away by the next %s', async (_, next) => {
+    await boot()
+    await press('open a')
+    await begin()
+    await end()
+    await wait(1100)
+    // Until then nothing shows that the finger is off the glass.
+    expect(step()).toBe(1)
+    await next()
+    await still()
+    await stayedOnce()
+  })
+
+  it('was only a tap when a click follows, and leaves no step behind', async () => {
+    await boot()
+    await press('open a')
+    await begin()
+    await end()
+    await point('click', 4, { detail: 1 })
+    await still()
+    await stayedOnce()
+  })
+
+  it('leaves no empty step under a page that is gone to meanwhile', async () => {
+    await boot()
+    await press('open a')
+    await begin()
+    await end()
+    await act(async () => void away('/three'))
+    await still()
+    expect(at()).toBe('three')
+    await back()
+    expect(at()).toBe('two')
+    expect(step()).toBe(0)
+  })
+
+  it('counts from the last of several touches at the edge', async () => {
+    await boot()
+    await press('open a')
+    await point('pointerdown', 4)
+    await end()
+    await wait(800)
+    await begin()
+    await end()
+    await wait(400)
+    await point('pointerdown', 200)
+    window.history.back()
+    await stayedOnce()
+  })
+
+  it('is one at the edge of what is seen of a page that is zoomed in', async () => {
+    vi.stubGlobal('visualViewport', { offsetLeft: 100, scale: 2, width: 195 })
+    await boot()
+    await press('open a')
+    await begin('done', 104)
+    await end(104)
+    await wait(4)
+    window.history.back()
+    await stayedOnce()
+  })
+
+  it('is waited for as long as the finger is held, where the system takes the touch away (Android)', async () => {
+    await boot()
+    await press('open a')
+    await begin()
+    await point('pointercancel', 4)
+    await point('touchcancel', 4)
+    await wait(3300)
+    window.history.back()
+    await stayedOnce()
+  }, 15_000)
+
+  it('is no swipe when it did not begin at an edge', async () => {
+    await boot()
+    await press('open a')
+    await begin('done', 200)
+    await end(200)
+    await stayedOnce()
+  })
+})
+
+// WebKit's swipe jumps over an entry a script made with no recent touch on the page, and over the one before it, which
+// it takes for the one the person is on. A search opened from a bar the app draws is such an entry. Chrome has the like.
+describe('a back that goes further than the step of the layer', () => {
+  it.each([
+    ['one page', -2],
+    ['two pages', -3],
+  ])('by %s closes the layer and stays on the page', async (_, by) => {
+    await boot()
+    await press('open menu')
+    await press('to a')
+    await press('done')
+    await press('open a')
+    block = true
+    await back(by)
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+    expect(window.location.pathname).toBe('/two')
+    expect(step()).toBe(0)
+    // Nobody was asked about unsaved text, and the page was never away.
+    expect(asked).toBe(0)
+    block = false
+    await back()
+    expect(at()).toBe('one')
+  })
+
+  it('closes only the topmost of two', async () => {
+    await boot()
+    await press('open a')
+    await press('open b')
+    await back(-3)
+    expect(shown()).toEqual(['a'])
+    expect(at()).toBe('two')
+    expect(step()).toBe(1)
+    await back(-2)
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('leaves a layer that refuses to close, with its step', async () => {
+    await boot()
+    await press('open a')
+    refuse = true
+    await back(-2)
+    expect(shown()).toEqual(['a'])
+    expect(at()).toBe('two')
+    expect(step()).toBe(1)
+  })
+
+  it('keeps an address that was changed under the layer', async () => {
+    const router = await boot()
+    await press('open popover')
+    await act(async () => filter('new'))
+    await back(-2)
+    expect(shown()).toEqual([])
+    expect(window.location.search).toBe('?f=new')
+    expect(router.state.location.search).toBe('?f=new')
+  })
+
+  it('pressed twice at once closes the layer and does not lose the way', async () => {
+    await boot()
+    await press('open a')
+    await press('open b')
+    window.history.go(-3)
+    await new Promise((r) => setTimeout(r, 1))
+    window.history.back()
+    await still()
+    expect(window.location.pathname).toBe(`/${at()}`)
+    expect(at()).toBe('two')
+  })
+
+  it('because the app asked for it leaves the page, also when it takes long', async () => {
+    await boot()
+    await press('open a')
+    const go = window.history.go.bind(window.history)
+    vi.spyOn(window.history, 'go').mockImplementation((by) => void setTimeout(() => go(by), 1300))
+    await act(async () => void away(-1))
+    await wait(1500)
+    await still()
+    expect(at()).toBe('one')
+  })
+
+  it('and cannot be made good is a page that was left', async () => {
+    const router = await boot()
+    await press('open a')
+    const go = window.history.go.bind(window.history)
+    vi.spyOn(window.history, 'go').mockImplementation(() => {})
+    go(-2)
+    await wait(5200)
+    expect(router.state.location.pathname).toBe('/one')
+    expect(at()).toBe('one')
   }, 15_000)
 })
 

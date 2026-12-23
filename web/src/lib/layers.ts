@@ -10,8 +10,17 @@ import { flushSync } from 'react-dom'
 // step on, and a layer that is closed by its own button takes its step back. The router never hears of these steps
 // (createOrgHistory, lib/orgAddress, sends its changes through here): it would ask about unsaved text when a menu closes.
 //
-// Chrome, and Android's WebView with it, jumps over steps that were made on a page nobody touched since it was come to.
-// A layer that opens by itself may be jumped over, and so may one that refused to close and is put back.
+// Two rules hold however the system's back arrives, by a button, a swipe or a key:
+//
+// 1. Back with a step on the page is for that step, however far the browser went. Browsers jump over entries a script
+//    made with no recent touch on the page: Chrome over those alone, WebKit's swipe over the entry before them too. A
+//    layer that opens by itself is such an entry, and so is one opened from a bar the app draws (iOS takes the touch
+//    that `callAsyncJavaScript` lends back before the step is made). When a page before is come to, the way there is
+//    undone, the topmost layer closes, and the router hears of neither (`returning`).
+// 2. One touch goes back once. A press at the edge closes a menu and may be the start of the swipe that goes back.
+//    WKWebView tells the page that it was lifted when the system takes it over, and goes back when the finger really
+//    is lifted: any time later. So the step such a touch leaves over is not taken back until something shows that the
+//    touch is over (`held`): a back takes it, a click says that it was a tap, or the person touches or types again.
 
 const BY_TOUCH = '(max-width: 767px), (pointer: coarse)'
 
@@ -19,7 +28,7 @@ interface Layer {
   close: () => void
   // How many steps it has: none with a mouse on a wide screen, or where the browser took none; one; or two where closing
   // may ask first. With two, the step that is left when it stays open is one the person did touch the page on, and back,
-  // pressed again before anything else is touched, comes to it and not to the page before (see above).
+  // pressed again before anything else is touched, comes to it, and the browser does not go to the page before.
   steps: number
   // The entry of the history it was opened on: known once nothing is on its way (`settle`), since a page that is being
   // left may be come back to. A layer that is still open on another page has no step there.
@@ -43,6 +52,12 @@ const open = new Set<Layer>()
 // How many steps of layers the browser stands on, above the page's own entry.
 let steps = 0
 let pageKey = 'default'
+// The page's place among the pages, as the router counts them: how far back a jump went.
+let pageIdx: number | undefined
+// On the way back to the page from one before it: the steps that are to be left on it.
+let returning: number | undefined
+// The page the app itself asked to go to from a layer (its `idx`), however long that takes to arrive.
+let askedFor: number | undefined
 // A `go` was asked for and has not arrived.
 let moving = false
 let gaveUp: ReturnType<typeof setTimeout> | undefined
@@ -59,6 +74,26 @@ let failed: ReturnType<typeof setTimeout> | undefined
 let touched = false
 const down = new Set<number>()
 let lifted: ReturnType<typeof setTimeout> | undefined
+// A touch that began at the edge has ended, for all the page is told: since when. `tap`: no other touch came after it.
+let edge = false
+let held: { since: number; tap: boolean } | undefined
+// From either side, as Android goes back from both. More than the systems take (iOS about 30, Android up to 40): too
+// much costs one back that only takes the step, too little costs the page.
+const EDGE = 48
+// The next touch shows that the swipe is over, unless it comes so soon that a slow back may still be on its way: then
+// the one after it does.
+const SOON = 1000
+
+// For a development build on a phone: `VITE_TRACE_LAYERS=1 npm run build` writes what happens to the console. In any
+// other build this is nothing.
+const trace = import.meta.env.VITE_TRACE_LAYERS
+  ? (what: string, more: object = {}) => {
+      const { idx, layer } = stateNow()
+      const active = win?.navigator.userActivation?.isActive
+      const at = { idx, layer, pageIdx, steps, want: count(layers), moving, returning, touched, held: !!held, active }
+      console.info(`[layers] ${Math.round(performance.now())} ${what} ${JSON.stringify({ ...more, ...at })}`)
+    }
+  : undefined
 
 const stateNow = () => (win?.history.state ?? {}) as State
 const keyOf = (s: State) => s.key ?? 'default'
@@ -72,8 +107,15 @@ function step(by: number) {
   clearTimeout(gaveUp)
   gaveUp = setTimeout(() => {
     moving = false
+    // The way back to the page was not taken: it was left after all, and the router is to know.
+    if (returning !== undefined) {
+      returning = undefined
+      steps = 0
+      win?.dispatchEvent(new PopStateEvent('popstate', { state: win.history.state }))
+    }
     release()
   }, 5000)
+  trace?.('go', { by })
   win?.history.go(by)
 }
 
@@ -114,17 +156,47 @@ function goneBy() {
   lifted = undefined
   touched = false
 }
+// Whether it is at the edge of what is seen, also when that is a part of the page (zoomed in).
+function atEdge(clientX: number) {
+  const seen = win?.visualViewport
+  const scale = seen?.scale ?? 1
+  const x = (clientX - (seen?.offsetLeft ?? 0)) * scale
+  return x < EDGE || x > (seen ? seen.width * scale : win!.innerWidth) - EDGE
+}
+
+// The touch at the edge is over.
+function letGo() {
+  held = undefined
+  settle()
+}
+function onSign(e: Event) {
+  if (!held) return
+  const soon = performance.now() - held.since < SOON
+  // (A click that a script makes has no `detail`.)
+  if (e.type === 'click' ? (e as MouseEvent).detail > 0 && (held.tap || !soon) : !soon) letGo()
+  else if (e.type === 'pointerdown') held.tap = false
+}
 function onTouch(e: Event) {
-  const { type, pointerType, pointerId, isPrimary } = e as PointerEvent
+  const { type, pointerType, pointerId, isPrimary, clientX } = e as PointerEvent
+  trace?.(type, { pointerType, clientX })
   if (pointerType === 'mouse') return
   if (type === 'pointerdown') {
     // The first of its kind: none before it is still down.
-    if (isPrimary) down.clear()
+    if (isPrimary) {
+      down.clear()
+      edge = false
+    }
     down.add(pointerId)
+    edge ||= atEdge(clientX)
   } else if (type === 'pointerup' || type === 'pointercancel') down.delete(pointerId)
   // One finger of several, or what is left of a touch the system took over.
   if (type === 'pointerup' && (down.size > 0 || lifted)) return
   goneBy()
+  if (edge && /up|end|cancel/.test(type) && !(e as TouchEvent).touches?.length) {
+    down.clear()
+    held = { since: performance.now(), tap: held?.tap ?? true }
+    return settle()
+  }
   if (type === 'pointerup' || (type === 'touchend' && !(e as TouchEvent).touches?.length)) {
     down.clear()
     return settle()
@@ -141,6 +213,7 @@ function onTouch(e: Event) {
 // A menu closes on `pointerdown`, which comes before `touchstart`. A pen may have no touches at all, and what is
 // taken off the page under the finger has no `touchend`.
 const TOUCH = ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'pointercancel', 'touchcancel']
+const SIGNS = ['pointerdown', 'click', 'keydown']
 
 /** Goes to another document, once what closes with the same press has taken its steps back: they would call it off. */
 export function leaveBy(go: () => void) {
@@ -163,7 +236,7 @@ function settle() {
   for (const l of layers) l.page ??= pageKey
   const want = count(layers)
   if (steps > want) {
-    if (!leaving && !touched) step(want - steps)
+    if (!leaving && !touched && !held) step(want - steps)
     return
   }
   // An entry the router did not make (a link to a place in the page) is marked, to be known when it is come back to.
@@ -171,6 +244,7 @@ function settle() {
   while (steps < want) {
     try {
       // `idx` stays the page's: the router counts pages by it, and never hears of the steps.
+      pageIdx = stateNow().idx
       win.history.pushState({ ...stateNow(), layer: steps + 1 }, '')
     } catch {
       // Safari takes only so many in a while. The layer is open all the same, without a step.
@@ -179,6 +253,7 @@ function settle() {
       return
     }
     steps++
+    trace?.('push')
   }
 }
 
@@ -212,11 +287,26 @@ function onPop(e: Event) {
     if (!at.layer) owed.delete(keyOf(at))
   }
   const s = stateNow()
-  const depth = s.layer ?? 0
+  trace?.('popstate')
+  // Not asked for here, and past the page: it is for the topmost step (rule 1).
+  if (steps > 0 && (!moving || returning !== undefined) && keyOf(s) !== pageKey && s.idx !== askedFor) {
+    const past = (pageIdx ?? NaN) - (s.idx ?? NaN)
+    if (past > 0) {
+      e.stopImmediatePropagation()
+      returning ??= steps - 1
+      goneBy()
+      held = undefined
+      return step(past)
+    }
+  }
+  const depth = returning ?? s.layer ?? 0
+  returning = askedFor = undefined
   // (Without `idx`, and without the mark `settle` gives, it is a link to a place in the page that was just followed.)
   const samePage = keyOf(s) === pageKey && (s.idx !== undefined || s.layer !== undefined) && (steps > 0 || depth > 0)
-  steps = depth
+  steps = s.layer ?? 0
+  pageIdx = s.idx
   moving = false
+  held = undefined
   if (lifted) goneBy()
   clearTimeout(gaveUp)
   if (!samePage) {
@@ -282,6 +372,7 @@ export function throughLayers(w: Window) {
   win?.removeEventListener('popstate', onPop, true)
   win?.removeEventListener('beforeunload', isLeft)
   win?.removeEventListener('pageshow', onShow)
+  for (const type of SIGNS) win?.removeEventListener(type, onSign, true)
   for (const type of TOUCH) win?.removeEventListener(type, onTouch, true)
   navigationOf(win)?.removeEventListener('navigate', onNavigate)
   navigationOf(win)?.removeEventListener('navigateerror', onFailed)
@@ -290,7 +381,8 @@ export function throughLayers(w: Window) {
   open.clear()
   waiting = []
   owed.clear()
-  moving = asked = leaving = false
+  moving = asked = leaving = edge = false
+  held = returning = askedFor = undefined
   goneBy()
   down.clear()
   clearTimeout(failed)
@@ -299,9 +391,12 @@ export function throughLayers(w: Window) {
   const s = stateNow()
   steps = s.layer ?? 0
   pageKey = keyOf(s)
+  pageIdx = s.idx
   if (steps > 0 && s.under) owe([])
   // Before the router's own, which is not to hear of every step.
   w.addEventListener('popstate', onPop, true)
+  // First: it takes back what the touch before left, and then the new one begins.
+  for (const type of SIGNS) w.addEventListener(type, onSign, { capture: true, passive: true })
   for (const type of TOUCH) w.addEventListener(type, onTouch, { capture: true, passive: true })
   const navigation = navigationOf(w)
   if (navigation) {
@@ -358,6 +453,7 @@ export function throughLayers(w: Window) {
             if (count(layers) >= steps) settle()
           }, 1000)
         }
+        if (steps > 0) askedFor = (pageIdx ?? NaN) + by
         w.history.go(by < 0 ? by - steps : by)
       }),
   }
