@@ -8,6 +8,7 @@ import { browserNotifyState, disableBrowserNotify, enableBrowserNotify } from '@
 import { tn } from '@/i18n/notify'
 import { addProblems } from '@/api/fixtures/data/area'
 import { invitedBy } from '@/api/fixtures/data/scenes'
+import { useSpaces, useUnreadCount } from '@/api/hooks'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { browserPrefs, setPrefsStore, type PrefsStore } from '@/lib/prefsStore'
 
@@ -209,5 +210,30 @@ describe('the notice itself', () => {
     await settle(() => m!.qc.getQueryData(['notifications', 'unread']) === 2, 'two')
     // jsdom's document is visible and has focus: nothing is shown over a page that is being looked at.
     expect(f.shown).toHaveLength(0)
+  })
+
+  it('reads the list of spaces again, with or without the opt-in: what came may be an invitation', async () => {
+    function Names() {
+      const names = useSpaces().data?.spaces.map((s) => s.name)
+      return (
+        <p data-testid="names" data-count={useUnreadCount().data}>
+          {names?.join()}
+        </p>
+      )
+    }
+    m = await mount(
+      <>
+        <BrowserNotifier />
+        <Names />
+      </>,
+      { signIn: true, fixtures: { mode: 'accounts' } },
+    )
+    const names = () => document.querySelector('[data-testid="names"]')!.textContent ?? ''
+    await settle(() => names() !== '', 'the spaces')
+    // Drawn, not only read: the notifier counts from what it has been drawn with.
+    await settle(() => document.querySelector('[data-testid="names"][data-count]') !== null, 'the first count')
+    invitedBy(m.fx, 'sharer', 'editor', '团队')
+    await m.qc.invalidateQueries({ queryKey: ['notifications', 'unread'] })
+    await settle(() => names().includes('团队'), 'the shared space in the list')
   })
 })

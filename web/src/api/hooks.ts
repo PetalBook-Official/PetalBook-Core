@@ -1,6 +1,6 @@
 // TanStack Query hooks over the API client.
 
-import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useMatch } from 'react-router'
 import {
   keepPreviousData,
@@ -149,6 +149,7 @@ export const keys = {
   connectionOwners: (provider: string) => ['connections', provider, 'owners'] as const,
   connectionRepos: (provider: string, which: string) => ['connections', provider, 'repos', which] as const,
   // A space an administrator opens without being a member of it.
+  soughtSpace: (space: string) => ['spaceSought', space] as const,
   viewedSpace: (space: string) => ['admin', 'spaces', 'view', space] as const,
   space: (space: string) => ['space', space] as const,
   tree: (space: string) => ['space', space, 'tree'] as const,
@@ -349,6 +350,70 @@ export function useRouteSpace(): string | null {
 // on, in place of the one used last.
 export const HeldSpace = createContext<string | null>(null)
 
+// A space that is named and is not in the list this tab has may have been shared with the person since the list was
+// read: the list is read once more for that id, and until that read ends nothing says the space is missing. A query, so
+// that all who ask share the read and it is made once for each id; an id the list has had is marked as read, for one
+// that leaves a list was just looked for.
+function useSoughtSpace(id: string | null, list: ReturnType<typeof useSpaces>) {
+  const qc = useQueryClient()
+  const listed = !!list.data?.spaces.some((s) => s.id === id)
+  const seeks = !!id && !!list.data && !listed
+  const key = keys.soughtSpace(id ?? '')
+  const q = useQuery({
+    queryKey: key,
+    enabled: seeks,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retryOnMount: useUnwatched(key),
+    queryFn: async () => {
+      await qc.refetchQueries({ queryKey: keys.spaces })
+      // Another change asked for the list again meanwhile, which ends the read above early: that one is waited for.
+      if (qc.getQueryState(keys.spaces)?.fetchStatus === 'fetching')
+        await qc.refetchQueries({ queryKey: keys.spaces }, { cancelRefetch: false })
+      const read = qc.getQueryState(keys.spaces)
+      if (read?.status === 'error') throw read.error
+      return true
+    },
+  })
+  // A list read since a failed one has answered too: the read is not made again, which would take an open page away.
+  const answered = q.isError && !!list.data && list.dataUpdatedAt > q.errorUpdatedAt
+  useEffect(() => {
+    const mark = keys.soughtSpace(id ?? '')
+    if (id && (answered || (listed && qc.getQueryData(mark) === undefined))) qc.setQueryData(mark, true)
+  }, [id, listed, answered, qc])
+  return {
+    seeking: seeks && q.data === undefined && !q.isError,
+    // A list read since the failure has answered.
+    unread: seeks && q.isError && q.errorUpdatedAt >= list.dataUpdatedAt ? q : null,
+  }
+}
+
+// Where a space that the current organization's list does not have is being looked for among the person's other
+// organizations (components/spaces/SettingsSpacePlace): until that ends it is not known to be missing.
+export const SpaceElsewhere = createContext<{
+  space: string
+  pending: boolean
+  failed: Error | null
+  retry: () => void
+} | null>(null)
+
+// The space of open settings that is being gone to in another organization: outside the settings, where SpaceElsewhere
+// does not reach, it counts as still looked for, so that no page of it is drawn behind them.
+let spaceAway: string | null = null
+const awayListeners = new Set<() => void>()
+function setSpaceAway(space: string | null) {
+  spaceAway = space
+  awayListeners.forEach((fn) => fn())
+}
+export function holdSpaceAway(space: string): () => void {
+  setSpaceAway(space)
+  return () => setSpaceAway(null)
+}
+const onSpaceAway = (fn: () => void) => {
+  awayListeners.add(fn)
+  return () => void awayListeners.delete(fn)
+}
+
 // The space whose pages are shown: the one in the address, else the one `of` or a HeldSpace names, else (on the
 // account pages, which have none) the one this tab used last if it still exists, else the first. A space that is named
 // is the one, though the person cannot open it: nothing of another stands in for it. `failed` says that asking for it
@@ -369,22 +434,41 @@ export function useActiveSpace(of: string | null = null): {
   // A space that is named (or, without a name, the one used last) and is not
   // the person's own may still be one an administrator can open.
   const listed = mine.some((s) => s.id === wanted)
+  const { seeking, unread } = useSoughtSpace(named, list)
   const viewed = useViewedSpace(wanted, !!list.data && !!wanted && !listed)
+  const other = useContext(SpaceElsewhere)
+  const elsewhere = !listed && other?.space === wanted ? other : null
+  const away = useSyncExternalStore(onSpaceAway, () => spaceAway)
+  const gone = !listed && !elsewhere && !!wanted && away === wanted
   // A view the server says is open adds the permission to read, and nothing else.
   const open = !!openView(viewed.data?.view)
+  // It is not used for a space that is in the list after all, nor while the list could not be read: that may yet show
+  // the space to be the person's own, and the administrator's way in is not a member's.
+  const way = listed || unread || elsewhere?.failed ? undefined : viewed.data
   const seen =
-    viewed.data && open && !viewed.data.permissions.includes('read')
-      ? { ...viewed.data, permissions: [...viewed.data.permissions, 'read' as const] }
-      : viewed.data
+    way && open && !way.permissions.includes('read')
+      ? { ...way, permissions: [...way.permissions, 'read' as const] }
+      : way
   const spaces = seen ? [...mine, seen] : mine
   const id = named ?? (wanted && spaces.some((s) => s.id === wanted) ? wanted : (spaces[0]?.id ?? null))
   // What is already there is not lost by a later read of it that fails. (A query that is not asked any more keeps its
   // old error: hence `listed`.)
   const asked = list.data === undefined ? list : !listed && viewed.data === undefined ? viewed : null
-  const failed = asked?.error
-    ? { message: asked.error.message, error: asked.error, retry: () => void asked.refetch() }
+  // That the space could not be gone to says more than what asking for it here said.
+  const broken = elsewhere?.failed
+    ? { error: elsewhere.failed, refetch: elsewhere.retry }
+    : asked?.error || listed
+      ? asked
+      : unread
+  const failed = broken?.error
+    ? { message: broken.error.message, error: broken.error, retry: () => void broken.refetch() }
     : null
-  return { id, spaces, resolving: list.isPending || viewed.isLoading, failed }
+  return {
+    id,
+    spaces,
+    resolving: list.isPending || seeking || viewed.isLoading || !!elsewhere?.pending || gone,
+    failed,
+  }
 }
 
 // An administrator may do everything in every space, but a space they are not a
