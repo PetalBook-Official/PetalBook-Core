@@ -18,7 +18,7 @@ import (
 	"petalbook.app/core/engine/page"
 )
 
-var phoneSeeds = flag.Int("phones", 8, "how many runs TestTwoPhonesRandomly makes")
+var phoneSeeds = flag.Int("phones", 10, "how many runs TestTwoPhonesRandomly makes")
 
 // Two phones and the people at the web and in the folder write, move, delete and
 // make copies of files by hand, answers are lost, requests arrive a second time,
@@ -56,6 +56,7 @@ type phoneWorld struct {
 	half   map[string]map[int]bool
 	phones []*simPhone
 	log    []string
+	last   map[string]string // the files when they were looked at last
 }
 
 type simPhone struct {
@@ -553,15 +554,21 @@ func (w *phoneWorld) unsent() string {
 
 func (w *phoneWorld) check(when string) {
 	w.t.Helper()
-	has := w.unsent()
-	for _, text := range files(w.t, w.s) {
+	has, now := w.unsent(), files(w.t, w.s)
+	for _, text := range now {
 		has += text + "\n"
 	}
 	for m := range w.alive {
 		if !strings.Contains(has, m+"\n") {
+			for p, text := range w.last {
+				if strings.Contains(text, m+"\n") {
+					w.note("it was at %s, page %s", p, page.Parse([]byte(text)).Meta().ID())
+				}
+			}
 			w.fail("%s: %s is lost", when, m)
 		}
 	}
+	w.last = now
 }
 
 // kept has every page be there that a change names and does not delete, when it
