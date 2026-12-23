@@ -278,6 +278,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   subject_fixed:
     '已有账号关联到这个提供方，所以主体的路径和用户信息地址的主机不能再改。请先删除这个提供方，或移除它已关联的账号。',
   name_taken: '这个名称已被占用，请更换。',
+  ref_refused: 'GitHub 拒绝更改分支或标签：组织或仓库的规则对其进行了保护。',
   push_failed: '无法将内容推送到仓库，空间未创建。',
   repo_not_in_installation: '这个仓库不在已安装的应用范围内，请在平台上将它加入。',
   app_not_installed: '这个应用尚未安装到该账号上，请先安装。',
