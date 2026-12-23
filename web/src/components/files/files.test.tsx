@@ -356,7 +356,7 @@ describe('breadcrumbs', () => {
     expect(first!.className).toContain('max-w-40')
     for (const li of document.querySelectorAll('nav li')) expect(li.className).not.toMatch(/shrink-\[/)
     // To a finger a name of one letter is 44 px wide too.
-    for (const link of [first, current]) expect(link!.className).toContain('pointer-coarse:min-w-11')
+    for (const link of [first, current]) expect(link!.className.split(' ')).toContain('touch-hit')
   })
 })
 

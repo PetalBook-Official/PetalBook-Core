@@ -111,7 +111,7 @@ describe('the floating bars', () => {
     expect(rule(pill)).toContain(
       'background-color: color-mix(in oklab, var(--bar-ground), var(--bar-pill-tint) var(--bar-pill-mix));',
     )
-    // Its colour is one line to change, and is the theme's own: no colour is written down.
+    // Its color is one line to change, and is the theme's own: no color is written down.
     expect(css.split('--bar-pill-tint:')).toHaveLength(2)
     expect(css).toContain('--bar-pill-tint: var(--primary);')
     expect(rule(`${pill}[data-gone]`)).toContain('display: none')
@@ -136,7 +136,7 @@ describe('the floating bars', () => {
   })
 })
 
-// The colours as the browser mixes them (`color-mix(in oklab, …)`), from `#rrggbb` or `oklch(…)`.
+// The colors as the browser mixes them (`color-mix(in oklab, …)`), from `#rrggbb` or `oklch(…)`.
 type Lab = [number, number, number]
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
 const gamma = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
@@ -178,7 +178,7 @@ describe('the pill in every theme', () => {
   // The default theme is written in index.css alone.
   const own = (block: string, name: string) =>
     new RegExp(`\\n${block} \\{[\\s\\S]*?\\n {4}--${name}: (oklch\\([^)]*\\));`).exec(index)![1]!
-  // How much of the theme's colour is in it: the mode's share, or the theme's own where it has one.
+  // How much of the theme's color is in it: the mode's share, or the theme's own where it has one.
   const share = (palette: string, mode: 'light' | 'dark') => {
     const at = (selector: string) => {
       const found = new RegExp(
@@ -203,7 +203,7 @@ describe('the pill in every theme', () => {
     }),
   )
 
-  it.each(themes)('%s, %s: the icon in the theme’s colour is 3:1 against it', (id, mode, bg, fg, brand) => {
+  it.each(themes)('%s, %s: the icon in the theme’s color is 3:1 against it', (id, mode, bg, fg, brand) => {
     // What a capsule has for a ground (--bar-ground).
     const ground = mode === 'dark' ? mixed(lab(fg), 0.137, lab(bg)) : lab(bg)
     const pill = mixed(lab(brand), share(id, mode), ground)
@@ -212,7 +212,7 @@ describe('the pill in every theme', () => {
     expect(contrast(hex(pill), hex(ground))).toBeGreaterThan(1.08)
   })
 
-  it('has about 13 % of the theme’s colour by day and 22 % by night', () => {
+  it('has about 13 % of the theme’s color by day and 22 % by night', () => {
     expect([share('default', 'light'), share('default', 'dark')]).toEqual([0.13, 0.22])
   })
 })
