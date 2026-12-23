@@ -349,14 +349,14 @@ export const githubZhCN: GitHubMessages = {
     loadFailed: '无法读取 GitHub App',
     title: 'GitHub App',
     intro:
-      '整台服务器共用一个 GitHub App。推荐使用下方的按钮，由系统在 GitHub 上创建。也可以在 GitHub 上手动创建（设置中的 Developer settings）：需可安装到任意账号，勾选「Request user authorization (OAuth) during installation」，权限包括 Contents（读写）、Metadata（只读）、Administration（读写），并启用 webhook（地址见下方，并设置一个 secret），然后将 App 的信息填写在此处。密钥和各个 secret 加密保存，保存后不再显示。',
+      '整台服务器共用一个 GitHub App。推荐使用下方的按钮，由系统在 GitHub 上创建。也可以在 GitHub 上手动创建（设置中的 Developer settings）：需可安装到任意账号，勾选「Request user authorization (OAuth) during installation」，权限包括 Contents（读写）、Metadata（只读）、Repository creation（读写），并启用 webhook（地址见下方，并设置一个 secret），然后将 App 的信息填写在此处。只有需要由服务器删除站点存储组织中的仓库时，才需要 Administration 权限。密钥和各个 secret 加密保存，保存后不再显示。',
     openApp: '在 GitHub 上打开',
     fingerprint: '密钥指纹',
     permissions: '权限',
     usage: '使用情况',
     usageValue: (spaces: number, users: number) => `${spaces} 个空间通过它同步，${users} 个用户已连接`,
     missing: (list: readonly string[]) =>
-      `App 缺少这些权限：${[...list].join('、')}。仍可保存，但缺少 Administration 时只能将空间连接到已有的仓库；同步需要 Contents。在 GitHub 上修改后请点击「重新检查」。`,
+      `App 缺少这些权限：${[...list].join('、')}。仍可保存，但缺少 Repository creation 时只能将空间连接到已有的仓库；同步需要 Contents。在 GitHub 上修改后请点击「重新检查」。`,
     userAuthOff:
       '用户暂时无法连接自己的 GitHub 账号：需要下方的 client id 和 secret，以及服务器的公开地址（--public-url）。',
     recheck: '重新检查',
@@ -371,7 +371,7 @@ export const githubZhCN: GitHubMessages = {
     anyAccountYes: 'App 可以安装到任意账号。',
     createTitle: '在 GitHub 上创建 App',
     createHelp:
-      '一键在 GitHub 上创建配置正确的 App：可安装到任意账号，安装时请求授权，带 Administration、Contents、Metadata 权限，不使用 webhook。GitHub 会先显示将要创建的内容，请你确认；确认后返回此处，详情将自动保存。',
+      '一键在 GitHub 上创建配置正确的 App：可安装到任意账号，安装时请求授权，带 Repository creation、Contents、Metadata 权限，不使用 webhook。只有需要由服务器删除站点存储组织中的仓库时，才需要 Administration 权限。GitHub 会先显示将要创建的内容，请你确认；确认后返回此处，详情将自动保存。',
     createOrg: '组织（可选）',
     createOrgHelp: '留空则创建在你自己的 GitHub 账号下。',
     createName: 'App 名称（可选）',
