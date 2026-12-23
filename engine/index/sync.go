@@ -79,13 +79,18 @@ type known struct{ size, mtimeNs int64 }
 // start-up, on a reindex, and when a lookup misses (throttled), never per
 // request otherwise.
 func (x *Index) Sync(src Source, full bool) (Stats, error) {
-	return x.SyncContext(context.Background(), src, full)
+	return x.sync(context.Background(), src, full, x.sliceTime)
 }
 
-// SyncContext is Sync whose wait for a slot of the server's for big syncs ends
-// with ctx (with ctx's error, and nothing synced). Once it has its slot the
-// sync runs to its end.
-func (x *Index) SyncContext(slotCtx context.Context, src Source, full bool) (Stats, error) {
+// SyncOpening is Sync for an index that nobody else has yet, when its space is
+// opened: its slices are long, which is faster. Its wait for a slot of the
+// server's for big syncs ends with ctx (with ctx's error, and nothing synced).
+// Once it has its slot the sync runs to its end.
+func (x *Index) SyncOpening(ctx context.Context, src Source) (Stats, error) {
+	return x.sync(ctx, src, false, max(x.sliceTime, openSliceTime))
+}
+
+func (x *Index) sync(slotCtx context.Context, src Source, full bool, slice time.Duration) (Stats, error) {
 	start := time.Now()
 	ctx := context.Background()
 
@@ -137,20 +142,22 @@ func (x *Index) SyncContext(slotCtx context.Context, src Source, full bool) (Sta
 		big = true
 	}
 	// The write lock is held since the comparison: a write from here on takes
-	// its paths out of pending.
-	x.pending = make(map[string]bool, len(b.todo))
-	for _, f := range b.todo {
-		x.pending[f.Rel] = true
-	}
+	// its paths out of pending, and goes to the new full-text table too.
+	x.partial = true
+	b.expect()
 	if big {
 		// The writer's cache is large only for as long as a big sync needs it.
 		x.setWriteCache(ctx, x.limits.bulkCache())
 	}
+	err := x.newText(ctx, full)
 	x.wmu.Unlock()
 	defer func() {
 		x.wmu.Lock()
 		defer x.unlockWrite()
 		x.pending = nil
+		if x.textNew {
+			x.dropNewText(ctx)
+		}
 		if big {
 			x.setWriteCache(ctx, writeCacheKiB)
 		}
@@ -161,20 +168,21 @@ func (x *Index) SyncContext(slotCtx context.Context, src Source, full bool) (Sta
 			x.bigSyncHook(tx)
 		}
 	}
-	err := x.slices(b.editors, false, first, b.step())
+	if err == nil {
+		err = x.slices(slicing{time: slice, editors: b.editors, first: first}, b.step())
+	}
 	if err == nil && len(b.todo) > 1000 {
-		if err = x.mergeText(ctx); !full {
+		if err = x.mergeText(slice); !full {
 			err = nil // the index is right without it
 		}
 	}
 	if err != nil && full && !x.isClosed() {
-		// Tables that are damaged cannot be changed row by row. Emptied and
-		// filled again in one transaction they are whole; writes wait for this one.
-		err = x.slices(b.editors, true, first, b.step())
+		err = b.whole(ctx, first)
 	}
 	if err != nil {
 		return Stats{}, err
 	}
+	x.partial = false
 	st := b.st
 	x.wmu.Lock()
 	defer x.unlockWrite()
@@ -205,7 +213,35 @@ type build struct {
 	st      Stats
 }
 
-// walk lists and stats the source, without any lock.
+// expect notes the files that are to be read. Hold wmu.
+func (b *build) expect() {
+	b.x.respelled = map[string]string{}
+	b.x.pending = make(map[string]bool, len(b.todo))
+	for _, f := range b.todo {
+		b.x.pending[f.Rel] = true
+	}
+}
+
+// whole is a full sync in one transaction, for tables that are damaged and cannot
+// be changed row by row: emptied and filled again they are whole. Writes wait for
+// all of it. The files are looked at again under the lock: what was written since
+// the first walk is told to the index no second time.
+func (b *build) whole(ctx context.Context, first func(*sql.Tx)) error {
+	b.x.wmu.Lock()
+	defer b.x.unlockWrite()
+	b.x.dropNewText(ctx)
+	if err := b.walk(); err != nil {
+		return err
+	}
+	if err := b.compare(ctx); err != nil {
+		return err
+	}
+	b.expect()
+	_, err := b.x.slice(slicing{whole: true, editors: b.editors, first: first}, b.step())
+	return err
+}
+
+// walk lists and stats the source.
 func (b *build) walk() error {
 	b.disk, b.dirs, b.folded = map[string]FileInfo{}, map[string]bool{"": true}, nil
 	return b.src.Walk(
@@ -274,6 +310,18 @@ func (b *build) writtenSince(p string) bool {
 	return err != nil || qi.Size != fi.Size || qi.MtimeNs != fi.MtimeNs
 }
 
+// respelled reports whether a write gave the file at p a new name that differs
+// only in case, and p still finds it, as on a file system that ignores case.
+func (b *build) respelled(p string) bool {
+	now, ok := b.x.respelled[p]
+	if !ok {
+		return false
+	}
+	was, err := b.src.Stat(p)
+	is, err2 := b.src.Stat(now)
+	return err == nil && err2 == nil && was.Size == is.Size && was.MtimeNs == is.MtimeNs
+}
+
 // holds reports whether the file at p keeps the id the index has for it: it is
 // there, and is not one that this sync has still to read.
 func (b *build) holds(p string) bool {
@@ -310,8 +358,16 @@ func (b *build) step() func(w *writer) (done bool, err error) {
 			return false, w.addFolders(b.dirs, b.src.DirExists)
 		case files:
 			hi := min(next+4*x.limits.readers(), len(b.todo))
-			for i, r := range x.loadBatch(b.src, b.todo[next:hi], x.limits.readers(), x.rules.Load()) {
-				if err := b.put(w, b.todo[next+i].Rel, r); err != nil {
+			read := make([]FileInfo, 0, hi-next)
+			for _, f := range b.todo[next:hi] {
+				if x.pending[f.Rel] && !b.respelled(f.Rel) {
+					read = append(read, f)
+				} else {
+					b.count(f.Rel) // a write said since what is there
+				}
+			}
+			for i, r := range x.loadBatch(b.src, read, x.limits.readers(), x.rules.Load()) {
+				if err := b.put(w, read[i].Rel, r); err != nil {
 					return false, err
 				}
 			}
@@ -342,6 +398,9 @@ func (b *build) step() func(w *writer) (done bool, err error) {
 			return true, nil
 		}
 		if err := w.dropStray(); err != nil {
+			return false, err
+		}
+		if err := w.useNewText(); err != nil {
 			return false, err
 		}
 		// Every page was checked against these rules just now, unless there are
@@ -376,72 +435,202 @@ func (b *build) put(w *writer, rel string, r loaded) error {
 			return err
 		}
 	}
+	b.count(rel)
+	return nil
+}
+
+func (b *build) count(rel string) {
 	if _, existed := b.have[rel]; existed && !b.full {
 		b.st.Updated++
 	} else {
 		b.st.Added++
 	}
-	return nil
 }
 
-// sliceTime is about how long a sync holds the write lock at a time. It gives
-// it back sooner when a write waits for it.
-const sliceTime = 50 * time.Millisecond
+// sliceTime is about how long a sync holds the write lock at a time while nobody
+// waits for it: a write that comes ends the slice after the files being read, so
+// this decides how many commits a rebuild makes, and hardly how long a save waits.
+const sliceTime = 500 * time.Millisecond
 
 var errClosed = errors.New("the index is closed")
 
+// openSliceTime is the same for SyncOpening. It is what is lost of it when the
+// process ends meanwhile.
+const openSliceTime = 5 * time.Second
+
+// slicing is how the parts of a sync are put into transactions.
+type slicing struct {
+	time    time.Duration
+	whole   bool // one transaction, however long
+	editors map[string]Editor
+	first   func(*sql.Tx) // called in the first one
+}
+
 // slices calls step, in one short transaction after another, until it is done.
-// Each transaction is a write like any other. With whole it is one transaction,
-// however long. first is called in the first.
-func (x *Index) slices(editors map[string]Editor, whole bool, first func(*sql.Tx), step func(*writer) (done bool, err error)) error {
-	ctx := context.Background()
-	slice := func() (done bool, err error) {
-		x.wmu.Lock()
-		defer x.unlockWrite()
-		if x.isClosed() {
-			return false, errClosed
-		}
-		tx, err := x.wdb.BeginTx(ctx, nil)
-		if err != nil {
-			return false, err
-		}
-		defer tx.Rollback()
-		w := x.newWriter(ctx, tx)
-		defer w.close()
-		w.editors, w.whole = editors, whole
-		if first != nil {
-			first(tx)
-			first = nil
-		}
-		for start := time.Now(); !done; {
-			if done, err = step(w); err != nil {
-				return false, err
-			}
-			if !whole && (time.Since(start) >= x.sliceTime || x.wmu.wanted()) {
-				break
-			}
-		}
-		if err := w.finish(); err != nil {
-			return false, err
-		}
-		return done, x.commit(tx)
-	}
+// Each transaction is a write like any other.
+func (x *Index) slices(o slicing, step func(*writer) (done bool, err error)) error {
 	for {
-		done, err := slice()
+		x.wmu.Lock()
+		done, err := x.slice(o, step)
+		x.unlockWrite()
 		if done || err != nil {
 			return err
 		}
+		o.first = nil
 		if x.sliceHook != nil {
 			x.sliceHook()
 		}
 	}
 }
 
+// slice is one of those transactions. Hold wmu.
+func (x *Index) slice(o slicing, step func(*writer) (done bool, err error)) (done bool, err error) {
+	if x.isClosed() {
+		return false, errClosed
+	}
+	ctx := context.Background()
+	tx, err := x.wdb.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	w := x.newWriter(ctx, tx)
+	defer w.close()
+	w.editors, w.whole, w.syncs = o.editors, o.whole, true
+	if o.first != nil {
+		o.first(tx)
+	}
+	for start := time.Now(); !done; {
+		if done, err = step(w); err != nil {
+			return false, err
+		}
+		if !o.whole && (time.Since(start) >= o.time || x.wmu.wanted()) {
+			break
+		}
+	}
+	if err := w.finish(); err != nil {
+		return false, err
+	}
+	if err := x.commit(tx); err != nil {
+		return false, err
+	}
+	if w.newTextUsed {
+		x.textNew = false
+	}
+	return done, nil
+}
+
+// A full sync makes the full-text table anew, beside the one that is searched
+// meanwhile, and puts it in its place at the end: a table without content cannot
+// be checked against the pages, and taking each text out of it to put the same in
+// again is slower. Until then every write goes to both (textNew).
+
+const newTextTable = `CREATE VIRTUAL TABLE fts_new USING fts5(` + ftsColumns + `, content='', contentless_delete=1, ` + ftsTokenize + `)`
+
+// newText begins the new table, for a full sync, and removes what a process that
+// ended left of one. Hold wmu.
+func (x *Index) newText(ctx context.Context, full bool) error {
+	x.dropNewText(ctx)
+	if !full {
+		return nil
+	}
+	_, err := x.wdb.ExecContext(ctx, newTextTable)
+	x.textNew = err == nil
+	return err
+}
+
+func (x *Index) dropNewText(ctx context.Context) {
+	x.textNew = false
+	x.wdb.ExecContext(ctx, `DROP TABLE IF EXISTS fts_new`)
+}
+
+// useNewText puts the new full-text table in the place of the old one.
+func (w *writer) useNewText() error {
+	if !w.x.textNew {
+		return nil
+	}
+	var missing int
+	if err := w.queryRow(`SELECT count(*) FROM pages WHERE rowid NOT IN (SELECT id FROM fts_new_docsize)`).Scan(&missing); err != nil {
+		return err
+	}
+	if missing > 0 {
+		return fmt.Errorf("the new full-text table lacks %d pages", missing)
+	}
+	for _, q := range []string{`DROP TABLE fts`, `ALTER TABLE fts_new RENAME TO fts`} {
+		if _, err := w.tx.ExecContext(w.ctx, q); err != nil {
+			return err
+		}
+	}
+	w.newTextUsed = true
+	return nil
+}
+
+// dropText takes the text of a page out of the full-text table.
+func (w *writer) dropText(rowid int64) error {
+	if w.x.textNew {
+		if _, err := w.exec(`DELETE FROM fts_new WHERE rowid = ?`, rowid); err != nil {
+			return err
+		}
+	}
+	_, err := w.exec(`DELETE FROM fts WHERE rowid = ?`, rowid)
+	return err
+}
+
+// putText puts the text of a page in. With kept the table has it already, as
+// it is: only a new table needs it.
+func (w *writer) putText(rowid int64, e *Entry, kept bool) error {
+	if w.x.textNew {
+		if kept {
+			if _, err := w.exec(`DELETE FROM fts_new WHERE rowid = ?`, rowid); err != nil {
+				return err
+			}
+		}
+		if _, err := w.exec(`INSERT INTO fts_new(rowid, title, subtitle, source, body) VALUES (?,?,?,?,?)`, rowid, e.ftsTitle, e.ftsSubtitle, e.ftsSource, e.ftsBody); err != nil {
+			return err
+		}
+	}
+	if kept {
+		return nil
+	}
+	_, err := w.exec(`INSERT INTO fts(rowid, title, subtitle, source, body) VALUES (?,?,?,?,?)`, rowid, e.ftsTitle, e.ftsSubtitle, e.ftsSource, e.ftsBody)
+	return err
+}
+
+// HoldSyncs keeps every sync of the index from going on until release is called,
+// for a caller that takes what the index does not have for what is not there: in
+// the middle of a sync a file may be neither a page nor a problem. ok is false,
+// and nothing is held, while one is under way or when the last did not end well.
+func (x *Index) HoldSyncs() (release func(), ok bool) {
+	if !x.syncing.TryLock() {
+		return nil, false
+	}
+	if x.partial {
+		x.syncing.Unlock()
+		return nil, false
+	}
+	return x.syncing.Unlock, true
+}
+
+// Syncing reports whether a sync is under way.
+func (x *Index) Syncing() bool {
+	if !x.syncing.TryLock() {
+		return true
+	}
+	x.syncing.Unlock()
+	return false
+}
+
+// WaitSync returns when the sync under way, if there is one, has ended.
+func (x *Index) WaitSync() {
+	x.syncing.Lock()
+	x.syncing.Unlock()
+}
+
 // mergeText makes the full-text index one segment again after a big load, as
 // its command optimize does, a part at a time.
-func (x *Index) mergeText(ctx context.Context) error {
+func (x *Index) mergeText(slice time.Duration) error {
 	pages := -mergePages // negative: begin to merge everything; then go on
-	return x.slices(nil, false, nil, func(w *writer) (bool, error) {
+	return x.slices(slicing{time: slice}, func(w *writer) (bool, error) {
 		var before, after int64
 		if err := w.queryRow(`SELECT total_changes()`).Scan(&before); err != nil {
 			return false, err
@@ -571,37 +760,54 @@ func (x *Index) loadBatch(src Source, files []FileInfo, workers int, rules *Type
 // Put indexes one page file after the server wrote it. It returns false when
 // the file is not a usable page (and records why).
 func (x *Index) Put(rel string, data []byte, mtimeNs int64) (bool, error) {
+	ok, _, err := x.Write(rel, data, mtimeNs)
+	return ok, err
+}
+
+// Write is Put that also says where the index had the page before, when that is
+// another path ("" when not). Unless the caller moved it from there, that file has
+// the same id and is to be looked at again (Refresh).
+func (x *Index) Write(rel string, data []byte, mtimeNs int64) (ok bool, from string, err error) {
 	x.wmu.Lock()
 	defer x.unlockWrite()
 	ctx := context.Background()
 	tx, err := x.wdb.BeginTx(ctx, nil)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	defer tx.Rollback()
 	w := x.newWriter(ctx, tx)
 	defer w.close()
 
 	e, prob := BuildEntry(rel, data, mtimeNs)
-	ok := e != nil
-	if ok {
+	if ok = e != nil; ok {
+		if err := tx.QueryRowContext(ctx, `SELECT path FROM pages WHERE id = ?`, e.ID).Scan(&from); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, "", err
+		}
+		if from == rel {
+			from = ""
+		}
 		x.annotate(e, x.rules.Load())
 		if conflict, err := w.upsert(e, nil); err != nil {
-			return false, err
+			return false, "", err
 		} else if conflict != "" {
-			return false, fmt.Errorf("id %s is already used by %s", e.ID, conflict)
+			return false, "", fmt.Errorf("id %s is already used by %s", e.ID, conflict)
 		}
 	} else if err := w.setProblem(FileInfo{Rel: rel, Size: int64(len(data)), MtimeNs: mtimeNs}, prob, "", page.Rev(data)); err != nil {
-		return false, err
+		return false, "", err
 	}
 	if err := w.finish(); err != nil {
-		return false, err
+		return false, "", err
 	}
-	return ok, x.commit(tx)
+	return ok, from, x.commit(tx)
 }
 
 // Remove drops a page from the index by id.
-func (x *Index) Remove(id string) error {
+func (x *Index) Remove(id string) error { return x.RemoveAt(id, "") }
+
+// RemoveAt is Remove for the page as it is at rel ("" for anywhere): when a file
+// at another path has its id by now, that one stays.
+func (x *Index) RemoveAt(id, at string) error {
 	x.wmu.Lock()
 	defer x.unlockWrite()
 	ctx := context.Background()
@@ -617,6 +823,9 @@ func (x *Index) Remove(id string) error {
 		return nil
 	} else if err != nil {
 		return err
+	}
+	if at != "" && rel != at {
+		return nil
 	}
 	if err := w.removePath(rel); err != nil {
 		return err
@@ -744,6 +953,10 @@ type writer struct {
 	fresh bool
 	// whole says this transaction is a whole sync, not a slice of one.
 	whole bool
+	// syncs says this is a write of a Sync, not one that comes in between.
+	syncs bool
+	// newTextUsed: the new full-text table is in its place with this transaction.
+	newTextUsed bool
 	// editors are the editors of the rows this transaction deleted, by page id:
 	// a page whose file changed is deleted and inserted again by a sync, and
 	// so is one that moved to another path, and what Git said of it stays
@@ -799,7 +1012,6 @@ func (w *writer) clearAll() error {
 
 // removePath deletes whatever the index holds for a file path.
 func (w *writer) removePath(rel string) error {
-	delete(w.x.pending, rel)
 	if err := w.removeIfPage(rel); err != nil {
 		return err
 	}
@@ -827,7 +1039,10 @@ func (w *writer) deleteRow(rowid int64) error {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM asset_refs WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM anchors WHERE page = ?`, `DELETE FROM fts WHERE rowid = ?`, `DELETE FROM excerpts WHERE rowid = ?`, `DELETE FROM pages WHERE rowid = ?`} {
+	if err := w.dropText(rowid); err != nil {
+		return err
+	}
+	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM asset_refs WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM anchors WHERE page = ?`, `DELETE FROM excerpts WHERE rowid = ?`, `DELETE FROM pages WHERE rowid = ?`} {
 		if _, err := w.exec(q, rowid); err != nil {
 			return err
 		}
@@ -871,16 +1086,19 @@ func (w *writer) removeIfPage(rel string) error {
 func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, err error) {
 	delete(w.x.pending, e.Path)
 	var rowid int64
-	var oldPath, oldFolder, oldKey string
+	var oldPath, oldFolder, oldKey, oldRev string
 	var oldUntitled bool
 	found := true
-	if err := w.queryRow(`SELECT rowid, path, folder, title_key, untitled FROM pages WHERE id = ?`, e.ID).Scan(&rowid, &oldPath, &oldFolder, &oldKey, &oldUntitled); errors.Is(err, sql.ErrNoRows) {
+	if err := w.queryRow(`SELECT rowid, path, folder, title_key, untitled, rev FROM pages WHERE id = ?`, e.ID).Scan(&rowid, &oldPath, &oldFolder, &oldKey, &oldUntitled, &oldRev); errors.Is(err, sql.ErrNoRows) {
 		found = false
 	} else if err != nil {
 		return "", err
 	}
 	if found && oldPath != e.Path && onDisk != nil && onDisk(oldPath) {
 		return oldPath, nil
+	}
+	if found && !w.syncs && w.x.pending[oldPath] && oldPath != e.Path && page.NameKey(oldPath) == page.NameKey(e.Path) {
+		w.x.respelled[oldPath] = e.Path
 	}
 	// Another page at this path whose id was edited away: that row is stale.
 	if !w.fresh {
@@ -901,6 +1119,7 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 		tagsJSON(e.Tags), e.Created, e.CreatedKey, e.MtimeNs, e.Size, e.Rev, e.PropsJSON, e.PartialJSON, e.Icon, e.Color, e.Cover}
 	titleKey := strings.ToLower(e.Title)
 	var oldAnchors []string
+	sameText := found && w.syncs && w.x.textNew && oldRev == e.Rev
 	if found {
 		w.markTitle(oldFolder, oldKey, oldUntitled)
 		// What was recorded of the page, and of the path it had, is replaced.
@@ -912,6 +1131,11 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 		}
 		if err := w.deleteRowKeepPage(rowid); err != nil {
 			return "", err
+		}
+		if !sameText {
+			if err := w.dropText(rowid); err != nil {
+				return "", err
+			}
 		}
 		_, err = w.exec(`UPDATE pages SET id=?, path=?, folder=?, title=?, subtitle=?, source=?, untitled=?, title_key=?, label=?, type=?,
 			tags=?, created=?, created_key=?, mtime_ns=?, size=?, rev=?, props=?, partial=?, icon=?, color=?, cover=? WHERE rowid = ?`, append(args, rowid)...)
@@ -961,7 +1185,10 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 	}
 	// Its own links are looked at again, and the links that a new page, or a
 	// page at a new path, may now resolve or have stopped resolving.
-	w.markLinkSrc(rowid)
+	// (What was recorded of its old ones went with its path.)
+	if len(e.links) > 0 {
+		w.markLinkSrc(rowid)
+	}
 	if !found {
 		w.markLinkTarget(e.ID, e.Path)
 	} else if oldPath != e.Path {
@@ -974,7 +1201,7 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 	if _, err := w.exec(`INSERT INTO excerpts(rowid, text) VALUES (?,?)`, rowid, e.Excerpt); err != nil {
 		return "", err
 	}
-	if _, err := w.exec(`INSERT INTO fts(rowid, title, subtitle, source, body) VALUES (?,?,?,?,?)`, rowid, e.ftsTitle, e.ftsSubtitle, e.ftsSource, e.ftsBody); err != nil {
+	if err := w.putText(rowid, e, sameText); err != nil {
 		return "", err
 	}
 	// The file is a page now, whatever it was before.
@@ -1006,7 +1233,7 @@ func (w *writer) upsert(e *Entry, onDisk func(string) bool) (conflict string, er
 
 // deleteRowKeepPage clears the dependent rows of a page that is about to be rewritten.
 func (w *writer) deleteRowKeepPage(rowid int64) error {
-	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM asset_refs WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM anchors WHERE page = ?`, `DELETE FROM fts WHERE rowid = ?`, `DELETE FROM excerpts WHERE rowid = ?`} {
+	for _, q := range []string{`DELETE FROM tags WHERE page = ?`, `DELETE FROM props WHERE page = ?`, `DELETE FROM asset_refs WHERE page = ?`, `DELETE FROM links WHERE src = ?`, `DELETE FROM anchors WHERE page = ?`, `DELETE FROM excerpts WHERE rowid = ?`} {
 		if _, err := w.exec(q, rowid); err != nil {
 			return err
 		}
@@ -1083,7 +1310,6 @@ func (w *writer) dropStray() error {
 		`DELETE FROM anchors WHERE page NOT IN (SELECT rowid FROM pages)`,
 		`DELETE FROM excerpts WHERE rowid NOT IN (SELECT rowid FROM pages)`,
 		`DELETE FROM checks WHERE path NOT IN (SELECT path FROM pages)`,
-		`DELETE FROM fts WHERE rowid IN (SELECT id FROM fts_docsize WHERE id NOT IN (SELECT rowid FROM pages))`,
 	} {
 		if _, err := w.exec(q); err != nil {
 			return err
@@ -1239,6 +1465,7 @@ func (x *Index) refresh(src Source, forget, forgetDirs, paths, dirs []string) (S
 
 	// The old names are forgotten outright rather than looked up (see Forget).
 	for _, p := range forget {
+		delete(x.pending, p)
 		if err := w.removePath(p); err != nil {
 			return Stats{}, err
 		}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -140,8 +141,8 @@ func (s *Space) load(id string, resync bool) (rel string, data []byte, mtime tim
 				return rel, data, mtime, nil
 			}
 		}
-		if _, still := s.idx.PathByID(id); still {
-			s.idx.Remove(id) // the row points at a file that is not this page
+		if at, still := s.idx.PathByID(id); still {
+			s.idx.RemoveAt(id, at) // the row points at a file that is not this page
 		}
 	}
 	return "", nil, time.Time{}, ErrNotFound
@@ -503,8 +504,15 @@ func (s *Space) afterWrite(tx *txn, rel string, data []byte, touched ...string) 
 		paths = append(paths, p)
 	}
 	tx.touch(paths...)
-	if _, err := s.idx.Put(rel, data, st.ModTime().UnixNano()); err != nil {
+	_, from, err := s.idx.Write(rel, data, st.ModTime().UnixNano())
+	if err != nil {
 		return nil, err
+	}
+	if from != "" && !slices.Contains(touched, from) {
+		// A copy that a sync took for the page since this one was looked up.
+		if _, err := s.idx.Refresh(s.src, []string{from}, nil); err != nil {
+			s.log.Warn("could not look again at a file with the same id", "error", err)
+		}
 	}
 	if len(touched) > 0 {
 		// A move or rename may free an id that a duplicate was waiting for.
@@ -1000,7 +1008,7 @@ func (s *Space) deleteLocked(tx *txn, id string) error {
 		return err
 	}
 	w.applied()
-	if err := s.idx.Remove(id); err != nil {
+	if err := s.idx.RemoveAt(id, rel); err != nil {
 		return err
 	}
 	s.mb.gone = append(s.mb.gone, id)

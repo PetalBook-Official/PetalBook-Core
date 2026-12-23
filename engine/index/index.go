@@ -159,8 +159,15 @@ type Index struct {
 	// wmu): what the index has of them may be old, unless a write takes them
 	// out. sliceTime is the constant (tests make it smaller), sliceHook, when a
 	// test sets it, is called between two slices.
-	syncing   sync.Mutex
-	pending   map[string]bool
+	syncing sync.Mutex
+	pending map[string]bool
+	// respelled (by wmu) are those that were given a name since that differs in
+	// case only: the new one by the old.
+	respelled map[string]string
+	// partial (guarded by syncing) says the last sync did not come to its end;
+	// textNew (by wmu) that there is a new full-text table being filled.
+	partial   bool
+	textNew   bool
 	sliceTime time.Duration
 	sliceHook func()
 
@@ -485,6 +492,10 @@ func (x *Index) Close() error {
 	})
 	return err
 }
+
+// TestSlices makes a sync as fine as it can be and has f called between two
+// slices, with no lock of writes held: for tests that make changes there.
+func (x *Index) TestSlices(f func()) { x.sliceTime, x.sliceHook = 0, f }
 
 func (x *Index) isClosed() bool {
 	select {

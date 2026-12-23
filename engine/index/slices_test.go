@@ -105,6 +105,7 @@ type busy struct {
 	m      *memSource
 	assets map[string]bool
 	dirs   map[string]bool // the folders that are there, empty ones too
+	twins  bool            // files are copied, ids and all
 	n      int
 }
 
@@ -168,7 +169,13 @@ func (b *busy) free() string {
 }
 
 func (b *busy) outside() {
-	switch p := b.some(); b.r.Intn(4) {
+	n := 4
+	if b.twins {
+		n = 6
+	}
+	switch p := b.some(); b.r.Intn(n) {
+	case 4, 5: // a copy, with the same id
+		b.m.put(b.free(), string(b.m.files[p].data))
 	case 0:
 		b.m.put(p, b.text(b.idAt(p)))
 	case 1:
@@ -190,32 +197,43 @@ func (b *busy) server(x *Index) {
 			b.t.Fatal(err)
 		}
 	}
-	put := func(p string) {
-		_, err := x.Put(p, b.m.files[p].data, b.m.files[p].mtime)
+	put := func(p, moved string) { // as space.afterWrite
+		_, from, err := x.Write(p, b.m.files[p].data, b.m.files[p].mtime)
 		check(err)
+		if from != "" && from != moved {
+			_, err = x.Refresh(b.src(), []string{from}, nil)
+			check(err)
+		}
+		if moved != "" {
+			check(x.RetryDuplicates(b.src()))
+		}
 	}
 	p := b.some()
 	id := b.idAt(p)
+	if at, ok := x.PathByID(id); b.twins && (!ok || at != p) {
+		return // the space changes a page where the index has it only
+	}
 	switch b.r.Intn(6) {
 	case 0: // a save
 		b.m.put(p, b.text(id))
-		put(p)
+		put(p, "")
 	case 1: // a new page
 		b.n++
 		q := b.free()
 		b.m.put(q, b.text(fmt.Sprintf("BBB%07d", b.n)))
-		put(q)
+		put(q, "")
 	case 2: // a page is moved
 		q := b.free()
 		b.m.files[q] = b.m.files[p]
 		delete(b.m.files, p)
-		put(q)
+		put(q, p)
 		if got, ok := x.PathByID(id); !ok || got != q {
 			b.t.Fatalf("%s is at %q, not %s", id, got, q)
 		}
 	case 3:
 		delete(b.m.files, p)
-		check(x.Remove(id))
+		check(x.RemoveAt(id, p))
+		check(x.RetryDuplicates(b.src()))
 	case 4: // a folder is moved
 		from, to := fmt.Sprintf("d%d", b.r.Intn(4)), fmt.Sprintf("d%d", 4+b.r.Intn(4))
 		var old, now []string
@@ -236,10 +254,39 @@ func (b *busy) server(x *Index) {
 		b.dirs[to] = true
 		_, err := x.Move(b.src(), old, []string{from}, now, []string{from, to})
 		check(err)
+		check(x.RetryDuplicates(b.src()))
 	case 5:
 		a := fmt.Sprintf("assets/a%d.png", b.r.Intn(6))
 		b.assets[a] = true
 		check(x.AssetAppeared(a))
+	}
+}
+
+// allListed fails unless every file is in the index once, as a page or as a
+// problem, nothing else is, and every id has its page.
+func (b *busy) allListed(when string, x *Index) {
+	b.t.Helper()
+	at := map[string]int{}
+	rows, err := x.db.Query(`SELECT path FROM pages UNION ALL SELECT path FROM problems`)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p string
+		rows.Scan(&p)
+		at[p]++
+		if _, ok := b.m.files[p]; !ok {
+			b.t.Errorf("%s: %s is listed and not there", when, p)
+		}
+	}
+	for p := range b.m.files {
+		if at[p] != 1 {
+			b.t.Errorf("%s: %s is listed %d times", when, p, at[p])
+		}
+		if !x.HasID(b.idAt(p)) {
+			b.t.Errorf("%s: no page has the id of %s", when, p)
+		}
 	}
 }
 
@@ -267,6 +314,11 @@ func TestChangesDuringASyncAreNotLost(t *testing.T) {
 		x := slicedIndex(t)
 		b.setup(x)
 		full := seed%3 == 0
+		b.twins = seed%2 == 1
+		harmAt := -1
+		if seed%12 >= 6 && full {
+			harmAt = b.r.Intn(10) // the slices fail from here on
+		}
 		if seed%3 != 1 { // else the first build
 			syncAll(t, x, b.src(), false)
 			for range 30 {
@@ -289,18 +341,39 @@ func TestChangesDuringASyncAreNotLost(t *testing.T) {
 				}
 			}
 		}
+		harm := func(q string) {
+			if _, err := x.wdb.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
 		x.sliceHook = func() {
+			harm(`DROP TRIGGER IF EXISTS damaged`)
 			if n == cutAt {
 				cut()
 			}
-			n++
 			b.server(x)
+			if n == harmAt {
+				harm(`CREATE TRIGGER damaged BEFORE UPDATE ON pages BEGIN SELECT RAISE(ABORT, 'damaged'); END`)
+			}
+			n++
 		}
 		syncAll(t, x, b.src(), full)
-		if n < 5 {
+		harm(`DROP TRIGGER IF EXISTS damaged`)
+		if n < 5 && harmAt < 0 {
 			t.Fatalf("seed %d: %d slices", seed, n)
 		}
-		sameAsFresh(t, fmt.Sprintf("seed %d", seed), x, b.src(), b.setup)
+		same := func(when string, x *Index) {
+			t.Helper()
+			if b.twins {
+				// Which of two files is the page may depend on what came first;
+				// that both are listed does not, nor what a rebuild decides.
+				b.allListed(when, x)
+				x.sliceHook = nil
+				syncAll(t, x, b.src(), true)
+			}
+			sameAsFresh(t, when, x, b.src(), b.setup)
+		}
+		same(fmt.Sprintf("seed %d", seed), x)
 
 		if cutAt < n {
 			y, err := Open(copied, "/space")
@@ -319,7 +392,7 @@ func TestChangesDuringASyncAreNotLost(t *testing.T) {
 				}
 			}
 			syncAll(t, y, b.src(), false)
-			sameAsFresh(t, fmt.Sprintf("seed %d, cut off at slice %d", seed, cutAt), y, b.src(), b.setup)
+			same(fmt.Sprintf("seed %d, cut off at slice %d", seed, cutAt), y)
 			y.Close()
 		}
 		if t.Failed() {
@@ -386,6 +459,9 @@ func TestARebuildMendsADamagedIndex(t *testing.T) {
 	for name, harm := range map[string]string{
 		"the full-text index": `UPDATE fts_data SET block = x'00' WHERE id > 10`,
 		"its structure":       `DELETE FROM fts_data WHERE id = 10`,
+		"lost sizes":          `DELETE FROM fts_docsize WHERE id % 2 = 0`,
+		"wrong sizes":         `UPDATE fts_docsize SET origin = origin + 5`,
+		"old words":           `INSERT INTO fts(rowid, title, subtitle, source, body) SELECT rowid, 'word1', '', '', 'word1' FROM pages; DELETE FROM fts_docsize WHERE id % 2 = 0`,
 		"stray rows":          `INSERT INTO tags(tag, page) VALUES ('ghost', 9999); INSERT INTO fts(rowid, title, subtitle, source, body) VALUES (9999, 'word1', '', '', '')`,
 		"a row":               `UPDATE pages SET title = 'wrong', folder = 'wrong'`,
 	} {
@@ -409,6 +485,64 @@ func TestARebuildMendsADamagedIndex(t *testing.T) {
 			t.Errorf("%s: %d stray rows of the full-text index: %v", name, stray, err)
 		}
 	}
+}
+
+// A rebuild that cannot go on in slices fills the tables anew in one
+// transaction: what was written since it began is in there too.
+func TestWritesBeforeTheFallbackAreNotLost(t *testing.T) {
+	t.Parallel()
+	x := slicedIndex(t)
+	src := bigSource(40)
+	syncAll(t, x, src, false)
+	// The row of one page cannot be changed, only be made anew.
+	if _, err := x.wdb.Exec(`CREATE TRIGGER damaged BEFORE UPDATE ON pages WHEN NEW.path = 'f/p30.md' BEGIN SELECT RAISE(ABORT, 'damaged'); END`); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	put := func(p string) {
+		if _, err := x.Put(p, src.files[p].data, src.files[p].mtime); err != nil {
+			t.Fatal(err)
+		}
+	}
+	x.sliceHook = func() {
+		if n++; n != 2 {
+			return
+		}
+		src.put("late.md", pageFile("RATERATE01", "Late", "", nil, "", "word1\n"))
+		put("late.md")
+		src.files["g/p3.md"] = src.files["f/p3.md"]
+		delete(src.files, "f/p3.md")
+		put("g/p3.md")
+		id := fmt.Sprintf("%010X", 0x700000000+5)
+		delete(src.files, "f/p5.md")
+		if err := x.Remove(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	syncAll(t, x, src, true)
+	if n < 2 {
+		t.Fatalf("%d slices", n)
+	}
+	sameAsFresh(t, "after the fallback", x, src, func(*Index) {})
+}
+
+// A page is deleted whose id a copy got meanwhile: the copy stays the page.
+func TestADeletionLeavesACopyThatHasTheIDByNow(t *testing.T) {
+	t.Parallel()
+	x := slicedIndex(t)
+	src := bigSource(3)
+	src.put("z.md", pageFile("TWXNTWXN01", "Z", "", nil, "", "z\n"))
+	syncAll(t, x, src, false)
+	src.put("a.md", pageFile("TWXNTWXN01", "A", "", nil, "", "a\n"))
+	syncAll(t, x, src, true)
+	delete(src.files, "z.md")
+	if err := x.RemoveAt("TWXNTWXN01", "z.md"); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.RetryDuplicates(src); err != nil {
+		t.Fatal(err)
+	}
+	sameAsFresh(t, "after the deletion", x, src, func(*Index) {})
 }
 
 // Types that change during a rebuild count for every page in the end.
