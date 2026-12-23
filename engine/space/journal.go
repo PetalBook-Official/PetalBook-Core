@@ -596,7 +596,7 @@ func (b *txBuild) commit(by Author, extra []jrec) (uint64, error) {
 			err = osfile.Rename(b.blob.Name(), blob)
 		}
 		if err == nil {
-			err = syncDir(filepath.Dir(blob))
+			err = osfile.SyncDir(filepath.Dir(blob))
 		}
 		if err != nil {
 			os.Remove(b.blob.Name())

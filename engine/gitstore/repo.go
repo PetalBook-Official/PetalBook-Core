@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"golang.org/x/text/unicode/norm"
+
+	"petalbook.app/core/internal/osfile"
 )
 
 // Identity is a Git author or committer.
@@ -53,6 +55,10 @@ type Options struct {
 	// OnPush, when set, is told the commit (HEAD) after each push that went
 	// through. It must not call back into the repository.
 	OnPush func(commit string)
+	// Flush has git put what it writes on the disk before a command ends:
+	// objects, the index and branches, but never the files of the work tree
+	// (FlushFiles). HEAD and the config of a new repository are flushed with it. By itself git leaves this to the system.
+	Flush bool
 }
 
 // StopGrace is how long a command that talks to the remote may still run once
@@ -72,9 +78,6 @@ type Repo struct {
 
 	// ensureFn is set for a partial clone (see SetEnsure).
 	ensureFn atomic.Pointer[EnsureFunc]
-
-	// flush: the objects written are flushed to the disk (see durable).
-	flush bool
 }
 
 // New returns a Repo.
@@ -124,7 +127,7 @@ const looseWriteTries = 3
 func (r *Repo) run(ctx context.Context, c Cmd) (string, error) {
 	c.Dir = r.opt.Dir
 	c.AllowUnsafe = r.opt.AllowUnsafe
-	if sub, _ := subcommand(c.Args); r.flush && looseObjectWriters[sub] {
+	if sub, _ := subcommand(c.Args); r.opt.Flush && flushes[sub] {
 		c.Args = append(append([]string{}, flushArgs...), c.Args...)
 	}
 	if sub, _ := subcommand(c.Args); lockingWrites[sub] {
@@ -286,6 +289,12 @@ func (r *Repo) initWith(ctx context.Context, branch string, extra ...string) err
 				r.gdMu.Unlock()
 			}
 		}
+	}
+	if err := r.flushSetup(ctx, "HEAD", "config"); err != nil || !r.opt.Flush {
+		return err
+	}
+	if err := flushOne(r.opt.Dir, r.opt.Dir, osfile.SyncDir); err != nil { // the name of .git
+		return &FlushError{err}
 	}
 	return nil
 }
@@ -1254,6 +1263,12 @@ func (r *Repo) Discard(ctx context.Context, parent string, paths []string) error
 	if err := r.withIndex(ctx, func() error { _, err := r.git(ctx, "reset", "--quiet", parent); return err }); err != nil {
 		return err
 	}
+	return r.putBack(ctx, parent, paths)
+}
+
+// putBack writes these files as parent, and the index with it, has them, and
+// removes those that parent does not have.
+func (r *Repo) putBack(ctx context.Context, parent string, paths []string) error {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -1406,8 +1421,10 @@ func (r *Repo) SetRemote(ctx context.Context, url string) error {
 	if r.RemoteURL(ctx) != "" {
 		verb = "set-url"
 	}
-	_, err := r.git(ctx, "remote", verb, "origin", url)
-	return err
+	if _, err := r.git(ctx, "remote", verb, "origin", url); err != nil {
+		return err
+	}
+	return r.flushSetup(ctx, "config")
 }
 
 // RemoveRemote forgets origin and its remote-tracking branches.

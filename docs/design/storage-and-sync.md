@@ -354,7 +354,9 @@ merges from the three trees (merge base, ours, theirs) reading only the pages
 that differ, by blob id, writes one merge commit with two parents, moves the
 work tree and the index for the changed files, and pushes. A push the
 repository refuses starts again from the fetch, four times at most, and no
-push is ever forced. Unrelated histories are the error code `unrelated` and
+push is ever forced. The files that moved are flushed to the disk before the sync
+counts as done, and a move that a crash or a power cut stopped is put right
+([local-spaces.md](local-spaces.md)). Unrelated histories are the error code `unrelated` and
 nothing is changed. Files that are not pages (attachments, `.petalbook/*`) are
 taken from the side that changed them; when both changed one differently, ours
 stays and theirs is saved next to it as `<name> (conflict copy <7 characters
@@ -532,7 +534,11 @@ startup (1, remote). 6: fold in `b`/`u`/`f`. 7: issue 4, API and web.
 plus a CRC-32C over it (hardware-accelerated). `begin` and its end are two short lock
 pairs per change, with no I/O. The trim after a commit reads the journal once. The
 journal then holds only what came after the last commit, plus open records. Before
-round 2 the trim rewrote it from memory; both write it once and fsync.
+round 2 the trim rewrote it from memory; both write it once and fsync. The commit
+itself is flushed before the trim (`core.fsync=all`: its objects, the index and the
+branch), or a power cut would leave a branch at a commit that is not there and no
+journal to make it again from. That is one fsync per object, 1 to 2 ms for the commit of
+a save, in the background; a commit of 5,000 files took 1.3 s in place of 0.6 s.
 
 **What PR 2 does.** In a local space a save and `writeEdits` (link rewrites, field
 renames) journal one transaction before writing: `x`, then one `p` per file with the

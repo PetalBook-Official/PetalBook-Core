@@ -307,3 +307,25 @@ func put(t *testing.T, root, rel, text string) {
 		t.Fatal(err)
 	}
 }
+
+// The new index is on the disk, and neither the branch nor that an old file was
+// taken away. The new index does not know the file, and it goes all the same.
+func TestAnOldFileThatCameBackBesideTheNewIndex(t *testing.T) {
+	t.Parallel()
+	f := newSyncFx(t)
+	a := f.first()
+	gone := mustCreate(t, a, "", meta("title", "Gone"), "g\n")
+	mustSync(t, a)
+	dev := f.clone("dev")
+	old := files(t, dev)["Gone.md"]
+	if err := a.Delete(Author{}, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	mustCreate(t, a, "", meta("title", "New"), "n\n")
+	mustSync(t, a)
+	root, _, _ := cutAtTheIndex(t, f, dev)
+	put(t, root, "Gone.md", old)
+	dev = reopenAt(f, root)
+	inStep(t, f, dev)
+	sameFiles(t, a, dev)
+}
