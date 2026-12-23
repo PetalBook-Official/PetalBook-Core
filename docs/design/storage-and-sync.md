@@ -359,7 +359,13 @@ nothing is changed. Files that are not pages (attachments, `.petalbook/*`) are
 taken from the side that changed them; when both changed one differently, ours
 stays and theirs is saved next to it as `<name> (conflict copy <7 characters
 of its blob id>)<ext>`; deleted on one side and changed on the other, the
-changed file stays.
+changed file stays. Where one side has a file and the other a folder of the same
+name (compared as a file system that ignores case does), the folder keeps the
+name and the file moves aside, whichever side it is from: a page to
+`<name> (conflict copy).md`, still the same page with its id but without
+`publish` and `slug`, any other file to the name its conflict copy would have. It
+is told as the other conflicts are. A sync that would put a folder where the
+person has a file that no commit holds is refused, as for a file.
 
 ### 4.8 Packing Git objects (2026-11-24)
 

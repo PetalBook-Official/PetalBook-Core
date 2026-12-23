@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Eye, LogOut } from 'lucide-react'
+import { forgetUser } from '@/api/client'
 import { manageApi } from '@/api/manage'
 import type { ViewAsInfo } from '@/api/types'
 import { RowMenuButton, onBanner } from '@/components/layout/AppMenuButton'
@@ -13,6 +14,8 @@ import { t } from '@/i18n'
 export async function exitViewAs(user: string, leave: (back: string) => void = leaveView): Promise<void> {
   const back = viewAsReturn()
   forgetViewAs()
+  // Else the request is taken for the viewed person's, and not sent in the administrator's name.
+  forgetUser()
   try {
     await manageApi.endViewAs(user)
   } catch {

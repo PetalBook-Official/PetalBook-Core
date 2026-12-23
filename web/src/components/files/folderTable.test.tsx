@@ -199,7 +199,8 @@ describe('the folder as a table', () => {
     expect(readPrefs('files:Notes')).toMatchObject({ hidden: ['subtitle'], custom: true })
     expect(prefsStore()).toBe(store)
     expect(Object.keys(kept)).toEqual(['pb.table.files:Notes'])
-    expect(localStorage.length).toBe(0)
+    // Nothing but the name of who is signed in (api/client).
+    expect(Object.keys(localStorage).filter((k) => k !== 'pb.signedIn')).toEqual([])
     expect(m!.requests.some((r) => r.method !== 'GET' && /prefs/.test(r.url))).toBe(false)
   })
 })

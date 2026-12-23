@@ -12,6 +12,7 @@ import {
 import { useLocation } from 'react-router'
 import { api, ApiError } from '@/api/client'
 import { addressFor } from '@/lib/orgAddress'
+import { keepMadeFor } from '@/lib/currentTenant'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
 import { t } from '@/i18n'
@@ -76,10 +77,11 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
           setBusy(true)
           setError(null)
           // The server is told where the session is going, so that the way back (a plain page load) lands there.
+          const madeFor = keepMadeFor()
           api
             .setSessionTenant(place.id)
             .catch(() => undefined)
-            .then(() => api.verifyStart(v.start!, place.id, ret))
+            .then(() => madeFor(() => api.verifyStart(v.start!, place.id, ret)))
             .then(({ url }) => leave.to(url))
             .catch((e: unknown) => {
               setError(said(e))
@@ -97,11 +99,12 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
         setBusy(true)
         setError(null)
         setNoPasskey(false)
+        const madeFor = keepMadeFor()
         void (async () => {
           try {
             const { ceremony, options } = await api.verifyPasskeyBegin(place.id)
             const credential = await getCredential(options as Record<string, unknown>)
-            await api.verifyPasskeyFinish(ceremony, credential)
+            await madeFor(() => api.verifyPasskeyFinish(ceremony, credential))
             await verified()
           } catch (e) {
             if (e instanceof ApiError && e.code === 'no_passkey') setNoPasskey(true)
@@ -125,11 +128,12 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
         setBusy(true)
         setError(null)
         setNoPasskey(false)
+        const madeFor = keepMadeFor()
         void (async () => {
           try {
             const { ceremony, options } = await api.emergencyBegin(place.id)
             const credential = await getCredential(options as Record<string, unknown>)
-            await api.emergencyFinish(ceremony, credential)
+            await madeFor(() => api.emergencyFinish(ceremony, credential))
             await verified()
           } catch (e) {
             if (e instanceof ApiError) setError(e.message)

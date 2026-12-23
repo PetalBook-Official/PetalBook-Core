@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	mrand "math/rand/v2"
 	"net/http"
 	"os"
@@ -1542,13 +1543,21 @@ func (s *Service) syncNow(ctx context.Context, a *account, r row) error {
 // lost when the time is too short, the next start goes on.
 func (s *Service) Close(ctx context.Context) {
 	// What was saved in the last seconds is in no commit yet, and goes too.
-	s.opt.Manager.EachOpen(func(e spaces.Entry, sp *space.Space) {
-		if e.IsCopy() {
-			if err := sp.Flush(); err != nil {
-				s.log.Warn("the last changes of a copy are not in a commit yet", "space", e.ID, "error", err)
-			}
+	// One is held at a time: a commit waits for a git that is moving the files,
+	// and no other space is to be kept from closing by that.
+	s.mu.Lock()
+	ids := slices.Sorted(maps.Keys(s.copies))
+	s.mu.Unlock()
+	for _, id := range ids {
+		sp, release, ok := s.opt.Manager.AcquireOpen(id)
+		if !ok {
+			continue
 		}
-	})
+		if err := sp.Flush(); err != nil {
+			s.log.Warn("the last changes of a copy are not in a commit yet", "space", id, "error", err)
+		}
+		release()
+	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()

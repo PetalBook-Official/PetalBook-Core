@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -529,12 +530,31 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 		fields: []any{"data", dir, "spaces", reg.Len()},
 		shutdown: func(ctx context.Context) error {
 			var first error
-			stopTimer()
-			<-timerDone
-			held.Close(ctx)
+			stopTimer() // a sync of it ends, and lets go of its space
+			copiesDone := make(chan struct{})
+			go func() {
+				defer close(copiesDone)
+				held.Close(ctx)
+			}()
+			// The copies send what they have before the spaces are closed. But a
+			// git that has begun to move files is let end, however long it takes,
+			// and the other spaces are not to wait for that: they are closed
+			// meanwhile, and the space it is of when it is done.
+			final := time.NewTimer(cmp.Or(c.syncFinal, copies.DefaultFinal) + time.Second)
+			defer final.Stop()
+			select {
+			case <-copiesDone:
+			case <-final.C:
+			}
 			if err := mgr.CloseAll(ctx); err != nil {
 				log.Error("closing the spaces", "error", err)
 				first = err
+			}
+			for _, done := range []chan struct{}{timerDone, copiesDone} {
+				select {
+				case <-done:
+				case <-ctx.Done():
+				}
 			}
 			if err := state.Close(); err != nil {
 				log.Error("closing the engine's state", "error", err)

@@ -37,7 +37,7 @@ export function PictureActions({ user, children }: { user: User; children?: Reac
     try {
       const r = await call()
       // Removing answers nothing: the default is made here, as the server makes it.
-      applyAvatar(qc, r ? r.avatar : avatarOf({ id: user.id, name: user.name, username: user.username }))
+      applyAvatar(qc, user.id, r ? r.avatar : avatarOf({ id: user.id, name: user.name, username: user.username }))
       toast.success(done)
     } catch (e) {
       setProblem(say(e, w.failed))
@@ -48,7 +48,7 @@ export function PictureActions({ user, children }: { user: User; children?: Reac
     const r = await api.setAvatar(file).catch((e: unknown) => {
       throw new Error(say(e, w.failed))
     })
-    applyAvatar(qc, r.avatar)
+    applyAvatar(qc, user.id, r.avatar)
     toast.success(w.saved)
   }
   const menuOn = !!github || has

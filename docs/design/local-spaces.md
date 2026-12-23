@@ -115,6 +115,19 @@ own repository (`--data`)".
   so a space nobody uses still closes by `--space-idle`; a closed space is never
   woken. The last sync has a 5 s deadline and is skipped when the repository could
   not be reached a minute ago, so closing a laptop never waits on a dead network.
+  A Git that is moving the files by then is let end, within ten minutes. The move is
+  noted in the Git directory before it begins (`engine/space/move.go`): one that is
+  cut short all the same, by a power cut, is put right when the space is opened,
+  before anything is written or committed, or up to a minute later when Git left a
+  lock that may still be a living one's; until then the space can only be read. An
+  older lock is removed when no Git is at work in the folder, and otherwise left to
+  the person's Git, with the space not synced meanwhile. When the files cannot be
+  moved on (a filter that fails, as Git LFS does without its server), they are put
+  back as they were. If a file cannot be put back either, or a person has a merge
+  going in the folder, the space is not synced, that file cannot be changed, and
+  everything else can; the next sync tries again. Putting right has a minute when an
+  open or a change waits for it. It leaves alone what was changed in the app and is
+  not committed yet.
   What a closed space still has stays committed in Git and goes at its next open.
   Errors the person alone can fix (credential refused, changed host key,
   unrelated histories, case clash, no such branch) pause the timer for that
@@ -140,6 +153,9 @@ own repository (`--data`)".
   person's own Git and ssh configuration; the token goes in through the
   environment, the key through a temporary file that lives for one command.
   Error messages and logs are scrubbed of the token and the key.
+- **A file on one side and a folder of the same name on the other** both stay: the
+  folder keeps the name, the file moves aside under the name of a conflict copy,
+  and the result of the sync tells it (storage-and-sync.md §4.7).
 - **Not stored**: the result of the last sync (conflicts and their copies) is kept
   in memory while the space is open, for the web app's notice; the copies
   themselves are pages in the space.

@@ -911,6 +911,8 @@ export const en: Messages = {
     noMatch: 'No organization matches',
     current: 'Current',
     failed: 'Could not switch organization',
+    notRemembered:
+      'Switched, but the choice could not be saved. The next time you open PetalBook, it may open in the previous organization.',
     handoffFailed: 'Could not open the organization at its own address',
     locked: 'Verification needed',
   },
@@ -1332,6 +1334,7 @@ export const en: Messages = {
   },
   roles: { admin: 'Administrator', member: 'Member', owner: 'Owner', editor: 'Editor', viewer: 'Viewer' },
   auth: {
+    otherPerson: (name) => `Another account has signed in on another tab. This tab now shows the content of “${name}”.`,
     username: 'Username',
     usernameHelp: '2 to 32 characters: lowercase letters, digits and . _ -, starting with a letter or digit',
     name: 'Display name',
@@ -1854,7 +1857,9 @@ export const en: Messages = {
     tooLarge: (name, size, limit) => `“${name}” is ${size}, over the import limit of ${limit}. It was not sent.`,
     failed: 'Could not import',
     leaveWhileRunning:
-      'The import is not finished. If you leave now, the remaining files will not be imported. Leave anyway?',
+      'The import is not finished. Leaving now interrupts it: files already imported are kept, the file being sent may or may not be imported, and the remaining files will not be imported. Leave anyway?',
+    interrupted:
+      'The import was interrupted. Files already imported are kept, the file being sent may or may not have been imported, and the remaining files were not imported. Check the pages in the space before importing again.',
     failedAfter: (done, total) =>
       `The first ${plural(done, 'file', 'files')} of ${total} ${done === 1 ? 'was' : 'were'} imported; the rest were not.`,
     doneTitle: 'Import finished',

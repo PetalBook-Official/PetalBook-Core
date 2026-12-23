@@ -3,6 +3,7 @@ package gitstore
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,4 +128,48 @@ func (r *Repo) StaleGitLocks(ctx context.Context, now time.Time) (left []string,
 		}
 	}
 	return left, nil
+}
+
+// CatCheckedOut writes to w what a checkout would write to the file at path for
+// the blob: its contents after the line ends and filters the attributes ask for.
+func (r *Repo) CatCheckedOut(ctx context.Context, id, path string, w io.Writer) error {
+	if !hexRe.MatchString(id) || !validTreePath(path) {
+		return errors.New("not an object id or a usable path")
+	}
+	_, _, err := r.runner().Run(ctx, Cmd{Dir: r.opt.Dir, Args: []string{"cat-file", "--filters", "--path=" + path, id}, Stdout: w, AllowUnsafe: r.opt.AllowUnsafe})
+	if err != nil {
+		return &GitError{Sub: "cat-file", Err: err}
+	}
+	return nil
+}
+
+// CheckedIn are the blob ids the files at paths would be committed with as they
+// are in the work tree: after the line ends and filters the attributes ask for.
+// All must be regular files; one whose name has a line end is left out. Nothing
+// is stored.
+func (r *Repo) CheckedIn(ctx context.Context, paths []string) (map[string]string, error) {
+	var in strings.Builder
+	var asked []string
+	for _, p := range paths {
+		if !strings.ContainsAny(p, "\n\x00") {
+			asked = append(asked, p)
+			in.WriteString(p + "\n")
+		}
+	}
+	if len(asked) == 0 {
+		return nil, nil
+	}
+	out, err := r.gitIn(ctx, nil, []byte(in.String()), "hash-object", "--stdin-paths")
+	if err != nil {
+		return nil, err
+	}
+	ids := strings.Fields(out)
+	if len(ids) != len(asked) {
+		return nil, errors.New("hash-object did not answer for every file")
+	}
+	m := make(map[string]string, len(asked))
+	for i, p := range asked {
+		m[p] = ids[i]
+	}
+	return m, nil
 }

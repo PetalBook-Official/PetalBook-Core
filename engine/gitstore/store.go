@@ -18,6 +18,8 @@ type Store interface {
 	BlobSizes(ctx context.Context, ids []string) (map[string]int64, error)
 	Busy(ctx context.Context) (string, error)
 	CatBlob(ctx context.Context, id string, w io.Writer) error
+	CatCheckedOut(ctx context.Context, id, path string, w io.Writer) error
+	CheckedIn(ctx context.Context, paths []string) (map[string]string, error)
 	CheckRemote(ctx context.Context, branch, lastGood string) (string, error)
 	CommitOf(ctx context.Context, ref string) string
 	CommitPaths(ctx context.Context, paths []string, message func([]Change) string, author, committer Identity) (bool, error)
@@ -60,6 +62,7 @@ type Store interface {
 	RemoteURL(ctx context.Context) string
 	RemoveRemote(ctx context.Context) error
 	ResetHard(ctx context.Context, commit string) error
+	ResetIndex(ctx context.Context, commit string, paths []string) error
 	ServedTip(ctx context.Context) (ServedTip, error)
 	ServeFetch(ctx context.Context, req []byte, w io.Writer, tip func(context.Context) (ServedTip, error)) error
 	ServeRefs(ctx context.Context, protocol string, w io.Writer) error

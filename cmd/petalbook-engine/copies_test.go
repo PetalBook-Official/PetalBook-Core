@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,4 +71,47 @@ func TestDataKeepsACopyOfAServersSpace(t *testing.T) {
 	}
 	t.Logf("the first page %v after a start without the server", time.Since(start))
 	e.writePage(id, "Offline")
+}
+
+// Git is moving the files of a copy when the engine is told to stop: the other
+// spaces are closed meanwhile, with their last sync.
+func TestStoppingWhileFilesOfACopyAreMoved(t *testing.T) {
+	srv := copiestest.New(t)
+	sp := srv.AddSpace("PERSONAL01", "Mine on the server", "bo", false)
+	bare := bareRepo(t)
+	var svc *copies.Service
+	e := remoteEngine(t, dataDir(t), nil, func(c *serveConfig) {
+		c.copiesHook = func(s *copies.Service) { svc = s }
+		c.syncEvery = 0
+	})
+	acc, err := svc.Connect(t.Context(), srv.URL, srv.Token("bo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ChoosePersonal(t.Context(), acc.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the first copy", func() bool { l := svc.List(); return len(l) == 1 && l[0].State == copies.StateOK })
+	id, root := e.find("Mine on the server").ID, e.find("Mine on the server").Path
+	other := e.newSpace("Other")
+	e.call("PUT", "/api/spaces/"+other.ID+"/remote", putBody(bare), 200)
+	e.writePage(other.ID, "Last words")
+
+	reached, goOn := holdGit(t, root, "Elsewhere.md")
+	if _, err := sp.Sp().Create(space.Author{}, space.CreateInput{Meta: page.Meta{{Key: "title", Value: "Elsewhere"}}, Body: "x\n"}); err != nil {
+		t.Fatal(err)
+	}
+	sp.Tip()
+	go svc.SyncNow(context.WithoutCancel(t.Context()), id)
+	waitFor(t, "git to move the files", reached)
+	stopped := make(chan error, 1)
+	go func() { stopped <- e.stop() }()
+	waitFor(t, "the other space to close", func() bool { return hasFile(bare, "Last words") })
+	goOn()
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	if out := gitIn(t, root, "status", "--porcelain"); out != "" {
+		t.Errorf("the files are half moved:\n%s", out)
+	}
 }

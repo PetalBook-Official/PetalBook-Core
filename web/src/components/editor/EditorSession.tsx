@@ -1,15 +1,16 @@
 import { usePresence } from '@/hooks/usePresence'
 import { editorColumn, editorToolbarColumn, sourceColumn } from '@/components/layout/frames'
-import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
 import { toast } from 'sonner'
-import { isUnauthenticated, onSignedOut, spaceApi, type SpaceApi } from '@/api/client'
+import { isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
+import { isAsking, onMayLeave } from '@/lib/leaving'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
 import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
@@ -20,6 +21,7 @@ import {
   invalidateListings,
   keys,
   usePageLinks,
+  useSpaceApiOf,
   useSpacePermissions,
   useTags,
   useUsedSources,
@@ -290,7 +292,7 @@ export function EditorSession({
   const navigate = useNavigate()
   const location = useLocation()
   const urls = useUrls()
-  const client: SpaceApi = useMemo(() => spaceApi(space), [space])
+  const client: SpaceApi = useSpaceApiOf(space)
   const tree = useTree()
   const tags = useTags()
   const sourceList = useUsedSources()
@@ -657,7 +659,17 @@ export function EditorSession({
   const brokenNow = useRef<() => RawSource | null>(() => null)
   // The last attempt to leave found such text and could not store it.
   const lostOnLeave = useRef(false)
+  // Signing out asks before it ends the session, and the navigation after it is not asked about again.
+  useEffect(
+    () =>
+      onMayLeave(() => {
+        const text = brokenNow.current()
+        return text === null || setAsideSource(ref, text).stored || window.confirm(t.modes.leaveBroken)
+      }),
+    [ref],
+  )
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (!isAsking()) return false
     // Settings opens over this page and closes back to it: the page is not left.
     if (isSettingsHop(currentLocation, nextLocation)) return false
     // In a peek the listing around it changes its own address (sort, view, filters) and keeps the peek: that is not

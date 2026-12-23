@@ -389,6 +389,7 @@ func subcommand(args []string) (string, []string) {
 //	             of those paths (never the whole tree).
 //	cat-file     --batch: read many blobs of the history in one process.
 //	checkout     --pathspec-from-file=- ...: restore the files of a discarded change in one command.
+//	reset        --pathspec-from-file=- ...: the index of these files only (Repo.ResetIndex).
 //	diff         --cached/--name-status/-z/--no-renames/-M: what a commit changed, and what
 //	             moved between two commits (the index update after a pull).
 //	fetch        --no-tags: fetch only the branch, not every tag of the remote.
@@ -436,6 +437,10 @@ func subcommand(args []string) (string, []string) {
 //	             adds files to an attachment repository, or takes a space's attachments
 //	             out of its repository, is built without a work tree or an index.
 //	cat-file blob <id>: the contents of a file fetched by its id, copied to the cache.
+//	cat-file --filters --path=<path> <id>, hash-object --stdin-paths without
+//	             --no-filters: what a checkout would write for a file, and what
+//	             an add would take of it, to tell what a checkout that was cut
+//	             short wrote from an edit. They run the filters a checkout runs.
 //
 //	merge-base <a> <b> (no options), ls-tree -z <commit> -- <paths>, commit-tree
 //	             with two -p parents, and diff --raw: the merge of a space's own
@@ -489,7 +494,7 @@ var allowedOptions = map[string][]string{
 	"check-attr":   {"-z", "--stdin"},
 	"version":      {},
 	"for-each-ref": {"--format=*"},
-	"reset":        {"--quiet", "--hard"},
+	"reset":        {"--quiet", "--hard", "--pathspec-from-file=-", "--pathspec-file-nul"},
 	"rev-list":     {"--count", "--left-right", "--not", "--objects", "--missing=print", "--all", "--parents", "--"},
 	"rev-parse":    {"--is-inside-work-tree", "--abbrev-ref", "--absolute-git-dir", "--show-prefix", "--revs-only", "--verify", "--quiet", "--short"},
 	"status":       {"--porcelain", "-z", "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all", "--ignored"},
@@ -680,6 +685,13 @@ func refuseDestructive(args []string) error {
 		if !ok {
 			return fmt.Errorf("%w: commit-tree %s", errDestructive, strings.Join(rest, " "))
 		}
+	case "cat-file":
+		// --filters runs a program, one that a checkout runs too: only for one
+		// file, in exactly the form of CatCheckedOut.
+		if len(rest) == 3 && rest[0] == "--filters" && strings.HasPrefix(rest[1], "--path=") && hexRe.MatchString(rest[2]) {
+			return nil
+		}
+		fallthrough
 	default:
 		for i := 0; i < len(rest); i++ {
 			a := rest[i]

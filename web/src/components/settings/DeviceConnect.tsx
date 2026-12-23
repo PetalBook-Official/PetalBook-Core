@@ -9,6 +9,7 @@ import type { DeviceStart } from '@/api/types'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { keepMadeFor } from '@/lib/currentTenant'
 import { tg } from '@/i18n/github'
 import { Swap } from '@/components/ui/motion'
 
@@ -55,6 +56,8 @@ export function DeviceConnectButton({ provider, disabled }: { provider: string; 
   const begin = async () => {
     const f = flow.current
     const mine = ++f.run
+    // The account that is connected is this person's: the polls go on from a timer.
+    const madeFor = keepMadeFor()
     clearTimeout(f.timer)
     setOpen(true)
     setPhase({ at: 'starting' })
@@ -62,7 +65,7 @@ export function DeviceConnectButton({ provider, disabled }: { provider: string; 
       setPhase({ at: 'ended', why, message })
     async function poll() {
       try {
-        const r = await deviceApi.poll(provider)
+        const r = await madeFor(() => deviceApi.poll(provider))
         if (f.run !== mine) return
         if ('connected' in r) {
           await Promise.all([

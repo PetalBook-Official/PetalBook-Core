@@ -140,13 +140,15 @@ describe('the dialog', () => {
     await open(notLast)
     await openDialog()
     await type(typed(), 'admin')
+    const due = () => absoluteTime(new Date(Math.floor(Date.now() / 1000) * 1000 + 7 * 86_400_000).toISOString())
+    const before = due()
     await click(confirmButton())
     await settle(() => signedOutPage() !== null, 'the sign-in page')
     expect(posts()).toHaveLength(1)
     expect(JSON.parse(posts()[0].body!)).toEqual({ mode: 'scheduled', confirm: 'admin' })
-    // The notice names the day the server answered.
-    const due = new Date(Math.floor(Date.now() / 1000) * 1000 + 7 * 86_400_000).toISOString()
-    await settle(() => document.body.textContent!.includes(tda.doneScheduled(absoluteTime(due))), 'the notice')
+    // The notice names the day the server answered, to the minute: a minute may end between the click and here.
+    const days = [before, due()]
+    await settle(() => days.some((day) => document.body.textContent!.includes(tda.doneScheduled(day))), 'the notice')
   })
 
   it('deletes now when chosen', async () => {

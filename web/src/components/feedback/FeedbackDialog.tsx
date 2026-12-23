@@ -21,7 +21,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useFeature } from '@/lib/features'
-import { HOME_TENANT } from '@/lib/currentTenant'
+import { HOME_TENANT, keepMadeFor } from '@/lib/currentTenant'
 import { formatBytes } from '@/lib/bytes'
 import { viewAsId } from '@/lib/viewAs'
 import { tfb } from '@/i18n/feedback'
@@ -244,6 +244,8 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
     if (!ready) return
     setError('')
     setPending(true)
+    // Both requests are the person's and for the organization it was written in, whatever changes during the upload.
+    const madeFor = keepMadeFor()
     let uploading = false
     try {
       let screenshot: string | undefined
@@ -251,7 +253,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
         if (uploaded.current?.file === file) screenshot = uploaded.current.id
         else {
           uploading = true
-          screenshot = (await api.uploadFeedbackScreenshot(file)).id
+          screenshot = (await madeFor(() => api.uploadFeedbackScreenshot(file))).id
           uploaded.current = { file, id: screenshot }
           uploading = false
         }
@@ -270,7 +272,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
           : {}),
         ...(screenshot ? { screenshot } : {}),
       }
-      await api.sendFeedback(input)
+      await madeFor(() => api.sendFeedback(input))
       toast.success(tfb.sent)
       onDone()
     } catch (err) {
