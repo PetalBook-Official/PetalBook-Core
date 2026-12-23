@@ -730,6 +730,22 @@ describe('a finger on the page', () => {
     expect(step()).toBe(0)
   })
 
+  it('that was never told to be lifted is forgotten with the next one', async () => {
+    await boot()
+    await press('open a')
+    const point = (type: string, pointerId: number) =>
+      act(
+        async () =>
+          void window.dispatchEvent(Object.assign(new Event(type), { pointerType: 'pen', pointerId, isPrimary: true })),
+      )
+    await point('pointerdown', 1)
+    await point('pointerdown', 2)
+    await press('done')
+    await point('pointerup', 2)
+    await still()
+    expect(step()).toBe(0)
+  })
+
   it('whose swipe came to nothing leaves no step behind either', async () => {
     await boot()
     await press('open a')
@@ -816,6 +832,20 @@ describe('another document that is being loaded', () => {
     await still()
     await press('done')
     expect(step()).toBe(1)
+  })
+
+  it("was called off by the person's own back, and leaves no step behind", async () => {
+    const { go, target } = navigation()
+    await boot()
+    await press('open a')
+    await press('open b')
+    go('https://a.test/')
+    target.dispatchEvent(new Event('navigateerror'))
+    go('https://a.test/', { navigationType: 'traverse', destination: { sameDocument: true, url: 'https://a.test/' } })
+    await back()
+    expect(shown()).toEqual(['a'])
+    await press('done')
+    expect(step()).toBe(0)
   })
 
   it('is still on its way when this page is shown for the first time', async () => {

@@ -115,10 +115,13 @@ function goneBy() {
   touched = false
 }
 function onTouch(e: Event) {
-  const { type, pointerType, pointerId } = e as PointerEvent
+  const { type, pointerType, pointerId, isPrimary } = e as PointerEvent
   if (pointerType === 'mouse') return
-  if (type === 'pointerdown') down.add(pointerId)
-  else if (type === 'pointerup' || type === 'pointercancel') down.delete(pointerId)
+  if (type === 'pointerdown') {
+    // The first of its kind: none before it is still down.
+    if (isPrimary) down.clear()
+    down.add(pointerId)
+  } else if (type === 'pointerup' || type === 'pointercancel') down.delete(pointerId)
   // One finger of several, or what is left of a touch the system took over.
   if (type === 'pointerup' && (down.size > 0 || lifted)) return
   goneBy()
@@ -262,13 +265,16 @@ export function addressRewritten() {
 // (Not in TypeScript's own description of the browser for every version the app runs in.)
 const navigationOf = (w: Window | null) => (w as { navigation?: EventTarget } | null)?.navigation
 const onNavigate = (e: Event) => {
-  const { destination, downloadRequest } = e as Event & {
+  const { destination, downloadRequest, navigationType } = e as Event & {
+    navigationType?: string
     destination: { sameDocument: boolean; url: string }
     downloadRequest?: string | null
   }
   // (A link that saves a file, or opens the mail, leaves nothing.)
-  if (destination.sameDocument) clearTimeout(failed)
-  else if (downloadRequest == null && /^https?:/.test(destination.url)) isLeft()
+  // (Back does call it off.)
+  if (destination.sameDocument) {
+    if (navigationType !== 'traverse') clearTimeout(failed)
+  } else if (downloadRequest == null && /^https?:/.test(destination.url)) isLeft()
 }
 
 // The history of the browser as the router is to use it. `push`, `replace` and `go` are the browser's own.
