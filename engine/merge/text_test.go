@@ -21,7 +21,7 @@ func TestMergeText(t *testing.T) {
 	const code = "Before.\n\n```go\nx := 1\ny := 2\nz := 3\n```\n\nAfter.\n"
 	for _, c := range []struct{ name, base, ours, theirs, want string }{
 		{"different paragraphs", three, "One!\n\nTwo.\n\nThree.\n", "One.\n\nTwo.\n\nThree!\n", "One!\n\nTwo.\n\nThree!\n"},
-		{"neighbouring paragraphs", three, "One!\n\nTwo.\n\nThree.\n", "One.\n\nTwo!\n\nThree.\n", "One!\n\nTwo!\n\nThree.\n"},
+		{"neighboring paragraphs", three, "One!\n\nTwo.\n\nThree.\n", "One.\n\nTwo!\n\nThree.\n", "One!\n\nTwo!\n\nThree.\n"},
 		{"the same paragraph", three, "One.\n\nTwo!\n\nThree.\n", "One.\n\nTwo?\n\nThree.\n", ask},
 		{"the same change", three, "One.\n\nTwo!\n\nThree.\n", "One.\n\nTwo!\n\nThree!\n", "One.\n\nTwo!\n\nThree!\n"},
 		{"two lines of one paragraph", "a\nb\nc\nd\n", "a!\nb\nc\nd\n", "a\nb\nc\nd!\n", ask},
