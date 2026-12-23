@@ -169,4 +169,17 @@ describe('the session ends with unsaved text in the rich editor', () => {
     expect(rescuedTexts()).toEqual([])
     expect(Object.keys(localStorage).some((k) => k.startsWith('pb.draft.'))).toBe(true)
   })
+
+  it('the editor is left while the storage is full and the server is away: the text is shown, not said to be kept', async () => {
+    await openPage()
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    }
+    await typeInEditor('，没处放的内容')
+    globalThis.fetch = () => Promise.reject(new TypeError('offline'))
+    await m!.unmount()
+    m = undefined
+    await settle(() => rescuedTexts().length === 1, 'the text')
+    expect(rescuedTexts()[0].text).toContain('没处放的内容')
+  })
 })

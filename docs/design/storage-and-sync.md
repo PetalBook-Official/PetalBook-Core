@@ -166,6 +166,21 @@ engine that has restarted asks in the cases of the last two rows. Text undone
 back to the file's just before a crash can come back: its draft was deleted,
 and nothing on the server remembers it. Nothing is lost by that.
 
+**How long the browser's copy stays.** A copy the server confirmed goes after 30
+days, and earlier, oldest first, when the browser's storage is full. A text no
+server confirmed goes only when the server is found to have it, or when the
+person decides: neither its age nor the clock nor a full storage removes it, nor
+another person's use of the same browser. When such texts alone fill the storage,
+a new copy is refused; the editor then says that the text is on the open page
+only, and shows it to copy if the page is left before the server has it.
+
+A page that is still there offers an unsent text when it is opened. When the page
+or its space is gone, or the person may only read it now, nothing would offer it.
+So at the start the app asks the server about the person's own unsent texts that
+are a day old, one request each, removes those the server has, and shows those
+left over to copy or to discard. They are never shown to anybody else. The texts
+of a person who does not come back to this browser stay in it.
+
 **Searching drafts.** A person's search also finds what only their own draft
 says (`docs/api.md`, "Drafts: in search"). The drafts are matched when the
 search is made, in a throwaway FTS5 table in memory with the folding, tokenizer

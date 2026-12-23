@@ -7,6 +7,12 @@
 // step to lose) and removed once the server has confirmed storing that exact
 // state, as a draft or as the page. Every storage access can fail (blocked,
 // private window, full), and none of those failures may reach the editor.
+//
+// Only a copy the server confirmed (`confirmed`) goes by age or to make room.
+// A text that was never sent is nowhere else: it stays until the server has it
+// or the person lets it go, and when nothing but such texts fill the storage, a
+// new one is refused (saveDraft) and the person is told. One whose page or space
+// is gone is shown to its owner (keptDrafts.ts).
 
 import type { DocJSON } from '@/markdown'
 import type { PageMeta } from '@/api/types'
@@ -81,7 +87,7 @@ export const draftRef = (userId: string, spaceId: string, pageId: string) =>
 // Milestone 1.1 kept drafts under the page id alone. In single-user mode (the
 // only person there can have been) such a draft moves to the new key, so it is
 // not orphaned. In accounts mode there is no telling whose it was, so it is
-// left alone (and expires like any other).
+// left alone.
 export function draftRefFor(
   userId: string,
   spaceId: string,
@@ -105,6 +111,8 @@ export function draftRefFor(
 }
 export const savedMarkerKey = (ref: string) => SAVED_PREFIX + ref
 export const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
+// Whether a time is that far from now, before or after it: a clock can have been wrong either way.
+const isOld = (at: number, now: number) => Math.abs(now - at) > DRAFT_MAX_AGE_MS
 
 export function browserStorage(): KeyValueStorage | null {
   try {
@@ -143,8 +151,7 @@ export function loadDraft(
   if (raw === null) return null
   const d = parseDraft(id, raw)
   if (!d) return null
-  if (now - d.savedAt <= DRAFT_MAX_AGE_MS) return d
-  // Too old to be what anyone still means to recover.
+  if (d.confirmed === undefined || !isOld(d.savedAt, now)) return d
   clearDraft(id, storage)
   return null
 }
@@ -182,7 +189,7 @@ function isDraft(id: string, v: object | null): v is StoredDraft {
 }
 
 // What a stored text holds: null when it is not a JSON object, which holds nothing that could be saved.
-function parseObject(raw: string | null): { savedAt?: unknown; keptAt?: unknown } | null {
+function parseObject(raw: string | null): object | null {
   try {
     const v: unknown = JSON.parse(raw ?? '')
     return typeof v === 'object' && v !== null && !Array.isArray(v) ? v : null
@@ -202,33 +209,47 @@ function isForeign(id: string, raw: string): boolean {
   return v !== null && !isDraft(id, v)
 }
 
-// When a draft was written; without a time that can be (none, or one still to come), when the cleaning first met it.
-function timeOf(v: { savedAt?: unknown; keptAt?: unknown }, now: number): number | undefined {
-  return [v.savedAt, v.keptAt].find((t): t is number => typeof t === 'number' && t <= now + 24 * 60 * 60 * 1000)
+// The drafts stored under keys that begin with `prefix`, as this interface reads them. `having` is a text to look for
+// before one is parsed: a save that finds the storage full comes at every pause in typing.
+function* storedDrafts(storage: KeyValueStorage, prefix: string, having = ''): Generator<StoredDraft> {
+  const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i))
+  for (const key of keys) {
+    if (!key?.startsWith(prefix)) continue
+    const raw = storage.getItem(key)
+    const d = raw?.includes(having) ? parseDraft(key.slice(PREFIX.length), raw) : null
+    if (d) yield d
+  }
 }
 
-// Other pages' drafts, oldest first, for making room.
-function otherDrafts(id: string, storage: KeyValueStorage): { key: string; savedAt: number }[] {
-  const out: { key: string; savedAt: number; foreign: number }[] = []
-  const now = Date.now()
+// The copies of other pages that may go to make room, oldest first: those of a text the server confirmed.
+function spareCopies(id: string, storage: KeyValueStorage): StoredDraft[] {
   try {
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i)
-      if (!key || !key.startsWith(PREFIX) || key === keyOf(id)) continue
-      const raw = storage.getItem(key) ?? ''
-      const v = parseObject(raw)
-      // unreadable entries go first; of two of the same age, the one this interface reads
-      const savedAt = v ? (timeOf(v, now) ?? now) : 0
-      out.push({ key, savedAt, foreign: Number(v !== null && !isDraft(key.slice(PREFIX.length), v)) })
-    }
+    return [...storedDrafts(storage, PREFIX, '"confirmed":')]
+      .filter((d) => d.confirmed !== undefined && d.id !== id)
+      .sort((a, b) => a.savedAt - b.savedAt)
   } catch {
     return []
   }
-  return out.sort((a, b) => a.savedAt - b.savedAt || a.foreign - b.foreign)
+}
+
+// What this person typed a day ago or earlier that no server confirmed, oldest first. (Younger ones may be of a page
+// that is open, or on their way.)
+export function unsentDrafts(
+  userId: string,
+  storage: KeyValueStorage | null = browserStorage(),
+  now: number = Date.now(),
+): StoredDraft[] {
+  try {
+    return [...(storage ? storedDrafts(storage, `${PREFIX}${encodeURIComponent(userId)}/`) : [])]
+      .filter((d) => d.confirmed === undefined && Math.abs(now - d.savedAt) >= 24 * 60 * 60 * 1000)
+      .sort((a, b) => a.savedAt - b.savedAt)
+  } catch {
+    return []
+  }
 }
 
 // Returns whether the draft is now stored. When storage is full, the oldest
-// drafts of other pages are dropped one at a time to make room.
+// confirmed copies of other pages are dropped one at a time to make room.
 export function saveDraft(
   id: string,
   content: DraftContent,
@@ -257,9 +278,9 @@ export function saveDraft(
     }
   }
   if (attempt()) return true
-  for (const victim of otherDrafts(id, storage)) {
+  for (const spare of spareCopies(id, storage)) {
     try {
-      storage.removeItem(victim.key)
+      storage.removeItem(keyOf(spare.id))
     } catch {
       return false
     }
@@ -279,27 +300,26 @@ export function clearDraft(id: string, storage: KeyValueStorage | null = browser
   }
 }
 
-// Drop drafts (and saved markers) older than 30 days. Run when the store is
-// opened; cheap, since there are few keys.
+// Drop confirmed copies and saved markers older than 30 days, and what is no
+// draft at all. Run when the store is opened; cheap, since there are few keys.
 export function pruneExpired(storage: KeyValueStorage | null = browserStorage(), now: number = Date.now()): void {
   if (!storage) return
   try {
     const doomed: string[] = []
-    const stamp: [string, string][] = []
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i)
-      if (!key || !(key.startsWith(PREFIX) || key.startsWith(SAVED_PREFIX))) continue
-      // unreadable: goes
-      const v = parseObject(storage.getItem(key)) as { savedAt?: unknown; keptAt?: unknown; at?: unknown } | null
-      const draft = key.startsWith(PREFIX)
-      const at = v && (draft ? timeOf(v, now) : (v.savedAt ?? v.at))
-      // A draft that says no usable time starts its 30 days now, in a field of its own beside what it holds.
-      if (v && draft && at === undefined) stamp.push([key, JSON.stringify({ ...v, keptAt: now })])
-      else if (typeof at !== 'number' || now - at > DRAFT_MAX_AGE_MS) doomed.push(key)
+      if (!key) continue
+      if (key.startsWith(PREFIX)) {
+        const v = parseObject(storage.getItem(key))
+        // Of one of another format nothing says whether it was sent: it stays.
+        if (!v || (isDraft(key.slice(PREFIX.length), v) && v.confirmed !== undefined && isOld(v.savedAt, now)))
+          doomed.push(key)
+      } else if (key.startsWith(SAVED_PREFIX)) {
+        const m = parseSavedMarker(storage.getItem(key))
+        if (!m || isOld(m.at, now)) doomed.push(key)
+      }
     }
     for (const key of doomed) storage.removeItem(key)
-    // Last: with no room for it the draft stays as it is, and is met again.
-    for (const [key, value] of stamp) storage.setItem(key, value)
   } catch {
     // Best effort.
   }

@@ -292,18 +292,13 @@ interface TemplateDraft {
   body: string
   savedAt: number
 }
-const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
+// However old: it was never saved, and is shown beside the template as it is now.
 const readDraft = (key: string): TemplateDraft | null => {
   try {
     const raw = localStorage.getItem(key)
     if (raw === null) return null
     const d = JSON.parse(raw) as TemplateDraft
     if (typeof d?.base?.rev !== 'string' || typeof d.body !== 'string' || typeof d.header?.title !== 'string') {
-      localStorage.removeItem(key)
-      return null
-    }
-    if (Date.now() - d.savedAt > DRAFT_MAX_AGE_MS) {
-      localStorage.removeItem(key)
       return null
     }
     return d

@@ -313,6 +313,8 @@ export const en: Messages = {
       committing: 'Saving version…',
       error: 'Could not save',
       offline: 'Offline, not saved',
+      notKept: 'Not saved, and not kept in this browser',
+      notKeptHint: 'The browser’s storage is full or not available. Keep this page open, and copy what matters first.',
       signedOut: 'Sign in again',
       retry: 'Try again',
       conflict: 'Conflict, not saved',
@@ -348,6 +350,8 @@ export const en: Messages = {
     deleteFailed: 'Could not delete the page',
     leaveConflict:
       'This page has an unresolved conflict. Your text is not lost: it is kept as a draft, and you choose which copy to keep the next time you open the page. Leave now?',
+    leaveNotKept:
+      'The latest changes could not be saved, and the browser could not keep them (its storage is full or not available). If you leave, the text is shown for you to copy and is lost when you close or reload. Leave now?',
     leaveUnsaved:
       'The latest changes have not reached the server. They are kept in this browser and will be used the next time you open this page here. Leave now?',
     leftInConflict:
@@ -1825,7 +1829,11 @@ export const en: Messages = {
       'The browser’s storage is full, so this unfinished source cannot be set aside now. Fix it or discard it first, then continue with the other one.',
     rescued: {
       title: 'Text that could not be saved',
-      help: 'You were signed out while this was being typed, and the browser could not keep it. It is held here only until you close or reload this page. Copy it, sign in again (this page does not reload), then paste it back.',
+      help: 'This text could not be saved, and the browser could not keep it. It is held here only until you close or reload this page. Copy it, then paste it back into its page. If you have to sign in again, this page does not reload.',
+      keptTitle: 'Text kept in this browser',
+      keptHelp: (when) =>
+        `This was written on ${when} and could not be saved to its page. The page or its space no longer exists, or you can no longer edit it. The text stays in this browser until you discard it.`,
+      later: 'Not now',
       copy: 'Copy',
       copied: 'Copied',
       copyFailed: 'Could not copy: select the text and copy it by hand',

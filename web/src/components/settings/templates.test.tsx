@@ -341,6 +341,20 @@ describe('the templates section: someone who manages the space', () => {
     })
   }
 
+  it('a conflict: the text kept in the browser is offered beside their version however old it is', async () => {
+    await openInConflict()
+    const key = kept()[0]
+    const old = JSON.stringify({
+      ...JSON.parse(localStorage.getItem(key)!),
+      savedAt: Date.now() - 400 * 24 * 3600 * 1000,
+    })
+    await click(button(tt.close) ?? button(tt.cancel))
+    localStorage.setItem(key, old)
+    await click(row('日记')!.querySelector('button'))
+    await settle(() => field('template-body')?.value === '我的正文', 'my text')
+    expect(dialog().querySelector('[data-conflict]')!.textContent).toContain('别人的正文')
+  })
+
   it('a conflict: my version can be copied', async () => {
     const writeText = vi.fn(() => Promise.resolve())
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
