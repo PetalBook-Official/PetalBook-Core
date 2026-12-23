@@ -326,16 +326,13 @@ func Open(opt Options) (*Space, error) {
 	var moving *notedMove
 	var stuck bool
 	var away []string
-	if opt.Remote == nil {
-		moving = readNotedMove(dirs.git, log)
-		if moving != nil {
-			var err error
-			if _, away, err = g.finishNoted(context.Background(), dirs.git, *moving, finishing{limit: repairLimit, again: true, pending: journaledPaths(cmp.Or(opt.StateDir, stateDirIn(dirs.git)))}, log); err != nil {
-				stuck = !errors.Is(err, errGitAtWork)
-				log.Error("a move of the space's files was cut short, and could not be put right yet", "error", err)
-			} else {
-				moving = nil
-			}
+	if moving = readNotedMove(dirs.git, log); moving != nil {
+		var err error
+		if _, away, err = g.finishNoted(context.Background(), dirs.git, *moving, finishing{limit: repairLimit, again: true, pending: journaledPaths(cmp.Or(opt.StateDir, stateDirIn(dirs.git)))}, log); err != nil {
+			stuck = !errors.Is(err, errGitAtWork)
+			log.Error("a move of the space's files was cut short, and could not be put right yet", "error", err)
+		} else {
+			moving = nil
 		}
 	}
 
@@ -465,7 +462,11 @@ func Open(opt Options) (*Space, error) {
 		// push: one an earlier run did not get to push is taken back, unless
 		// its commit is on the remote after all (owner decision 2).
 		var kept []string
-		rolledBack, kept = rollbackRemote(context.Background(), g.r(), opt.Remote.Branch, root, recs, log)
+		if moving == nil {
+			rolledBack, kept = g.rollback(context.Background(), g.r(), jrn, opt.Remote.Branch, recs, log)
+		} else if len(recs) > 0 {
+			rolledBack = "the change an earlier run did not push is taken back once a move of the files that was cut short has been put right"
+		}
 		// What a person changed outside PetalBook while the server was down,
 		// in a file of the change (pushed or taken back), is committed like the files
 		// an earlier run wrote and did not commit (initRemote).
