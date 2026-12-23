@@ -396,6 +396,12 @@ func (w *joined) answer(p *phone, c sentChange, pages []OnItsWay, res *space.App
 		// A path holds one file (docs/api.md): where the answer puts a page, there is
 		// no second file any more, and no deletion of one.
 		drop := map[key]bool{}
+		forget := map[key]bool{} // of these, those whose path is another page's here
+		for i, o := range pages {
+			if res.Files[i].Deleted && o.Page == "" {
+				delete(taken, o.From)
+			}
+		}
 		for at := range taken {
 			fk := fileKey(at)
 			if had[fk].key != "" {
@@ -403,7 +409,9 @@ func (w *joined) answer(p *phone, c sentChange, pages []OnItsWay, res *space.App
 			}
 			if r := s.recs[fk]; r != nil && r.To.none() {
 				drop[fk] = true
-				undo = append(undo, row{key: fk, side: had[fk].side, here: had[fk].here})
+				if forget[fk] = !s.unused(at, fk, all); !forget[fk] {
+					undo = append(undo, row{key: fk, side: had[fk].side, here: had[fk].here})
+				}
 			} else if r != nil {
 				drop[fk] = false // an edit: it stays what it is
 			}
@@ -478,7 +486,18 @@ func (w *joined) answer(p *phone, c sentChange, pages []OnItsWay, res *space.App
 				s.remember(r)
 			}
 			for fk, is := range drop {
-				if is {
+				if forget[fk] {
+					if _, err := tx.ExecContext(ctx, `DELETE FROM file WHERE key = ?`, fk); err != nil {
+						return err
+					}
+					if err := dropTheirs(ctx, tx, fk); err != nil {
+						return err
+					}
+					if err := os.Remove(s.recordPath(fk)); err != nil {
+						return err
+					}
+					s.forget(fk)
+				} else if is {
 					if err := putTheirs(ctx, tx, fk, theirs{side: side{Path: strings.TrimPrefix(string(fk), "f:")}, gone: true}); err != nil {
 						return err
 					}
@@ -495,8 +514,10 @@ func (w *joined) answer(p *phone, c sentChange, pages []OnItsWay, res *space.App
 	w.must(s.Settled(ctx, c.id), "settled")
 	p.old = append(p.old, c)
 	p.takeIn()
-	for k := range p.based {
-		if s.recs[k] == nil {
+	for k, b := range p.based {
+		// Also of a page with nothing unsent, while what the server has waits for
+		// its name.
+		if r, ok, err := oneRow(ctx, s.db, `key = ?`, k); err != nil || !ok || !r.side.same(side{Path: b.path, Blob: gitstore.BlobID(b.text)}) || r.side.Commit != b.commit {
 			delete(p.based, k)
 		}
 	}

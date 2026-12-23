@@ -33,7 +33,8 @@ import (
 //
 // A file is left alone, and the server's version put into the table theirs, when
 // what is here of it is not sent, when the caller says so (a draft), or when its
-// new place is taken. That is so for the page as a whole, by its id. It is tried
+// new place is taken. That is so for the page as a whole, by its id, with the
+// second files that have it. It is tried
 // again each time something is placed.
 
 const (
@@ -51,6 +52,8 @@ type item struct {
 	gone bool
 	here bool // to be in the folder
 	from string
+	// second is the id of the page this is a second file of.
+	second string
 	// known is where the server had it last, when that is another place again.
 	known string
 	// waits: it is left alone; blocked: for its name only.
@@ -143,7 +146,17 @@ func (s *Store) planSet(ctx context.Context) (*placing, error) {
 		}
 		files = append(files, left...)
 	}
-	items, undo := s.items(files, all, waiting, set.Whole && set.Since == "" && !set.Begun)
+	seconds := map[key]string{} // of what waited, which page each is a second file of
+	for k, t := range waiting {
+		if k.page() == "" && !t.gone && isPage(t.side.Path) {
+			data, _, err := getText(ctx, s.db, t.side.Blob)
+			if err != nil {
+				return nil, err
+			}
+			seconds[k] = page.Parse(data).Meta().ID()
+		}
+	}
+	items, undo := s.items(files, all, waiting, seconds, set.Whole && set.Since == "" && !set.Begun)
 	if err := s.sizes(ctx, items); err != nil {
 		return nil, err
 	}
@@ -268,7 +281,7 @@ func lastKnown(had []row, waiting map[key]theirs) map[key]string {
 
 // items finds out which file each line is about. all says that what no line
 // names is gone.
-func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool) (out []*item, undo []row) {
+func (s *Store) items(files []File, had []row, waiting map[key]theirs, seconds map[key]string, all bool) (out []*item, undo []row) {
 	was := make(map[key]row, len(had))
 	for _, r := range had {
 		was[r.key] = r
@@ -290,6 +303,9 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 	put := func(k key, f File) {
 		r, has := was[k]
 		i := &item{key: k, old: r, has: has, from: f.Path, gone: f.Deleted, known: known[k]}
+		if k.page() == "" {
+			i.second = f.Page
+		}
 		if f.Path == "" {
 			i.from = nowhere + f.Page
 		}
@@ -380,7 +396,7 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 	for k, t := range waiting {
 		if items[k] == nil && s.recs[k] == nil && s.held[k.fileName()] == nil {
 			r, has := was[k]
-			i := &item{key: k, old: r, has: has, next: t.side, gone: t.gone}
+			i := &item{key: k, old: r, has: has, next: t.side, gone: t.gone, second: seconds[k]}
 			i.here = !t.gone && inFolder(t.side.Path, t.side.Mode, t.side.Blob)
 			items[k] = i
 		}
@@ -652,9 +668,14 @@ func (s *Store) batch(ctx context.Context, leave func(string) bool) (p gitstore.
 // they are after the others. Hold mu.
 func (s *Store) settle(ns *names, items []*item, leave func(string) bool) {
 	for _, i := range items {
-		id := i.key.page()
+		alone := func(k key) bool {
+			id := k.page()
+			return s.recs[k] != nil || s.held[k.fileName()] != nil || id != "" && leave != nil && leave(id)
+		}
 		i.blocked = false
-		i.waits = s.recs[i.key] != nil || s.held[i.key.fileName()] != nil || id != "" && leave != nil && leave(id)
+		// A second file does not come beside a page that is left alone: that page
+		// may be this file at the server.
+		i.waits = alone(i.key) || i.second != "" && !i.gone && alone(pageKey(i.second))
 		i.aside = ""
 		if !i.waits && !i.gone && i.here && !canBeHere(i.next.Path) {
 			i.waits, i.blocked = true, true

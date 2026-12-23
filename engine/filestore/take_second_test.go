@@ -154,3 +154,49 @@ func TestASecondFileThatIsLeftIsThePage(t *testing.T) {
 		})
 	}
 }
+
+// A page that is left alone is left alone as a whole: no second file with its id
+// comes either. The page itself may be that file at the server, with what was
+// written here and is on its way; somebody who deletes "the other one" then
+// believes to have all of it.
+func TestNoSecondFileComesBesideAPageThatIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	const first, second = "Alder.md", "Wood/Alder.md"
+	other, mine := pageText(idA, "Alder", "a copy\n"), pageText(idA, "Alder", "mine\n")
+	for _, c := range []struct {
+		name  string
+		draft bool
+	}{{name: "not sent"}, {name: "a draft", draft: true}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := copied(t)
+			var leave []string
+			want := with(seeds, first, mine)
+			if c.draft {
+				leave, want = []string{idA}, seeds
+			} else {
+				edited(t, d)
+			}
+			d.receive(commit(2), commit(1), goneFrom(first), has("Copy.md", other), has(second, mine))
+			for range 2 {
+				d.takeIn(leave...)
+				d.is(want)
+				if got := d.waiting(); got != "Copy.md "+second {
+					t.Errorf("waiting: %q", got)
+				}
+				d.close()
+				d.open()
+			}
+			if !c.draft {
+				mustUpdate(t, d, idA, "alder\n") // nothing is unsent any more
+			}
+			d.takeIn()
+			if err := same(with(seeds, first, "", "Copy.md", other, second, mine), d.files()); err != nil {
+				t.Fatal(err)
+			}
+			if got := d.waiting(); got != "" {
+				t.Errorf("waiting: %q", got)
+			}
+		})
+	}
+}
