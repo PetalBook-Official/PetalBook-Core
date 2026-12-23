@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { FileText, Loader2, X } from 'lucide-react'
 import { useBacklinks, useUrls } from '@/api/hooks'
@@ -30,12 +30,21 @@ export default function BacklinksPanel({
   const q = useBacklinks(pageId)
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
   const total = q.data?.pages[0]?.total ?? 0
-  const ref = useRef<HTMLElement>(null)
   const close = useRef(onClose)
   useEffect(() => {
     close.current = onClose
   })
-  useLayer(overlay && !leaving, onClose)
+  // It goes with the finger of a phone's back.
+  const parts = useLayer(overlay && !leaving, onClose)
+  const ref = useRef<HTMLElement>(null)
+  const panel = useCallback(
+    (el: HTMLElement | null) => {
+      ref.current = el
+      parts.take('popup', el)
+    },
+    [parts],
+  )
+  const ground = useCallback((el: HTMLElement | null) => parts.take('scrim', el), [parts])
   useEffect(() => {
     if (!overlay) return
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -55,18 +64,20 @@ export default function BacklinksPanel({
     <>
       {overlay && (
         <div
+          ref={ground}
           data-testid="backlinks-backdrop"
           aria-hidden="true"
           onClick={onClose}
-          className={`fixed inset-0 top-(--topbar-h) z-30 bg-black/30 duration-fast animate-in fade-in-0 ${leaving ? 'animate-out fade-out-0' : ''}`}
+          className={`fixed inset-0 top-(--topbar-h) z-30 bg-black/30 duration-fast animate-in fade-in-0 ${leaving ? 'animate-out fill-mode-forwards fade-out-0' : ''}`}
         />
       )}
       <aside
-        ref={ref}
+        ref={panel}
+        data-back-way="right"
         tabIndex={-1}
         aria-label={t.pageLinks.backlinks}
         inert={leaving}
-        className={`fixed top-(--topbar-h) right-0 bottom-0 z-30 flex w-[calc(20rem+var(--safe-right))] max-w-[calc(100%-3rem)] flex-col border-l bg-background pr-(--safe-right) pb-(--bottom-inset) shadow-lg outline-none duration-fast animate-in slide-in-from-right-8 fade-in-0 lg:shadow-none ${leaving ? 'animate-out slide-out-to-right-8 fade-out-0' : ''}`}
+        className={`fixed top-(--topbar-h) right-0 bottom-0 z-30 flex w-[calc(20rem+var(--safe-right))] max-w-[calc(100%-3rem)] flex-col border-l bg-background pr-(--safe-right) pb-(--bottom-inset) shadow-lg outline-none duration-fast animate-in slide-in-from-right-8 fade-in-0 lg:shadow-none ${leaving ? 'animate-out fill-mode-forwards slide-out-to-right-8 fade-out-0' : ''}`}
       >
         <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
           <h2 className="flex-1 text-sm font-medium">{t.pageLinks.backlinks}</h2>

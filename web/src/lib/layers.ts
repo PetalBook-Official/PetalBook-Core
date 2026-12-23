@@ -1,6 +1,17 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { createElement, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { onNavBack, setNavLayers, shellGoesBack } from './shell'
+import {
+  aimedAt,
+  closeBy,
+  followBacking,
+  layerGone,
+  layerOpened,
+  layerParts,
+  LayerPartsContext,
+  letGo as letGoOfLayer,
+  type LayerParts,
+} from './backing'
+import { onNavBack, setNavBackState, setNavLayers, shellGoesBack, shellGoesBackPages, type NavBackState } from './shell'
 
 // On a narrow screen, and on a wide one that is touched, every open layer (a dialog, a sheet, a menu, a popover, the
 // search, the version history) is a step of the browser's history, so that the system's back closes the topmost one and
@@ -27,7 +38,11 @@ import { onNavBack, setNavLayers, shellGoesBack } from './shell'
 // has no step: WebKit's swipe skips an entry made without a touch, and shows the page it goes to while the finger
 // moves. The shell is told whether such a layer is open (`tell`), turns WebKit's gesture off while one is, and sends
 // `nav.back` for its own (`shellBack`). With no entry, neither rule above comes into it. Instead of rule 2: a gesture
-// that began before a layer closed has had its effect, and closes no other.
+// that began before a layer closed has had its effect, and closes no other. While the finger moves the layer goes with it
+// (lib/backing, which asks here for the topmost one).
+//
+// A shell that takes `nav.back.state` goes back with its own gesture from page to page too: it is told what back would do
+// (`backState`), and `nav.back` with no layer open is one step back in the history.
 
 const BY_TOUCH = '(max-width: 767px), (pointer: coarse)'
 
@@ -44,6 +59,9 @@ interface Layer {
   page: string | null
   // Told to close, and not yet gone: out of the count at once, so that back again is for the next one.
   closing: boolean
+  // What of it moves with the finger, and whether it would stay open if it were told to close now.
+  parts: LayerParts
+  stays: () => boolean
 }
 
 interface State {
@@ -75,6 +93,12 @@ let asked = false
 let said: boolean | undefined
 let wentAt = -Infinity
 let offBack: (() => void) | null = null
+let saidBack: NavBackState | undefined
+let offBacking: (() => void) | null = null
+// What is drawn as a part of the page and is an entry of the history all the same (`useStepInPage`), and the parts of the
+// page that ask before it is left (`useAsksToLeave`).
+const inPage = new Set<{ keeps: boolean }>()
+const askers = new Set<object>()
 let waiting: (() => void)[] = []
 // Entries under an open layer whose page changed its own address meanwhile (a filter in a popover): written when come to.
 const owed = new Map<string, { state: State; url: string }>()
@@ -85,6 +109,7 @@ let failed: ReturnType<typeof setTimeout> | undefined
 // A finger is on the page. The swipe that goes back begins as a touch at the edge, which closes a menu as any press
 // beside it does; the back that follows is then for the step of that menu, and not for what is under it.
 let touched = false
+let touchedAt = -Infinity
 const down = new Set<number>()
 let lifted: ReturnType<typeof setTimeout> | undefined
 // A touch that began at the edge has ended, for all the page is told: since when. `tap`: no other touch came after it.
@@ -164,7 +189,7 @@ function onFailed() {
 function onShow(e: Event) {
   if (!(e as PageTransitionEvent).persisted) return
   isStill()
-  said = undefined
+  said = saidBack = undefined
   changed()
 }
 
@@ -202,6 +227,7 @@ function onTouch(e: Event) {
     if (isPrimary) {
       down.clear()
       edge = false
+      touchedAt = Date.now()
     }
     down.add(pointerId)
     edge ||= atEdge(clientX)
@@ -252,6 +278,22 @@ function tell() {
   if (!shellGoesBack()) return
   const some = layers.some((l) => l.told && !l.closing)
   if (some !== said) setNavLayers((said = some))
+  if (!shellGoesBackPages()) return
+  const now = backState(some)
+  if (now.does !== saidBack?.does || now.asks !== saidBack.asks) setNavBackState((saidBack = now))
+}
+
+// The layer that `nav.back` would close.
+const topmost = () => [...layers].reverse().find((l) => l.told && !l.closing)
+// A finger that is still down, or may be, has closed a layer: the gesture it begins has had its effect.
+const closedByTouch = () => (touched || held !== undefined) && wentAt >= touchedAt
+
+function backState(some: boolean): NavBackState {
+  if (some) return { does: 'web', asks: topmost()?.stays() ?? false }
+  if (closedByTouch()) return { does: 'web', asks: false }
+  if (!((stateNow().idx ?? 0) > 0)) return { does: 'none', asks: false }
+  const steps = [...inPage]
+  return { does: steps.length > 0 ? 'web' : 'shell', asks: askers.size > 0 && !steps.some((s) => s.keeps) }
 }
 
 function settle() {
@@ -314,13 +356,34 @@ function shut(layer: Layer) {
 
 // The shell's own gesture, or VoiceOver's: it closes the topmost layer, one with a step as its own button would, and
 // never touches the history. `began` is when the finger came down: what has closed since was closed by that touch
-// (a press beside a menu), and was what the gesture was for.
+// (a press beside a menu), and was what the gesture was for. So was the layer that moved with the finger, and no other.
 function shellBack(began?: number) {
   trace?.('nav.back', { began, wentAt })
-  if (began !== undefined && began <= wentAt && wentAt <= Date.now()) return
-  const top = [...layers].reverse().find((l) => l.told && !l.closing)
-  if (!top) return
-  shut(top)
+  const aimed = aimedAt()
+  const top = topmost()
+  if (began !== undefined && began <= wentAt && wentAt <= Date.now()) return letGoOfLayer()
+  if (aimed !== undefined && aimed !== top) return letGoOfLayer()
+  if (top)
+    return closeBy(top, () => {
+      if (open.has(top) && !top.closing) shut(top)
+      changed()
+    })
+  if (shellGoesBackPages() && (stateNow().idx ?? 0) > 0) whenStill(() => win?.history.go(-1))
+}
+
+// For lib/backing, as a gesture begins: the touch is held to be down until that has ended, however long it takes.
+function topForGesture() {
+  const top = closedByTouch() ? null : topmost()
+  if (top !== undefined) {
+    clearTimeout(lifted)
+    lifted = undefined
+  }
+  return top
+}
+function gestureOver() {
+  goneBy()
+  down.clear()
+  held = undefined
   changed()
 }
 
@@ -377,20 +440,24 @@ function onPop(e: Event) {
 }
 
 /** Says that a layer is open; what it returns says that it is closed. */
-export function openLayer(close: () => void, asks = false): () => void {
+export function openLayer(close: () => void, asks = false, parts = layerParts(), stays = () => asks): () => void {
   const told = byTouch() && shellGoesBack()
   const steps = !told && byTouch() ? (asks ? 2 : 1) : 0
-  const layer: Layer = { close, steps, told, page: null, closing: false }
+  const layer: Layer = { close, steps, told, page: null, closing: false, parts, stays }
   layers = [...layers, layer]
   open.add(layer)
+  layerOpened(layer)
   changed()
   return () => {
     if (layer.told) wentAt = Date.now()
+    layerGone(layer)
     open.delete(layer)
     layers = layers.filter((l) => l !== layer)
     changed()
   }
 }
+
+const wouldStay = (asks: Asks['asks']) => (typeof asks === 'function' ? asks() : !!asks)
 
 /** Says that the address of the entry was written by hand, in place. */
 export function addressRewritten() {
@@ -427,10 +494,14 @@ export function throughLayers(w: Window) {
   waiting = []
   owed.clear()
   moving = asked = leaving = edge = false
-  held = returning = askedFor = said = undefined
-  wentAt = -Infinity
+  held = returning = askedFor = said = saidBack = undefined
+  wentAt = touchedAt = -Infinity
+  inPage.clear()
+  askers.clear()
   offBack?.()
   offBack = shellGoesBack() ? onNavBack(shellBack) : null
+  offBacking?.()
+  offBacking = followBacking(topForGesture, gestureOver)
   goneBy()
   down.clear()
   clearTimeout(failed)
@@ -507,18 +578,64 @@ export function throughLayers(w: Window) {
   }
 }
 
-/** For what is a layer without being one of components/ui: the version history, the search. */
-export function useLayer(on: boolean, close: () => void, asks = false) {
-  const latest = useRef({ close, asks })
+/**
+ * For what is a layer without being one of components/ui: the version history, the search. What it returns is given to
+ * LayerPartsContext around it, or takes what moves with the finger; without that nothing does.
+ */
+export function useLayer(on: boolean, close: () => void, asks: Asks['asks'] = false, busy = false): LayerParts {
+  const [parts] = useState(layerParts)
+  const latest = useRef({ close, asks, busy })
   useLayoutEffect(() => {
-    latest.current = { close, asks }
+    latest.current = { close, asks, busy }
   })
-  useLayoutEffect(() => (on ? openLayer(() => latest.current.close(), latest.current.asks) : undefined), [on])
+  useLayoutEffect(
+    () =>
+      on
+        ? openLayer(
+            () => latest.current.close(),
+            !!latest.current.asks,
+            parts,
+            () => latest.current.busy || wouldStay(latest.current.asks),
+          )
+        : undefined,
+    [on, parts],
+  )
+  return parts
+}
+
+/**
+ * Says that the step back from here is drawn by the web, though it is one of the history: the settings, a side view.
+ * `keeps`: the page under it is not left by that step, and does not ask.
+ */
+export function useStepInPage(on: boolean, keeps: boolean) {
+  useLayoutEffect(() => (on ? noted(inPage, { keeps }) : undefined), [on, keeps])
+}
+
+/** Says that the page would ask before it is left, as things are now. */
+export function useAsksToLeave(on: boolean) {
+  useLayoutEffect(() => (on ? noted(askers, {}) : undefined), [on])
+}
+
+function noted<T>(set: Set<T>, what: T) {
+  set.add(what)
+  changed()
+  return () => {
+    set.delete(what)
+    changed()
+  }
 }
 
 export interface Asks {
-  /** Closing it may ask first, and leave it open (unsaved input). */
-  asks?: boolean
+  /**
+   * Closing it may ask first, or be refused, and leave it open (unsaved input, a request on its way). A function says
+   * whether it would now: it is called while the finger moves, and asks and changes nothing.
+   */
+  asks?: boolean | (() => boolean)
+  /**
+   * Closing it is refused now, for as long as what was sent is on its way. Unlike `asks` it adds no step to the history:
+   * it says only that the layer is not to follow the finger.
+   */
+  busy?: boolean
 }
 
 interface Root {
@@ -526,17 +643,22 @@ interface Root {
   defaultOpen?: boolean
   onOpenChange?: (open: boolean, details: any) => void
   actionsRef?: RefObject<{ close: () => void; unmount: () => void } | null>
+  // (A function, where the root hands on what its trigger carries.)
+  children?: ReactNode | ((payload: any) => ReactNode)
 }
 
 // The root of a part of components/ui, as a layer: what it is given, with what is needed to know when it is open and to
 // close it the way its own buttons do.
-export function useLayerRoot<P extends Root>({ asks, ...props }: P & Asks): Omit<P, 'asks'> {
+export function useLayerRoot<P extends Root>({ asks, busy, ...props }: P & Asks): Omit<P, keyof Asks> {
   const own = useRef<{ close: () => void; unmount: () => void } | null>(null)
   const actionsRef = props.actionsRef ?? own
   const [shown, setShown] = useState(props.defaultOpen ?? false)
-  useLayer(props.open ?? shown, () => actionsRef.current?.close(), asks)
+  const parts = useLayer(props.open ?? shown, () => actionsRef.current?.close(), asks, busy)
+  const { children } = props
+  const within = (what: ReactNode) => createElement(LayerPartsContext.Provider, { value: parts }, what)
   return {
     ...(props as unknown as P),
+    children: typeof children === 'function' ? (payload: any) => within(children(payload)) : within(children),
     actionsRef,
     onOpenChange: (next: boolean, details: { isCanceled: boolean }) => {
       props.onOpenChange?.(next, details)

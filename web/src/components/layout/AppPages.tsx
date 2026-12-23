@@ -10,6 +10,7 @@ import {
 } from 'react-router'
 import { HeldSpace, useActiveSpace } from '@/api/hooks'
 import { useOpening } from '@/components/ui/motion'
+import { useStepInPage } from '@/lib/layers'
 import { isAdminPath } from '@/lib/realm'
 import { isSettingsPath, useHeldSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
 
@@ -37,6 +38,7 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
   const real = useLocation()
   const navigationType = useNavigationType()
   const open = isSettingsPath(real.pathname)
+  useStepInPage(open, true)
   const fresh = useMemo<Held>(() => ({ location: real, navigationType }), [real, navigationType])
   // The last place that was not settings, kept as it was (the same location object) for the page to stay under.
   const [held, setHeld] = useState<Held | null>(null)

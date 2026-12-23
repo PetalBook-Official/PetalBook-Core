@@ -93,7 +93,11 @@ export function NewSpaceDialog({
     onOpenChange(false)
   }
   return (
-    <Dialog open={open} asks onOpenChange={(o) => (o ? onOpenChange(true) : close())}>
+    <Dialog
+      open={open}
+      asks={() => making.current || entered.current}
+      onOpenChange={(o) => (o ? onOpenChange(true) : close())}
+    >
       {open && (
         <NewSpaceForm
           entered={entered}
