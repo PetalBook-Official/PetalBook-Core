@@ -3,11 +3,15 @@ package space
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,20 +30,21 @@ type followed struct {
 	git func(sub string, args []string) bool
 	// open is what the server does with the space after its start; nil is an open
 	// and a pull.
-	open func()
+	open func(f *rfx)
 	// made are the messages of the commits that may be new in the repository.
 	made []string
 }
 
-// treeImage is a copy of the space's folder as it was at a moment.
+// treeImage is a folder as it was at a moment, kept in memory.
 type treeImage struct {
-	dir   string
+	dirs  []string
 	files map[string]string
+	git   map[string]string // the files in .git
 }
 
 func takeImage(t *testing.T, root string) *treeImage {
 	t.Helper()
-	im := &treeImage{dir: filepath.Join(t.TempDir(), "image"), files: map[string]string{}}
+	im := &treeImage{files: map[string]string{}, git: map[string]string{}}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -48,21 +53,25 @@ func takeImage(t *testing.T, root string) *treeImage {
 		if err != nil {
 			return err
 		}
-		to := filepath.Join(im.dir, rel)
+		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			return os.MkdirAll(to, 0o755)
+			im.dirs = append(im.dirs, rel)
+			return nil
 		}
-		if strings.HasPrefix(d.Name(), "index.db") {
-			return nil // made anew; it is open
+		// index.db is made anew, and is open; the samples are never run.
+		if strings.HasPrefix(d.Name(), "index.db") || strings.HasSuffix(d.Name(), ".sample") {
+			return nil
 		}
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}
-		if s := filepath.ToSlash(rel); !strings.HasPrefix(s, ".git/") {
-			im.files[s] = string(b)
+		if strings.HasPrefix(rel, ".git/") {
+			im.git[rel] = string(b)
+		} else {
+			im.files[rel] = string(b)
 		}
-		return os.WriteFile(to, b, 0o644)
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -70,46 +79,145 @@ func takeImage(t *testing.T, root string) *treeImage {
 	return im
 }
 
-// cut runs the move and leaves the folder as it was before the command and after
-// it. The space is closed.
-func (m *followed) cut(t *testing.T) (before, after *treeImage) {
+// writeTo makes root what the image is.
+func (im *treeImage) writeTo(t *testing.T, root string) {
 	t.Helper()
-	m.f.net.mu.Lock()
-	m.f.net.around = func(c gitstore.Cmd, run func() error) error {
-		sub, args := gitstore.Subcommand(c.Args)
-		if before != nil || c.Dir != m.f.root || !m.git(sub, args) {
+	if err := os.RemoveAll(root); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range im.dirs {
+		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(d)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, m := range []map[string]string{im.files, im.git} {
+		for p, text := range m {
+			if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(p)), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// storedSpace is a closed space and the repository it follows. It is made once,
+// and every test that begins there has a copy, for which git is not run.
+type storedSpace struct {
+	url          string
+	root, remote *treeImage
+}
+
+// store closes the space.
+func (f *rfx) store() *storedSpace {
+	f.t.Helper()
+	f.s.Close()
+	return &storedSpace{url: f.remote, root: takeImage(f.t, f.root), remote: takeImage(f.t, f.remote)}
+}
+
+// copy is a copy of the two in folders of the test's own. The space is not open.
+func (st *storedSpace) copy(t *testing.T) *rfx {
+	t.Helper()
+	f := st.follow(t)
+	f.put(st.at(st.root, f))
+	return f
+}
+
+// follow is copy without the space: the test puts its folder there.
+func (st *storedSpace) follow(t *testing.T) *rfx {
+	t.Helper()
+	f := &rfx{t: t, remote: filepath.Join(t.TempDir(), "remote.git"), root: filepath.Join(realTempDir(t), "space"), net: &netRunner{}}
+	t.Cleanup(f.checkPushes)
+	st.remote.writeTo(t, f.remote)
+	return f
+}
+
+// at is an image of the space with the repository of f in the place of the
+// stored one. In git's settings a backslash is doubled.
+func (st *storedSpace) at(im *treeImage, f *rfx) *treeImage {
+	twice := func(p string) string { return strings.ReplaceAll(p, `\`, `\\`) }
+	moved := *im
+	moved.git = maps.Clone(im.git)
+	moved.git[".git/config"] = strings.ReplaceAll(im.git[".git/config"], twice(st.url), twice(f.remote))
+	return &moved
+}
+
+func (f *rfx) put(im *treeImage) {
+	f.t.Helper()
+	im.writeTo(f.t, f.root)
+}
+
+// cutShort is a move with the folder as it was before the command that is cut and
+// after it, and the repository as it was then.
+type cutShort struct {
+	followed
+	storedSpace
+	before, after *treeImage
+	tip           string
+}
+
+// cut makes the move. The space is closed.
+func (m *followed) cut(t *testing.T) *cutShort {
+	t.Helper()
+	c := &cutShort{followed: *m}
+	m.f.around(func(cmd gitstore.Cmd, run func() error) error {
+		sub, args := gitstore.Subcommand(cmd.Args)
+		if c.before != nil || cmd.Dir != m.f.root || !m.git(sub, args) {
 			return run()
 		}
-		before = takeImage(t, m.f.root)
+		c.before = takeImage(t, m.f.root)
 		err := run()
-		after = takeImage(t, m.f.root)
+		c.after = takeImage(t, m.f.root)
 		return err
-	}
-	m.f.net.mu.Unlock()
+	})
 	m.do()
-	m.f.net.mu.Lock()
-	m.f.net.around = nil
-	m.f.net.mu.Unlock()
+	m.f.around(nil)
 	m.f.net.setDown(false)
 	m.f.net.beforePush = nil
-	if before == nil {
+	if c.before == nil {
 		t.Fatal("git did not come to the command")
 	}
-	m.f.s.Close()
-	return before, after
+	if len(movedFiles(c.before, c.after)) == 0 {
+		t.Fatal("no file was moved")
+	}
+	c.tip = m.f.tip()
+	c.storedSpace = *m.f.store()
+	return c
 }
 
-func (m *followed) put(t *testing.T, im *treeImage) {
+// once is what make returns the first time, for every test that asks for it: it
+// must not be of the test that came first (its folders go with it).
+func once[T any](make func(t *testing.T) *T) func(t *testing.T) *T {
+	var o sync.Once
+	var v *T
+	return func(t *testing.T) *T {
+		t.Helper()
+		needGit(t)
+		o.Do(func() { v = make(t) })
+		if v == nil {
+			t.Fatal("what this test begins with could not be made: see the test that failed first")
+		}
+		return v
+	}
+}
+
+// cutShorts are followedMoves, each made once and cut.
+var cutShorts = map[string]func(t *testing.T) *cutShort{}
+
+func init() {
+	for name, make := range followedMoves {
+		cutShorts[name] = once(func(t *testing.T) *cutShort { return make(t).cut(t) })
+	}
+}
+
+// leave is the space as the cut leaves it, closed, for one test.
+func (c *cutShort) leave(t *testing.T, cut string) *followed {
 	t.Helper()
-	if err := os.RemoveAll(m.f.root); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.CopyFS(m.f.root, os.DirFS(im.dir)); err != nil {
-		t.Fatal(err)
-	}
+	m := c.followed
+	m.f = c.follow(t)
+	followedCuts[cut](t, &m, c.at(c.before, m.f), c.at(c.after, m.f))
+	return &m
 }
 
-// moved are the files that differ, sorted.
+// movedFiles are the files that differ, sorted.
 func movedFiles(before, after *treeImage) (out []string) {
 	for p := range before.files {
 		if before.files[p] != after.files[p] || !has(after.files, p) {
@@ -155,7 +263,7 @@ var followedCuts = map[string]func(t *testing.T, m *followed, before, after *tre
 func init() {
 	half := func(part string, lock time.Duration) func(*testing.T, *followed, *treeImage, *treeImage) {
 		return func(t *testing.T, m *followed, before, after *treeImage) {
-			m.put(t, before)
+			m.f.put(before)
 			l := movedFiles(before, after)
 			for i, p := range l {
 				if i <= len(l)/2 && has(after.files, p) { // git makes the folder first
@@ -187,20 +295,16 @@ func init() {
 	followedCuts["killed, a file in part"] = half("part", 2*gitstore.StaleLockAge)
 	followedCuts["killed, the lock young"] = half("missing", 0)
 	followedCuts["killed before the branch moved"] = func(t *testing.T, m *followed, before, after *treeImage) {
-		m.put(t, before)
+		m.f.put(before)
 		for _, p := range movedFiles(before, after) {
 			setFile(t, m.f.root, p, fileIn(after.files, p))
 		}
-		b, err := os.ReadFile(filepath.Join(after.dir, ".git", "index"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		put(t, m.f.root, ".git/index", string(b))
+		put(t, m.f.root, ".git/index", after.git[".git/index"])
 	}
 	for state, of := range fileStates {
 		for _, index := range []string{"new", "old", "zeros"} {
 			followedCuts["power, "+state+", index "+index] = func(t *testing.T, m *followed, before, after *treeImage) {
-				m.put(t, after)
+				m.f.put(after)
 				for _, p := range movedFiles(before, after) {
 					if !has(after.files, p) { // it came back
 						setFile(t, m.f.root, p, fileIn(before.files, p))
@@ -216,15 +320,8 @@ func init() {
 					}
 					setFile(t, m.f.root, p, &s)
 				}
-				var ix [2][]byte
-				for i, im := range []*treeImage{before, after} {
-					b, err := os.ReadFile(filepath.Join(im.dir, ".git", "index"))
-					if err != nil {
-						t.Fatal(err)
-					}
-					ix[i] = b
-				}
-				put(t, m.f.root, ".git/index", string(indexStates[index](ix[0], ix[1])))
+				ix := indexStates[index]([]byte(before.git[".git/index"]), []byte(after.git[".git/index"]))
+				put(t, m.f.root, ".git/index", string(ix))
 			}
 		}
 	}
@@ -271,8 +368,8 @@ func (f *rfx) everyKind(o *theirs) {
 	o.write("assets/pic.bin", strings.Repeat("new picture ", 40))
 }
 
-func followedSpace(t *testing.T) *rfx {
-	t.Helper()
+// followedStored is what followedSpace gives.
+var followedStored = once(func(t *testing.T) *storedSpace {
 	f := newRemoteSpace(t)
 	mustCreate(t, f.s, "", meta("title", "Page"), lines)
 	mustCreate(t, f.s, "", meta("title", "Gone"), "a page that goes\n")
@@ -283,6 +380,20 @@ func followedSpace(t *testing.T) *rfx {
 	if err := f.syncNow(); err != nil {
 		t.Fatal(err)
 	}
+	return f.store()
+})
+
+// followedSpace is an open space with pages and a picture, in step with its
+// repository.
+func followedSpace(t *testing.T) *rfx {
+	t.Helper()
+	f := followedStored(t).copy(t)
+	o := f.options()
+	f.s = openAt(t, f.root, func(opt *Options) {
+		opt.Committer = "Service <svc@example.test>"
+		opt.Author = "Ann <ann@example.test>"
+		opt.Remote = &o
+	})
 	return f
 }
 
@@ -358,7 +469,7 @@ var followedMoves = map[string]func(t *testing.T) *followed{
 		gitO(t, o.dir, "commit", "-qm", "new history")
 		gitO(t, o.dir, "push", "-q", "--force", "origin", "fresh:main")
 		f.syncNow()
-		return &followed{f: f, git: gitResetHard, do: func() { f.s.Accept(context.Background(), f.tip()) }, open: func() {
+		return &followed{f: f, git: gitResetHard, do: func() { f.s.Accept(context.Background(), f.tip()) }, open: func(f *rfx) {
 			f.openAlone()
 			f.syncNow()
 			if ageLock(f.root) {
@@ -374,25 +485,25 @@ var followedMoves = map[string]func(t *testing.T) *followed{
 	},
 	"connecting, further on": func(t *testing.T) *followed {
 		f := localWith(t, true, true)
-		return &followed{f: f, git: gitMerge, do: func() { f.s.Connect(context.Background(), f.options()) }, open: f.connectAgain}
+		return &followed{f: f, git: gitMerge, do: func() { f.s.Connect(context.Background(), f.options()) }, open: (*rfx).connectAgain}
 	},
 	"connecting, from nothing": func(t *testing.T) *followed {
 		f := localWith(t, false, true)
-		return &followed{f: f, git: gitResetHard, do: func() { f.s.Connect(context.Background(), f.options()) }, open: f.connectAgain}
+		return &followed{f: f, git: gitResetHard, do: func() { f.s.Connect(context.Background(), f.options()) }, open: (*rfx).connectAgain}
 	},
 	"connecting, taken back": func(t *testing.T) *followed {
 		f := localWith(t, false, false)
 		f.net.beforePush = func() { f.net.setDown(true) }
-		return &followed{f: f, git: second(gitResetHard), do: func() { f.s.Connect(context.Background(), f.options()) }, open: f.connectAgain, made: []string{"Update space.yml"}}
+		return &followed{f: f, git: second(gitResetHard), do: func() { f.s.Connect(context.Background(), f.options()) }, open: (*rfx).connectAgain, made: []string{"Update space.yml"}}
 	},
 	"the switch of the attachments": func(t *testing.T) *followed {
 		f := followedSpace(t)
-		return &followed{f: f, git: gitResetHard, do: func() { f.switchAssets() }, open: f.openAfterSwitch, made: []string{SwitchMessage}}
+		return &followed{f: f, git: gitResetHard, do: func() { f.switchAssets() }, open: (*rfx).openAfterSwitch, made: []string{SwitchMessage}}
 	},
 	"the switch of the attachments, taken back": func(t *testing.T) *followed {
 		f := followedSpace(t)
 		f.net.beforePush = func() { f.net.setDown(true) }
-		return &followed{f: f, git: second(gitResetHard), do: func() { f.switchAssets() }, open: f.openAfterSwitch, made: []string{SwitchMessage}}
+		return &followed{f: f, git: second(gitResetHard), do: func() { f.switchAssets() }, open: (*rfx).openAfterSwitch, made: []string{SwitchMessage}}
 	},
 	"a change taken back at the start": func(t *testing.T) *followed {
 		f := followedSpace(t)
@@ -453,7 +564,7 @@ func (m *followed) wellAgain(t *testing.T, tip string) {
 	t.Helper()
 	f := m.f
 	if m.open != nil {
-		m.open()
+		m.open(f)
 	} else {
 		f.openAlone()
 		f.syncNow()
@@ -488,20 +599,63 @@ func (m *followed) wellAgain(t *testing.T, tip string) {
 	consistent(t, f.s)
 }
 
+// cutsOf are the cuts each move is tried with, not all with all. What puts files
+// right is one piece of code for all that note their move (finishMove), and
+// another for a change that is taken back (rollbackRemote): "a pull" and "a
+// change taken back" have every kind of cut, with every state of a file and every
+// state of the index, paired differently in the two. What the others have of
+// their own is that they note the move at all, which way it goes when it was cut
+// before the branch moved and when after, and what they do while the lock is
+// young: they have a cut for each of these. Every pair of states is tried for
+// finishMove in TestAPowerCutAfterTheMove.
+var cutsOf = map[string][]string{
+	"a pull": {
+		"killed, a file missing", "killed, a file in part", "killed, the lock young", "killed before the branch moved",
+		"power, missing, index zeros", "power, empty, index new", "power, zeros, index old",
+		"power, partial, index new", "power, torn, index zeros", "power, old, index old",
+	},
+	"a change taken back": {
+		"killed, a file missing", "killed, a file in part", "killed, the lock young", "killed before the branch moved",
+		"power, missing, index old", "power, empty, index zeros", "power, zeros, index new",
+		"power, partial, index old", "power, torn, index new", "power, old, index zeros",
+	},
+	"a change taken back at the start": {
+		"killed, a file missing", "killed, a file in part", "power, zeros, index zeros", "power, old, index new",
+	},
+	"a pull that sets commits aside": {
+		"killed, a file in part", "killed before the branch moved", "power, missing, index new",
+	},
+	"an accepted history": {
+		"killed, a file missing", "killed, the lock young", "killed before the branch moved", "power, zeros, index zeros",
+	},
+	"connecting, further on": {
+		"killed, a file missing", "killed before the branch moved", "power, partial, index zeros",
+	},
+	"connecting, from nothing": {
+		"killed, a file in part", "killed, the lock young", "killed before the branch moved", "power, empty, index old",
+	},
+	"connecting, taken back": {
+		"killed, a file missing", "killed before the branch moved", "power, torn, index old",
+	},
+	"the switch of the attachments": {
+		"killed, a file missing", "killed, the lock young", "killed before the branch moved", "power, old, index new",
+	},
+	"the switch of the attachments, taken back": {
+		"killed, a file in part", "killed before the branch moved", "power, missing, index old",
+	},
+}
+
 func TestAMoveOfAFollowingSpaceCutShort(t *testing.T) {
 	t.Parallel()
-	for move, make := range followedMoves {
-		for name, cut := range followedCuts {
-			t.Run(move+"/"+name, func(t *testing.T) {
+	for move := range followedMoves {
+		if len(cutsOf[move]) == 0 {
+			t.Errorf("%s is never cut", move)
+		}
+		for _, cut := range cutsOf[move] {
+			t.Run(move+"/"+cut, func(t *testing.T) {
 				t.Parallel()
-				m := make(t)
-				before, after := m.cut(t)
-				if len(movedFiles(before, after)) == 0 {
-					t.Fatal("no file was moved")
-				}
-				tip := m.f.tip()
-				cut(t, m, before, after)
-				m.wellAgain(t, tip)
+				c := cutShorts[move](t)
+				c.leave(t, cut).wellAgain(t, c.tip)
 			})
 		}
 	}
@@ -525,40 +679,43 @@ func TestAPersonsEditBesideACutMoveIsLeft(t *testing.T) {
 			return "Other.md", ""
 		},
 	}
-	for _, move := range []string{"a pull", "a pull that sets commits aside"} {
-		for _, name := range []string{"killed, a file missing", "power, zeros, index old", "power, missing, index zeros"} {
-			for what, edit := range edits {
-				t.Run(move+"/"+name+"/"+what, func(t *testing.T) {
-					t.Parallel()
-					m := followedMoves[move](t)
-					before, after := m.cut(t)
-					tip := m.f.tip()
-					followedCuts[name](t, m, before, after)
-					file, want := edit(t, m.f.root)
-					for range 2 {
-						m.f.openAlone()
-						m.f.syncNow()
-						if st := m.f.last(); st.State != RemoteError || !strings.Contains(st.Error, "the clone has changes the server did not make ("+file+")") {
-							t.Errorf("status %+v", st)
-						}
-						if _, err := m.f.s.Create(Author{}, CreateInput{Meta: meta("title", "After"), Body: "a\n"}); err == nil {
-							t.Error("a change was taken")
-						}
-						m.f.s.Close()
-					}
-					b, err := os.ReadFile(filepath.Join(m.f.root, file))
-					if string(b) != want || (want == "") != errors.Is(err, fs.ErrNotExist) {
-						t.Errorf("%s is %q, %v", file, b, err)
-					}
-					if m.f.tip() != tip {
-						t.Error("something was sent")
-					}
-					if out := git(t, m.f.root, "status", "--porcelain"); strings.Contains(out, "\n") || !strings.HasSuffix(out, file) {
-						t.Errorf("not only the person's file differs:\n%s", out)
-					}
-				})
+	// The page of the move is looked at in each way a move is cut; the other two
+	// only have to be found, and to keep the move from being made to its end.
+	for _, c := range []struct{ move, cut, what string }{
+		{"a pull", "killed, a file missing", "a page of the move"},
+		{"a pull", "power, zeros, index old", "a page of the move"},
+		{"a pull", "power, missing, index zeros", "a page of the move"},
+		{"a pull", "killed, a file missing", "another page"},
+		{"a pull", "power, missing, index zeros", "a page deleted"},
+		{"a pull that sets commits aside", "killed, a file missing", "a page deleted"},
+	} {
+		t.Run(c.move+"/"+c.cut+"/"+c.what, func(t *testing.T) {
+			t.Parallel()
+			cut := cutShorts[c.move](t)
+			m, tip := cut.leave(t, c.cut), cut.tip
+			file, want := edits[c.what](t, m.f.root)
+			for range 2 {
+				m.f.openAlone()
+				m.f.syncNow()
+				if st := m.f.last(); st.State != RemoteError || !strings.Contains(st.Error, "the clone has changes the server did not make ("+file+")") {
+					t.Errorf("status %+v", st)
+				}
+				if _, err := m.f.s.Create(Author{}, CreateInput{Meta: meta("title", "After"), Body: "a\n"}); err == nil {
+					t.Error("a change was taken")
+				}
+				m.f.s.Close()
 			}
-		}
+			b, err := os.ReadFile(filepath.Join(m.f.root, file))
+			if string(b) != want || (want == "") != errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s is %q, %v", file, b, err)
+			}
+			if m.f.tip() != tip {
+				t.Error("something was sent")
+			}
+			if out := git(t, m.f.root, "status", "--porcelain"); strings.Contains(out, "\n") || !strings.HasSuffix(out, file) {
+				t.Errorf("not only the person's file differs:\n%s", out)
+			}
+		})
 	}
 }
 
@@ -592,8 +749,7 @@ func TestAPullThatGitRefusesLeavesNoNote(t *testing.T) {
 // put the space right without anybody.
 func TestAGitKilledInAPullOfARunningServer(t *testing.T) {
 	t.Parallel()
-	f := followedSpace(t)
-	f.s.Close()
+	f := followedStored(t).copy(t)
 	f.openAlone()
 	o := f.theirs()
 	f.everyKind(o)
@@ -722,72 +878,64 @@ func TestDisconnectMovesNoFile(t *testing.T) {
 
 // The repair of a folder of the settings, taken back: the files go by renames
 // that the journal knows, and git moves the branch and the index only. Cut at
-// any git command of it, the space is well at its next open.
+// any git command of it, the space is well at its next open. Commands that find
+// the folder as the one before did are one cut.
 func TestARepairOfTheSettingsTakenBackAndCutShort(t *testing.T) {
 	t.Parallel()
-	for _, index := range []string{"as it was", "zeros"} {
-		for n := 0; ; n++ {
-			f := newRemoteSpace(t)
-			mustCreate(t, f.s, "A", meta("title", "A"), "x\n")
-			o := f.theirs()
-			os.RemoveAll(filepath.Join(o.dir, ".petalbook"))
-			o.write(".petalbook", "not a folder\n")
-			o.push("a file in the place of the settings")
-			if err := f.syncNow(); err != nil {
-				t.Fatal(err)
+	f := newRemoteSpace(t)
+	mustCreate(t, f.s, "A", meta("title", "A"), "x\n")
+	o := f.theirs()
+	os.RemoveAll(filepath.Join(o.dir, ".petalbook"))
+	o.write(".petalbook", "not a folder\n")
+	o.push("a file in the place of the settings")
+	if err := f.syncNow(); err != nil {
+		t.Fatal(err)
+	}
+	tip := f.tip()
+	down := false
+	var cuts []*treeImage
+	f.net.beforePush = func() { f.net.setDown(true); down = true }
+	f.around(func(c gitstore.Cmd, run func() error) error {
+		if down && c.Dir == f.root {
+			im := takeImage(t, f.root)
+			if n := len(cuts); n == 0 || !reflect.DeepEqual(cuts[n-1], im) {
+				cuts = append(cuts, im)
 			}
-			tip := f.tip()
-			seen, down := 0, false
-			var im *treeImage
-			f.net.beforePush = func() { f.net.setDown(true); down = true }
-			f.net.mu.Lock()
-			f.net.around = func(c gitstore.Cmd, run func() error) error {
-				if down && c.Dir == f.root {
-					if seen == n {
-						im = takeImage(t, f.root)
-					}
-					seen++
+		}
+		return run()
+	})
+	if _, err := putCurrent(f.s, "fresh", TypeInput{Title: "Fresh"}); err == nil {
+		t.Fatal("the change went through")
+	}
+	f.around(nil)
+	f.net.beforePush = nil
+	if len(cuts) < 2 { // before the branch goes back, and after
+		t.Fatalf("only %d states", len(cuts))
+	}
+	st := f.store()
+	for n, im := range cuts {
+		for _, index := range []string{"as it was", "zeros"} {
+			t.Run(fmt.Sprintf("%d, index %s", n, index), func(t *testing.T) {
+				t.Parallel()
+				f := st.follow(t)
+				f.put(st.at(im, f))
+				if index == "zeros" {
+					put(t, f.root, ".git/index", strings.Repeat("\x00", len(im.git[".git/index"])))
 				}
-				return run()
-			}
-			f.net.mu.Unlock()
-			if _, err := putCurrent(f.s, "fresh", TypeInput{Title: "Fresh"}); err == nil {
-				t.Fatal("the change went through")
-			}
-			f.net.mu.Lock()
-			f.net.around = nil
-			f.net.mu.Unlock()
-			f.net.setDown(false)
-			f.net.beforePush = nil
-			f.s.Close()
-			if im == nil {
-				if n < 3 {
-					t.Fatalf("only %d commands", n)
+				f.openAlone()
+				if err := f.syncNow(); err != nil {
+					t.Error(err)
 				}
-				break
-			}
-			m := &followed{f: f}
-			m.put(t, im)
-			if index == "zeros" {
-				fi, err := os.Stat(filepath.Join(f.root, ".git", "index"))
-				if err != nil {
-					t.Fatal(err)
+				if f.tip() != tip {
+					t.Errorf("sent %s", git(t, f.remote, "log", "--stat", "--format=%s", tip+"..main"))
 				}
-				put(t, f.root, ".git/index", strings.Repeat("\x00", int(fi.Size())))
-			}
-			f.openAlone()
-			if err := f.syncNow(); err != nil {
-				t.Errorf("%s, at command %d: %v", index, n, err)
-			}
-			if f.tip() != tip {
-				t.Errorf("%s, at command %d: sent %s", index, n, git(t, f.remote, "log", "--stat", "--format=%s", tip+"..main"))
-			}
-			if out := git(t, f.root, "status", "--porcelain"); out != "" {
-				t.Errorf("%s, at command %d: left\n%s", index, n, out)
-			}
-			if _, err := putCurrent(f.s, "fresh", TypeInput{Title: "Fresh"}); err != nil {
-				t.Errorf("%s, at command %d: %v", index, n, err)
-			}
+				if out := git(t, f.root, "status", "--porcelain"); out != "" {
+					t.Errorf("left\n%s", out)
+				}
+				if _, err := putCurrent(f.s, "fresh", TypeInput{Title: "Fresh"}); err != nil {
+					t.Error(err)
+				}
+			})
 		}
 	}
 }

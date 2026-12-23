@@ -117,8 +117,7 @@ func TestALookAtTheCloneThatFailsIsMadeAgain(t *testing.T) {
 	})
 	t.Run("the open", func(t *testing.T) {
 		t.Parallel()
-		f := followedSpace(t)
-		f.s.Close()
+		f := followedStored(t).copy(t)
 		fails(f)
 		f.openAlone()
 		if _, err := f.s.Create(Author{}, CreateInput{Meta: meta("title", "Unseen"), Body: "a\n"}); err == nil {
@@ -152,9 +151,7 @@ func TestALookAtTheCloneThatFailsIsMadeAgain(t *testing.T) {
 // is taken back, and the folder with it; the folders with nothing in them go.
 func TestTheFoldersOfAMoveTakenBackGo(t *testing.T) {
 	t.Parallel()
-	m := followedMoves["connecting, from nothing"](t)
-	before, after := m.cut(t)
-	followedCuts["killed, a file missing"](t, m, before, after)
+	m := cutShorts["connecting, from nothing"](t).leave(t, "killed, a file missing")
 	put(t, m.f.root, "A/mine.txt", "mine\n")
 	m.f.openLocal()
 	if _, err := os.Lstat(filepath.Join(m.f.root, "A", "B")); !errors.Is(err, os.ErrNotExist) {
