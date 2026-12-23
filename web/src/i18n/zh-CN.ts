@@ -161,6 +161,7 @@ export const zhCN = {
     missingHelp: '此项已被删除或移走，可清除。',
     clear: '清除',
     clearLabel: (name: string) => `清除失效的收藏：${name}`,
+    removeLabel: (name: string) => `取消收藏：${name}`,
     moveUp: '上移',
     moveDown: '下移',
     moveUpLabel: (name: string) => `上移：${name}`,

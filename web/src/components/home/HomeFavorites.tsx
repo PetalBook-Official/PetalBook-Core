@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { Star } from 'lucide-react'
 import { favoriteKey, useCanFavorite, useUrls } from '@/api/hooks'
 import type { Favorite } from '@/api/types'
 import { FavoriteActions } from '@/components/favorites/FavoriteActions'
@@ -6,7 +7,7 @@ import { KIND_ICON } from '@/components/favorites/SidebarFavorites'
 import { useFavoriteList } from '@/components/favorites/useFavoriteList'
 import { Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
-import { favoriteHref, favoriteName } from '@/lib/favorites'
+import { favoriteHref, favoriteName, knownKind } from '@/lib/favorites'
 import { ROW, ROW_ICON, ROW_LINK, ROW_LIST_OUT, ROW_ONE, ROW_SECOND, ROW_TITLE, ROW_UNTITLED } from '@/lib/listRow'
 import { t } from '@/i18n'
 import { th } from '@/i18n/home'
@@ -58,7 +59,8 @@ function Item({
   drag: object
   keys: object
 }) {
-  const Icon = KIND_ICON[f.kind]
+  const Icon = knownKind(f) ? KIND_ICON[f.kind] : Star
+  const plain = href === null && !f.missing
   const name = favoriteName(f)
   const body = (
     <>
@@ -78,6 +80,14 @@ function Item({
         <Link to={href} className={ROW_LINK} {...keys}>
           {body}
         </Link>
+      ) : plain ? (
+        <span
+          tabIndex={0}
+          className={`${ROW_LINK} rounded-lg focus-visible:ring-2 focus-visible:ring-ring/50`}
+          {...keys}
+        >
+          {body}
+        </span>
       ) : (
         <span
           role="link"
@@ -90,7 +100,7 @@ function Item({
           {body}
         </span>
       )}
-      <FavoriteActions favorite={f} index={index} count={count} onMove={moveBy} onClear={clear} />
+      <FavoriteActions favorite={f} nowhere={plain} index={index} count={count} onMove={moveBy} onClear={clear} />
     </li>
   )
 }

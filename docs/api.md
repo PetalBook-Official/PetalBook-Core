@@ -8006,6 +8006,10 @@ the index and the settings in one go: no page file is read.
   puts the favorites in that order: those named first, the rest after in the
   order they had; names that are not favorites are ignored. Answers the list.
 
+A favorite of a kind a server does not know (kept by a later version) is listed
+with `missing: false` and its target as `name`. `DELETE` and `PUT …/order` take
+it; one that is not on the list is `400 invalid`, and none can be added.
+
 Moving or renaming a folder (see `POST …/folders/move`) changes, once it has
 succeeded, the paths of the favorites of every person in the space: of the
 folder, of the folders below it, and of the saved views of those folders. A

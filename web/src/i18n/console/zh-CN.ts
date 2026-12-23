@@ -53,6 +53,8 @@ export const consoleZhCN = {
       help: '严重：已经出现故障。警告：即将出现故障，或需要你做出决定。提示：等待处理。展开一行可查看示例。',
       moreRows: (n: string) => `还有 ${n} 项`,
       in: (name: string) => `在 ${name}`,
+      other: '另有事项需要处理',
+      otherItems: '其他项目',
       kinds: {
         syncFailed: '同步失败',
         remoteOffline: '无法连接远端',

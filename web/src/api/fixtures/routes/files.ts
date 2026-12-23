@@ -514,9 +514,10 @@ function favoriteView(s: SpaceData, f: Favorite): Favorite {
   }
   if (f.kind === 'folder')
     return { ...f, name: f.target.split('/').pop() ?? f.target, path: f.target, missing: !s.folders.includes(f.target) }
+  if (f.kind !== 'view') return f // a kind a later server might keep, for tests
   const m = /^(folder|tag):(.*)#([^#]+)$/s.exec(f.target)
   const view = m ? s.views[`${m[1]}=${m[2]}`]?.views.find((v) => v.id === m[3]) : undefined
-  if (!m) return { ...f, name: '', missing: true }
+  if (!m) return f // a scope of a later server, kept as a test puts it
   return {
     ...f,
     name: view?.name ?? '',
