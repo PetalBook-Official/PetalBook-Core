@@ -336,11 +336,12 @@ always.
 Above the keyboard, a bar under 480 px of its own width is one row that is swiped
 sideways, with a fade: `+`, bold, italic, strikethrough, code, link, outdent,
 indent, Move up, Move down, undo, redo, clear formatting. A wider one has the
-tools in the shared order, 40 px wide and 44 high, leaving one at a time as at
-the top; what has left is in the sheet of "…", in a group "More" (the text style,
+tools in the shared order, leaving one at a time as at the top; what has left is in the sheet of "…", in a group "More" (the text style,
 lists, quote and code block are in "Turn into" already). Either way every tool is
 in the row or in one of the two sheets, and at the end are "…" and "Done", which
-puts the keyboard away. Both rows are one Tab stop with arrows, Home and End.
+puts the keyboard away. Both rows are one Tab stop with arrows, Home and End. To
+a finger a button of the bar, here as at the top, is a box of 44 px with 2 px to
+the next, drawn 3 px inside it: 8 px between two as drawn (`bars.css`).
 
 A sheet comes up from the bottom over the row: `+` (or a typed `/`) lists what can
 be inserted, "…" has the actions of the block with the cursor, which is outlined

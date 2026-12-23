@@ -843,22 +843,21 @@ describe('a wide bar above the keyboard', () => {
     ])
   })
 
-  it('has buttons 40 px wide and 44 high, on a touch screen too', async () => {
+  // The box of a finger and the clear border in it are the format bar's everywhere (bars.css).
+  const finger = ['pointer-coarse:size-(--bar-tool)', 'pointer-coarse:border-(length:--bar-inset)']
+
+  it('gives each button of the row that holds what fits the box of a finger, as the format bar at the top has', async () => {
     wide = 600
     await up('甲\n')
     for (const label of ['撤销', '粗体', '这一块的操作', '收起键盘'])
-      expect(byLabel(label).className.split(' ')).toEqual(
-        expect.arrayContaining(['pointer-coarse:h-11', 'pointer-coarse:w-10']),
-      )
+      expect(byLabel(label).className.split(' '), label).toEqual(expect.arrayContaining(finger))
   })
 
-  it('gives each button of the swiped row 44 by 44 to touch, drawn as before', async () => {
+  it('gives each button of the swiped row the same', async () => {
     wide = 0
     await up('甲\n')
     for (const button of bar()!.querySelectorAll('button'))
-      expect(button.className.split(' ')).toEqual(
-        expect.arrayContaining(['pointer-coarse:size-11', 'pointer-coarse:border-4']),
-      )
+      expect(button.className.split(' ')).toEqual(expect.arrayContaining(finger))
   })
 
   it('has its text style menu closed when the row that had it is swiped, and after', async () => {

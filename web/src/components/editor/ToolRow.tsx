@@ -64,9 +64,9 @@ export function BarButton({
   )
 }
 
-// A button of the swiped row on a touch screen: 44 by 44 to touch, drawn 36 by 36 inside a clear border. (The row
-// cuts what overflows it, so a box laid around a smaller button, as `touch-hit` does, would be cut with it.)
-export const touchPlace = 'pointer-coarse:size-11 pointer-coarse:border-4'
+// A button above the keyboard on a touch screen: the box and the clear border of the format bar at the top (bars.css).
+// (The rows cut what overflows them, so a box laid around a smaller button, as `touch-hit` does, would be cut.)
+export const touchPlace = 'pointer-coarse:size-(--bar-tool) pointer-coarse:border-(length:--bar-inset)'
 
 // "Mod-k" as ARIA writes it.
 const keysOf = (shortcut: string) =>
@@ -76,8 +76,8 @@ const keysOf = (shortcut: string) =>
     .map((k) => (k.length === 1 ? k.toUpperCase() : k))
     .join('+')
 
-// The button of a tool: in the format bar at the top of the page, or above the keyboard, where it is 44 px wide in the
-// row that is swiped and 40 in the row that holds what fits.
+// The button of a tool: in the format bar at the top of the page, or above the keyboard, in the row that is swiped or
+// the one that holds what fits.
 export function ToolButton({
   editor,
   item,
@@ -104,9 +104,10 @@ export function ToolButton({
         data-words={word ? '' : undefined}
         {...opens}
         className={cn(
-          keyboard === 'swiped' && touchPlace,
-          keyboard === 'fitted' && 'w-10 pointer-coarse:h-11 pointer-coarse:w-10',
-          word && 'w-auto gap-1.5 px-2.25 text-[0.8125rem] font-normal pointer-coarse:w-auto',
+          keyboard === 'fitted' && 'w-10',
+          touchPlace,
+          word &&
+            'w-auto gap-1.5 px-2.25 text-[0.8125rem] font-normal pointer-coarse:w-auto pointer-coarse:min-w-(--bar-tool)',
         )}
       >
         {icon}

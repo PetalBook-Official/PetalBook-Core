@@ -370,7 +370,7 @@ function MainRow({
         expanded={blockOpen}
         data-more
         disabled={!s.hasBlock && !hasTiles}
-        className={narrow ? 'w-10 pointer-coarse:h-11 pointer-coarse:w-10' : touchPlace}
+        className={cn(narrow && 'w-10', touchPlace)}
         onClick={onBlock}
       >
         <MoreHorizontal />
@@ -378,7 +378,7 @@ function MainRow({
       <BarButton
         editor={editor}
         label={t.keyboardBar.done}
-        className={narrow ? 'w-10 pointer-coarse:h-11 pointer-coarse:w-10' : touchPlace}
+        className={cn(narrow && 'w-10', touchPlace)}
         onClick={() => editor.commands.blur()}
       >
         <KeyboardDown />

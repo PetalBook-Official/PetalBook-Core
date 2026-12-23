@@ -69,7 +69,15 @@ describe('the floating bars', () => {
   it('give every button that shares a capsule 44 px of its own to a finger', () => {
     // Buttons of 36 px in a capsule have 8 px between them; narrower screens with large text keep what 320 px has.
     expect(css).toMatch(/\n {4}\.bar-group \{[^}]*gap: min\(0\.5rem, 2\.5vw\);/)
-    expect(css).toMatch(/\n {4}\.bar-capsule button \{[^}]*min-width: 2\.75rem;/)
+    expect(css).toMatch(/\n {4}--bar-tool: 2\.75rem;/)
+    expect(css).toMatch(/\n {4}\.bar-capsule button \{[^}]*min-width: var\(--bar-tool\);/)
+  })
+
+  it('keep the buttons of the format bar 8 px apart as they are drawn', () => {
+    // A clear border inside each button's box, on both sides of the 2 px between two boxes (`gap-0.5`).
+    const inset = Number(/--bar-inset: (\d+)px;/.exec(css)![1])
+    expect(2 * inset + 2).toBe(8)
+    expect(css).toMatch(/\n {4}\.bar-capsule button \{[^}]*border: var\(--bar-inset\) solid transparent;/)
   })
 
   it('have lines, not shadows and fades, with the system’s colors', () => {
