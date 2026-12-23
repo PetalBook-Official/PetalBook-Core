@@ -228,9 +228,9 @@ describe('a folder on a phone', () => {
   ])('has Back alone, no path and no button of the sidebar, and its name over the list (%s)', async (_, coarse) => {
     let folder = ''
     app = await openApp((fx) => `${base(fx)}${path((folder = nested(fx)))}`, { coarse })
-    await settle(() => document.querySelector('[data-slot="folder-title"]') !== null, 'the name')
+    await settle(() => document.querySelector('[data-slot="page-heading"] h1') !== null, 'the name')
     const name = folder.split('/').at(-1)
-    expect(document.querySelector('[data-slot="folder-title"]')!.textContent).toBe(name)
+    expect(document.querySelector('[data-slot="page-heading"] h1')!.textContent).toBe(name)
     expect(document.querySelector('header [data-slot="bar-page-title"]')!.textContent).toBe(name)
     expect(backs()).toHaveLength(1)
     expect(toggle()).toBeNull()
@@ -240,7 +240,7 @@ describe('a folder on a phone', () => {
   it('goes to the folder above when nothing is before it', async () => {
     let folder = ''
     app = await openApp((fx) => `${base(fx)}${path((folder = nested(fx)))}`)
-    await settle(() => document.querySelector('[data-slot="folder-title"]') !== null, 'the folder')
+    await settle(() => document.querySelector('[data-slot="page-heading"] h1') !== null, 'the folder')
     window.history.replaceState({ ...window.history.state, idx: 0 }, '')
     await click(backs()[0])
     const above = folder.slice(0, folder.lastIndexOf('/'))
@@ -250,7 +250,7 @@ describe('a folder on a phone', () => {
   it('keeps its path on a wide screen', async () => {
     app = await openApp((fx) => `${base(fx)}${path(nested(fx))}`, { width: 1024 })
     await settle(() => document.querySelector(`header nav[aria-label="${t.manage.trail}"]`) !== null, 'the path')
-    expect(document.querySelector('[data-slot="folder-title"]')).toBeNull()
+    expect(document.querySelector('[data-slot="page-heading"] h1')).toBeNull()
   })
 })
 
@@ -359,7 +359,7 @@ describe('a wide screen that is mainly touched', () => {
 describe('To-dos and Drop on a phone', () => {
   it.each([['/todos'], ['/drop']])('have the same Back, and keep the sidebar’s button (%s)', async (path) => {
     app = await openApp(path)
-    await settle(() => document.querySelector('header h1') !== null, 'the page')
+    await settle(() => document.querySelector('[data-slot="page-heading"] h1') !== null, 'the page')
     expect(backs()).toHaveLength(1)
     expect(document.querySelector('header a[href="/"]')).toBeNull()
     expect(toggle()).not.toBeNull()
@@ -372,11 +372,8 @@ describe('the bar’s title on a phone’s page without Back', () => {
   const centered = () => document.querySelector('header[data-fold]')!.hasAttribute('data-centered')
   const slot = () => document.querySelector('header [data-slot="bar-title"]')!.className.split(' ')
 
-  it.each([
-    ['home', (fx: FixtureServer) => `${base(fx)}/`],
-    ['a list', (fx: FixtureServer) => `${base(fx)}/recent`],
-  ])('is in the middle of the whole bar (%s)', async (_, path) => {
-    app = await openApp(path)
+  it('is in the middle of the whole bar on home', async () => {
+    app = await openApp((fx) => `${base(fx)}/`)
     await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
     expect(centered()).toBe(true)
     expect(slot()).toContain('justify-center')
@@ -387,6 +384,7 @@ describe('the bar’s title on a phone’s page without Back', () => {
     ['a document', 390, (fx: FixtureServer) => `${base(fx)}/p/${inFolder(fx).id}`],
     ['To-dos', 390, () => '/todos'],
     ['a folder', 390, (fx: FixtureServer) => `${base(fx)}/f`],
+    ['a list', 390, (fx: FixtureServer) => `${base(fx)}/recent`],
     ['a list on a wide screen', 768, (fx: FixtureServer) => `${base(fx)}/recent`],
   ])('is not so on %s', async (_, width, path) => {
     app = await openApp(path, { width })
@@ -398,7 +396,7 @@ describe('the bar’s title on a phone’s page without Back', () => {
 
 describe('the least widths on the bar’s last step', () => {
   it('keeps the middle column’s least width small, so that a short title stays in the middle', async () => {
-    app = await openApp((fx) => `${base(fx)}/recent`)
+    app = await openApp((fx) => `${base(fx)}/`)
     await settle(() => document.querySelector('header[data-centered]') !== null, 'the bar')
     expect(document.querySelector('header[data-fold]')!.className).toContain('_minmax(4rem,auto)_')
     expect(document.querySelector('header[data-fold]')!.className).not.toContain('7rem')

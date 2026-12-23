@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { Link } from 'react-router'
 import { FileText } from 'lucide-react'
 import { TagColorsScope } from '@/components/TagChip'
 import { Arrive, Rows } from '@/components/ui/motion'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
@@ -15,16 +16,22 @@ import { ROW, ROW_FOUND, ROW_ICON, ROW_LINK, ROW_LIST } from '@/lib/listRow'
 
 // The full page of a search over every space (`/search?q=…&scope=all`): the groups of the dialog, each result a link.
 export function AllSpacesSearchView({ q, switcher }: { q: string; switcher: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null)
   const all = useAllSpacesSearch(q, true)
   useDocumentTitle(t.search.title)
   const failed = all.query.isError
   return (
     <>
       <TopBar>
-        <BarTitle icon={PAGE_ICONS.search}>{t.search.title}</BarTitle>
+        <BarTitle icon={PAGE_ICONS.search} of={heading}>
+          {t.search.title}
+        </BarTitle>
       </TopBar>
       <TagColorsScope>
         <div className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-2 py-4 @xl/main:px-4" data-slot="all-spaces-search">
+          <PageHeading ref={heading} className="px-2">
+            {t.search.title}
+          </PageHeading>
           <div className="mb-2">{switcher}</div>
           {failed ? (
             <p className="px-2 py-10 text-center text-sm text-muted-foreground">

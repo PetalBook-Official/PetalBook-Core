@@ -2,7 +2,7 @@
 // be mended in place have a button. The code is a chunk of its own, loaded when the page is opened.
 
 import { LIST_COLUMN } from '@/components/layout/frames'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { CheckCircle2, History } from 'lucide-react'
 import { toast } from 'sonner'
@@ -15,6 +15,7 @@ import { daysSince } from '@/lib/time'
 import type { Problem, ProblemKind } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
@@ -59,6 +60,7 @@ const lineOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite
 const folderOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
 export default function CheckPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
   const urls = useUrls()
   const { id: space, spaces } = useActiveSpace()
   const { write, manage } = useSpacePermissions()
@@ -226,22 +228,23 @@ export default function CheckPage() {
   }
 
   const fields = asking ? texts(asking.detail?.fields).join(', ') : ''
+  const summary =
+    checks.data &&
+    ct.summary(
+      KINDS.reduce((n, k) => (k === 'unreferenced_attachment' ? n : n + (checks.data.pages[0].counts[k] ?? 0)), 0),
+    )
   return (
     <>
       <TopBar>
-        <BarTitle icon={PAGE_ICONS.check}>{ct.title}</BarTitle>
-        {checks.data && (
-          <span className="pb-fade shrink-0 text-xs text-muted-foreground">
-            {ct.summary(
-              KINDS.reduce(
-                (n, k) => (k === 'unreferenced_attachment' ? n : n + (checks.data.pages[0].counts[k] ?? 0)),
-                0,
-              ),
-            )}
-          </span>
-        )}
+        <BarTitle icon={PAGE_ICONS.check} of={heading}>
+          {ct.title}
+        </BarTitle>
+        {checks.data && <span className="pb-fade shrink-0 text-xs text-muted-foreground max-md:hidden">{summary}</span>}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-5`}>
+        <PageHeading ref={heading} note={summary}>
+          {ct.title}
+        </PageHeading>
         {manage && (
           <div className="flex justify-end">
             <Button

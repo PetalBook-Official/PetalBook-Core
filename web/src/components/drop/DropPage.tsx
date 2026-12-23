@@ -28,6 +28,7 @@ import type { DropExpiryDays } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
@@ -82,6 +83,7 @@ const messageOf = (e: unknown) => (e instanceof ApiError || e instanceof Error ?
 // anywhere on the page, dragged in or chosen; each item has its own buttons. The page follows the server's live stream, so
 // what one device adds shows on the others.
 export default function DropPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
   useDocumentTitle(tdr.title)
   const session = useSession()
   const accounts = session.data?.mode === 'accounts' && !!session.data.user
@@ -287,11 +289,12 @@ export default function DropPage() {
       onDrop={onDrop}
     >
       <TopBar ownBack>
-        <BarTitle icon={PAGE_ICONS.drop} behindBack>
+        <BarTitle icon={PAGE_ICONS.drop} of={heading}>
           {tdr.title}
         </BarTitle>
       </TopBar>
       <main className={NARROW_COLUMN}>
+        <PageHeading ref={heading}>{tdr.title}</PageHeading>
         <p className="mb-4 text-sm text-muted-foreground">{tdr.description}</p>
 
         <form onSubmit={(e) => void submit(e)} className="mb-4 space-y-2" aria-label={tdr.add.label}>

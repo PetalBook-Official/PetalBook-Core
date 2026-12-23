@@ -920,10 +920,13 @@ export type RouteKind = 'editor' | 'home' | 'list' | 'narrow' | 'import' | 'sett
 export function RouteSkeleton({
   kind,
   bar = <TopBarSkeleton />,
+  heading,
   above,
 }: {
   kind: RouteKind
   bar?: ReactNode
+  // The name a phone has over the page.
+  heading?: ReactNode
   above?: ReactNode
 }): ReactNode {
   switch (kind) {
@@ -946,8 +949,12 @@ export function RouteSkeleton({
       return (
         <>
           {bar}
-          {above ? (
-            <Busy slot="list-page" className={`${LIST_COLUMN} space-y-5`}>
+          {above || heading ? (
+            <Busy
+              slot="list-page"
+              className={`${LIST_COLUMN} ${above ? 'space-y-5' : 'space-y-4 pointer-coarse:space-y-3'}`}
+            >
+              {heading}
               {above}
               <ListSkeleton />
             </Busy>
@@ -961,6 +968,7 @@ export function RouteSkeleton({
         <>
           {bar}
           <Busy slot="narrow-page" className={NARROW_COLUMN}>
+            {heading}
             {above}
             <ListSkeleton toolbar={false} />
           </Busy>
@@ -971,6 +979,8 @@ export function RouteSkeleton({
         <>
           {bar}
           <div className={IMPORT_COLUMN}>
+            {heading}
+            {above}
             <SectionSkeleton />
           </div>
         </>

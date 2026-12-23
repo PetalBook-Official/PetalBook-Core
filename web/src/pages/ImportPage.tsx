@@ -18,6 +18,7 @@ import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { IMPORT_COLUMN } from '@/components/layout/frames'
 import { RouteSkeleton } from '@/components/skeletons'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
@@ -34,6 +35,7 @@ import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows, Swap } from '@/components/ui/motion'
 
 export default function ImportPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
   const { space = '' } = useParams()
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -199,9 +201,12 @@ export default function ImportPage() {
   return (
     <>
       <TopBar>
-        <BarTitle icon={PAGE_ICONS.import}>{t.import.title}</BarTitle>
+        <BarTitle icon={PAGE_ICONS.import} of={heading}>
+          {t.import.title}
+        </BarTitle>
       </TopBar>
       <div className={`${IMPORT_COLUMN} space-y-6`}>
+        <PageHeading ref={heading}>{t.import.title}</PageHeading>
         <Swap on={report ? 'done' : 'form'}>
           {report ? (
             <ImportDone

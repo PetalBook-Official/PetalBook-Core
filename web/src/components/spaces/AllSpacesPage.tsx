@@ -3,13 +3,14 @@
 // so the search is done here, and the rows are drawn 50 at a time.
 
 import { LIST_COLUMN } from '@/components/layout/frames'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useRef } from 'react'
 import { Link } from 'react-router'
 import { Book, Pin } from 'lucide-react'
 import { useSpaces } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
@@ -27,6 +28,7 @@ import { usePinToggle } from './usePinToggle'
 import { Rows } from '@/components/ui/motion'
 
 export default function AllSpacesPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
   const spaces = useSpaces()
   const { current, places } = useTenant()
   const togglePin = usePinToggle()
@@ -78,14 +80,19 @@ export default function AllSpacesPage() {
   return (
     <>
       <TopBar>
-        <BarTitle icon={PAGE_ICONS.spaces}>{t.spaces.allSpaces}</BarTitle>
+        <BarTitle icon={PAGE_ICONS.spaces} of={heading}>
+          {t.spaces.allSpaces}
+        </BarTitle>
         {spaces.data && (
-          <span className="pb-fade shrink-0 text-xs text-muted-foreground">
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground max-md:hidden">
             {t.spaces.allSpacesSummary(all.length)}
           </span>
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-spaces-page">
+        <PageHeading ref={heading} note={spaces.data && t.spaces.allSpacesSummary(all.length)}>
+          {t.spaces.allSpaces}
+        </PageHeading>
         {body}
       </div>
     </>

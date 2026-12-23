@@ -63,6 +63,26 @@ describe('a page whose code is being read', () => {
       { signIn: true, fixtures: { mode: 'accounts' } },
     )
     expect(inBar('[data-slot="bar-back"]')?.getAttribute('aria-label')).toBe(t.nav.backTo)
+    // The name is where the page will have it, over the list, and not in the bar.
+    expect(inBar('h1')).toBeNull()
+    expect(document.querySelector('[data-slot="page-heading"] h1')?.textContent).toBe('To-dos')
+  })
+
+  it.each(['list', 'import'] as const)('has the name over its placeholder on a phone (%s)', async (kind) => {
+    const media = window.matchMedia
+    setWidth(390)
+    onTestFinished(() => {
+      window.matchMedia = media
+      vi.unstubAllGlobals()
+    })
+    m = await mount(
+      <SidebarProvider>
+        <RouteWaiting kind={kind} title={() => 'Tags'} icon={PAGE_ICONS.tags} />
+      </SidebarProvider>,
+      { signIn: true, fixtures: { mode: 'accounts' } },
+    )
+    expect(inBar('h1')).toBeNull()
+    expect(document.querySelector('[data-slot="page-heading"] h1')?.textContent).toBe('Tags')
   })
 
   it('asks for nothing of its own', async () => {

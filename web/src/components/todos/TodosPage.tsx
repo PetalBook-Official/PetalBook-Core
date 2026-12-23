@@ -7,6 +7,7 @@ import { useSession } from '@/api/hooks'
 import { useTodoChange, useTodoCreate, useTodoDelete, useTodoList } from '@/api/todos'
 import type { Todo } from '@/api/types'
 import { ErrorState } from '@/components/common'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
@@ -52,6 +53,7 @@ type Editing = { kind: 'new' } | { kind: 'row'; todo: Todo }
 // in the groups Overdue, Today, Upcoming and No time by the browser's day, and the done ones in a group that is read only
 // when it is opened. At the top an input makes a to-do with no page, with a button for its time.
 export default function TodosPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
   useDocumentTitle(ttd.title)
   const session = useSession()
   const available = useTodosAvailable()
@@ -161,11 +163,12 @@ export default function TodosPage() {
   return (
     <div className="flex min-h-svh flex-col" data-slot="todos-page">
       <TopBar ownBack>
-        <BarTitle icon={PAGE_ICONS.todos} behindBack>
+        <BarTitle icon={PAGE_ICONS.todos} of={heading}>
           {ttd.title}
         </BarTitle>
       </TopBar>
       <main className={NARROW_COLUMN}>
+        <PageHeading ref={heading}>{ttd.title}</PageHeading>
         <p className="mb-4 text-sm text-muted-foreground">{ttd.description}</p>
 
         <form onSubmit={add} className="mb-1 flex flex-wrap items-center gap-2" aria-label={ttd.add.label}>

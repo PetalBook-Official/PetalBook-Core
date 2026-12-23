@@ -58,6 +58,7 @@ import { chunk } from '@/lib/chunk'
 import { MANUAL, MAX_ORDER } from '@/lib/manualOrder'
 import { useWorkingCopy } from '@/components/views/useWorkingCopy'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
@@ -758,7 +759,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     write && scope && dateKey !== '' && dateKey !== CREATED && !creating
       ? (day: Day) => void newPage({ [dateKey]: day })
       : undefined
-  const folderTitle = useRef<HTMLHeadingElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const folderName =
     source.kind === 'folder' && source.folder !== '' ? baseName(source.folder) : (ops?.spaceName ?? t.nav.rootFolder)
   const icon = PAGE_ICONS[source.kind === 'recent' ? 'recent' : source.kind === 'tag' ? 'tags' : 'search']
@@ -876,14 +877,22 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
           )
         }
       >
-        {source.kind === 'folder' ? (
-          // While something is selected the count takes this place on a phone (the selection bar).
-          <div className={`flex min-w-0 ${selection.keys.size > 0 && ops && selectable ? 'fold-3:hidden' : ''}`}>
-            {phone ? <BarPageTitle of={folderTitle} text={folderName} /> : <Breadcrumbs folder={source.folder} />}
-          </div>
-        ) : (
-          <BarTitle icon={icon}>{title}</BarTitle>
-        )}
+        {/* While something is selected the count takes this place on a phone (the selection bar). */}
+        <div
+          className={`flex min-w-0 items-center gap-2 ${selection.keys.size > 0 && ops && selectable ? 'fold-3:hidden' : ''}`}
+        >
+          {source.kind === 'folder' ? (
+            phone ? (
+              <BarPageTitle of={heading} text={folderName} />
+            ) : (
+              <Breadcrumbs folder={source.folder} />
+            )
+          ) : (
+            <BarTitle icon={icon} of={heading}>
+              {title}
+            </BarTitle>
+          )}
+        </div>
       </TopBar>
 
       <PeekBeside column={columnWidth} setColumn={setColumn}>
@@ -901,17 +910,12 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             ref={listing}
             className={`mx-auto w-full flex-1 px-2 py-4 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' || ranged ? 'max-w-[96rem]' : 'max-w-3xl'}`}
           >
+            {/* A narrow window has no path and no name in the middle of its bar: the list says its name here, and the bar
+              once this has gone under it. */}
+            <PageHeading ref={heading} className="px-2">
+              {source.kind === 'folder' ? folderName : title}
+            </PageHeading>
             {above && <div className="mb-2">{above}</div>}
-            {/* A narrow window has no path: the folder says its name here, and in the bar once this has gone under it. */}
-            {source.kind === 'folder' && phone && (
-              <h1
-                ref={folderTitle}
-                data-slot="folder-title"
-                className="mb-3 px-2 text-2xl font-semibold tracking-tight wrap-anywhere"
-              >
-                {folderName}
-              </h1>
-            )}
             {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
               wraps when there is no room, so a phone does not spend a row on a lone "+". */}
             <div

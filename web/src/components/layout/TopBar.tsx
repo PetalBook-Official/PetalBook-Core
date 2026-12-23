@@ -106,8 +106,8 @@ export function TopBar({
   // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
   const grab = titleBar.on && !titleBar.banner && !panel
 
-  // A phone's page with no Back has its title in the middle.
-  const centered = phone && !panel && !titleBar.on && !backOnly
+  // A phone's home has its title, the space's name, in the middle. A list has its name over the list (PageHeading).
+  const centered = phone && !panel && !titleBar.on && isHomePath(pathname)
   // What the fit tells where Back and the name stand (topBarMove).
   const kept = useRef<() => void>(() => {})
 
