@@ -663,6 +663,24 @@ describe('a save the server merged', () => {
     expect('icon' in t.puts()[1].input.meta).toBe(false)
   })
 
+  it('what is typed while the delete of an emptied draft is out goes on from the file it was typed on', async () => {
+    const t = setup(opts)
+    t.edit({ body: 'one\n\ntwo\n\nthree, mine\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut()
+    t.edit({ body: 'one\n\ntwo\n' })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.api.deleteDraft).toHaveBeenCalledTimes(1)
+    t.edit({ body: 'one\n\ntwo, mine\n' })
+    const put = t.puts()[0].input
+    const theirs = page({ rev: 'revX', meta: start.meta, body: 'one, theirs\n\ntwo\n' })
+    const draft = serverDraft({ version: 'ver2', baseRev: put.baseRev, meta: put.meta, body: put.body, stale: true })
+    t.last('delete').reject(new ApiError(409, 'conflict', '', theirs, undefined, draft))
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.onConflict).not.toHaveBeenCalled()
+    expect(t.puts()[1].input).toMatchObject({ prev: 'ver2', baseRev: 'rev1', body: 'one\n\ntwo, mine\n' })
+  })
+
   it('text that cannot be merged after all is asked about once, not sent again and again', async () => {
     const t = setup(opts)
     t.edit({ body: 'one\n\ntwo, mine\n' })

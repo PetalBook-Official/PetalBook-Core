@@ -1507,7 +1507,7 @@ export class SaveController {
     } catch (e) {
       if (isConflict(e) && e.draft !== undefined && e.current) {
         this.pendingDelete = null
-        return this.diverged({ file: e.current, draft: e.draft }, this.editSeq)
+        return this.diverged({ file: e.current, draft: e.draft }, this.editSeq, true)
       }
       this.fail(e)
       return 'stop'
@@ -1606,8 +1606,10 @@ export class SaveController {
   }
 
   // THE place where a divergence is dealt with: `server` is what the server
-  // showed (a 409 body, or a GET); the rules are in reconcile.ts.
-  private diverged(server: { file: Page; draft: PageDraft | null }, seq: number): StepResult {
+  // showed (a 409 body, or a GET); the rules are in reconcile.ts. `emptied`: it
+  // refused to delete a draft, which is asked for when the text is the file: what
+  // is there now was typed on that file since.
+  private diverged(server: { file: Page; draft: PageDraft | null }, seq: number, emptied = false): StepResult {
     this.uncertain = false
     if (!this.detached) this.persistNow()
     const { draft: _d, committed: swept, ...file } = server.file
@@ -1626,7 +1628,7 @@ export class SaveController {
     const undone =
       file.rev !== this.file.rev &&
       this.lineage === this.file.rev &&
-      buildSave(this.file, mine, norm(this.file)) === null
+      (emptied || buildSave(this.file, mine, norm(this.file)) === null)
     const d = reconcile(
       {
         fileRev: this.file.rev,

@@ -111,7 +111,8 @@ export interface Known {
 export interface EditorView {
   equalsFile: boolean
   equalsDraft: boolean
-  // The text is the file as it was at known.fileRev, and is on that rev: nothing in it is the person's.
+  // The text is the file as it was at known.fileRev, or was when the delete of its draft was asked for, and is on that
+  // rev: nothing in the draft is wanted, and what was typed since can be stored there.
   undone?: boolean
 }
 
