@@ -454,6 +454,8 @@ export const securityEn: SecurityMessages = {
       file_downloaded: 'File downloaded',
       page_downloaded: 'Page downloaded',
       api_call: 'API call',
+      announcement_sent: 'Announcement sent',
+      announcement_withdrawn: 'Announcement withdrawn',
       login_failed: 'Sign-in refused',
       rate_limited: 'Over a limit',
       lockout: 'Lockout',

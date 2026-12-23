@@ -418,6 +418,8 @@ export const securityZhCN = {
       file_downloaded: '下载文件',
       page_downloaded: '下载页面',
       api_call: 'API 调用',
+      announcement_sent: '发送公告',
+      announcement_withdrawn: '撤回公告',
       login_failed: '登录被拒绝',
       rate_limited: '超过限制',
       lockout: '锁定',

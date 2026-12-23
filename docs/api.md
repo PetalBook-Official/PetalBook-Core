@@ -9396,7 +9396,7 @@ other notifications by the time they were sent. It is the one exception to
 "nothing is written as prose": the title is the administrators' own text.
 
 ```json
-{"id": "announcement:01JF3DXK9Q", "kind": "announcement", "ref": "01JF3DXK9Q", "derived": true,
+{"id": "announcement:an_01JF3DXK9Q", "kind": "announcement", "ref": "an_01JF3DXK9Q", "derived": true,
  "payload": {"level": "critical", "title": "Update your devices", "lang": "en-US"},
  "at": "2026-12-23T08:00:00Z", "read": false}
 ```
@@ -9409,7 +9409,7 @@ not close its bar.
 makes no further request:
 
 ```json
-{"count": 3, "bars": [{"id": "01JF3DXK9Q", "level": "critical", "title": "Update your devices",
+{"count": 3, "bars": [{"id": "an_01JF3DXK9Q", "level": "critical", "title": "Update your devices",
                        "lang": "en-US", "until": "2027-01-22T08:00:00Z"}]}
 ```
 
@@ -9446,7 +9446,7 @@ administrator holds (no custom role may), in the site's console.
 An announcement:
 
 ```json
-{"id": "01JF3DXK9Q", "state": "live", "kind": "important", "audience": "all",
+{"id": "an_01JF3DXK9Q", "state": "live", "kind": "important", "audience": "all",
  "tenants": [], "people": [], "bar": true, "barDays": 7, "barUntil": "2026-12-30T08:00:00Z",
  "mail": false, "lang": "zh-CN",
  "texts": {"zh-CN": {"title": "…", "body": "…"}, "en-US": {"title": "…", "body": "…"}},
@@ -19027,8 +19027,9 @@ administrator" any more. A key is a name, a scope (`site`, `tenant`, `group` or
 `space`), the tenant capability it needs (if any) and a description. The
 registry is in code (`internal/authz`): a key is registered once, and the
 names below, `GET /api/admin/permissions` and the web app's `PermissionKey`
-are the same list (a test compares them). `site.spaces.personal.content` is
-held by the built-in site administrator only: no custom role may hold it.
+are the same list (a test compares them). `site.spaces.personal.content` and
+`site.announcements.manage` are held by the built-in site administrator only:
+no custom role may hold them.
 
 | Key | Scope | Feature | What it allows |
 |---|---|---|---|
@@ -19088,6 +19089,7 @@ held by the built-in site administrator only: no custom role may hold it.
 | `space.write` | space | — | Create, change, move and delete pages and folders |
 | `space.members.manage` | space | — | Add, change and remove the members of the space |
 | `space.manage` | space | — | Rename the space; its inbox, remote, sync, types and templates |
+| `site.announcements.manage` | site | — | Write, send and withdraw the site's announcements to everyone; held by the built-in site administrator only |
 
 - **Built-in roles**, in code: a **site administrator** holds every site and
   tenant key, in every tenant; a **tenant administrator** every tenant key in

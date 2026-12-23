@@ -391,6 +391,13 @@
       "feature": "",
       "description": "Rename the space; its inbox, remote, sync, types and templates",
       "builtInOnly": false
+    },
+    {
+      "name": "site.announcements.manage",
+      "scope": "site",
+      "feature": "",
+      "description": "Write, send and withdraw the site's announcements to everyone; held by the built-in site administrator only",
+      "builtInOnly": true
     }
   ],
   "auditCategories": [
@@ -741,6 +748,16 @@
         {
           "name": "account_deletion_scheduled",
           "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "announcement_sent",
+          "site": true,
+          "sensitive": true
+        },
+        {
+          "name": "announcement_withdrawn",
+          "site": true,
           "sensitive": false
         },
         {

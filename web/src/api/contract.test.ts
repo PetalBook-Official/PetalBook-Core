@@ -8179,6 +8179,80 @@ function suite(target: Target) {
     })
   })
 
+  describe.skipIf(!accounts)('announcements (公告)', () => {
+    it('is written and previewed, sent with its number confirmed, shown in the center and the bar, read, closed and withdrawn', async () => {
+      const made: string[] = []
+      const texts = {
+        'en-US': { title: `Maintenance ${run}`, body: 'Tonight, **briefly**. [Status](https://status.example.com)' },
+        'zh-CN': { title: `维护 ${run}`, body: '今晚短暂维护。' },
+      }
+      const draft = { kind: 'important', audience: 'all', lang: 'en-US', texts, barDays: 7, bar: true, mail: false }
+      try {
+        const created = await call(admin, 'POST', '/api/admin/announcements', draft)
+        expect(created.status, JSON.stringify(created.json)).toBe(201)
+        const id = created.json.id as string
+        made.push(id)
+        expect(created.json).toMatchObject({ state: 'draft', rev: 1, published: null, barUntil: null, sentBy: null })
+        const path = `/api/admin/announcements/${id}`
+        const put = await call(admin, 'PUT', path, { ...draft, rev: 1 })
+        expect([put.status, put.json.rev]).toEqual([200, 2])
+        const stale = await call(admin, 'PUT', path, { ...draft, rev: 1 })
+        expect([stale.status, stale.json.error]).toEqual([409, 'conflict'])
+        const bad = { ...draft, texts: { 'en-US': { title: 'x', body: '<b>no</b>' } } }
+        const preview = await call(admin, 'POST', '/api/admin/announcements/preview', bad)
+        expect(preview.status, JSON.stringify(preview.json)).toBe(200)
+        expect(preview.json.problems.map((p: any) => p.code)).toContain('markup')
+        expect((await call(admin, 'GET', `/api/announcements/${id}`)).status).toBe(404)
+
+        await call(admin, 'POST', '/api/session/reverify/password', { password: CONTRACT_PASSWORD })
+        const confirm = await call(admin, 'POST', '/api/admin/confirm', {
+          action: 'send_announcement',
+          announcement: id,
+        })
+        expect(confirm.status, JSON.stringify(confirm.json)).toBe(200)
+        expect(confirm.json.count).toBeGreaterThanOrEqual(1)
+        expect(confirm.json.plan[0].hosts).toEqual(['status.example.com'])
+        const sent = await call(admin, 'POST', `${path}/send`, { confirm: confirm.json.confirm })
+        expect(sent.status, JSON.stringify(sent.json)).toBe(200)
+        expect(sent.json.state).toBe('live')
+        const again = await call(admin, 'PUT', path, { ...draft, rev: 2 })
+        expect([again.status, again.json.error, again.json.state]).toEqual([409, 'announcement_state', 'live'])
+
+        const unread = await call(admin, 'GET', '/api/notifications/unread')
+        expect(unread.json.bars.map((b: any) => b.id)).toContain(id)
+        const list = await call(admin, 'GET', '/api/notifications?kind=announcement')
+        expect(list.json.items[0]).toMatchObject({ id: `announcement:${id}`, ref: id, derived: true, read: false })
+        const read = await call(admin, 'GET', `/api/announcements/${id}`)
+        expect(read.status, JSON.stringify(read.json)).toBe(200)
+        expect(read.json.level).toBe('important')
+        expect(read.json.html).toContain('<')
+        expect((await call(admin, 'POST', `/api/announcements/${id}/close`)).status).toBe(204)
+        const after = await call(admin, 'GET', '/api/notifications/unread')
+        expect((after.json.bars ?? []).map((b: any) => b.id)).not.toContain(id)
+
+        const listed = await call(admin, 'GET', `/api/admin/announcements?state=live&q=${run}`)
+        expect(listed.json.items.map((a: any) => a.id)).toContain(id)
+        expect((await call(admin, 'GET', path)).json.reads).toBe(1)
+        const bar = await call(admin, 'PATCH', `${path}/bar`, { until: '2000-01-01T00:00:00Z' })
+        expect(bar.status, JSON.stringify(bar.json)).toBe(200)
+        const gone = await call(admin, 'POST', `${path}/withdraw`)
+        expect([gone.status, gone.json.state]).toEqual([200, 'withdrawn'])
+        expect((await call(admin, 'GET', `/api/announcements/${id}`)).status).toBe(404)
+
+        const spare = await call(admin, 'POST', '/api/admin/announcements', { from: id })
+        expect(spare.status, JSON.stringify(spare.json)).toBe(201)
+        expect((await call(admin, 'DELETE', `/api/admin/announcements/${spare.json.id}`)).status).toBe(204)
+      } finally {
+        for (const id of made) await call(admin, 'POST', `/api/admin/announcements/${id}/withdraw`)
+      }
+    })
+  })
+
+  it.skipIf(accounts)('a single-user server has no announcements', async () => {
+    expect((await call(admin, 'GET', '/api/announcements/an_01ZZZZZZZZ')).status).toBe(404)
+    expect((await call(admin, 'GET', '/api/admin/announcements')).status).toBe(404)
+  })
+
   describe.skipIf(!accounts)('public pages', () => {
     const name = `c${run}`
     const url = () => `/api/spaces/${spaceId}/publishing`
