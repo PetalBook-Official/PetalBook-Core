@@ -9364,7 +9364,9 @@ someone who joins an hour after it was sent, and last month's news does not. It
 is the site's word to the person, so it shows wherever they are. A session for
 one organization only (a single sign-on by the domain rule, or an
 organization's own host) sees those to everyone and to that organization. A
-view as a person, an emergency entry, an API token and an MCP client get none.
+view as a person, an API token and an MCP client get none. So does a request
+that acts in an organization the session holds by an emergency entry; the same
+person in their personal home is given theirs as usual.
 
 Nothing is written for a person when an announcement is sent; a row is written
 when they read or close one. A poll of the badge makes no query for
@@ -9380,8 +9382,9 @@ else the request's.
 
 The body is a small part of Markdown: paragraphs, line breaks, headings of two
 levels (`#` and `##`), bold, italic, lists, inline code and links. A link is
-`https:` (a host in ASCII), `mailto:`, or a path of the app beginning with one
-`/`. Anything else is named as a problem and left out: raw HTML, pictures,
+`https:` (a host in ASCII), `mailto:` (an address and no parameters), or a path
+of the app beginning with one `/`, without `.` or `..` segments. Lists and
+quotations nested too deeply are a problem too. Anything else is named as a problem and left out: raw HTML, pictures,
 tables, footnotes, formulas, quotations, code blocks, task lists. The server
 renders it (`publish.Notice`); the HTML holds only `p`, `br`, `h2`, `h3`,
 `strong`, `em`, `ul`, `ol` (with `start`), `li`, `code` and `a` (with `href`
@@ -9438,9 +9441,9 @@ administrator holds (no custom role may), in the site's console.
 | `PUT /api/admin/announcements/{id}` | replaces the draft; the body carries the `rev` it was made from; `409 conflict` for an old one |
 | `DELETE /api/admin/announcements/{id}` | deletes a draft; `204` |
 | `POST /api/admin/announcements/preview` | the body of `PUT`, nothing is stored: `{"languages": {"en-US": {"title", "html"}}, "problems": [], "hosts": []}` |
-| `POST /api/admin/confirm` `{"action": "send_announcement", "announcement": id}` | the numbers and the token (below) |
+| `POST /api/admin/confirm` `{"action": "send_announcement", "announcement": id, "rev"}` | the numbers and the token (below); `rev` is the draft's as the administrator was shown it |
 | `POST /api/admin/announcements/{id}/send` `{"confirm"}` | sends it now; asks for a **fresh** sign-in |
-| `PATCH /api/admin/announcements/{id}/bar` `{"until"}` | changes the end of the bar of a live one, at most 90 days ahead; a time that has passed ends it |
+| `PATCH /api/admin/announcements/{id}/bar` `{"until"}` | changes the end of the bar of a live one, at most 90 days ahead; a time that has passed ends it; audited |
 | `POST /api/admin/announcements/{id}/withdraw` | takes a live one out of the center and the bar; does not ask for a fresh sign-in |
 
 An announcement:
@@ -9484,6 +9487,8 @@ actions"):
 accounts by their language (`""`: not known) and says which text each gets.
 `hosts` are the hosts outside the app that links lead to. The token is for the
 caller, this announcement and its `rev`; it lasts ten minutes and works once.
+`rev` is required: without it `400 invalid`, and `409 conflict` when the draft
+has another by now, so that nobody sends words they have not seen.
 The numbers may have moved a little when it is sent; only a changed draft makes
 it stale (`409 confirm_stale`).
 
@@ -9500,7 +9505,8 @@ At most 200 announcements are live at once.
   `code` one of `text_missing`, `title_long`, `body_long`, `markup`, `link`. A
   draft may be saved with problems, and not sent.
 
-A send is audited (`announcement_sent`), and a withdrawal
+A send is audited (`announcement_sent`), a change of the bar's end
+(`announcement_bar_changed`, with `until`) and a withdrawal
 (`announcement_withdrawn`), for the site only: the id, kind, audience, title in
 the default language and numbers, no addresses. An announcement is kept for a
 year after it was sent, the marks of reading for 180 days; drafts until they

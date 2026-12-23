@@ -142,3 +142,54 @@ func FuzzNotice(f *testing.F) {
 		onlyNoticeElements(t, body, r.HTML)
 	})
 }
+
+// A mail link's parameters can name people nobody sees (cc, bcc), and a path
+// with dot segments can be read as another site's once it is normalized.
+func TestNoticeRefusesHiddenRecipientsAndDotPaths(t *testing.T) {
+	for _, dest := range []string{
+		"mailto:a@example.org?cc=x@evil.test", "mailto:a@example.org?bcc=x@evil.test", "mailto:a@example.org?subject=hi",
+		"/.//evil.test", "/./x", "//evil.test", "/a/..//evil.test", "/%2e//evil.test", "/a/%2E%2e//evil.test",
+	} {
+		r := Notice("[x]("+dest+")", NoticeOptions{})
+		if len(r.Problems) != 1 || r.Problems[0].Code != NoticeLink || strings.Contains(r.HTML, "<a") {
+			t.Errorf("%q: %v %q", dest, r.Problems, r.HTML)
+		}
+	}
+	for _, dest := range []string{"/a.b/c", "/search?q=../x", "/x#./y"} {
+		if r := Notice("[x]("+dest+")", NoticeOptions{}); len(r.Problems) != 0 {
+			t.Errorf("%q: %v", dest, r.Problems)
+		}
+	}
+}
+
+// Deeply nested lists cost more than their length to read: the depth is capped
+// before they are parsed.
+func TestNoticeCapsTheDepthOfLists(t *testing.T) {
+	var indented strings.Builder
+	for i := range 90 {
+		indented.WriteString(strings.Repeat(" ", 2*i) + "- a\n")
+	}
+	for name, body := range map[string]string{
+		"on one line": strings.Repeat("- ", 2500) + "a",
+		"by indent":   indented.String(),
+		"quotations":  strings.Repeat(">", 5000) + " a",
+		"ordered":     strings.Repeat("1. ", 1600) + "a",
+	} {
+		r := Notice(body, NoticeOptions{})
+		depth, most := 0, 0
+		for _, tag := range regexp.MustCompile(`</?[uo]l`).FindAllString(r.HTML, -1) {
+			if strings.HasPrefix(tag, "</") {
+				depth--
+			} else {
+				depth++
+				most = max(most, depth)
+			}
+		}
+		if most > 12 || !slices.ContainsFunc(r.Problems, func(p NoticeProblem) bool { return p.Code == NoticeMarkup }) {
+			t.Errorf("%s: %d levels, problems %v", name, most, r.Problems)
+		}
+	}
+	if r := Notice("- a\n  - b\n    - c\n      - d\n", NoticeOptions{}); len(r.Problems) != 0 {
+		t.Errorf("four levels: %v", r.Problems)
+	}
+}
