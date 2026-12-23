@@ -171,15 +171,16 @@ func (c *committer) leave(tx uint64) {
 }
 
 // mend puts right what the changes before left undone. Call it under the space's
-// lock, before a change takes a name or writes anything.
-func (c *committer) mend(ctx context.Context) error {
+// lock, before a change takes a name or writes anything. moved are the files that
+// were not as they should be, also with an error.
+func (c *committer) mend(ctx context.Context) (moved []string, err error) {
 	if c == nil || c.kept.keep == nil {
-		return nil
+		return nil, nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(c.kept.left) == 0 && !c.kept.keep.Unsound() {
-		return nil
+		return nil, nil
 	}
 	for tx, l := range c.kept.left {
 		if !l.undo {
@@ -187,27 +188,27 @@ func (c *committer) mend(ctx context.Context) error {
 		}
 		if l.n != nil {
 			if err := l.n.Undo(ctx); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		if err := c.j.append([]jrec{{Op: "k", Tx: tx}}); err != nil {
-			return err
+			return nil, err
 		}
 		delete(c.kept.left, tx)
 	}
-	if _, err := c.kept.keep.PutRight(ctx); err != nil {
-		return err
+	if moved, err = c.kept.keep.PutRight(ctx); err != nil {
+		return moved, err
 	}
 	for tx, l := range c.kept.left {
 		if err := l.n.Done(ctx); err != nil {
-			return err
+			return moved, err
 		}
 		if err := c.j.append([]jrec{{Op: "a", Tx: tx}}); err != nil {
-			return err
+			return moved, err
 		}
 		delete(c.kept.left, tx)
 	}
-	return nil
+	return moved, nil
 }
 
 // recoverKept finishes what a stop left of a space kept without a repository:

@@ -145,20 +145,29 @@ const oldExt = ".old"
 
 // setAside gives copy.db, with what SQLite keeps beside it, another name.
 func setAside(path string) error {
-	ends := []string{"", "-wal", "-shm"}
-	for _, end := range ends {
-		if err := os.Remove(path + oldExt + end); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
+	if err := dropOld(path); err != nil {
+		return err
 	}
 	// The database first: without it what is beside it means nothing, and SQLite
 	// throws it away. The other way round a stop would leave an older state.
-	for _, end := range ends {
+	for _, end := range dbEnds {
 		if err := osfile.Rename(path+end, path+oldExt+end); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
 	return osfile.SyncDir(filepath.Dir(path))
+}
+
+// dbEnds are what the names of a database's files end in.
+var dbEnds = []string{"", "-wal", "-shm"}
+
+func dropOld(path string) error {
+	for _, end := range dbEnds {
+		if err := os.Remove(path + oldExt + end); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 func inTx(ctx context.Context, db *sql.DB, f func(tx *sql.Tx) error) error {

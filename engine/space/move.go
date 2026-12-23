@@ -233,7 +233,15 @@ func (s *Space) finishNoted() error {
 // mayChangeLocked refuses a change while a move that was cut short waits for a
 // git that may be at work. Hold mu.
 func (s *Space) mayChangeLocked() error {
-	if err := s.cm.mend(s.ctx); err != nil {
+	moved, err := s.cm.mend(s.ctx)
+	if len(moved) > 0 {
+		changes := make([]gitstore.Change, len(moved))
+		for i, p := range moved {
+			changes[i] = gitstore.Change{Status: 'M', Old: p, New: p}
+		}
+		s.applyChanges(s.ctx, changes, nil)
+	}
+	if err != nil {
 		return unavailable(err, "the space is being put right after a change that was cut short; try again in a minute")
 	}
 	if r := s.rem.Load(); r != nil {

@@ -108,7 +108,7 @@ func (s *Store) loadRecords() error {
 				} else if !errors.Is(err, errRecord) {
 					return err
 				}
-				if err := s.putAsideRecord(rec); err != nil {
+				if err := s.keepAside(filepath.Join(s.opt.Unsent, rec), rec); err != nil {
 					return err
 				}
 			}
@@ -122,9 +122,10 @@ func (s *Store) loadRecords() error {
 		}
 		changed = true
 	}
+	bad := map[string]string{} // damaged ones that were set aside, with the record's name
 	for name := range have {
 		if rec, _, ok := strings.Cut(name, badMark); ok {
-			s.held[rec] = errors.New("the record is damaged")
+			bad[name] = rec
 			continue
 		}
 		if !strings.HasSuffix(name, recordExt) {
@@ -142,11 +143,28 @@ func (s *Store) loadRecords() error {
 			if err := s.putAsideRecord(name); err != nil {
 				return err
 			}
-			s.held[name] = err
+			s.held[name] = errRecord
 			changed = true
 			continue
 		}
 		s.remember(r)
+	}
+	good := map[string]bool{}
+	for k := range s.recs {
+		good[k.fileName()] = true
+	}
+	for name, rec := range bad {
+		if !good[rec] {
+			if s.held[rec] == nil {
+				s.held[rec] = errRecord
+			}
+			continue
+		}
+		// The page has a record that can be read: it is not held for this one.
+		if err := s.keepAside(filepath.Join(s.opt.Unsent, name), name); err != nil {
+			return err
+		}
+		changed = true
 	}
 	if changed {
 		return osfile.SyncDir(s.opt.Unsent)
@@ -215,6 +233,7 @@ func (s *Store) lookOnce() error {
 			return err
 		} else {
 			s.remember(r)
+			delete(s.held, rec)
 		}
 	}
 	return nil
@@ -543,7 +562,10 @@ func (s *Store) write(p *planned, files []gitstore.Noted) (gitstore.Noting, erro
 	if err := osfile.WriteOut(s.opt.Unsent); err != nil {
 		return n.failed(err)
 	}
-	return n, s.step("records placed")
+	if err := s.step("records placed"); err != nil {
+		return n.failed(err)
+	}
+	return n, nil
 }
 
 // failed takes back what was noted so far, or hands it over for that.
