@@ -48,6 +48,20 @@ export const setTitleBar = (bar: TitleBar) => call('titlebar.set', bar)
 export const popupMenu = (at: { x: number; y: number }) => call('menu.popup', at)
 export const setShellTheme = (mode: 'light' | 'dark' | 'system') => void call('theme.set', { mode })
 
+// Printing. A phone app's web view has `print` as well, but there it does nothing: a phone's shell prints, or nobody.
+// A desktop's window prints as a browser does.
+const phoneShell = () => {
+  const platform = current()?.platform
+  return platform === 'ios' || platform === 'android'
+}
+export const printsHere = () =>
+  phoneShell() ? has('page.print') : typeof window !== 'undefined' && typeof window.print === 'function'
+export async function printPage(): Promise<void> {
+  if (phoneShell()) await call('page.print', {})
+  else window.print()
+}
+export const inPhoneApp = phoneShell
+
 // Follows the shell's word on whether the window is the one in use; null where the shell does not say.
 export function onAppFocus(handler: (focused: boolean) => void): (() => void) | null {
   if (!hasEvent('app.focus')) return null

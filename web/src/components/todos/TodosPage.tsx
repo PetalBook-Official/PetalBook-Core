@@ -7,6 +7,8 @@ import { useSession } from '@/api/hooks'
 import { useTodoChange, useTodoCreate, useTodoDelete, useTodoList } from '@/api/todos'
 import type { Todo } from '@/api/types'
 import { ErrorState } from '@/components/common'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { topBarButton } from '@/components/layout/topBarStyles'
@@ -163,7 +165,9 @@ export default function TodosPage() {
         <Link to="/" aria-label={ttd.title} className={`${topBarButton} md:hidden`}>
           <ArrowLeft className="size-5" />
         </Link>
-        <h1 className="truncate text-base font-semibold">{ttd.title}</h1>
+        <BarTitle icon={PAGE_ICONS.todos} behindBack>
+          {ttd.title}
+        </BarTitle>
       </TopBar>
       <main className={NARROW_COLUMN}>
         <p className="mb-4 text-sm text-muted-foreground">{ttd.description}</p>

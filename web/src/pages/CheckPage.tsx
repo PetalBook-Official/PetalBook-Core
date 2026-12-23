@@ -15,6 +15,8 @@ import { daysSince } from '@/lib/time'
 import type { Problem, ProblemKind } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import {
   AlertDialog,
@@ -226,7 +228,7 @@ export default function CheckPage() {
   return (
     <>
       <TopBar>
-        <h1 className="truncate text-sm font-medium">{ct.title}</h1>
+        <BarTitle icon={PAGE_ICONS.check}>{ct.title}</BarTitle>
         {checks.data && (
           <span className="pb-fade shrink-0 text-xs text-muted-foreground">
             {ct.summary(
