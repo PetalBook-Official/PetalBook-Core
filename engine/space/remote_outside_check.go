@@ -124,7 +124,11 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 			}
 			continue
 		}
-		if ok, err := ours.has(p, disk, func(c, q string) (bool, error) {
+		left := disk
+		if isDir {
+			left = "" // no file is there
+		}
+		if ok, err := ours.has(p, left, func(c, q string) (bool, error) {
 			if c == to && q == p {
 				return false, nil
 			}
@@ -151,7 +155,7 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 				continue
 			}
 		}
-		log.Warn("a file of a change an earlier run did not finish was changed outside PetalBook while the server was down: the edit is kept and will be committed", "path", p)
+		log.Warn("a file of a change an earlier run did not finish was changed outside PetalBook while the server was down: the edit is kept", "path", p)
 		keep = append(keep, p)
 		if fi != nil && !absent {
 			keptInfo = append(keptInfo, fi)

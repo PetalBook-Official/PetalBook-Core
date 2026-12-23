@@ -87,7 +87,7 @@ func TestAttachmentRepositoryBuiltWithoutAWorkTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	sh(t, sp.Dir(), "reset", "-q", "--hard", "origin/main")
-	cm, err := sp.CommitWithout(ctx, "p1", "/p1/", "without p1", person, svc)
+	cm, err := sp.CommitWithout(ctx, "p1", "/p1/", "without p1", person, svc, nil)
 	if err != nil || cm == "" {
 		t.Fatalf("commit without: %q %v", cm, err)
 	}
@@ -97,7 +97,7 @@ func TestAttachmentRepositoryBuiltWithoutAWorkTree(t *testing.T) {
 	if got := sh(t, sp.Dir(), "cat-file", "-p", "HEAD:.gitignore"); !strings.Contains(got, "/p1/") {
 		t.Fatalf(".gitignore: %q", got)
 	}
-	if cm2, err := sp.CommitWithout(ctx, "p1", "/p1/", "again", person, svc); err != nil || cm2 != "" {
+	if cm2, err := sp.CommitWithout(ctx, "p1", "/p1/", "again", person, svc, nil); err != nil || cm2 != "" {
 		t.Fatalf("a second time should do nothing: %q %v", cm2, err)
 	}
 }
