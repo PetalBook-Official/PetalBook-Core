@@ -83,10 +83,35 @@ export function reloadKeepingWork(deps: Pick<Deps, 'reload' | 'flush'> = {}) {
   void Promise.race([settled, timeout]).then(() => reload())
 }
 
-// Vite reports a failed preload of a dynamic import on window.
+// The reads nobody asked for yet that are under way, and what the failed ones failed with.
+let ahead = 0
+const missed = new WeakSet<object>()
+
+// Reads a chunk before anyone asks for it. A failure says nothing and does nothing: the page on the screen is whole
+// without it, and the chunk is read again when it is asked for. Never rejects.
+export function readAhead(load: () => Promise<unknown>): Promise<void> {
+  ahead++
+  return load().then(
+    () => void ahead--,
+    (error: unknown) => {
+      ahead--
+      if (typeof error === 'object' && error !== null) missed.add(error)
+    },
+  )
+}
+
+// Vite reports a failed dynamic import on window, whoever made it, and then hands the same error to the caller.
 export function installStaleChunkHandler() {
   window.addEventListener('vite:preloadError', (event) => {
-    // If the reload is not going to happen, let the error reach the boundary.
-    if (recoverFromStaleChunk()) event.preventDefault()
+    if (ahead === 0) {
+      // If the reload is not going to happen, let the error reach the boundary.
+      if (recoverFromStaleChunk()) event.preventDefault()
+      return
+    }
+    // It may be one that was only read ahead: that is known once the error has reached its caller.
+    const error = (event as Event & { payload?: unknown }).payload
+    setTimeout(() => {
+      if (typeof error !== 'object' || error === null || !missed.has(error)) recoverFromStaleChunk()
+    })
   })
 }

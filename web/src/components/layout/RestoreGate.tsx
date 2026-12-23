@@ -73,7 +73,7 @@ function RestoringScreen({
       <TopBar>
         <h1 className="truncate text-sm font-medium">{space.name}</h1>
       </TopBar>
-      <div role="status" className="mx-auto flex max-w-md flex-col items-center gap-3 px-5 py-24 text-center">
+      <div role="status" className="mx-auto flex max-w-md flex-col items-center gap-3 px-5 py-24 text-center pb-fade">
         <Spinner className="size-8 text-muted-foreground" />
         <h2 className="text-base font-medium">{c.title}</h2>
         {failed ? (

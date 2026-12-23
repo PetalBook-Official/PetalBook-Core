@@ -13,8 +13,10 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useToldByToast } from './useSpaceState'
 import { checkFolderName } from '@/lib/folders'
 import { t } from '@/i18n'
+import { Reveal } from '@/components/ui/motion'
 
 // Asks for a name only; the folder is made inside `parent`.
 export function NewFolderDialog({
@@ -40,6 +42,7 @@ function NewFolderForm({ parent, spaceName, onDone }: { parent: string; spaceNam
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
   const create = useCreateFolder()
+  const { told } = useToldByToast()
 
   const submit = async () => {
     const checked = checkFolderName(parent, value)
@@ -49,6 +52,7 @@ function NewFolderForm({ parent, spaceName, onDone }: { parent: string; spaceNam
       await create.mutateAsync(checked.path)
       onDone()
     } catch (e) {
+      if (told(e, t.folder.failed)) return
       if (isConflict(e) || (e instanceof ApiError && e.code === 'exists')) setError(t.folder.exists)
       else if (e instanceof ApiError && e.code === 'invalid') setError(e.message || t.folder.invalid)
       else toast.error(t.fmt.labeled(t.folder.failed, e instanceof Error ? e.message : ''))
@@ -70,7 +74,7 @@ function NewFolderForm({ parent, spaceName, onDone }: { parent: string; spaceNam
             {t.folder.dialogIn(parent === '' ? spaceName : parent.slice(parent.lastIndexOf('/') + 1))}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-1.5">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-folder-name">{t.folder.nameLabel}</Label>
           <Input
             id="new-folder-name"
@@ -80,7 +84,9 @@ function NewFolderForm({ parent, spaceName, onDone }: { parent: string; spaceNam
             onChange={(e) => setValue(e.target.value)}
             aria-invalid={error ? true : undefined}
           />
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          <Reveal open={!!error}>
+            <p className="text-xs text-destructive">{error}</p>
+          </Reveal>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onDone}>

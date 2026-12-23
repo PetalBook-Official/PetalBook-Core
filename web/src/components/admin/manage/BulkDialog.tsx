@@ -12,7 +12,7 @@ import type {
   UserDeletionPlan,
 } from '@/api/types'
 import { Spinner } from '@/components/common'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Reveal } from '@/components/ui/motion'
 import { formatBytes } from '@/lib/bytes'
 import { tg } from '@/i18n/manage'
 import { tm } from '@/i18n/moves'
@@ -109,31 +110,37 @@ export function JobView({ job }: { job: Job }) {
         />
       </div>
       <p className="text-xs text-muted-foreground tabular-nums">{tg.bulk.progress(job.done, job.total)}</p>
-      {done && job.state === 'done' && (
-        <p className="text-sm">
-          {bad.length === 0 ? tg.bulk.doneAll(job.total) : tg.bulk.doneSome(job.total - bad.length, bad.length)}
-        </p>
-      )}
-      {done && job.state !== 'done' && job.total - job.done > 0 && (
-        <p className="text-sm text-destructive">{tg.bulk.notDone(job.total - job.done)}</p>
-      )}
-      {bad.length > 0 && (
-        <div
-          role="alert"
-          className={`grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
-          data-slot="job-failed"
-        >
-          <p className="font-medium">{tg.bulk.failedItems}</p>
-          <ul className="list-disc pl-5 text-xs">
-            {bad.map((f) => (
-              <li key={`${f.id}:${f.code}`}>
-                {f.id ? `${f.id}: ` : ''}
-                {(tg.errors as Record<string, string>)[f.code ?? ''] ?? f.error}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <Reveal open={!!(done && job.state === 'done')}>
+        {done && job.state === 'done' && (
+          <p className="text-sm">
+            {bad.length === 0 ? tg.bulk.doneAll(job.total) : tg.bulk.doneSome(job.total - bad.length, bad.length)}
+          </p>
+        )}
+      </Reveal>
+      <Reveal open={!!(done && job.state !== 'done' && job.total - job.done > 0)}>
+        {done && job.state !== 'done' && job.total - job.done > 0 && (
+          <p className="text-sm text-destructive">{tg.bulk.notDone(job.total - job.done)}</p>
+        )}
+      </Reveal>
+      <Reveal open={!!(bad.length > 0)}>
+        {bad.length > 0 && (
+          <div
+            role="alert"
+            className={`grid gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
+            data-slot="job-failed"
+          >
+            <p className="font-medium">{tg.bulk.failedItems}</p>
+            <ul className="list-disc pl-5 text-xs">
+              {bad.map((f) => (
+                <li key={`${f.id}:${f.code}`}>
+                  {f.id ? `${f.id}: ` : ''}
+                  {(tg.errors as Record<string, string>)[f.code ?? ''] ?? f.error}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Reveal>
     </div>
   )
 }
@@ -342,7 +349,7 @@ export function BulkDialog({
             </div>
           </div>
         ) : null}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         {error && !plan && (
           <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => look(heir?.id)}>
             <RefreshCw aria-hidden="true" />

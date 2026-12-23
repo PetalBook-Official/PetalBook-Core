@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { tgd } from '@/i18n/guide'
+import { Reveal, useOpening } from '@/components/ui/motion'
 
 // One way to set up what needs steps outside PetalBook: numbered steps with the current one open, back and next,
 // values to copy and paste elsewhere, links that open in a new tab, and at the end a test of the connection. The
@@ -113,21 +114,24 @@ export function Guide({
                   {s.title}
                 </p>
               )}
-              {n === i && (
-                <StepBody
-                  s={s}
-                  back={n > 0 ? () => setAt(n - 1) : undefined}
-                  next={
-                    n < last
-                      ? () => {
-                          s.onNext?.()
-                          setAt(n + 1)
-                        }
-                      : undefined
-                  }
-                  finish={n === last ? finish : undefined}
-                />
-              )}
+              {/* The step that is left closes as the next one opens. */}
+              <Reveal open={n === i}>
+                {n === i && (
+                  <StepBody
+                    s={s}
+                    back={n > 0 ? () => setAt(n - 1) : undefined}
+                    next={
+                      n < last
+                        ? () => {
+                            s.onNext?.()
+                            setAt(n + 1)
+                          }
+                        : undefined
+                    }
+                    finish={n === last ? finish : undefined}
+                  />
+                )}
+              </Reveal>
             </div>
           </li>
         ))}
@@ -248,7 +252,7 @@ function TestRun({ run }: { run: () => Promise<{ ok: boolean; message?: string }
     )
   }
   return (
-    <div className="grid gap-2">
+    <div className="flex flex-col gap-2">
       <div>
         <Button
           type="button"
@@ -261,18 +265,18 @@ function TestRun({ run }: { run: () => Promise<{ ok: boolean; message?: string }
           {state.pending ? tgd.testing : tgd.test}
         </Button>
       </div>
-      {state.ok === true && (
+      <Reveal open={state.ok === true}>
         <p role="status" className="text-sm">
           {tgd.testOk}
           {state.message ? ` ${state.message}` : ''}
         </p>
-      )}
-      {state.ok === false && (
+      </Reveal>
+      <Reveal open={state.ok === false}>
         <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
           {tgd.testFailed}
           {state.message ? ` ${state.message}` : ''}
         </p>
-      )}
+      </Reveal>
     </div>
   )
 }
@@ -306,17 +310,23 @@ export function GuideSwitch({
   inline?: boolean
 }) {
   const [mode, setMode] = useState(initial)
-  if (mode === 'guide') return <Way.Provider value={() => setMode('form')}>{guide}</Way.Provider>
+  const root = useOpening<HTMLDivElement>(mode)
   return (
-    <Back.Provider value={() => setMode('guide')}>
-      {inline ? (
-        form
+    <div ref={root}>
+      {mode === 'guide' ? (
+        <Way.Provider value={() => setMode('form')}>{guide}</Way.Provider>
       ) : (
-        <div className="grid gap-3">
-          <UseGuideButton />
-          {form}
-        </div>
+        <Back.Provider value={() => setMode('guide')}>
+          {inline ? (
+            form
+          ) : (
+            <div className="grid gap-3">
+              <UseGuideButton />
+              {form}
+            </div>
+          )}
+        </Back.Provider>
       )}
-    </Back.Provider>
+    </div>
   )
 }

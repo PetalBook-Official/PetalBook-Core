@@ -5,7 +5,7 @@ import { useDomainChange, useTenantDomains, useTenantSettings } from '@/api/admi
 import { ApiError } from '@/api/client'
 import { useConfirm } from '@/api/manage'
 import type { AuthProvider, DomainCheck, DomainJoinMode, JoinOffPlanLine, OfferedSSO, TenantDomain } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -34,6 +34,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { Arrive, Reveal, Rows } from '@/components/ui/motion'
 import { tdom } from '@/i18n/domains'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { CARD_EDGE } from '@/lib/density'
@@ -90,34 +91,35 @@ export function DomainsSection({
   const cool = (d: TenantDomain) => secondsUntil(until(d), now)
   return (
     <SettingsSection title={td.title} description={td.help} id={`domains-${tenant}`}>
-      {off && (
-        <p role="status" className="text-sm break-words text-muted-foreground" data-slot="feature-off">
-          {td.featureOff}
-        </p>
-      )}
+      <Reveal open={!!off}>
+        {off && (
+          <p role="status" className="text-sm break-words text-muted-foreground" data-slot="feature-off">
+            {td.featureOff}
+          </p>
+        )}
+      </Reveal>
       <ClaimForm tenant={tenant} />
-      {q.data.domains.length === 0 ? (
-        <p className="text-sm text-muted-foreground" data-slot="domains-empty">
+      {q.data.domains.length === 0 && (
+        <p className="pb-fade text-sm text-muted-foreground" data-slot="domains-empty">
           {td.empty}
         </p>
-      ) : (
-        <ul className="grid min-w-0 gap-3" data-slot="domains">
-          {q.data.domains.map((d) => (
-            <DomainCard
-              key={d.domain}
-              tenant={tenant}
-              d={d}
-              providers={providers}
-              offered={offered}
-              wait={cool(d)}
-              onCooldown={(at) => {
-                setCooldown((c) => ({ ...c, [d.domain]: at }))
-                refresh()
-              }}
-            />
-          ))}
-        </ul>
       )}
+      <Rows className="grid min-w-0 gap-3 empty:hidden" data-slot="domains">
+        {q.data.domains.map((d) => (
+          <DomainCard
+            key={d.domain}
+            tenant={tenant}
+            d={d}
+            providers={providers}
+            offered={offered}
+            wait={cool(d)}
+            onCooldown={(at) => {
+              setCooldown((c) => ({ ...c, [d.domain]: at }))
+              refresh()
+            }}
+          />
+        ))}
+      </Rows>
     </SettingsSection>
   )
 }
@@ -162,7 +164,7 @@ function ClaimForm({ tenant }: { tenant: string }) {
           {change.isPending ? td.add.adding : td.add.submit}
         </Button>
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
     </form>
   )
 }
@@ -409,8 +411,12 @@ function DomainCard({
       {d.display !== d.domain && (
         <p className="-mt-2 font-mono text-xs break-all text-muted-foreground">{td.punycode(d.domain)}</p>
       )}
-      {d.state === 'lapsed' && <p className="text-xs text-danger-text">{td.check.lapsedHelp}</p>}
-      {d.state === 'missing' && <p className="text-xs text-danger-text">{td.check.missingHelp}</p>}
+      <Reveal open={d.state === 'lapsed'}>
+        {d.state === 'lapsed' && <p className="text-xs text-danger-text">{td.check.lapsedHelp}</p>}
+      </Reveal>
+      <Reveal open={d.state === 'missing'}>
+        {d.state === 'missing' && <p className="text-xs text-danger-text">{td.check.missingHelp}</p>}
+      </Reveal>
       {!held && <Records d={d} />}
       {!held && d.codeExpires && (
         <p
@@ -420,7 +426,7 @@ function DomainCard({
           {d.codeExpired ? td.code.expired : td.code.validUntil(absoluteTime(d.codeExpires))}
         </p>
       )}
-      {d.lastCheck && <CheckLine c={d.lastCheck} />}
+      <Reveal open={!!d.lastCheck}>{d.lastCheck && <CheckLine c={d.lastCheck} />}</Reveal>
       {held && d.nextCheckAt && (
         <p className="text-xs text-muted-foreground">{td.check.nextDaily(absoluteTime(d.nextCheckAt))}</p>
       )}
@@ -499,7 +505,7 @@ function DomainCard({
           <p className="text-xs text-muted-foreground">{td.join.help}</p>
         </div>
       )}
-      <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
+      <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
       <div className="flex min-w-0 flex-col gap-2 @xl:flex-row @xl:flex-wrap">
         <Button
           type="button"
@@ -512,11 +518,13 @@ function DomainCard({
           <RefreshCw aria-hidden="true" />
           {busy ? td.check.checking : wait > 0 ? td.check.again(wait) : td.check.now}
         </Button>
-        {!held && (
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={renew}>
-            {busy ? td.code.renewing : td.code.renew}
-          </Button>
-        )}
+        <Reveal open={!held}>
+          {!held && (
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={renew}>
+              {busy ? td.code.renewing : td.code.renew}
+            </Button>
+          )}
+        </Reveal>
         <Button
           type="button"
           variant="outline"
@@ -576,15 +584,19 @@ function JoinOffBody({ tenant, d, onClose }: { tenant: string; d: TenantDomain; 
     <>
       <DialogHeader>
         <DialogTitle className="break-words">{td.joinOff.title(d.display)}</DialogTitle>
-        {confirm.data && <DialogDescription>{td.joinOff.body(n)}</DialogDescription>}
+        {confirm.data && <DialogDescription className="pb-fade">{td.joinOff.body(n)}</DialogDescription>}
       </DialogHeader>
-      {confirm.isPending && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner />
-          {td.joinOff.loading}
-        </p>
-      )}
-      <FormMessage>{confirm.error ? explain(confirm.error) : ''}</FormMessage>
+      <Arrive
+        waiting={
+          confirm.isPending && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Spinner />
+              {td.joinOff.loading}
+            </p>
+          )
+        }
+      />
+      <FormNotice>{confirm.error ? explain(confirm.error) : ''}</FormNotice>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onClose('')}>
           {td.joinOff.cancel}

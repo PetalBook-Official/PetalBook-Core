@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { RouteSkeleton, type RouteKind } from '@/components/skeletons'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import type { RouteKind } from '@/components/skeletons'
 import { Navigate, Outlet, RouterProvider, useLocation, type RouteObject } from 'react-router'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@/providers/theme'
@@ -13,13 +13,26 @@ import {
   onAlreadyDone,
   onForbidden,
   onHold,
+  onNextPerson,
+  onOtherPerson,
   onTermsNeeded,
   onSignedOut,
   onSpaceAccess,
   onUnavailable,
   onViewAsEnded,
+  watchPerson,
+  watchShownPerson,
 } from '@/api/client'
-import { keys, lastSpace, refreshSpaceAccess, useSession, useSpaces } from '@/api/hooks'
+import {
+  applyOtherPerson,
+  forgetSpace,
+  keys,
+  lastSpace,
+  refreshSpaceAccess,
+  tabSpace,
+  useSession,
+  useSpaces,
+} from '@/api/hooks'
 import { AdminGate } from '@/components/admin/AdminGate'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
@@ -27,28 +40,34 @@ import { AppShell } from '@/components/layout/AppShell'
 import { TitleStrip } from '@/components/layout/AppMenuButton'
 import { BareShell } from '@/components/layout/BareShell'
 import { AppPages } from '@/components/layout/AppPages'
-import { CodeWait, ErrorState, PageFallback } from '@/components/common'
+import { ErrorState, PageFallback } from '@/components/common'
+import { OverCheck, OverDrop, OverNotifications, OverTodos, RouteWaiting } from '@/components/layout/RouteWaiting'
 import { FolderList, RecentList, SearchList, TagList } from '@/pages/Lists'
 import { FirstSpace } from '@/components/layout/FirstSpace'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { RememberAccount } from '@/components/auth/RememberAccount'
 import { AuthFallback } from '@/components/auth/AuthFallback'
-import { liftCover, useHoldCover } from '@/components/auth/cover'
+import { liftCover, useHoldCover } from '@/components/ui/cover'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
 import { MY_EXPORTS_PATH } from '@/components/settings/sections'
-import { loadSettings, settingsReady } from '@/lib/preload'
+import { chunk, CodeWait } from '@/lib/chunk'
+import { SettingsRoute } from '@/lib/preload'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
-import { activeTenantClient } from '@/lib/tenantClient'
+import { clientOfTenant } from '@/lib/tenantClient'
 import { ConnectionLabel } from '@/components/ConnectionLabel'
 import { anyUnsaved } from '@/editor/saveController'
 import { watchConnection, watchQueries } from '@/lib/connectionWatch'
 import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvider'
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
 import { t } from '@/i18n'
+import { tdr } from '@/i18n/drop'
+import { tn } from '@/i18n/notify'
+import { ttd } from '@/i18n/todos'
+import { navLabel } from '@/lib/navEntries'
 import { useAdoptAccountLanguage } from '@/lib/useAccountLanguage'
 import { ViewAsBanner, ViewAsEnded } from '@/components/viewas/Banner'
 import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
@@ -63,7 +82,7 @@ import { SsoEntry } from '@/pages/auth/SsoEntry'
 // views do not need any of it, so it loads only when a page is opened. The
 // pages around signing in and the account are rarely visited and load on
 // their own as well.
-const PageEditor = lazy(() => import('@/pages/PageEditor'))
+const PageEditor = chunk(() => import('@/pages/PageEditor'))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
 const SetupPage = lazy(() => import('@/pages/auth/SetupPage'))
 const InvitePage = lazy(() => import('@/pages/auth/InvitePage'))
@@ -87,37 +106,24 @@ const HeldPage = lazy(() => import('@/pages/auth/HeldPage'))
 const TermsPage = lazy(() => import('@/pages/auth/TermsPage'))
 const PasswordChangePage = lazy(() => import('@/pages/auth/PasswordChangePage'))
 const ConsentPage = lazy(() => import('@/pages/auth/ConsentPage'))
-// Read ahead of the click (lib/preload); the lazy read is the same one.
-const LazySettings = lazy(loadSettings)
-// The settings dialog: drawn at once when it was read ahead, else once it has arrived (the page stays behind it either way).
-function SettingsRoute() {
-  const [Ready] = useState(settingsReady)
-  return Ready ? (
-    <Ready />
-  ) : (
-    <Suspense fallback={<CodeWait />}>
-      <LazySettings />
-    </Suspense>
-  )
-}
 // The print view of a page: the page alone, with no app around it (it is a route outside AppShell).
-const PrintPage = lazy(() => import('@/pages/PrintPage'))
-const RulesPage = lazy(() => import('@/pages/RulesPage'))
-const ReportPage = lazy(() => import('@/pages/ReportPage'))
-const ImportPage = lazy(() => import('@/pages/ImportPage'))
-const CheckPage = lazy(() => import('@/pages/CheckPage'))
-const TagsPage = lazy(() => import('@/pages/TagsPage'))
-const AllFoldersPage = lazy(() => import('@/pages/AllFoldersPage'))
-const AllSpacesPage = lazy(() => import('@/components/spaces/AllSpacesPage'))
+const PrintPage = chunk(() => import('@/pages/PrintPage'))
+const RulesPage = chunk(() => import('@/pages/RulesPage'))
+const ReportPage = chunk(() => import('@/pages/ReportPage'))
+const ImportPage = chunk(() => import('@/pages/ImportPage'))
+const CheckPage = chunk(() => import('@/pages/CheckPage'))
+const TagsPage = chunk(() => import('@/pages/TagsPage'))
+const AllFoldersPage = chunk(() => import('@/pages/AllFoldersPage'))
+const AllSpacesPage = chunk(() => import('@/components/spaces/AllSpacesPage'))
 // What the last entry of a phone's bar opens: the person, the spaces, the settings, the help.
-const MePage = lazy(() => import('@/pages/MePage'))
-const NotificationsPage = lazy(() => import('@/components/notifications/NotificationsPage'))
+const MePage = chunk(() => import('@/pages/MePage'))
+const NotificationsPage = chunk(() => import('@/components/notifications/NotificationsPage'))
 // The drop area: the person's own place for what to take to another device (not in a space).
-const DropPage = lazy(() => import('@/components/drop/DropPage'))
+const DropPage = chunk(() => import('@/components/drop/DropPage'))
 // The person's own to-dos with reminders, across every organization.
-const TodosPage = lazy(() => import('@/components/todos/TodosPage'))
+const TodosPage = chunk(() => import('@/components/todos/TodosPage'))
 // The home page of a space: the default landing, in a chunk of its own so the lists do not carry it.
-const HomePage = lazy(() => import('@/components/home/HomePage'))
+const HomePage = chunk(() => import('@/components/home/HomePage'))
 
 // The person's own preferences (table columns and widths, the tour) live in their personal space: this is the store the
 // screens read them from, in place of the one that only knows this browser (see lib/syncedPrefs.ts).
@@ -150,23 +156,20 @@ function PrefsGate({ userId, children }: { userId: string; children: ReactNode }
   useEffect(() => {
     if (ready) liftCover()
   }, [ready])
-  return ready ? children : <Waiting />
+  return ready ? children : <PageFallback />
 }
-
-// The first answers: nothing to see for a moment, as they are mostly there by then, and the plain shape after it.
-const Waiting = () => (
-  <div className="pb-late">
-    <PageFallback />
-  </div>
-)
 
 // The pages without a session (and those a session is held at) are one card in a quiet frame, there from the start.
 const card = (el: ReactNode) => <Suspense fallback={<CodeWait shape={<AuthFallback />} />}>{el}</Suspense>
 
-// A route's chunk is read: the page's own shape in its place (RouteSkeleton), the plain one for a page with none.
-const later = (el: ReactNode, kind?: RouteKind) => (
-  <Suspense fallback={<CodeWait shape={kind ? <RouteSkeleton kind={kind} /> : <PageFallback />} />}>{el}</Suspense>
-)
+// A route's chunk is read: its bar with its name, and the page's own shape in its place (RouteWaiting); the plain one for
+// a page with no app around it.
+const later = (
+  Page: ComponentType<{ waiting?: ReactNode }>,
+  kind?: RouteKind,
+  title?: () => string,
+  more?: { back?: boolean; above?: ReactNode },
+) => <Page waiting={kind ? <RouteWaiting kind={kind} title={title} {...more} /> : <PageFallback />} />
 
 // A request refused with 403 feature_off means what is on screen is out of date: the features are read again, and what
 // needs the feature goes away.
@@ -203,7 +206,7 @@ function AuthGate() {
   // A tab that views the app as a person is not that person's browser.
   const own = session.data?.viewAs ? undefined : session.data?.user
   useAdoptAccountLanguage(session.data !== undefined, own?.id ?? null, own?.lang)
-  if (session.isPending) return <Waiting />
+  if (session.isPending) return <PageFallback />
   // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.
   if (viewAsId() !== null) {
     const view = session.data?.viewAs
@@ -264,8 +267,10 @@ function ToLastSpace() {
   const spaces = useSpaces()
   const session = useSession()
   const { search, hash } = useLocation()
-  useHoldCover(spaces.isPending)
-  if (spaces.isPending) return <Waiting />
+  // Up to the page it leads to: a copy that lies over it does not go in between.
+  useHoldCover(spaces.isPending || !!spaces.data?.spaces.length)
+  // It leads to the home of a space: that is what stands here meanwhile.
+  if (spaces.isPending) return <RouteWaiting kind="home" />
   if (spaces.isError && !spaces.data)
     return <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   const list = spaces.data.spaces
@@ -289,32 +294,35 @@ function ToTheServer() {
 const pages: RouteObject[] = [
   { index: true, element: <ToLastSpace /> },
   // The full page of the notification center; on a phone it is where the bell goes.
-  { path: 'notifications', element: later(<NotificationsPage />, 'narrow') },
-  { path: ME_PATH.slice(1), element: later(<MePage />, 'narrow') },
+  {
+    path: 'notifications',
+    element: later(NotificationsPage, 'narrow', () => tn.title, { above: <OverNotifications /> }),
+  },
+  { path: ME_PATH.slice(1), element: later(MePage, 'narrow', () => navLabel('me')) },
   // The exports made in the background were a page of their own: they are in the settings now (Import & export).
   { path: 'exports', element: <Navigate to={MY_EXPORTS_PATH} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
-  { path: 'drop', element: later(<DropPage />, 'narrow') },
+  { path: 'drop', element: later(DropPage, 'narrow', () => tdr.title, { back: true, above: <OverDrop /> }) },
   // The person's to-dos (待办): theirs alone, in no space.
-  { path: 'todos', element: later(<TodosPage />, 'narrow') },
+  { path: 'todos', element: later(TodosPage, 'narrow', () => ttd.title, { back: true, above: <OverTodos /> }) },
   // Every space of the person, to find one and to pin it.
-  { path: 'spaces', element: later(<AllSpacesPage />, 'list') },
+  { path: 'spaces', element: later(AllSpacesPage, 'list', () => t.spaces.allSpaces) },
   { path: 'admin/*', element: <AdminGate /> },
   {
     path: 's/:space',
     element: <SpaceGate />,
     children: [
-      { index: true, element: later(<HomePage />, 'home') },
+      { index: true, element: later(HomePage, 'home') },
       { path: 'recent', element: <RecentList /> },
       { path: 'f/*', element: <FolderList /> },
       { path: 't/*', element: <TagList /> },
-      { path: 'tags', element: later(<TagsPage />, 'list') },
+      { path: 'tags', element: later(TagsPage, 'list', () => t.tags.title) },
       // Every folder of the space, searchable: the sidebar lists only the first few.
-      { path: 'folders', element: later(<AllFoldersPage />, 'list') },
+      { path: 'folders', element: later(AllFoldersPage, 'list', () => t.allFolders.title) },
       { path: 'search', element: <SearchList /> },
-      { path: 'import', element: later(<ImportPage />, 'import') },
-      { path: 'check', element: later(<CheckPage />, 'list') },
-      { path: 'p/:id', element: later(<PageEditor />, 'editor') },
+      { path: 'import', element: later(ImportPage, 'import', () => t.import.title) },
+      { path: 'check', element: later(CheckPage, 'list', () => t.general.checkTitle, { above: <OverCheck /> }) },
+      { path: 'p/:id', element: later(PageEditor, 'editor') },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
@@ -338,8 +346,8 @@ const router = createOrgRouter([
   { path: 'as/:id', element: <ToViewAs /> },
   // The content rules and where a public page's "Report" link leads: signed in or not (docs/api.md, "Reports and
   // content rules").
-  { path: 'rules', element: later(<RulesPage />) },
-  { path: 'report', element: later(<ReportPage />) },
+  { path: 'rules', element: later(RulesPage) },
+  { path: 'report', element: later(ReportPage) },
   {
     element: <AuthGate />,
     children: [
@@ -356,8 +364,8 @@ const router = createOrgRouter([
         children: [
           // (A layout without a path of its own: with one, `/s/{space}` alone would be this route, and blank.)
           {
-            element: <SpaceGate />,
-            children: [{ path: 's/:space/p/:id/print', element: later(<PrintPage />) }],
+            element: <SpaceGate bare />,
+            children: [{ path: 's/:space/p/:id/print', element: later(PrintPage) }],
           },
         ],
       },
@@ -392,14 +400,35 @@ export default function App() {
   // stays until the page is reloaded says why.
   useEffect(() => onForbidden((message) => void toast.error(message, { id: 'forbidden', duration: Infinity })), [])
   // A write that was made before, whose answer is not given again: what is on screen shows it once it is read again.
-  useEffect(() => onAlreadyDone(() => void (activeTenantClient() ?? queryClient).invalidateQueries()), [])
+  useEffect(() => onAlreadyDone((tenant) => void (clientOfTenant(tenant) ?? queryClient).invalidateQueries()), [])
   // The first 401 (the client reports it once) marks the session as gone.
   useEffect(
     () =>
       onSignedOut((endedReason) => {
-        void prefs.reset()
+        prefs.reset()
         // The sign-in page says why from the session it is given.
         queryClient.setQueryData<SessionInfo>(keys.session, (prev) => prev && { ...prev, user: null, endedReason })
+      }),
+    [],
+  )
+  // Another person signed in in another tab: this one shows their app, and nothing of the one before.
+  useEffect(() => watchPerson(), [])
+  useEffect(() => watchShownPerson(() => queryClient.getQueryData<SessionInfo>(keys.session)?.user?.id ?? null), [])
+  // The notices of one person and the space they had open here are not those of the next who signs in without a load.
+  useEffect(
+    () =>
+      onNextPerson(() => {
+        toast.dismiss()
+        forgetSpace(tabSpace())
+      }),
+    [],
+  )
+  useEffect(
+    () =>
+      onOtherPerson((session) => {
+        applyOtherPerson(queryClient, session)
+        // No id: under one that was just dismissed (onNextPerson) it would go with the earlier notice.
+        toast(t.auth.otherPerson(session.user?.name ?? ''), { duration: 10_000 })
       }),
     [],
   )
@@ -416,15 +445,17 @@ export default function App() {
   // is read again (and the space an administrator is viewing, which the list lacks).
   useEffect(
     () =>
-      onSpaceAccess((space, notFound) => void refreshSpaceAccess(activeTenantClient() ?? queryClient, space, notFound)),
+      onSpaceAccess(
+        (space, notFound, tenant) => void refreshSpaceAccess(clientOfTenant(tenant) ?? queryClient, space, notFound),
+      ),
     [],
   )
   // A write refused because the remote cannot be reached says the sync state
   // changed: look again, so the indicator by the space name is not out of date.
   useEffect(
     () =>
-      onUnavailable(() => {
-        const qc = activeTenantClient() ?? queryClient
+      onUnavailable((tenant) => {
+        const qc = clientOfTenant(tenant) ?? queryClient
         void qc.invalidateQueries({ queryKey: keys.spaces })
         void qc.invalidateQueries({
           predicate: (q) => q.queryKey[0] === 'space' && q.queryKey[2] === 'remote',

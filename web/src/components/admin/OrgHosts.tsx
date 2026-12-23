@@ -5,7 +5,7 @@ import { useHostChange, useTenantHosts } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { DomainCheck, TenantHost } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Reveal, Rows } from '@/components/ui/motion'
 import { ownTenantOf } from '@/lib/access'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { tdom } from '@/i18n/domains'
@@ -85,29 +86,28 @@ export function HostsSection({ tenant }: { tenant: string }) {
         )}
         <div className="grid min-w-0 gap-3">
           <h4 className="text-sm font-medium">{th.own}</h4>
-          {hosts.length === 0 ? (
-            <p className="text-sm text-muted-foreground" data-slot="hosts-empty">
+          {hosts.length === 0 && (
+            <p className="pb-fade text-sm text-muted-foreground" data-slot="hosts-empty">
               {th.empty}
             </p>
-          ) : (
-            <ul className="grid min-w-0 gap-3" data-slot="hosts">
-              {hosts.map((h) => (
-                <HostCard
-                  key={h.host}
-                  tenant={tenant}
-                  h={h}
-                  fresh={fresh[h.host]}
-                  serverHost={serverHost}
-                  wait={secondsUntil(until(h), now)}
-                  onCooldown={(at) => {
-                    setCooldown((c) => ({ ...c, [h.host]: at }))
-                    refresh()
-                  }}
-                  onRemoved={() => setFresh((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== h.host)))}
-                />
-              ))}
-            </ul>
           )}
+          <Rows className="grid min-w-0 gap-3 empty:hidden" data-slot="hosts">
+            {hosts.map((h) => (
+              <HostCard
+                key={h.host}
+                tenant={tenant}
+                h={h}
+                fresh={fresh[h.host]}
+                serverHost={serverHost}
+                wait={secondsUntil(until(h), now)}
+                onCooldown={(at) => {
+                  setCooldown((c) => ({ ...c, [h.host]: at }))
+                  refresh()
+                }}
+                onRemoved={() => setFresh((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== h.host)))}
+              />
+            ))}
+          </Rows>
         </div>
         <AddForm
           tenant={tenant}
@@ -183,7 +183,7 @@ function AddForm({
           {th.add.full(max)}
         </p>
       )}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
     </form>
   )
 }
@@ -345,13 +345,17 @@ function HostCard({
           </a>
         )}
       </div>
-      {h.state === 'missing' && <p className="text-xs text-danger-text">{td.check.missingHelp}</p>}
-      {h.state !== 'verified' && <DnsHelp h={h} fresh={fresh} serverHost={serverHost} />}
-      {h.lastCheck && <CheckLine c={h.lastCheck} />}
+      <Reveal open={h.state === 'missing'}>
+        {h.state === 'missing' && <p className="text-xs text-danger-text">{td.check.missingHelp}</p>}
+      </Reveal>
+      <Reveal open={h.state !== 'verified'}>
+        {h.state !== 'verified' && <DnsHelp h={h} fresh={fresh} serverHost={serverHost} />}
+      </Reveal>
+      <Reveal open={!!h.lastCheck}>{h.lastCheck && <CheckLine c={h.lastCheck} />}</Reveal>
       {held && h.nextCheckAt && (
         <p className="text-xs text-muted-foreground">{td.check.nextDaily(absoluteTime(h.nextCheckAt))}</p>
       )}
-      <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
+      <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
       <div className="flex min-w-0 flex-col gap-2 @xl:flex-row @xl:flex-wrap">
         <Button
           type="button"

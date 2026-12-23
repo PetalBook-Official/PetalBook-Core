@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, request } from '@/api/client'
+import { api, ApiError, rememberUser, request } from '@/api/client'
 import { manageApi } from '@/api/manage'
 import type { ViewAsStarted } from '@/api/types'
 import { t } from '@/i18n'
@@ -110,6 +110,21 @@ describe('a tab that views the app as a person', () => {
     startViewAs()
     await expect(api.spaces()).rejects.toBeInstanceOf(ApiError)
     await expect(api.spaces()).rejects.toMatchObject({ code: 'view_as_ended' })
+  })
+
+  it('ends the view on the server while the browser says the administrator is signed in', async () => {
+    const { amy, view } = await scene()
+    history.replaceState(null, '', `/as/${view.id}`)
+    startViewAs()
+    // As the two tabs leave it: the marker names the administrator, this one has seen the person.
+    localStorage.setItem('pb.signedIn', m!.fx.data.auth.signedIn!)
+    rememberUser(amy.id)
+    const before = m!.requests.length
+    await exitViewAs(amy.id, () => undefined)
+    expect(m!.requests.slice(before).map((r) => `${r.method} ${r.url}`)).toEqual([
+      `DELETE /api/admin/users/${amy.id}/view-as`,
+    ])
+    localStorage.removeItem('pb.signedIn')
   })
 
   it('shows a banner with the person, read only, the time left and a way out', async () => {

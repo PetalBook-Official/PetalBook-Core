@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, saveAccountLanguage } from '@/api/client'
-import { keys, useAuthProviders } from '@/api/hooks'
-import type { AccountInfo, SessionInfo, User } from '@/api/types'
+import { applyUser, keys, useAuthProviders } from '@/api/hooks'
+import type { AccountInfo, User } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { PictureActions } from '@/components/settings/PictureSection'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { content, lang, languages, setLanguage, type Content } from '@/i18n'
+import { keepMadeFor } from '@/lib/currentTenant'
 import { tp } from '@/i18n/people'
 import { ResponsiveDialog } from './ResponsiveDialog'
 
@@ -20,20 +21,22 @@ function useStoreUser() {
       keys.account,
       (prev) => prev && { ...prev, user, ...(pending === undefined ? {} : { emailPending: pending || undefined }) },
     )
-    qc.setQueryData<SessionInfo>(keys.session, (prev) => prev && { ...prev, user: { ...prev.user!, ...user } })
+    applyUser(qc, user)
   }
 }
+
+type MadeFor = ReturnType<typeof keepMadeFor>
 
 // What is said of the address after a save that changed it: a link was sent to the new one (when the server can mail), or
 // another account holds it without having proved it and the address stays as it was.
 function useEmailResult() {
   const mailOn = useAuthProviders(true).data?.forgot === true
-  return async (answer: { user: User; emailPending?: string }): Promise<string> => {
+  return async (answer: { user: User; emailPending?: string }, madeFor: MadeFor): Promise<string> => {
     if (answer.emailPending) return tp.profile.emailPending(answer.emailPending)
     let sent = false
     if (mailOn && answer.user.email) {
       try {
-        await api.requestEmailVerify(lang)
+        await madeFor(() => api.requestEmailVerify(lang))
         sent = true
       } catch {
         sent = false
@@ -75,8 +78,8 @@ function EditProfileInner({
   const [result, setResult] = useState('')
 
   // The language is the browser's own choice; changing it reloads the page, so it is last.
-  const finish = () => {
-    if (language !== content) return setLanguage(language, () => saveAccountLanguage(language))
+  const finish = (madeFor: MadeFor = keepMadeFor()) => {
+    if (language !== content) return setLanguage(language, () => madeFor(() => saveAccountLanguage(language)))
     onOpenChange(false)
   }
 
@@ -94,18 +97,20 @@ function EditProfileInner({
     }
     setBusy(true)
     setError('')
+    // What follows the save (a mail, the language) is for the person who pressed it.
+    const madeFor = keepMadeFor()
     try {
       // One request: a refusal of any part leaves nothing half saved.
       if (Object.keys(body).length > 0) {
         const answer = await api.updateAccount(body)
         store(answer.user, emailChanged ? (answer.emailPending ?? '') : undefined)
         if (emailChanged) {
-          setResult(await emailResult(answer))
+          setResult(await emailResult(answer, madeFor))
           setBusy(false)
           return
         }
       }
-      finish()
+      finish(madeFor)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : tp.failed)
     }
@@ -120,7 +125,7 @@ function EditProfileInner({
       title={tp.profile.editProfile}
       footer={
         result ? (
-          <Button type="button" onClick={finish}>
+          <Button type="button" onClick={() => finish()}>
             {tp.done}
           </Button>
         ) : (
@@ -224,7 +229,7 @@ export function PendingEmail({ user, pending }: { user: User; pending: string })
       >
         {tp.profile.emailWithdraw}
       </Button>
-      {error && <span className="basis-full text-destructive">{error}</span>}
+      {error && <span className="basis-full text-destructive pb-fade">{error}</span>}
     </span>
   )
 }

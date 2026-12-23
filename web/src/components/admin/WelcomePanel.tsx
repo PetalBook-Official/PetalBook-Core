@@ -7,7 +7,7 @@ import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { WelcomeState, WelcomeStatus, WelcomeTemplate } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { PanelSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -138,6 +138,7 @@ function Form({ tenant, status }: { tenant: string | undefined; status: WelcomeS
             <Input
               id={ids.search}
               type="search"
+              data-ghost-text=""
               value={search}
               placeholder={tw.search}
               className="min-h-11 lg:min-h-8"
@@ -336,7 +337,7 @@ function Builtin({ status }: { status: WelcomeStatus }) {
                 {tw.builtin.body} {status.effective.space !== '' && tw.builtin.replaces}
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <FormMessage>{error}</FormMessage>
+            <FormNotice>{error}</FormNotice>
             <AlertDialogFooter>
               <AlertDialogCancel>{tw.builtin.cancel}</AlertDialogCancel>
               <AlertDialogAction

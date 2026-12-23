@@ -39,6 +39,8 @@ type device struct {
 	ran   time.Duration // by the clock that nobody sets
 	// live: the service runs by itself.
 	live bool
+	// final, when set, bounds the last sending of a close.
+	final time.Duration
 	// step, when set, is told of every step.
 	step func(string)
 	// inUse are the files that hold keeps open.
@@ -88,7 +90,7 @@ func (d *device) open() {
 		svc.Attach(ctx, e, sp)
 		return sp, nil
 	}})
-	opt := copies.Options{DB: d.state, Registry: d.reg, Manager: d.mgr, Layout: lay, Inbox: "Inbox", Device: "laptop", Jitter: -1, Unsafe: true,
+	opt := copies.Options{DB: d.state, Registry: d.reg, Manager: d.mgr, Layout: lay, Inbox: "Inbox", Device: "laptop", Jitter: -1, Unsafe: true, Final: d.final,
 		FreeDisk:    func(string) (int64, error) { d.mu.Lock(); defer d.mu.Unlock(); return d.free, nil },
 		CommitDelay: 100 * time.Millisecond,
 		Now: func() time.Time {

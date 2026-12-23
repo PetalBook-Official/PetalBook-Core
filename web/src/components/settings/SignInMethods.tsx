@@ -3,6 +3,7 @@ import { Fingerprint, KeyRound, MoreHorizontal, Pencil, Trash2 } from 'lucide-re
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
+import { useOutside } from '@/components/settings/useSettings'
 import type { AccountInfo, AccountMethod, Passkey, PublicProvider } from '@/api/types'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { FormMessage } from '@/components/auth/Field'
@@ -26,6 +27,7 @@ import { ts } from '@/i18n/signin'
 import { AddPasskey, usePasskeyActions } from './PasskeysSection'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // One row's action: an item of the row's menu (an icon and its words).
 interface Action {
@@ -66,6 +68,7 @@ interface Row {
 export function SignInMethods({ account, onPassword }: { account: AccountInfo; onPassword: () => void }) {
   const qc = useQueryClient()
   const providers = useAuthProviders()
+  const outside = useOutside('security')
   const passkeyActions = usePasskeyActions(account)
   const [removing, setRemoving] = useState<AccountMethod | null>(null)
   const [busy, setBusy] = useState(false)
@@ -81,7 +84,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
     setError('')
     try {
       const { url } = await api.startLink(p.slug, '/settings')
-      window.location.assign(url)
+      outside.leave(url)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.auth.failed)
     }
@@ -201,7 +204,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
       {account.user.passkeyRequired && <FormMessage tone="info">{ts.passkeys.required}</FormMessage>}
       {/* The layout follows the width of this box, not the window: the settings dialog is narrower than the window. In a box under 560px each method is a card of its own, its actions in a menu. */}
       <div className="@container/methods min-w-0">
-        <ul
+        <Rows
           className="divide-y divide-border/60 rounded-lg border @min-[560px]/methods:hidden"
           aria-label={ts.methods.title}
           data-slot="methods-cards"
@@ -228,7 +231,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
               {r.actions.length > 0 && <RowMenu row={r} />}
             </li>
           ))}
-        </ul>
+        </Rows>
         <div className="hidden @min-[560px]/methods:block" data-slot="methods-table">
           <table className="w-full table-fixed border-collapse overflow-hidden rounded-lg border text-sm">
             <caption className="sr-only">{ts.methods.title}</caption>
@@ -248,7 +251,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
+            <Rows as="tbody" className="divide-y divide-border/60">
               {rows.map((r) => (
                 <tr key={r.key} data-method={r.key} data-passkey={r.passkey?.id}>
                   <td className="px-3 py-2.5 align-top">
@@ -277,14 +280,16 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
                   </td>
                 </tr>
               ))}
-            </tbody>
+            </Rows>
           </table>
         </div>
       </div>
-      <FormMessage>{error || passkeyActions.error}</FormMessage>
-      <div className="grid gap-3 border-t pt-3" data-slot="methods-add">
+      <Reveal open={!!(error || passkeyActions.error)}>
+        <FormMessage>{error || passkeyActions.error}</FormMessage>
+      </Reveal>
+      <div className="flex flex-col gap-3 border-t pt-3" data-slot="methods-add">
         <h4 className="text-sm font-medium">{ts.methods.addTitle}</h4>
-        {!account.hasPassword && (
+        <Reveal open={!account.hasPassword}>
           <div className="grid gap-1">
             <p className="text-xs text-muted-foreground">{t.settings.setHelp}</p>
             <Button type="button" variant="outline" className="self-start" onClick={onPassword}>
@@ -292,8 +297,9 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
               {t.settings.setPassword}
             </Button>
           </div>
-        )}
-        {linkable.length > 0 && (
+        </Reveal>
+        {/* The providers are asked for after the account: their buttons open their room. */}
+        <Reveal open={linkable.length > 0}>
           <div className="grid grid-cols-1 gap-2 @xl:max-w-sm">
             {linkable.map((p) => (
               <Button
@@ -308,7 +314,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
               </Button>
             ))}
           </div>
-        )}
+        </Reveal>
         <AddPasskey account={account} />
       </div>
       {passkeyActions.dialogs}

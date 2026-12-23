@@ -35,7 +35,7 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
   const href = todo.access === 'ok' && todo.space && todo.page ? spaceUrls(todo.space.id).page(todo.page) : ''
   const at = todo.remindAt ? Date.parse(todo.remindAt) : null
   const about = at !== null || (todo.space && todo.access === 'ok') || todo.late || (because && name)
-  const text = `line-clamp-2 [overflow-wrap:anywhere] transition-colors delay-150 duration-150 motion-reduce:transition-none ${done || muted ? 'text-muted-foreground' : ''} ${done ? 'line-through' : ''}`
+  const text = `line-clamp-2 [overflow-wrap:anywhere] transition-colors delay-150 duration-fast motion-reduce:transition-none ${done || muted ? 'text-muted-foreground' : ''} ${done ? 'line-through' : ''}`
   return (
     <li
       ref={ref}
@@ -111,7 +111,7 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
       <Button
         variant="ghost"
         size="icon-lg"
-        className="shrink-0 text-muted-foreground opacity-0 transition-opacity duration-150 group-focus-within/todo:opacity-100 group-hover/todo:opacity-100 motion-reduce:transition-none pointer-coarse:my-1 pointer-coarse:opacity-100"
+        className="shrink-0 text-muted-foreground opacity-0 transition-opacity duration-fast group-focus-within/todo:opacity-100 group-hover/todo:opacity-100 motion-reduce:transition-none pointer-coarse:my-1 pointer-coarse:opacity-100"
         aria-label={`${ttd.row.remove}: ${label}`}
         title={ttd.row.remove}
         disabled={actions.busy}

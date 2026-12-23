@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useCheckSiteBucket, useDeleteSiteBucket, usePutSiteBucket, useSiteBucket } from '@/api/siteBucket'
 import type { SiteBucket as Bucket, SiteBucketInput } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -117,7 +117,7 @@ function Current({ bucket }: { bucket: Bucket }) {
           {tb.removeBlocked(bucket.spaces)}
         </p>
       )}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       {removing && <Remove onClose={() => setRemoving(false)} />}
     </div>
   )
@@ -144,7 +144,7 @@ function Remove({ onClose }: { onClose: () => void }) {
           <AlertDialogTitle>{tb.removeTitle}</AlertDialogTitle>
           <AlertDialogDescription>{tb.removeBody}</AlertDialogDescription>
         </AlertDialogHeader>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel className="min-h-11">{tb.cancel}</AlertDialogCancel>
           <AlertDialogAction
@@ -288,7 +288,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
           </div>
         )}
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <div>
         <Button type="submit" disabled={put.isPending || incomplete}>
           {put.isPending && <Spinner />}

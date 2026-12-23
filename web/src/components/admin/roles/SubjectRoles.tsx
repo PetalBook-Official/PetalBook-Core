@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useGrantRole, useRevokeRole, useSubjectRoles } from '@/api/roles'
 import type { HeldRole, OrgMember } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
@@ -11,6 +11,7 @@ import { RowMenu } from '@/components/people/RowMenu'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
 import { roleError, useRolesAccess } from './useRolesAccess'
@@ -74,51 +75,48 @@ export function SubjectRoles({
       <p className="text-xs text-muted-foreground">
         {kind === 'user' ? tr.subject.personHelp(name) : tr.subject.groupHelp}
       </p>
-      {subject.roles.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tr.subject.none}</p>
-      ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
-          {subject.roles.map((r) => (
-            <li
-              key={r.id}
-              data-role={r.id}
-              className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 ${CARD_EDGE}`}
-            >
-              <div className="min-w-0 flex-1 basis-40">
-                <div className="truncate text-sm font-medium" title={r.name}>
-                  {r.name}
-                </div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {r.description || tr.keysCount(r.keys.length)}
-                </div>
-                {r.viaGroups.length > 0 && (
-                  <div
-                    className="truncate text-xs text-muted-foreground"
-                    data-via-groups
-                    title={tr.subject.viaGroup(r.viaGroups.map((g) => g.name).join(', '))}
-                  >
-                    {tr.subject.viaGroup(r.viaGroups.map((g) => g.name).join(', '))}
-                  </div>
-                )}
+      {subject.roles.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tr.subject.none}</p>}
+      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+        {subject.roles.map((r) => (
+          <li
+            key={r.id}
+            data-role={r.id}
+            className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 ${CARD_EDGE}`}
+          >
+            <div className="min-w-0 flex-1 basis-40">
+              <div className="truncate text-sm font-medium" title={r.name}>
+                {r.name}
               </div>
-              {canManage && r.direct && (
-                <RowMenu
-                  label={t.fmt.labeled(tr.subject.remove, r.name)}
-                  actions={[
-                    {
-                      label: tr.subject.remove,
-                      icon: <Trash2 />,
-                      destructive: true,
-                      disabled: revoke.isPending,
-                      onSelect: () => void take(r),
-                    },
-                  ]}
-                />
+              <div className="truncate text-xs text-muted-foreground">
+                {r.description || tr.keysCount(r.keys.length)}
+              </div>
+              {r.viaGroups.length > 0 && (
+                <div
+                  className="truncate text-xs text-muted-foreground"
+                  data-via-groups
+                  title={tr.subject.viaGroup(r.viaGroups.map((g) => g.name).join(', '))}
+                >
+                  {tr.subject.viaGroup(r.viaGroups.map((g) => g.name).join(', '))}
+                </div>
               )}
-            </li>
-          ))}
-        </ul>
-      )}
+            </div>
+            {canManage && r.direct && (
+              <RowMenu
+                label={t.fmt.labeled(tr.subject.remove, r.name)}
+                actions={[
+                  {
+                    label: tr.subject.remove,
+                    icon: <Trash2 />,
+                    destructive: true,
+                    disabled: revoke.isPending,
+                    onSelect: () => void take(r),
+                  },
+                ]}
+              />
+            )}
+          </li>
+        ))}
+      </Rows>
       {canManage &&
         (addable.length === 0 ? (
           <p className="text-xs text-muted-foreground">{tr.subject.noneLeft}</p>
@@ -146,7 +144,7 @@ export function SubjectRoles({
             )}
           </div>
         ))}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
     </div>
   )
 }

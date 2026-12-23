@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { JobBar } from '@/components/admin/manage/JobProgress'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -121,7 +121,7 @@ export function AuditPurgeDialog({ onClose }: { onClose: () => void }) {
                     : tp.will(n, label, before, more)}
             </p>
           )}
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
         </div>
         <DialogFooter>
           {ended ? (

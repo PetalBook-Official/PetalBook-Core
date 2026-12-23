@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/osfile"
 )
 
 // The first copy of a space.
@@ -19,7 +21,8 @@ import (
 // Nobody can open it before it is whole: the space is registered in the last
 // step, in the transaction that notes the commit it shares with the server. A
 // crash at any point before leaves a row and maybe a folder, and the folder is
-// made again from nothing.
+// made again from nothing. No move is noted for that: the files are on the disk
+// before the last step.
 
 // ErrDiskFull: the device has no room for the copy, or not enough to be left
 // after it.
@@ -330,7 +333,7 @@ func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
 		return "", err
 	}
 	u := s.dial(a.Origin, nil).Fetch(r.Space)
-	st := gitstore.Open(gitstore.Options{Dir: root, Cred: s.gitToken(r.ID, u), NetTimeout: s.opt.NetTimeout, StallTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Stop: s.stop})
+	st := gitstore.Open(gitstore.Options{Dir: root, Cred: s.gitToken(r.ID, u), NetTimeout: s.opt.NetTimeout, StallTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Stop: s.stop, Flush: true})
 	repo, ok := gitstore.Partial(st)
 	if !ok {
 		return "", errors.New("the repository backend has no partial clones")
@@ -362,6 +365,11 @@ func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
 	}
 	s.at("make:contents")
 	if err := repo.ResetHard(ctx, tip); err != nil {
+		return "", err
+	}
+	// The next step says that the copy is whole, and from then on a file that is
+	// not there is one the person deleted.
+	if err := errors.Join(repo.FlushFiles(ctx, files, false), osfile.SyncDir(filepath.Dir(root))); err != nil {
 		return "", err
 	}
 	return tip, nil

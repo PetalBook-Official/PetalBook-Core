@@ -8,8 +8,10 @@ import {
   type Location,
   type RouteObject,
 } from 'react-router'
-import { useActiveSpace } from '@/api/hooks'
-import { isSettingsPath, useSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
+import { HeldSpace, useActiveSpace } from '@/api/hooks'
+import { useOpening } from '@/components/ui/motion'
+import { isAdminPath } from '@/lib/realm'
+import { isSettingsPath, useHeldSettingsSpace, type SettingsState } from '@/components/settings/useSettings'
 
 type Held = React.ContextType<typeof LocationContext>
 
@@ -42,11 +44,10 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
   const live = held && !open && held.location.key === real.key ? held : fresh
   if (!open && held !== live) setHeld(live)
 
-  // `/settings/…?space=<id>` opens that space's settings (before the space is read below).
-  useSettingsSpace(real)
-  const { id: space } = useActiveSpace()
+  const settingsSpace = useHeldSettingsSpace(open ? real : null, navigationType !== 'POP')
+  const { id: space, resolving } = useActiveSpace(settingsSpace)
   const from = open ? placeOf((real.state as SettingsState | null)?.from) : null
-  const target = open ? (from ?? (space ? `/s/${encodeURIComponent(space)}` : null)) : null
+  const target = open ? (from ?? (space && !resolving ? `/s/${encodeURIComponent(space)}` : null)) : null
   const behind = useMemo<Held | null>(() => {
     if (!open) return live
     if (!target) return null
@@ -64,17 +65,23 @@ export function AppPages({ routes, dialog }: { routes: RouteObject[]; dialog: Re
     return { location, navigationType: 'POP' as Held['navigationType'] }
   }, [open, live, held, target])
 
+  // A page that is opened fades in, also one that is there at once; a change of what is asked of it (a sort, a filter,
+  // the words of a search) is the same page. Inside the administration the frame stands, and its page does this
+  // (admin/AdminPage).
+  const path = behind?.location.pathname ?? ''
+  const opening = useOpening<HTMLDivElement>(isAdminPath(path) ? 'admin' : path)
+
   return (
     <>
       {/* No box of its own: the page is laid out as if it were drawn here; inert while the dialog is open. */}
-      <div className="contents" inert={open}>
+      <div ref={opening} className="contents" inert={open}>
         {behind && (
           <LocationContext.Provider value={behind}>
             <Page routes={routes} />
           </LocationContext.Provider>
         )}
       </div>
-      {open && dialog}
+      {open && <HeldSpace.Provider value={settingsSpace}>{dialog}</HeldSpace.Provider>}
     </>
   )
 }

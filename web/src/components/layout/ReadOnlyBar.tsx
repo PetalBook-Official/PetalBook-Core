@@ -1,20 +1,35 @@
 import { Link, useLocation } from 'react-router'
 import { Lock } from 'lucide-react'
-import { useSpacePermissions } from '@/api/hooks'
+import { useSpaceId, useSpacePermissions } from '@/api/hooks'
 import { settingsPath } from '@/components/settings/sections'
 import type { SettingsState } from '@/components/settings/useSettings'
 import { settingsPreload } from '@/lib/preload'
 import { formatUsed } from '@/lib/usage'
 import { tu } from '@/i18n/usage'
+import { Reveal } from '@/components/ui/motion'
 
 // A line above the pages of a space that is read only because a byte or page quota it counts toward is over (docs/api.md,
 // "Read-only over a quota"): which quota, whose, and the ways out. Everyone in the space sees it, since everyone who
 // writes there is refused. The pages open read only below it, and what would be refused is not offered. The ways out
 // are folded away (one line stays on a phone) and the summary is a finger-sized target.
 export function ReadOnlyBar() {
-  const location = useLocation()
   const { quota, manage } = useSpacePermissions()
-  if (!quota) return null
+  return (
+    <Reveal edge open={!!quota}>
+      {quota && <Bar quota={quota} manage={manage} />}
+    </Reveal>
+  )
+}
+
+function Bar({
+  quota,
+  manage,
+}: {
+  quota: NonNullable<ReturnType<typeof useSpacePermissions>['quota']>
+  manage: boolean
+}) {
+  const location = useLocation()
+  const space = useSpaceId()
   const r = tu.readOnly
   const used = formatUsed(quota.quota, quota.used)
   const limit = formatUsed(quota.quota, quota.limit)
@@ -42,7 +57,7 @@ export function ReadOnlyBar() {
               <li>
                 {r.own}{' '}
                 <Link
-                  to={settingsPath('sync')}
+                  to={settingsPath('sync', space)}
                   state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
                   {...settingsPreload}
                   className="inline-flex items-center font-medium underline underline-offset-2 touch-hit-y"

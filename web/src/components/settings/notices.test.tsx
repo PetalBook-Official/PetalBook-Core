@@ -51,7 +51,7 @@ const ENTRY: SettingsNotice = { file: '.petalbook/space.yml', entry: 'Tang: view
 const routes = (
   <Routes>
     <Route path="/settings/:section?" element={<SettingsRoute />} />
-    <Route path="/s/:space" element={<SpaceGate />}>
+    <Route path="/s/:space" element={<SpaceGate bare />}>
       <Route path="f/*" element={<p data-testid="folder">folder</p>} />
     </Route>
   </Routes>
@@ -136,7 +136,7 @@ describe('the line above the pages of a space', () => {
     await openSingle('/s/default/f/Work', [UNREADABLE])
     await settle(() => banner() !== null, 'the line')
     expect(banner()!.textContent).toContain(t.settingsNotice.unreadable)
-    expect(banner()!.querySelector('a')!.getAttribute('href')).toBe('/settings/types')
+    expect(banner()!.querySelector('a')!.getAttribute('href')).toBe('/settings/types?space=default')
     await click(byLabel(t.settingsNotice.dismiss))
     expect(banner()).toBeNull()
     await m!.unmount()

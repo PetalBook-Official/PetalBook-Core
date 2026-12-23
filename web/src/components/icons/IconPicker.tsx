@@ -1,6 +1,8 @@
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import type { IconColor } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
+import { chunk } from '@/lib/chunk'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Dialog,
@@ -10,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { isIconColor } from '@/lib/icons/colors'
 import { noteRecent } from '@/lib/icons/recent'
 import { firstGrapheme, isIconName } from '@/lib/icons/useIcons'
@@ -18,7 +21,7 @@ import { PageIcon } from './PageIcon'
 
 // The set of icons and the words to search it by are a chunk of their own: nothing of it is fetched until a picker is
 // opened, and it is never fetched from anywhere but this server.
-const IconPickerBody = lazy(() => import('./IconPickerBody'))
+const IconPickerBody = chunk(() => import('./IconPickerBody'))
 
 // "Icon and color" of a folder or a page: pick a Lucide icon (search by name, tag or Chinese) or type an emoji, and one
 // of eight colors. `onSave` gets "" for no icon and "" for the default color.
@@ -93,6 +96,7 @@ function PickerForm({
   const [draft, setDraft] = useState<{ icon: string; color: IconColor | '' }>({ icon: first, color: firstColor })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const { told } = useToldByToast()
   const save = async (next: { icon: string; color: IconColor | '' }) => {
     setBusy(true)
     setError('')
@@ -101,6 +105,7 @@ function PickerForm({
       if (next.icon) noteRecent(next.icon)
       onClose()
     } catch (e) {
+      if (told(e, title)) return
       setError(e instanceof Error && e.message ? e.message : t.icons.failed)
       setBusy(false)
     }
@@ -114,15 +119,14 @@ function PickerForm({
         </DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
-      <Suspense fallback={<PickerLoading />}>
-        <IconPickerBody
-          icon={draft.icon}
-          color={draft.color}
-          colors={colors}
-          colorsOnlyForNames={colorsOnlyForNames}
-          onChange={setDraft}
-        />
-      </Suspense>
+      <IconPickerBody
+        waiting={<PickerLoading />}
+        icon={draft.icon}
+        color={draft.color}
+        colors={colors}
+        colorsOnlyForNames={colorsOnlyForNames}
+        onChange={setDraft}
+      />
       <label className="flex shrink-0 items-center gap-2 text-sm">
         <span className="shrink-0 text-muted-foreground">{t.icons.emoji}</span>
         <input
@@ -134,11 +138,11 @@ function PickerForm({
           className="h-11 min-w-0 flex-1 rounded-lg border bg-transparent px-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
       </label>
-      {error && (
+      <Reveal open={!!error}>
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
-      )}
+      </Reveal>
       <DialogFooter className="gap-2 sm:justify-between">
         <Button
           type="button"

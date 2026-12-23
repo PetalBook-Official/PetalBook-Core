@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type MouseEvent, type ReactNode, t
 import { Check, Ban, GitMerge, Palette, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSetTagColor, useSpacePermissions } from '@/api/hooks'
+import { useSpaceState } from '@/components/layout/useSpaceState'
 import type { TagColor } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -75,23 +76,34 @@ export function TagColorMenu({
   // custom color dialog carries its own).
   const pick = (color: TagColor | null, of: string | null = tag) => {
     if (of === null) return
-    set.mutate(
-      { tag: of, color },
-      { onError: (e) => toast.error(t.fmt.labeled(t.tagColor.failed, e instanceof Error ? e.message : '')) },
-    )
+    // Not by the call's own `onError`: that is not called once another space is shown.
+    set
+      .mutateAsync({ tag: of, color })
+      .catch((e) => toast.error(t.fmt.labeled(t.tagColor.failed, e instanceof Error ? e.message : '')))
   }
-  const current = tag === null ? undefined : colorOf(tag)
+  // The menu and what it opens act on a tag of the space they were opened in (useSpaceState).
+  const [menu, openMenu, closeMenu] = useSpaceState<true>()
+  const [customFor, setCustomFor, closeCustom] = useSpaceState<string>()
+  // Renaming, merging or deleting the tag the menu was opened on.
+  const [managing, setManaging, closeManaging] = useSpaceState<{ tag: string; action: TagAction }>()
+
+  // What the menu shows is taken while it is open: as it closes after a switch, the colors are the other space's.
+  const color = tag === null ? undefined : colorOf(tag)
+  const [current, setCurrent] = useState(color)
+  if (menu !== null && color !== current) setCurrent(color)
   const parsed = parseTagColor(current)
   const customHex = parsed?.kind === 'custom' ? parsed.hex : undefined
-  const [customFor, setCustomFor] = useState<string | null>(null)
-  // Renaming, merging or deleting the tag the menu was opened on.
-  const [managing, setManaging] = useState<{ tag: string; action: TagAction } | null>(null)
+
+  // An item acts only while the menu is open: as it closes after a switch it is still drawn, over the other space.
+  const act = (run: (tag: string) => void) => () => {
+    if (menu !== null && tag !== null) run(tag)
+  }
 
   // Coloring a tag changes the space: without `write` the tags are only shown.
   if (!write) return <div className={className}>{children}</div>
   return (
     <Open.Provider value={openAt}>
-      <ContextMenu>
+      <ContextMenu open={menu !== null} onOpenChange={(o) => (o ? openMenu(true) : closeMenu())}>
         <ContextMenuTrigger className={className} onContextMenuCapture={capture} onTouchStartCapture={note}>
           {children}
         </ContextMenuTrigger>
@@ -110,7 +122,7 @@ export function TagColorMenu({
                 aria-label={t.tagColor.names[c]}
                 title={t.tagColor.names[c]}
                 aria-current={current === c ? 'true' : undefined}
-                onClick={() => pick(c)}
+                onClick={act(() => pick(c))}
                 className="size-7 justify-center rounded-full p-0"
               >
                 <span
@@ -122,11 +134,7 @@ export function TagColorMenu({
               </ContextMenuItem>
             ))}
           </div>
-          <ContextMenuItem
-            aria-current={customHex ? 'true' : undefined}
-            onClick={() => setCustomFor(tag)}
-            className="mt-1"
-          >
+          <ContextMenuItem aria-current={customHex ? 'true' : undefined} onClick={act(setCustomFor)} className="mt-1">
             <span
               className="flex size-4 items-center justify-center rounded-full ring-1 ring-black/10"
               style={customHex ? { background: customHex } : undefined}
@@ -137,45 +145,39 @@ export function TagColorMenu({
             {customHex && <span className="ml-auto pl-2 text-xs text-muted-foreground">{customHex}</span>}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem disabled={current === undefined} onClick={() => pick(null)}>
+          <ContextMenuItem disabled={current === undefined} onClick={act(() => pick(null))}>
             <Ban />
             {t.tagColor.none}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem
-            disabled={tag === null}
-            onClick={() => tag !== null && setManaging({ tag, action: 'rename' })}
-          >
+          <ContextMenuItem disabled={tag === null} onClick={act((tag) => setManaging({ tag, action: 'rename' }))}>
             <Pencil />
             {t.tags.rename}
           </ContextMenuItem>
-          <ContextMenuItem
-            disabled={tag === null}
-            onClick={() => tag !== null && setManaging({ tag, action: 'merge' })}
-          >
+          <ContextMenuItem disabled={tag === null} onClick={act((tag) => setManaging({ tag, action: 'merge' }))}>
             <GitMerge />
             {t.tags.merge}
           </ContextMenuItem>
           <ContextMenuItem
             variant="destructive"
             disabled={tag === null}
-            onClick={() => tag !== null && setManaging({ tag, action: 'delete' })}
+            onClick={act((tag) => setManaging({ tag, action: 'delete' }))}
           >
             <Trash2 />
             {t.tags.delete}
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
-      {managing !== null && <TagDialog tag={managing.tag} action={managing.action} onClose={() => setManaging(null)} />}
+      {managing !== null && <TagDialog tag={managing.tag} action={managing.action} onClose={closeManaging} />}
       {customFor !== null && (
         <CustomColorDialog
           tag={customFor}
           initial={customHex ?? (parsed?.kind === 'preset' ? TAG_HUES[parsed.name] : '#3b82f6')}
           onApply={(hex) => {
             pick(hex, customFor)
-            setCustomFor(null)
+            closeCustom()
           }}
-          onClose={() => setCustomFor(null)}
+          onClose={closeCustom}
         />
       )}
     </Open.Provider>

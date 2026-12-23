@@ -10,9 +10,14 @@ import { has, sayReady } from './shell'
 // Never a screen: code that has not arrived (CodeWait), what ErrorBoundary shows, and the error of a gate that is a
 // fault of the interface (ErrorState).
 const NEVER = '[data-slot="code-wait"], [data-slot="crash"], [data-slot="error-state"][data-fault]'
-// The wait for the first answers, before there is anything to draw.
-const WAITING = '[data-slot="page-fallback"], [data-carry="waiting"]'
+// The wait for the first answers, before there is anything to draw: the plain shape, the sign-in's, and those that stand
+// for the whole home page and the whole administration.
+const WAITING =
+  '[data-slot="page-fallback"], [data-carry="waiting"], [data-skeleton="home"], [data-skeleton="admin-frame"]'
 const CONTROL = 'a[href], button, input, select, textarea, [contenteditable="true"]'
+// The settings are a screen of their own, in a portal under `body`: outside the element the app is in.
+const DIALOG = '[data-slot="settings-dialog"]'
+const SECTION = '[data-skeleton="section"]'
 
 // How long the first answers are waited for: what shows the wait then counts as a screen, as the interface is there.
 const DATA_MS = 10_000
@@ -20,13 +25,17 @@ const DATA_MS = 10_000
 export function installAppReady(root: Element) {
   if (!has('app.ready')) return
   let waited = false
-  // Text or something to act on, in a page's own `main` or in place of it (ErrorState). An empty box is not a screen.
-  const drawn = () =>
-    [...root.querySelectorAll('main, [data-slot="error-state"]')].some(
-      (el) => el.textContent!.trim() !== '' || el.querySelector(CONTROL) !== null,
-    )
+  // Text or something to act on: an empty box is not a screen.
+  const filled = (el: Element) => el.textContent!.trim() !== '' || el.querySelector(CONTROL) !== null
+  // A page's own `main`, or what stands in place of it (ErrorState).
+  const drawn = () => [...root.querySelectorAll('main, [data-slot="error-state"]')].some(filled)
   const usable = () => {
-    if (root.querySelector(NEVER) !== null) return false
+    // Anywhere in the document: a part of a dialog may be what is missing.
+    if (document.body.querySelector(NEVER) !== null) return false
+    // The settings are over the page and can be used, whatever the page behind them still reads or does not draw. Their
+    // section waits as a page does.
+    const dialog = document.body.querySelector(DIALOG)
+    if (dialog !== null && filled(dialog)) return waited || dialog.querySelector(SECTION) === null
     if (root.querySelector(WAITING) !== null) return waited
     return drawn()
   }
@@ -66,7 +75,8 @@ export function installAppReady(root: Element) {
     document.removeEventListener('visibilitychange', again)
     clearTimeout(data)
   }
-  watch.observe(root, { childList: true, subtree: true, characterData: true })
+  // The body, which holds the dialogs too.
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true })
   document.addEventListener('visibilitychange', again)
   look()
 }

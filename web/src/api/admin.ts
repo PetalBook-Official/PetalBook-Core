@@ -1582,7 +1582,9 @@ export function useReportChange() {
 export function useReportsClose() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: ReportsClose) => adminApi.closeReports(input),
+    // `madeFor` (keepMadeFor): the dialog may look a name up between the press and this request.
+    mutationFn: ({ madeFor, ...input }: ReportsClose & { madeFor: ReturnType<typeof keepMadeFor> }) =>
+      madeFor(() => adminApi.closeReports(input)),
     // An action changes a space or a person too, which the console's other lists show.
     onSettled: () => qc.invalidateQueries({ queryKey: ['admin'] }),
   })
@@ -1591,16 +1593,18 @@ export function useReportsClose() {
 // server's search finds parts of names, so its pages are read until the whole one is there; null when there is none.
 export async function findByUsername(username: string, organization: string | null): Promise<{ id: string } | null> {
   const want = username.trim().toLowerCase()
+  // Every page is asked for the organization and the scope the search began in.
+  const madeFor = keepMadeFor()
   let cursor: string | undefined
   for (let page = 0; page < 20; page++) {
     let next: string | null
     if (organization === null) {
-      const r = await adminApi.users({ q: want, limit: 200, cursor })
+      const r = await madeFor(() => adminApi.users({ q: want, limit: 200, cursor }))
       const u = r.users.find((x) => x.username.toLowerCase() === want)
       if (u) return { id: u.id }
       next = r.next
     } else {
-      const r = await adminApi.orgMembers(organization, { q: want, state: 'active', limit: 200, cursor })
+      const r = await madeFor(() => adminApi.orgMembers(organization, { q: want, state: 'active', limit: 200, cursor }))
       const m = r.members.find((x) => x.username.toLowerCase() === want)
       if (m) return { id: m.userId }
       next = r.next
@@ -2458,6 +2462,11 @@ export function usePutSpaceStorage() {
     onSuccess: (_r, { id }) => Promise.all([changed(id), qc.invalidateQueries({ queryKey: keys.adminStorage })]),
   })
 }
+// Why the list of those places could not be read last. A query that is asked for again with nothing to show forgets its
+// error, while the screen that says so stays and still has to tell what was thrown (lib/appReady).
+let scopesError: unknown
+export const lastScopesError = () => scopesError
+
 // The places the console may act in (GET /api/admin/scopes), as the list; none for a person who administers nothing (the
 // server refuses them, and the console is not theirs). A request of the site's own client, never sent in a scope.
 export const consoleScopesQuery = {
@@ -2467,6 +2476,7 @@ export const consoleScopesQuery = {
       return (await adminApi.scopes(signal)).scopes
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) return []
+      if (!signal.aborted) scopesError = e
       throw e
     }
   },
@@ -2475,12 +2485,19 @@ export const consoleScopesQuery = {
 
 // Whether the person has a console: they administer something in their own tenant (known from the session), or the
 // server lists a place they administer, which it is asked only of the rest (a member of one tenant may administer
-// another through a role). `pending` while that is asked.
-export function useConsoleAccess(): { open: boolean; pending: boolean } {
+// another through a role). `pending` while that is asked; `retry` and `error` where it could not be read (asked for
+// again, the failure stays until there is an answer).
+export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: () => void; error?: unknown } {
   const session = useSession().data
   const own = administers(session?.user)
   const q = useQuery({ ...consoleScopesQuery, enabled: session?.mode === 'accounts' && !!session.user && !own })
-  return { open: own || (q.data?.length ?? 0) > 0, pending: !own && q.isPending && q.fetchStatus !== 'idle' }
+  const failed = !own && q.data === undefined && q.errorUpdateCount > 0
+  return {
+    open: own || (q.data?.length ?? 0) > 0,
+    pending: !own && !failed && q.isPending && q.fetchStatus !== 'idle',
+    retry: failed ? () => void q.refetch() : undefined,
+    error: failed ? lastScopesError() : undefined,
+  }
 }
 
 export function useArchiveSpace() {

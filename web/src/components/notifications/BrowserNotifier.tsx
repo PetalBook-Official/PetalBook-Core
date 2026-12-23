@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '@/api/client'
-import { rememberSpace, useSession, useUnreadCount } from '@/api/hooks'
+import { useSession, useUnreadCount } from '@/api/hooks'
 import { browserNoticeDetails, browserNotifyState, showBrowserNotice } from '@/lib/browserNotify'
 import { tn } from '@/i18n/notify'
 import { describeNotification } from './notifyText'
@@ -32,7 +32,6 @@ export function BrowserNotifier() {
         const newest = r.items.find((i) => i.at !== null) ?? r.items[0]
         const d = newest ? describeNotification(newest) : null
         showBrowserNotice(d?.title ?? tn.browser.count(n), d?.body ?? '', () => {
-          if (d?.space) rememberSpace(d.space)
           navigate(d?.to || '/notifications')
         })
       })

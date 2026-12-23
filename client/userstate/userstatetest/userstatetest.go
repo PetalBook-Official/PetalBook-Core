@@ -60,6 +60,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"drafts are deleted", draftsDeleted},
 		{"the heads of a person's drafts", draftHeads},
 		{"the heads of drafts are read in few queries", draftHeadsQueries},
+		{"the sizes of a person's drafts", draftSizes},
 		{"favorites keep their order", favoritesOrder},
 		{"favorites are limited", favoritesLimit},
 		{"favorites follow a folder", favoritesFolder},
@@ -184,6 +185,34 @@ func draftHeadsQueries(t *testing.T, b Backend) {
 	heads, err = userstate.UserDraftHeads(ctx, c, "S1", "A", ids, 5)
 	if err != nil || len(heads) != 2 || c.n < 2 || c.n > 8 {
 		t.Fatalf("a long list: %v %v, %d queries", heads, err, c.n)
+	}
+}
+
+// What a search picks a person's drafts by: every space's, their own only, the
+// size in bytes of header and body together.
+func draftSizes(t *testing.T, b Backend) {
+	b.seed(t, []string{"A", "B"}, []string{"S1", "S2"})
+	if none, err := userstate.UserDraftSizes(ctx, b.Q, "A"); err != nil || len(none) != 0 {
+		t.Fatalf("no drafts: %v %v", none, err)
+	}
+	_, err := userstate.PutDraft(ctx, b.Q, newDraft("P1", "A", "r1", "暮雪", at(1)), "", time.Minute, time.Hour)
+	must(t, err)
+	other := newDraft("P2", "A", "r1", "abc", at(2))
+	other.SpaceID = "S2"
+	_, err = userstate.PutDraft(ctx, b.Q, other, "", time.Minute, time.Hour)
+	must(t, err)
+	_, err = userstate.PutDraft(ctx, b.Q, newDraft("P3", "B", "r1", "theirs", at(3)), "", time.Minute, time.Hour)
+	must(t, err)
+	sizes, err := userstate.UserDraftSizes(ctx, b.Q, "A")
+	must(t, err)
+	got := map[string]userstate.DraftSize{}
+	for _, s := range sizes {
+		got[s.SpaceID+"/"+s.PageID] = s
+	}
+	meta := len(`{"title":"T"}`)
+	if len(sizes) != 2 || got["S1/P1"].Bytes != meta+len("暮雪") || got["S2/P2"].Bytes != meta+3 ||
+		!got["S1/P1"].Updated.Equal(at(1)) || !got["S2/P2"].Updated.Equal(at(2)) {
+		t.Fatalf("sizes: %+v", sizes)
 	}
 }
 

@@ -73,6 +73,9 @@ type Handlers struct {
 	// exportGuard is how a download is kept from being held by a slow reader
 	// (export.go).
 	exportGuard exportGuard
+	// searchStep, if set, is called between the reads of a search that reads
+	// drafts, with the number of the read just done (tests).
+	searchStep func(read int)
 }
 
 // New returns the handlers.

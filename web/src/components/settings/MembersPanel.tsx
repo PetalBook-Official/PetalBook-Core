@@ -45,6 +45,7 @@ import { tmo } from '@/i18n/moderation'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // What a refusal means, in plain words.
 export function memberError(e: unknown): string {
@@ -128,16 +129,20 @@ function DisabledSpace({ space }: { space: SpaceInfo }) {
     setAsking(false)
   }
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <SettingsNote>{t.spaces.disabledTitle}</SettingsNote>
       {canLeave && (
         <>
           <p className="text-sm text-muted-foreground">{t.members.disabledLeaveHelp}</p>
-          <FormMessage>{error}</FormMessage>
-          <Button type="button" variant="outline" size="sm" onClick={() => setAsking(true)}>
-            <LogOut aria-hidden="true" />
-            {t.members.leave}
-          </Button>
+          <Reveal open={!!error}>
+            <FormMessage>{error}</FormMessage>
+          </Reveal>
+          <div>
+            <Button type="button" variant="outline" size="sm" onClick={() => setAsking(true)}>
+              <LogOut aria-hidden="true" />
+              {t.members.leave}
+            </Button>
+          </div>
           <AlertDialog open={asking} onOpenChange={setAsking}>
             <AlertDialogContent>
               <AlertDialogHeader>
@@ -208,8 +213,10 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
           </Button>
         </div>
       )}
-      <FormMessage>{error}</FormMessage>
-      <ul className="divide-y divide-border/60 rounded-lg border">
+      <Reveal open={!!error}>
+        <FormMessage>{error}</FormMessage>
+      </Reveal>
+      <Rows className="divide-y divide-border/60 rounded-lg border">
         {members.map((m) => (
           <li key={m.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}>
             <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
@@ -268,7 +275,7 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
             />
           </li>
         ))}
-      </ul>
+      </Rows>
       <AlertDialog open={demoting !== null} onOpenChange={(o) => !o && setDemoting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

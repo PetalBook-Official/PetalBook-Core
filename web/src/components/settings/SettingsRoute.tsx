@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, type ReactNode, useRef } from 'react'
+import { useCallback, useEffect, type ReactNode, useRef } from 'react'
 import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
 import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useMatch, useNavigate } from 'react-router'
@@ -32,26 +32,28 @@ import {
   visibleSections,
   type Visibility,
 } from './sections'
-import type { SettingsState } from './useSettings'
+import { useSettingsLink, type SettingsState } from './useSettings'
 import { SyncPanel } from './SyncPanel'
 import { useUnavailable } from './useAvailability'
 import { MyGroupsPanel } from './MyGroupsPanel'
 import { LocalSyncPanel } from './LocalRemote'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { MembersPanel } from './MembersPanel'
+import { Rows, useOpening } from '@/components/ui/motion'
+import { chunk } from '@/lib/chunk'
 
 // The page types' editor is a chunk of its own, loaded when its section is opened.
-const TypesPanel = lazy(() => import('./TypesPanel'))
+const TypesPanel = chunk(() => import('./TypesPanel'))
 // So is the home page's setup, which has the words of the home page with it.
-const HomePanel = lazy(() => import('./HomePanel'))
+const HomePanel = chunk(() => import('./HomePanel'))
 // And the templates', which have the words of templates with them.
-const TemplatesPanel = lazy(() => import('./TemplatesPanel'))
+const TemplatesPanel = chunk(() => import('./TemplatesPanel'))
 // And the API tokens', which have their own words.
-const TokensPanel = lazy(() => import('./TokensPanel'))
+const TokensPanel = chunk(() => import('./TokensPanel'))
 // Usage has the words of quotas with it.
-const UsagePanel = lazy(() => import('./UsagePanel'))
+const UsagePanel = chunk(() => import('./UsagePanel'))
 // Publishing has the words of public pages with it.
-const PublishingPanel = lazy(() => import('./PublishingPanel'))
+const PublishingPanel = chunk(() => import('./PublishingPanel'))
 
 // A row of the navigation whose section is not yet known to be offered: the room it takes if it is, so the rest does not
 // move when the answer comes.
@@ -114,7 +116,8 @@ export default function SettingsRoute() {
   // An address with a hash (`#space-export-title`) shows that part of the section once it is drawn.
   const { hash } = location
   const drawn = !!session && spacesReady
-  const bodyRef = useRef<HTMLDivElement>(null)
+  // The pane's content box: another section takes the place of the one before.
+  const bodyRef = useOpening<HTMLDivElement>(section)
   useEffect(() => {
     if (!hash || !drawn) return
     let id = hash.slice(1)
@@ -146,8 +149,9 @@ export default function SettingsRoute() {
     show()
     return stop
     // The key: a link to the part the address already names shows it again.
-  }, [hash, drawn, section, location.key])
+  }, [hash, drawn, section, location.key, bodyRef])
 
+  const inside = useSettingsLink()
   const from = (location.state as SettingsState | null)?.from
   const close = useCallback(() => {
     // Opened from inside the app: the entry before this one is where the person was.
@@ -201,11 +205,7 @@ export default function SettingsRoute() {
         body = <SecurityPanel />
         break
       case 'tokens':
-        body = (
-          <Suspense fallback={<SectionSkeleton />}>
-            <TokensPanel />
-          </Suspense>
-        )
+        body = <TokensPanel waiting={<SectionSkeleton />} />
         break
       case 'organizations':
         body = <OrganizationsPanel />
@@ -217,11 +217,7 @@ export default function SettingsRoute() {
         body = <ConnectionsPanel />
         break
       case 'usage':
-        body = (
-          <Suspense fallback={<SectionSkeleton />}>
-            <UsagePanel />
-          </Suspense>
-        )
+        body = <UsagePanel waiting={<SectionSkeleton />} />
         break
       case 'preferences':
         body = <PreferencesPanel />
@@ -230,25 +226,13 @@ export default function SettingsRoute() {
         body = <GeneralPanel space={sp} />
         break
       case 'types':
-        body = (
-          <Suspense fallback={<SectionSkeleton />}>
-            <TypesPanel canManage={can(current, 'manage')} />
-          </Suspense>
-        )
+        body = <TypesPanel waiting={<SectionSkeleton />} canManage={can(current, 'manage')} />
         break
       case 'templates':
-        body = (
-          <Suspense fallback={<SectionSkeleton />}>
-            <TemplatesPanel canManage={can(current, 'manage')} />
-          </Suspense>
-        )
+        body = <TemplatesPanel waiting={<SectionSkeleton />} canManage={can(current, 'manage')} />
         break
       case 'home':
-        body = (
-          <Suspense fallback={<SectionSkeleton />}>
-            <HomePanel canManage={can(current, 'manage')} />
-          </Suspense>
-        )
+        body = <HomePanel waiting={<SectionSkeleton />} canManage={can(current, 'manage')} />
         break
       case 'members':
         body = <MembersPanel space={sp} />
@@ -257,11 +241,7 @@ export default function SettingsRoute() {
         body = isLocalMulti(session) ? <LocalSyncPanel space={sp} /> : <SyncPanel space={sp} />
         break
       case 'publishing':
-        body = (
-          <Suspense fallback={<SectionSkeleton />}>
-            <PublishingPanel />
-          </Suspense>
-        )
+        body = <PublishingPanel waiting={<SectionSkeleton />} />
         break
       case 'import':
         body = <ImportPanel space={sp} canWrite={visibility.canWrite} />
@@ -277,7 +257,7 @@ export default function SettingsRoute() {
           data-slot="settings-dialog"
           ref={ghost}
           onKeyDown={trapTab}
-          className={`group/depth fixed inset-0 z-50 flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:p-0 text-sm text-foreground outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-1/2 md:left-1/2 ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75`}
+          className={`group/depth fixed inset-0 z-50 flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:p-0 text-sm text-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-1/2 md:left-1/2 ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75`}
         >
           <aside
             className={`flex shrink-0 flex-col border-b ${SETTINGS_NAV_WIDTH} md:border-r md:border-b-0 md:bg-sidebar md:text-sidebar-foreground`}
@@ -308,7 +288,7 @@ export default function SettingsRoute() {
                     {t.settingsUi.groups[group]}
                     {group === 'space' && current && <span className="ml-1 font-normal">· {current.name}</span>}
                   </div>
-                  <ul className="flex gap-1 md:flex-col md:gap-0.5">
+                  <Rows className="flex gap-1 md:flex-col md:gap-0.5">
                     {sections.map((s) =>
                       pending.includes(s.id) ? (
                         <li key={s.id} aria-hidden="true">
@@ -317,9 +297,10 @@ export default function SettingsRoute() {
                       ) : (
                         <li key={s.id}>
                           <Link
-                            to={settingsPath(s.id)}
+                            // A section of the space names it: a new tab has not this one's state.
+                            to={settingsPath(s.id, group === 'space' ? sp : undefined)}
                             replace
-                            state={location.state}
+                            state={inside.state}
                             aria-current={s.id === section ? 'page' : undefined}
                             className={`phone:row-inset flex h-10 items-center md:h-8 gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
                           >
@@ -330,7 +311,7 @@ export default function SettingsRoute() {
                         </li>
                       ),
                     )}
-                  </ul>
+                  </Rows>
                 </div>
               ))}
             </nav>
@@ -340,7 +321,8 @@ export default function SettingsRoute() {
               <h2 className="truncate text-sm font-semibold">{t.settingsUi.sections[section]}</h2>
             </header>
             <div className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <div ref={bodyRef} className={SETTINGS_BODY}>
+              {/* The forms of one space are not another's: a jump in the history may change the space of the open settings. */}
+              <div key={sp} ref={bodyRef} className={SETTINGS_BODY}>
                 {body}
               </div>
             </div>

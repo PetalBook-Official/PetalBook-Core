@@ -32,6 +32,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, useOpening } from '@/components/ui/motion'
 
 const STATE_ICON: Record<RemoteState, typeof Cloud> = {
   ok: Cloud,
@@ -61,36 +62,61 @@ export function AssetsSection({ space }: { space: string }) {
   const moving = assets.data?.move?.state === 'copying' || assets.data?.move?.state === 'switching'
   const large =
     storage?.assets === 'space' && size >= LARGE_SPACE_BYTES && !inBucket && !moving && assets.data !== undefined
-  if (!followed) return null
+  // Nothing until the remote's answer says there is one: then the section opens its room.
   return (
-    <SettingsSection title={a.title} id="assets-title">
-      {assets.isPending ? (
-        <PanelSkeleton />
-      ) : assets.isError ? (
-        <ErrorState
-          message={t.fmt.labeled(a.connectFailed, assets.error.message)}
-          onRetry={() => void assets.refetch()}
-        />
-      ) : assets.data === null ? (
-        <>
-          {large && <LargeNotice size={size} how={offered ? 'toEither' : 'toConnect'} />}
-          {followed && (
-            <>
-              <p className="text-sm text-muted-foreground">{a.intro}</p>
-              <ConnectAssets space={space} />
-            </>
+    <Reveal open={followed}>
+      {followed && (
+        <SettingsSection title={a.title} id="assets-title">
+          {assets.isPending ? (
+            <PanelSkeleton />
+          ) : assets.isError ? (
+            <ErrorState
+              message={t.fmt.labeled(a.connectFailed, assets.error.message)}
+              onRetry={() => void assets.refetch()}
+            />
+          ) : (
+            <AssetsBody space={space} v={assets.data} offered={offered} large={large ? size : null} />
           )}
+        </SettingsSection>
+      )}
+    </Reveal>
+  )
+}
+
+// What the space does with its attachments: not connected, in the bucket or in a repository of their own.
+function AssetsBody({
+  space,
+  v,
+  offered,
+  large,
+}: {
+  space: string
+  v: AssetsRemote | null
+  offered: boolean
+  // The size of a space that is large enough to be told to move its attachments out.
+  large: number | null
+}) {
+  const a = ts.assets
+  const inBucket = v?.provider === 'bucket'
+  const body = useOpening<HTMLDivElement>(v === null ? 'none' : inBucket ? 'bucket' : 'connected')
+  return (
+    <div ref={body} className="flex flex-col gap-3">
+      {v === null ? (
+        <>
+          {large !== null && <LargeNotice size={large} how={offered ? 'toEither' : 'toConnect'} />}
+          <p className="text-sm text-muted-foreground">{a.intro}</p>
+          <ConnectAssets space={space} />
           {offered && <BucketOffer space={space} />}
         </>
       ) : inBucket ? (
-        <InBucket space={space} v={assets.data} />
+        <InBucket space={space} v={v} />
       ) : (
         <>
-          {large && <LargeNotice size={size} how="toRepository" />}
-          <Connected space={space} v={assets.data} />
+          {large !== null && <LargeNotice size={large} how="toRepository" />}
+          <Connected space={space} v={v} />
         </>
       )}
-    </SettingsSection>
+    </div>
   )
 }
 
@@ -132,7 +158,7 @@ function InBucket({ space, v }: { space: string; v: AssetsRemote }) {
   const movedIn = v.move?.direction === 'in' && v.move.state === 'done'
   const failed = v.move?.state === 'failed'
   return (
-    <div className="space-y-4" data-slot="in-bucket">
+    <div className="flex flex-col gap-4" data-slot="in-bucket">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={v.state === 'ok' ? 'secondary' : 'outline'} className="gap-1">
           <Archive className="size-3.5" aria-hidden />
@@ -140,8 +166,10 @@ function InBucket({ space, v }: { space: string; v: AssetsRemote }) {
         </Badge>
       </div>
       <p className="text-sm text-muted-foreground">{b.help}</p>
-      {v.state !== 'ok' && <p className="text-sm text-muted-foreground">{v.error || b.offline}</p>}
-      <div className={`grid gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
+      <Reveal open={v.state !== 'ok'}>
+        <p className="text-sm text-muted-foreground">{v.error || b.offline}</p>
+      </Reveal>
+      <div className={`flex flex-col gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
         <h3 className="text-sm font-medium">
           {movedBack || (v.move?.direction === 'in' && !movedIn) ? b.move : a.moveBack}
         </h3>
@@ -149,7 +177,9 @@ function InBucket({ space, v }: { space: string; v: AssetsRemote }) {
           {movedBack ? b.backDone : v.move?.direction === 'in' && !movedIn ? b.moveHelp : b.backHelp}
         </p>
         {v.move && !movedIn && !movedBack && <Progress move={v.move} bucket />}
-        {failed && <FormMessage>{v.move?.error}</FormMessage>}
+        <Reveal open={failed}>
+          <FormMessage>{v.move?.error}</FormMessage>
+        </Reveal>
         {movedBack && <MoveToBucketButton space={space} running={false} failed={false} />}
         {v.move?.direction === 'in' && !movedIn && (
           <MoveToBucketButton space={space} running={moving} failed={failed} />
@@ -182,7 +212,7 @@ function ConnectAssets({ space }: { space: string }) {
     }
   }
   return (
-    <form className="grid max-w-xl gap-3" onSubmit={(e) => void submit(e)} noValidate>
+    <form className="flex max-w-xl flex-col gap-3" onSubmit={(e) => void submit(e)} noValidate>
       <Field
         label={a.address}
         value={url}
@@ -198,7 +228,9 @@ function ConnectAssets({ space }: { space: string }) {
         onChange={(e) => setToken(e.target.value)}
         autoComplete="off"
       />
-      <FormMessage>{error}</FormMessage>
+      <Reveal open={!!error}>
+        <FormMessage>{error}</FormMessage>
+      </Reveal>
       <div>
         <Button type="submit" disabled={connect.isPending}>
           {connect.isPending ? <Spinner /> : <Link2 aria-hidden="true" />}
@@ -230,7 +262,7 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
     setConfirm(false)
   }
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={v.state === 'ok' ? 'secondary' : 'outline'} className="gap-1">
           <Icon className="size-3.5" aria-hidden />
@@ -238,10 +270,14 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
         </Badge>
         <span className="min-w-0 break-all font-mono text-xs">{v.url}</span>
       </div>
-      {v.state !== 'ok' && <p className="text-sm text-muted-foreground">{v.error || a.offlineBody}</p>}
-      {v.state === 'offline' && <p className="text-xs text-muted-foreground">{a.offlineBody}</p>}
+      <Reveal open={v.state !== 'ok'}>
+        <p className="text-sm text-muted-foreground">{v.error || a.offlineBody}</p>
+      </Reveal>
+      <Reveal open={v.state === 'offline'}>
+        <p className="text-xs text-muted-foreground">{a.offlineBody}</p>
+      </Reveal>
 
-      <div className={`grid gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
+      <div className={`flex flex-col gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
         <h3 className="text-sm font-medium">{movedIn || back ? a.moveBack : a.move}</h3>
         <p className="text-xs text-muted-foreground">
           {movedBack
@@ -254,7 +290,9 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
         </p>
         {!v.move && <p className="text-xs text-muted-foreground">{a.keepsOld}</p>}
         {v.move && v.move.state !== 'done' && <Progress move={v.move} />}
-        {v.move?.state === 'failed' && <FormMessage>{v.move.error}</FormMessage>}
+        <Reveal open={v.move?.state === 'failed'}>
+          <FormMessage>{v.move?.error}</FormMessage>
+        </Reveal>
         {!v.move && <MoveButton space={space} running={false} failed={false} />}
         {v.move?.direction === 'in' && v.move.state !== 'done' && (
           <MoveButton space={space} running={moving} failed={v.move.state === 'failed'} />
@@ -265,10 +303,12 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
       </div>
 
       {(!v.move || movedBack) && (
-        <Button variant="outline" onClick={() => setConfirm(true)}>
-          <Unlink aria-hidden="true" />
-          {a.disconnect}
-        </Button>
+        <div className="pb-fade">
+          <Button variant="outline" onClick={() => setConfirm(true)}>
+            <Unlink aria-hidden="true" />
+            {a.disconnect}
+          </Button>
+        </div>
       )}
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
@@ -303,7 +343,7 @@ function Progress({ move, bucket = false }: { move: AssetMove; bucket?: boolean 
         ? Math.round((move.filesDone / move.files) * 100)
         : 0
   return (
-    <div className="grid gap-1" data-slot="assets-progress">
+    <div className="grid gap-1 pb-fade" data-slot="assets-progress">
       <div className="text-sm">{label}</div>
       <progress className="h-2 w-full accent-[var(--brand)]" max={100} value={pct} aria-label={label} />
       <div className="text-xs text-muted-foreground">

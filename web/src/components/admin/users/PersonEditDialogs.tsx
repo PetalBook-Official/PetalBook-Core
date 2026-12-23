@@ -5,7 +5,7 @@ import { ApiError } from '@/api/client'
 import { adminApi } from '@/api/admin'
 import { keys } from '@/api/hooks'
 import type { User } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -202,9 +202,9 @@ function EditPersonInner({ u, open, onOpenChange }: DialogProps) {
           </fieldset>
         )}
         {managed && <Managed />}
-        <FormMessage>{error}</FormMessage>
-        {kept && emailError !== '' && <FormMessage tone="info">{tp.admin.profileSaved}</FormMessage>}
-        <FormMessage tone="info">{result}</FormMessage>
+        <FormNotice>{error}</FormNotice>
+        <FormNotice tone="info">{kept && emailError !== '' && tp.admin.profileSaved}</FormNotice>
+        <FormNotice tone="info">{result}</FormNotice>
       </form>
     </ResponsiveDialog>
   )
@@ -263,7 +263,7 @@ function TemporaryPasswordInner({ u, open, onOpenChange }: DialogProps) {
           autoComplete="new-password"
           autoFocus
         />
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
       </form>
     </ResponsiveDialog>
   )

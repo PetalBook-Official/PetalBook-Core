@@ -12,7 +12,7 @@ import {
   useStorageTarget,
 } from '@/api/storageTarget'
 import type { StorageTarget } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormMessage, FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -163,7 +163,7 @@ function Current({ tenant, target }: { tenant: string; target: StorageTarget }) 
           {tst.remove}
         </Button>
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       {removing && <Remove tenant={tenant} spaces={target.spaces} onClose={() => setRemoving(false)} />}
     </div>
   )
@@ -190,7 +190,7 @@ function Remove({ tenant, spaces, onClose }: { tenant: string; spaces: number; o
           <AlertDialogDescription>{tst.removeBody}</AlertDialogDescription>
         </AlertDialogHeader>
         {spaces > 0 && <p className="text-sm">{tst.inUse(spaces)}</p>}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{tst.cancel}</AlertDialogCancel>
           <AlertDialogAction
@@ -277,7 +277,7 @@ function Choose({ tenant, target }: { tenant: string; target: StorageTarget | nu
         />
         <p className="text-xs text-muted-foreground">{bad ? tst.prefixInvalid : tst.prefixHelp}</p>
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <div>
         <Button
           type="submit"

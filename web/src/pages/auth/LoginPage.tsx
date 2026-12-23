@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEve
 import { Mail, RectangleEllipsis } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError, providerStartUrl } from '@/api/client'
-import { applySignIn, useAuthProviders, useSession } from '@/api/hooks'
+import { api, ApiError, providerStartUrl, watchSignedIn } from '@/api/client'
+import { applyOtherPerson, applySignIn, keys, useAuthProviders, useSession } from '@/api/hooks'
 import type {
   AuthProviders,
   DiscoveredSSO,
@@ -11,6 +11,7 @@ import type {
   EndedReason,
   JoinStatus,
   PublicProvider,
+  SessionInfo,
   SignInAnswer,
 } from '@/api/types'
 import { AccountCard } from '@/components/auth/AccountCard'
@@ -41,6 +42,7 @@ import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { safeReturn } from '@/lib/auth'
+import { readAhead } from '@/lib/staleChunk'
 import { hostReturn, useTenantHost } from '@/lib/orgHost'
 import { HostReturn } from './hostReturn'
 import {
@@ -101,7 +103,7 @@ const DEPTH = { identify: 0, password: 1, code: 1, sso: 1, signup: 2, requested:
 // The pages a person goes on to from here are read ahead once this one is at rest, so going there shows no wait.
 function useReadAhead() {
   useEffect(() => {
-    const read = () => void import('./MailPages')
+    const read = () => void readAhead(() => import('./MailPages'))
     const timer = setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(read) : read()), 1500)
     return () => clearTimeout(timer)
   }, [])
@@ -305,6 +307,26 @@ function LoginForm({
   // Where the address signs in, when its domain has a single sign-on.
   const [found, setFound] = useState<DiscoveredSSO | null>(back?.sso ?? null)
   const [finding, setFinding] = useState(false)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
+  // Signed in from another tab: with nothing typed here and nothing under way, the session is taken up, and the page
+  // goes where it goes for someone signed in. A look that is out when something begins is called off.
+  const idle =
+    !pass &&
+    !busy &&
+    !codeBusy &&
+    !finding &&
+    !passkeyBusy &&
+    (step === 'identify' || step === 'sso' || step === 'password') &&
+    !redirecting &&
+    !going.to &&
+    !going.pressed &&
+    !other
+  useEffect(() => {
+    if (!idle) return
+    return watchSignedIn((s) => {
+      if (!qc.getQueryData<SessionInfo>(keys.session)?.user) applyOtherPerson(qc, s)
+    })
+  }, [idle, qc])
   // The main button of the SSO step takes focus, as a field would; also when the way there was canceled.
   const ssoLinkRef = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
@@ -638,7 +660,14 @@ function LoginForm({
   const canPasskey = providers.passkey || tenantHost !== undefined
   const passkey = (tile: boolean) =>
     canPasskey && (
-      <PasskeyButton username={username} ret={ret} tile={tile} onDone={passkeyDone} onError={passkeyFailed} />
+      <PasskeyButton
+        username={username}
+        ret={ret}
+        tile={tile}
+        onDone={passkeyDone}
+        onError={passkeyFailed}
+        onBusy={setPasskeyBusy}
+      />
     )
   const note = (p: { kind: Parameters<typeof providerStartUrl>[0]; slug: string; name: string }) =>
     setPendingMethod({ type: 'sso', kind: p.kind, slug: p.slug, name: p.name }, pageOf(params))
@@ -798,7 +827,13 @@ function LoginForm({
           </>
         )}
         {m.type === 'passkey' && (
-          <PasskeyButton username={returning.username} ret={ret} onDone={passkeyDone} onError={passkeyFailed} />
+          <PasskeyButton
+            username={returning.username}
+            ret={ret}
+            onDone={passkeyDone}
+            onError={passkeyFailed}
+            onBusy={setPasskeyBusy}
+          />
         )}
         {m.type === 'email' && (
           <Button

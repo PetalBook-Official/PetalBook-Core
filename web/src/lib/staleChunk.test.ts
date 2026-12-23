@@ -1,5 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { isChunkLoadError, recoverFromStaleChunk, RELOAD_WINDOW_MS, resetStaleChunkForTests } from './staleChunk'
+// @vitest-environment jsdom
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  env,
+  installStaleChunkHandler,
+  isChunkLoadError,
+  readAhead,
+  recoverFromStaleChunk,
+  RELOAD_WINDOW_MS,
+  resetStaleChunkForTests,
+} from './staleChunk'
 
 function memory() {
   const m = new Map<string, string>()
@@ -95,5 +104,49 @@ describe('recoverFromStaleChunk', () => {
     await vi.advanceTimersByTimeAsync(5000)
     expect(reload2).toHaveBeenCalledTimes(1)
     vi.useRealTimers()
+  })
+})
+
+describe('a chunk that cannot be read', () => {
+  // What Vite makes of `import()`: a failure is told on the window, and reaches the caller unless that is prevented.
+  const vite = (error: Error) => async () => {
+    await Promise.resolve()
+    const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload: error })
+    window.dispatchEvent(event)
+    if (!event.defaultPrevented) throw error
+  }
+  const gone = () => new TypeError('Failed to fetch dynamically imported module: http://x/assets/A-1.js')
+  const settled = () => new Promise((r) => setTimeout(r, 20))
+  const reload = vi.fn()
+  const real = env.reload
+  beforeAll(() => installStaleChunkHandler())
+  beforeEach(() => {
+    resetStaleChunkForTests()
+    sessionStorage.clear()
+    reload.mockClear()
+    env.reload = reload
+  })
+  afterAll(() => void (env.reload = real))
+
+  it('reloads the page when the person asked for it', async () => {
+    await vite(gone())().catch(() => {})
+    await settled()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('is silent when it was only read ahead', async () => {
+    const failed = vi.fn()
+    readAhead(vite(gone())).then(undefined, failed)
+    await settled()
+    expect(reload).not.toHaveBeenCalled()
+    expect(sessionStorage.length).toBe(0)
+    expect(failed).not.toHaveBeenCalled()
+  })
+
+  it('reloads for the one that was asked for while another is read ahead', async () => {
+    void readAhead(vite(gone()))
+    await vite(gone())().catch(() => {})
+    await settled()
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 })

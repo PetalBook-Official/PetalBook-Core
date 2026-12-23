@@ -12,7 +12,7 @@ export function SendFeedbackButton() {
   if (!available) return null
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)} data-slot="send-feedback">
+      <Button variant="outline" size="sm" className="pb-fade" onClick={() => setOpen(true)} data-slot="send-feedback">
         <MessageSquareText aria-hidden="true" />
         {tfb.menu}
       </Button>

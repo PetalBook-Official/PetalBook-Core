@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useCreateLocalSpace } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
@@ -13,8 +14,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { t } from '@/i18n'
+import { useToldByToast } from './useSpaceState'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { Reveal } from '@/components/ui/motion'
 
 // Makes a space on this computer (the engine of several spaces): a name, and either a new folder in the engine's own
 // folder or an existing folder of the person's. Mounted only while open, so the form starts empty each time.
@@ -43,6 +46,7 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
   const [fieldError, setFieldError] = useState<{ name?: string; path?: string }>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const { gone, told } = useToldByToast()
   const nameInput = useRef<HTMLInputElement>(null)
   useEffect(() => nameInput.current?.select(), [])
 
@@ -68,9 +72,12 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
         ...(wantedInbox ? { inbox: wantedInbox } : adopt ? {} : { inbox: t.inbox.folderName }),
         ...(adopt ? { path: folder } : {}),
       })
+      // The person has gone to another space meanwhile: they stay there.
+      if (gone.current) return void toast.success(t.spaces.made(space.name))
       onCreated(space)
       onClose()
     } catch (err) {
+      if (told(err, t.spaces.new)) return
       setBusy(false)
       if (err instanceof ApiError && err.code === 'exists') setFieldError({ path: t.spaces.pathTaken })
       else if (err instanceof ApiError && err.code === 'invalid' && adopt) setFieldError({ path: err.message })
@@ -80,7 +87,7 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
 
   return (
     <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto">
-      <form className="grid min-w-0 grid-cols-1 gap-4" onSubmit={(e) => void submit(e)} noValidate>
+      <form className="flex min-w-0 flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <DialogHeader>
           <DialogTitle>{t.spaces.newTitle}</DialogTitle>
           <DialogDescription>{t.spaces.localNameHelp}</DialogDescription>
@@ -101,7 +108,7 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
             <span className="block text-xs text-muted-foreground">{t.spaces.useFolderHelp}</span>
           </span>
         </label>
-        {adopt && (
+        <Reveal open={adopt}>
           <Field
             label={t.spaces.pathLabel}
             help={t.spaces.pathHelp}
@@ -114,7 +121,7 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
             spellCheck={false}
             inputMode="url"
           />
-        )}
+        </Reveal>
         <Field
           label={t.spaces.inboxLabel}
           help={t.spaces.inboxHelp}
@@ -122,11 +129,11 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
           onChange={(e) => setInbox(e.target.value)}
           autoComplete="off"
         />
-        {error && (
+        <Reveal open={!!error}>
           <p role="alert" className="text-sm break-words text-destructive">
             {error}
           </p>
-        )}
+        </Reveal>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {t.spaces.cancel}

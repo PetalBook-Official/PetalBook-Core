@@ -148,6 +148,21 @@ describe('choosing an organization that has an address of its own', () => {
     await settle(() => assigned.length === 1, 'the second try')
     expect(handoffs(fx)).toHaveLength(2)
   })
+
+  it('lets the person choose again when they answered the browser’s question by staying', async () => {
+    const fx = await boot(APP, organizations({ globex: 'globex.example' }))
+    await settle(() => text().includes('Acme 手册'), "Acme's space")
+    await choose('Globex')
+    await settle(() => assigned.length === 1, 'the handoff')
+    // The browser asks, and the page is still there afterwards.
+    await act(async () => {
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    await choose('Globex')
+    await settle(() => assigned.length === 2, 'the second try')
+    expect(handoffs(fx)).toHaveLength(2)
+  })
 })
 
 describe("choosing a place from an organization's own host", () => {

@@ -10,6 +10,7 @@ import { ttd } from '@/i18n/todos'
 import { whenText } from '@/lib/todoTime'
 import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
 import { useTodosAvailable } from './useTodosAvailable'
+import { Reveal } from '@/components/ui/motion'
 
 // The bell of a page's top bar: "Remind me…". Where the bar has folded it away, the page's menu has the same action.
 export const ReminderBell = forwardRef<HTMLButtonElement, { onOpen: () => void; className?: string }>(
@@ -95,32 +96,34 @@ export function PageReminder({
 
   return (
     <>
-      {todo && todo.access === 'ok' && (
-        <div
-          data-slot="page-reminder"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/20 px-3 py-1.5 text-sm"
-        >
-          <Bell className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 flex-1 basis-48 text-muted-foreground">{line}</span>
-          <span className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onOpenChange(true)}
-              className="rounded px-1 text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit"
-            >
-              {ttd.page.change}
-            </button>
-            <button
-              type="button"
-              disabled={remove.isPending}
-              onClick={clear}
-              className="rounded px-1 text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 touch-hit"
-            >
-              {ttd.page.remove}
-            </button>
-          </span>
-        </div>
-      )}
+      <Reveal open={todo?.access === 'ok'}>
+        {todo?.access === 'ok' && (
+          <div
+            data-slot="page-reminder"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/20 px-3 py-1.5 text-sm"
+          >
+            <Bell className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="min-w-0 flex-1 basis-48 text-muted-foreground">{line}</span>
+            <span className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onOpenChange(true)}
+                className="rounded px-1 text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit"
+              >
+                {ttd.page.change}
+              </button>
+              <button
+                type="button"
+                disabled={remove.isPending}
+                onClick={clear}
+                className="rounded px-1 text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 touch-hit"
+              >
+                {ttd.page.remove}
+              </button>
+            </span>
+          </div>
+        )}
+      </Reveal>
       <ReminderPicker
         open={open}
         onOpenChange={(o) => {

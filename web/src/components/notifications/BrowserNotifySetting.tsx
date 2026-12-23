@@ -20,6 +20,7 @@ import {
   type BrowserNotifyState,
 } from '@/lib/browserNotify'
 import { tn } from '@/i18n/notify'
+import { Reveal } from '@/components/ui/motion'
 
 // The opt-in for browser notifications, in the preferences. Switching it on first says what is about to happen, and only
 // then asks the browser, so its own prompt is never a surprise; a refusal is explained, with the way out.
@@ -51,7 +52,7 @@ export function BrowserNotifySetting() {
           </span>
         </div>
       </SettingsRow>
-      {state === 'on' && (
+      <Reveal open={state === 'on'} edge>
         <SettingsRow
           inline
           title={tn.browser.details}
@@ -67,12 +68,12 @@ export function BrowserNotifySetting() {
             }}
           />
         </SettingsRow>
-      )}
-      {note && (
+      </Reveal>
+      <Reveal open={!!note}>
         <p role="status" className="-mt-2 px-1 text-xs text-muted-foreground">
           {note}
         </p>
-      )}
+      </Reveal>
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertDialogContent>
           <AlertDialogHeader>

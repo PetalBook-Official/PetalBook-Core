@@ -168,7 +168,9 @@ export const groupsOf = (sections: readonly SectionDef[]): { group: GroupId; sec
 
 export const isSectionId = (v: unknown): v is SectionId => SECTIONS.some((s) => s.id === v)
 
-export const settingsPath = (section: SectionId) => `/settings/${section}`
+// With a space, the address is that space's settings wherever it is opened, in another tab too (useHeldSettingsSpace).
+export const settingsPath = (section: SectionId, space?: string) =>
+  `/settings/${section}${space ? `?space=${encodeURIComponent(space)}` : ''}`
 
 // Where `/settings` goes: the first section there is.
 export const defaultSection = (v: Visibility): SectionId => visibleSections(v)[0]?.id ?? 'preferences'

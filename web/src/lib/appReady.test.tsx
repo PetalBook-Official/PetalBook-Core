@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { act, createElement } from 'react'
 import type { Root } from 'react-dom/client'
 import { markSignedIn } from '@/api/client'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
+import { addPerson } from '@/api/fixtures/data/scenes'
 import { createFixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
@@ -16,10 +17,13 @@ import { installDomShims } from '@/testing/harness'
 beforeAll(installDomShims)
 
 const roots: Root[] = []
+// An app that never reports goes on looking at the body after its test: each test's watchers are stopped with it.
+let watching: MockInstance<MutationObserver['observe']>
 const realFetch = globalThis.fetch
 let shell: FakeShell | null = null
 
 beforeEach(() => {
+  watching = vi.spyOn(MutationObserver.prototype, 'observe')
   localStorage.clear()
   sessionStorage.clear()
   vi.useFakeTimers({
@@ -45,6 +49,7 @@ beforeEach(() => {
   })
 })
 afterEach(async () => {
+  for (const watcher of watching.mock.contexts) (watcher as MutationObserver).disconnect()
   for (const root of roots.splice(0)) await act(async () => root.unmount())
   document.body.innerHTML = ''
   globalThis.fetch = realFetch
@@ -58,6 +63,7 @@ afterEach(async () => {
   vi.doUnmock('@/components/home/HomePage')
   vi.doUnmock('@/pages/auth/LoginPage')
   vi.doUnmock('@/components/settings/SettingsRoute')
+  vi.doUnmock('@/components/settings/TokensPanel')
   vi.resetModules()
 })
 
@@ -100,13 +106,15 @@ const reported = async () => {
 }
 const has = (selector: string) => document.querySelector(selector) !== null
 function server(mode: 'single' | 'accounts') {
-  globalThis.fetch = fixtureFetch(createFixtureServer({ now: () => Date.now(), mode }))
+  globalThis.fetch = fixtureFetch(
+    createFixtureServer({ now: () => Date.now(), mode, data: (d) => void addPerson(d, 'carol') }),
+  )
 }
-async function signIn() {
+async function signIn(who: { username: string; password: string } = MOCK_ADMIN) {
   const login = await globalThis.fetch('/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password }),
+    body: JSON.stringify({ identifier: who.username, password: who.password }),
   })
   expect(login.status).toBe(200)
 }
@@ -216,6 +224,82 @@ describe('app.ready', () => {
     expect(reports()).toEqual([])
   })
 
+  // The settings are a dialog under `body`, outside the element the app is in.
+  const dialog = '[data-slot="settings-dialog"]'
+  const spacesAnswer = (answer: () => Promise<Response>) => {
+    const rest = globalThis.fetch
+    globalThis.fetch = (input, init) =>
+      /\/api\/spaces(\?|$)/.test(String(input instanceof Request ? input.url : input)) ? answer() : rest(input, init)
+  }
+  const json = (status: number, body: unknown) => () =>
+    Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
+
+  it.each([
+    ['for a person with no spaces', json(200, { spaces: [] })],
+    ['where the list of spaces fails', json(500, { code: 'internal' })],
+  ])('is said at once for the settings with nothing behind them, %s', async (_what, answer) => {
+    inApp()
+    server('accounts')
+    await signIn()
+    spacesAnswer(answer)
+    await start('/settings/profile')
+    await until(() => has(`${dialog} nav a`) && codeHere(), 'the settings')
+    expect(document.querySelector('#root main')?.textContent?.trim() || '').toBe('')
+    await painted()
+    expect(reports()).toHaveLength(1)
+  })
+
+  it('is said after ten seconds for the settings whose section waits for the list of spaces', async () => {
+    inApp()
+    server('accounts')
+    await signIn()
+    spacesAnswer(() => new Promise<Response>(() => {}))
+    await start('/settings/profile')
+    await until(() => has(`${dialog} [data-skeleton="section"]`) && codeHere(), 'the shape of the section')
+    await step(9_000)
+    expect(reports()).toEqual([])
+    await step(1_100)
+    expect(reports()).toHaveLength(1)
+  })
+
+  it('is not said while the code of a section of the settings has not arrived', async () => {
+    inApp()
+    vi.doMock('@/components/settings/TokensPanel', () => new Promise(() => {}))
+    server('accounts')
+    await signIn()
+    await start('/settings/tokens')
+    await until(
+      () => has(`${dialog} [data-slot="code-wait"]`) && has('#root main h1, #root main h2'),
+      'the section waiting over the page',
+    )
+    await step(20_000)
+    expect(reports()).toEqual([])
+  })
+
+  // The two screens that say the places a person administers could not be read.
+  it.each([
+    ['of the gate', '/admin', { username: 'carol', password: 'a-long-password' }],
+    ['of an organization in the administration', '/admin/t/0000000000/users', MOCK_ADMIN],
+  ])('is not said where the unread screen %s shows a fault, also while it is tried again', async (_what, path, who) => {
+    inApp()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    server('accounts')
+    await signIn(who)
+    const { adminApi } = await import('@/api/admin')
+    const asked = vi.spyOn(adminApi, 'scopes').mockRejectedValue(new TypeError('x is undefined'))
+    await start(path)
+    await until(() => has('[data-slot="error-state"] button'), 'the screen')
+    await step(20_000)
+    expect(reports()).toEqual([])
+    asked.mockImplementation(() => new Promise(() => {}))
+    const before = asked.mock.calls.length
+    await act(async () => document.querySelector<HTMLElement>('[data-slot="error-state"] button')!.click())
+    await until(() => asked.mock.calls.length > before, 'the retry')
+    await step(20_000)
+    expect(has('[data-slot="error-state"]')).toBe(true)
+    expect(reports()).toEqual([])
+  })
+
   it('is said after ten seconds when the first answer does not come', async () => {
     inApp()
     globalThis.fetch = () => new Promise<Response>(() => {})
@@ -225,6 +309,33 @@ describe('app.ready', () => {
     expect(reports()).toEqual([])
     await step(1_100)
     expect(has('[data-slot="page-fallback"]')).toBe(true)
+    expect(reports()).toHaveLength(1)
+  })
+
+  it.each([
+    ['the list of spaces', '/', /\/api\/spaces(\?|$)/, '[data-skeleton="home"]', undefined],
+    [
+      'who may open the administration',
+      '/admin',
+      /\/api\/admin\/scopes/,
+      '[data-skeleton="admin-frame"]',
+      { username: 'carol', password: 'a-long-password' },
+    ],
+  ])('is said after ten seconds when %s does not come', async (_what, path, asked, wait, who) => {
+    inApp()
+    server('accounts')
+    await signIn(who)
+    const answer = globalThis.fetch
+    globalThis.fetch = (input, init) =>
+      asked.test(String(input instanceof Request ? input.url : input))
+        ? new Promise<Response>(() => {})
+        : answer(input, init)
+    await start(path)
+    await until(() => has(wait) && codeHere(), 'the wait')
+    await step(9_000)
+    expect(reports()).toEqual([])
+    await step(1_100)
+    expect(has(wait)).toBe(true)
     expect(reports()).toHaveLength(1)
   })
 
@@ -280,9 +391,13 @@ describe('app.ready', () => {
       inApp()
       const el = document.body.appendChild(document.createElement('div'))
       installAppReady(el)
-      await act(async () => createRoot(el).render(createElement(ErrorState, { message: error.message, error })))
+      const shown = createRoot(el)
+      await act(async () => shown.render(createElement(ErrorState, { message: error.message, error })))
       await painted()
       expect(reports()).toHaveLength(times)
+      // The first one never reports and goes on looking: nothing of it is left to be seen.
+      await act(async () => shown.unmount())
+      el.remove()
       shell!.remove()
     }
   })

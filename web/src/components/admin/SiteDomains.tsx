@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useAssignDomain, useSiteDomains, useTenants } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { TenantDomain } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
 import { FilterChip } from '@/components/ui/filter-chip'
@@ -237,7 +237,7 @@ function TransferForm({ d, onClose }: { d: TenantDomain; onClose: () => void }) 
           ))}
         </NativeSelect>
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {ts.cancel}

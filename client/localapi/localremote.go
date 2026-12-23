@@ -99,7 +99,8 @@ type RemoteConflict struct {
 	CopyPath string `json:"copyPath,omitempty"`
 }
 
-// RemoteFileConflict is a file that is not a page that both sides changed.
+// RemoteFileConflict is a file that is not a page that both sides changed, or
+// that made way for a folder of its name (Path; the file is at CopyPath).
 type RemoteFileConflict struct {
 	Path     string `json:"path"`
 	CopyPath string `json:"copyPath"`

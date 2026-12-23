@@ -138,6 +138,35 @@ func TestDiscardRestoresOnlyTheNamedFiles(t *testing.T) {
 	}
 }
 
+// A file that cannot be written does not keep the others from being put back.
+func TestDiscardBesideAFileThatCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	r := newClone(t, bareRemote(t), nil)
+	write(t, r.Dir(), ".gitattributes", "f3.md filter=bad\n")
+	all := []string{".gitattributes"}
+	for i := range 9 {
+		p := fmt.Sprintf("f%d.md", i)
+		write(t, r.Dir(), p, "x\n")
+		all = append(all, p)
+	}
+	commit(t, r, all...)
+	sh(t, r.Dir(), "config", "filter.bad.smudge", "false")
+	sh(t, r.Dir(), "config", "filter.bad.required", "true")
+	for _, p := range all[1:] {
+		if err := os.Remove(filepath.Join(r.Dir(), p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Discard(ctx, r.Head(ctx), all[1:]); err == nil {
+		t.Error("no error for the file")
+	}
+	if got := sh(t, r.Dir(), "ls-files", "--deleted"); got != "f3.md" {
+		t.Errorf("not put back: %q", got)
+	}
+}
+
 func TestDiscardNeverFollowsASymlinkOutOfTheTree(t *testing.T) {
 	t.Parallel()
 	needGit(t)
@@ -315,6 +344,35 @@ func TestPathsAreNotPatterns(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(r.Dir(), "a.md")); string(b) != "a2, not part of the change\n" {
 		t.Fatalf("discarding one file reset another: %q", b)
+	}
+}
+
+// The index goes back at the named paths only, and no file changes.
+func TestResetIndexOfTheNamedFiles(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	ctx := context.Background()
+	r := newClone(t, bareRemote(t), nil)
+	write(t, r.Dir(), "[ab].md", "1\n")
+	write(t, r.Dir(), "a.md", "1\n")
+	commit(t, r, "[ab].md", "a.md")
+	for _, f := range []string{"[ab].md", "a.md", "new.md", "mine.md"} {
+		write(t, r.Dir(), f, "2\n")
+	}
+	sh(t, r.Dir(), "add", "-A")
+	if err := r.ResetIndex(ctx, r.Head(ctx), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ResetIndex(ctx, r.Head(ctx), []string{"[ab].md", "new.md", "nowhere.md"}); err != nil {
+		t.Fatal(err)
+	}
+	if out := sh(t, r.Dir(), "diff", "--cached", "--name-status"); out != "M\ta.md\nA\tmine.md" {
+		t.Errorf("staged:\n%s", out)
+	}
+	for _, f := range []string{"[ab].md", "a.md", "new.md", "mine.md"} {
+		if b, err := os.ReadFile(filepath.Join(r.Dir(), f)); err != nil || string(b) != "2\n" {
+			t.Errorf("%s: %q %v", f, b, err)
+		}
 	}
 }
 

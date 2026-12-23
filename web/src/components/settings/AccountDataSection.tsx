@@ -22,6 +22,7 @@ import { formatBytes } from '@/lib/bytes'
 import { tmx } from '@/i18n/myExports'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal } from '@/components/ui/motion'
 
 const TONE: Record<MyExport['state'], StatusTone> = {
   queued: 'neutral',
@@ -95,7 +96,11 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
     </>
   )
   const download = last?.state === 'ready' && (
-    <Button variant="outline" render={<a href={myExportUrl(last.id)} download data-account-data-download />}>
+    <Button
+      variant="outline"
+      className="pb-fade"
+      render={<a href={myExportUrl(last.id)} download data-account-data-download />}
+    >
       <Download aria-hidden="true" />
       {a.download}
     </Button>
@@ -103,31 +108,35 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
   const notes = (
     <>
       {/* Also beside a ready copy: deleting it does not end the day's limit, so that is not advised before then. */}
-      {held && !(restricted ? waiting : active) && (
+      <Reveal open={held && !(restricted ? waiting : active)}>
         <p className="text-xs text-muted-foreground" data-slot="account-data-wait">
           {a.again(Math.max(1, Math.ceil((nextAt - now) / 60_000)))}
         </p>
-      )}
-      {list.isError && !list.data && <p className="text-xs text-destructive">{a.loadFailed}</p>}
+      </Reveal>
+      <Reveal open={list.isError && !list.data}>
+        <p className="text-xs text-destructive">{a.loadFailed}</p>
+      </Reveal>
       {/* The page of a disabled account says where the request stands in a line; the settings have a row for it. */}
-      {restricted && last && (
-        <p
-          className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border p-3 text-xs ${CARD_EDGE}`}
-          data-slot="account-data-status"
-          data-state={last.state}
-        >
-          <span className="font-medium">{a.status}</span>
-          <StatusDot tone={TONE[last.state]} className="text-xs">
-            {tmx.state[last.state] ?? last.state}
-          </StatusDot>
-          {statusText(last) !== '' && (
-            <span className="text-muted-foreground [overflow-wrap:anywhere]">{statusText(last)}</span>
-          )}
-          {last.state === 'failed' && last.error !== '' && (
-            <span className="text-destructive [overflow-wrap:anywhere]">{tmx.reason(last.error)}</span>
-          )}
-        </p>
-      )}
+      <Reveal open={restricted && !!last}>
+        {restricted && last && (
+          <p
+            className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border p-3 text-xs ${CARD_EDGE}`}
+            data-slot="account-data-status"
+            data-state={last.state}
+          >
+            <span className="font-medium">{a.status}</span>
+            <StatusDot tone={TONE[last.state]} className="text-xs">
+              {tmx.state[last.state] ?? last.state}
+            </StatusDot>
+            {statusText(last) !== '' && (
+              <span className="text-muted-foreground [overflow-wrap:anywhere]">{statusText(last)}</span>
+            )}
+            {last.state === 'failed' && last.error !== '' && (
+              <span className="text-destructive [overflow-wrap:anywhere]">{tmx.reason(last.error)}</span>
+            )}
+          </p>
+        )}
+      </Reveal>
     </>
   )
   const busy = waiting || held || start.isPending
@@ -136,7 +145,7 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
   if (restricted)
     return (
       <SettingsSection title={a.title} id="account-data-heading" description={a.help}>
-        <div className="grid gap-3 text-sm" data-slot="account-data">
+        <div className="flex flex-col gap-3 text-sm" data-slot="account-data">
           {includes}
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" disabled={busy} onClick={ask} data-account-data-ask>
@@ -154,17 +163,19 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
   return (
     <div data-slot="account-data">
       <SettingsSection title={a.copyTitle} id="account-data-heading" description={a.copyHelp}>
-        <div className="grid gap-3 text-sm">
-          {last && (
-            <ul className="@container" aria-label={tmx.accountData}>
-              <MyExportRow item={last} busy={removing} onRemove={remove} />
-            </ul>
-          )}
-          {last?.state === 'ready' && !held && (
+        <div className="flex flex-col gap-3 text-sm">
+          <Reveal open={!!last}>
+            {last && (
+              <ul className="@container" aria-label={tmx.accountData}>
+                <MyExportRow item={last} busy={removing} onRemove={remove} />
+              </ul>
+            )}
+          </Reveal>
+          <Reveal open={last?.state === 'ready' && !held}>
             <p className="text-xs text-muted-foreground" data-slot="account-data-ready-note">
               {a.readyNote}
             </p>
-          )}
+          </Reveal>
           {notes}
           <div>
             <Button

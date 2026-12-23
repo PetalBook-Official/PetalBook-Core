@@ -1,15 +1,16 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, isConflict, setTermsNeeded, type TermsNeeded } from '@/api/client'
-import { applySession, useSession } from '@/api/hooks'
+import { applySession, keys, useSession } from '@/api/hooks'
+import type { SessionInfo } from '@/api/types'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { FormMessage, FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
-import { adoptCurrentTenantId, currentTenantId, HOME_TENANT } from '@/lib/currentTenant'
-import { writeAddressOrg } from '@/lib/orgAddress'
+import { adoptCurrentTenantId, HOME_TENANT, runInTenant } from '@/lib/currentTenant'
+import { addressFor } from '@/lib/orgAddress'
 import { activeTenantClient } from '@/lib/tenantClient'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
@@ -59,12 +60,23 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
             .map((x) => ({ id: x.id, slug: x.slug as string | null, name: x.name })),
         ]
 
+  // The entry of the history a choice of another place was made on: the app goes on once the router has left it.
+  const left = useRef<string | null>(null)
+  const location = useLocation()
+
   // What the page was in the middle of is asked again, in the site's cache and in the organization's.
   const again = () => {
     setTermsNeeded(null)
     void qc.invalidateQueries()
     void activeTenantClient()?.invalidateQueries()
   }
+
+  const arrived = useEffectEvent(again)
+  useEffect(() => {
+    if (left.current === null || left.current === location.key) return
+    left.current = null
+    arrived()
+  }, [location.key])
 
   const agree = async () => {
     setAsked('agree')
@@ -88,26 +100,26 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
     }
   }
 
-  // Moves to another context as the switcher does: the address and the header name the target (the server accepts the
-  // switch while this organization's terms are unmet because the request is made for the target), then the app asks
-  // again for what it shows. If the target's own terms are due too, the next refusal shows this page for that layer.
+  // Moves to another context: the server is told by a request made for the target (it accepts the switch while this
+  // organization's terms are unmet because of that), then the tab is in the target, at its address. The app asks again
+  // for what it shows once the router is there. If the target's own terms are due too, the next refusal shows this page
+  // for that layer.
   const goTo = async (place: { id: string; slug: string | null }) => {
     setAsked(null)
-    const was = { id: currentTenantId(), slug: session.data?.user?.tenants?.find((x) => x.id === needed.layer)?.slug }
     setBusy(true)
     hold()
-    adoptCurrentTenantId(place.id)
-    writeAddressOrg(place.slug)
     try {
-      await api.setSessionTenant(place.id)
+      await runInTenant(place.id, () => api.setSessionTenant(place.id))
     } catch (e) {
-      adoptCurrentTenantId(was.id)
-      writeAddressOrg(was.slug ?? null)
       setBusy(false)
       return setError(e instanceof ApiError ? e.message : ts.terms.failed)
     }
-    again()
-    navigate('/', { replace: true })
+    adoptCurrentTenantId(place.id)
+    qc.setQueryData<SessionInfo>(keys.session, (prev) =>
+      prev?.user ? { ...prev, user: { ...prev.user, current: place.id } } : prev,
+    )
+    left.current = location.key
+    void navigate('/', { replace: true, mask: addressFor(place.slug, '/') })
   }
 
   const signOut = async () => {
