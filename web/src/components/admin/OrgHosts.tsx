@@ -1,11 +1,12 @@
-import { useId, useState, type FormEvent } from 'react'
-import { ExternalLink, Globe, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { ExternalLink, Globe, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useHostChange, useTenantHosts } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { DomainCheck, TenantHost } from '@/api/types'
-import { FormNotice } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
+import { AddButton, FormDialog } from '@/components/people/FormDialog'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -21,8 +22,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { ownTenantOf } from '@/lib/access'
 import { absoluteTime, relativeTime } from '@/lib/time'
@@ -85,7 +84,19 @@ export function HostsSection({ tenant }: { tenant: string }) {
           </div>
         )}
         <div className="grid min-w-0 gap-3">
-          <h4 className="text-sm font-medium">{th.own}</h4>
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <h4 className="min-w-0 text-sm font-medium">{th.own}</h4>
+            <AddHost
+              tenant={tenant}
+              full={hosts.length >= max}
+              onAdded={(h) => setFresh((f) => ({ ...f, [h.host]: h }))}
+            />
+          </div>
+          {hosts.length >= max && (
+            <p className="pb-fade text-xs text-muted-foreground" data-slot="hosts-full">
+              {th.add.full(max)}
+            </p>
+          )}
           {hosts.length === 0 && (
             <p className="pb-fade text-sm text-muted-foreground" data-slot="hosts-empty">
               {th.empty}
@@ -109,40 +120,24 @@ export function HostsSection({ tenant }: { tenant: string }) {
             ))}
           </Rows>
         </div>
-        <AddForm
-          tenant={tenant}
-          full={hosts.length >= max}
-          max={max}
-          onAdded={(h) => setFresh((f) => ({ ...f, [h.host]: h }))}
-        />
       </div>
     </SettingsSection>
   )
 }
 
-function AddForm({
-  tenant,
-  full,
-  max,
-  onAdded,
-}: {
-  tenant: string
-  full: boolean
-  max: number
-  onAdded: (h: TenantHost) => void
-}) {
+function AddHost({ tenant, full, onAdded }: { tenant: string; full: boolean; onAdded: (h: TenantHost) => void }) {
   const change = useHostChange(tenant)
+  const [open, setOpen] = useState(false)
   const [host, setHost] = useState('')
   const [error, setError] = useState('')
-  const id = useId()
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const submit = () => {
     setError('')
     change.mutate(
       { op: 'add', host: host.trim() },
       {
         onSuccess: (h) => {
           setHost('')
+          setOpen(false)
           if (h) {
             onAdded(h)
             toast.success(th.add.added(h.display))
@@ -153,11 +148,32 @@ function AddForm({
     )
   }
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-1.5" data-slot="host-add">
-      <Label htmlFor={id}>{th.add.label}</Label>
-      <div className="flex min-w-0 flex-col gap-2 @xl:flex-row">
-        <Input
-          id={id}
+    <>
+      <AddButton
+        data-add="host"
+        disabled={full}
+        onClick={() => {
+          setError('')
+          setOpen(true)
+        }}
+      >
+        {th.add.title}
+      </AddButton>
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={th.add.title}
+        description={th.add.help}
+        cancel={td.remove.cancel}
+        submit={change.isPending ? th.add.adding : th.add.submit}
+        busy={change.isPending}
+        disabled={host.trim() === ''}
+        onSubmit={submit}
+        error={error}
+        slot="host-add"
+      >
+        <Field
+          label={th.add.label}
           value={host}
           onChange={(e) => setHost(e.target.value)}
           placeholder={th.add.placeholder}
@@ -165,26 +181,10 @@ function AddForm({
           autoCapitalize="none"
           spellCheck={false}
           inputMode="url"
-          disabled={full}
-          className="min-w-0 text-base @xl:max-w-sm sm:text-sm"
           aria-invalid={error ? true : undefined}
         />
-        <Button
-          type="submit"
-
-          disabled={full || change.isPending || host.trim() === ''}
-        >
-          <Plus aria-hidden="true" />
-          {change.isPending ? th.add.adding : th.add.submit}
-        </Button>
-      </div>
-      {full && (
-        <p className="text-xs text-muted-foreground" data-slot="hosts-full">
-          {th.add.full(max)}
-        </p>
-      )}
-      <FormNotice>{error}</FormNotice>
-    </form>
+      </FormDialog>
+    </>
   )
 }
 

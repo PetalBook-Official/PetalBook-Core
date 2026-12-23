@@ -91,6 +91,7 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
     const onKey = (e: globalThis.KeyboardEvent) => {
       // Option/Alt+Shift+N: browsers keep the Ctrl/⌘+Shift letters for themselves
       // (developer tools, private windows), and a page cannot take those back.
+      if (e.defaultPrevented) return
       if (!available || e.isComposing || !e.altKey || !e.shiftKey || e.metaKey || e.ctrlKey || e.code !== 'KeyN') return
       e.preventDefault()
       if (!dialogOpen()) show()

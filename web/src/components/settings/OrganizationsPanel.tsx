@@ -10,6 +10,7 @@ import { SectionSkeleton } from '@/components/skeletons'
 import { TakeOutDialog } from '@/components/organizations/TakeOutDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { AddButton, FormDialog } from '@/components/people/FormDialog'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { torg } from '@/i18n/orgs'
@@ -40,7 +41,11 @@ export function OrganizationsPanel() {
   return (
     <div className={SECTION_STACK_Y} data-slot="organizations">
       <p className="text-sm text-muted-foreground">{torg.intro}</p>
-      <SettingsSection title={torg.mine} id="my-organizations-heading">
+      <SettingsSection
+        title={torg.mine}
+        id="my-organizations-heading"
+        actions={joinable.data.canCreate && <CreateOrganization />}
+      >
         {mine.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{torg.none}</p>}
         <SettingsRows>
           {mine.map((o) => (
@@ -65,7 +70,6 @@ export function OrganizationsPanel() {
           ))}
         </SettingsRows>
       </SettingsSection>
-      {joinable.data.canCreate && <CreateOrganization />}
       {leaving && (
         <TakeOutDialog
           tenant={leaving.id}
@@ -140,31 +144,50 @@ const slugOf = (name: string) =>
 
 function CreateOrganization() {
   const create = useCreateOrganization()
+  const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)
   const [error, setError] = useState('')
+  const submit = () => {
+    setError('')
+    create.mutate(
+      { name: name.trim(), slug },
+      {
+        onSuccess: (r) => {
+          toast.success(torg.created(r.tenant.name))
+          setOpen(false)
+          setName('')
+          setSlug('')
+          setSlugTouched(false)
+        },
+        onError: (err) => setError(err instanceof ApiError ? err.message : torg.createFailed),
+      },
+    )
+  }
   return (
-    <SettingsSection title={torg.createHeading} id="create-organization-heading" description={torg.createHelp}>
-      <form
-        className="flex max-w-md flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (create.isPending) return
+    <>
+      <AddButton
+        data-add="organization"
+        onClick={() => {
           setError('')
-          create.mutate(
-            { name: name.trim(), slug },
-            {
-              onSuccess: (r) => {
-                toast.success(torg.created(r.tenant.name))
-                setName('')
-                setSlug('')
-                setSlugTouched(false)
-              },
-              onError: (err) => setError(err instanceof ApiError ? err.message : torg.createFailed),
-            },
-          )
+          setOpen(true)
         }}
+      >
+        {torg.create}
+      </AddButton>
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={torg.createHeading}
+        description={torg.createHelp}
+        cancel={torg.cancel}
+        submit={torg.create}
+        busy={create.isPending}
+        disabled={!name.trim() || slug.length < 2}
+        onSubmit={submit}
+        error={error}
+        slot="organization-create"
       >
         <Field
           label={torg.name}
@@ -191,16 +214,7 @@ function CreateOrganization() {
           spellCheck={false}
           required
         />
-        <Reveal open={!!error}>
-          <FormMessage>{error}</FormMessage>
-        </Reveal>
-        <div>
-          <Button type="submit" disabled={create.isPending || !name.trim() || slug.length < 2}>
-            {create.isPending && <Spinner />}
-            {torg.create}
-          </Button>
-        </div>
-      </form>
-    </SettingsSection>
+      </FormDialog>
+    </>
   )
 }
