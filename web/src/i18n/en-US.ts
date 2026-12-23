@@ -350,6 +350,7 @@ export const en: Messages = {
     moveFailed: 'Could not move the page',
     deleted: 'Page deleted',
     deleteFailed: 'Could not delete the page',
+    merged: 'Changes made by others were added to this page',
     leaveConflict:
       'This page has an unresolved conflict. Your text is not lost: it is kept as a draft, and you choose which copy to keep the next time you open the page. Leave now?',
     leaveNotKept:

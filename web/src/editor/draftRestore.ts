@@ -22,7 +22,15 @@ import type { DocJSON } from '@/markdown'
 import type { StoredDraft } from './draftStore'
 import { contains, markOfVersion, mergeMarks, parseMark, type Mark } from './editMark'
 import { contentDigest, oursOf, reconcile, type Ours } from './reconcile'
-import { buildSave, draftAsPage, fieldsOf, type ConflictInfo, type Draft, type Fields } from './saveController'
+import {
+  buildSave,
+  draftAsPage,
+  fieldsOf,
+  type ConflictInfo,
+  type Draft,
+  type Fields,
+  type TextBase,
+} from './saveController'
 
 // What the editor is loaded with. `doc` is a local draft's document;
 // `markdown` is the server draft's body (or the basis of a local draft that
@@ -43,7 +51,7 @@ export interface Seed {
   ours: Ours[]
   // The text is on a commit's `textRev` while the file is at its rewritten `rev`
   // (see SaveController.textBase).
-  textBase?: { rev: string; base: string }
+  textBase?: TextBase
   // Which edits the text on screen contains. In a conflict those of that side alone: the choice adds the other's.
   marks: Mark
 }
@@ -157,15 +165,34 @@ export function planRestore(
         ? { doc: local.bodyJson }
         : { markdown: basisBody }),
   })
+  // The text on the rev it was typed on, while the file is at another: with the header that one had, as the copy kept it.
+  const typedOn = (): TextBase => {
+    const { id, title, subtitle, source, tags } = page.meta
+    const named = Object.entries({ id, title, subtitle, source, tags }).filter(([, v]) => v !== undefined)
+    return {
+      rev: page.rev,
+      base: local.baseRev,
+      meta: local.header ? { ...Object.fromEntries(named), ...local.header } : page.meta,
+    }
+  }
   // What the page was when the text was typed, and what had been sent from it.
-  const known = { fileRev: local.baseRev, ours: local.sent ?? [] }
+  const known = { fileRev: local.baseRev, ours: local.sent ?? [], mark: localMark }
 
   if (!server) {
     // Typed during a commit of ours that the server wrote with link rewrites, and the
     // file is still that one: the text is on the commit's textRev, and is stored on
-    // it (the server makes the rewrites again).
+    // it (the server makes the rewrites again). Or one it merged with what others wrote, the same way; but a text
+    // without a body of its own would be shown with theirs, which is not what was typed on: that is asked about.
     const pageDigest = contentDigest(page)
-    if (known.ours.some((o) => o.onto === page.rev && o.baseRev === local.baseRev && o.digest === pageDigest))
+    if (
+      known.ours.some(
+        (o) =>
+          o.onto === page.rev &&
+          o.baseRev === local.baseRev &&
+          o.digest === pageDigest &&
+          !(o.merged && typed.body === undefined),
+      )
+    )
       return {
         kind: 'local',
         content: localContent(page.body),
@@ -173,7 +200,7 @@ export function planRestore(
         seed: {
           lineage: local.baseRev,
           ours: known.ours,
-          textBase: { rev: page.rev, base: local.baseRev },
+          textBase: typedOn(),
           marks: bothMarks,
         },
       }
@@ -187,9 +214,11 @@ export function planRestore(
     if (d.kind === 'conflict-file') {
       // A text that was stored on the server as a draft (it has sent digests) whose draft
       // is gone, with the page moved on, is an older copy: say so, and when it was written.
-      // Of any other nothing says which is newer.
+      // Of any other nothing says which is newer, nor of one that comes after the draft the file was made of.
       const older =
-        local.sent && local.sent.length > 0 ? { older: { savedAt: local.savedAt } } : { unsure: true as const }
+        local.sent && local.sent.length > 0 && !contains(localMark, committedMark)
+          ? { older: { savedAt: local.savedAt } }
+          : { unsure: true as const }
       return {
         kind: 'conflict',
         info: { kind: 'file', theirs: page, mine, ...older, writtenAt: local.savedAt },
@@ -229,7 +258,24 @@ export function planRestore(
   if (equalsDraft && buildSave(page, serverAsDraft(), norm(page.body)) === null)
     return { kind: 'file', dropLocal: true, seed: { lineage: page.rev, ours: held(), marks: bothMarks } }
   const equalsFile = buildSave(page, mine, norm(page.body)) === null
-  const d = reconcile(known, { file: page, draft: server }, { equalsFile, equalsDraft })
+  const d = reconcile(
+    typed.body === undefined ? { ...known, mark: undefined } : known,
+    { file: page, draft: server },
+    { equalsFile, equalsDraft },
+  )
+  // Typed after the draft that the server shows merged with what others saved since: it goes up on its own base.
+  if (d.kind === 'behind')
+    return {
+      kind: 'local',
+      content: localContent(server.body),
+      token: local.token,
+      seed: {
+        lineage: local.baseRev,
+        ours: known.ours,
+        textBase: typedOn(),
+        marks: bothMarks,
+      },
+    }
   if (d.kind === 'conflict-draft') {
     // Another draft than the one this text was typed on: the person's two texts.
     // When the server's is also stale, the file is weighed against the winner afterwards.

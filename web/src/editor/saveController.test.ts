@@ -600,6 +600,88 @@ describe('commit ("save version")', () => {
   })
 })
 
+// The server merged what was sent with what somebody else saved (docs/api.md, "Merging on save"). Whole sequences of
+// it are in mergeWorld.test.ts.
+describe('a save the server merged', () => {
+  const start = page({ meta: { id: ID, title: 'T', status: 'open' }, body: 'one\n\ntwo\n' })
+  const opts = { page: start, draftFields: { title: 'T', tags: [] } }
+  const file = { rev: 'revM', textRev: 'revT', merged: true as const }
+
+  it('text typed meanwhile goes out on the text that was sent, and nothing on screen changes', async () => {
+    const t = setup(opts)
+    t.edit({ body: 'one\n\ntwo, mine\n' })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut()
+    t.edit({ body: 'one\n\ntwo, mine too\n' })
+    await t.answerCommit({
+      ...file,
+      meta: { id: ID, title: 'T', status: 'closed' },
+      body: 'one, theirs\n\ntwo, mine\n',
+    })
+    expect(t.onExternalChange).not.toHaveBeenCalled()
+    // What the header shows goes with the text too, so that nobody sends it back as their own.
+    expect(t.c.page.meta.status).toBe('open')
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()[1].input).toMatchObject({
+      baseRev: 'revT',
+      meta: { status: 'open' },
+      body: 'one\n\ntwo, mine too\n',
+    })
+  })
+
+  it('with nothing typed the merged page is shown, and what follows is on it', async () => {
+    const t = setup(opts)
+    t.edit({ body: 'one\n\ntwo, mine\n' })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut()
+    await t.answerCommit({ ...file, body: 'one, theirs\n\ntwo, mine\n' })
+    expect(t.onExternalChange).toHaveBeenCalledTimes(1)
+    expect(t.onExternalChange.mock.calls[0][0]).toMatchObject({ rev: 'revM', merged: true })
+    t.setContent({ body: undefined })
+    t.edit({ title: 'T2' })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.puts()[1].input).toMatchObject({ baseRev: 'revM', body: 'one, theirs\n\ntwo, mine\n' })
+  })
+
+  it('the icon set while text is on an older rev moves the file on, not the text', async () => {
+    const t = setup(opts)
+    t.edit({ body: 'one\n\ntwo, mine\n' })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut()
+    t.edit({ body: 'one\n\ntwo, mine too\n' })
+    const merged = page({ ...file, meta: start.meta, body: 'one, theirs\n\ntwo, mine\n' })
+    await t.answerCommit(merged)
+    const saved = { ...merged, rev: 'revI', meta: { ...start.meta, icon: 'x' } }
+    await t.c.rebaseOnto(saved, { kind: 'keys', keys: ['icon'] })
+    expect(t.c.page.meta.icon).toBe('x')
+    await vi.advanceTimersByTimeAsync(1500)
+    // On revI it would take the other person's line out again.
+    expect(t.puts()[1].input).toMatchObject({ baseRev: 'revT', body: 'one\n\ntwo, mine too\n' })
+    expect('icon' in t.puts()[1].input.meta).toBe(false)
+  })
+
+  it('text that cannot be merged after all is asked about once, not sent again and again', async () => {
+    const t = setup(opts)
+    t.edit({ body: 'one\n\ntwo, mine\n' })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut()
+    t.edit({ body: 'one, mine\n\ntwo, mine\n' })
+    const merged = page({ ...file, meta: start.meta, body: 'one, theirs\n\ntwo, mine\n' })
+    await t.answerCommit(merged)
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ stale: true })
+    t.last('get').resolve(afterStore(t.puts()[1], 'ver9', merged))
+    await t.settle()
+    expect(t.onConflict).toHaveBeenCalledTimes(1)
+    expect(t.onConflict.mock.calls[0][0]).toMatchObject({ kind: 'file', theirs: { body: merged.body } })
+    expect(t.puts()).toHaveLength(2)
+  })
+})
+
 describe('unchanged content is never sent', () => {
   it('opening a page and leaving sends nothing', async () => {
     const t = setup()

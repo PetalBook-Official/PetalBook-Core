@@ -1019,7 +1019,7 @@ describe('a draft of a format this interface does not know', () => {
     expect(saveDraft(ID, mine, storage)).toBe(false)
     clearDraft(ID, storage)
     clearDraftIf(ID, 'newer', storage)
-    draftStoreFor(ID, storage).rebase('newer', 'r2', [])
+    draftStoreFor(ID, storage).rebase('newer', 'r2', [], {})
     expect([...storage.data]).toEqual([[main, newer]])
   })
 

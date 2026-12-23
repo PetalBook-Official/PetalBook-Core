@@ -169,14 +169,49 @@ describe('a commit the server made on its own', () => {
     expect(reconcile(knownV(null), moved(), noEdit).kind).toBe('conflict-file')
     expect(reconcile(known(), moved(), noEdit).kind).toBe('conflict-file')
   })
-  it('the right version but the file moved on after it: a conflict', () => {
+  it('the right version, and others saved the page after it: still ours, and what is typed is merged with theirs', () => {
     const s = moved()
     s.file.rev = 'r3'
-    expect(reconcile(knownV('v1'), s, noEdit).kind).toBe('conflict-file')
+    expect(reconcile(knownV('v1'), s, noEdit)).toEqual({ kind: 'committed', textRev: 'r1x' })
   })
   it('a draft on the server still decides first', () => {
     const s = { ...server(true, false, 'foreign'), committed }
     expect(reconcile(knownV('v1'), s, noEdit).kind).toBe('conflict-draft')
+  })
+})
+
+describe('a page that others saved while the text is on an older file', () => {
+  const noEdit = { equalsFile: false, equalsDraft: false }
+  const mark = [{ id: 'abc', n: 3 }]
+  const merged = (n: string): ServerView => {
+    const s = server(true, false, 'foreign')
+    return { ...s, draft: { ...s.draft!, version: `v.abc-${n}`, baseRev: 'r2', merged: true } }
+  }
+  it('a draft shown merged whose edits are all in the text: the text goes out on its own rev', () => {
+    expect(reconcile({ ...known(), mark }, merged('3'), noEdit)).toEqual({ kind: 'behind' })
+  })
+  it('one with an edit the text does not have, or of another editor, is another text', () => {
+    expect(reconcile({ ...known(), mark }, merged('4'), noEdit).kind).toBe('conflict-draft')
+    expect(reconcile({ ...known(), mark: [{ id: 'xyz', n: 9 }] }, merged('1'), noEdit).kind).toBe('conflict-draft')
+    expect(reconcile(known(), merged('1'), noEdit).kind).toBe('conflict-draft')
+  })
+  it('text taken back to the file it was typed on is not weighed against the new one', () => {
+    const undone = { ...noEdit, undone: true }
+    expect(reconcile(known(), server(true, false, 'ours-stale'), undone)).toEqual({ kind: 'behind' })
+    expect(reconcile(known(), server(true, false, 'none'), undone).kind).toBe('conflict-file')
+    expect(reconcile(known(), server(true, false, 'foreign'), undone).kind).toBe('conflict-draft')
+  })
+  it('a store on that rev that came back stale is a conflict, not stored again', () => {
+    expect(reconcile({ ...known(), textBase: 'r1' }, server(false, false, 'ours-stale'), noEdit).kind).toBe(
+      'conflict-file',
+    )
+    expect(reconcile(known(), server(false, false, 'ours-stale'), noEdit).kind).toBe('proceed')
+  })
+  it('whoever keeps the text over another draft is asked about the file it lacks as well', () => {
+    expect(reconcile({ ...known(), textBase: 'r0' }, server(false, false, 'foreign'), noEdit)).toEqual({
+      kind: 'conflict-draft',
+      afterFile: true,
+    })
   })
 })
 

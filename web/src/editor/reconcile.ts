@@ -14,27 +14,40 @@
 //                   answer is then a conflict dialog, never a silent adoption.)
 //   known.draftVersion  the version of the draft the controller last had stored
 //                   (an answered store, or the draft it was opened on), or null
+//   known.mark      which edits the editor's text contains (editMark.ts)
+//   known.textBase  the rev the editor's text is on, when that is not known.fileRev:
+//                   the text lacks what the file has besides, and a store on that
+//                   rev merges it (see SaveController.textBase)
 //   server          what the server shows, as just observed (the body of a 409, or
 //                   a GET): the file with its rev, and the caller's draft or null;
 //                   and `committed`, when the server applied the caller's draft
-//                   itself and the file is still as that left it
+//                   itself
 //   editor          whether the editor's text equals that file / that draft
 //
 // Definitions
 //   moved       server.file.rev != known.fileRev
 //   swept       there is no draft, the file moved, and the server's `committed` is
-//               the version known.draftVersion at the rev the file has now: the
-//               server applied our own last draft, and nothing has touched the
-//               file since
+//               the version known.draftVersion: the server applied our own last
+//               draft (others may have saved the file since)
 //   fileOurs    the server file's whole content is in known.ours
 //   draftOurs   the server draft's whole content and base rev are in known.ours
+//   behind      the server shows its draft merged with what others saved since, so
+//               its content is nobody's, and that draft's edits are all in the
+//               editor's text: the text comes after it
+//   refused     the draft there is ours, on known.textBase, and stale: storing on
+//               that rev was tried, and cannot be merged
 //
 // Rules, first match wins
 //   #  draft     file          editor          decision
+//   0  behind    any           any                                   -> behind: store on
+//                                                                      the text's own rev
 //   1  present   any           any             draft not ours        -> conflict-draft
 //   1b none      swept         any                                   -> committed
+//   1c ours      moved, not    undone (nothing typed is left)        -> behind
+//                ours
 //   2  any       moved, not    any                                   -> conflict-file
 //                ours
+//   2b refused   unmoved       any                                   -> conflict-file
 //   3  none      unmoved, or   equals the file                       -> holds(file)
 //                moved & ours
 //   4  none      unmoved, or   differs                               -> proceed: store
@@ -57,6 +70,7 @@
 
 import type { PageMeta } from '@/api/types'
 import { sha256Hex } from './digest'
+import { contains, markOfVersion, type Mark } from './editMark'
 
 export interface Body {
   meta: PageMeta
@@ -72,11 +86,14 @@ export interface Ours {
   // file, at rev `onto`, and `baseRev` is the commit's `textRev`, the rev the text
   // typed during the commit is on (see SaveController.committed).
   onto?: string
+  // That commit was a merge: the file has text the typed text does not.
+  merged?: true
 }
 export interface ServerDraftView extends Body {
   version: string
   baseRev: string
   stale: boolean
+  merged?: true
 }
 export interface ServerView {
   file: Body & { rev: string }
@@ -87,13 +104,18 @@ export interface Known {
   fileRev: string
   ours: Ours[]
   draftVersion?: string | null
+  mark?: Mark
+  textBase?: string
 }
 export interface EditorView {
   equalsFile: boolean
   equalsDraft: boolean
+  // The text is the file as it was at known.fileRev, and is on that rev: nothing in it is the person's.
+  undone?: boolean
 }
 
 export type Decision =
+  | { kind: 'behind' }
   | { kind: 'conflict-draft'; afterFile: boolean }
   | { kind: 'conflict-file' }
   | { kind: 'committed'; textRev: string }
@@ -142,19 +164,16 @@ export function reconcile(known: Known, server: ServerView, editor: EditorView):
   const draftDigest = d ? contentDigest(d) : ''
   const draftOurs = d !== null && known.ours.some((o) => o.baseRev === d.baseRev && o.digest === draftDigest)
 
-  if (d && !draftOurs) return { kind: 'conflict-draft', afterFile: d.stale || (moved && !fileOurs) }
+  if (d?.merged && !draftOurs && known.mark && contains(known.mark, markOfVersion(d.version))) return { kind: 'behind' }
+  // (A text that lacks what the file has is weighed against it whatever becomes of the other draft.)
+  if (d && !draftOurs)
+    return { kind: 'conflict-draft', afterFile: d.stale || (moved && !fileOurs) || known.textBase !== undefined }
   const c = server.committed
-  if (
-    !d &&
-    moved &&
-    !fileOurs &&
-    c &&
-    known.draftVersion &&
-    c.version === known.draftVersion &&
-    c.rev === server.file.rev
-  )
+  if (!d && moved && !fileOurs && c && known.draftVersion && c.version === known.draftVersion)
     return { kind: 'committed', textRev: c.textRev || c.rev }
+  if (moved && !fileOurs && d && editor.undone) return { kind: 'behind' }
   if (moved && !fileOurs) return { kind: 'conflict-file' }
+  if (!moved && d?.stale && d.baseRev === known.textBase) return { kind: 'conflict-file' }
   if (!d)
     return editor.equalsFile
       ? { kind: 'holds', where: 'file', adoptFile: moved }

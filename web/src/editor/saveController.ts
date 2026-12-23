@@ -114,6 +114,10 @@ export interface ServerDraft {
   meta: PageMeta
   body: string
   updated: string
+  // As the server showed it merged with what others saved since its base: what is stored is another text. This one is
+  // on `baseRev`, the file it was merged with, and `textRev` is the rev it stands for itself.
+  merged?: true
+  textRev?: string
 }
 
 export interface ConflictInfo {
@@ -155,6 +159,13 @@ export interface DraftApi {
   getPage(id: string): Promise<Page>
 }
 
+// Where the text is while that is not the file's rev (see SaveController.textBase).
+export interface TextBase {
+  rev: string
+  base: string
+  meta: PageMeta
+}
+
 export interface SaveControllerOptions {
   // The file.
   page: Page
@@ -163,7 +174,7 @@ export interface SaveControllerOptions {
   draft?: PageDraft
   // What the controller starts out knowing, from the restore plan (draftRestore.ts).
   // `marks`: which edits the text it starts with contains.
-  seed?: { lineage: string; ours: Ours[]; textBase?: { rev: string; base: string }; marks: Mark }
+  seed?: { lineage: string; ours: Ours[]; textBase?: TextBase; marks: Mark }
   read: () => Draft
   api: DraftApi
   // Space id, so that a page opened again right after leaving waits for the
@@ -315,6 +326,19 @@ function withOthers(meta: PageMeta, others: PageMeta): PageMeta {
   return out
 }
 
+// The other keys of the header as they go out on an older rev than the file: what the header being edited took from a
+// save of the header alone (`saved`) is in the file already and no change of this text, so it goes as that rev had it.
+function ownOthers(others: PageMeta | undefined, saved: PageMeta, base: PageMeta): { others?: PageMeta } {
+  if (!others) return {}
+  const out: PageMeta = { ...others }
+  for (const [k, v] of Object.entries(saved)) {
+    if (!sameData(out[k], v)) continue
+    if (base[k] === undefined) delete out[k]
+    else out[k] = base[k]
+  }
+  return { others: out }
+}
+
 const sameTags = (a: string[], b: string[]) => a.length === b.length && a.every((t, i) => t === b[i])
 
 export type FieldChanges = Record<FieldKey, boolean>
@@ -399,6 +423,7 @@ export function headerChangedBy(before: PageMeta, after: PageMeta, change: Heade
 
 export { sameContent }
 const OURS_CAP = 500
+const SENT_HEADERS = 4
 
 // The file with the header and body of a draft: what the editor was loaded with.
 export const draftAsPage = (file: Page, d: { meta: PageMeta; body: string; baseRev?: string }): Page => ({
@@ -507,17 +532,30 @@ export class SaveController {
   // as its base. Changes only when the text is re-based by a decision or a choice,
   // never because a conflict showed a newer file.
   private lineage: string
-  // Set when a commit came back with links rewritten (`textRev` differs from `rev`)
-  // while the person kept typing: the text is based on `base`, not on the file's
-  // `rev`, and a store on top of that file says so. Only while the file is still at
+  // Set when a commit came back with links rewritten or merged with what others saved
+  // (`textRev` differs from `rev`) while the person kept typing: the text is based on
+  // `base`, not on the file's `rev`, and a store on top of that file says so. A store
+  // on `rev` would take out of the file what the text lacks. Only while the file is still at
   // `rev`, the text is still on `base` (`lineage`: any decision that re-bases the
   // text moves it) and no draft is stored over it.
-  private textBase: { rev: string; base: string } | undefined
+  //
+  // `meta` is the header that rev had. What is sent on it must have the file's own changes nowhere, or they would
+  // count as the person's and be written again over whoever takes them back.
+  private textBase: TextBase | undefined
   // A draft was sent and its answer never came: the server may hold it. While this
   // is set nothing else is sent: the next step is to ask the server what it holds
   // (observe), so at most one store is ever outstanding and `ours` does not grow
   // while offline.
   private uncertain = false
+  // The draft that was put on screen as the server showed it, merged with what others saved: the text is on that.
+  private onMerged: ServerDraft | null = null
+  // `page` while there is a textBase, made once for each.
+  private older: { file: Page; tb: TextBase; saved: PageMeta; page: Page } | undefined
+  // The keys that saves of the header alone changed while the page is open, as they saved them (undefined: removed).
+  // The header being edited has them too, but they are not the text's to send on an older rev (see ownOthers).
+  private headerSaved: PageMeta = {}
+  // The headers of the last stores, by the mark each was sent with.
+  private sentHeaders: { mark: string; meta: PageMeta }[] = []
   // Consecutive failed attempts to reach the server, and when the next one may start.
   private failures = 0
   private backoffUntil = 0
@@ -566,6 +604,9 @@ export class SaveController {
     this.openBody = opts.draft ? opts.draft.body : opts.page.body
     this.draftToken = opts.draftToken
     this.textBase = opts.seed?.textBase
+    // The text comes after a draft the server shows merged: it goes out on its own base, not on that draft's.
+    if (this.textBase && opts.draft?.merged) this.stale = true
+    else this.onMerged = mergedOnly(this.serverDraft)
     this.snapshot = { state: this.serverDraft && !this.stale ? 'drafted' : 'saved' }
   }
 
@@ -578,9 +619,19 @@ export class SaveController {
   get state(): SaveState {
     return this.snapshot.state
   }
-  // The file as the server has it.
+  // The file as the server has it. While the text is on an older rev of it, with the header of that one: what is shown
+  // and edited goes with the text, and what others wrote is shown when the text has it too.
   get page(): Page {
-    return this.file
+    const tb = this.typedOn()
+    if (!tb) return this.file
+    if (this.older?.file !== this.file || this.older.tb !== tb || this.older.saved !== this.headerSaved) {
+      const { header: _header, ...file } = this.file
+      void _header
+      const meta = { ...tb.meta, ...this.headerSaved }
+      for (const k of Object.keys(meta)) if (meta[k] === undefined) delete meta[k]
+      this.older = { file: this.file, tb, saved: this.headerSaved, page: { ...file, meta } }
+    }
+    return this.older.page
   }
   // The body the editor was loaded with (the file's, or a draft's): what the
   // body is while nobody has edited it.
@@ -728,7 +779,7 @@ export class SaveController {
       const stored = drafts.write({
         baseRev: this.lineageRev(),
         fields,
-        header: othersOf(this.file.meta),
+        header: this.baseHeader(),
         bodyJson,
         ...(bodyText === undefined ? {} : { bodyText }),
         // An old copy that is only being asked about is as old as it was.
@@ -748,6 +799,17 @@ export class SaveController {
       this.noteKept(false)
       return false
     }
+  }
+
+  // The rest of the header of the file the text was typed on.
+  private baseHeader(): PageMeta {
+    return othersOf((this.typedOn() ?? this.file).meta)
+  }
+
+  // The browser's copy learns where its text is now and what was sent, without being read again.
+  private rebaseLocal() {
+    if (this.draftToken !== undefined)
+      this.opts.drafts?.rebase(this.draftToken, this.lineageRev(), this.knownOurs(), this.baseHeader())
   }
 
   private clearLocal() {
@@ -1171,8 +1233,14 @@ export class SaveController {
       // later is recognized as theirs.
       this.setOurs([oursOf(info.draft.baseRev, info.draft)])
       this.stale = false
+      this.onMerged = mergedOnly(info.draft)
       this.openBody = info.draft.body
-      if (info.after) {
+      // (A draft shown merged with that very file has nothing left to weigh.)
+      if (info.after && info.draft.merged && info.draft.baseRev === info.after.rev) {
+        this.file = info.after
+        this.settle()
+        show(info.theirs)
+      } else if (info.after) {
         // Its text is now the person's; it still disagrees with the file.
         // The file the dialog showed.
         this.file = info.after
@@ -1227,6 +1295,8 @@ export class SaveController {
     if (this.inflight) await this.inflight.catch(() => {})
     if (this.discarded || (this.closed && !this.detached)) return false
     const { draft, ...file } = page
+    this.headerSaved = { ...this.headerSaved }
+    for (const k of change.kind === 'keys' ? change.keys : [change.from, change.to]) this.headerSaved[k] = file.meta[k]
     // Left: the header keys the person changed in the text captured then take the save's values, as the open editor's
     // fields do (EditorSession's onPageSaved); a key changed both ways is met as a change made elsewhere.
     let frozenOthers: PageMeta | undefined
@@ -1240,6 +1310,8 @@ export class SaveController {
         else frozenOthers[k] = file.meta[k]
       }
     }
+    // The file this text goes with, as far as this controller knows.
+    const before = this.conflict ? this.conflictBase : this.file
     const own = (base: Page) => base.body === file.body && headerChangedBy(base.meta, file.meta, change)
     let settled = false
     if (this.conflict) {
@@ -1260,9 +1332,13 @@ export class SaveController {
     }
     this.activity++
     this.file = file
-    this.lineage = file.rev
     this.serverDraft = draft ? toServerDraft(draft) : null
     this.stale = !!draft?.stale
+    // Text that lacks what others wrote in the file (see textBase) stays on the rev it was typed on.
+    if (before && this.lineage !== before.rev) {
+      this.textBase = this.basedOn(file.rev, before.meta)
+      this.stale = !!draft
+    } else this.lineage = file.rev
     this.setOurs(draft ? [oursOf(draft.baseRev, draft)] : [])
     this.uncertain = false
     this.announce(file.rev, this.serverDraft?.version ?? null)
@@ -1273,6 +1349,11 @@ export class SaveController {
       if (this.hasUnsaved() || this.serverDraft) {
         if (!this.frozen && this.serverDraft) {
           this.frozen = this.draftContent(this.serverDraft, change)
+          // Shown merged, it is on the file it was merged with.
+          if (this.serverDraft.merged && this.serverDraft.baseRev !== file.rev) {
+            this.lineage = this.serverDraft.baseRev
+            this.textBase = { rev: file.rev, base: this.lineage, meta: before?.meta ?? file.meta }
+          }
           // The draft's edits and no more: the editor may have had text that could not be read any more.
           this.frozenMark = markOfVersion(this.serverDraft.version)
         }
@@ -1322,6 +1403,8 @@ export class SaveController {
     this.file = page
     this.lineage = page.draft?.baseRev ?? page.rev
     this.serverDraft = page.draft ? toServerDraft(page.draft) : null
+    this.onMerged = mergedOnly(this.serverDraft)
+    this.headerSaved = {}
     this.setOurs(page.draft ? [oursOf(page.draft.baseRev, page.draft)] : [])
     this.uncertain = false
     this.stale = !!page.draft?.stale
@@ -1473,7 +1556,7 @@ export class SaveController {
       // the stored draft has all of it. Point it at what the server has now, so
       // that if the next request fails it is not mistaken for a conflict with
       // our own store.
-      this.opts.drafts?.rebase(this.draftToken, this.lineageRev(), this.knownOurs())
+      this.rebaseLocal()
     }
   }
 
@@ -1502,7 +1585,7 @@ export class SaveController {
   private syncSent() {
     if (this.draftToken === undefined) return
     try {
-      this.opts.drafts?.rebase(this.draftToken, this.lineageRev(), this.knownOurs())
+      this.rebaseLocal()
     } catch {
       // see persistNow
     }
@@ -1540,12 +1623,33 @@ export class SaveController {
     const norm = (p: Page) => () => this.normalize(p.body)
     const equalsFile = buildSave(file, mine, norm(file)) === null
     const equalsDraft = dv ? buildSave(draftAsPage(file, dv), mine, () => this.normalize(dv.body)) === null : false
+    const undone =
+      file.rev !== this.file.rev &&
+      this.lineage === this.file.rev &&
+      buildSave(this.file, mine, norm(this.file)) === null
     const d = reconcile(
-      { fileRev: this.file.rev, ours: this.knownOurs(), draftVersion: this.serverDraft?.version ?? null },
+      {
+        fileRev: this.file.rev,
+        ours: this.knownOurs(),
+        // (Of a draft whose text is not known nothing can go on.)
+        draftVersion: this.wentOnFrom() ? this.serverDraft!.version : null,
+        mark: this.frozen ? this.frozenMark : this.mark(),
+        textBase: this.typedOn()?.base,
+      },
       { file, draft: dv, committed: swept },
-      { equalsFile, equalsDraft },
+      { equalsFile, equalsDraft, undone },
     )
     switch (d.kind) {
+      case 'behind':
+        // A store of ours that was never answered landed, and others saved the page meanwhile (or the text was taken
+        // back to the file it was typed on, while they did). The text on screen has nothing of theirs: it is stored on
+        // the rev it was typed on, and merged there.
+        this.textBase = this.basedOn(file.rev, this.file.meta)
+        this.file = file
+        this.serverDraft = toServerDraft(dv!)
+        this.stale = true
+        this.forceStore = true
+        return 'ok'
       case 'conflict-draft':
         // `reconcile` decided; every assignment in this method follows its answer.
         this.file = file
@@ -1564,7 +1668,7 @@ export class SaveController {
       case 'committed':
         // The server applied our last stored draft on its own. Treated as the
         // answer to a commit of ours: text typed since goes out on `textRev`.
-        this.committed({ ...file, textRev: d.textRev })
+        this.committed({ ...file, textRev: d.textRev, ...(swept?.merged ? { merged: true } : {}) })
         return 'ok'
       case 'holds':
         if (d.adoptFile) this.adoptFile(file)
@@ -1615,14 +1719,16 @@ export class SaveController {
       content = this.filled(typed)
       mark = this.frozen ? this.frozenMark : this.mark()
       // What the server shows: its draft when it has a usable one, else the file.
-      const shown = this.serverDraft && !this.stale ? draftAsPage(this.file, this.serverDraft) : this.file
-      input = buildSave(shown, content, () => this.normalize(shown.body))
+      // Typed on top of a commit that the server rewrote or merged: based on the rev the
+      // sent text stood for, so the server does the same with this text (docs/api.md).
+      const tb = this.typedOn()
+      const base = tb ? { ...this.file, rev: tb.base, meta: tb.meta } : this.file
+      const shown = this.serverDraft && !this.stale ? draftAsPage(this.file, this.serverDraft) : base
+      const own = tb ? { ...content, ...ownOthers(content.others, this.headerSaved, tb.meta) } : content
+      input = buildSave(shown, own, () => this.normalize(shown.body))
+      // (Nothing but what others changed in the header: still another text than the file's.)
+      if (tb && shown === base) input ??= { baseRev: base.rev, meta: base.meta, body: base.body }
       sameAsFile = buildSave(this.file, content, () => this.normalize(this.file.body)) === null
-      // Typed on top of a commit whose links the server rewrote: based on the rev the
-      // sent text stood for, so the server rewrites this text too (docs/api.md).
-      const tb = this.textBase
-      if (input && shown === this.file && tb && tb.rev === this.file.rev && tb.base === this.lineage)
-        input = { ...input, baseRev: tb.base }
     } catch (e) {
       // The editor document had no Markdown form, or the editor is gone.
       this.fail(e)
@@ -1667,6 +1773,8 @@ export class SaveController {
     // and recognizes the draft that may have landed.
     if (!this.detached) this.persistNow()
     this.syncSent()
+    this.sentHeaders.push({ mark: formatMark(mark), meta: sent.meta })
+    if (this.sentHeaders.length > SENT_HEADERS) this.sentHeaders.shift()
     this.uncertain = true
     this.pageWork = this.clock() - started
     try {
@@ -1705,6 +1813,32 @@ export class SaveController {
     return this.observe(seq)
   }
 
+  // The rev the text is on, while that is not the file's (see textBase).
+  private typedOn() {
+    const tb = this.textBase
+    return tb && tb.rev === this.file.rev && tb.base === this.lineage && tb.base !== tb.rev ? tb : undefined
+  }
+
+  // The text the one on screen goes on from once the server has saved the draft this controller has as its own: its
+  // header, and its rev when that is not the rev of what was stored. Null when that text is not known.
+  private wentOnFrom(): { textRev?: string; meta: PageMeta } | null {
+    const d = this.serverDraft
+    if (!d) return null
+    // On a draft that was put on screen merged, it is on that and not on what was stored.
+    if (this.onMerged?.version === d.version) return this.onMerged
+    // (A version ends with the mark it was stored with.)
+    const sent = this.sentHeaders.findLast((s) => d.version.endsWith(`.${s.mark}`))
+    if (sent) return { meta: sent.meta }
+    // Stored before the page was opened again, and shown merged since: what was stored is not known.
+    return d.merged ? null : { meta: d.meta }
+  }
+
+  // The text stays on the rev it was typed on, while the file is at `rev`. `meta`: the header of the file it went
+  // with so far, which is the one it was typed on unless it was behind already.
+  private basedOn(rev: string, meta: PageMeta): TextBase {
+    return this.textBase?.base === this.lineage ? { ...this.textBase, rev } : { rev, base: this.lineage, meta }
+  }
+
   // Ask the server what it has and let the one decision deal with it.
   private async observe(seq: number): Promise<StepResult> {
     let page: Page
@@ -1738,11 +1872,12 @@ export class SaveController {
   // version we named.
   private committed(page: Page) {
     // 200 to a commit that named the version: the server checked it was that draft.
-    const { textRev: _textRev, ...file } = page
-    void _textRev
-    // The server rewrote links in what we sent (a page they name moved): the file is
-    // not the text in the editor plus nothing.
-    const rewritten = !!page.textRev && page.textRev !== page.rev
+    const { textRev: sent, merged, ...file } = page
+    const from = this.wentOnFrom()
+    const textRev = from?.textRev ?? sent ?? page.rev
+    // The server rewrote links in what we sent (a page they name moved), or merged it with
+    // what others saved: the file is not the text in the editor plus nothing.
+    const rewritten = textRev !== page.rev
     const typing = this.hasUnsaved()
     this.file = file
     this.textBase = undefined
@@ -1757,24 +1892,27 @@ export class SaveController {
       // the rewritten file: it is based on `textRev`, and the server makes the rewrite
       // again when it is stored. The editor still shows the old text, so a body
       // nobody edited still stands for that (`openBody` stays).
-      this.textBase = { rev: page.rev, base: page.textRev! }
-      this.lineage = page.textRev!
+      this.textBase = { rev: page.rev, base: textRev, meta: from?.meta ?? page.meta }
+      this.lineage = textRev
       // So that the browser's copy, if the tab closes before the next store, is
       // restored on textRev and not met as a change made elsewhere.
-      this.setOurs([{ ...oursOf(page.textRev!, file), onto: page.rev }])
-    } else this.openBody = page.body
+      this.setOurs([{ ...oursOf(textRev, file), onto: page.rev, ...(merged ? { merged } : {}) }])
+    } else {
+      this.openBody = page.body
+      this.headerSaved = {}
+    }
     // Text typed while the commit was out is not in the file. Its local draft
     // is rewritten on top of the new rev, and the loop stores it next.
     if (typing) {
       if (!this.detached) this.persistNow()
-      else if (this.draftToken !== undefined) this.opts.drafts?.rebase(this.draftToken, this.lineage, this.knownOurs())
+      else this.rebaseLocal()
     } else this.clearLocal()
     this.opts.onCommitted?.(file)
     this.announce(page.rev, null)
     this.settle()
     // Nothing typed: the editor takes the file as the server wrote it, so the old
     // link is not sent back by the next edit.
-    if (rewritten && !typing && !this.detached) this.opts.onExternalChange?.(file)
+    if (rewritten && !typing && !this.detached) this.opts.onExternalChange?.(merged ? { ...file, merged } : file)
   }
 }
 
@@ -1794,6 +1932,8 @@ const toServerDraft = (d: PageDraft): ServerDraft => ({
   meta: d.meta,
   body: d.body,
   updated: d.updated,
+  ...(d.merged ? { merged: d.merged, textRev: d.textRev } : {}),
 })
+const mergedOnly = (d: ServerDraft | null) => (d?.merged ? d : null)
 const sameServerDraft = (a: PageDraft | undefined, b: ServerDraft | null) =>
   (a?.version ?? null) === (b?.version ?? null)
