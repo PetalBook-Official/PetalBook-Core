@@ -16,6 +16,7 @@ import {
 } from '@tanstack/react-query'
 import { API_BASE, ApiError, enc, request } from './client'
 import { keys, useSession } from './hooks'
+import { appClients, clientOfTenant, mainClientOf } from '@/lib/tenantClient'
 import { administers } from '@/lib/access'
 import { runInScope, SCOPE_PARAM } from '@/lib/adminScope'
 import { HOME_TENANT, keepMadeFor, runInTenant } from '@/lib/currentTenant'
@@ -1329,6 +1330,22 @@ export class UnsendableValueError extends Error {
   }
 }
 
+// A limit or a lock on sharing changes which spaces are open, and what people may do in them: the lists, the list of
+// the open ones, a space opened by its address and the Share data are read again, in the client of the organization the
+// setting is for too (a site setting: in every one).
+function sharingChanged(qc: QueryClient, tenant: string | undefined): Promise<void>[] {
+  const org = tenant ? clientOfTenant(tenant) : undefined
+  const clients = new Set([qc, mainClientOf(qc), ...(tenant ? (org ? [org] : []) : appClients())])
+  return [...clients].flatMap((c) => [
+    c.invalidateQueries({ queryKey: keys.spaces }),
+    c.invalidateQueries({ queryKey: keys.openSpaces }),
+    c.invalidateQueries({ queryKey: ['openedSpace'] }),
+    c.invalidateQueries({
+      predicate: (q) => q.queryKey[0] === 'space' && (q.queryKey[2] === 'sharing' || q.queryKey[2] === 'members'),
+    }),
+  ])
+}
+
 export function usePutSetting() {
   const qc = useQueryClient()
   return useMutation({
@@ -1354,8 +1371,9 @@ export function usePutSetting() {
         return Promise.reject(new UnsendableValueError())
       return tenant ? adminApi.putTenantSetting(tenant, key, input) : adminApi.putSiteSetting(key, input)
     },
-    onSuccess: () =>
+    onSuccess: (_answer, { tenant, key }) =>
       Promise.all([
+        ...(key.startsWith('sharing.') ? sharingChanged(qc, tenant) : []),
         qc.invalidateQueries({ queryKey: ['admin', 'settings'] }),
         // A quota rule moves the totals the tenant shows, and what it is over.
         qc.invalidateQueries({ queryKey: keys.tenants }),

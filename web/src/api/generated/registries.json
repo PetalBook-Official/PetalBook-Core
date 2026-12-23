@@ -1104,6 +1104,11 @@
           "sensitive": false
         },
         {
+          "name": "space_sharing_changed",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "space_storage_moved",
           "site": false,
           "sensitive": false
@@ -1445,6 +1450,9 @@
     "daily.api",
     "publishing.site",
     "publishing.githubPages",
+    "sharing.maxOpen",
+    "sharing.maxEdit",
+    "sharing.spaceDefault",
     "attachments.autoCleanup",
     "attachments.autoCleanupDays",
     "daily.default",
@@ -1581,6 +1589,9 @@
     "registration.perHour": "lower",
     "sessions.idleDays": "lower",
     "sessions.maxDays": "lower",
+    "sharing.maxEdit": "order",
+    "sharing.maxOpen": "order",
+    "sharing.spaceDefault": "order",
     "signin.emailCode": "lower",
     "signin.lockout.enabled": "higher",
     "signin.lockout.minutes": "higher",

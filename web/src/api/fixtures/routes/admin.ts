@@ -69,6 +69,7 @@ import {
   type PersonRec,
 } from '../data/admin.ts'
 import type { FixtureData, SpaceData } from '../data/model.ts'
+import { openToOf } from '../data/sharing.ts'
 import type { UserRec } from '../data/people.ts'
 import { add, find, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { actsAsSite, contactOf, refuseSites } from '../places.ts'
@@ -171,6 +172,7 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
         }
       : null,
     view: A(c).views[id] ?? null,
+    openTo: openToOf(c.data, s),
     ...({ tenant: s.tenant ?? DEFAULT_TENANT } as object),
     ...extra,
     storage: {

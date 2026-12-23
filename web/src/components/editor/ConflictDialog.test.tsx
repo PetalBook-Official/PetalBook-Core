@@ -4,6 +4,7 @@ import { installDomShims, mount, press, settle, type FxMounted } from '@/testing
 import type { ConflictInfo } from '@/editor/saveController'
 import type { Page } from '@/api/types'
 import { t } from '@/i18n'
+import { absoluteTime } from '@/lib/time'
 import { ConflictDialog } from './ConflictDialog'
 
 // What the dialog suggests, and that it suggests nothing when nothing says which text is newer.
@@ -60,6 +61,12 @@ describe('the conflict dialog', () => {
       })
       expect(d.dialog.textContent!.includes(t.conflict.unsure)).toBe(main === null)
     })
+
+  it('says when a copy kept in this browser was written', async () => {
+    const writtenAt = Date.parse('2025-12-20T08:00:00Z')
+    const d = await open({ ...base, unsure: true, writtenAt })
+    expect(d.dialog.textContent).toContain(absoluteTime(new Date(writtenAt).toISOString()))
+  })
 
   it('takes the focus itself, so that Enter chooses nothing', async () => {
     const d = await open(cases['another draft'][0])

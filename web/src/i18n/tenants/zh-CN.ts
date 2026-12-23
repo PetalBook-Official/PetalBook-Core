@@ -319,6 +319,13 @@ export const tenantsZhCN = {
         after: '开始查看后通知本人',
         before: '先征求本人同意',
       },
+      'sharing.maxOpen': { organization: '组织的所有成员', members: '仅空间成员' },
+      'sharing.maxEdit': { organization: '组织的所有成员', members: '仅空间成员' },
+      'sharing.spaceDefault': {
+        organizationEdit: '组织的所有成员可以编辑',
+        organizationRead: '组织的所有成员可以阅读',
+        members: '仅空间成员',
+      },
       'exports.members': { readers: '能阅读空间的所有人', managers: '仅管理空间的人', off: '任何人都不可以' },
       'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
@@ -374,6 +381,7 @@ export const tenantsZhCN = {
       other: '其他',
       groups: '组',
       publishing: '发布',
+      sharing: '分享',
       drop: '中转站',
       feedback: '反馈',
       todos: '待办',
@@ -543,6 +551,9 @@ export const tenantsZhCN = {
       'language.default': '默认语言',
       'publishing.site': '空间可将页面发布为站点',
       'publishing.githubPages': '空间可通过 GitHub Pages 发布',
+      'sharing.maxOpen': '空间最多可对谁开放',
+      'sharing.maxEdit': '最多可允许谁编辑',
+      'sharing.spaceDefault': '新空间的常规访问权限',
       'exports.members': '可将页面、文件夹和空间下载为文件的对象',
       'exports.days': '导出文件保留的天数',
       'exports.maxBytes': '服务器上所有已存导出合计可占用的空间',
@@ -601,6 +612,12 @@ export const tenantsZhCN = {
         '不通知：本人不会收到通知。查看后通知：查看开始时通知本人。先征求同意：先询问本人，本人同意后才开始；如 24 小时内没有回应则自动开始，本人拒绝则不开始。组织只能设置得比全站更严格。',
       'admin.viewAs.approval':
         '开启后，每次以他人身份查看，以及管理员导出某人的数据，都需同一组织的另一位管理员批准。任何人都不能批准自己的请求，24 小时内无人处理则失效。在「用户」下的「审批」中处理。',
+      'sharing.maxOpen':
+        '空间的常规访问权限最多可开放到的范围。设为仅空间成员后，所有空间立即不再对组织的其他成员开放；已有的选择会保留，放宽限制后重新生效。空间成员不受影响。组织只能设置得比站点更严格。',
+      'sharing.maxEdit':
+        '空间是否可以允许组织的所有成员编辑。设为仅空间成员后，已设为可以编辑的空间按可以阅读处理。空间成员不受影响。组织只能设置得比站点更严格。',
+      'sharing.spaceDefault':
+        '新建空间时的常规访问权限。更改后不会开放或关闭现有空间。锁定后，组织的所有空间（包括现有空间）都使用此权限。个人空间不受影响。',
       'exports.members':
         '所有人：能阅读空间的人都可以将页面、文件夹或整个空间下载为 Markdown、HTML 或静态网站。仅管理者：只有管理空间的人可以下载。任何人都不可以：不允许下载（仍可打印）。组织只能设置得比站点更严格。',
       'exports.queueMax':

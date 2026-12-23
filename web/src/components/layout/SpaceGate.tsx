@@ -1,6 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { rememberSpace, useActiveSpace, useSpaces } from '@/api/hooks'
+import type { SpaceInfo } from '@/api/types'
+import { LostAccess } from '@/components/sharing/lostAccess'
+import { OpenSpaceNotice, viaOrganizationOnly } from '@/components/sharing/OpenSpaceNotice'
 import { ErrorState, PageFallback } from '@/components/common'
 import { TagColorsScope } from '@/components/TagChip'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -29,13 +32,24 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   const { spaces: all, resolving, failed } = useActiveSpace()
   const current = all.find((s) => s.id === space)
   const { pathname } = useLocation()
+  // A space open to the organization that is being looked at, kept: if its access goes while a page of it is open, the
+  // page stays, with what was typed in it.
+  const [held, setHeld] = useState<SpaceInfo | null>(null)
+  if (viaOrganizationOnly(current) && current !== held) setHeld(current!)
+  else if (current && !viaOrganizationOnly(current) && current.permissions.includes('read') && held?.id === space)
+    setHeld(null)
+  const kept = held?.id === space && /\/p\/[^/]+$/.test(pathname) ? held : null
+  // Not known yet, or not to be known now (the question failed): neither open nor gone, and the page stays meanwhile.
+  const unsure = !!kept && !current && (resolving || !!failed)
+  // Gone, or left with an administrator's way alone, which reads nothing without a view.
+  const lost = !!kept && !unsure && !current?.permissions.includes('read')
   // A space the current organization's list does not have may be one of another organization of the person's, or of
   // the personal home: the tab goes there (its verification step first, when it asks for one), and an address that
   // named another organization is written again for the place the space is in. Only then is it not found.
   const inList = spaces.data?.spaces.some((s) => s.id === space)
   const listed = inList ?? true
   const { adopt, current: tab, places } = useTenant()
-  const other = useOtherTenantOfSpace(space, !spaces.isPending && !listed, tab, places)
+  const other = useOtherTenantOfSpace(space, !spaces.isPending && !listed && !kept, tab, places)
   useEffect(() => {
     if (other.tenant) adopt(other.tenant)
   }, [other.tenant, adopt])
@@ -54,26 +68,33 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   // Every way out ends in the space, its organization's verification step, not found, or an error with a retry: the
   // move to the other place (adopt) is made at once, and a question about where the space is that failed says so.
   if (other.failed) return <ErrorState error={other.failed} message={other.failed.message} onRetry={other.retry} />
-  if (spaces.isPending || other.pending || other.tenant || resolving)
+  if (spaces.isPending || other.pending || other.tenant || (resolving && !current && !kept))
     return (
       <>
         {!bare && <TopBar />}
         <PageFallback />
       </>
     )
-  if (failed) return <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
-  if (!current) return <NotFoundPage message={t.editor.spaceMissing} />
-  if (current.disabled) return <SpaceDisabled space={current} />
+  if (failed && !kept) return <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
+  const shown = lost ? kept : (current ?? kept)
+  if (!shown) return <NotFoundPage message={t.editor.spaceMissing} />
+  if (shown.disabled) return <SpaceDisabled space={shown} />
   // An administrator who is not a member manages the space but reads it only in an audited view. The settings are the
   // managing: they open without one.
-  const outsider = current.role === ''
-  if (outsider && !current.permissions.includes('read') && !pathname.endsWith('/settings'))
-    return <AdminViewGate space={current} />
+  const outsider = shown.role === ''
+  if (outsider && !shown.permissions.includes('read') && !pathname.endsWith('/settings'))
+    return <AdminViewGate space={shown} />
   // A new key per space: nothing of the old one stays mounted.
   return (
     <>
-      <Reveal key={`view:${space}`} edge open={inOpenView(current)}>
-        {inOpenView(current) && <AdminViewBanner space={current} />}
+      <Reveal key={`view:${space}`} edge open={inOpenView(shown)}>
+        {inOpenView(shown) && <AdminViewBanner space={shown} />}
+      </Reveal>
+      <Reveal key={`open:${space}`} edge open={viaOrganizationOnly(current)}>
+        {current && viaOrganizationOnly(current) && <OpenSpaceNotice space={current} />}
+      </Reveal>
+      <Reveal key={`unsure:${space}`} edge open={!!kept && !!failed}>
+        {kept && failed && <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />}
       </Reveal>
       <ReadOnlyBar key={`readonly:${space}`} />
       <StorageNoticeBanner key={`storage:${space}`} />
@@ -81,8 +102,10 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
       {/* The tags' colors once for every chip of the space's pages (a list of hundreds of them among them). */}
       <TagColorsScope key={`tags:${space}`}>
         {/* A space that is archived or being restored waits here for its restore (RestoreGate). */}
-        <RestoreGate key={`restore:${space}`} space={current}>
-          <Outlet key={space} />
+        <RestoreGate key={`restore:${space}`} space={shown}>
+          <LostAccess value={lost}>
+            <Outlet key={space} />
+          </LostAccess>
         </RestoreGate>
       </TagColorsScope>
     </>

@@ -313,6 +313,9 @@ export const en: Messages = {
       committing: 'Saving version…',
       error: 'Could not save',
       offline: 'Offline, not saved',
+      notKept: 'Not saved, and not kept on this device',
+      notKeptHint:
+        'The storage on this device is full (it may hold other people’s unsaved texts) or not available. Keep this page open, and copy what matters first.',
       signedOut: 'Sign in again',
       retry: 'Try again',
       conflict: 'Conflict, not saved',
@@ -323,17 +326,17 @@ export const en: Messages = {
     saveVersionHint: 'Write the draft to the page and update the list (⌘S / Ctrl+S)',
     leaving: 'Saving version…',
     leaveFailed:
-      'Could not save to the server. Your text stays in this browser and will be used the next time you open this page on this device.',
+      'Could not save to the server. Your text stays on this device and will be used the next time you open this page here.',
     leaveDrafted:
       'The page file has not been updated, but your draft is on the server, which will write it to the file shortly.',
     leaveSignedOut:
-      'You have been signed out. Your text stays in this browser and will be used when you sign in again and come back to this page.',
+      'You have been signed out. Your text stays on this device and will be used when you sign in again here and come back to this page.',
     loadFailed: 'Could not load the page',
     notFound: 'This page was not found. It may have been deleted.',
     backToList: 'Back to the list',
     recoverTitle: 'Unsaved text from this page is still on this device',
     recoverHelp:
-      'The page is no longer on the server, but what you last typed here is still stored in this browser. You can restore it as a new page.',
+      'The page is no longer on the server, but what you last typed here is still kept on this device. You can restore it as a new page.',
     recover: 'Restore as a new page',
     recovering: 'Restoring…',
     recovered: 'Restored as a new page',
@@ -348,8 +351,10 @@ export const en: Messages = {
     deleteFailed: 'Could not delete the page',
     leaveConflict:
       'This page has an unresolved conflict. Your text is not lost: it is kept as a draft, and you choose which copy to keep the next time you open the page. Leave now?',
+    leaveNotKept:
+      'The latest changes could not be saved, and could not be kept on this device (its storage is full or not available). If you leave, the text is shown for you to copy and is lost when you close or reload. Leave now?',
     leaveUnsaved:
-      'The latest changes have not reached the server. They are kept in this browser and will be used the next time you open this page here. Leave now?',
+      'The latest changes have not reached the server. They are kept on this device and will be used the next time you open this page here. Leave now?',
     leftInConflict:
       'This page still has an unresolved conflict. Your text is kept as a draft; you choose which copy to keep the next time you open the page.',
     spaceMissing: 'This space does not exist, or you are not a member of it.',
@@ -687,8 +692,8 @@ export const en: Messages = {
     useTheirsHint: 'Delete my draft and load the file’s version',
     olderTitle: 'There is an older copy of your text here',
     olderDescription: (when) =>
-      `This text you wrote (${when}) was once saved as a draft on the server, but that draft is gone and the page file has a newer version. The copy exists only in this browser and is not lost. The file’s version is suggested; if this copy has something you still want, keep it.`,
-    olderMine: (when) => `Older copy in this browser (${when})`,
+      `This text you wrote (${when}) was once saved as a draft on the server, but that draft is gone and the page file has a newer version. The copy exists only on this device and is not lost. The file’s version is suggested; if this copy has something you still want, keep it.`,
+    olderMine: (when) => `Older copy on this device (${when})`,
     olderTheirs: 'Current version of the page file',
     olderKeepMine: 'Keep the older copy',
     olderKeepMineHint: 'Save this older copy on top of the latest version of the file',
@@ -1795,7 +1800,7 @@ export const en: Messages = {
         'Your content is on the server as a draft and is not lost. When the remote is back, the server writes it to the page. Until then “Save version” will not succeed. Click to try again.',
       commitLocal: 'Remote unreachable, content kept on this device',
       commitLocalHint:
-        'The latest content has not reached the server yet. It is kept in this browser and is not lost. Click to try again.',
+        'The latest content has not reached the server yet. It is kept on this device and is not lost. Click to try again.',
     },
   },
   modes: {
@@ -1816,14 +1821,19 @@ export const en: Messages = {
     staleRawResume: 'Continue editing it',
     staleRawDrop: 'Discard it',
     changedUnderBroken:
-      'This page was just updated elsewhere. Your unfinished source is still here (the browser has no room to set it aside). Once the header is fixed, it is used and overwrites the changes made there.',
+      'This page was just updated elsewhere. Your unfinished source is still here (this device has no room to set it aside). Once the header is fixed, it is used and overwrites the changes made there.',
     leaveBroken:
-      'The source with the unfixed header is not saved, and the browser has no room to keep it. If you leave now this text is gone. Leave anyway?',
+      'The source with the unfixed header is not saved, and this device has no room to keep it. If you leave now this text is gone. Leave anyway?',
     cannotSetAside:
-      'The browser’s storage is full, so this unfinished source cannot be set aside now. Fix it or discard it first, then continue with the other one.',
+      'The storage on this device is full, so this unfinished source cannot be set aside now. Fix it or discard it first, then continue with the other one.',
     rescued: {
       title: 'Text that could not be saved',
-      help: 'You were signed out while this was being typed, and the browser could not keep it. It is held here only until you close or reload this page. Copy it, sign in again (this page does not reload), then paste it back.',
+      help: 'This text could not be saved, and could not be kept on this device. It is held here only until you close or reload this page. Copy it, then paste it back into its page. If you have to sign in again, this page does not reload.',
+      keptTitle: 'Text kept on this device',
+      keptHelp: (when) =>
+        `This was written on ${when} and could not be saved to its page. The page or its space no longer exists, you can no longer edit it, or this version cannot read its format. The text stays on this device until you discard it.`,
+      keptMore: (n) => `${plural(n, 'more text', 'more texts')} will be shown after this one.`,
+      later: 'Not now',
       copy: 'Copy',
       copied: 'Copied',
       copyFailed: 'Could not copy: select the text and copy it by hand',

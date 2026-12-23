@@ -161,6 +161,9 @@ export function tenantClient(main: QueryClient, who: string | null, tenant: stri
   return client
 }
 
+// The site's client and every organization's: for a change that any of them may show.
+export const appClients = (): QueryClient[] => (owner ? [owner.main, ...made.values()] : [])
+
 // The person signed out (or another signed in): every organization's cache is dropped.
 export function forgetTenantClients(): void {
   made.clear()
