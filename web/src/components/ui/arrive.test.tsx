@@ -671,7 +671,7 @@ describe('a page that is opened', () => {
 
   it('that waits: its placeholder travels, and what comes before that was well seen', async () => {
     const at = vi.spyOn(performance, 'now')
-    for (const [ms, travelling] of [
+    for (const [ms, moving] of [
       [100, ['skeleton', 'late']],
       [400, ['skeleton']],
     ] as const) {
@@ -681,7 +681,7 @@ describe('a page that is opened', () => {
       await show(<Pages page="late" />)
       at.mockReturnValue(10_000 + ms)
       await show(<Pages page="late" ready />)
-      expect(travels()).toEqual(travelling)
+      expect(travels()).toEqual(moving)
     }
   })
 
