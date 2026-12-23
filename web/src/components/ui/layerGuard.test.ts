@@ -52,6 +52,26 @@ describe('layers and the back of a phone', () => {
     for (const f of BY_HAND) expect(read(f), f).toMatch(/\buseLayer\(/)
   })
 
+  // An app that slides the page away under the finger has to know that beforehand.
+  it('what asks before the page is left says so', () => {
+    const asking = files.filter((f) => /\buseBlocker\(/.test(read(f)))
+    expect(asking.length).toBeGreaterThanOrEqual(3)
+    for (const f of asking) expect(read(f), f).toMatch(/\buseAsksToLeave\(/)
+  })
+
+  // It would follow the finger all the way, and come back. (The dialog of a space's general access does.)
+  it('a dialog that does not close while it is sending says that it is', () => {
+    const refusing = files
+      .filter((f) => f !== 'components/sharing/MembersAccess.tsx')
+      .flatMap((f) =>
+        (read(f)!.match(/<\w*Dialog\b[^\n]*onOpenChange=\{\(o\) => !o && !\w+ && [^\n]*/g) ?? []).map((l) => [f, l]),
+      )
+    expect(refusing.length).toBeGreaterThanOrEqual(4)
+    // (With `asks` it moves only a little at any time.)
+    for (const [f, line] of refusing.filter(([, line]) => !/ asks /.test(line!)))
+      expect(line, f).toContain(`busy={${/&& !(\w+) &&/.exec(line!)![1]}}`)
+  })
+
   // In an app the layer goes with the finger (lib/backing), which has to know its element. The version history has none
   // of its own: it is the page, and only fades.
   it('each says what of it moves', () => {
