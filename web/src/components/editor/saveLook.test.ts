@@ -22,17 +22,27 @@ async function load(lang: 'zh-CN' | 'en-US') {
     signedOut: error(401, 'unauthenticated', 'x'),
     quota: error(403, 'quota_exceeded', 'x'),
     big: error(413, 'file_too_large', 'x', { limit: 2048, size: 5120, name: 'a' }),
-    other: error(500, 'internal', 'boom'),
+    other: error(400, 'invalid', 'boom'),
+    fault: error(500, 'internal', 'boom'),
+    // Something in between answered for the server (api/client): no refusal to read, only its status.
+    gateway: Object.assign(error(0, 'network', 'network'), { answered: 502 }),
   }
   const look = (
     state: SaveState,
-    more: { e?: keyof typeof errors; draftSafe?: boolean; kept?: boolean; local?: boolean } = {},
+    more: {
+      e?: keyof typeof errors
+      draftSafe?: boolean
+      kept?: boolean
+      local?: boolean
+      headerBroken?: boolean
+    } = {},
   ) =>
     saveLook({
       snapshot: { state, ...(more.e ? { error: errors[more.e] } : {}) },
       draftSafe: more.draftSafe ?? false,
       kept: more.kept ?? true,
       local: more.local ?? false,
+      headerBroken: more.headerBroken,
       savedAt: new Date(NOW).toISOString(),
       now: NOW,
     })
@@ -57,7 +67,9 @@ const TABLE: [string, Parameters<Look>, SaveIcon, SaveIcon, SaveLook['tone'], Sa
     'warning',
     'retry',
   ],
-  ['remote unavailable', ['error', { e: 'unavailable' }], 'cloud-off', 'triangle-alert', 'warning', 'retry'],
+  ['remote unavailable', ['error', { e: 'unavailable' }], 'cloud-alert', 'triangle-alert', 'warning', 'retry'],
+  ['a fault of the server', ['error', { e: 'fault' }], 'cloud-alert', 'triangle-alert', 'warning', 'retry'],
+  ['a gateway’s fault', ['error', { e: 'gateway' }], 'cloud-alert', 'triangle-alert', 'warning', 'retry'],
   ['signed out', ['error', { e: 'signedOut' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['over the quota', ['error', { e: 'quota' }], 'cloud-alert', 'triangle-alert', 'warning', undefined],
   ['file too large', ['error', { e: 'big' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
@@ -107,6 +119,23 @@ describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
     expect(at(-3_600_000)).not.toContain(t.time.justNow)
   })
 
+  it.each(['fault', 'gateway'] as const)(
+    'says of %s that the text is kept and when it goes again, not offline',
+    async (e) => {
+      const { look, t } = await load(lang)
+      for (const local of [false, true]) {
+        const l = look('error', { e, local })
+        expect(l.text).toBe(local ? t.local.save.faultKept : t.editor.save.faultKept)
+        expect(l.text).not.toMatch(/离线|offline/i)
+        // Nothing sends it by itself (editor/saveController): the next typing does, or the button.
+        expect(l.text).not.toMatch(/自动|by itself|automatically/i)
+        expect(l.text).toMatch(lang === 'zh-CN' ? /继续输入.*重试/ : /type.*Try again/)
+      }
+      // With all of it on the server already, it is the version that could not be saved.
+      expect(look('error', { e, draftSafe: true }).text).toBe(t.editor.save.failedDrafted)
+    },
+  )
+
   it('adds what the error itself says', async () => {
     const { look } = await load(lang)
     expect(look('error', { e: 'other' }).text).toContain('boom')
@@ -115,19 +144,53 @@ describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
 })
 
 describe('text that this device could not keep', () => {
-  it.each(['zh-CN', 'en-US'] as const)('is said to be on the open page alone (%s)', async (lang) => {
+  it.each(['zh-CN', 'en-US'] as const)('is said to be on the open page alone, after a failure (%s)', async (lang) => {
     const { look, t } = await load(lang)
-    for (const state of ['dirty', 'storing', 'error'] as const) {
-      const l = look(state, { kept: false, ...(state === 'error' ? { e: 'offline' as const } : {}) })
-      expect([l.icon, l.tone]).toEqual(['triangle-alert', 'destructive'])
-      expect(l.text).toContain(t.editor.save.notKept)
-      expect(l.text).toContain(t.editor.save.notKeptHint)
-      expect(l.action).toBe(state === 'error' ? 'retry' : undefined)
+    const l = look('error', { kept: false, e: 'offline' })
+    expect([l.icon, l.tone]).toEqual(['triangle-alert', 'destructive'])
+    expect(l.text).toContain(t.editor.save.notKept)
+    expect(l.text).toContain(t.editor.save.notKeptHint)
+    expect(l.action).toBe('retry')
+  })
+
+  // A full or blocked storage with a server that answers: each burst of typing is no alarm.
+  it.each(['zh-CN', 'en-US'] as const)('is only being saved while it is on its way (%s)', async (lang) => {
+    const { look, t } = await load(lang)
+    for (const state of ['dirty', 'storing'] as const) {
+      const l = look(state, { kept: false })
+      expect([l.icon, l.tone, l.text]).toEqual(['cloud-upload', 'muted', t.editor.save.sendingUnkept])
+      expect(l.text).not.toMatch(/设备|device/)
     }
   })
 
   it('changes nothing while the server has all of it', async () => {
     const { look, t } = await load('en-US')
     expect(look('saved', { kept: false, draftSafe: true }).text).not.toContain(t.editor.save.notKept)
+  })
+})
+
+describe('a header that cannot be read', () => {
+  it.each(['zh-CN', 'en-US'] as const)('is a state not saved, never a tick (%s)', async (lang) => {
+    const { look, t } = await load(lang)
+    for (const state of ['saved', 'drafted', 'dirty', 'storing', 'committing'] as const)
+      for (const local of [false, true]) {
+        const l = look(state, { draftSafe: true, local, headerBroken: true })
+        expect([l.icon, l.tone]).toEqual([local ? 'triangle-alert' : 'cloud-alert', 'warning'])
+        expect(l.text).toBe(t.editor.save.headerBroken)
+      }
+    // A failure says more.
+    expect(look('error', { e: 'offline', headerBroken: true }).icon).toBe('cloud-off')
+  })
+})
+
+describe('the name of the state, which does not age', () => {
+  it.each(['zh-CN', 'en-US'] as const)('has no time in it (%s)', async (lang) => {
+    const { look, t } = await load(lang)
+    for (const state of ['saved', 'drafted'] as const) {
+      const l = look(state, { draftSafe: true })
+      expect(l.name).toBeDefined()
+      expect(l.name).not.toContain(t.time.justNow)
+    }
+    expect(look('dirty').name).toBeUndefined()
   })
 })

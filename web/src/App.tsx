@@ -177,7 +177,7 @@ const later = (
   kind?: RouteKind,
   title?: () => string,
   icon?: LucideIcon,
-  more?: { back?: boolean; below?: boolean; above?: ReactNode },
+  more?: { back?: boolean; below?: boolean; counted?: boolean; above?: ReactNode },
 ) => <Page waiting={kind ? <RouteWaiting kind={kind} title={title} icon={icon} {...more} /> : <PageFallback />} />
 
 // A request refused with 403 feature_off means what is on screen is out of date: the features are read again, and what
@@ -324,7 +324,10 @@ const pages: RouteObject[] = [
     element: later(TodosPage, 'narrow', () => ttd.title, PAGE_ICONS.todos, { back: true, above: <OverTodos /> }),
   },
   // Every space of the person, to find one and to pin it.
-  { path: 'spaces', element: later(AllSpacesPage, 'list', () => t.spaces.allSpaces, PAGE_ICONS.spaces) },
+  {
+    path: 'spaces',
+    element: later(AllSpacesPage, 'list', () => t.spaces.allSpaces, PAGE_ICONS.spaces, { counted: true }),
+  },
   { path: 'admin/*', element: <AdminGate /> },
   {
     path: 's/:space',
@@ -334,14 +337,20 @@ const pages: RouteObject[] = [
       { path: 'recent', element: <RecentList /> },
       { path: 'f/*', element: <FolderList /> },
       { path: 't/*', element: <TagList /> },
-      { path: 'tags', element: later(TagsPage, 'list', () => t.tags.title, PAGE_ICONS.tags) },
+      { path: 'tags', element: later(TagsPage, 'list', () => t.tags.title, PAGE_ICONS.tags, { counted: true }) },
       // Every folder of the space, searchable: the sidebar lists only the first few.
-      { path: 'folders', element: later(AllFoldersPage, 'list', () => t.allFolders.title, PAGE_ICONS.folders) },
+      {
+        path: 'folders',
+        element: later(AllFoldersPage, 'list', () => t.allFolders.title, PAGE_ICONS.folders, { counted: true }),
+      },
       { path: 'search', element: <SearchList /> },
       { path: 'import', element: later(ImportPage, 'import', () => t.import.title, PAGE_ICONS.import) },
       {
         path: 'check',
-        element: later(CheckPage, 'list', () => t.general.checkTitle, PAGE_ICONS.check, { above: <OverCheck /> }),
+        element: later(CheckPage, 'list', () => t.general.checkTitle, PAGE_ICONS.check, {
+          counted: true,
+          above: <OverCheck />,
+        }),
       },
       { path: 'p/:id', element: later(PageEditor, 'editor') },
       { path: '*', element: <NotFoundPage /> },

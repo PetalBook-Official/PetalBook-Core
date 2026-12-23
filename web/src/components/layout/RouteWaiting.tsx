@@ -24,6 +24,7 @@ export function RouteWaiting({
   icon,
   back,
   below,
+  counted,
   above,
 }: {
   kind: RouteKind
@@ -33,6 +34,8 @@ export function RouteWaiting({
   back?: boolean
   // On a phone the bar at the bottom has its name, and it has no bar of its own.
   below?: boolean
+  // On a phone a count stands under its name (PageHeading).
+  counted?: boolean
   above?: ReactNode
 }) {
   const name = title?.()
@@ -49,13 +52,20 @@ export function RouteWaiting({
     <RouteSkeleton
       kind={kind}
       bar={bar}
-      heading={over && <PageHeading ref={heading}>{over}</PageHeading>}
+      heading={
+        over && (
+          <PageHeading ref={heading} counted={counted}>
+            {over}
+          </PageHeading>
+        )
+      }
       above={above}
     />
   )
 }
 
-// Home, waited for. On a phone its bar has the name of the space (HomePage), which is not known yet.
+// Home, waited for. On a phone its bar has no name at first: the space's stands over the greeting, and the skeleton has a
+// line for it (HomeSkeleton).
 export function HomeWaiting() {
   const phone = useIsMobile()
   return <RouteWaiting kind="home" title={phone ? undefined : () => t.nav.home} icon={PAGE_ICONS.home} />

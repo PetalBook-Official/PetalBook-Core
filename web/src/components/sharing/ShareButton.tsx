@@ -1,5 +1,5 @@
 // The way to the Share dialog in a top bar: an icon and a word, the icon alone where the bar is narrow, and on its last
-// step the "…" menu alone, which always has it.
+// step the "…" menu alone, which has it. Home has no such menu: its bar is never that full (TopBar's least widths).
 
 import { UserPlus } from 'lucide-react'
 import { useSession } from '@/api/hooks'

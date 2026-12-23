@@ -65,7 +65,11 @@ export function BarPageTitle({
         <span
           className={`grid min-w-0 transition-[grid-template-columns] duration-base ease-move motion-reduce:transition-none ${away ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,0fr)]'}`}
         >
-          <span className={`${words} truncate ${away ? 'pl-3.5 pointer-fine:pl-0' : 'invisible'}`}>{text}</span>
+          <span
+            className={`${words} truncate transition-[padding,visibility] duration-base ease-move motion-reduce:transition-none ${away ? 'pl-3.5 pointer-fine:pl-0' : 'invisible'}`}
+          >
+            {text}
+          </span>
         </span>
         <span className="flex shrink-0">{end}</span>
       </span>

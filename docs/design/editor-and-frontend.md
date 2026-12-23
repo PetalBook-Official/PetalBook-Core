@@ -229,7 +229,9 @@ here). The UI supports Chinese and English from the first phase.
 - The save state is one icon beside the page's title in the top bar: in the title's
   capsule on a phone, after the path on a wider window, at the start of a peek's
   actions, and there while the history is open. A cloud is a server, a laptop this
-  computer; the shape, not the color, tells offline from a failure. A press says the
+  computer; the shape, not the color, tells offline from a failure. Offline is only a
+  server that cannot be reached: any 5xx answer is a failure, and the text goes again
+  with the next typing or "Try again". A press says the
   state in one sentence, with "Try again" or "Resolve…" where there is something to
   do, and leaves the keyboard up. A screen reader hears a failure or a conflict as it
   comes and the save after it, not autosaves. A state shows for a second at least,
@@ -413,17 +415,26 @@ stylesheet, `web/src/bars.css`.
   capsule of its own, once the big title has gone under the bar; folders and every
   list have their name over the list for that (under 768 px), and home its greeting.
   Nothing stands in the middle of the bar. A wide touch screen has the sidebar's
-  button, Back and the path. A button alone is a circle of 36 px. Buttons that belong
-  together share one capsule (`BarGroup`): 38 px high, buttons of 36 px with 8 px
-  between them, so that each has 44 px to a finger, and 5 px at the ends, with no
-  border or ground of their own. The bell
-  is a circle, and shares a capsule with the downloads where there are any. The save
-  state is an icon in the title's capsule (8.3). What is selected in a capsule is told
-  by its icon, in the theme's color with bolder lines (the star solid), with no
-  ground under it. On a phone the views of a list are one button with a menu. With
-  large text on a phone a round button takes no more than 12 % of the screen's width.
-  The main action of a list ("New
-  page") keeps its color, with round ends. Icons are 20 px and tap areas 44 px.
+  button, Back and the path. All that floats in the bar is 44 px high. A button alone
+  is a circle of that. Buttons that belong together share one capsule (`BarGroup`),
+  each in 44 px of it and 4 px at the ends, with no border or ground of their own. The
+  bell is a circle, and shares a capsule with the downloads where there are any. The
+  save state is an icon in the title's capsule (8.3). With large text on a phone a
+  round button takes no more than 12 % of the screen's width, and 44 px at least. The
+  main action of a list ("New page") keeps its color, with round ends. Icons are 20 px
+  and tap areas 44 px.
+- **What is selected.** One of several in a capsule (`BarChoice`: a list's views, a
+  document's editing modes) has a pill under it: 36 px high, as wide as its place of
+  46 px, round at the ends, 4 px inside the capsule. On a change it slides there in
+  200 ms and can turn on its way; with less motion, and when the buttons themselves
+  move (words, the text's size, folding) or none was chosen before, it is simply
+  there. Its color is the capsule's with about 13 % of the theme's primary color in it,
+  22 % on a dark page, less where a theme's icon would be under 3:1 against it (one
+  variable, `--bar-pill-tint`). The icon is in the theme's color with bolder lines. A
+  switch of its own (the star, solid when set) has no ground, and "…" is never under
+  the pill. With the system's colors the pill is gone and the chosen button has the
+  system's color for it. On a phone a list's views are two buttons, and one button
+  with a menu only where they do not fit.
 - **The format bar**, from 768 px, is a capsule of 36 px in a strip of its own, 12 px
   from the sides and 4 px from what is above and below; its "More" is at the end.
   Under 768 px there is none (8.6). Where nothing can be written there is no strip.
@@ -439,7 +450,13 @@ stylesheet, `web/src/bars.css`.
   the device. First the words of the buttons go. Then the buttons used least go into the
   "…" menu: a document's links, reminder and history. Then the reading and editing
   switch becomes one button, and last "Save version" and "Share" go into the menu. The star, that
-  one button, "…" and Back always stay, and the title is cut with an ellipsis. Share
+  one button, "…" and Back always stay, and the title is cut with an ellipsis. Home has no "…" menu, and its bar leaves room for "Share" at
+every width and size of text.
+- **The path** (from 768 px) never cuts a name to a few letters. The bar folds for
+  the current folder's name first. Where the names still do not all fit, the levels
+  in the middle go into "…", then all above the current folder, which stands whole;
+  where even that does not fit no path is drawn, only Back, and a screen reader
+  still has it.
 
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's

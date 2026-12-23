@@ -5,6 +5,10 @@
 :root {
     /* What floats has the page's own ground, a hair line and two soft shadows. */
     --bar-ground: var(--background);
+    /* The pill under a chosen one (BarChoice): the capsule's ground with this much of the theme's color in it. The color
+       is the one line to change. A theme whose icon would not be 3:1 against it has a share of its own (bars.test). */
+    --bar-pill-tint: var(--primary);
+    --bar-pill-mix: 13%;
     --bar-shadow:
         0 0 0 0.5px color-mix(in oklch, var(--foreground) 12%, transparent), 0 1px 2px rgb(0 0 0 / 0.06),
         0 4px 14px rgb(0 0 0 / 0.09);
@@ -13,6 +17,17 @@
     /* On a dark page a shadow alone lifts nothing: the ground is lighter (oklch 0.26 on the plain theme's 0.145). */
     --bar-ground: color-mix(in oklab, var(--background), var(--foreground) 13.7%);
     --bar-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 4px 14px rgb(0 0 0 / 0.5);
+    --bar-pill-mix: 22%;
+}
+/* The dark themes where the theme's color in the pill would leave the icon under 3:1. */
+html[data-palette="nord"].dark {
+    --bar-pill-mix: 21%;
+}
+html[data-palette="solarized"].dark {
+    --bar-pill-mix: 13%;
+}
+html[data-palette="gruvbox"].dark {
+    --bar-pill-mix: 11%;
 }
 
 @media (pointer: coarse) {
@@ -89,9 +104,10 @@
         border-radius: 9999px;
         background-color: var(--bar-ground);
         box-shadow: var(--bar-shadow);
-    }
-    .bar-button:not(.bar-group *, [data-slot="window-buttons"] *) {
+        /* No line of its own. The border stays, unseen, for the system's colors to draw; the ground goes under it, or a
+           button that clips its ground to the padding has a ring of the page around it. */
         border-color: transparent;
+        background-clip: border-box;
     }
     .bar-button:not(.bar-group *, [data-slot="window-buttons"] *):focus-visible {
         box-shadow:
@@ -101,16 +117,25 @@
 
     /* A document's name beside Back: a capsule as wide as the name. */
     [data-slot="bar-page-title"] {
-        height: 2.25rem;
+        height: var(--bar-button, 2.75rem);
         padding-inline: 0.875rem;
-        line-height: 2.25rem;
+        line-height: var(--bar-button, 2.75rem);
     }
     /* With the save state at its end it is a circle of that alone until the name opens out. */
     [data-slot="bar-page-title"][data-end] {
         padding-inline: 0;
     }
 
-    /* Buttons that belong together share one ground: 38 px round buttons of 36. */
+    /* All that floats in a bar is 44 px high; alone, a button is that wide too. */
+    header[data-fold] {
+        --bar-button: 2.75rem;
+    }
+    header[data-fold] :is(.bar-button, [data-slot="bar-page-title"] [data-slot="save-state"]) {
+        min-width: var(--bar-button);
+        height: var(--bar-button);
+    }
+
+    /* Buttons that belong together share one ground, each in 44 px of it. */
     [data-slot="bar-actions"] {
         gap: 0.5rem;
     }
@@ -118,13 +143,14 @@
         display: flex;
         flex-shrink: 0;
         align-items: center;
-        gap: min(0.5rem, 2.5vw);
-        height: 2.375rem;
-        padding-inline: 0.3125rem;
+        height: var(--bar-button, 2.75rem);
+        padding-inline: 0.25rem;
+    }
+    header[data-fold] .bar-group .bar-button {
+        height: calc(var(--bar-button) - 0.5rem);
     }
     /* `data-n`: how many are shown at this step of the bar (layout/TopBar). One alone is a circle like the way back. */
     .bar-group[data-n="1"]:not([role="toolbar"]) {
-        height: 2.25rem;
         padding-inline: 0;
     }
     .bar-group[data-n="0"] {
@@ -144,6 +170,41 @@
         border-radius: 9999px;
     }
 
+    /* One of several (BarChoice): each in a place of 46 px, and under the chosen one a pill as wide as its place, 4 px
+       from the capsule above and below, round as it is. The focus ring goes round the same shape. */
+    .bar-group .bar-choice {
+        position: relative;
+        gap: 0;
+        padding: 0;
+        border-width: 0;
+    }
+    .bar-group .bar-choice > button {
+        position: relative;
+        width: calc(var(--bar-button, 2.75rem) + 0.125rem);
+        height: calc(var(--bar-button, 2.75rem) - 0.5rem);
+        border-radius: 9999px;
+    }
+    .bar-choice > [data-slot="bar-pill"] {
+        display: block;
+        position: absolute;
+        top: calc(50% - (var(--bar-button, 2.75rem) - 0.5rem) / 2);
+        left: 0;
+        height: calc(var(--bar-button, 2.75rem) - 0.5rem);
+        border-radius: 9999px;
+        background-color: color-mix(in oklab, var(--bar-ground), var(--bar-pill-tint) var(--bar-pill-mix));
+    }
+    .bar-choice > [data-slot="bar-pill"][data-gone] {
+        display: none;
+    }
+    .bar-choice > [data-slot="bar-pill"][data-slide] {
+        transition: translate var(--transition-duration-base) var(--ease-move);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .bar-choice > [data-slot="bar-pill"][data-slide] {
+            transition: none;
+        }
+    }
+
     /* The format bar, in the middle of a strip of its own. Its tap areas reach over its edges. */
     .bar-capsule {
         padding-inline: 0.5rem;
@@ -161,8 +222,9 @@
     }
 
     /* ---- what is selected ----
-       Told by the icon alone, without a ground: the theme color, and a shape (a heavier line, a solid star), since the
-       color by itself is too near the muted one of the others. Every ground is painted with `--muted`. No element names
+       On the button itself by the icon alone: the theme color, and a shape (a heavier line, a solid star), since the
+       color by itself is too near the muted one of the others. A choice of one among several has the pill under it as
+       well; a switch of its own (the star) has no ground. Every ground of a button is painted with `--muted`. No element names
        here: the rule for the system's colors below has the same weight and comes later. */
     :is(.bar-group, .bar-capsule) [aria-pressed="true"] {
         --muted: transparent;
@@ -185,17 +247,15 @@
    nothing at a normal size), so that Back, the buttons and the save state still fit side by side. */
 @media (pointer: coarse) and (max-width: 767px) {
     header[data-fold] {
-        --bar-button: min(2.25rem, 12vw);
+        --bar-button: min(2.75rem, max(12vw, 44px));
     }
-    header[data-fold] :is(.bar-button:not(.px-3), [data-slot="save-state"]) {
+    header[data-fold] :is(.bar-button:not(.px-3), [data-slot="save-state"]),
+    header:not([data-fold="0"]) [class*="fold-1:px-0"],
+    header[data-fold="4"] [class*="fold-4:px-0"] {
         max-width: var(--bar-button);
-        max-height: var(--bar-button);
     }
     header[data-fold] :is(.bar-button, [data-slot="save-state"])::after {
         inset: min(0px, calc((100% - min(2.75rem, 14vw)) / 2));
-    }
-    header[data-fold] :is([data-slot="bar-page-title"][data-end], .bar-group[data-n="1"]:not([role="toolbar"])) {
-        height: var(--bar-button);
     }
 }
 
@@ -204,6 +264,10 @@
 @media (pointer: coarse) and (forced-colors: active) {
     .bar-strip::after {
         content: none;
+    }
+    /* A pill would vanish into the system's ground: the chosen button says it itself (below). */
+    .bar-choice > [data-slot="bar-pill"] {
+        display: none;
     }
     .bar-group,
     .bar-capsule,

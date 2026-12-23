@@ -67,6 +67,25 @@ describe('what counts as an answer', () => {
     expect(save.error).toMatchObject({ code: 'network', status: 0 })
   })
 
+  it.each([500, 502, 504])('says that something answered %i to a draft: the network is there', async (status) => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    const page = await api.getPage(id)
+    net.fault(/\/draft$/, { kind: 'answer', status, body: '<html>Bad gateway</html>' })
+    const save = watch(api.putDraft(id, { baseRev: page.rev, prev: '', meta: page.meta, body: 'typed\n' }))
+    await pass(60_000)
+    // Still a write that may or may not have been made.
+    expect(save.error).toMatchObject({ code: 'network', status: 0, lost: 'unknown', answered: status })
+  })
+
+  it('says nothing of the kind of a page of another server, or of no answer at all', async () => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    const page = await api.getPage(id)
+    net.fault(/\/draft$/, { kind: 'answer', status: 200, body: '<html>Welcome</html>' })
+    const save = watch(api.putDraft(id, { baseRev: page.rev, prev: '', meta: page.meta, body: 'typed\n' }))
+    await pass(60_000)
+    expect(save.error!.answered).toBeUndefined()
+  })
+
   it.each([401, 403])('a foreign %i, empty or not, signs nobody out', async (status) => {
     const told = vi.fn()
     const off = onSignedOut(told)

@@ -21,7 +21,7 @@ afterEach(async () => {
 })
 
 const failed = (e: Error): SaveSnapshot => ({ state: 'error', error: e })
-const broken = failed(new ApiError(500, 'internal', 'boom'))
+const broken = failed(new ApiError(400, 'invalid', 'boom'))
 const at = '2026-12-23T12:00:00Z'
 const noop = () => undefined
 
@@ -199,7 +199,7 @@ describe('what a screen reader hears of saving', () => {
     const said = alert()
     expect(said).toContain(t.editor.save.failed)
     const node = host!.querySelector('[role="alert"]')!.firstChild
-    await to(failed(new ApiError(500, 'internal', 'boom again')))
+    await to(failed(new ApiError(400, 'invalid', 'boom again')))
     expect(alert()).toBe(said)
     expect(host!.querySelector('[role="alert"]')!.firstChild).toBe(node)
     await to({ state: 'drafted' })
@@ -221,5 +221,80 @@ describe('what a screen reader hears of saving', () => {
     await to({ state: 'committing' })
     await to({ state: 'saved' })
     expect(status()).not.toBe('')
+  })
+})
+
+// The indicator, to be shown again with other props.
+async function live(snapshot: SaveSnapshot) {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  const onRetry = vi.fn()
+  const to = (snapshot: SaveSnapshot, retrying = false) =>
+    act(async () =>
+      root!.render(
+        <>
+          <SaveNews snapshot={snapshot} draftSafe={false} kept savedAt={at} retrying={retrying} />
+          <SaveIndicator
+            snapshot={snapshot}
+            draftSafe={false}
+            kept
+            savedAt={at}
+            retrying={retrying}
+            onRetry={onRetry}
+            onOpenConflict={noop}
+          />
+        </>,
+      ),
+    )
+  await to(snapshot)
+  return { to, onRetry, icon: host.querySelector<HTMLButtonElement>('button[data-slot="save-state"]')! }
+}
+const heard = (role: 'alert' | 'status') => host!.querySelector(`[role="${role}"]`)!.textContent
+
+describe('a retry that is running', () => {
+  it('says so, with a button that stays and does nothing', async () => {
+    const w = await live(broken)
+    await tap(w.icon)
+    await opened()
+    await w.to(broken, true)
+    expect(popover()!.textContent).toContain(t.editor.save.retrying)
+    expect(action()!.getAttribute('aria-disabled')).toBe('true')
+    expect(action()!.disabled).toBe(false)
+    await click(action()!)
+    expect(w.onRetry).not.toHaveBeenCalled()
+    expect(heard('status')).toBe(t.editor.save.retrying)
+  })
+
+  it('says its failure again, though it is the same one', async () => {
+    const w = await live({ state: 'saved' })
+    await w.to(broken)
+    const first = heard('alert')
+    expect(first).not.toBe('')
+    await w.to(broken, true)
+    expect(heard('alert')).toBe('')
+    await w.to({ ...broken })
+    expect(heard('alert')).toBe(first)
+  })
+
+  it('leaves the focus in the popover when it works and the button goes', async () => {
+    const w = await live(broken)
+    await tap(w.icon)
+    await opened()
+    await act(async () => action()!.focus())
+    await w.to({ state: 'drafted' })
+    expect(popover()!.querySelector('button')).toBeNull()
+    expect(popover()!.contains(document.activeElement)).toBe(true)
+  })
+})
+
+describe('the name of a saved page’s button', () => {
+  it('has no time, which would go stale; the sentence has it', async () => {
+    const w = await live({ state: 'saved' })
+    expect(w.icon.getAttribute('aria-label')).toBe(t.fmt.labeled(t.editor.save.label, t.editor.save.upToDateName))
+    expect(w.icon.getAttribute('title')).toBe(t.editor.save.upToDateName)
+    await tap(w.icon)
+    await opened()
+    expect(popover()!.textContent).not.toBe(t.editor.save.upToDateName)
   })
 })

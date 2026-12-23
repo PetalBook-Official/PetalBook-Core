@@ -103,7 +103,11 @@ export default function AllSpacesPage() {
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-spaces-page">
-        <PageHeading ref={heading} note={spaces.data && tab === 'mine' && t.spaces.allSpacesSummary(all.length)}>
+        <PageHeading
+          ref={heading}
+          counted={tab === 'mine'}
+          note={spaces.data && tab === 'mine' && t.spaces.allSpacesSummary(all.length)}
+        >
           {t.spaces.allSpaces}
         </PageHeading>
         {openOrg && (
