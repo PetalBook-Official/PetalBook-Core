@@ -89,6 +89,7 @@ A change of theme or palette touches every element. A transition on each of them
 | Sheet, drawer | 250 ms, `ease-move` | 200 ms, `ease-leave` |
 | Floating bar | 200 ms, `ease-enter` | 150 ms |
 | A phone's editing bar with no keyboard on the screen | 250 ms, `ease-enter` | 150 ms, `ease-leave` |
+| Tools of the editing bar, as it widens or narrows (`Rows`) | 200 ms | 150 ms |
 | Top bar, while a phone held sideways is typed on | 200 ms, `ease-move` | 200 ms, `ease-move` |
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
 
