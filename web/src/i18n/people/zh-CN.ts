@@ -22,6 +22,7 @@ export const peopleZhCN = {
   alreadyIn: '已在其中',
   selected: (n: number) => `已选 ${n} 个`,
   clearSelected: '清空已选',
+  unpick: (name: string) => `取消选择 ${name}`,
   addSelected: (n: number) => `添加 ${n} 个`,
   adding: '正在添加……',
   addedN: (n: number) => `已添加 ${n} 个`,

@@ -10,6 +10,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { FolderList } from '@/pages/Lists'
 import { t } from '@/i18n'
+import { tsh } from '@/i18n/sharing'
 import { tu } from '@/i18n/usage'
 import { tmo } from '@/i18n/moderation'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
@@ -179,11 +180,11 @@ describe('the page editor of a space that is read only', () => {
     return [...document.querySelectorAll('[role="option"]')].map((e) => e.textContent?.trim())
   }
 
-  it('opens a page with no draft read only: no typing, no version, only the history and the delete in the menu', async () => {
+  it('opens a page with no draft read only: no typing, no version, nothing that writes in the menu but the delete', async () => {
     await openPage()
     expect(body().getAttribute('contenteditable')).toBe('false')
     expect(byLabel(t.editor.saveVersion)).toBeNull()
-    expect(await menuLabels()).toEqual([t.history.open, t.exporting.menu, tmo.report.page, t.editor.delete])
+    expect(await menuLabels()).toEqual([tsh.share, t.history.open, t.exporting.menu, tmo.report.page, t.editor.delete])
     expect(writes()).toEqual([])
   })
 

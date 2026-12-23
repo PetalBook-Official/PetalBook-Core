@@ -12,6 +12,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { FolderList } from '@/pages/Lists'
 import { t } from '@/i18n'
+import { tsh } from '@/i18n/sharing'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { addPage } from '@/testing/adminScene'
@@ -191,6 +192,7 @@ describe('the page editor', () => {
     expect(document.querySelector('[role="toolbar"]')).not.toBeNull()
     expect(byLabel(t.editor.saveVersion)).not.toBeNull()
     expect(await menuLabels()).toEqual([
+      tsh.share,
       t.history.open,
       t.pins.pin,
       t.icons.menu,
@@ -227,7 +229,7 @@ describe('the page editor', () => {
     expect(document.body.textContent).toContain(t.permissions.readOnly)
     // Only the history is on the menu: looking at versions is reading.
     // (and taking a copy out: reading is all that needs.)
-    expect(await menuLabels()).toEqual([t.history.open, t.exporting.menu, tmo.report.page])
+    expect(await menuLabels()).toEqual([tsh.share, t.history.open, t.exporting.menu, tmo.report.page])
     // Nothing was sent that changes the page: no draft, no save.
     expect(writes()).toEqual([])
   })

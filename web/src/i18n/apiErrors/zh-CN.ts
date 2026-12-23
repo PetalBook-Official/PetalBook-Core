@@ -63,6 +63,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   space_disabled: '这个空间已被管理员停用。',
   no_permission: '你在这个空间里的角色不允许这样做。',
   prefs_full: '偏好设置已达上限（最多 100 项，共 256 KiB），这一项仅保存在此设备的 PetalBook 中。',
+  no_organization: '这个空间不属于任何组织。',
+  list_limit: '列表中最多可以添加 1000 个空间，请先移除一个。',
   personal_space: '个人空间只属于一个人，不能共享、转让或删除。',
   last_owner: '空间至少需要一个所有者，请先指定另一位所有者。',
   owner_required: '没有可恢复的所有者，请指定一位。',

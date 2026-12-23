@@ -24,6 +24,7 @@ export const peopleEn: PeopleMessages = {
   alreadyIn: 'Already in',
   selected: (n: number) => `${n} selected`,
   clearSelected: 'Clear selection',
+  unpick: (name: string) => `Deselect ${name}`,
   addSelected: (n: number) => `Add ${n}`,
   adding: 'Adding…',
   addedN: (n: number) => `Added ${n}`,

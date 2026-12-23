@@ -241,6 +241,7 @@ describe('the settings of a space that cannot be opened', () => {
     await open('/settings/general?space=01FMANY002')
     await settle(() => [...(dialog()?.querySelectorAll('input') ?? [])].some((i) => i.value === 'Space 02'), 'it')
     // Deleted: an administrator, who could open one they are not a member of, finds nothing either.
+    m!.fx.fail('GET', '/api/spaces/01FMANY002', 404, { code: 'not_found' })
     m!.fx.fail('GET', '/api/admin/spaces/01FMANY002', 404, { code: 'not_found' })
     await act(async () => {
       qc.setQueryData<{ spaces: { id: string }[] }>(keys.spaces, (prev) => ({
