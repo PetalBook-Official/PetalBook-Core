@@ -187,14 +187,14 @@
     header[data-fold] {
         --bar-button: min(2.25rem, 12vw);
     }
-    header[data-fold] :is(.bar-button, [data-slot="save-state"]) {
+    header[data-fold] :is(.bar-button:not(.px-3), [data-slot="save-state"]) {
         max-width: var(--bar-button);
         max-height: var(--bar-button);
     }
     header[data-fold] :is(.bar-button, [data-slot="save-state"])::after {
         inset: min(0px, calc((100% - min(2.75rem, 14vw)) / 2));
     }
-    header[data-fold] [data-slot="bar-page-title"][data-end] {
+    header[data-fold] :is([data-slot="bar-page-title"][data-end], .bar-group[data-n="1"]:not([role="toolbar"])) {
         height: var(--bar-button);
     }
 }

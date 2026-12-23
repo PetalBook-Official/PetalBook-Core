@@ -58,6 +58,10 @@ describe('the floating bars', () => {
     expect(phone).toContain('--bar-button: min(2.25rem, 12vw);')
     expect(phone).toMatch(/max-width: var\(--bar-button\);\s*max-height: var\(--bar-button\);/)
     expect(css.split('--bar-button:')).toHaveLength(2)
+    // A button with its words (`px-3`, such as "Share") keeps its width.
+    expect(phone).toContain(':is(.bar-button:not(.px-3), [data-slot="save-state"]) {')
+    // One button alone stays a circle.
+    expect(phone).toContain('.bar-group[data-n="1"]:not([role="toolbar"])')
     // Their tap areas are sized in rem, which large text would take past the screen's edge: 44 px is enough there.
     expect(phone).toContain('min(0px, calc((100% - min(2.75rem, 14vw)) / 2))')
   })
