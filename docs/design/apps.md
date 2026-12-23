@@ -1312,7 +1312,9 @@ In an app the shell draws it natively; in a browser the web draws it
       keyboard is up and the page scrolls in a box of its own.
   - **`nav.back.done {result}`** answers a `nav.back` that was for a page:
     - `arrived` when the page is there with its content and stands at its place, painted;
-      not when the address has changed. A document is read again first.
+      not when the address has changed. A document is read again first. The settings are
+      such a page where a back leads to them, and where they are opened while a page is
+      waited for: then it is they that have arrived.
     - `stayed` when it was not left: there is no page before, or a layer opened or closed
       since the finger came down.
     - `asking` before a question is shown. It is the last word on that `nav.back`: the shell
@@ -1323,7 +1325,8 @@ In an app the shell draws it natively; in a browser the web draws it
   - **The shell's picture lies over the page until the answer, for 4 s at most.** The web takes
     a `nav.back` with `began` from a shell that lists `nav.back.done` as one whose page
     the shell has moved: for those 4 s, or until the answer, it draws no motion of its own,
-    and a touch does not count as the person's scrolling. Without `began` (a button, a
+    and a touch does not count as the person's scrolling. A finger that stays down longer
+    counts from where it is when the picture goes. Without `began` (a button, a
     key) nothing has been moved, and the web moves the page
     ([motion.md](motion.md#from-page-to-page)). An `arrived` may still come after the 4 s.
 - **The sidebar on a phone** has only the space, its places and its folders, and

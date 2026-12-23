@@ -16,6 +16,7 @@ import type { NavPlace } from './navEntries'
 import { Skeleton } from '@/components/ui/skeleton'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { backAsked, backLeft, forgetBack, underPicture } from './pageBack'
+import { stepTo } from './pageMotion'
 import type { NavPage } from './shell'
 
 // Where a press on the phone's bar goes, and what is on the screen then. The window's scroll is made up: jsdom has none.
@@ -74,12 +75,13 @@ beforeEach(async () => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      fn: () => void
       constructor(fn: () => void) {
-        resized = fn
+        this.fn = resized = fn
       }
       observe() {}
       disconnect() {
-        resized = () => {}
+        if (resized === this.fn) resized = () => {}
       }
     },
   )
@@ -118,6 +120,15 @@ describe('a press on another entry', () => {
     expect(y).toBe(40)
   })
 
+  it('is level with where the person was, and what is opened after a press that went nowhere is not', async () => {
+    await tap('me')
+    expect(stepTo('PUSH', false, 1)).toBe('level')
+    await tap('home')
+    stepTo('PUSH', false, 2)
+    await tap('home')
+    expect(stepTo('PUSH', false, 3)).toBe('deeper')
+  })
+
   it('goes to the root when the place is gone', async () => {
     await go('/s/a/p/gone')
     await tap('me')
@@ -142,6 +153,21 @@ describe('a press on the entry that is on', () => {
     await tap('home')
     expect(at()).toBe('/s/a/')
     expect(scrolls).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' })
+  })
+
+  it('stays at the top when the page grows after it, and is come back to there', async () => {
+    scrollBy(285)
+    await go('/s/a/p/1')
+    await go(-1)
+    expect(y).toBe(285)
+    await tap('home')
+    window.dispatchEvent(new Event('scroll'))
+    resized()
+    expect(y).toBe(0)
+    await go('/s/a/p/1')
+    scrollBy(500)
+    await go(-1)
+    expect(y).toBe(0)
   })
 
   it('jumps to the top where motion is reduced', async () => {
@@ -188,6 +214,22 @@ describe('the browser’s back', () => {
     expect(y).toBe(640)
     await go(1)
     expect(y).toBe(80)
+  })
+})
+
+describe('a page that was never scrolled', () => {
+  it('is come back to at its top, however far down the page after it was', async () => {
+    await go('/s/a/p/1')
+    scrollBy(3000)
+    await go(-1)
+    expect(y).toBe(0)
+    await go(1)
+    expect(y).toBe(3000)
+    await go('/s/a/recent')
+    await go('/s/a/p/2')
+    scrollBy(900)
+    await go(-1)
+    expect(y).toBe(0)
   })
 })
 
@@ -310,6 +352,36 @@ describe('putting a scroll back', () => {
       resized()
       expect(y).toBe(700)
     }
+  })
+
+  it('ends when a press scrolls the page, and not for one that scrolls nothing', () => {
+    let tall = 5000
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockImplementation(() => tall)
+    const press = () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    restoreScroll(800)
+    press()
+    resized()
+    expect(y).toBe(800)
+    // The page got another length, and the browser moved it: not the press.
+    tall = 4000
+    scrollBy(640)
+    resized()
+    expect(y).toBe(800)
+    press()
+    scrollBy(120)
+    resized()
+    expect(y).toBe(120)
+  })
+
+  it('ends for a finger that was on the page before it began', () => {
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000)
+    finger('touchstart', 300)
+    restoreScroll(800)
+    finger('touchmove', 290)
+    finger('touchmove', 200)
+    scrollBy(890)
+    resized()
+    expect(y).toBe(890)
   })
 
   it('ends when something is written', () => {
@@ -486,6 +558,79 @@ describe('a shell that keeps pictures of pages', () => {
     await go(-1)
     await act(async () => vi.advanceTimersByTime(300))
     expect(done()).toHaveLength(1)
+  })
+
+  const settle = (key = router.state.location.key) => {
+    window.history.replaceState({ key }, '')
+    return act(async () => vi.advanceTimersByTime(300))
+  }
+  const settings = () => {
+    const el = document.body.appendChild(document.createElement('div'))
+    el.dataset.slot = 'settings-dialog'
+    return el
+  }
+
+  it('is told that the settings have arrived, once they are drawn', async () => {
+    await start(all)
+    await go('/settings/general')
+    await go('/s/a/check')
+    backAsked(true)
+    backLeft()
+    await go(-1)
+    await settle()
+    expect(at()).toBe('/settings/general')
+    expect(done()).toEqual([])
+    const el = settings()
+    const wait = el.appendChild(document.createElement('p'))
+    wait.dataset.placeholder = ''
+    wait.getBoundingClientRect = () => ({ top: 0, bottom: 20 }) as DOMRect
+    await settle()
+    expect(done()).toEqual([])
+    wait.remove()
+    resized()
+    await settle()
+    expect(done()).toEqual([{ result: 'arrived' }])
+    expect(underPicture()).toBe(false)
+    el.remove()
+  })
+
+  it('has its answer also when the settings are opened while the page is waited for', async () => {
+    await start(all)
+    await go('/s/a/p/1')
+    backAsked(true)
+    backLeft()
+    await go(-1)
+    await go('/settings/general')
+    const el = settings()
+    await settle()
+    expect(done()).toEqual([{ result: 'arrived' }])
+    el.remove()
+  })
+
+  it('leaves the page to a finger that came down under its picture, once that is gone', async () => {
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000)
+    const finger = (type: string, clientY: number) =>
+      window.dispatchEvent(Object.assign(new Event(type), { touches: [{ clientY }] }))
+    await start(all)
+    scrollBy(3000)
+    await go('/s/a/p/1')
+    backAsked(true)
+    finger('touchstart', 600)
+    backLeft()
+    await go(-1)
+    finger('touchmove', 500)
+    await settle()
+    expect(done()).toHaveLength(1)
+    // What it did under the picture was not a scroll of the person's.
+    resized()
+    expect(y).toBe(3000)
+    finger('touchmove', 495)
+    finger('touchmove', 200)
+    scrollBy(3375)
+    resized()
+    expect(y).toBe(3375)
+    vi.advanceTimersByTime(200)
+    expect(pages().at(-1)!.scroll).toBe(3375)
   })
 
   it('is not listened to by a hand while its picture lies over the page', async () => {
