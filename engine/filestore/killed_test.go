@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -53,9 +54,13 @@ func TestAKilledProcess(t *testing.T) {
 		// gone. The last one can be of a change that was not answered.
 		said := make(chan map[string]string)
 		going := map[string]bool{} // whose deletion was begun
+		first := make(chan struct{})
 		go func() {
 			last := map[string]string{}
+			begun := sync.OnceFunc(func() { close(first) })
+			defer begun()
 			for sc := bufio.NewScanner(out); sc.Scan(); {
+				begun()
 				if id, text, ok := strings.Cut(sc.Text(), " = "); ok && strings.HasSuffix(text, ".") {
 					last[id] = strings.TrimSuffix(text, ".")
 					answers++
@@ -69,7 +74,15 @@ func TestAKilledProcess(t *testing.T) {
 			}
 			said <- last
 		}()
-		time.Sleep(200*time.Millisecond + time.Duration(rand.IntN(400))*time.Millisecond)
+		// Every fourth is killed perhaps while it still starts, the others at work,
+		// however long a start takes on this machine.
+		if round%4 != 0 {
+			select {
+			case <-first:
+			case <-time.After(30 * time.Second):
+			}
+		}
+		time.Sleep(time.Duration(50+rand.IntN(400)) * time.Millisecond)
 		cmd.Process.Kill()
 		last := <-said
 		cmd.Wait()
