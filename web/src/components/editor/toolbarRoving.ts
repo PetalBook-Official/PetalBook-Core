@@ -2,7 +2,8 @@ import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 
 // A toolbar is one stop in the Tab order: the arrow keys move between its controls, Home and End go to the ends, and
 // Tab leaves it. The control last used (or the first, before any) is the one in the Tab order, the others are -1.
-const CONTROLS = 'button:not(:disabled):not([aria-hidden="true"])'
+// (What is only drawn to be measured, or is leaving, is inert.)
+const CONTROLS = 'button:not(:disabled):not([aria-hidden="true"]):not([inert] *)'
 
 const controls = (bar: HTMLElement) => Array.from(bar.querySelectorAll<HTMLElement>(CONTROLS))
 
@@ -16,12 +17,13 @@ export function useRovingToolbar(ref: RefObject<HTMLElement | null>) {
     const bar = ref.current
     if (!bar) return
     const all = controls(bar)
-    // The button that had the focus has gone (its group moved into the menu on a resize): the focus goes to the last
-    // control of the row, which is the More button then, instead of being lost to the page.
+    // The button that had the focus has gone (it left the row on a resize): the focus goes to the button for what the
+    // row has no room for, else to the last control, instead of being lost to the page.
     if (had.current && !had.current.isConnected) {
       had.current = null
       const active = document.activeElement
-      if ((!active || active === document.body) && all.length > 0) all[all.length - 1].focus()
+      if ((!active || active === document.body) && all.length > 0)
+        (all.find((el) => el.hasAttribute('data-more')) ?? all[all.length - 1]).focus()
     }
     const current = all.find((el) => el.dataset.roving === 'true') ?? all[0]
     for (const el of all) {

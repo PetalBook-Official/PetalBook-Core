@@ -11,7 +11,8 @@ const NEED = 330
 // What it keeps from an edge where nothing is said to be reserved.
 const GAP = 8
 
-export type AtCursor = { left: number; maxWidth: number; maxHeight: number; top?: number; bottom?: number }
+// `top` is where the list starts, or with `transform`, above the line, where it ends.
+export type AtCursor = { left: number; maxWidth: number; maxHeight: number; top: number; transform?: string }
 
 export function useAtCursor(editor: Editor, to: number): AtCursor | null {
   const edges = useEdgePadding()
@@ -28,7 +29,7 @@ export function useAtCursor(editor: Editor, to: number): AtCursor | null {
         const vv = window.visualViewport && window.visualViewport.scale <= 1.01 ? window.visualViewport : null
         const bar = document.querySelector('[data-editor-bar]')?.getBoundingClientRect()
         const first = Math.max(pad.top, (vv?.offsetTop ?? 0) + GAP)
-        // The height of the page, which `bottom` counts from: iOS shrinks `innerHeight` with the keyboard.
+        // The height of the page: iOS shrinks `innerHeight` with the keyboard.
         const height = document.documentElement.clientHeight
         const last = Math.min(
           height - pad.bottom,
@@ -43,7 +44,10 @@ export function useAtCursor(editor: Editor, to: number): AtCursor | null {
             ? { ...at, top: Math.max(c.bottom + 6, first), maxHeight: Math.max(0, under) }
             : {
                 ...at,
-                bottom: Math.max(height - c.top + 6, height - last),
+                // Said from the top and not by `bottom`: what a fixed box's bottom is measured from grows when a
+                // browser's toolbar hides.
+                top: Math.min(c.top - 6, last),
+                transform: 'translateY(-100%)',
                 maxHeight: Math.max(0, Math.min(over, last - first)),
               },
         )

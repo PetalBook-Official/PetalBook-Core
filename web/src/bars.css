@@ -12,6 +12,12 @@
     --bar-shadow:
         0 0 0 0.5px color-mix(in oklch, var(--foreground) 12%, transparent), 0 1px 2px rgb(0 0 0 / 0.06),
         0 4px 14px rgb(0 0 0 / 0.09);
+    /* A button of the format bar to a finger, at the top and above the keyboard alike (editor/ToolRow): its box, and
+       the clear border inside it. Two buttons then stand 8 px apart as drawn: at the top with 2 px between their
+       boxes, above the keyboard, where a phone's row has no room to spare, with the boxes touching. */
+    --bar-tool: 2.75rem;
+    --bar-inset: 3px;
+    --bar-inset-touching: 4px;
 }
 .dark {
     /* On a dark page a shadow alone lifts nothing: the ground is lighter (oklch 0.26 on the plain theme's 0.145). */
@@ -215,8 +221,8 @@ html[data-palette="gruvbox"].dark {
         overflow-y: visible;
     }
     .bar-capsule button {
-        min-width: 2.75rem;
-        border: 3px solid transparent;
+        min-width: var(--bar-tool);
+        border: var(--bar-inset) solid transparent;
         border-radius: 9999px;
         background-clip: padding-box;
     }
