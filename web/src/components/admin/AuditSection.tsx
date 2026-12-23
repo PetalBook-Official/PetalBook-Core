@@ -409,13 +409,13 @@ function Range({
     else set({ from: rangeFrom(r), to: '' }, r)
   }
   const btn = (pressed: boolean) =>
-    `h-full px-2.5 text-sm outline-none transition-colors first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
+    `h-full min-w-0 px-2.5 text-sm outline-none phone:px-2 transition-colors first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
   return (
     <div
       role="group"
       aria-label={ta.range}
       data-slot="audit-range"
-      className="inline-flex h-8 pointer-coarse:h-9 divide-x rounded-lg border"
+      className="inline-flex h-8 max-w-full pointer-coarse:h-9 divide-x rounded-lg border"
     >
       {(['h24', 'd7', 'd30'] as const).map((r) => (
         <button
@@ -426,7 +426,7 @@ function Range({
           className={btn(range === r)}
           onClick={() => pick(r)}
         >
-          {ta.ranges[r]}
+          <span className="block truncate">{ta.ranges[r]}</span>
         </button>
       ))}
       <button
@@ -444,7 +444,7 @@ function Range({
           }
         }}
       >
-        {ta.ranges.custom}
+        <span className="block truncate">{ta.ranges.custom}</span>
       </button>
     </div>
   )
