@@ -60,7 +60,11 @@ export function SentAnnouncement({ a }: { a: AdminAnnouncement }) {
       contentKey={a.id}
       title={a.texts[a.lang]?.title || tan.list.untitled}
       description={[
-        tan.sent.by(a.sentBy?.name ?? '', absoluteTime(a.published!)),
+        // A deleted account is left as "deleted-<id>", or not at all.
+        tan.sent.by(
+          !a.sentBy || a.sentBy.name.startsWith('deleted-') ? tan.sent.deletedAccount : a.sentBy.name,
+          absoluteTime(a.published!),
+        ),
         a.withdrawn && tan.sent.withdrawn(absoluteTime(a.withdrawn)),
       ]
         .filter(Boolean)

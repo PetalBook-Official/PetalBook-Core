@@ -227,4 +227,13 @@ describe('the administration of announcements', () => {
     await settle(() => $('[data-slot="announcements-panel"]') !== null, 'the list')
     expect(calls('GET', '/api/admin/announcements/an_D')).toHaveLength(asked)
   })
+
+  it('names a sender whose account was deleted as the app does, not by the placeholder', async () => {
+    const sent = sentAnnouncement('an_S', 'general', ['标题', '正文'], ['Title', 'Body'])
+    await open('/admin/announcements/an_S', [{ ...sent, sentBy: { id: '01FXGONE', name: 'deleted-01FXGONE' } }])
+    await settle(() => $('[data-fact="reads"]') !== null, 'the page')
+    const page = $('[data-slot="admin-page-header"]')!.textContent
+    expect(page).toContain(tan.sent.deletedAccount)
+    expect(page).not.toContain('deleted-01FXGONE')
+  })
 })

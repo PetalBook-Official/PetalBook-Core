@@ -138,6 +138,7 @@ export const announcementsEn: AnnouncementMessages = {
   },
   sent: {
     by: (name, when) => `Sent by ${name} on ${when}`,
+    deletedAccount: 'Deleted account',
     withdrawn: (when) => `Withdrawn on ${when}`,
     reads: 'Read by',
     readsValue: (n) => people(n),

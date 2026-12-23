@@ -132,6 +132,7 @@ export const announcementsZhCN = {
   },
   sent: {
     by: (name: string, when: string) => `${name} 于 ${when} 发送`,
+    deletedAccount: '已删除的账号',
     withdrawn: (when: string) => `已于 ${when} 撤回`,
     reads: '已读',
     readsValue: (n: number) => `${n} 人`,
