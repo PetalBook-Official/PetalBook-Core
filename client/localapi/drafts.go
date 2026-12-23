@@ -169,6 +169,7 @@ func (h *Handlers) DeletePage(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
+	c.Deleted = []string{id}
 	c.W.WriteHeader(http.StatusNoContent)
 }
 
@@ -248,9 +249,11 @@ func (h *Handlers) answerBulk(c *Call, res space.BulkResult, err error) {
 	}{res.Pages, res.Changed})
 }
 
-// dropDrafts removes every user's drafts of pages that were just deleted. The
+// dropDrafts notes the pages that were just deleted for the host and removes
+// every user's drafts of them. The
 // pages are gone: a failure here is logged, not reported as theirs.
 func (h *Handlers) dropDrafts(c *Call, ids []string) {
+	c.Deleted = ids
 	if len(ids) == 0 {
 		return
 	}
