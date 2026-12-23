@@ -109,6 +109,7 @@ let failed: ReturnType<typeof setTimeout> | undefined
 // A finger is on the page. The swipe that goes back begins as a touch at the edge, which closes a menu as any press
 // beside it does; the back that follows is then for the step of that menu, and not for what is under it.
 let touched = false
+// When it came down; `Infinity` once back has had its effect, whatever is still told of that touch.
 let touchedAt = -Infinity
 const down = new Set<number>()
 let lifted: ReturnType<typeof setTimeout> | undefined
@@ -363,6 +364,8 @@ function shellBack(began?: number) {
   trace?.('nav.back', { began, wentAt })
   const aimed = aimedAt()
   const top = topmost()
+  touchedAt = Infinity
+  changed()
   if (began !== undefined && began <= wentAt && wentAt <= Date.now()) return letGoOfLayer()
   if (aimed !== undefined && aimed !== top) return letGoOfLayer()
   if (top)
@@ -386,6 +389,7 @@ function gestureOver() {
   goneBy()
   down.clear()
   held = undefined
+  touchedAt = Infinity
   changed()
 }
 

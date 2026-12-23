@@ -322,9 +322,9 @@ export function followBacking(top: () => BackingLayer | null | undefined, over: 
   }
   const off = onNavBacking(({ phase, progress, edge }) => {
     if (phase === 'begin') {
-      letGo()
       // (While one is about to ask, a further gesture is for nothing.)
       const layer = asking ? null : top()
+      letGo()
       if (layer === undefined) return
       gesture = { layer, moved: layer && takeHold(layer, edge) }
     }

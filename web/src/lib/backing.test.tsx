@@ -475,6 +475,22 @@ describe('one gesture, one layer', () => {
     expect(popup()).toBeNull()
   })
 
+  it('that begins before the end of the last was told is asked about its own touch', async () => {
+    await boot()
+    await press('open dialog')
+    await act(async () => setB(true))
+    await wait(5)
+    await backing('begin', 0.3)
+    await point('pointerdown')
+    await act(async () => setB(false))
+    await point('pointercancel')
+    played = []
+    await backing('begin', 0.3)
+    expect(played).toEqual([])
+    await navBack()
+    expect(popup()).not.toBeNull()
+  })
+
   it('whose layer closes meanwhile lets that go on from where it is, and leaves the one below', async () => {
     await boot()
     await press('open dialog')
@@ -637,6 +653,27 @@ describe('what back would do, told to a shell that goes back from page to page',
     await wait(5)
     expect(last()).toEqual({ does: 'web', asks: false })
     await touch('pointerup')
+    await wait(5)
+    expect(last()).toEqual({ does: 'none', asks: false })
+  })
+
+  it.each([
+    ['nav.back', async () => navBack()],
+    ['cancel', async () => (await backing('begin', 0.2), await act(async () => setB(false)), backing('cancel'))],
+  ])('is the page’s again after %s, also when the end of the touch is told later', async (_, end) => {
+    await boot({ calls })
+    await act(async () => setB(true))
+    await wait(5)
+    const touch = (type: string) =>
+      act(
+        async () =>
+          void window.dispatchEvent(
+            Object.assign(new Event(type), { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 4 }),
+          ),
+      )
+    await touch('pointerdown')
+    await end()
+    await touch('pointercancel')
     await wait(5)
     expect(last()).toEqual({ does: 'none', asks: false })
   })
