@@ -105,6 +105,7 @@ export function DeletePersonDialog({ id, username, onClose }: { id: string; user
               <PanelSkeleton />
             ) : plan.isError && !p ? (
               <ErrorState
+                error={plan.error}
                 message={manageError(plan.error, tg.del.user.loadFailed)}
                 onRetry={() => void plan.refetch()}
               />

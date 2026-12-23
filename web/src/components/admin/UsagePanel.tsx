@@ -179,7 +179,7 @@ function PeopleUsage({
       {list.isPending ? (
         <PanelSkeleton />
       ) : list.isError ? (
-        <ErrorState message={tu.admin.loadFailed} onRetry={() => void list.refetch()} />
+        <ErrorState error={list.error} message={tu.admin.loadFailed} onRetry={() => void list.refetch()} />
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {nearOnly ? tu.admin.noneNear : overOnly ? tu.admin.noneOver : tu.admin.empty}

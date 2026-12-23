@@ -95,6 +95,7 @@ export function TakeOutDialog({
             <PanelSkeleton />
           ) : plan.isError ? (
             <ErrorState
+              error={plan.error}
               message={plan.error instanceof ApiError ? plan.error.message : torg.planFailed}
               onRetry={() => void plan.refetch()}
             />

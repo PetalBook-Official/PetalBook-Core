@@ -129,6 +129,7 @@ export function ConnectionsPanel() {
   if (info.isError)
     return (
       <ErrorState
+        error={info.error}
         message={t.fmt.labeled(t.settings.loadFailed, info.error.message)}
         onRetry={() => void info.refetch()}
       />

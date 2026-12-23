@@ -90,6 +90,7 @@ export function MembersPanel({ space }: { space: string }) {
   if (members.isError)
     return (
       <ErrorState
+        error={members.error}
         message={t.fmt.labeled(t.members.loadFailed, members.error.message)}
         onRetry={() => void members.refetch()}
       />

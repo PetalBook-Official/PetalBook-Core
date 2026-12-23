@@ -65,7 +65,7 @@ export function HostsSection({ tenant }: { tenant: string }) {
   const [now, refresh] = useNowUntil(Math.max(0, ...(q.data?.hosts ?? []).map(until)))
 
   if (q.isPending) return <SectionSkeleton />
-  if (q.isError) return <ErrorState message={th.loadFailed} onRetry={() => void q.refetch()} />
+  if (q.isError) return <ErrorState error={q.error} message={th.loadFailed} onRetry={() => void q.refetch()} />
   const { hosts, slugHost, serverHost, max } = q.data
   return (
     <SettingsSection title={th.title} description={th.help} id={`hosts-${tenant}`}>

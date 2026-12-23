@@ -1,7 +1,7 @@
 import { FolderInput, ListChecks, MoreHorizontal, Tags, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
+import { FOLD, hideBefore, hideFrom, squareFrom } from '@/components/layout/topBarFold'
 import { useBarFold } from '@/components/layout/TopBar'
 import { t } from '@/i18n'
 
@@ -43,7 +43,7 @@ export function SelectionBar({
         <Button
           variant="ghost"
           size="sm"
-          className={`${hideFrom[FOLD.extras]}`}
+          className={`${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
           onClick={onSetField}
           disabled={!pagesOnly}
           title={pagesOnly ? t.manage.setField : t.manage.pagesOnly}
@@ -57,7 +57,7 @@ export function SelectionBar({
         <Button
           variant="ghost"
           size="sm"
-          className={`${hideFrom[FOLD.extras]}`}
+          className={`${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
           onClick={onTags}
           disabled={!pagesOnly}
           title={pagesOnly ? t.manage.editTags : t.manage.pagesOnly}
@@ -110,7 +110,13 @@ export function SelectionBar({
         </DropdownMenuContent>
       </DropdownMenu>
       {onMove && (
-        <Button variant="ghost" size="sm" onClick={onMove} className={`${hideFrom[FOLD.secondary]}`}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onMove}
+          aria-label={t.manage.move}
+          className={`${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
+        >
           <FolderInput />
           <span className={hideFrom[FOLD.words]}>{t.manage.move}</span>
         </Button>
@@ -119,7 +125,8 @@ export function SelectionBar({
         variant="ghost"
         size="sm"
         onClick={onDelete}
-        className={`text-destructive hover:bg-destructive/10 hover:text-destructive ${hideFrom[FOLD.secondary]}`}
+        aria-label={t.manage.delete}
+        className={`text-destructive hover:bg-destructive/10 hover:text-destructive ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
       >
         <Trash2 />
         <span className={hideFrom[FOLD.words]}>{t.manage.delete}</span>

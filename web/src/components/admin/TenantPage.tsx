@@ -63,7 +63,8 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
   const active = TENANT_TABS.find((x) => x === tab)
   if (tab !== undefined && !active) return <Navigate to={adminTenantPath(id)} replace />
   if (overview.isPending) return <AdminPageSkeleton tabs detail actions />
-  if (overview.isError) return <ErrorState message={td.loadFailed} onRetry={() => void overview.refetch()} />
+  if (overview.isError)
+    return <ErrorState error={overview.error} message={td.loadFailed} onRetry={() => void overview.refetch()} />
   const o = overview.data
   const tenant = o.tenant
   const current: TenantTab = active ?? 'overview'

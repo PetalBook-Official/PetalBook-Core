@@ -87,7 +87,7 @@ import { StarButton } from '@/components/favorites/StarButton'
 import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
 import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
 import { TopBar } from '@/components/layout/TopBar'
-import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
+import { FOLD, hideBefore, hideFrom, squareFrom } from '@/components/layout/topBarFold'
 import {
   topBarButton,
   topBarGroup,
@@ -1222,6 +1222,7 @@ export function EditorSession({
               {/* Status, not buttons: plain text on the same 40 px line, and only the icon where the bar is narrow. */}
               <div
                 ref={saveStatus}
+                data-slot="bar-status"
                 onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
                 className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px] fold-1:[&>button]:min-h-10 fold-1:[&>button]:min-w-10 fold-1:[&>button]:justify-center`}
               >
@@ -1272,7 +1273,7 @@ export function EditorSession({
                   onFocus={() => void readAhead(loadHistory)}
                   title={t.history.openHint}
                   aria-label={t.history.open}
-                  className={`${topBarTextButton} ${hideFrom[FOLD.secondary]}`}
+                  className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
                 >
                   <History />
                   <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
@@ -1285,7 +1286,7 @@ export function EditorSession({
                   onClick={() => void controller.commit()}
                   title={t.editor.saveVersionHint}
                   aria-label={t.editor.saveVersion}
-                  className={`${topBarTextButton} ${hideFrom[FOLD.secondary]}`}
+                  className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.secondary]}`}
                 >
                   <Save />
                   <span className={hideFrom[FOLD.words]}>{t.editor.saveVersion}</span>

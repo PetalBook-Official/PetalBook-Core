@@ -156,7 +156,11 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                   }
                 >
                   {checks.isError ? (
-                    <ErrorState message={ct.attachments.dialog.loadFailed} onRetry={() => void checks.refetch()} />
+                    <ErrorState
+                      error={checks.error}
+                      message={ct.attachments.dialog.loadFailed}
+                      onRetry={() => void checks.refetch()}
+                    />
                   ) : items.length === 0 ? (
                     <p className="pb-fade py-6 text-center text-sm text-muted-foreground" data-testid="cleanup-none">
                       {ct.attachments.dialog.none}
@@ -402,7 +406,11 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           }
         >
           {removed.isError ? (
-            <ErrorState message={ct.attachments.removed.loadFailed} onRetry={() => void removed.refetch()} />
+            <ErrorState
+              error={removed.error}
+              message={ct.attachments.removed.loadFailed}
+              onRetry={() => void removed.refetch()}
+            />
           ) : items.length === 0 ? (
             <p className="pb-fade py-6 text-center text-sm text-muted-foreground" data-testid="removed-empty">
               {ct.attachments.removed.empty}

@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, useEffect } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Route, Routes, useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router'
+import { api } from '@/api/client'
 import { keys, rememberSpace, useActiveSpace } from '@/api/hooks'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import { addGroup, addPerson, addSpaces, foreignSpace } from '@/api/fixtures/data/scenes'
@@ -214,6 +215,26 @@ describe('the settings of a space that cannot be opened', () => {
     expect(await asked('/api/spaces')).toBe(1)
     await click(retry())
     await settle(() => [...dialog()!.querySelectorAll('input')].some((i) => i.value === 'Space 02'), 'the space')
+  })
+
+  // An app asks what was thrown: a fault of the interface is not the server's answer (lib/appReady).
+  it.each([
+    ['the settings', <AppPages routes={routes} dialog={<SettingsRoute />} />, '/settings/general'],
+    [
+      'the page of a space',
+      <SidebarProvider>
+        <Routes>
+          <Route path="/s/:space" element={<SpaceGate />} />
+        </Routes>
+      </SidebarProvider>,
+      '/s/01FMANY002',
+    ],
+  ])('marks a list of spaces that fails by a fault of the interface, in %s', async (_where, app, path) => {
+    const asked = vi.spyOn(api, 'spaces').mockRejectedValue(new TypeError('x is undefined'))
+    m = await mount(app, { entries: [path], signIn: true, fixtures: { mode: 'accounts' } })
+    await settle(() => document.querySelector('[data-slot="error-state"]') !== null, 'the error')
+    expect(document.querySelector('[data-slot="error-state"][data-fault]')).not.toBeNull()
+    asked.mockRestore()
   })
 
   it('says so when the space leaves the list while they are open', async () => {

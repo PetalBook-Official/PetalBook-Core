@@ -139,6 +139,7 @@ export default function LoginPage() {
       <ErrorState
         message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
         onRetry={() => void session.refetch()}
+        error={session.error}
       />
     )
   const s = session.data
@@ -169,6 +170,7 @@ export default function LoginPage() {
       <ErrorState
         message={t.fmt.labeled(ts.login.loadFailed, providers.error.message)}
         onRetry={() => void providers.refetch()}
+        error={providers.error}
       />
     )
   return (

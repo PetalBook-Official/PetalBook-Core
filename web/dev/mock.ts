@@ -4,6 +4,7 @@
 // `npm run dev` against `serve`. Data lives in memory and is reset on restart. MOCK_DELAY_MS adds latency to every call.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
+import { downloadsShell } from './downloadsShell.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
@@ -937,6 +938,11 @@ export function mockApi(): Plugin {
   const delay = Number(process.env.MOCK_DELAY_MS ?? 0)
   return {
     name: 'petalbook-mock-api',
+    // MOCK_DOWNLOADS plays a desktop shell with downloads (downloadsShell.ts).
+    transformIndexHtml() {
+      const scene = process.env.MOCK_DOWNLOADS
+      return scene ? [{ tag: 'script', children: downloadsShell(scene), injectTo: 'head-prepend' }] : []
+    },
     configureServer(vite) {
       // The fixtures stand in for the server's log: where to start in each mode.
       vite.httpServer?.once('listening', () => {

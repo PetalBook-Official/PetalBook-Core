@@ -34,6 +34,7 @@ export function StorageRules() {
         </StackSkeleton>
       ) : storage.isError ? (
         <ErrorState
+          error={storage.error}
           message={t.fmt.labeled(ts.admin.loadFailed, storage.error.message)}
           onRetry={() => void storage.refetch()}
         />

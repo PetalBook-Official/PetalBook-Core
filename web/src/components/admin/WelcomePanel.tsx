@@ -69,7 +69,7 @@ function Welcome({ tenant }: { tenant: string | undefined }) {
       {q.isPending ? (
         <PanelSkeleton />
       ) : q.isError ? (
-        <ErrorState message={tw.loadFailed} onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} message={tw.loadFailed} onRetry={() => void q.refetch()} />
       ) : (
         // Keyed by what was saved, so the form starts again from it.
         <SettingsDraft key={tenant ?? ''} className="grid gap-6">

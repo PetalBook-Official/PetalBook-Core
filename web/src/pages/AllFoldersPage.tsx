@@ -33,7 +33,8 @@ export default function AllFoldersPage() {
 
   let body
   if (tree.isPending) body = <ListSkeleton />
-  else if (tree.isError) body = <ErrorState message={t.allFolders.loadFailed} onRetry={() => void tree.refetch()} />
+  else if (tree.isError)
+    body = <ErrorState error={tree.error} message={t.allFolders.loadFailed} onRetry={() => void tree.refetch()} />
   else if (all.length === 0)
     body = <p className="py-16 text-center text-sm text-muted-foreground">{t.allFolders.empty}</p>
   else

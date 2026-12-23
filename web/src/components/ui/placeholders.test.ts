@@ -34,7 +34,7 @@ type Rule = keyof typeof RULES
 // What stays as it is, and why.
 const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
   'App.tsx': { suspense: 'the sign-in card has its own steps' },
-  'components/ErrorBoundary.tsx': { nothing: 'the page is about to be loaded again' },
+  'components/ErrorBoundary.tsx': { words: 'a mark nobody sees, as the page is about to be loaded again' },
   'components/admin/AuditSection.tsx': { words: 'for a screen reader alone, in the shape of the table' },
   'components/admin/SpacesPanel.tsx': { words: 'follows what is typed in the search' },
   'components/admin/TenantLogo.tsx': { words: 'for a screen reader alone, over a `<Skeleton>`' },

@@ -27,12 +27,14 @@ function current(): PetalbookShell | null {
   return s as PetalbookShell
 }
 
+// The shell that is there, so that what was learned from one is not taken for another's.
+export const shellNow = (): object | null => current()
 export const inShell = () => current() !== null
 export const has = (call: string) => current()?.calls.includes(call) ?? false
 export const hasEvent = (event: string) => current()?.events.includes(event) ?? false
 
 // A call the shell does not list is not made, and one that fails changes nothing: the page stays as it is.
-async function call(name: string, payload: object): Promise<void> {
+async function call(name: string, payload?: object): Promise<void> {
   if (!has(name)) return
   try {
     await current()!.call(name, payload)
@@ -41,6 +43,8 @@ async function call(name: string, payload: object): Promise<void> {
   }
 }
 
+// The interface works: it can be used (lib/appReady says when).
+export const sayReady = () => void call('app.ready')
 export const setTitleBar = (bar: TitleBar) => call('titlebar.set', bar)
 // Resolves when the menu closes.
 export const popupMenu = (at: { x: number; y: number }) => call('menu.popup', at)
@@ -99,3 +103,22 @@ export function onInsets(handler: (bottom: number) => void): (() => void) | null
     if (typeof bottom === 'number' && Number.isFinite(bottom) && bottom >= 0) handler(bottom)
   })
 }
+
+// The downloads are the shell's (apps.md §7.7): it keeps the list and draws it, and the web draws an icon that opens it.
+export const keepsDownloads = () => has('downloads.show') && hasEvent('downloads.changed')
+export function onDownloadsChanged(handler: (payload: unknown) => void): (() => void) | null {
+  if (!hasEvent('downloads.changed')) return null
+  return current()!.on('downloads.changed', handler)
+}
+// What the icon shows now; null where the shell does not say.
+export async function downloadsState(): Promise<unknown> {
+  if (!has('downloads.state')) return null
+  try {
+    return await current()!.call('downloads.state', {})
+  } catch {
+    return null
+  }
+}
+// The icon's rectangle in CSS px of the page: the shell opens its list by it, or closes the one that is open.
+export const showDownloads = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
+  void call('downloads.show', { x, y, width, height })

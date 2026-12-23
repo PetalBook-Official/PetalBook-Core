@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { Loader2 } from 'lucide-react'
+import { ApiError } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { Button } from '@/components/ui/button'
 import { usePlaceholder, Waiting } from '@/components/ui/arrive'
@@ -30,13 +31,27 @@ export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={`size-4 animate-spin ${className ?? ''}`} />
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorState({
+  message,
+  onRetry,
+  error,
+}: {
+  message: string
+  onRetry?: () => void
+  // What was thrown, which every caller passes on (errorState.test): one that is not the server's or the network's
+  // answer is a fault of the interface (lib/appReady).
+  error?: unknown
+}) {
   // While PetalBook cannot be reached that is the reason, as the last look at the connection says it.
   useSyncExternalStore(connection.subscribe, () => `${connection.state()} ${connection.cause()}`)
   const cause = connection.cause()
   const reason = cause && tcn.whole(tcn.reach[cause].title, tcn.reach[cause].body)
   return (
-    <div data-slot="error-state" className="flex flex-col items-center gap-3 px-4 py-16 text-center">
+    <div
+      data-slot="error-state"
+      data-fault={(error !== undefined && error !== null && !(error instanceof ApiError)) || undefined}
+      className="flex flex-col items-center gap-3 px-4 py-16 text-center"
+    >
       <div className="max-w-md space-y-1 text-sm text-muted-foreground">
         <p>{message}</p>
         {reason && !message.includes(reason) && <p>{reason}</p>}

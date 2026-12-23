@@ -62,7 +62,8 @@ export function TenantMail({ tenant }: { tenant: string }) {
   const off = settings.data?.settings.find((s) => s.key === OWN_SENDER)?.effective === false
   const useSite = settings.data?.settings.find((s) => s.key === USE_SITE)
   if (settings.isPending) return <SectionSkeleton />
-  if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
+  if (settings.isError)
+    return <ErrorState error={settings.error} message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
     <SettingsDraft key={tenant} className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`} slot="tenant-mail">
       {off ? (
@@ -91,7 +92,13 @@ function OwnServer({ tenant }: { tenant: string }) {
   const mail = useTenantMail(tenant)
   if (mail.isPending) return <SectionSkeleton />
   if (mail.isError)
-    return <ErrorState message={t.fmt.labeled(to.loadFailed, mail.error.message)} onRetry={() => void mail.refetch()} />
+    return (
+      <ErrorState
+        error={mail.error}
+        message={t.fmt.labeled(to.loadFailed, mail.error.message)}
+        onRetry={() => void mail.refetch()}
+      />
+    )
   return <OwnServerGuided tenant={tenant} data={mail.data} />
 }
 

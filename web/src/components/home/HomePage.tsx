@@ -180,7 +180,7 @@ export default function HomePage() {
           {recent.isPending ? (
             <PageLinesSkeleton rows={lines.recent} />
           ) : recent.isError ? (
-            <ErrorState message={th.loadFailed} onRetry={() => void recent.refetch()} />
+            <ErrorState error={recent.error} message={th.loadFailed} onRetry={() => void recent.refetch()} />
           ) : (
             <PageLines pages={recent.data.items} empty={th.cont.empty} />
           )}
@@ -204,7 +204,7 @@ export default function HomePage() {
             {inboxPages.isPending ? (
               <PageLinesSkeleton rows={lines.inbox} />
             ) : inboxPages.isError ? (
-              <ErrorState message={th.loadFailed} onRetry={() => void inboxPages.refetch()} />
+              <ErrorState error={inboxPages.error} message={th.loadFailed} onRetry={() => void inboxPages.refetch()} />
             ) : (
               <PageLines pages={inboxPages.data.items} empty={th.inbox.empty} />
             )}

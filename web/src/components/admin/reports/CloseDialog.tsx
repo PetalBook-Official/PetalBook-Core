@@ -71,6 +71,7 @@ export function CloseDialog({
             <DialogTitle>{tra.close.title(wanted.length)}</DialogTitle>
             {failed ? (
               <ErrorState
+                error={queries.find((q) => q.isError && !q.data)?.error}
                 message={tra.close.loadFailed}
                 onRetry={() => queries.forEach((q) => q.isError && void q.refetch())}
               />

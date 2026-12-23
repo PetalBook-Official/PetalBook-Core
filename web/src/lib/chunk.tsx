@@ -15,6 +15,16 @@ function mayReadAhead(): boolean {
   return c.saveData !== true && !/(^|-)2g$/.test(c.effectiveType ?? '')
 }
 
+// Marks what stands in while the code of a part has not arrived (lib/appReady).
+export function CodeWait({ shape }: { shape?: ReactNode }) {
+  return (
+    <>
+      <span hidden data-slot="code-wait" />
+      {shape}
+    </>
+  )
+}
+
 // A part of the app that is read when it is first shown, with what stands in its place meanwhile (`waiting`). It is
 // React.lazy without Suspense, for three reasons: a move to a page is made at once, where a page that suspends leaves
 // the old one on screen until its code is there; React holds back what follows a fallback for 300 ms, however quick
@@ -52,7 +62,7 @@ export function chunk<P extends object>(read: () => Promise<{ default: Component
         on = false
       }
     }, [Part])
-    return Part ? <Part {...(props as unknown as P)} /> : waiting
+    return Part ? <Part {...(props as unknown as P)} /> : <CodeWait shape={waiting} />
   }
   Chunk.ready = () => ready
   Chunk.ahead = () => {

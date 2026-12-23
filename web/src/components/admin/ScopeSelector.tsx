@@ -5,6 +5,7 @@ import { Check, ChevronsUpDown, Globe } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import {
   consoleScopesQuery,
+  lastScopesError,
   SWITCHER_FILL_LIMIT,
   useFirstTenants,
   useTenant,
@@ -45,6 +46,7 @@ export function useScopesState() {
     data: q.data,
     pending: q.isPending && !failed,
     failed,
+    error: failed ? lastScopesError() : undefined,
     trying: failed && q.isFetching,
     retry: () => void q.refetch(),
   }

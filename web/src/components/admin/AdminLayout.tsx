@@ -109,7 +109,7 @@ export function AdminLayout({
       data-collapsed={collapsed || undefined}
       className={
         host === undefined
-          ? `sticky top-(--viewas-h) hidden h-[calc(100dvh-var(--viewas-h))] shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex ${collapsed ? 'w-16' : 'w-64'}`
+          ? `sticky top-(--viewas-h) hidden h-[calc(100dvh-var(--viewas-h))] shrink-0 flex-col border-r bg-sidebar pt-[calc(var(--app-top)-var(--viewas-h))] text-sidebar-foreground md:flex ${collapsed ? 'w-16' : 'w-64'}`
           : 'flex min-h-0 w-full flex-1 flex-col'
       }
     >

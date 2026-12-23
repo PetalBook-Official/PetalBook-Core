@@ -49,7 +49,7 @@ export default function PasswordChangePage() {
       {account.isPending ? (
         <AuthBars />
       ) : account.isError ? (
-        <ErrorState message={account.error.message} onRetry={() => void account.refetch()} />
+        <ErrorState message={account.error.message} error={account.error} onRetry={() => void account.refetch()} />
       ) : (
         <PasswordForm
           account={{ ...account.data, hasPassword: true }}

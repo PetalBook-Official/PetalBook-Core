@@ -17,12 +17,12 @@ export function NoAdministration() {
 }
 
 // Whether there is an administration for the person could not be read: neither it nor "not found" is known to be right.
-function Unread({ retry }: { retry: () => void }) {
+function Unread({ retry, error }: { retry: () => void; error: unknown }) {
   useAdminAbsent()
   return (
     <>
       <TopBar />
-      <ErrorState message={tc.scopesFailed} onRetry={retry} />
+      <ErrorState message={tc.scopesFailed} onRetry={retry} error={error} />
     </>
   )
 }
@@ -37,7 +37,7 @@ export function AdminGate() {
   // Where the page will be, from the address alone.
   const shape = shapeOfPath(useLocation().pathname)
   if (access.pending) return <AdminPagePlaceholder shape={shape} />
-  if (session?.mode === 'accounts' && access.retry) return <Unread retry={access.retry} />
+  if (session?.mode === 'accounts' && access.retry) return <Unread retry={access.retry} error={access.error} />
   if (session?.mode !== 'accounts' || !access.open) return <NoAdministration />
   return <AdminRoute waiting={<AdminPagePlaceholder shape={shape} />} />
 }

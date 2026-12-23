@@ -54,7 +54,7 @@ export function PlansPanel() {
   const [deleting, setDeleting] = useState<Plan | null>(null)
   const [text, setText] = useState('')
   if (q.isPending) return <TableSkeleton chips={0} columns={3} sortable={false} />
-  if (q.isError) return <ErrorState message={tp.loadFailed} onRetry={() => void q.refetch()} />
+  if (q.isError) return <ErrorState error={q.error} message={tp.loadFailed} onRetry={() => void q.refetch()} />
   const plan = open ? q.data.find((p) => p.slug === open) : undefined
   if (plan) return <PlanDetail plan={plan} onBack={() => setOpen(null)} />
   const columns: Column<Plan>[] = [
