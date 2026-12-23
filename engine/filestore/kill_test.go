@@ -248,14 +248,17 @@ var changes = []change{
 		unsent: "Wood/Cedar.md Wood/Dogwood.md"},
 }
 
-// A stop of the process at any step of a change leaves the change to be finished
-// at the next start, whole, from the moment the journal has it; and so does a
-// stop while the start finishes it.
+// A stop at any moment of a change, of the process or of the power, leaves the
+// change to be finished at the next start, whole, from the moment the journal has
+// it; and so does a stop while the start finishes it. Once its records are placed
+// the change is in them alone: the journal can be lost.
 func TestAStopAtAnyStepOfAChange(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
-		t.Skip("hundreds of starts")
+		t.Skip("thousands of starts")
 	}
+	skipWithoutADisk(t)
+	const journal = "flushed state/pending.journal"
 	for _, c := range changes {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -265,18 +268,12 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			var kills []*device
-			var names []string
-			at := t.TempDir()
-			d.step = func(name string) {
-				kills = append(kills, d.copyTo(filepath.Join(at, fmt.Sprint(len(kills)))))
-				names = append(names, name)
-			}
+			r := d.record()
 			if err := c.after(d); err != nil {
 				t.Fatal(err)
 			}
 			d.step("answered")
-			d.step = nil
+			stops := r.end()
 			want, unsent := d.files(), d.unsent()
 			if unsent != c.unsent {
 				t.Fatalf("not sent: %q, not %q", unsent, c.unsent)
@@ -284,103 +281,128 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 			if err := same(want, d.listed()); err != nil {
 				t.Fatalf("the store says otherwise: %v", err)
 			}
-			for i, k := range kills {
+			// All of it is on the disk at the answer: what was removed too.
+			for _, p := range stops[len(stops)-1].files.unflushed() {
+				t.Errorf("answered, and not on the disk: %s", p)
+			}
+			first := slices.IndexFunc(stops, func(s stop) bool { return s.name == "journaled" })
+			n, placed := 0, false
+			for i, s := range stops {
+				if i < first {
+					continue // nobody has it yet
+				}
+				switch s.name {
+				case "journaled":
+					placed = false
+				case "records placed":
+					placed = true
+				}
 				// A change can be more than one transaction (a new text, then the
 				// name): the stop leaves the one it came in, whole.
-				want, unsent := want, unsent
-				if next := slices.Index(names[i+1:], "journaled"); next >= 0 {
-					want, unsent = filesIn(t, kills[i+next].root()), "?"
+				wants := []outcome{{want, unsent}}
+				if next := slices.IndexFunc(stops[i+1:], func(s stop) bool { return s.name == "journaled" }); next >= 0 {
+					// As the first left it: the second takes names before it is
+					// journaled.
+					end := i + 1 + next
+					for end > first && stops[end].name != "records ended" {
+						end--
+					}
+					between := map[string]string{}
+					for rel, f := range stops[end].files.names {
+						if p, ok := strings.CutPrefix(rel, "pages/"); ok && p != "" && !strings.HasSuffix(p, "/") {
+							between[p] = string(f.now)
+						}
+					}
+					wants = []outcome{{between, "?"}}
+					if s.name == journal {
+						// The one after it may be there already.
+						wants = append(wants, outcome{want, unsent})
+						if k := slices.IndexFunc(stops[i+1+next+1:], func(s stop) bool { return s.name == "journaled" }); k >= 0 {
+							t.Fatal("a change of three transactions")
+						}
+					}
 				}
-				for _, cut := range cuts(d, k, names[i], c) {
-					cut.check(fmt.Sprintf("%d %s", i, names[i]), want, unsent, cut.what == "killed")
+				for _, c := range s.files.cuts(placed) {
+					n++
+					c.check(t, fmt.Sprintf("%d %s, %s", i, s.name, c.what), wants, c.what == "killed" && s.name != journal)
+					if t.Failed() {
+						return
+					}
 				}
 			}
-			t.Logf("%d stops: %s", len(kills), strings.Join(names, ", "))
+			t.Logf("%d stops, %d cuts", len(stops)-first, n)
 		})
 	}
 }
 
-// cut is a stop, and what a power cut took with it.
-type cut struct {
-	*device
-	what string
+// outcome is what a start may find: the files, and what is not sent, "?" for
+// anything.
+type outcome struct {
+	files  map[string]string
+	unsent string
 }
 
-// cuts are the stop at k as a killed process leaves it, and as a power cut may:
-// a file of the space that was written, and whose name is not known to be on the
-// disk, is as it was before, not there, empty, or something else.
-func cuts(d, k *device, _ string, _ change) []cut {
-	out := []cut{{k, "killed"}}
-	now, before := filesIn(d.t, k.root()), filesIn(d.t, filepath.Join(filepath.Dir(k.dir), "0", "pages"))
-	var differ []string
-	for p, x := range now {
-		if before[p] != x {
-			differ = append(differ, p)
-		}
-	}
-	for p := range before {
-		if _, ok := now[p]; !ok {
-			differ = append(differ, p)
-		}
-	}
-	if len(differ) == 0 {
-		return out
-	}
-	for _, what := range []string{"names lost", "files lost", "files empty", "files torn"} {
-		c := k.copyTo(k.dir + " " + what)
-		for _, p := range differ {
-			file := filepath.Join(c.root(), filepath.FromSlash(p))
-			was, had := before[p]
-			_, has := now[p]
-			switch {
-			case what == "names lost" && had:
-				c.put(p, was)
-			case what == "names lost" || what == "files lost":
-				os.Remove(file)
-			case has && what == "files empty":
-				c.put(p, "")
-			case has:
-				c.put(p, strings.Repeat("\x00", len(now[p])))
-			}
-		}
-		out = append(out, cut{c, what})
-	}
-	return out
-}
-
-// check starts the space again after the stop. again has the start stopped too,
-// at each of its steps.
-func (c cut) check(at string, want map[string]string, unsent string, again bool) {
-	t := c.t
+// check starts the space after the stop. again has the start stopped too, at
+// each of its moments.
+func (c cut) check(t *testing.T, where string, wants []outcome, again bool) {
 	t.Helper()
-	where := at + ", " + c.what
-	var kills []*device
-	if again {
-		c.step = func(string) { kills = append(kills, c.copyTo(fmt.Sprintf("%s again %d", c.dir, len(kills)))) }
+	dir, err := os.MkdirTemp(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := c.start(); err != nil {
+	defer os.RemoveAll(dir)
+	d := c.put(t, dir)
+	var r *recorder
+	if again {
+		r = d.record()
+	}
+	err = d.start()
+	var stops []stop
+	if again {
+		stops = r.end()
+	}
+	if err != nil {
 		t.Errorf("%s: the space does not open: %v", where, err)
 		return
 	}
-	c.step = nil
-	if err := same(want, c.files()); err != nil {
-		t.Errorf("%s: %v", where, err)
+	defer d.close()
+	files := d.files()
+	var problem error
+	for _, w := range wants {
+		if problem = same(w.files, files); problem == nil {
+			got := d.unsent()
+			ok := w.unsent == "?" || got == w.unsent
+			if c.noDB && w.unsent == "" {
+				// An edit that was undone, stopped before the journal says that it
+				// is over: that the server has it is known nowhere. It is sent.
+				ok = ok || !strings.Contains(got, " ")
+			}
+			if !ok {
+				problem = fmt.Errorf("not sent: %q, not %q", got, w.unsent)
+			}
+			break
+		}
 	}
-	if err := same(want, c.listed()); err != nil {
+	if problem != nil {
+		t.Errorf("%s: %v", where, problem)
+		return
+	}
+	if err := same(files, d.listed()); err != nil {
 		t.Errorf("%s: in the store: %v", where, err)
 	}
-	if got := c.unsent(); unsent != "?" && got != unsent {
-		t.Errorf("%s: not sent: %q, not %q", where, got, unsent)
-	}
-	// It goes on: the next change is made, and stands after another start.
-	if _, err := c.s.Create(space.Author{}, space.CreateInput{Meta: page.Meta{{Key: "title", Value: "Next"}}, Body: "next\n"}); err != nil {
+	// It goes on: the next change is made.
+	if _, err := d.s.Create(space.Author{}, space.CreateInput{Meta: page.Meta{{Key: "title", Value: "Next"}}, Body: "next\n"}); err != nil {
 		t.Errorf("%s: the next change: %v", where, err)
 	}
-	c.close()
-	if left, _ := filepath.Glob(filepath.Join(c.dir, "unsent", "*"+newExt)); len(left) > 0 {
-		t.Errorf("%s: left over: %v", where, left)
+	d.close()
+	for _, ext := range []string{newExt, prevExt, badMark + "*"} {
+		if left, _ := filepath.Glob(filepath.Join(d.dir, "unsent", "*"+ext)); len(left) > 0 {
+			t.Errorf("%s: left over: %v", where, left)
+		}
 	}
-	for i, k := range kills {
-		cut{k, c.what}.check(fmt.Sprintf("%s, stopped again at %d", at, i), want, unsent, false)
+	for i, s := range stops {
+		for _, c := range s.files.cuts(false) {
+			c.check(t, fmt.Sprintf("%s, stopped again at %d %s, %s", where, i, s.name, c.what), wants, false)
+		}
 	}
 }

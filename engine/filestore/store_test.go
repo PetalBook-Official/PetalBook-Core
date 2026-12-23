@@ -233,7 +233,7 @@ func TestTheDatabaseIsBuiltAnew(t *testing.T) {
 			if got := d.unsent(); got != unsent {
 				t.Fatalf("not sent: %q, not %q", got, unsent)
 			}
-			if old, _ := filepath.Glob(file + ".old-*"); (len(old) == 0) != (name == "gone") {
+			if old, _ := filepath.Glob(file + oldExt); (len(old) == 0) != (name == "gone") {
 				t.Fatalf("kept: %v", old)
 			}
 			if v, err := getState(context.Background(), d.st.db, stateUnsure); err != nil || v == "" {

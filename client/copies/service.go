@@ -92,8 +92,10 @@ type Options struct {
 	Logger  *slog.Logger
 	// Stores gives what keeps a copy whose files are in root and whose state is
 	// in state, on a device without Git (space.Options.Store). nil: the Git
-	// repository in root. It is the one place where that is chosen.
-	Stores func(id, root, state string) gitstore.Store
+	// repository in root. It is the one place where that is chosen. With look it
+	// is only to be looked at, and the space may be open: it changes nothing
+	// (filestore.Options.Look).
+	Stores func(id, root, state string, look bool) gitstore.Store
 	disk   disk // a test's
 }
 
@@ -858,7 +860,7 @@ func (s *Service) store(id string) (st gitstore.Store, done func()) {
 	if s.opt.Stores == nil {
 		return gitstore.Open(gitstore.Options{Dir: s.root(id)}), func() {}
 	}
-	st = s.opt.Stores(id, s.root(id), s.opt.Layout.StateDir(id))
+	st = s.opt.Stores(id, s.root(id), s.opt.Layout.StateDir(id), true)
 	return st, func() {
 		if c, ok := st.(io.Closer); ok {
 			c.Close()
@@ -876,7 +878,7 @@ func (s *Service) OpenOptions(e spaces.Entry, o *space.Options) {
 	id := e.ID
 	if s.opt.Stores != nil {
 		o.StateDir = s.opt.Layout.StateDir(id)
-		o.Store = s.opt.Stores(id, s.root(id), o.StateDir)
+		o.Store = s.opt.Stores(id, s.root(id), o.StateDir, false)
 	}
 	o.WriteGate = func() error { return s.MayWrite(id) }
 	if c, a := s.get(id); c != nil && a != nil {

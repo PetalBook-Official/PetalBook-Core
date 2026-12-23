@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"modernc.org/sqlite"
@@ -15,32 +16,75 @@ import (
 	"petalbook.app/core/internal/osfile"
 )
 
-// openOrRebuild opens copy.db. One that is damaged, or of another layout, is
-// kept under another name and built anew from the folder, on the device and
-// without a network. Nothing that is not sent is in it. Hold mu.
-func (s *Store) openOrRebuild(ctx context.Context) (*sql.DB, error) {
-	db, made, err := openDB(ctx, s.dbPath())
-	if err != nil && !unusable(err) {
-		return nil, err // a full disk, or a file that cannot be read yet: not damage
-	}
-	if err != nil {
-		s.opt.Log("the database of the copy cannot be used and is built anew from the folder", "error", err)
-		if err := setAside(s.dbPath()); err != nil {
-			return nil, err
-		}
-		if db, made, err = openDB(ctx, s.dbPath()); err != nil {
-			return nil, err
+// openOrRebuild opens copy.db. One that is damaged, or of another layout, is set
+// aside and built anew. Hold mu.
+func (s *Store) openOrRebuild(ctx context.Context) error {
+	db, _, err := openDB(ctx, s.dbPath())
+	if err == nil {
+		s.db = db
+		var filled string
+		if filled, err = getState(ctx, db, stateFilled); err == nil && filled == "" {
+			err = s.fillFromFolder(ctx, db, s.open)
 		}
 	}
-	filled, err := getState(ctx, db, stateFilled)
-	if err == nil && (made || filled == "") {
-		err = s.fillFromFolder(ctx, db)
+	if unusable(err) {
+		s.opt.Log("the database of the copy cannot be used", "error", err)
+		return s.rebuild(ctx, nil)
 	}
 	if err != nil {
-		db.Close()
-		return nil, err
+		s.closeDB()
 	}
-	return db, nil
+	return err // a full disk, or a file that cannot be read yet: not damage
+}
+
+// rebuild sets copy.db aside and builds a new one from the folder, on the device
+// and without a network. Nothing that is not sent is in it. The files are as the
+// records say, but for those of open, the change that is being noted, and those
+// of Begin. Hold mu.
+func (s *Store) rebuild(ctx context.Context, open []gitstore.Noted) error {
+	open = slices.Concat(s.open, open)
+	s.opt.Log("the database of the copy is built anew from the folder")
+	s.unsound.Store(true) // until it is there
+	s.closeDB()
+	if err := setAside(s.dbPath()); err != nil {
+		return err
+	}
+	db, _, err := openDB(ctx, s.dbPath())
+	if err != nil {
+		return err
+	}
+	s.db = db
+	if err := s.fillFromFolder(ctx, db, open); err != nil {
+		return err
+	}
+	s.unsound.Store(false)
+	return nil
+}
+
+func (s *Store) closeDB() {
+	if s.db != nil {
+		s.db.Close()
+		s.db = nil
+	}
+}
+
+// sound calls f, and once more with a database built anew when f finds this one
+// damaged. Hold mu.
+func (s *Store) sound(ctx context.Context, open []gitstore.Noted, f func() error) error {
+	if s.db == nil { // it could not be built the last time
+		if err := s.rebuild(ctx, open); err != nil {
+			return err
+		}
+	}
+	err := f()
+	if !unusable(err) {
+		return err
+	}
+	s.opt.Log("the database of the copy cannot be used", "error", err)
+	if err := s.rebuild(ctx, open); err != nil {
+		return err
+	}
+	return f()
 }
 
 // stateFilled says that what the folder had when the database was made is in it:
@@ -50,12 +94,15 @@ const stateFilled = "filled"
 // unusable says whether an error is about what is in the database, and will be
 // the same the next time.
 func unusable(err error) bool {
-	if errors.Is(err, errLayout) {
+	if errors.Is(err, errLayout) || errors.Is(err, errDamaged) {
 		return true
 	}
 	var se *sqlite.Error
 	if !errors.As(err, &se) {
 		return false
+	}
+	if se.Code() == sqlite3.SQLITE_IOERR_SHORT_READ {
+		return true // the file ends before it should
 	}
 	code := se.Code() & 0xff
 	return code == sqlite3.SQLITE_CORRUPT || code == sqlite3.SQLITE_NOTADB
@@ -64,37 +111,96 @@ func unusable(err error) bool {
 // fillFromFolder takes every file that has no record for what the server has,
 // with its commit not confirmed. Of one that has a record the server's side is
 // in the record. A new space has nothing in its folder.
-func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB) error {
+//
+// The files of open are those of changes that may have been written, in part, and
+// have no record yet: what one had before the change is the server's. When its
+// text is not there any more, its id is.
+func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB, open []gitstore.Noted) error {
 	return inTx(ctx, db, func(tx *sql.Tx) error {
 		n := 0
 		seen := map[key]bool{}
+		put := func(k key, sd side, data []byte) error {
+			n++
+			if data != nil {
+				if err := putText(ctx, tx, sd.Blob, data); err != nil {
+					return err
+				}
+			}
+			return putRow(ctx, tx, row{key: k, side: sd, here: true})
+		}
+		had := map[string]bool{} // the server's paths of what has a record
 		for k, r := range s.recs {
 			seen[k] = true
 			if r.From.none() {
 				continue
 			}
+			had[r.From.Path] = true
 			from := r.From
 			from.Commit = ""
-			if err := putRow(ctx, tx, row{key: k, side: from, here: true}); err != nil {
-				return err
-			}
-			n++
 			full, err := s.readRecord(k)
 			if err != nil {
 				return err
 			}
-			switch {
-			case full.FromText:
-				err = putText(ctx, tx, from.Blob, full.from)
-			case r.From.Blob == r.To.Blob:
-				var data []byte
-				if data, err = osfile.ReadFile(s.abs(r.To.Path)); err == nil && gitstore.BlobID(data) == from.Blob {
-					err = putText(ctx, tx, from.Blob, data)
-				} else if gone(err) {
-					err = nil
+			data := full.from
+			if !full.FromText && r.From.Blob == r.To.Blob {
+				if data = s.textAt(r.To.Path, from.Blob); data == nil {
+					data = s.textAt(from.Path, from.Blob) // not moved yet
+				}
+				if data == nil {
+					// An edit that is being undone: only its change has it.
+					if data, err = textOf(open, from.Blob); err != nil {
+						return err
+					}
 				}
 			}
-			if err != nil {
+			if err := put(k, from, data); err != nil {
+				return err
+			}
+		}
+		// free is the key of a file with this content at p, false when a record or
+		// another file is known by it.
+		free := func(p string, data []byte) (key, bool) {
+			k := keyOf(p, data)
+			if s.held[k.fileName()] != nil {
+				return k, false // it is not the server's
+			}
+			if seen[k] {
+				k = fileKey(p)
+			}
+			return k, !seen[k] // else its record says that it is gone, or elsewhere
+		}
+		changing := map[string]bool{}
+		for _, f := range open {
+			from := f.From
+			if from == "" {
+				from = f.Path
+			}
+			first := !changing[from]
+			_, known := s.at[from]
+			if k, noted := s.at[f.Path]; noted && f.From != "" && k.page() != "" {
+				known = true // moved, says its record; a file is another one at another path
+			}
+			changing[f.Path], changing[from] = true, true
+			if !first || known || had[from] || f.Old == "" {
+				continue
+			}
+			was := s.textAt(from, f.Old)
+			if was == nil && f.From != "" {
+				was = s.textAt(f.Path, f.Old)
+			}
+			like := was // for its id
+			if like == nil && f.Data != nil && f.ID != "" {
+				var err error
+				if like, err = f.Data(); err != nil {
+					return err
+				}
+			}
+			k, ok := free(from, like)
+			if !ok {
+				continue
+			}
+			seen[k] = true
+			if err := put(k, side{Path: from, Blob: f.Old, Mode: modeFile, Size: int64(len(was))}, was); err != nil {
 				return err
 			}
 		}
@@ -115,7 +221,7 @@ func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB) error {
 				}
 				return nil
 			}
-			if _, ok := s.at[p]; ok || !e.Type().IsRegular() || strings.Contains(e.Name(), tempMark) {
+			if _, ok := s.at[p]; ok || changing[p] || !e.Type().IsRegular() || strings.Contains(e.Name(), tempMark) {
 				return nil
 			}
 			data, err := osfile.ReadFile(file)
@@ -124,23 +230,12 @@ func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB) error {
 			} else if err != nil {
 				return err
 			}
-			k := keyOf(p, data)
-			if s.held[k.fileName()] != nil {
-				return nil // it is not the server's
-			}
-			if seen[k] {
-				k = fileKey(p)
-			}
-			if seen[k] {
-				return nil // its record says that it is gone, or elsewhere
+			k, ok := free(p, data)
+			if !ok {
+				return nil
 			}
 			seen[k] = true
-			id := gitstore.BlobID(data)
-			if err := putText(ctx, tx, id, data); err != nil {
-				return err
-			}
-			n++
-			return putRow(ctx, tx, row{key: k, side: side{Path: p, Blob: id, Mode: modeFile, Size: int64(len(data))}, here: true})
+			return put(k, side{Path: p, Blob: gitstore.BlobID(data), Mode: modeFile, Size: int64(len(data))}, data)
 		})
 		if err != nil {
 			return err
@@ -150,4 +245,30 @@ func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB) error {
 		}
 		return errors.Join(err, setState(ctx, tx, stateFilled, "1"))
 	})
+}
+
+// textOf is what one of the files is to hold when blob names that, else nil.
+func textOf(files []gitstore.Noted, blob string) ([]byte, error) {
+	for _, f := range files {
+		if f.ID == blob && f.Data != nil {
+			data, err := f.Data()
+			if err == nil && gitstore.BlobID(data) == blob {
+				return append([]byte{}, data...), nil
+			}
+			return nil, err
+		}
+	}
+	return nil, nil
+}
+
+// textAt is what the file at p holds, nil when that is not what blob names.
+func (s *Store) textAt(p, blob string) []byte {
+	data, err := osfile.ReadFile(s.abs(p))
+	if err != nil || gitstore.BlobID(data) != blob {
+		return nil
+	}
+	if data == nil {
+		data = []byte{}
+	}
+	return data
 }

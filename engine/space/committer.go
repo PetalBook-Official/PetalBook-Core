@@ -240,6 +240,9 @@ func (c *committer) Record(by Author, recs ...jrec) error {
 	if err := c.awayLocked(recs); err != nil {
 		return err
 	}
+	if err := c.mayNote(); err != nil {
+		return err
+	}
 	if err := c.j.append(recs); err != nil {
 		return err
 	}
@@ -284,23 +287,22 @@ func (c *committer) PrepareBuild(by Author, b *txBuild, extra ...jrec) (uint64, 
 		b.discard()
 		return 0, err
 	}
+	if err := c.mayNote(); err != nil {
+		b.discard()
+		return 0, err
+	}
 	tx, err := b.commit(by, extra)
 	if err != nil {
 		var u *uncertainAppend
 		if errors.As(err, &u) && tx != 0 {
 			// The change fails, but the transaction may be in the journal:
 			// given up now, the next start does not make it.
-			if kerr := c.j.append([]jrec{{Op: "k", Tx: tx}}); kerr != nil {
-				c.log.Error("a change that failed may be in the journal and be made at the next start",
-					"transaction", tx, "error", errors.Join(err, kerr))
-			}
+			c.giveUp(tx, err)
 		}
 		return 0, err
 	}
 	if err := c.note(tx, b); err != nil {
-		if kerr := c.j.append([]jrec{{Op: "k", Tx: tx}}); kerr != nil {
-			c.log.Error("a change that failed is in the journal and is made at the next start", "transaction", tx, "error", errors.Join(err, kerr))
-		}
+		c.giveUp(tx, err)
 		return 0, err
 	}
 	pt := preparedTx{by: by}
@@ -453,7 +455,10 @@ func (c *committer) AbortAll(txs []uint64) {
 	if c == nil || c.j == nil || len(txs) == 0 {
 		return
 	}
-	c.unnote(txs...)
+	if c.kept.keep != nil {
+		c.abortKept(txs...)
+		return
+	}
 	recs := make([]jrec, len(txs))
 	c.mu.Lock()
 	for i, tx := range txs {
@@ -473,7 +478,10 @@ func (c *committer) Abort(tx uint64) {
 	if c == nil || c.j == nil || tx == 0 {
 		return
 	}
-	c.unnote(tx)
+	if c.kept.keep != nil {
+		c.abortKept(tx)
+		return
+	}
 	c.mu.Lock()
 	delete(c.txs, tx)
 	c.mu.Unlock()

@@ -6,7 +6,9 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"slices"
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/internal/osfile"
@@ -26,9 +28,10 @@ type keptTxs struct {
 	left map[uint64]leftTx
 }
 
-// leftTx is a transaction to put right: made whole, or, with undo, taken back.
+// leftTx is a transaction to put right: made whole, or, with undo, taken back
+// and given up in the journal.
 type leftTx struct {
-	n    gitstore.Noting
+	n    gitstore.Noting // nil when nothing is noted of it
 	undo bool
 }
 
@@ -45,7 +48,7 @@ func noted(recs []jrec, tx uint64, read func(r jrec) ([]byte, error)) []gitstore
 		if r.Op != "p" || r.Tx != tx || r.Dir {
 			continue
 		}
-		n := gitstore.Noted{Path: r.Path, From: r.From, ID: r.Rev}
+		n := gitstore.Noted{Path: r.Path, From: r.From, ID: r.Rev, Old: r.Old}
 		if !r.Ref && r.Rev != "" {
 			n.Data = func() ([]byte, error) { return read(r) }
 		}
@@ -73,44 +76,65 @@ func contentGone(files []gitstore.Noted) (string, error) {
 
 var errPutRight = errors.New("a change before this one is not in place yet")
 
+// mayNote refuses a change while one before it is not in place. Hold mu.
+func (c *committer) mayNote() error {
+	if len(c.kept.left) > 0 {
+		return unavailable(errPutRight, "the space is being put right after a change that was cut short; try again in a minute")
+	}
+	return nil
+}
+
 // note notes the transaction tx, just journaled, in the store. Hold mu.
 func (c *committer) note(tx uint64, b *txBuild) error {
 	k := &c.kept
 	if k.keep == nil {
 		return nil
 	}
-	if len(k.left) > 0 {
-		return unavailable(errPutRight, "the space is being put right after a change that was cut short; try again in a minute")
-	}
 	read, done := b.reader()
 	defer done()
 	n, err := k.keep.Note(context.Background(), noted(b.files(), tx, read))
 	if err != nil {
+		if n != nil {
+			k.left[tx] = leftTx{n, true}
+		}
 		return err
 	}
 	k.open[tx] = n
 	return nil
 }
 
-// unnote takes back what was noted of transactions that are given up, before the
-// journal says so.
-func (c *committer) unnote(txs ...uint64) {
-	k := &c.kept
-	if k.keep == nil {
-		return
+// giveUp says in the journal that tx, which was refused, is not to be made. While
+// that cannot be said no other change is made: the next start would make this one
+// over it. Hold mu.
+func (c *committer) giveUp(tx uint64, why error) {
+	l, left := c.kept.left[tx]
+	if left && l.n != nil {
+		return // its noting is taken back first (mend)
 	}
+	if err := c.j.append([]jrec{{Op: "k", Tx: tx}}); err != nil {
+		c.log.Error("a change that failed is in the journal, and may be made at the next start", "transaction", tx, "error", errors.Join(why, err))
+		if c.kept.keep != nil {
+			c.kept.left[tx] = leftTx{undo: true}
+		}
+	}
+}
+
+// abortKept is Abort and AbortAll of a space kept without a repository: what was
+// noted is taken back, and then the journal says so.
+func (c *committer) abortKept(txs ...uint64) {
+	k := &c.kept
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, tx := range txs {
-		n := k.open[tx]
-		if n == nil {
-			continue
+		delete(c.txs, tx)
+		if n := k.open[tx]; n != nil {
+			delete(k.open, tx)
+			if err := n.Undo(context.Background()); err != nil {
+				c.log.Error("a change that failed could not be taken back yet", "transaction", tx, "error", err)
+				k.left[tx] = leftTx{n, true}
+			}
 		}
-		delete(k.open, tx)
-		if err := n.Undo(context.Background()); err != nil {
-			c.log.Error("a change that failed could not be taken back yet", "transaction", tx, "error", err)
-			k.left[tx] = leftTx{n, true}
-		}
+		c.giveUp(tx, nil)
 	}
 }
 
@@ -154,14 +178,19 @@ func (c *committer) mend(ctx context.Context) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.kept.left) == 0 {
+	if len(c.kept.left) == 0 && !c.kept.keep.Unsound() {
 		return nil
 	}
 	for tx, l := range c.kept.left {
 		if !l.undo {
 			continue
 		}
-		if err := l.n.Undo(ctx); err != nil {
+		if l.n != nil {
+			if err := l.n.Undo(ctx); err != nil {
+				return err
+			}
+		}
+		if err := c.j.append([]jrec{{Op: "k", Tx: tx}}); err != nil {
 			return err
 		}
 		delete(c.kept.left, tx)
@@ -187,9 +216,6 @@ func (c *committer) mend(ctx context.Context) error {
 // whatever the files hold: nobody else writes them. An error leaves everything
 // for the next start.
 func recoverKept(ctx context.Context, keep gitstore.Keeper, h *healer, root string, recs []jrec, jrn *journal, log *slog.Logger) error {
-	// Names that were taken for a change that was not journaled are given back,
-	// and folder moves finished or taken back, as in every space.
-	recoverJournal(h, root, recs)
 	over := map[uint64]bool{}
 	for _, r := range recs {
 		if r.Op == "a" || r.Op == "k" {
@@ -197,6 +223,23 @@ func recoverKept(ctx context.Context, keep gitstore.Keeper, h *healer, root stri
 		}
 	}
 	jrn.flushName = true
+	// Names that were taken for a change that was not journaled are given back,
+	// and folder moves finished or taken back, as in every space. No file is
+	// written yet (Ref): what the server has may have to be read from them.
+	names := slices.Clone(recs)
+	for i, r := range names {
+		names[i].Ref = r.Ref || r.Op == "p" && !r.Dir
+	}
+	recoverJournal(h, root, names)
+	var open []gitstore.Noted
+	for _, r := range recs {
+		if r.Op == "x" && !over[r.Tx] {
+			open = append(open, noted(recs, r.Tx, jrec.content)...)
+		}
+	}
+	if err := keep.Begin(ctx, open); err != nil {
+		return err
+	}
 	var notings []gitstore.Noting
 	var ends []jrec
 	for _, r := range recs {
@@ -217,6 +260,16 @@ func recoverKept(ctx context.Context, keep gitstore.Keeper, h *healer, root stri
 		}
 		notings = append(notings, n)
 		ends = append(ends, jrec{Op: "a", Tx: r.Tx})
+		// What the change was to take away goes, and is not kept as a file
+		// nobody knows.
+		for _, f := range files {
+			at := filepath.Join(root, filepath.FromSlash(f.Path))
+			if f.From != "" {
+				dropOldName(filepath.Join(root, filepath.FromSlash(f.From)), at, f.Old)
+			} else if f.ID == "" && f.Old != "" && revOf(at) == f.Old {
+				os.Remove(at)
+			}
+		}
 	}
 	moved, err := keep.PutRight(ctx)
 	if err != nil {

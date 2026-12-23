@@ -117,8 +117,17 @@ type Unsent interface {
 // journal's entry, on the disk as well; the answer.
 type Keeper interface {
 	Unsent
+	// Begin opens the store, once, before anything else is asked of it. open are
+	// the files of the changes the journal holds open, whose names have been put
+	// back: should the store have to look at the files for what the server has,
+	// it does not take what such a change wrote for that.
+	Begin(ctx context.Context, open []Noted) error
+	// Unsound says that something was found damaged and has to be put right
+	// (PutRight) before the next change.
+	Unsound() bool
 	// Note writes down that these files are about to change, all of it or
-	// nothing, and has it on the disk when it returns.
+	// nothing, and has it on the disk when it returns. A Noting that comes with
+	// an error could not be taken back yet: it has to be undone.
 	Note(ctx context.Context, files []Noted) (Noting, error)
 	// PutRight makes the files what the records and the server's side say, and
 	// has them on the disk when it returns: after a stop, when the open entries
@@ -134,6 +143,9 @@ type Noted struct {
 	From string
 	// ID is the blob id of what the file is to hold, "" when it goes.
 	ID string
+	// Old is the blob id of what the file held before, at From when that is
+	// set, "" when there was none.
+	Old string
 	// Data gives the content. nil: the file moves with its folder unchanged, or
 	// holds it already.
 	Data func() ([]byte, error)

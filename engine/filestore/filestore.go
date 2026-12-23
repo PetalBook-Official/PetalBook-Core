@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"petalbook.app/core/engine/gitstore"
@@ -54,7 +55,11 @@ type Options struct {
 	// Tip is the commit the copy was last complete at, as noted elsewhere: a
 	// copy.db that has to be built anew begins with it.
 	Tip string
-	Now func() time.Time
+	// Look opens the store only to look at what there is, beside the open space
+	// or without one: nothing is written, put right or built. Such a store
+	// answers as things were at its first question.
+	Look bool
+	Now  func() time.Time
 	// Log is told what was found wrong and put right (nil for nobody).
 	Log func(msg string, args ...any)
 
@@ -68,9 +73,17 @@ type Options struct {
 type Store struct {
 	opt Options
 
-	mu     sync.RWMutex
-	db     *sql.DB
+	mu    sync.RWMutex
+	db    *sql.DB
+	begun bool
+	// open are the files of Begin, until PutRight has made them what they are to
+	// be.
+	open   []gitstore.Noted
 	closed bool
+	// noDB is why a look has no database: what is not sent is known without.
+	noDB error
+	// unsound: the database was found damaged. PutRight builds it anew.
+	unsound atomic.Bool
 	// recs are the records without their texts, and at the keys of those that
 	// have a file, by its path.
 	recs map[key]*record
@@ -80,7 +93,9 @@ type Store struct {
 	held map[string]error
 }
 
-// New is the store of a space. Nothing is opened yet.
+// New is the store of a space. Nothing is opened yet: Begin does that, or the
+// first question of a look. There is one that writes for a space, the open
+// space's own.
 func New(o Options) *Store {
 	if o.Now == nil {
 		o.Now = time.Now
@@ -110,14 +125,54 @@ const dbFile = "copy.db"
 
 func (s *Store) dbPath() string { return filepath.Join(s.opt.State, dbFile) }
 
-// ready opens the store at its first use.
+var (
+	errClosed   = errors.New("the store of the space is closed")
+	errNotBegun = errors.New("the store of the space is not opened yet")
+	errLook     = errors.New("the store was opened to look at only")
+)
+
+// ready says whether the store can be asked; a look is opened by the first
+// question.
 func (s *Store) ready(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed {
-		return errors.New("the store of the space is closed")
+	switch {
+	case s.closed:
+		return errClosed
+	case s.begun:
+		return nil
+	case !s.opt.Look:
+		return errNotBegun
 	}
-	if s.db != nil {
+	if err := s.lookAtRecords(); err != nil {
+		return err
+	}
+	if s.db, s.noDB = lookDB(ctx, s.dbPath()); s.noDB != nil {
+		s.noDB = fmt.Errorf("the database of the copy cannot be looked at: %w", s.noDB)
+	}
+	s.begun = true
+	return nil
+}
+
+// mayWrite is ready for what changes something.
+func (s *Store) mayWrite(ctx context.Context) error {
+	if s.opt.Look {
+		return errLook
+	}
+	return s.ready(ctx)
+}
+
+// Begin is gitstore.Keeper's.
+func (s *Store) Begin(ctx context.Context, open []gitstore.Noted) error {
+	if s.opt.Look {
+		return errLook
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return errClosed
+	}
+	if s.begun {
 		return nil
 	}
 	if s.opt.Root == "" || s.opt.State == "" || s.opt.Unsent == "" || s.opt.Kept == "" {
@@ -131,23 +186,42 @@ func (s *Store) ready(ctx context.Context) error {
 	if err := s.loadRecords(); err != nil {
 		return err
 	}
-	db, err := s.openOrRebuild(ctx)
-	if err != nil {
+	s.open = open
+	if err := s.openOrRebuild(ctx); err != nil {
 		return err
 	}
-	s.db = db
+	s.begun = true
 	return nil
 }
 
-// makeDir makes a folder, and has it and its names on the disk.
+// Unsound is gitstore.Keeper's.
+func (s *Store) Unsound() bool { return s.unsound.Load() }
+
+// makeDir makes a folder, with those above it, and has their names on the disk.
 func makeDir(dir string) error {
-	if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+	var made []string
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		if fi, err := os.Stat(d); err == nil && fi.IsDir() {
+			break
+		} else if err != nil && !gone(err) {
+			return err
+		}
+		if made = append(made, d); d == filepath.Dir(d) {
+			break
+		}
+	}
+	if len(made) == 0 {
 		return nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return errors.Join(osfile.SyncDir(dir), osfile.SyncDir(filepath.Dir(dir)))
+	for _, d := range slices.Backward(made) {
+		if err := osfile.SyncDir(filepath.Dir(d)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Close closes the database. Nothing is waiting to be written.
@@ -163,17 +237,29 @@ func (s *Store) Close() error {
 	return err
 }
 
-// use has f read with the database and the records as they are together.
+// use has f read with the database and the records as they are together. A
+// database found damaged is built anew before the next change, not here: a change
+// may be in the middle of moving the files it is built from.
 func (s *Store) use(ctx context.Context, f func() error) error {
 	if err := s.ready(ctx); err != nil {
 		return err
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
-		return errors.New("the store of the space is closed")
+	if s.closed {
+		return errClosed
 	}
-	return f()
+	if s.noDB != nil {
+		return s.noDB
+	}
+	if s.db == nil {
+		return errDamaged // and it could not be built anew yet
+	}
+	err := f()
+	if unusable(err) && !s.opt.Look {
+		s.unsound.Store(true)
+	}
+	return err
 }
 
 // abs is where a file of the space is.
@@ -230,7 +316,7 @@ func (s *Store) view(ctx context.Context, dir string) ([]row, error) {
 // from the file. ok is false when only the file has it. Hold mu.
 func (s *Store) text(ctx context.Context, r row) (data []byte, ok bool, err error) {
 	if rec := s.recs[r.key]; rec != nil && rec.ToText {
-		full, err := s.readRecord(r.key)
+		full, err := s.withTexts(r.key)
 		if err != nil {
 			return nil, false, err
 		}
@@ -246,7 +332,7 @@ func (s *Store) byID(ctx context.Context, id string) (data []byte, ok bool, err 
 	}
 	for k, r := range s.recs {
 		if r.ToText && r.To.Blob == id || r.FromText && r.From.Blob == id {
-			full, err := s.readRecord(k)
+			full, err := s.withTexts(k)
 			if err != nil {
 				return nil, false, err
 			}
@@ -281,11 +367,14 @@ func (s *Store) byID(ctx context.Context, id string) (data []byte, ok bool, err 
 // --- gitstore.Store -----------------------------------------------------------
 
 // Init makes the store when there is none.
-func (s *Store) Init(ctx context.Context, _ string) error { return s.ready(ctx) }
+func (s *Store) Init(ctx context.Context, _ string) error { return s.Begin(ctx, nil) }
 
 // Layout names the folder of the database: where a repository has its own things.
 func (s *Store) Layout(context.Context) (gitstore.Layout, error) {
 	dir, err := filepath.Abs(s.opt.State)
+	if err == nil && !s.opt.Look {
+		err = makeDir(dir)
+	}
 	return gitstore.Layout{GitDir: dir}, err
 }
 
@@ -459,7 +548,7 @@ func (s *Store) BlobSizes(ctx context.Context, ids []string) (map[string]int64, 
 // CommitPathsAs has nothing to do: a change was noted before its files were
 // written (Note). It says that no commit was made.
 func (s *Store) CommitPathsAs(ctx context.Context, _ []string, _ map[string]gitstore.Blob, _ func([]gitstore.Change) string, _, _ gitstore.Identity) (bool, error) {
-	return false, s.ready(ctx)
+	return false, s.mayWrite(ctx)
 }
 
 // ModifiedTracked are none: a file that is not as it is noted is damaged, and is
@@ -471,6 +560,9 @@ func (s *Store) Maintain(context.Context) error { return nil }
 
 // FlushFiles puts files, and the names of all of these paths, on the disk.
 func (s *Store) FlushFiles(_ context.Context, ps []string, _ bool) error {
+	if s.opt.Look {
+		return errLook
+	}
 	for _, p := range ps {
 		if err := osfile.WriteOut(s.abs(p)); err != nil && !gone(err) {
 			return &gitstore.FlushError{Err: err}
@@ -484,25 +576,25 @@ func (s *Store) FlushFiles(_ context.Context, ps []string, _ bool) error {
 // Unsent are the paths of what the server does not have, with what cannot be
 // read.
 func (s *Store) Unsent(ctx context.Context) (out []string, err error) {
-	err = s.use(ctx, func() error {
-		for _, r := range s.recs {
-			switch {
-			case r.finished():
-			case r.To.none():
-				out = append(out, r.From.Path)
-			default:
-				out = append(out, r.To.Path)
-			}
-		}
-		return nil
-	})
+	if err := s.ready(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, r := range s.recs {
+		switch {
+		case r.finished():
+		case r.To.none():
+			out = append(out, r.From.Path)
+		default:
+			out = append(out, r.To.Path)
+		}
+	}
 	for name := range s.held {
 		out = append(out, name)
 	}
-	s.mu.RUnlock()
 	slices.Sort(out)
-	return out, err
+	return out, nil
 }
 
 // Mark changes with everything that is here.

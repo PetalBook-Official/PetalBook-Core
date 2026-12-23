@@ -11,9 +11,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite" // the driver
 
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/internal/osfile"
 	"petalbook.app/core/internal/sqlitefile"
 )
@@ -44,6 +46,17 @@ CREATE TABLE state (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 // errLayout: the database is of another layout, or no database of this package.
 var errLayout = errors.New("the database is of another layout")
 
+// errDamaged: what is in the database cannot be right, though SQLite reads it.
+var errDamaged = errors.New("the database is damaged")
+
+// scanned is the error of a Scan: a value of a kind that no column has is damage.
+func scanned(err error) error {
+	if err != nil && strings.Contains(err.Error(), "Scan error") {
+		return fmt.Errorf("%w: %w", errDamaged, err)
+	}
+	return err
+}
+
 // openDB opens copy.db, made when it is not there. made says that it is new.
 func openDB(ctx context.Context, path string) (db *sql.DB, made bool, err error) {
 	// One connection: SQLite has one writer anyway. FULL and, on Apple's systems,
@@ -69,7 +82,7 @@ func openDB(ctx context.Context, path string) (db *sql.DB, made bool, err error)
 			return err
 		}
 		if v == layoutVersion {
-			return nil
+			return checkLayout(ctx, tx)
 		}
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master`).Scan(&tables); err != nil {
 			return err
@@ -90,23 +103,62 @@ func openDB(ctx context.Context, path string) (db *sql.DB, made bool, err error)
 	return db, made, err
 }
 
+// lookDB opens copy.db to read it only.
+func lookDB(ctx context.Context, path string) (*sql.DB, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err // not made by looking
+	}
+	uri, err := sqlitefile.URI(path, "mode=ro&_pragma=busy_timeout(10000)&_pragma=query_only(1)")
+	if err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if err := checkLayout(ctx, db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// checkLayout says whether a database is of this layout, with all its tables.
+func checkLayout(ctx context.Context, q asker) error {
+	var v, tables int
+	if err := q.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
+		return err
+	}
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('file', 'text', 'state')`).Scan(&tables); err != nil {
+		return err
+	}
+	if v != layoutVersion || tables != 3 {
+		return errLayout
+	}
+	return nil
+}
+
+// oldExt is added to the name of a copy.db that could not be used. One is kept:
+// nothing in it is not elsewhere, so it is there only to be looked into.
+const oldExt = ".old"
+
 // setAside gives copy.db, with what SQLite keeps beside it, another name.
 func setAside(path string) error {
-	for i := 1; ; i++ {
-		to := fmt.Sprintf("%s.old-%d", path, i)
-		if _, err := os.Lstat(to); err == nil {
-			continue
-		} else if !errors.Is(err, fs.ErrNotExist) {
+	ends := []string{"", "-wal", "-shm"}
+	for _, end := range ends {
+		if err := os.Remove(path + oldExt + end); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		// The database first: what is beside it means nothing without it.
-		for _, end := range []string{"", "-wal", "-shm"} {
-			if err := osfile.Rename(path+end, to+end); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-		}
-		return osfile.SyncDir(filepath.Dir(path))
 	}
+	// The database first: without it what is beside it means nothing, and SQLite
+	// throws it away. The other way round a stop would leave an older state.
+	for _, end := range ends {
+		if err := osfile.Rename(path+end, path+oldExt+end); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return osfile.SyncDir(filepath.Dir(path))
 }
 
 func inTx(ctx context.Context, db *sql.DB, f func(tx *sql.Tx) error) error {
@@ -139,7 +191,7 @@ const rowColumns = `key, path, mode, size, blob, commit_id, here`
 
 func scanRow(sc interface{ Scan(...any) error }) (r row, err error) {
 	err = sc.Scan(&r.key, &r.side.Path, &r.side.Mode, &r.side.Size, &r.side.Blob, &r.side.Commit, &r.here)
-	return r, err
+	return r, scanned(err)
 }
 
 func putRow(ctx context.Context, q asker, r row) error {
@@ -201,14 +253,17 @@ func getText(ctx context.Context, q asker, blob string) (data []byte, ok bool, e
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, false, scanned(err)
 	}
 	if packed {
 		out := bytes.NewBuffer(make([]byte, 0, size))
 		if _, err := io.Copy(out, flate.NewReader(bytes.NewReader(data))); err != nil {
-			return nil, false, fmt.Errorf("a text of the copy cannot be read: %w", err)
+			return nil, false, fmt.Errorf("%w: a text cannot be read: %w", errDamaged, err)
 		}
 		data = out.Bytes()
+	}
+	if gitstore.BlobID(data) != blob {
+		return nil, false, fmt.Errorf("%w: a text is not the one it is named", errDamaged)
 	}
 	if data == nil {
 		data = []byte{}

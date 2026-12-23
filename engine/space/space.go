@@ -56,8 +56,8 @@ type Options struct {
 	// Store keeps the space instead of a Git repository at Root: a copy on a
 	// device without Git. StateDir must then be given, outside Root, and what
 	// takes a repository (Remote, EnableSync, Join, Apply) is refused with
-	// gitstore.ErrNoRepository. It is closed with the space when it can be
-	// (io.Closer). nil is the repository.
+	// gitstore.ErrNoRepository. It is closed with the space, or when the space
+	// does not open, when it can be (io.Closer). nil is the repository.
 	Store gitstore.Store
 	// Index bounds the memory a rebuild of the index takes, for a phone; the zero
 	// value is that of a computer.
@@ -269,7 +269,12 @@ const indexFile = "index.db"
 // Open prepares the directory (git init, .petalbook/, space.yml), opens the
 // index, brings it up to date with the files and starts the committer. On a
 // large space with no usable index this takes as long as a full rebuild.
-func Open(opt Options) (*Space, error) {
+func Open(opt Options) (_ *Space, rerr error) {
+	defer func() {
+		if c, ok := opt.Store.(io.Closer); ok && rerr != nil {
+			c.Close()
+		}
+	}()
 	log := opt.Logger
 	if log == nil {
 		log = slog.New(slog.NewTextHandler(discard{}, nil))
@@ -302,7 +307,10 @@ func Open(opt Options) (*Space, error) {
 		}
 		g.setAuthor(an, ae)
 	}
-	if opt.Store != nil {
+	keep, _ := opt.Store.(gitstore.Keeper)
+	if keep != nil {
+		// Opened below, once the journal is read.
+	} else if opt.Store != nil {
 		if err := g.init(); err != nil {
 			return nil, err
 		}
@@ -365,7 +373,7 @@ func Open(opt Options) (*Space, error) {
 	// right, and pushes that first.
 	mayWrite := moving == nil && !opt.NoServiceWrites && (opt.WriteGate == nil || opt.WriteGate() == nil)
 	var refilled []string
-	if opt.Remote == nil && mayWrite && firstBlockedOwn(root) != "" {
+	if opt.Remote == nil && keep == nil && mayWrite && firstBlockedOwn(root) != "" {
 		b := firstBlockedOwn(root)
 		w := wayWriter{
 			record: func(rel string, deleted bool, _ []byte) (func(), error) {
@@ -410,7 +418,6 @@ func Open(opt Options) (*Space, error) {
 		}
 		return err
 	}
-	keep, _ := opt.Store.(gitstore.Keeper)
 	if opt.Remote != nil || !mayWrite {
 		// A space that follows a remote never makes tracked files of its own
 		// here: they would be commits nobody pushes. Its name is read, not
@@ -505,6 +512,7 @@ func Open(opt Options) (*Space, error) {
 		}
 	} else if keep != nil {
 		if err := recoverKept(context.Background(), keep, heal, root, recs, jrn, log); err != nil {
+			jrn.close()
 			return nil, fmt.Errorf("what an earlier run left of the space cannot be finished: %w", err)
 		}
 		recs = nil

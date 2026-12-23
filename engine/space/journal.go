@@ -595,7 +595,7 @@ func (b *txBuild) commit(by Author, extra []jrec) (uint64, error) {
 		blob = j.blobPath(tx)
 		err := b.w.Flush()
 		if err == nil {
-			err = b.blob.Sync()
+			err = osfile.Sync(b.blob)
 		}
 		if cerr := b.blob.Close(); err == nil {
 			err = cerr
@@ -801,7 +801,7 @@ func (j *journal) appendLocked(recs []jrec, synced bool) error {
 	if err != nil {
 		return err
 	}
-	write, sync := (*os.File).Write, (*os.File).Sync
+	write, sync := (*os.File).Write, osfile.Sync
 	if j.write != nil {
 		write = j.write
 	}
@@ -957,7 +957,7 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 		os.Remove(tmp)
 		return err
 	}
-	if err := f.Sync(); err != nil {
+	if err := osfile.Sync(f); err != nil {
 		f.Close()
 		os.Remove(tmp)
 		return err
