@@ -298,24 +298,27 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
             </Button>
           </div>
         </Reveal>
-        {/* The providers are asked for after the account: their buttons open their room. */}
-        <Reveal open={linkable.length > 0}>
-          <div className="grid grid-cols-1 gap-2 @xl:max-w-sm">
-            {linkable.map((p) => (
-              <Button
-                key={`${p.kind}/${p.slug}`}
-                type="button"
-                variant="outline"
-                className="w-full min-w-0 justify-start gap-2"
-                onClick={() => void link(p)}
-              >
-                <ProviderIcon icon={p.icon} />
-                <span className="min-w-0 truncate">{ts.identities.link(p.name)}</span>
-              </Button>
-            ))}
-          </div>
-        </Reveal>
-        <AddPasskey account={account} className="w-full justify-start gap-2 @xl:max-w-sm" />
+        {/* One column of buttons: the same room between every two of them. */}
+        <div className="flex flex-col gap-2" data-slot="methods-add-buttons">
+          {/* The providers are asked for after the account: their buttons open their room. */}
+          <Reveal open={linkable.length > 0}>
+            <div className="grid grid-cols-1 gap-2 @xl:max-w-sm">
+              {linkable.map((p) => (
+                <Button
+                  key={`${p.kind}/${p.slug}`}
+                  type="button"
+                  variant="outline"
+                  className="w-full min-w-0 justify-start gap-2"
+                  onClick={() => void link(p)}
+                >
+                  <ProviderIcon icon={p.icon} />
+                  <span className="min-w-0 truncate">{ts.identities.link(p.name)}</span>
+                </Button>
+              ))}
+            </div>
+          </Reveal>
+          <AddPasskey account={account} className="w-full justify-start gap-2 @xl:max-w-sm" />
+        </div>
       </div>
       {passkeyActions.dialogs}
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
