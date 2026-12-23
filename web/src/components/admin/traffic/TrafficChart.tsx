@@ -10,7 +10,7 @@ import {
 } from 'react'
 import type { TrafficDay, TrafficPeriod } from '@/api/types'
 import { Swap } from '@/components/ui/motion'
-import { scrollFadeTouchClass, useScrollFade } from '@/components/ui/scroll-fade'
+import { useScrollFade } from '@/components/ui/scroll-fade'
 import { Segmented } from '@/components/ui/segmented'
 import { tc } from '@/i18n/console'
 import { tp } from '@/i18n/publish'
@@ -384,7 +384,7 @@ function Sideways({ children }: { children: ReactNode }) {
   return (
     <div
       ref={box}
-      className={`mt-3 max-h-72 min-w-0 overflow-y-auto rounded-md border ${scrollFadeTouchClass} [--fade-left:0px]!`}
+      className={`mt-3 max-h-72 min-w-0 overflow-y-auto rounded-md border overflow-x-auto [mask-image:linear-gradient(to_right,#000_calc(100%-var(--fade-right,0px)),transparent)]`}
       data-slot="chart-table"
     >
       {children}

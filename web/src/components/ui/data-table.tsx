@@ -242,6 +242,10 @@ const PRESS_SLOP = 8
 // The soft shade at the sticky column's left edge while rows scroll under it (never a line).
 const STICKY_SHADE =
   'before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-4 before:bg-linear-to-l before:from-foreground/[0.06] before:to-transparent before:opacity-(--sticky-shade,0) before:transition-opacity before:duration-fast'
+// Its ground, only while columns pass below it: a ground that is always there cuts off the lines between the rows, which
+// the table paints first, at some positions of the table.
+const STICKY_GROUND =
+  'after:pointer-events-none after:absolute after:inset-0 after:-z-10 after:bg-background after:opacity-(--sticky-shade,0)'
 
 interface HeaderDrag {
   id: string
@@ -848,7 +852,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 {hasLast && (
                   <th
                     scope="col"
-                    className={`sticky right-0 z-10 bg-background bg-clip-padding bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-0 text-right ${STICKY_SHADE}`}
+                    className={`sticky right-0 z-10 ${STICKY_GROUND} after:bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-0 text-right ${STICKY_SHADE}`}
                   >
                     <span className="sr-only">{tc.table.actions}</span>
                     {!toolbar && settingsMenu}
@@ -934,8 +938,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       )}
                       {hasLast && (
                         <td
-                          // Its ground ends at its edge: over the line between two rows it would cut the line off.
-                          className={`sticky right-0 bg-background bg-clip-padding bg-[linear-gradient(var(--row-tint,transparent),var(--row-tint,transparent))] px-1 text-right ${STICKY_SHADE}`}
+                          className={`sticky right-0 ${STICKY_GROUND} after:bg-[linear-gradient(var(--row-tint,transparent),var(--row-tint,transparent))] px-1 text-right ${STICKY_SHADE}`}
                         >
                           <div className="flex items-center justify-end gap-1">
                             <NarrowContext.Provider value={iconActions}>{actions?.(row)}</NarrowContext.Provider>
