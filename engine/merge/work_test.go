@@ -98,7 +98,7 @@ func TestContainers(t *testing.T) {
 func TestAMergeThatIsLateAsks(t *testing.T) {
 	t.Parallel()
 	w := newWork()
-	w.until = time.Now()
+	w.until = time.Now().Add(-time.Second) // the clock of Windows moves in steps
 	if _, ok := mergeTextIn(w, "One.\n\nTwo.\n", "One!\n\nTwo.\n", "One.\n\nTwo!\n"); ok {
 		t.Error("merged")
 	}
