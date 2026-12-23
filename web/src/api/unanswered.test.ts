@@ -77,6 +77,57 @@ describe('what counts as an answer', () => {
     expect(save.error).toMatchObject({ code: 'network', status: 0, lost: 'unknown', answered: status })
   })
 
+  it.each([
+    ['in seconds', () => '40', {}],
+    ['as a date', () => new Date(Date.now() + 40_000).toUTCString(), {}],
+    // By the clock of whoever says it.
+    [
+      'as a date, with this clock an hour off',
+      () => 'Wed, 23 Dec 2026 12:00:40 GMT',
+      { Date: 'Wed, 23 Dec 2026 12:00:00 GMT' },
+    ],
+  ])('keeps the time a proxy names %s, and does not ask again before it', async (_, at, headers) => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    const page = await api.getPage(id)
+    const fault = {
+      kind: 'answer',
+      status: 503,
+      body: '<html>Busy</html>',
+      headers: { ...headers, 'Retry-After': at() },
+    } as const
+    net.fault(/\/draft$/, fault)
+    net.fault(/\/pages\/[^/]+$/, fault)
+    const save = watch(api.putDraft(id, { baseRev: page.rev, prev: '', meta: page.meta, body: 'typed\n' }))
+    net.asked.length = 0
+    const read = watch(api.getPage(id))
+    await pass(60_000)
+    for (const { error } of [save, read]) {
+      expect(error).toMatchObject({ code: 'network', answered: 503 })
+      expect(Math.abs(error!.waits! - 40)).toBeLessThanOrEqual(1)
+    }
+    expect(net.asked.filter((a) => /\/pages\/[^/]+$/.test(a.path))).toHaveLength(1)
+  })
+
+  it('reads a date in Retry-After of the server’s own, and nothing in what is over or no time', async () => {
+    const wait = async (value: string) => {
+      fx.fail(
+        'GET',
+        '/api/spaces/default/tree',
+        503,
+        { code: 'internal' },
+        { times: 1, headers: { 'Retry-After': value } },
+      )
+      const read = watch(api.tree())
+      await pass(5_000)
+      return read.error?.waits
+    }
+    expect(await wait(new Date(Date.now() + 90_000).toUTCString())).toBeGreaterThan(85)
+    // No longer than a day: a timer has an end.
+    expect(await wait('Fri, 31 Dec 9999 23:59:59 GMT')).toBe(86_400)
+    expect(await wait(new Date(Date.now() - 90_000).toUTCString())).toBeUndefined()
+    expect(await wait('soon')).toBeUndefined()
+  })
+
   it('says nothing of the kind of a page of another server, or of no answer at all', async () => {
     const [{ id }] = (await api.listPages({ limit: 1 })).items
     const page = await api.getPage(id)

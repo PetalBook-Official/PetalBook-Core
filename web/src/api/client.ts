@@ -20,7 +20,7 @@ import {
 import { currentTenantId, keepMadeFor, runInTenant, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 import { tcn } from '@/i18n/connection'
 
-import { connection, exchange, Lost, REQUEST_NUMBER_HEADER, type Answer } from './exchange'
+import { connection, exchange, Lost, REQUEST_NUMBER_HEADER, waitOf, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
 import { REQUEST_HEADER, writeIds } from './writeIds'
 
@@ -880,7 +880,9 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       } catch (e) {
         if (opts.signal?.aborted) throw e instanceof Lost ? aborted() : e
         if (e instanceof Lost) {
-          if (!again && sentAgain(kind, barePath)) {
+          const fault = () => e.status !== undefined && e.status >= 500 && connection.state() !== 'away'
+          // (What only reads is not asked again before the time that was named.)
+          if (!again && sentAgain(kind, barePath) && (write || !e.waits || !fault())) {
             const reached = await connection.decided()
             if (opts.signal?.aborted) throw aborted()
             const same = instance !== null && connection.instance() === instance
@@ -889,8 +891,8 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
               continue
             }
           }
-          const fault = e.status !== undefined && e.status >= 500 && connection.state() !== 'away'
-          const told = (error: ApiError) => Object.assign(error, fault ? { answered: e.status } : {})
+          const told = (error: ApiError) =>
+            Object.assign(error, fault() ? { answered: e.status, ...(e.waits ? { waits: e.waits } : {}) } : {})
           if (!id) throw told(noAnswer('read'))
           const kept = sentAgain(kind, barePath) && writeIds.keep(place, body, id, instance)
           // Which server comes back is not known while none answers.
@@ -1073,8 +1075,7 @@ async function send<T>(s: Sending): Promise<T> {
       if (space || err.error !== 'not_found')
         accessListeners.forEach((fn) => fn(space ? decodeURIComponent(space) : null, err.error === 'not_found', tenant))
     }
-    const retry = Number(res.headers.get('Retry-After'))
-    const wait = Number.isFinite(retry) && retry > 0 ? retry : undefined
+    const wait = waitOf((h) => res.headers.get(h))
     // A space that is being restored: its gate shows how long it takes and asks again (lib/restoring).
     if (res.status === 503 && err.error === 'restoring') {
       const space = /^\/spaces\/([^/]+)/.exec(barePath)?.[1]
