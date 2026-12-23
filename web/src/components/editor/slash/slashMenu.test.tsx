@@ -392,9 +392,9 @@ describe('with a keyboard on the screen', () => {
     keyboardUp()
     await typeAtEnd('/')
     const style = menu()!.style
-    // Above the line: its lower edge 6 px over the cursor, 800 - 360 + 6 from the bottom of the window.
-    expect(style.bottom).toBe('446px')
-    expect(style.top).toBe('')
+    // Above the line: its lower edge 6 px over the cursor, said from the top, which no toolbar of the browser moves.
+    expect(style.top).toBe('354px')
+    expect(style.transform).toBe('translateY(-100%)')
     expect(parseFloat(style.maxHeight)).toBeLessThanOrEqual(354)
   })
 })

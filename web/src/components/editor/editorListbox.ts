@@ -29,8 +29,9 @@ export function useEditorListbox(editor: Editor, listId: string, activeId: strin
 
 export interface ListPlace {
   left: number
-  top?: number
-  bottom?: number
+  top: number
+  // Above the line: `top` is where the list ends.
+  transform?: string
   maxHeight: number
 }
 
@@ -50,7 +51,8 @@ function placeByCaret(c: { left: number; top: number; bottom: number }): ListPla
   const above = c.top - from - 6 - 8
   return below >= LIST_ROOM || below >= above
     ? { left, top: c.bottom + 6, maxHeight: Math.max(0, below) }
-    : { left, bottom: full - c.top + 6, maxHeight: Math.max(0, above) }
+    : // (By its top and not by `bottom`: what a fixed box's bottom is measured from grows when a browser's toolbar hides.)
+      { left, top: c.top - 6, transform: 'translateY(-100%)', maxHeight: Math.max(0, above) }
 }
 
 // The place of a list at the position `to`, found again when the page scrolls or the view changes. Null before it is

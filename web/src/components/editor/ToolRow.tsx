@@ -148,6 +148,8 @@ interface Sizes {
   size: Record<string, number>
   worded: Record<string, number>
   between: number
+  // Between two tools of a group, which grows with the size of the text.
+  gap: number
   end: number
 }
 type Groups = readonly (readonly ToolId[])[]
@@ -183,7 +185,6 @@ export function useToolFit(groups: Groups, { from = 0, pad = 0 }: { from?: numbe
     if (!known || known === 'none' || width <= 0) return
     const { gone, worded } = fitTools(rows, {
       ...known,
-      gap: GAP,
       leaves: LEAVES,
       words: WORDS,
       available: width - pad,
@@ -196,13 +197,14 @@ export function useToolFit(groups: Groups, { from = 0, pad = 0 }: { from?: numbe
     // (A row that is not fitted has no measuring pass; it is measured when it first is.)
     if (!stale || !roomy) return
     const pass = measure.current
-    const found: Sizes = { size: {}, worded: {}, between: BETWEEN, end: 0 }
+    const found: Sizes = { size: {}, worded: {}, between: BETWEEN, gap: GAP, end: 0 }
     let total = 0
     for (const el of pass?.querySelectorAll<HTMLElement>('[data-tool]') ?? []) {
       ;(el.hasAttribute('data-words') ? found.worded : found.size)[el.dataset.tool!] = el.offsetWidth
       total += el.offsetWidth
     }
     const gap = parseFloat(pass ? getComputedStyle(pass).columnGap : '') || GAP
+    found.gap = gap
     const sep = pass?.querySelector<HTMLElement>('[data-sep]')
     if (sep && sep.offsetWidth > 0) found.between = sep.offsetWidth + 2 * gap
     const end = pass?.querySelector<HTMLElement>('[data-end]')

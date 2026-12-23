@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
 import { ChevronDown, Copy, MoreHorizontal, Table2, Trash2 } from 'lucide-react'
@@ -244,7 +244,15 @@ export function EditorToolbar({
     return <MoreLine key={id} item={tools.items[id]} />
   }
   const moreMenu = menuProps(editor, held)
+  // A line that works on the block leaves the focus in the text, not on "…" as a closing menu would (a key pressed
+  // next would open it again). With the keyboard up the menu takes no focus and gives none back.
+  const toText = useRef(false)
+  const onText = (run: () => void) => () => {
+    toText.current = true
+    run()
+  }
   const act = (action: BlockAction) => () => {
+    toText.current = true
     const block = selectedBlock(editor.state)
     if (block) actOnBlock(editor, block, action)
   }
@@ -274,7 +282,14 @@ export function EditorToolbar({
         />
         {/* (With the tools, not before them: the first button of the bar is its stop in the Tab order.) */}
         {fit.measured && (
-          <DropdownMenu {...moreMenu.root} open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenu
+            {...moreMenu.root}
+            open={menuOpen}
+            onOpenChange={(open) => {
+              if (open) toText.current = false
+              setMenuOpen(open)
+            }}
+          >
             <DropdownMenuTrigger
               data-more
               title={t.toolbar.more}
@@ -286,6 +301,7 @@ export function EditorToolbar({
             </DropdownMenuTrigger>
             <DropdownMenuContent
               data-editor-menu=""
+              finalFocus={() => (toText.current ? editor.view.dom : true)}
               {...moreMenu.content}
               align="end"
               className="min-w-64 max-w-[calc(100vw-1rem)]"
@@ -297,8 +313,8 @@ export function EditorToolbar({
                   <DropdownMenuSeparator />
                 </div>
               ))}
-              <MoreLine item={tools.items.up} />
-              <MoreLine item={tools.items.down} />
+              <MoreLine item={{ ...tools.items.up, run: onText(tools.items.up.run) }} />
+              <MoreLine item={{ ...tools.items.down, run: onText(tools.items.down.run) }} />
               <DropdownMenuItem disabled={!s.hasBlock} onClick={act('duplicate')} className="pr-8">
                 <Copy />
                 <span className="whitespace-nowrap">{t.block.duplicate}</span>

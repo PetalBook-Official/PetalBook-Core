@@ -647,3 +647,35 @@ describe('the link button of the bar', () => {
     expect(asked.filter((x) => x === 300).length).toBeGreaterThan(1)
   })
 })
+
+describe('where the focus goes after a line of "…"', () => {
+  it.each(['下移', '创建副本', '删除'])('%s: in the text', async (name) => {
+    rowWidth = WIDE
+    const editor = pageEditor('甲\n\n乙\n')
+    document.body.appendChild(editor.view.dom.parentElement!)
+    await mount(editor, <EditorToolbar editor={editor} pickers={noPickers} />)
+    editor.view.focus()
+    editor.commands.setTextSelection(1)
+    await settle()
+    await click(byLabel('更多'))
+    await click(item(name))
+    await act(() => new Promise<void>((r) => setTimeout(r, 100)))
+    await expect.poll(() => document.activeElement).toBe(editor.view.dom)
+  })
+})
+
+describe('the room between the tools', () => {
+  it('is counted as it is drawn, which larger text makes more', async () => {
+    const real = window.getComputedStyle.bind(window)
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo)
+      if (el instanceof HTMLElement && el.hasAttribute('inert'))
+        Object.defineProperty(style, 'columnGap', { value: '4px' })
+      return style
+    })
+    spies.push(spy)
+    // Enough for every tool with the usual 2 px, and a little over, but not with 4.
+    await toolbar('正文\n', WHOLE + 10)
+    expect(drawn().length).toBeLessThan(25)
+  })
+})
