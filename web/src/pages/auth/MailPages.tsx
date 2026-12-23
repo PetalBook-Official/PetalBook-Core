@@ -115,7 +115,6 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
   const [orgSlug, setOrgSlug] = useState('')
   const [slugEdited, setSlugEdited] = useState(false)
   const captcha = useCaptcha('register', { tenant: org ? undefined : tenant })
-  const [username, setUsername] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
@@ -145,6 +144,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
     const problems: Record<string, string> = {}
     if (pass.length < min) problems.password = tm.register.tooShort(min)
     else if (pass !== again) problems.password = tm.register.mismatch
+    if (!name.trim()) problems.name = tm.register.nameRequired
     if (!accept) problems.terms = tm.register.termsRequired
     if (org) {
       if (!orgName.trim()) problems.orgName = tm.register.orgNameRequired
@@ -158,8 +158,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
       await api.register({
         ...(tenant && !org ? { tenant } : {}),
         ...(org ? { org: { name: orgName.trim(), slug: orgSlug } } : {}),
-        username: username.trim(),
-        name: name.trim() || username.trim(),
+        name: name.trim(),
         email: email.trim(),
         password: pass,
         acceptTerms: accept,
@@ -180,7 +179,6 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
       void captcha.refresh()
       if (err instanceof ApiError && err.code === 'rate_limited') setError(rateText(err))
       else if (err instanceof ApiError && err.code === 'registration_closed') setError(tm.register.closedNow)
-      else if (err instanceof ApiError && err.code === 'exists') setFields({ username: tm.register.taken })
       else if (err instanceof ApiError && err.code === 'slug_taken') setFields({ orgSlug: tm.register.orgSlugTaken })
       else if (err instanceof ApiError && err.code === 'slug_reserved')
         setFields({ orgSlug: tm.register.orgSlugReserved })
@@ -309,19 +307,14 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
           </>
         )}
         <Field
-          label={tm.register.username}
-          help={t.auth.usernameHelp}
-          error={fields.username}
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          autoComplete="username"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
+          label={tm.register.name}
+          error={fields.name}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="name"
           autoFocus
           required
         />
-        <Field label={tm.register.name} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         <Field
           label={tm.register.email}
           type="email"
@@ -428,19 +421,17 @@ export function RegisterConfirmPage() {
               ? tm.confirm.invalid
               : code === 'registration_closed'
                 ? tm.confirm.closed
-                : code === 'exists'
-                  ? tm.confirm.exists
-                  : code === 'org_limit'
-                    ? tm.confirm.orgLimit
-                    : code === 'join_pending'
-                      ? tm.confirm.joinPending
-                      : (code === 'join_limit' || code === 'email_domain_not_allowed') && err instanceof ApiError
+                : code === 'org_limit'
+                  ? tm.confirm.orgLimit
+                  : code === 'join_pending'
+                    ? tm.confirm.joinPending
+                    : (code === 'join_limit' || code === 'email_domain_not_allowed') && err instanceof ApiError
+                      ? err.message
+                      : code === 'sso_required' && err instanceof ApiError
                         ? err.message
-                        : code === 'sso_required' && err instanceof ApiError
-                          ? err.message
-                          : code === 'rate_limited' && err instanceof ApiError
-                            ? rateText(err)
-                            : tm.confirm.failed,
+                        : code === 'rate_limited' && err instanceof ApiError
+                          ? rateText(err)
+                          : tm.confirm.failed,
         })
       },
     )
@@ -556,7 +547,7 @@ export function RegisterWaitingPage() {
   return (
     <AuthLayout title={tm.waiting.title} intro={text} step={s.state}>
       <div className="grid min-w-0 gap-1 text-sm" data-slot="join-status" data-state={s.state}>
-        <p className="min-w-0 break-words text-muted-foreground">{tm.waiting.account(s.username, s.email)}</p>
+        <p className="min-w-0 break-words text-muted-foreground">{s.email}</p>
         {s.state === 'pending' && (
           <p className="text-muted-foreground">{tm.waiting.expires(absoluteTime(s.expires))}</p>
         )}

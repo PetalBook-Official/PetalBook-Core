@@ -85,10 +85,14 @@ export const signinZhCN = {
     intro: (email: string) => `账号将使用邮箱${lead(email)}${email}。`,
     joins: (org: string) => `账号将加入组织「${org}」。`,
     name: '姓名（可选）',
-    username: '用户名（可选）',
-    usernameHelp: '留空则根据邮箱地址生成。',
     submit: '创建账号',
     submitting: '正在创建……',
+  },
+  // 账号没有已验证的邮箱：进入应用之前告知登录用的用户名。
+  accountMade: {
+    title: '账号已创建',
+    body: (username: string) => `请使用 ${username} 登录。可以在账号设置中更改。`,
+    go: '继续',
   },
   // Coming back after a session ended (docs/api.md, "Why a session ended").
   ended: {

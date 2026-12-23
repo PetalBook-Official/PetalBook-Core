@@ -550,7 +550,7 @@ describe('429 and 403 that are not about the origin', () => {
       accountApi.changePassword({ current: 'x', new: 'a-long-password' }).catch((x) => x),
       adminApi.users().catch((x) => x),
       adminApi.createInvite().catch((x) => x),
-      accountApi.setup({ token: 't', username: 'ab', password: 'a-long-password' }).catch((x) => x),
+      accountApi.setup({ token: 't', name: 'Ab', password: 'a-long-password' }).catch((x) => x),
       // The space limit: the server's message goes to the new-space dialog.
       accountApi.createSpace('第十一个').catch((x) => x),
     ])

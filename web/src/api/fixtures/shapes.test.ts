@@ -300,9 +300,9 @@ function probes(fx: FixtureServer): Call[] {
       },
     ],
     ['POST', '/api/logout'],
-    ['POST', '/api/setup', { token: 't', username: 'first', password: 'a-long-password' }],
+    ['POST', '/api/setup', { token: 't', name: 'First', password: 'a-long-password' }],
     ['POST', '/api/invites/check', { token: 'inv' }],
-    ['POST', '/api/invites/accept', { token: 'inv', username: 'dave', password: 'a-long-password' }],
+    ['POST', '/api/invites/accept', { token: 'inv', name: 'Dave', password: 'a-long-password' }],
     ['POST', '/api/auth/oidc/company/start', { intent: 'login' }],
     ['POST', '/api/auth/passkey/begin', {}],
     ['POST', '/api/auth/passkey/finish?ceremony=c&return=%2F', { id: 'cred' }],
@@ -353,7 +353,7 @@ function probes(fx: FixtureServer): Call[] {
     [
       'POST',
       '/api/register',
-      { username: 'tang', email: 'tang@example.test', password: 'a-long-password', acceptTerms: true },
+      { name: 'Tang', email: 'tang@example.test', password: 'a-long-password', acceptTerms: true },
     ],
     ['POST', '/api/register/confirm', { token: 'tok' }],
     // The waiting page of a sign-up that asked to join (3.6 d5): its request is made here, as a confirmation makes one.
@@ -364,7 +364,6 @@ function probes(fx: FixtureServer): Call[] {
         fx.data.auth.joinWaiting.jtok = {
           state: 'pending',
           tenant: { slug: 'acme', name: 'Acme' },
-          username: 'joiner',
           email: 'joiner@acme.example',
           created: '2026-11-20T08:00:00Z',
           expires: '2026-12-20T08:00:00Z',

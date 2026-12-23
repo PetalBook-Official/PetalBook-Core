@@ -275,11 +275,11 @@ export function seedAdminDemo(d: FixtureData) {
     { ...base('a-rather-long-subdomain-name.engineering.example-company.co.uk') },
   ]
   // People who signed up with an address on acme.example and asked to join (3.6 d5): two wait, one was approved.
-  const joiner = (id: string, username: string, name: string, ago: number) => ({
+  const joiner = (id: string, local: string, name: string, ago: number) => ({
     id,
-    username,
+    username: '',
     name,
-    email: `${username}@acme.example`,
+    email: `${local}@acme.example`,
     domain: 'acme.example',
     state: 'pending' as const,
     created: iso(t0 - ago * day),
@@ -293,6 +293,7 @@ export function seedAdminDemo(d: FixtureData) {
     joiner('01JRDEMO02', 'margaret.oconnor-whitfield', 'Margaret O’Connor-Whitfield', 3),
     {
       ...joiner('01JRDEMO03', 'sam', 'Sam', 6),
+      username: 'sam-48213',
       state: 'approved',
       decidedAt: iso(t0 - 5 * day),
       decidedBy: { id: me.id, name: me.name },
