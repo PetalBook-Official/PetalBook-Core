@@ -91,13 +91,16 @@ function CrumbLink({ crumb, current }: { crumb: Crumb; current: boolean }) {
   const drop = useDropTarget(crumb.path, ops?.index, (items, target) => void ops?.moveTo(items, target))
   return (
     <li
-      className={current ? 'min-w-[calc(8ch+0.75rem)] shrink-[0.01]' : 'min-w-[calc(5ch+0.75rem)] shrink-[8]'}
+      data-name={crumb.name}
+      // The least width is a few letters, or the name if that is shorter, which CSS cannot say as a width: the item takes
+      // it from an unseen copy of the name that is cut off there, and the link asks for none of its own.
+      className={`before:invisible before:block before:h-0 before:overflow-hidden before:px-1.5 before:whitespace-nowrap before:content-[attr(data-name)] ${current ? 'shrink-[0.01] before:max-w-[calc(8ch+0.75rem)] before:font-medium' : 'shrink-[8] before:max-w-[calc(5ch+0.75rem)]'}`}
       {...drop.props}
     >
       <Link
         to={urls.folder(crumb.path)}
         aria-current={current ? 'page' : undefined}
-        className={`${TEXT_LINK} block max-w-40 py-0.5 @xl/main:max-w-56 rounded-md px-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${drop.over ? 'bg-primary/15 text-primary ring-2 ring-primary/40' : 'hover:bg-muted'} ${current ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+        className={`${TEXT_LINK} grid grid-cols-[minmax(0,max-content)] max-w-40 py-0.5 @xl/main:max-w-56 rounded-md px-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${drop.over ? 'bg-primary/15 text-primary ring-2 ring-primary/40' : 'hover:bg-muted'} ${current ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
       >
         {/* The text is cut inside the link: a link that cuts its overflow would cut its tap box. */}
         <span className="block truncate">{crumb.name}</span>

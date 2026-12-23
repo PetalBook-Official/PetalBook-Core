@@ -303,12 +303,23 @@ describe('breadcrumbs', () => {
     expect(menuItems()).toEqual(['a', 'b', 'c'])
   })
 
-  it('give every name a least width, the current one more, so none is squeezed to a letter', async () => {
+  // jsdom lays nothing out: the gap a least width left after a short name is checked in a browser.
+  it('give every name a least width, never more than the name, so none is squeezed to a letter', async () => {
     await mount('/s/default/f/a', () => <Breadcrumbs folder="a" />)
     await settle(() => document.querySelector('nav') !== null, 'nav')
-    const items = [...document.querySelectorAll('nav li')].filter((li) => li.querySelector('a'))
+    const items = [...document.querySelectorAll<HTMLElement>('nav li')].filter((li) => li.querySelector('a'))
     expect(items).toHaveLength(2)
-    for (const li of items) expect(li.className).toMatch(/min-w-\[calc\(\d+ch/)
+    // The width comes from an unseen copy of the name, cut off at a few letters: more for the current one.
+    expect(items.map((li) => li.dataset.name)).toEqual(items.map((li) => li.textContent))
+    for (const li of items) {
+      const classes = li.className.split(' ')
+      expect(classes.filter((c) => c.startsWith('min-w-'))).toEqual([])
+      expect(classes).toEqual(expect.arrayContaining(['before:content-[attr(data-name)]', 'before:invisible']))
+      // ...and the link asks for none itself.
+      expect(li.querySelector('a')!.className).toContain('grid-cols-[minmax(0,max-content)]')
+    }
+    expect(items[0].className).toContain('before:max-w-[calc(5ch+0.75rem)]')
+    expect(items[1].className).toContain('before:max-w-[calc(8ch+0.75rem)]')
     // Names truncate with an ellipsis inside that width.
     for (const li of items) expect(li.querySelector('a > span')!.className).toContain('truncate')
     // On touch the tap area is a box around the link, not the link itself: one made 44 px high would have its text at
@@ -317,8 +328,6 @@ describe('breadcrumbs', () => {
       expect(li.querySelector('a')!.className).toContain('touch-hit-y')
       expect(li.querySelector('a')!.className).not.toContain('truncate')
     }
-    const least = (li: Element) => Number(/min-w-\[calc\((\d+)ch/.exec(li.className)![1])
-    expect(least(items[1])).toBeGreaterThan(least(items[0]))
   })
 })
 
