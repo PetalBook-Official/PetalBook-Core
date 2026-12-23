@@ -3,21 +3,32 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, useEffect } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Route, Routes, useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router'
+import { api } from '@/api/client'
 import { keys, rememberSpace, useActiveSpace } from '@/api/hooks'
 import { SpaceGate } from '@/components/layout/SpaceGate'
-import { addSpaces, foreignSpace } from '@/api/fixtures/data/scenes'
+import { addGroup, addPerson, addSpaces, foreignSpace } from '@/api/fixtures/data/scenes'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { AppPages } from '@/components/layout/AppPages'
 import { tt } from '@/i18n/templates'
+import { tp as tpe } from '@/i18n/people'
+import { tgd } from '@/i18n/guide'
+import { tp } from '@/i18n/props'
+import { tp as tpub } from '@/i18n/publish'
+import { toast } from 'sonner'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { t } from '@/i18n'
 import SettingsRoute from './SettingsRoute'
-import { settingsPath } from './sections'
+import { settingsPath, type SectionId } from './sections'
 import { useOutside } from './useSettings'
 
 // The address the account data gives for exporting a space: `/settings/general?space=<id>#space-export-title`.
 
-beforeAll(installDomShims)
+beforeAll(() => {
+  installDomShims()
+  // The preview of a chosen image.
+  URL.createObjectURL = () => 'blob:preview'
+  URL.revokeObjectURL = () => undefined
+})
 beforeEach(() => localStorage.clear())
 
 let m: FxMounted | undefined
@@ -86,13 +97,12 @@ describe('the settings link of a space', () => {
     }
   })
 
-  it("forwards the address of an older zip, naming a space that is not the person's, to Import & export", async () => {
+  it("says the space does not exist when the address of an older zip names one that is not the person's", async () => {
     await open('/settings/general?space=NOSUCHSPACE#space-export-title')
-    await settle(
-      () => dialog() !== null && (dialog()?.textContent ?? '').includes(t.exporting.spaceTitle),
-      'the export section',
-    )
-    expect(behind()).not.toBe('NOSUCHSPACE')
+    await settle(() => (dialog()?.textContent ?? '').includes(t.editor.spaceMissing), 'the note')
+    expect(dialog()!.querySelector('header h2')!.textContent).toBe(t.settingsUi.sections.general)
+    expect(dialog()!.textContent).not.toContain(t.exporting.spaceTitle)
+    expect(behind()).toBe('NOSUCHSPACE')
   })
 
   it('falls back to General when the space has no Import & export for the person', async () => {
@@ -122,14 +132,299 @@ describe('the settings link of a space', () => {
     )
   })
 
-  it("is the first space's settings when the link names no space of the person", async () => {
+  it('shows the own exports, and no space, on Import & export at an address that names no space of the person', async () => {
     await open('/settings/import?space=NOSUCHSPACE')
+    await settle(() => dialog()?.querySelector('#my-exports-heading') != null, 'My exports')
+    expect(dialog()!.textContent).toContain(t.editor.spaceMissing)
+    expect(dialog()!.querySelector('#space-export-title')).toBeNull()
+    expect(dialog()!.textContent).not.toContain('Space 0')
+  })
+})
+
+describe('the settings of a space that cannot be opened', () => {
+  const content = () => dialog()?.textContent ?? ''
+  const links = () => [...dialog()!.querySelectorAll('nav a')].map((a) => a.getAttribute('href')!.split('?')[0])
+  const writes = () => m!.requests.filter((r) => r.method !== 'GET' && r.url !== '/api/login')
+
+  it.each(['general', 'templates', 'members'])('has no form of %s and writes nothing', async (section) => {
+    await open(`/settings/${section}?space=NOSUCHSPACE`)
+    await settle(() => content().includes(t.editor.spaceMissing), 'the note')
+    expect(dialog()!.querySelector('input, textarea, select')).toBeNull()
+    expect(content()).not.toContain('Space 0')
+    expect(links()).not.toContain(`/settings/${section}`)
+    expect(links()).toContain('/settings/profile')
+    expect(writes()).toEqual([])
+  })
+
+  it('still has the sections that are not about a space', async () => {
+    await open('/settings/profile?space=NOSUCHSPACE')
+    await settle(() => dialog()?.querySelector('input') != null, 'the profile')
+    expect(content()).not.toContain(t.editor.spaceMissing)
+    await click(dialog()!.querySelector('nav a[href="/settings/preferences"]'))
     await settle(
-      () => dialog() !== null && (dialog()?.textContent ?? '').includes(t.exporting.spaceTitle),
-      'the dialog',
+      () => dialog()!.querySelector('header h2')!.textContent === t.settingsUi.sections.preferences,
+      'the preferences',
     )
-    expect(behind()).not.toBe('NOSUCHSPACE')
-    expect(behind()).not.toBe('')
+    expect(content()).not.toContain(t.editor.spaceMissing)
+  })
+
+  const retry = () =>
+    [...(dialog()?.querySelectorAll('[data-slot="error-state"] button') ?? [])].find(
+      (b) => b.textContent === t.list.retry,
+    )
+
+  // A failed read is not made again by what is drawn once it is known to have failed, which would go on for ever.
+  const asked = async (url: string) => {
+    await act(async () => void (await new Promise((r) => setTimeout(r, 200))))
+    return m!.requests.filter((r) => r.url === url).length
+  }
+
+  it('says a request for the space failed, and reads it again when asked', async () => {
+    let id = ''
+    m = await mount(<AppPages routes={routes} dialog={<SettingsRoute />} />, {
+      entries: (fx) => {
+        id = foreignSpace(fx, 'Someone else').info.id
+        rememberSpace(id)
+        fx.fail('GET', `/api/admin/spaces/${id}`, 500, { code: 'internal', message: 'it broke' }, { times: 1 })
+        return [settingsPath('general', id)]
+      },
+      signIn: true,
+      fixtures: { mode: 'accounts', data: (d) => addSpaces(d, 2) },
+    })
+    await settle(() => retry() !== undefined, 'the error')
+    expect(content()).not.toContain(t.editor.spaceMissing)
+    expect(content()).not.toContain('Space 0')
+    expect(localStorage.getItem('pb.space')).toBe(id)
+    expect(await asked(`/api/admin/spaces/${id}`)).toBe(1)
+    await click(retry())
+    await settle(() => [...dialog()!.querySelectorAll('input')].some((i) => i.value === 'Someone else'), 'the space')
+  })
+
+  it('says the list of spaces failed, not that there is no space', async () => {
+    rememberSpace('01FMANY002')
+    m = await mount(<AppPages routes={routes} dialog={<SettingsRoute />} />, {
+      entries: (fx) => {
+        fx.fail('GET', '/api/spaces', 500, { code: 'internal', message: 'it broke' }, { times: 1 })
+        return ['/settings/general']
+      },
+      signIn: true,
+      fixtures: { mode: 'accounts', data: (d) => addSpaces(d, 2) },
+    })
+    await settle(() => retry() !== undefined, 'the error')
+    expect(dialog()!.querySelector('header h2')!.textContent).toBe(t.settingsUi.sections.general)
+    expect(await asked('/api/spaces')).toBe(1)
+    await click(retry())
+    await settle(() => [...dialog()!.querySelectorAll('input')].some((i) => i.value === 'Space 02'), 'the space')
+  })
+
+  // An app asks what was thrown: a fault of the interface is not the server's answer (lib/appReady).
+  it.each([
+    ['the settings', <AppPages routes={routes} dialog={<SettingsRoute />} />, '/settings/general'],
+    [
+      'the page of a space',
+      <SidebarProvider>
+        <Routes>
+          <Route path="/s/:space" element={<SpaceGate />} />
+        </Routes>
+      </SidebarProvider>,
+      '/s/01FMANY002',
+    ],
+  ])('marks a list of spaces that fails by a fault of the interface, in %s', async (_where, app, path) => {
+    const asked = vi.spyOn(api, 'spaces').mockRejectedValue(new TypeError('x is undefined'))
+    m = await mount(app, { entries: [path], signIn: true, fixtures: { mode: 'accounts' } })
+    await settle(() => document.querySelector('[data-slot="error-state"]') !== null, 'the error')
+    expect(document.querySelector('[data-slot="error-state"][data-fault]')).not.toBeNull()
+    asked.mockRestore()
+  })
+
+  it('says so when the space leaves the list while they are open', async () => {
+    await open('/settings/general?space=01FMANY002')
+    await settle(() => [...(dialog()?.querySelectorAll('input') ?? [])].some((i) => i.value === 'Space 02'), 'it')
+    // Deleted: an administrator, who could open one they are not a member of, finds nothing either.
+    m!.fx.fail('GET', '/api/admin/spaces/01FMANY002', 404, { code: 'not_found' })
+    await act(async () => {
+      qc.setQueryData<{ spaces: { id: string }[] }>(keys.spaces, (prev) => ({
+        spaces: prev!.spaces.filter((s) => s.id !== '01FMANY002'),
+      }))
+    })
+    await settle(() => content().includes(t.editor.spaceMissing), 'the note')
+    expect(dialog()!.querySelector('input')).toBeNull()
+    expect(content()).not.toContain('Space 0')
+  })
+})
+
+describe('a save that is refused after the person has gone to another space', () => {
+  beforeEach(() => void toast.dismiss())
+  const q = <T extends Element>(sel: string) => dialog()?.querySelector<T>(sel) ?? null
+  const all = <T extends Element>(sel: string) => [...document.querySelectorAll<T>(sel)]
+  const button = (label: string, within = '[data-slot="settings-dialog"]') =>
+    all<HTMLButtonElement>(`${within} button`).find((b) => b.textContent?.trim() === label)
+  const until = async <T,>(find: () => T | null | undefined, what: string) => {
+    await settle(() => !!find(), what)
+    return find()!
+  }
+  const toasts = () => all('[data-sonner-toast]').map((e) => e.textContent ?? '')
+  const notSaved = () => t.settingsUi.notSaved('Space 01')
+
+  // Every way of saving: what is pressed in the settings of the first space.
+  const ways: [string, string, () => Promise<void>, (() => string)?][] = [
+    [
+      'the name',
+      'general',
+      async () => {
+        const name = await until(() => all<HTMLInputElement>('input').find((i) => i.value === 'Space 01'), 'the name')
+        await type(name, 'Renamed')
+        await click(name.closest('form')!.querySelector('button[type="submit"]'))
+      },
+    ],
+    ['the automatic cleanup', 'general', async () => click(await until(() => q('#auto-cleanup-on'), 'the switch'))],
+    [
+      'the publishing settings',
+      'publishing',
+      async () => click(await until(() => button(tpub.panel.save), 'the form')),
+    ],
+    [
+      'a template someone else changed',
+      'templates',
+      async () => {
+        await click(await until(() => q('[data-template="diary"] button'), 'the template'))
+        await type(await until(() => q<HTMLInputElement>('#template-title'), 'the form'), 'Mine')
+        await click(button(tt.settings.save))
+      },
+    ],
+    [
+      "a member's role",
+      'members',
+      async () => {
+        const label = t.fmt.labeled('名 tang', t.members.role)
+        await type(await until(() => q<HTMLSelectElement>(`select[aria-label="${label}"]`), 'the role'), 'viewer')
+      },
+    ],
+    [
+      'the connection to a repository',
+      'sync',
+      async () => {
+        const field = async (label: string) => {
+          const l = await until(() => all<HTMLLabelElement>('label').find((x) => x.textContent === label), label)
+          return document.getElementById(l.htmlFor) as HTMLInputElement
+        }
+        await click(await until(() => button(tgd.advanced), 'the fields at once'))
+        const url = await field(t.remote.url)
+        await type(url, 'https://example.test/a.git')
+        await type(await field(t.remote.tokenField), 'x')
+        await click(url.closest('form')!.querySelector('button[type="submit"]'))
+      },
+    ],
+    [
+      'adding people',
+      'members',
+      async () => {
+        await click(await until(() => button(tpe.add), 'add'))
+        const within = '[data-slot="dialog-content"]'
+        const part = <T extends Element>(sel: string) => document.querySelector<T>(`${within} ${sel}`)
+        await type(await until(() => part<HTMLInputElement>('#add-people-search'), 'the search'), 'li')
+        await click(await until(() => part('input[type="checkbox"]'), 'a result'))
+        await click(button(tpe.addSelected(1), within))
+      },
+    ],
+    [
+      'adding a group',
+      'members',
+      async () => {
+        // The second such button: the members' own list is above.
+        await click(await until(() => all('button').filter((b) => b.textContent?.trim() === tpe.add)[1], 'add'))
+        const within = '[data-slot="dialog-content"]'
+        const part = <T extends Element>(sel: string) => document.querySelector<T>(`${within} ${sel}`)
+        await type(await until(() => part<HTMLInputElement>('input:not([type="checkbox"])'), 'the search'), 'writ')
+        await click(await until(() => part('input[type="checkbox"]'), 'a result'))
+        await click(button(tpe.addSelected(1), within))
+      },
+    ],
+    [
+      'the icon image',
+      'general',
+      async () => {
+        const input = await until(() => q<HTMLInputElement>('input[type="file"]'), 'the chooser')
+        const file = new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' })
+        Object.defineProperty(input, 'files', { value: [file], configurable: true })
+        await act(async () => void input.dispatchEvent(new Event('change', { bubbles: true })))
+        await click(await until(() => button(tpe.spaceIcon.useThis), 'the preview'))
+      },
+    ],
+    [
+      'deleting a type, which said it in a toast',
+      'types',
+      async () => {
+        await click(await until(() => q('li[data-type="task"] button'), 'the type'))
+        await click(await until(() => button(tp.types.delete), 'delete'))
+        await click(await until(() => button(tp.types.deleteConfirm, '[role="alertdialog"]'), 'the question'))
+      },
+      // Its own words, as with the form open (a conflict).
+      () => tp.types.deleteChanged,
+    ],
+  ]
+
+  async function held(section: string) {
+    let letGo!: () => void
+    const hold = new Promise<void>((r) => (letGo = r))
+    m = await mount(
+      <Routes>
+        <Route
+          path="*"
+          element={
+            <>
+              <Grab />
+              <AppPages routes={routes} dialog={<SettingsRoute />} />
+            </>
+          }
+        />
+      </Routes>,
+      {
+        entries: (fx) => {
+          const tang = addPerson(fx.data, 'tang')
+          addPerson(fx.data, 'li')
+          addGroup(fx.data, 'writers', [])
+          fx.data.area.members['01FMANY001'] = [
+            { userId: fx.data.auth.users[0].id, role: 'owner' },
+            { userId: tang.id, role: 'editor' },
+          ]
+          fx.data.spaces
+            .find((s) => s.info.id === '01FMANY001')!
+            .templates.push({ name: 'diary', path: '.petalbook/templates/diary.md', rev: 'r', meta: {}, body: '' })
+          fx.call('PUT', '/api/spaces/01FMANY001/types/task', { title: 'Task', fields: [] })
+          return [settingsPath(section as SectionId, '01FMANY001')]
+        },
+        signIn: true,
+        fixtures: { mode: 'accounts', data: (d) => addSpaces(d, 2) },
+        delay: (method, url) => (method !== 'GET' && url !== '/api/login' ? hold : 0),
+      },
+    )
+    return () => act(async () => letGo())
+  }
+  const refuse = async (press: () => Promise<void>, answer: () => Promise<void>) => {
+    await press()
+    await settle(() => m!.requests.some((r) => r.method !== 'GET' && r.url !== '/api/login'), 'the write')
+    const write = m!.requests.find((r) => r.method !== 'GET' && r.url !== '/api/login')!
+    m!.fx.fail(write.method, write.url.split('?')[0], 409, { code: 'conflict', message: 'it was refused' })
+    return answer
+  }
+
+  it.each(ways)('is told by a toast: %s', async (_name, section, press, words = notSaved) => {
+    const answer = await refuse(press, await held(section))
+    await act(async () => void nav(settingsPath(section as SectionId, '01FMANY002')))
+    await settle(() => (dialog()?.textContent ?? '').includes('Space 02'), 'the other space')
+    expect(toasts()).toEqual([])
+    await answer()
+    await settle(() => toasts().length > 0, 'the toast')
+    expect(toasts()[0]).toContain(words())
+    expect(toasts()).toHaveLength(1)
+  })
+
+  it('is said in the form, and only there, while that is open', async () => {
+    const answer = await refuse(ways[0][2], await held('general'))
+    await answer()
+    await settle(() => (dialog()?.textContent ?? '').includes(t.spaces.failed), 'the refusal')
+    expect(toasts()).toEqual([])
   })
 })
 

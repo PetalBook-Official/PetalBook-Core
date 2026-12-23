@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Save, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import {
   errorMessage,
@@ -33,6 +32,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { useRefusal, useToldByToast } from '@/components/layout/useSpaceState'
+import { useOwnToast } from '@/lib/ownToast'
 import {
   draftOf,
   FORM_KEYS,
@@ -56,11 +57,11 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
   const templates = useTemplates()
   // The template being edited, or `new`.
   const [open, setOpen] = useState<string | 'new' | null>(null)
-  // One just made: its form closes, and its row opens once it is in the list.
+  // One just made: its form closes, and its row opens once it is in the list, unless another was opened.
   const [made, setMade] = useState<string | null>(null)
   if (made !== null && templates.data?.templates.some((x) => x.name === made)) {
     setMade(null)
-    setOpen(made)
+    if (open === null) setOpen(made)
   }
 
   if (templates.isPending) return <SectionSkeleton />
@@ -110,7 +111,8 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
                         others={names}
                         defaults={defaults}
                         canManage={canManage}
-                        onClose={() => setOpen(null)}
+                        // Only itself: a deletion answered late leaves what has been opened since.
+                        onClose={() => setOpen((now) => (now === tpl.name ? null : now))}
                       />
                     </div>
                   )}
@@ -129,7 +131,8 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
                 defaults={defaults}
                 onClose={() => setOpen(null)}
                 onCreated={(name) => {
-                  setOpen(null)
+                  // Only the new form closes: this one may be on its way out, with another entry opened since.
+                  setOpen((now) => (now === 'new' ? null : now))
                   setMade(name)
                 }}
               />
@@ -224,6 +227,7 @@ function DeleteTemplate({
   defaults: TemplateDefaults
   onGone: () => void
 }) {
+  const toast = useOwnToast()
   const del = useDeleteTemplate()
   const [asking, setAsking] = useState(false)
   const folders = Object.values(defaults.folders).filter((x) => x === template.name).length
@@ -247,20 +251,17 @@ function DeleteTemplate({
               variant="destructive"
               disabled={del.isPending}
               onClick={() =>
-                del.mutate(
-                  { name: template.name, baseRev: template.rev },
-                  {
-                    onSuccess: () => {
-                      toast.success(tt.settings.deleted)
-                      onGone()
-                    },
-                    onError: (e) =>
-                      toast.error(
-                        e instanceof ApiError && e.code === 'conflict'
-                          ? tt.settings.deleteChanged
-                          : templateMessage(e, errorMessage(e, tt.settings.deleteFailed)),
-                      ),
+                void del.mutateAsync({ name: template.name, baseRev: template.rev }).then(
+                  () => {
+                    toast.success(tt.settings.deleted)
+                    onGone()
                   },
+                  (e) =>
+                    toast.error(
+                      e instanceof ApiError && e.code === 'conflict'
+                        ? tt.settings.deleteChanged
+                        : templateMessage(e, errorMessage(e, tt.settings.deleteFailed)),
+                    ),
                 )
               }
             >
@@ -347,6 +348,7 @@ function TemplateEditor({
   onClose: () => void
   onCreated?: (name: string) => void
 }) {
+  const toast = useOwnToast()
   const save = useSaveTemplate()
   const types = useTypes()
   const space = useSpaceId()
@@ -362,7 +364,8 @@ function TemplateEditor({
   )
   const [header, setHeader] = useState<HeaderDraft>(() => kept?.header ?? draftOf(template?.meta))
   const [body, setBody] = useState(kept?.body ?? savedBody)
-  const [error, setError] = useState('')
+  const [error, setError, told] = useRefusal()
+  const { gone } = useToldByToast()
   // A save was refused because the template changed meanwhile (or the text comes back from such a refusal).
   const [conflict, setConflict] = useState(kept !== null && template !== null && template.rev !== kept.base.rev)
 
@@ -405,9 +408,12 @@ function TemplateEditor({
     try {
       const saved = await save.mutateAsync({ name: isNew ? name.trim() : template.name, input })
       toast.success(tt.settings.saved)
-      if (isNew) onCreated?.(saved.name)
+      // A form that has gone opens and closes nothing: another new one may be open by now.
+      if (isNew && !gone.current) onCreated?.(saved.name)
       else adopt(saved)
     } catch (e) {
+      // A conflict sets no words in the form, so it is told of here.
+      if (told(e)) return
       if (e instanceof ApiError && e.code === 'conflict') {
         // The template is read again by the hook; the form keeps what was typed, and shows their version beside it.
         if (isNew) setError(tt.settings.nameExists)
@@ -676,6 +682,7 @@ function DefaultsSection({
   defaults: TemplateDefaults
   canManage: boolean
 }) {
+  const toast = useOwnToast()
   const setFolder = useSetFolderTemplate()
   const setQuick = useSetQuickNoteTemplate()
   const tree = useTree()
@@ -698,10 +705,9 @@ function DefaultsSection({
           disabled={!canManage || setQuick.isPending}
           onChange={(e) => {
             const to = e.target.value
-            setQuick.mutate(to, {
-              onSuccess: () => toast.success(to === '' ? tt.defaults.removed : tt.defaults.saved),
-              onError: fail,
-            })
+            void setQuick
+              .mutateAsync(to)
+              .then(() => toast.success(to === '' ? tt.defaults.removed : tt.defaults.saved), fail)
           }}
         >
           <option value="">{tt.defaults.none}</option>
@@ -734,7 +740,7 @@ function DefaultsSection({
                   size="sm"
                   disabled={setFolder.isPending}
                   aria-label={tt.defaults.removeOf(path)}
-                  onClick={() => setFolder.mutate({ folder: path, template: '' }, { onError: fail })}
+                  onClick={() => void setFolder.mutateAsync({ folder: path, template: '' }).catch(fail)}
                 >
                   <Trash2 aria-hidden="true" />
                   {tt.defaults.remove}
@@ -750,17 +756,11 @@ function DefaultsSection({
           onSubmit={(e) => {
             e.preventDefault()
             if (folder === '' || template === '') return
-            setFolder.mutate(
-              { folder, template },
-              {
-                onSuccess: () => {
-                  toast.success(tt.defaults.saved)
-                  setPickedFolder('')
-                  setPickedTemplate('')
-                },
-                onError: fail,
-              },
-            )
+            void setFolder.mutateAsync({ folder, template }).then(() => {
+              toast.success(tt.defaults.saved)
+              setPickedFolder('')
+              setPickedTemplate('')
+            }, fail)
           }}
         >
           <NativeSelect

@@ -34,6 +34,7 @@ import { SettingsNote, SettingsSection } from './SettingsParts'
 import { Notice, PublicKey, StateBadge } from './SyncPanel'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 import { Radio } from '@/components/ui/radio'
+import { useRefusal } from '@/components/layout/useSpaceState'
 import { Reveal, Swap, useOpening } from '@/components/ui/motion'
 
 const looksSsh = (url: string) => /^(ssh:\/\/|[\w.-]+@[\w.-]+:)/.test(url.trim())
@@ -318,7 +319,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       : null,
   )
   const [keyBusy, setKeyBusy] = useState(false)
-  const [keyError, setKeyError] = useState('')
+  const [keyError, setKeyError, told] = useRefusal()
   const [rotateOpen, setRotateOpen] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [fieldError, setFieldError] = useState<{ url?: string; token?: string; key?: string }>({})
@@ -372,6 +373,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       toast.success(existing ? t.localSync.updated : t.localSync.connected)
       onDone?.()
     } catch (err) {
+      if (told(err)) return
       setError(err)
     } finally {
       // The mutation holds the request, token included: let go of it at once.
