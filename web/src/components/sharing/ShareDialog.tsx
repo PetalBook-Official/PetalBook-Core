@@ -30,7 +30,7 @@ import { tp } from '@/i18n/people'
 import { tsh } from '@/i18n/sharing'
 import type { Question } from './general'
 import { GeneralAccessField, useGeneralControl, type GeneralControl } from './GeneralAccess'
-import { PeopleList, SpaceMembersRow, useSpaceMembers, type Holder } from './People'
+import { PeopleList, SpaceMembersRow, useListView, useSpaceMembers, type Holder, type ListView } from './People'
 
 export function ShareDialog({
   open,
@@ -72,7 +72,7 @@ function Body({
   const people = useLastingNotice()
   const removal = useRemoval(space, people)
   const [adding, setAdding] = useState(false)
-  const [all, setAll] = useState(false)
+  const view = useListView()
   // Back on the first step the focus returns to where the second was opened from (`data-return`).
   const back = useRef('')
   const step = adding ? 'add' : removal.asking ? 'remove' : control.asking ? 'confirm' : 'main'
@@ -118,8 +118,7 @@ function Body({
           back={back}
           people={people}
           leaving={removal.leaving}
-          all={all}
-          onAll={() => setAll(true)}
+          view={view}
           onAdd={() => {
             back.current = 'add'
             people.say('')
@@ -265,10 +264,12 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
           ))}
         </NativeSelect>
       </div>
-      <FormNotice attempt={notice.attempt} stale={notice.stale}>
+      {/* It names everyone who was refused: many scroll. */}
+      <FormNotice attempt={notice.attempt} stale={notice.stale} className="max-h-24 overflow-y-auto">
         {notice.text}
       </FormNotice>
-      <div className={ACTIONS}>
+      {/* In reach however many are found and chosen. */}
+      <div className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))] flex justify-end gap-2 phone:*:flex-1">
         <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}
         </Button>
@@ -287,8 +288,7 @@ function Main({
   back,
   people,
   leaving,
-  all,
-  onAll,
+  view,
   onAdd,
   onRemove,
   onClose,
@@ -299,8 +299,7 @@ function Main({
   back: RefObject<string>
   people: Notice
   leaving: string | null
-  all: boolean
-  onAll: () => void
+  view: ListView
   onAdd: () => void
   onRemove: (h: Holder) => void
   onClose: () => void
@@ -353,7 +352,7 @@ function Main({
               )}
             </div>
             {ofSpace ? (
-              <PeopleList space={space} notice={people} leaving={leaving} all={all} onAll={onAll} onRemove={onRemove} />
+              <PeopleList space={space} notice={people} leaving={leaving} view={view} onRemove={onRemove} />
             ) : (
               <SpaceMembersRow space={space} />
             )}

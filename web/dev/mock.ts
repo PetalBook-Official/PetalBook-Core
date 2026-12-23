@@ -70,7 +70,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 
 // MOCK_SHARING (see above).
 function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string) {
-  if (!['1', 'limited', 'forced'].includes(how)) throw new Error('MOCK_SHARING must be 1, limited or forced')
+  if (!['1', 'limited', 'forced', 'many'].includes(how))
+    throw new Error('MOCK_SHARING must be 1, limited, forced or many')
   const now = Date.now()
   const pages = (s: SpaceData, titles: string[]) =>
     titles.forEach((title, i) => {
@@ -121,6 +122,20 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
   pages(member, ['预算流程'])
   const closed = sharedSpace(d, 'owner', 'Acme 草稿')
   closed.tenant = tenant
+  if (how === 'many') {
+    // A hundred members and three groups, a hundred more people to add, and a hundred open spaces.
+    const LONG = 'Maximiliane Alexandrina von Hohenstaufen-Wittelsbach'
+    const family = ['王', '赵', '孙', '周', '吴', '郑', '冯', '蒋', '沈', '韩']
+    for (let i = 0; i < 200; i++) {
+      const name = i % 7 === 3 ? `${LONG} ${i}` : `${family[i % 10]}小${'明红华强丽'[i % 5]} ${i}`
+      const p = addPerson(d, i % 7 === 3 ? `maximiliane.alexandrina.hohenstaufen${i}` : `person${i}`, { name })
+      d.admin.members[tenant]!.push({ ...d.admin.members[tenant]![0]!, userId: p.id, role: 'member' })
+      if (i < 100) d.area.members[own.info.id]!.push({ userId: p.id, role: i % 3 ? 'viewer' : 'editor' })
+    }
+    for (const name of ['市场与品牌传播及国际合作事务联合工作组（亚太区与欧洲区）', `Research ${LONG}`, '财务组'])
+      d.area.spaceGroups[own.info.id]!.push({ groupId: addGroup(d, name, [chen.id]).id, role: 'viewer' })
+    for (let i = 0; i < 100; i++) opened(`资料库 ${i + 1}`, i % 2 ? 'read' : 'edit', '📚', ['说明'])
+  }
   if (how === 'limited')
     (d.admin.tenantRules[tenant] ??= {})['sharing.maxEdit'] = {
       value: 'members',
@@ -171,10 +186,11 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //   MOCK_ORGS=1      mail, tenants, registration and creating one's own organization are on; the administrator
 //                    also administers two tenants of their own (the console's scope selector); the second one
 //                    asks for a verification (a lock in the switcher, and the verification step)
-//   MOCK_SHARING=1|limited|forced  with MOCK_ORGS: spaces of Acme open to the organization. Two the administrator is no
+//   MOCK_SHARING=1|limited|forced|many  with MOCK_ORGS: spaces of Acme open to the organization. Two the administrator is no
 //                    member of (one reads, one edits and is in their list), one they only read as a member, and their own
 //                    "Acme 手册" open for reading; "Acme 草稿" is not open. `limited`: Acme lets nobody edit by it, so
-//                    the one chosen for editing is not in effect; `forced`: Acme opens every space for reading
+//                    the one chosen for editing is not in effect; `forced`: Acme opens every space for reading;
+//                    `many`: a hundred members, a hundred people to add and a hundred open spaces
 //   MOCK_MANY_ORGS=1 with MOCK_ORGS: the administrator is in eight more organizations (ten, with the personal home eleven
 //                    places: the switcher has a search box past eight), one of them with a long name. The log prints
 //                    links to a space of Acme, Northwind (which asks for a verification) and the home: opened while the

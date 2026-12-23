@@ -2,7 +2,8 @@
 // manages the members changes here. In the dialog of a page it is one row for all of them. Everything else about members
 // (importing, adding groups, leaving) is in the space's settings, where "Manage members" leads.
 
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronDown, Users } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -25,8 +26,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
+import { flow, motionOk } from '@/lib/motion'
 import { can } from '@/lib/permissions'
 import { spaceRoleName } from '@/lib/roleNames'
+import { fold } from '@/lib/spaceList'
+import { touchField } from '@/lib/touch'
 import type { Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
@@ -44,6 +48,25 @@ export interface Holder {
 
 // How many rows are shown before "Show all".
 const SHOWN = 6
+// From how many on there is a search.
+const MANY = 10
+
+// How far the list is opened, what it is searched for and where it is scrolled to: the dialog keeps it while a second
+// step is in its place.
+export interface ListView {
+  all: boolean
+  setAll: (all: boolean) => void
+  q: string
+  setQ: (q: string) => void
+  topRef: RefObject<number>
+}
+
+export function useListView(): ListView {
+  const [all, setAll] = useState(false)
+  const [q, setQ] = useState('')
+  const topRef = useRef(0)
+  return { all, setAll, q, setQ, topRef }
+}
 
 export function useSpaceMembers(space: SpaceInfo) {
   return useMembers(space.id, can(space, 'read') || can(space, 'members'))
@@ -72,16 +95,14 @@ export function PeopleList({
   space,
   notice,
   leaving,
-  all,
-  onAll,
+  view,
   onRemove,
 }: {
   space: SpaceInfo
   notice: Notice
   // The one being removed: its row is on its way out.
   leaving: string | null
-  all: boolean
-  onAll: () => void
+  view: ListView
   onRemove: (h: Holder) => void
 }) {
   const qc = useQueryClient()
@@ -93,6 +114,15 @@ export function PeopleList({
   const setGroup = useSetGroupRole(space.id)
   // The row whose role is on its way.
   const [busy, setBusy] = useState<string | null>(null)
+  const { all, setAll, q, setQ, topRef } = view
+  const box = useRef<HTMLDivElement>(null)
+  // It opens by its height alone: the rows stay where they are.
+  const [opening, setOpening] = useState(false)
+  // The room the list had when the search began: the dialog does not shrink and grow under the person's typing.
+  const [room, setRoom] = useState(0)
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = topRef.current
+  }, [topRef])
   if (members.isPending) return <Waiting rows={2} />
   if (members.isError) return <Failed onRetry={() => void members.refetch()} />
   const change = async (h: Holder, role: RoleRef) => {
@@ -116,8 +146,8 @@ export function PeopleList({
     holder: { kind: 'person', id: m.userId, name: m.name, inGroup: m.viaGroups } as Holder,
     mark: <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? mine : undefined} />,
     // The same words as in the space's settings: what they hold with their groups can be more than their own role.
-    under: [
-      m.username,
+    under: m.username,
+    note: [
       m.viaGroups && tg.space.viaGroups,
       m.viaGroups &&
         m.effectiveRole &&
@@ -126,6 +156,7 @@ export function PeopleList({
     ]
       .filter(Boolean)
       .join(' · '),
+    username: m.username,
     you: m.you,
     role: m.role,
     roleName: m.roleName,
@@ -135,47 +166,106 @@ export function PeopleList({
     holder: { kind: 'group', id: g.groupId, name: g.name } as Holder,
     mark: <GroupMark />,
     under: tg.space.people(g.people),
+    note: '',
+    username: '',
     you: false,
     role: g.role,
     roleName: g.roleName,
     permissions: g.permissions,
   }))
   const rows = [...people, ...groups]
+  const words = fold(q.trim())
+  const found = words ? rows.filter((r) => [r.holder.name, r.username].some((x) => fold(x).includes(words))) : rows
   // One more than fits is shown rather than counted.
-  const shown = all || rows.length <= SHOWN + 1 ? rows : rows.slice(0, SHOWN)
+  const shown = all || words || rows.length <= SHOWN + 1 ? found : rows.slice(0, SHOWN)
+  // Once it is there it stays, whatever is removed.
+  const searchable = rows.length >= MANY || all || q !== ''
+  const openAll = (button: HTMLElement) => {
+    const list = box.current!
+    const from = button.getBoundingClientRect().bottom - list.getBoundingClientRect().top
+    flushSync(() => {
+      setOpening(true)
+      setAll(true)
+    })
+    // The button is gone: the focus goes to the list, which the arrow keys scroll.
+    list.focus({ preventScroll: true })
+    if (motionOk()) flow(list, [{ height: `${from}px` }, { height: `${list.offsetHeight}px` }])
+    setOpening(false)
+  }
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <Rows className="grid min-w-0" data-slot="share-people">
-        {shown.map((r) => (
-          <li
-            key={r.holder.id}
-            data-holder={r.holder.id}
-            aria-busy={leaving === r.holder.id || undefined}
-            className={`${ROW} transition-opacity duration-fast ${leaving === r.holder.id ? 'opacity-50' : ''}`}
-          >
-            {r.mark}
-            <Names name={r.holder.name} under={r.under} you={r.you} />
-            {manage && !r.you ? (
-              <RoleMenu
-                holder={r.holder}
-                role={r.role}
-                roleName={r.roleName}
-                permissions={r.permissions}
-                picker={picker}
-                busy={busy === r.holder.id || leaving === r.holder.id}
-                onChange={(role) => void change(r.holder, role)}
-                onRemove={() => onRemove(r.holder)}
-              />
-            ) : (
-              <span className="max-w-[45%] shrink-0 truncate text-sm text-muted-foreground">
-                {spaceRoleName(r.role, r.permissions, picker.names, r.roleName)}
-              </span>
-            )}
-          </li>
-        ))}
-      </Rows>
-      {shown.length < rows.length && (
-        <Button type="button" variant="ghost" size="sm" className="self-start" onClick={onAll}>
+      {searchable && (
+        <input
+          type="search"
+          data-ghost-text=""
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={q}
+          onChange={(e) => {
+            if (q === '') setRoom(box.current?.offsetHeight ?? 0)
+            setQ(e.target.value)
+            if (box.current) box.current.scrollTop = 0
+          }}
+          placeholder={tsh.searchPeople}
+          aria-label={tsh.searchPeople}
+          className={`mb-1 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchField}`}
+        />
+      )}
+      {/* A long list scrolls in a box of its own, so what is below it stays in reach; the less room, the lower the box. */}
+      <div
+        ref={box}
+        role="group"
+        tabIndex={searchable ? 0 : -1}
+        aria-labelledby="share-people-title"
+        data-slot="share-people-box"
+        onScroll={(e) => (topRef.current = e.currentTarget.scrollTop)}
+        style={q ? { minHeight: room } : undefined}
+        className="-mx-2 max-h-[max(5.75rem,min(40dvh,calc(100dvh-27rem)))] min-w-0 overflow-y-auto overscroll-contain rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset"
+      >
+        <Rows still={opening} className="grid min-w-0 grid-cols-[minmax(0,1fr)]" data-slot="share-people">
+          {shown.map((r) => (
+            <li
+              key={r.holder.id}
+              data-holder={r.holder.id}
+              aria-busy={leaving === r.holder.id || undefined}
+              className={`${ROW} transition-opacity duration-fast ${leaving === r.holder.id ? 'opacity-50' : ''}`}
+            >
+              {r.mark}
+              <Names name={r.holder.name} under={r.under} note={r.note} you={r.you} />
+              {manage && !r.you ? (
+                <RoleMenu
+                  holder={r.holder}
+                  role={r.role}
+                  roleName={r.roleName}
+                  permissions={r.permissions}
+                  picker={picker}
+                  busy={busy === r.holder.id || leaving === r.holder.id}
+                  onChange={(role) => void change(r.holder, role)}
+                  onRemove={() => onRemove(r.holder)}
+                />
+              ) : (
+                <span className="max-w-[45%] shrink-0 truncate text-sm text-muted-foreground">
+                  {spaceRoleName(r.role, r.permissions, picker.names, r.roleName)}
+                </span>
+              )}
+            </li>
+          ))}
+          {found.length === 0 && (
+            <li key="none" className="py-3 text-sm text-muted-foreground">
+              {tsh.noPeopleMatch}
+            </li>
+          )}
+        </Rows>
+      </div>
+      {!words && shown.length < rows.length && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={(e) => openAll(e.currentTarget)}
+        >
           {tsh.showAll(rows.length)}
         </Button>
       )}
@@ -250,7 +340,18 @@ function RoleMenu({
   )
 }
 
-function Names({ name, under, you = false }: { name: string; under: ReactNode; you?: boolean }) {
+function Names({
+  name,
+  under,
+  note = '',
+  you = false,
+}: {
+  name: string
+  under: string
+  // Beside what is under the name, or on a line of its own where there is no room.
+  note?: string
+  you?: boolean
+}) {
   return (
     <div className="min-w-0 flex-1 text-sm">
       <div className="flex min-w-0 items-center gap-1">
@@ -259,7 +360,16 @@ function Names({ name, under, you = false }: { name: string; under: ReactNode; y
         </span>
         {you && <span className="shrink-0 text-xs text-muted-foreground">{t.members.you}</span>}
       </div>
-      <div className="text-xs break-words text-muted-foreground">{under}</div>
+      <div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground">
+        <span className="truncate" title={under}>
+          {under}
+        </span>
+        {note && (
+          <span className="truncate" title={note}>
+            {note}
+          </span>
+        )}
+      </div>
     </div>
   )
 }

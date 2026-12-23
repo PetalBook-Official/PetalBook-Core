@@ -325,15 +325,91 @@ describe('the people with access', () => {
     }
   })
 
-  it('shows six of many, and the rest when asked', async () => {
-    await withCarol()
+  // A hundred people and a group beside the owner, all with long names.
+  const LONG = 'Maximiliane Alexandrina von Hohenstaufen-Wittelsbach'
+  async function withHundred() {
+    const { data } = await withCarol()
     const members = m!.fx.data.area.members['01FSHARED1']
-    for (let i = 0; i < 9; i++) members.push({ userId: addPerson(m!.fx.data, `p${i}`).id, role: 'viewer' })
+    const ids: string[] = []
+    for (let i = 0; i < 100; i++) {
+      const p = addPerson(data, `person${i}`, { name: `${LONG} ${i}` })
+      ids.push(p.id)
+      members.push({ userId: p.id, role: 'viewer' })
+    }
+    const group = addGroup(data, `Research ${LONG}`, []).id
+    m!.fx.call('POST', '/api/spaces/01FSHARED1/groups', { groupId: group, role: 'viewer' })
     await act(() => m!.qc.invalidateQueries())
-    await settle(() => !!button(tsh.showAll(10)), 'the way to the rest')
+    await settle(() => !!button(tsh.showAll(102)), 'the way to the rest')
+    return { ids, group }
+  }
+  const box = () => dialog()!.querySelector<HTMLElement>('[data-slot="share-people-box"]')!
+  const field = () => dialog()!.querySelector<HTMLInputElement>('input[type="search"]')
+
+  it('shows six of a hundred, and the rest when asked, in a box that takes the focus', async () => {
+    await withHundred()
     expect(holders()).toHaveLength(6)
-    await click(button(tsh.showAll(10)))
-    await settle(() => holders().length === 10, 'all of them')
-    expect(button(tsh.showAll(10))).toBeUndefined()
+    await click(button(tsh.showAll(102)))
+    await settle(() => holders().length === 102, 'all of them')
+    expect(button(tsh.showAll(102))).toBeUndefined()
+    expect(document.activeElement).toBe(box())
+    expect(box().getAttribute('aria-labelledby')).toBe('share-people-title')
+  })
+
+  it('finds people by name and username and groups by name, from ten on', async () => {
+    const { ids, group } = await withHundred()
+    await type(field()!, 'PERSON42')
+    await settle(() => holders().length === 1 && row(ids[42]) !== null, 'by username')
+    await type(field()!, 'wittelsbach 7')
+    await settle(() => holders().length === 11, 'by name')
+    await type(field()!, 'reséarch')
+    await settle(() => holders().length === 1 && row(group) !== null, 'the group')
+    await type(field()!, 'nobody at all')
+    await settle(() => box().textContent === tsh.noPeopleMatch, 'nothing')
+    await type(field()!, '')
+    await settle(() => holders().length === 6, 'six again')
+  })
+
+  it('has no search for a few', async () => {
+    await withCarolInIt()
+    expect(field()).toBeNull()
+  })
+
+  it('keeps the place and the search through a change and a removal', async () => {
+    const { ids } = await withHundred()
+    await click(button(tsh.showAll(102)))
+    await type(field()!, 'wittelsbach')
+    await settle(() => holders().length === 101, 'found')
+    box().scrollTop = 1500
+    await act(async () => void box().dispatchEvent(new Event('scroll')))
+    await choose(() => role(ids[42]), t.roles.editor)
+    await settle(() => role(ids[42]).textContent === t.roles.editor, 'the new role')
+    expect(box().scrollTop).toBe(1500)
+    await click(role(ids[42]))
+    await settle(() => items().length > 0, 'the menu')
+    await click([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent === tsh.removeRow))
+    await settle(() => !!button(t.members.removeConfirm), 'the question')
+    await click(button(t.members.removeConfirm))
+    await settle(() => box() !== null && row(ids[42]) === null, 'gone')
+    expect(box().scrollTop).toBe(1500)
+    expect(field()!.value).toBe('wittelsbach')
+  })
+
+  it('lists everyone chosen to be added, and takes one back', async () => {
+    const { carol, data } = await withCarol()
+    const dan = addPerson(data, 'carolus', { name: LONG })
+    data.admin.members[ORG].push({ ...data.admin.members[ORG][0], userId: dan.id })
+    await settle(() => holders().length === 1, 'the list')
+    await click(button(tsh.addPeople))
+    await settle(() => field() !== null, 'the second step')
+    await type(field()!, 'carol')
+    const ticks = () => [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    await settle(() => ticks().length === 2, 'both')
+    for (const x of ticks()) await click(x)
+    const chosen = () => dialog()!.querySelector('[data-slot="picked"]')!
+    expect(chosen().querySelectorAll('li')).toHaveLength(2)
+    await click(chosen().querySelector(`[aria-label="${tp.unpick(carol.name)}"]`))
+    await settle(() => !!button(tp.addSelected(1)), 'one left')
+    expect(ticks().filter((x) => x.checked)).toHaveLength(1)
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(tp.unpick(LONG))
   })
 })

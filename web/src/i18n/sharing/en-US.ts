@@ -19,6 +19,9 @@ export const sharingEn: SharingMessages = {
   addPeople: 'Add people by name or username',
   addTitle: (space) => `Add people to “${space}”`,
   showAll: (n) => `Show all ${n}`,
+  // Above the list, once it is long.
+  searchPeople: 'Search by name, username, or group',
+  noPeopleMatch: 'No matching people or groups.',
   // The members of a space as one row, in the dialog of a page.
   spaceMembers: (space) => `Members of the space “${space}”`,
   byRole: 'By their role',

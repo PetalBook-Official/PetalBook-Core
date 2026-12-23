@@ -1,6 +1,7 @@
 // Finding people or groups by name and ticking several, as the dialogs that add them do.
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { X } from 'lucide-react'
 import { useGroupSearch } from '@/api/hooks'
 import { usePeopleSearch, type PeopleScope, type PersonRef } from '@/api/people'
 import { Spinner } from '@/components/common'
@@ -8,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Arrive, Reveal } from '@/components/ui/motion'
+import { Arrive, Reveal, Rows } from '@/components/ui/motion'
 import { useDebounced } from '@/lib/useDebounced'
 import { tp } from '@/i18n/people'
 
@@ -64,6 +65,13 @@ export function PickBody({
     else next.set(p.id, p)
     setSelected(next)
   }
+  const chosen = useRef<HTMLDivElement>(null)
+  // The button of the one taken back goes: the focus is on the next, else on the search.
+  const unpick = (p: Pick, at: number) => {
+    const buttons = [...(chosen.current?.querySelectorAll<HTMLElement>('button[data-pick]') ?? [])]
+    ;(buttons[at + 1] ?? buttons[at - 1] ?? document.getElementById('add-people-search'))?.focus()
+    toggle(p)
+  }
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-1.5">
@@ -101,7 +109,7 @@ export function PickBody({
           ) : found.items.length === 0 ? (
             <p className="p-3 text-sm text-muted-foreground">{tp.noResult}</p>
           ) : (
-            <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto">
+            <ul className="max-h-[min(14rem,40dvh)] divide-y divide-border/60 overflow-y-auto">
               {found.items.map((p) => {
                 const already = excluded.has(p.id)
                 return (
@@ -124,14 +132,36 @@ export function PickBody({
         </Arrive>
       </div>
       <Reveal open={selected.size > 0}>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">{tp.selected(selected.size)}</span>
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-            {[...selected.values()].map((p) => p.label).join('、')}
-          </span>
-          <Button type="button" variant="ghost" size="xs" onClick={() => setSelected(new Map())}>
-            {tp.clearSelected}
-          </Button>
+        <div ref={chosen} className="grid min-w-0 gap-1.5 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{tp.selected(selected.size)}</span>
+            <Button type="button" variant="ghost" size="xs" onClick={() => setSelected(new Map())}>
+              {tp.clearSelected}
+            </Button>
+          </div>
+          <div className="max-h-24 overflow-y-auto overscroll-contain" data-slot="picked">
+            <Rows aria-label={tp.selected(selected.size)} className="flex flex-wrap gap-1.5">
+              {[...selected.values()].map((p, i) => (
+                <li
+                  key={p.id}
+                  className="flex h-7 max-w-full min-w-0 items-center gap-1 rounded-full border bg-secondary/60 pr-1 pl-2.5 text-xs"
+                >
+                  <span className="truncate" title={p.label}>
+                    {p.label}
+                  </span>
+                  <button
+                    type="button"
+                    data-pick=""
+                    aria-label={tp.unpick(p.label)}
+                    onClick={() => unpick(p, i)}
+                    className="flex size-5 shrink-0 touch-hit-y items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+                  >
+                    <X aria-hidden="true" className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </Rows>
+          </div>
         </div>
       </Reveal>
     </div>

@@ -16,6 +16,9 @@ export const sharingZhCN = {
   addPeople: '按姓名或用户名添加',
   addTitle: (space: string) => `向「${space}」添加成员`,
   showAll: (n: number) => `显示全部 ${n} 项`,
+  // Above the list, once it is long.
+  searchPeople: '搜索姓名、用户名或组',
+  noPeopleMatch: '没有匹配的人或组。',
   // The members of a space as one row, in the dialog of a page.
   spaceMembers: (space: string) => `空间「${space}」的成员`,
   byRole: '按各自的角色访问',
