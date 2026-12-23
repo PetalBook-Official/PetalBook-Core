@@ -73,7 +73,7 @@ func TestHiderHidesTheAppsOwnAddresses(t *testing.T) {
 		"one slash":           {`[x](https:/s/1/f/HR)`, `[x](` + code("https:/s/1/f/HR") + `)`},
 		"written oddly":       {`[x](HTTPS://me@APP.test./s/1/f/HR)`, `[x](` + code("HTTPS://me@APP.test./s/1/f/HR") + `)`},
 		"escaped":             {`[x](https&#58;//app.test/s/1/f/H\_R)`, `[x](` + code("https://app.test/s/1/f/H_R") + `)`},
-		"an organisation's":   {`[x](https://www.acme.test:8443/s/1/f/HR)`, `[x](` + code("https://www.acme.test:8443/s/1/f/HR") + `)`},
+		"an organization's":   {`[x](https://www.acme.test:8443/s/1/f/HR)`, `[x](` + code("https://www.acme.test:8443/s/1/f/HR") + `)`},
 		"an autolink":         {`a <` + at + `> b`, `a ` + host(at) + ` b`},
 		"bare":                {`See ` + at + `.`, `See ` + host(at) + `.`},
 		"bare, bold":          {`**` + at + `** and`, `**` + host(at) + `** and`},
