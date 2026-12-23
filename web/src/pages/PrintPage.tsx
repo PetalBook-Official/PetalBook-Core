@@ -20,6 +20,7 @@ import { usePageStyle } from '@/lib/icons/useStyles'
 import { pageWidthOf, type PageWidth } from '@/lib/pageWidth'
 import { showValue } from '@/lib/pageTypes'
 import { canPrint, forceLight, printReady } from '@/lib/printReady'
+import { inPhoneApp, printPage } from '@/lib/shell'
 import { usePublicPageAddress } from '@/lib/publicAddress'
 import { spaceUrls } from '@/lib/urls'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
@@ -152,7 +153,7 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
       .then(() => {
         if (!alive.current) return
         setReady(true)
-        if (printable) window.print()
+        if (printable) void printPage()
       })
   }, [editor, printable])
 
@@ -188,10 +189,12 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
           <Button type="button" variant="outline" size="sm" onClick={back}>
             {t.exporting.back}
           </Button>
-          <Button type="button" size="sm" onClick={() => window.print()}>
-            <Printer aria-hidden="true" />
-            {t.exporting.printAction}
-          </Button>
+          {(printable || !inPhoneApp()) && (
+            <Button type="button" size="sm" onClick={() => void printPage()}>
+              <Printer aria-hidden="true" />
+              {t.exporting.printAction}
+            </Button>
+          )}
           {!ready && printable && (
             <span role="status" className="text-xs text-muted-foreground">
               {t.exporting.preparing}
@@ -205,7 +208,7 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
           {!printable && (
             <div className="flex basis-full flex-wrap items-center gap-2">
               <p data-slot="print-unavailable" className="text-xs text-muted-foreground">
-                {t.exporting.unavailable}
+                {inPhoneApp() ? t.exporting.unavailableInApp : t.exporting.unavailable}
               </p>
               {address !== null && (
                 <Button

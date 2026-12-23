@@ -1002,6 +1002,7 @@ them on desktop):
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
+| `page.print` | call | none | Prints the page shown, through the system's print dialog, where it can also be saved as a PDF; ends when the dialog is open. `window.print` does nothing in a phone app's web view, so the web offers printing in an app on iOS or Android only where this is listed. **To be made by the apps**: none lists it yet. A desktop's window prints with `window.print`, as a browser does |
 | `app.state` | event | `{active}` | Foreground and background; the web refetches when active. The call `app.state` above has the same name and another meaning; A1 renames one of them |
 
 App lock and biometrics have no call at all: the shell covers the window and
