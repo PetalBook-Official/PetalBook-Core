@@ -714,6 +714,22 @@ describe('a finger on the page', () => {
     expect(step()).toBe(0)
   })
 
+  it('is still there when another one is lifted', async () => {
+    await boot()
+    await press('open a')
+    const point = (type: string, pointerId: number) =>
+      act(async () => void window.dispatchEvent(Object.assign(new Event(type), { pointerType: 'touch', pointerId })))
+    await point('pointerdown', 1)
+    await point('pointerdown', 2)
+    await press('done')
+    await point('pointerup', 1)
+    await still()
+    expect(step()).toBe(1)
+    await point('pointerup', 2)
+    await still()
+    expect(step()).toBe(0)
+  })
+
   it('whose swipe came to nothing leaves no step behind either', async () => {
     await boot()
     await press('open a')
@@ -785,6 +801,32 @@ describe('another document that is being loaded', () => {
     await press('done')
     expect(step()).toBe(1)
     target.dispatchEvent(new Event('navigateerror'))
+    await still()
+    expect(step()).toBe(0)
+  })
+
+  it("is still on its way when an entry of this page ends the browser's watch over it", async () => {
+    const { go, target } = navigation()
+    await boot()
+    await press('open a')
+    go('https://a.test/')
+    // What Chromium and Firefox tell of a step of our own while a page loads. The load goes on.
+    target.dispatchEvent(new Event('navigateerror'))
+    go('https://a.test/', { destination: { sameDocument: true, url: 'https://a.test/' } })
+    await still()
+    await press('done')
+    expect(step()).toBe(1)
+  })
+
+  it('is still on its way when this page is shown for the first time', async () => {
+    const { go } = navigation()
+    await boot()
+    await press('open a')
+    go('https://a.test/')
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
+    await press('done')
+    expect(step()).toBe(1)
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
     await still()
     expect(step()).toBe(0)
   })

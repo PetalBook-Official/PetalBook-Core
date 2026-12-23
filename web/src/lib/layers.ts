@@ -53,9 +53,11 @@ const owed = new Map<string, { state: State; url: string }>()
 // Another document is being loaded (another host, a sign-in): a step back now would call that off, one more does not.
 let leaving = false
 let stayed: ReturnType<typeof setTimeout> | undefined
+let failed: ReturnType<typeof setTimeout> | undefined
 // A finger is on the page. The swipe that goes back begins as a touch at the edge, which closes a menu as any press
 // beside it does; the back that follows is then for the step of that menu, and not for what is under it.
 let touched = false
+const down = new Set<number>()
 let lifted: ReturnType<typeof setTimeout> | undefined
 
 const stateNow = () => (win?.history.state ?? {}) as State
@@ -85,14 +87,26 @@ function release() {
 // it does.
 function isLeft() {
   leaving = true
+  clearTimeout(failed)
   clearTimeout(stayed)
   stayed = setTimeout(isStill, 10_000)
 }
 function isStill() {
   if (!leaving) return
   leaving = false
+  clearTimeout(failed)
   clearTimeout(stayed)
   settle()
+}
+// The person chose to stay, or it failed. (Or an entry was made here while it loads, which is told right after, and
+// it goes on.)
+function onFailed() {
+  clearTimeout(failed)
+  failed = setTimeout(isStill)
+}
+// Come back to as it was left.
+function onShow(e: Event) {
+  if ((e as PageTransitionEvent).persisted) isStill()
 }
 
 function goneBy() {
@@ -101,14 +115,23 @@ function goneBy() {
   touched = false
 }
 function onTouch(e: Event) {
-  if ((e as PointerEvent).pointerType === 'mouse') return
+  const { type, pointerType, pointerId } = e as PointerEvent
+  if (pointerType === 'mouse') return
+  if (type === 'pointerdown') down.add(pointerId)
+  else if (type === 'pointerup' || type === 'pointercancel') down.delete(pointerId)
+  // One finger of several, or what is left of a touch the system took over.
+  if (type === 'pointerup' && (down.size > 0 || lifted)) return
   goneBy()
-  if ((e.type === 'touchend' && !(e as TouchEvent).touches?.length) || e.type === 'pointerup') return settle()
+  if (type === 'pointerup' || (type === 'touchend' && !(e as TouchEvent).touches?.length)) {
+    down.clear()
+    return settle()
+  }
   touched = true
   // Taken over by the system: back comes when the finger is lifted, or never. (Or it scrolls, and is lifted later.)
-  if (e.type === 'touchcancel' || e.type === 'pointercancel')
+  if (type === 'touchcancel' || type === 'pointercancel')
     lifted = setTimeout(() => {
       goneBy()
+      down.clear()
       settle()
     }, 3000)
 }
@@ -244,17 +267,18 @@ const onNavigate = (e: Event) => {
     downloadRequest?: string | null
   }
   // (A link that saves a file, or opens the mail, leaves nothing.)
-  if (!destination.sameDocument && downloadRequest == null && /^https?:/.test(destination.url)) isLeft()
+  if (destination.sameDocument) clearTimeout(failed)
+  else if (downloadRequest == null && /^https?:/.test(destination.url)) isLeft()
 }
 
 // The history of the browser as the router is to use it. `push`, `replace` and `go` are the browser's own.
 export function throughLayers(w: Window) {
   win?.removeEventListener('popstate', onPop, true)
   win?.removeEventListener('beforeunload', isLeft)
-  win?.removeEventListener('pageshow', isStill)
+  win?.removeEventListener('pageshow', onShow)
   for (const type of TOUCH) win?.removeEventListener(type, onTouch, true)
   navigationOf(win)?.removeEventListener('navigate', onNavigate)
-  navigationOf(win)?.removeEventListener('navigateerror', isStill)
+  navigationOf(win)?.removeEventListener('navigateerror', onFailed)
   win = w
   layers = []
   open.clear()
@@ -262,6 +286,8 @@ export function throughLayers(w: Window) {
   owed.clear()
   moving = asked = leaving = false
   goneBy()
+  down.clear()
+  clearTimeout(failed)
   clearTimeout(stayed)
   clearTimeout(gaveUp)
   const s = stateNow()
@@ -274,11 +300,9 @@ export function throughLayers(w: Window) {
   const navigation = navigationOf(w)
   if (navigation) {
     navigation.addEventListener('navigate', onNavigate)
-    // The person chose to stay, or it failed.
-    navigation.addEventListener('navigateerror', isStill)
+    navigation.addEventListener('navigateerror', onFailed)
   } else w.addEventListener('beforeunload', isLeft)
-  // Come back to as it was left.
-  w.addEventListener('pageshow', isStill)
+  w.addEventListener('pageshow', onShow)
   // Loaded again on a layer's step: the layer is gone.
   changed()
 
