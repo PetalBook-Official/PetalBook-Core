@@ -26,6 +26,7 @@ import { canMove, selectedBlock } from './block/blockOps'
 import { canInsertFootnote, insertFootnote } from './footnote'
 import { askForLink, canIndent, clearFormat, indent } from './formatCommands'
 import { canInsertMathInline, insertMathBlock, insertMathInline } from './math/mathCommands'
+import { insertDate } from './slash/commands'
 import { COMMAND_ICONS } from './slash/SlashMenu'
 import { openSlashMenu } from './slash/slashTrigger'
 import { inTableCell, insertTable } from './table/tableOps'
@@ -38,6 +39,8 @@ export type ToolId =
   | 'plus'
   | 'undo'
   | 'redo'
+  // The text style menu, which is a menu and not a button (`items` has no entry for it).
+  | 'style'
   | 'bold'
   | 'italic'
   | 'strike'
@@ -58,6 +61,7 @@ export type ToolId =
   | 'math'
   | 'mathBlock'
   | 'footnote'
+  | 'date'
   | 'clear'
   | 'up'
   | 'down'
@@ -65,7 +69,7 @@ export type ToolId =
 // One tool: what its button is, and what its line is in a menu when the bar has no room for it: the same command
 // either way (`run`).
 export interface ToolItem {
-  id: ToolId
+  id: Exclude<ToolId, 'style'>
   label: string
   // Said when the pointer rests on the button, where the label alone is too little.
   hint?: string
@@ -76,6 +80,66 @@ export interface ToolItem {
   active?: boolean
   disabled: boolean
   run: () => void
+}
+
+// The tools in the order both bars have them, a divider between two groups. The last group, which moves the block, is
+// in the bar above the keyboard only: at the top of the page it is in "…".
+export const GROUPS = [
+  ['plus'],
+  ['undo', 'redo'],
+  ['style'],
+  ['bold', 'italic', 'strike', 'code', 'link'],
+  ['bullet', 'ordered', 'task', 'outdent', 'indent'],
+  ['table', 'image', 'codeBlock', 'quote', 'rule'],
+  ['page', 'file', 'math', 'mathBlock', 'footnote', 'date'],
+  ['clear'],
+  ['up', 'down'],
+] as const satisfies readonly (readonly ToolId[])[]
+
+// What leaves a bar that has no room, the first to go first. The `+` never leaves: what can be inserted is in its list.
+export const LEAVES = [
+  'date',
+  'footnote',
+  'mathBlock',
+  'math',
+  'file',
+  'page',
+  'clear',
+  'rule',
+  'quote',
+  'codeBlock',
+  'image',
+  'table',
+  'indent',
+  'outdent',
+  'task',
+  'ordered',
+  'bullet',
+  'link',
+  'code',
+  'strike',
+  'down',
+  'up',
+  'redo',
+  'italic',
+  'bold',
+  'undo',
+  'style',
+] as const satisfies readonly ToolId[]
+
+// What says what it is beside its icon where the row has all the tools and room to spare, in the steps it comes in.
+export const WORDS = [
+  ['table', 'image'],
+  ['file', 'math'],
+  ['page', 'footnote', 'date'],
+  ['codeBlock', 'quote', 'rule', 'mathBlock'],
+] as const satisfies readonly (readonly ToolId[])[]
+
+// The word, which is part of the button's name, so that speech control finds it by what is read.
+export function wordOf(id: ToolId): string {
+  if (id === 'page' || id === 'math' || id === 'date') return t.toolbar.words[id]
+  if (id === 'codeBlock') return t.slash.items.code
+  return t.slash.items[id as 'table' | 'image' | 'file' | 'footnote' | 'quote' | 'rule' | 'mathBlock']
 }
 
 // The row a phone swipes above its keyboard, the everyday ones first.
@@ -93,7 +157,7 @@ export const SWIPED = [
   'undo',
   'redo',
   'clear',
-] as const satisfies readonly ToolId[]
+] as const satisfies readonly ToolItem['id'][]
 
 export function useEditTools(
   editor: Editor,
@@ -168,7 +232,7 @@ export function useEditTools(
     if (block) actOnBlock(editor, block, action)
   }
   const item = (
-    id: ToolId,
+    id: ToolItem['id'],
     label: string,
     icon: ReactNode,
     disabled: boolean,
@@ -237,15 +301,14 @@ export function useEditTools(
     item('math', t.slash.items.math, slash('math'), !s.canMath, () => void insertMathInline(editor)),
     item('mathBlock', t.slash.items.mathBlock, slash('mathBlock'), !s.canMathBlock, () => void insertMathBlock(editor)),
     item('footnote', t.slash.items.footnote, slash('footnote'), !s.canFootnote, () => void insertFootnote(editor)),
+    item('date', t.slash.items.date, slash('date'), !s.canInline, () => void insertDate(editor)),
     item('clear', t.toolbar.clearFormat, <Eraser />, !s.canMark, () => clearFormat(editor)),
     item('up', t.block.moveUp, <ArrowUp />, !s.up, move('up')),
     item('down', t.block.moveDown, <ArrowDown />, !s.down, move('down')),
   ]
   return {
-    items: Object.fromEntries(list.map((i) => [i.id, i])) as Record<ToolId, ToolItem>,
+    items: Object.fromEntries(list.map((i) => [i.id, i])) as Record<Exclude<ToolId, 'style'>, ToolItem>,
     state: s,
-    // A link to a page is written only where the editor has the picker for it.
-    hasPages: 'pageLinkPicker' in editor.storage,
   }
 }
 

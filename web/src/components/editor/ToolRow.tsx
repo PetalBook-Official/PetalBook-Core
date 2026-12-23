@@ -1,11 +1,22 @@
-import type { ComponentProps, ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import type { Editor } from '@tiptap/core'
 import { Button } from '@/components/ui/button'
+import { Rows } from '@/components/ui/motion'
 import { touchDense } from '@/lib/touch'
 import { cn } from '@/lib/utils'
-import type { ToolItem } from './editTools'
+import { LEAVES, WORDS, type ToolId, type ToolItem } from './editTools'
 import { keepFocus } from './keepFocus'
 import { withShortcut } from './shortcuts'
+import { fitTools } from './toolbarFit'
 
 // A button of the bar above a phone's keyboard, or of one of its sheets.
 export function BarButton({
@@ -62,7 +73,18 @@ const keysOf = (shortcut: string) =>
     .join('+')
 
 // The button of a tool, in the format bar at the top of the page or in the row above a phone's keyboard.
-export function ToolButton({ editor, item, swiped }: { editor: Editor; item: ToolItem; swiped?: boolean }) {
+export function ToolButton({
+  editor,
+  item,
+  swiped,
+  word,
+}: {
+  editor: Editor
+  item: ToolItem
+  swiped?: boolean
+  // What it says beside its icon.
+  word?: string
+}) {
   const { id, label, hint, shortcut, active, disabled, icon, run } = item
   if (swiped)
     return (
@@ -76,6 +98,7 @@ export function ToolButton({ editor, item, swiped }: { editor: Editor; item: Too
       variant="ghost"
       size="icon-sm"
       data-tool={id}
+      data-words={word ? '' : undefined}
       title={shortcut ? withShortcut(label, shortcut) : (hint ?? label)}
       aria-label={label}
       aria-keyshortcuts={shortcut && keysOf(shortcut)}
@@ -84,9 +107,191 @@ export function ToolButton({ editor, item, swiped }: { editor: Editor; item: Too
       // Keep the text selection and focus in the editor while clicking.
       onMouseDown={(e) => e.preventDefault()}
       onClick={run}
-      className={cn(touchDense, 'size-8', active ? 'bg-muted text-foreground' : 'text-muted-foreground')}
+      className={cn(
+        touchDense,
+        'size-8',
+        word && 'w-auto gap-1.5 px-2.25 text-[0.8125rem] font-normal pointer-coarse:w-auto',
+        active ? 'bg-muted text-foreground' : 'text-muted-foreground',
+      )}
     >
       {icon}
+      {word && <span>{word}</span>}
     </Button>
+  )
+}
+
+export const Sep = () => <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden />
+
+// What a divider with the gaps on both sides of it takes, and the gap, where they cannot be measured.
+const BETWEEN = 13
+const GAP = 2
+
+// The tools as drawn, read from the page.
+interface Sizes {
+  size: Record<string, number>
+  worded: Record<string, number>
+  between: number
+  end: number
+}
+type Groups = readonly (readonly ToolId[])[]
+
+// What the row has for its tools: less its own padding, which is more in the capsule of a touch screen.
+function innerWidth(row: HTMLElement): number {
+  const { paddingLeft, paddingRight } = getComputedStyle(row)
+  return Math.max(0, row.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0))
+}
+
+// How much of `groups` the row holds, which its own width says (not the window's: beside the source in split view it
+// is half as wide). The tools are measured once, in a hidden pass before the first paint (ToolRow), and again only when
+// the size of the buttons can have changed: another kind of pointer, fonts that arrived, a row of another height (the
+// size of the text). A new width only compares numbers, and draws again when a tool comes or goes. A row that cannot be
+// measured (hidden, a test environment) has everything.
+export function useToolFit(groups: Groups) {
+  const row = useRef<HTMLDivElement>(null)
+  const measure = useRef<HTMLDivElement>(null)
+  const [sizes, setSizes] = useState<Sizes | 'none' | null>(null)
+  const [stale, setStale] = useState(true)
+  // What has gone and what is worded, each joined; null while there is nothing to go by.
+  const [key, setKey] = useState<string | null>(null)
+  const latest = useRef({ groups, sizes, width: 0, height: 0 })
+
+  const recompute = () => {
+    const { groups: rows, sizes: known, width } = latest.current
+    if (!known || known === 'none' || width <= 0) return
+    const { gone, worded } = fitTools(rows, {
+      ...known,
+      gap: GAP,
+      leaves: LEAVES,
+      words: WORDS,
+      available: width,
+    })
+    // The same answer: React keeps the state and does not render again.
+    setKey(`${gone.join()}|${worded.join()}`)
+  }
+
+  useLayoutEffect(() => {
+    if (!stale) return
+    const pass = measure.current
+    const found: Sizes = { size: {}, worded: {}, between: BETWEEN, end: 0 }
+    let total = 0
+    for (const el of pass?.querySelectorAll<HTMLElement>('[data-tool]') ?? []) {
+      ;(el.hasAttribute('data-words') ? found.worded : found.size)[el.dataset.tool!] = el.offsetWidth
+      total += el.offsetWidth
+    }
+    const gap = parseFloat(pass ? getComputedStyle(pass).columnGap : '') || GAP
+    const sep = pass?.querySelector<HTMLElement>('[data-sep]')
+    if (sep && sep.offsetWidth > 0) found.between = sep.offsetWidth + 2 * gap
+    const end = pass?.querySelector<HTMLElement>('[data-end]')
+    found.end = (end?.offsetWidth ?? 0) + gap
+    if (row.current) latest.current.width = innerWidth(row.current)
+    // Measuring is reading the page after it was drawn, which can only be said in an effect: the result is
+    // what the same render pass then draws (before paint).
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setSizes(total > 0 ? found : 'none')
+    setStale(false)
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [stale])
+
+  const names = groups.map((g) => g.join()).join(';')
+  useLayoutEffect(() => {
+    latest.current.groups = groups
+    latest.current.sizes = sizes
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (sizes === 'none') setKey(null)
+    else recompute()
+    // (The groups count by what they name, not by which array says it.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sizes, names])
+
+  useLayoutEffect(() => {
+    const el = row.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver((entries) => {
+      const box = entries?.at(-1)?.contentRect
+      const width = Math.floor(box?.width ?? innerWidth(el))
+      const height = Math.round(box?.height ?? 0)
+      const was = latest.current.height
+      latest.current.width = width
+      if (height > 0) latest.current.height = height
+      // Buttons of another size, or a row that was hidden when it was measured and has a width now.
+      if ((height > 0 && was > 0 && height !== was) || (width > 0 && latest.current.sizes === 'none')) setStale(true)
+      else recompute()
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const again = () => setStale(true)
+    const query = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null
+    query?.addEventListener?.('change', again)
+    document.fonts?.addEventListener?.('loadingdone', again)
+    return () => {
+      query?.removeEventListener?.('change', again)
+      document.fonts?.removeEventListener?.('loadingdone', again)
+    }
+  }, [])
+
+  const [gone, worded] = (key ?? '|').split('|').map((ids) => new Set(ids.split(',')))
+  const fit = {
+    stale,
+    // Nothing is drawn before the first pass has measured.
+    measured: sizes !== null,
+    groups,
+    shown: (id: ToolId) => !gone.has(id),
+    worded: (id: ToolId) => worded.has(id),
+  }
+  return [row, measure, fit] as const
+}
+
+// The tools of a row that fit it, with the pass that measures them. Those that come and go move (Rows): the new ones
+// fade in, the gone ones fade out, the rest slide to their places.
+export function ToolRow({
+  fit,
+  measure,
+  draw,
+  end,
+}: {
+  fit: ReturnType<typeof useToolFit>[2]
+  measure: RefObject<HTMLDivElement | null>
+  draw: (id: ToolId, how: { word: boolean; measure: boolean }) => ReactNode
+  // What stands at the end of the row, drawn for its width.
+  end: ReactNode
+}) {
+  const shown = fit.groups.map((ids, i) => ({ i, ids: ids.filter(fit.shown) })).filter((g) => g.ids.length > 0)
+  return (
+    <>
+      {fit.stale && (
+        <div
+          ref={measure}
+          aria-hidden
+          inert
+          className="pointer-events-none invisible fixed top-0 left-0 flex items-center gap-0.5"
+        >
+          {fit.groups.flat().map((id) => (
+            <Fragment key={id}>{draw(id, { word: false, measure: true })}</Fragment>
+          ))}
+          {(WORDS.flat() as ToolId[])
+            .filter((id) => fit.groups.some((g) => g.includes(id)))
+            .map((id) => (
+              <Fragment key={`${id}:words`}>{draw(id, { word: true, measure: true })}</Fragment>
+            ))}
+          <span data-sep className="flex shrink-0">
+            <Sep />
+          </span>
+          <span data-end className="flex shrink-0">
+            {end}
+          </span>
+        </div>
+      )}
+      {/* What does not fit even after every tool that may has left is clipped here, never what is at the end. */}
+      <Rows as="div" data-slot="bar-clip" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
+        {fit.measured &&
+          shown.flatMap((g, n) => [
+            ...(n > 0 ? [<Sep key={`sep:${g.i}`} />] : []),
+            ...g.ids.map((id) => <Fragment key={id}>{draw(id, { word: fit.worded(id), measure: false })}</Fragment>),
+          ])}
+      </Rows>
+    </>
   )
 }

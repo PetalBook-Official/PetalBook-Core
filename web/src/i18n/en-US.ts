@@ -385,6 +385,7 @@ export const en: Messages = {
     heading: (level: number) => `Heading ${level}`,
     insert: 'Insert',
     insertHint: 'Insert (or type /)',
+    words: { page: 'Page', math: 'Formula', date: 'Date' },
     addRowBefore: 'Insert row above',
     alignLeft: 'Align left',
     alignCenter: 'Align center',

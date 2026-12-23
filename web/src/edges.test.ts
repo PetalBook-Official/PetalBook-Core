@@ -162,7 +162,7 @@ const FREE: Record<string, string> = {
   'components/ui/data-table.tsx': 'follows the pointer',
   'components/editor/table/TableControls.tsx': 'an empty sheet for handles placed at the table',
   'components/editor/block/BlockHandleLayer.tsx': 'an empty sheet for handles placed at the block',
-  'components/editor/EditorToolbar.tsx': 'invisible, for measuring',
+  'components/editor/ToolRow.tsx': 'invisible, for measuring',
   'components/editor/KeyboardBar.tsx': 'an empty sheet that takes the press outside',
   'components/editor/EditorSession.tsx': 'the page itself, whose bars clear the edges',
   'components/ui/sidebar.tsx': 'its inner part clears the edges (edges.css)',

@@ -172,11 +172,12 @@ describe('the block buttons', () => {
 describe('the toolbar', () => {
   const labels = () => all('[role="toolbar"] button').map((el) => el.getAttribute('aria-label'))
 
-  it('holds the groups in order: history, text style, marks, lists, insert, more, and the + button', async () => {
+  it('holds the tools in order: + first, then history, text style, marks, lists, inserts, and "…" last', async () => {
     const { editor, view } = await toolbar('正文\n')
     cursorIn(editor, '正')
     await settle()
     expect(labels()).toEqual([
+      '插入',
       '撤销',
       '重做',
       '段落样式: 正文',
@@ -199,23 +200,25 @@ describe('the toolbar', () => {
       '行内公式',
       '公式块',
       '脚注',
+      '今天的日期',
       '清除格式',
-      '插入',
+      '更多',
     ])
     await view.unmount()
   })
 
-  it('has the Table button only while the cursor is in a table', async () => {
+  it('has the table’s menu where the Table button is, while the cursor is in a table', async () => {
     const { editor, view } = await toolbar(`${SOURCE}\n正文\n`)
     cursorIn(editor, '正文')
     await settle()
+    const at = labels().indexOf('插入表格')
     expect(labels()).not.toContain('表格')
     cursorIn(editor, '1')
     await settle()
-    expect(labels().at(-1)).toBe('表格')
+    expect(labels()[at]).toBe('表格')
     cursorIn(editor, '正文')
     await settle()
-    expect(labels()).not.toContain('表格')
+    expect(labels()[at]).toBe('插入表格')
     await view.unmount()
   })
 

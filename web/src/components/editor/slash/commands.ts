@@ -57,6 +57,13 @@ const inText = (editor: Editor) => {
 export const localDate = (d = new Date()): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
+// Today's date, written in place of `range` or at the cursor: one step of Undo.
+export function insertDate(editor: Editor, range?: Range): boolean {
+  let chain = editor.chain().focus().command(closeGroup)
+  if (range) chain = chain.deleteRange(range)
+  return chain.insertContent(localDate()).run()
+}
+
 const heading = (level: 1 | 2 | 3 | 4) => (c: ChainedCommands) => c.setHeading({ level })
 const hKeys = (n: number, word: string) => [
   'biaoti',
@@ -200,8 +207,7 @@ export const COMMANDS: SlashCommand[] = [
     inline: true,
     keywords: ['jintian', 'jt', 'riqi', 'rq', 'date', 'today', 'now'],
     allowed: inText,
-    run: (editor, range) =>
-      editor.chain().focus().command(closeGroup).deleteRange(range).insertContent(localDate()).run(),
+    run: (editor, range) => insertDate(editor, range),
   },
 ]
 

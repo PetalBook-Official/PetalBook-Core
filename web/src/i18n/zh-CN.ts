@@ -378,6 +378,8 @@ export const zhCN = {
     heading: (level: number) => `标题 ${level}`,
     insert: '插入',
     insertHint: '插入内容（也可以输入 /）',
+    // Beside an icon of the format bar, where the row has room. Each is part of its button's name.
+    words: { page: '页面', math: '公式', date: '日期' },
     addRowBefore: '在上方插入一行',
     alignLeft: '左对齐',
     alignCenter: '居中',
