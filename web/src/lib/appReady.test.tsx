@@ -64,6 +64,9 @@ afterEach(async () => {
   vi.doUnmock('@/pages/auth/LoginPage')
   vi.doUnmock('@/components/settings/SettingsRoute')
   vi.doUnmock('@/components/settings/TokensPanel')
+  vi.doUnmock('@/components/editor/EditorSession')
+  vi.doUnmock('@/source/SourceEditor')
+  vi.doUnmock('@/lib/time')
   vi.resetModules()
 })
 
@@ -168,7 +171,7 @@ describe('app.ready', () => {
     expect(reports()).toHaveLength(1)
   })
 
-  it('is said for the home page while one of its lists is still awaited', async () => {
+  it('is said after ten seconds for the home page while one of its lists is still awaited', async () => {
     inApp()
     server('single')
     const answer = globalThis.fetch
@@ -178,8 +181,85 @@ describe('app.ready', () => {
         : answer(input, init)
     await start('/s/default')
     await until(() => codeHere() && has('main [data-skeleton]'), 'the page with a list on its way')
-    await painted()
+    await step(9_000)
+    expect(reports()).toEqual([])
+    await step(1_100)
+    expect(has('main [data-skeleton]')).toBe(true)
     expect(reports()).toHaveLength(1)
+  })
+
+  // Answers that come half a second late, on the clock of the tests.
+  const late = (asked: RegExp) => {
+    const answer = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      if (asked.test(String(input instanceof Request ? input.url : input)))
+        await new Promise((done) => setTimeout(done, 500))
+      return answer(input, init)
+    }
+  }
+  const aPage = async () => {
+    const found = await globalThis.fetch('/api/spaces/default/pages?recursive=true&limit=1')
+    return ((await found.json()) as { items: { id: string }[] }).items[0].id
+  }
+
+  it('is not said where the rows of the home page throw once their list has come', async () => {
+    inApp()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.doMock('@/lib/time', async (original) => ({
+      ...(await original<typeof import('@/lib/time')>()),
+      relativeTime: () => {
+        throw new Error('broken row')
+      },
+    }))
+    server('single')
+    late(/\/pages\?/)
+    await start('/s/default')
+    await until(() => codeHere() && has('main [data-skeleton]'), 'the page with its lists on their way')
+    await painted()
+    await step(500)
+    await until(() => text().includes('broken row'), 'the error')
+    await step(20_000)
+    expect(reports()).toEqual([])
+  })
+
+  it('is not said where the editor throws once its page has come', async () => {
+    inApp()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.doMock('@/components/editor/EditorSession', async (original) => ({
+      ...(await original<typeof import('@/components/editor/EditorSession')>()),
+      EditorSession: () => {
+        throw new Error('broken editor')
+      },
+    }))
+    server('single')
+    const id = await aPage()
+    late(new RegExp(`/pages/${id}(\\?|$)`))
+    await start(`/s/default/p/${id}`)
+    await until(() => codeHere() && has('main [data-skeleton]'), 'the shape of the page')
+    await painted()
+    await step(500)
+    await until(() => text().includes('broken editor'), 'the error')
+    await step(20_000)
+    expect(reports()).toEqual([])
+  })
+
+  it('is not said where a part asked for once the page has come cannot be loaded', async () => {
+    inApp()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.doMock('@/source/SourceEditor', throwing('Failed to fetch dynamically imported module: x'))
+    // A reload was tried just before, so the boundary says so.
+    sessionStorage.setItem('petalbook.staleChunkReload', String(Date.now()))
+    localStorage.setItem('pb.editor.mode', 'source')
+    server('single')
+    const id = await aPage()
+    late(new RegExp(`/pages/${id}(\\?|$)`))
+    await start(`/s/default/p/${id}`)
+    await until(() => codeHere() && has('main [data-skeleton]'), 'the shape of the page')
+    await painted()
+    await step(500)
+    await until(() => text().includes(t.errors.reloadPage), 'the error')
+    await step(20_000)
+    expect(reports()).toEqual([])
   })
 
   it('is not said for a page that draws nothing', async () => {
