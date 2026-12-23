@@ -112,8 +112,9 @@ function measure() {
     for (let at: Element | null = el; at && !spots.has(at); at = at.parentElement) spots.set(at, spotOf(at))
 }
 
-// What Suspense keeps in the page for later is not there yet.
-const drawn = (el: Element) => (el as HTMLElement).style?.display !== 'none'
+// What Suspense keeps in the page for later is not there yet, and what is `hidden` (the mark of code that has not
+// arrived, lib/chunk) is not drawn at all.
+const drawn = (el: Element) => (el as HTMLElement).style?.display !== 'none' && !el.hasAttribute('hidden')
 
 function leave(gone: Element) {
   if (left.length === 0) {

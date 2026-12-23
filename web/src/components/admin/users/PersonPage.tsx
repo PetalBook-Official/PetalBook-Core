@@ -84,7 +84,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
         {row.error instanceof ApiError && row.error.status === 404 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">{tc.person.notFound}</p>
         ) : (
-          <ErrorState message={tc.person.loadFailed} onRetry={() => void row.refetch()} />
+          <ErrorState error={row.error} message={tc.person.loadFailed} onRetry={() => void row.refetch()} />
         )}
       </div>
     )

@@ -1,0 +1,84 @@
+// `app.ready` (docs/design/apps.md §7.2, §10): an app that tries a newer interface keeps it only if the interface says
+// within 20 seconds that it works. It is said once for a page load, when a screen of the app has been painted: the app
+// or a page that comes before it, also one that says the server cannot be reached. It says that the interface works,
+// not that the data has come: it waits for the code of a screen, never for long for what the screen reads (a shape that
+// still stands in the page after ten seconds counts), and is not
+// said where an error took the page's place.
+//
+// What is on the screen is read from the document, as what shows one is in many places.
+import { has, sayReady } from './shell'
+
+// Never a screen: code that has not arrived (CodeWait), what ErrorBoundary shows, and the error of a gate that is a
+// fault of the interface (ErrorState).
+const NEVER = '[data-slot="code-wait"], [data-slot="crash"], [data-slot="error-state"][data-fault]'
+// The wait for answers: the plain shape, the sign-in's, those that stand for the whole home page and the whole
+// administration, and any shape inside a page. The top bar already fills `main`, and what the page then does with the
+// answers, or the code it then asks for, may fail.
+const WAITING =
+  '[data-slot="page-fallback"], [data-carry="waiting"], [data-skeleton="home"], [data-skeleton="admin-frame"], main [data-skeleton]'
+const CONTROL = 'a[href], button, input, select, textarea, [contenteditable="true"]'
+// The settings are a screen of their own, in a portal under `body`: outside the element the app is in.
+const DIALOG = '[data-slot="settings-dialog"]'
+const SECTION = '[data-skeleton="section"]'
+
+// How long the answers are waited for: what shows the wait then counts as a screen, as the interface is there.
+const DATA_MS = 10_000
+
+export function installAppReady(root: Element) {
+  if (!has('app.ready')) return
+  let waited = false
+  // Text or something to act on: an empty box is not a screen.
+  const filled = (el: Element) => el.textContent!.trim() !== '' || el.querySelector(CONTROL) !== null
+  // A page's own `main`, or what stands in place of it (ErrorState).
+  const drawn = () => [...root.querySelectorAll('main, [data-slot="error-state"]')].some(filled)
+  const usable = () => {
+    // Anywhere in the document: a part of a dialog may be what is missing.
+    if (document.body.querySelector(NEVER) !== null) return false
+    // The settings are over the page and can be used, whatever the page behind them still reads or does not draw. Their
+    // section waits as a page does.
+    const dialog = document.body.querySelector(DIALOG)
+    if (dialog !== null && filled(dialog)) return waited || dialog.querySelector(SECTION) === null
+    if (root.querySelector(WAITING) !== null) return waited
+    return drawn()
+  }
+  let asked = false
+  let done = false
+  // After the screen has been painted: the second frame comes after the first one was. A hidden document has no frames.
+  const afterPaint = (then: () => void) => {
+    if (document.hidden) setTimeout(then, 0)
+    else requestAnimationFrame(() => requestAnimationFrame(then))
+  }
+  const look = () => {
+    if (done || asked || !usable()) return
+    asked = true
+    afterPaint(() => {
+      asked = false
+      // The screen may have moved on by then.
+      if (done || !usable()) return
+      stop()
+      sayReady()
+    })
+  }
+  // Frames asked for before the document was hidden do not come: ask again.
+  const again = () => {
+    asked = false
+    look()
+  }
+  const watch = new MutationObserver(look)
+  const data = setTimeout(() => {
+    waited = true
+    look()
+  }, DATA_MS)
+  // There is no time after which the screen is no longer looked at: the app's 20 seconds stop while it is in the
+  // background, and the clock here does not.
+  function stop() {
+    done = true
+    watch.disconnect()
+    document.removeEventListener('visibilitychange', again)
+    clearTimeout(data)
+  }
+  // The body, which holds the dialogs too.
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+  document.addEventListener('visibilitychange', again)
+  look()
+}

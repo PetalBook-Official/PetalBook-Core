@@ -46,7 +46,7 @@ export function ReportDetailView({ id, onOnly }: { id: string; onOnly: (only: Re
     return (
       <>
         <DialogTitle className="sr-only">{tra.title}</DialogTitle>
-        <ErrorState message={tra.detail.loadFailed} onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} message={tra.detail.loadFailed} onRetry={() => void q.refetch()} />
       </>
     )
   return <Body r={q.data} onOnly={onOnly} />
@@ -327,7 +327,7 @@ function CopyData({ id, n, format }: { id: string; n: number; format: 'markdown'
     staleTime: 60_000,
   })
   if (q.isPending) return <Spinner />
-  if (q.isError) return <ErrorState message={d.copyFailed} onRetry={() => void q.refetch()} />
+  if (q.isError) return <ErrorState error={q.error} message={d.copyFailed} onRetry={() => void q.refetch()} />
   if ('text' in q.data)
     return (
       <pre

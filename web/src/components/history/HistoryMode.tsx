@@ -473,6 +473,7 @@ export default function HistoryMode({
           >
             {status === 'error' && (
               <ErrorState
+                error={history.error}
                 message={t.fmt.labeled(t.history.loadFailed, errorText(history.error))}
                 onRetry={() => {
                   askedFor.current = null
@@ -514,6 +515,7 @@ export default function HistoryMode({
                 </Reveal>
                 {loadError && (
                   <ErrorState
+                    error={loadError}
                     message={t.fmt.labeled(t.history.versionFailed, loadError.message)}
                     onRetry={() => {
                       base.retry()

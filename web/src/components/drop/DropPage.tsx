@@ -390,7 +390,9 @@ export default function DropPage() {
         </Reveal>
 
         {list.isPending && accounts && <ListSkeleton toolbar={false} />}
-        {list.isError && !list.data && <ErrorState message={tdr.list.failed} onRetry={() => void list.refetch()} />}
+        {list.isError && !list.data && (
+          <ErrorState error={list.error} message={tdr.list.failed} onRetry={() => void list.refetch()} />
+        )}
         <Rows className="space-y-2 empty:hidden" aria-label={tdr.list.label}>
           {sending.map((s) => (
             <li

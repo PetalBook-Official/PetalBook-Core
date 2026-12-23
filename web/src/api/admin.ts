@@ -2510,6 +2510,11 @@ export function usePutSpaceStorage() {
     onSuccess: (_r, { id }) => Promise.all([changed(id), qc.invalidateQueries({ queryKey: keys.adminStorage })]),
   })
 }
+// Why the list of those places could not be read last. A query that is asked for again with nothing to show forgets its
+// error, while the screen that says so stays and still has to tell what was thrown (lib/appReady).
+let scopesError: unknown
+export const lastScopesError = () => scopesError
+
 // The places the console may act in (GET /api/admin/scopes), as the list; none for a person who administers nothing (the
 // server refuses them, and the console is not theirs). A request of the site's own client, never sent in a scope.
 export const consoleScopesQuery = {
@@ -2519,6 +2524,7 @@ export const consoleScopesQuery = {
       return (await adminApi.scopes(signal)).scopes
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) return []
+      if (!signal.aborted) scopesError = e
       throw e
     }
   },
@@ -2527,9 +2533,9 @@ export const consoleScopesQuery = {
 
 // Whether the person has a console: they administer something in their own tenant (known from the session), or the
 // server lists a place they administer, which it is asked only of the rest (a member of one tenant may administer
-// another through a role). `pending` while that is asked; `retry` where it could not be read (asked for again, the
-// failure stays until there is an answer).
-export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: () => void } {
+// another through a role). `pending` while that is asked; `retry` and `error` where it could not be read (asked for
+// again, the failure stays until there is an answer).
+export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: () => void; error?: unknown } {
   const session = useSession().data
   const own = administers(session?.user)
   const q = useQuery({ ...consoleScopesQuery, enabled: session?.mode === 'accounts' && !!session.user && !own })
@@ -2538,6 +2544,7 @@ export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: (
     open: own || (q.data?.length ?? 0) > 0,
     pending: !own && !failed && q.isPending && q.fetchStatus !== 'idle',
     retry: failed ? () => void q.refetch() : undefined,
+    error: failed ? lastScopesError() : undefined,
   }
 }
 

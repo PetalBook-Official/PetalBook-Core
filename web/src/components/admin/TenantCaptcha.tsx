@@ -58,7 +58,8 @@ export function TenantCaptcha({ tenant }: { tenant: string }) {
   const settings = useTenantSettings(tenant)
   const off = settings.data?.settings.find((s) => s.key === OWN_CAPTCHA)?.effective === false
   if (settings.isPending) return <SectionSkeleton help />
-  if (settings.isError) return <ErrorState message={to.loadFailed} onRetry={() => void settings.refetch()} />
+  if (settings.isError)
+    return <ErrorState error={settings.error} message={to.loadFailed} onRetry={() => void settings.refetch()} />
   return (
     <SettingsDraft key={tenant} className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`} slot="tenant-captcha">
       {off ? (
@@ -80,6 +81,7 @@ function Own({ tenant }: { tenant: string }) {
   if (captcha.isError)
     return (
       <ErrorState
+        error={captcha.error}
         message={t.fmt.labeled(to.loadFailed, captcha.error.message)}
         onRetry={() => void captcha.refetch()}
       />

@@ -14,7 +14,8 @@ import { Reveal } from '@/components/ui/motion'
 export default function UsagePanel() {
   const usage = useAccountUsage()
   if (usage.isPending) return <SectionSkeleton />
-  if (usage.isError) return <ErrorState message={tu.account.loadFailed} onRetry={() => void usage.refetch()} />
+  if (usage.isError)
+    return <ErrorState error={usage.error} message={tu.account.loadFailed} onRetry={() => void usage.refetch()} />
   const u = usage.data
   return (
     <div className={`flex w-full min-w-0 flex-col ${SECTION_STACK}`}>

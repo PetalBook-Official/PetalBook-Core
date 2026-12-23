@@ -21,7 +21,11 @@ export function TenantStorageUsage() {
   if (usage.isPending) return <SectionSkeleton />
   if (usage.isError)
     return (
-      <ErrorState message={`${tp.usage.loadFailed}: ${usage.error.message}`} onRetry={() => void usage.refetch()} />
+      <ErrorState
+        error={usage.error}
+        message={`${tp.usage.loadFailed}: ${usage.error.message}`}
+        onRetry={() => void usage.refetch()}
+      />
     )
   const u = usage.data
   const limit = u.allocatedBytes

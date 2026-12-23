@@ -108,7 +108,11 @@ function TokensBlock({ off = false }: { off?: boolean }) {
         {list.isPending ? (
           <BoxRowsSkeleton />
         ) : list.isError ? (
-          <ErrorState message={t.fmt.labeled(tk.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
+          <ErrorState
+            error={list.error}
+            message={t.fmt.labeled(tk.loadFailed, list.error.message)}
+            onRetry={() => void list.refetch()}
+          />
         ) : (
           <>
             {list.data.tokens.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tk.none}</p>}

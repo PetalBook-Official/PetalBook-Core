@@ -260,6 +260,7 @@ export function EffectiveMembers({ space, manage }: { space: string; manage: boo
               <PanelSkeleton />
             ) : list.isError && !list.data ? (
               <ErrorState
+                error={list.error}
                 message={t.fmt.labeled(tgs.effectiveLoadFailed, list.error.message)}
                 onRetry={() => void list.refetch()}
               />

@@ -41,7 +41,8 @@ export default function AllSpacesPage() {
 
   let body
   if (spaces.isPending) body = <ListSkeleton toolbar="field" />
-  else if (spaces.isError) body = <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+  else if (spaces.isError)
+    body = <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   else
     body = (
       <>

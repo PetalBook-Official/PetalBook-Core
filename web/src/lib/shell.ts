@@ -34,7 +34,7 @@ export const has = (call: string) => current()?.calls.includes(call) ?? false
 export const hasEvent = (event: string) => current()?.events.includes(event) ?? false
 
 // A call the shell does not list is not made, and one that fails changes nothing: the page stays as it is.
-async function call(name: string, payload: object): Promise<void> {
+async function call(name: string, payload?: object): Promise<void> {
   if (!has(name)) return
   try {
     await current()!.call(name, payload)
@@ -43,6 +43,8 @@ async function call(name: string, payload: object): Promise<void> {
   }
 }
 
+// The interface works: it can be used (lib/appReady says when).
+export const sayReady = () => void call('app.ready')
 export const setTitleBar = (bar: TitleBar) => call('titlebar.set', bar)
 // Resolves when the menu closes.
 export const popupMenu = (at: { x: number; y: number }) => call('menu.popup', at)

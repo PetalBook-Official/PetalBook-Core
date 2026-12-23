@@ -33,6 +33,7 @@ export function ProfilePanel() {
   if (account.isError)
     return (
       <ErrorState
+        error={account.error}
         message={t.fmt.labeled(t.settings.loadFailed, account.error.message)}
         onRetry={() => void account.refetch()}
       />

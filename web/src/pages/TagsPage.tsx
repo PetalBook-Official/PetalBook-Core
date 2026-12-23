@@ -63,7 +63,8 @@ export default function TagsPage() {
 
   let body
   if (tags.isPending) body = <ListSkeleton />
-  else if (tags.isError) body = <ErrorState message={t.tags.loadFailed} onRetry={() => void tags.refetch()} />
+  else if (tags.isError)
+    body = <ErrorState error={tags.error} message={t.tags.loadFailed} onRetry={() => void tags.refetch()} />
   else if (all.length === 0) body = <p className="py-16 text-center text-sm text-muted-foreground">{t.tags.empty}</p>
   else
     body = (

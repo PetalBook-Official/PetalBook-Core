@@ -844,18 +844,15 @@ for (const between of ['another name', 'a sign-out'])
     await become(fx, between === 'a sign-out' ? '' : dora.id)
     await become(fx, emil.id)
     await read.letGo()
+    await settle(() => currentUserId() === emil.id && text().includes(t.auth.otherPerson(emil.name)), 'the other one')
     await wait(800)
     expect(localStorage.getItem('pb.signedIn')).toBe(emil.id)
-    expect(currentUserId()).toBe(emil.id)
-    expect(text()).toContain(t.auth.otherPerson(emil.name))
-    // The reading ends: usually the read that was out and one more, on a busy machine a few. (After a sign-out the
-    // sign-in page is drawn meanwhile and reads for itself.) One that goes on would not come to rest, nor stay below ten.
-    let n: number
-    do {
-      n = read.tried.length
-      await wait(600)
-    } while (read.tried.length > n && read.tried.length < 10)
-    expect(read.tried.length).toBeLessThan(10)
+    // Nothing reads the session again once the person is known, also when the tab is looked at. How many reads led
+    // there is not said: on a slow machine a held one is sent once more (api/limits).
+    const known = read.tried.length
+    await visible()
+    await wait(800)
+    expect(read.tried).toHaveLength(known)
   })
 
 async function visible() {

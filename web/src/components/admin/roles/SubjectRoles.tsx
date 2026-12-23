@@ -39,7 +39,8 @@ export function SubjectRoles({
   const [error, setError] = useState('')
   const selectId = useId()
   if (subject.pending) return <SectionSkeleton />
-  if (subject.error) return <ErrorState message={tr.subject.loadFailed} onRetry={subject.retry} />
+  if (subject.error)
+    return <ErrorState error={subject.failure} message={tr.subject.loadFailed} onRetry={subject.retry} />
   const all = (subject.list.data?.roles ?? []).filter((r) => r.scope === 'tenant')
   // What is held directly is taken back here; what a group gives is the group's to take back.
   const addable = all.filter((r) => !subject.roles.some((x) => x.id === r.id && x.direct))

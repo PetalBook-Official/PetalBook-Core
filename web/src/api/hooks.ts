@@ -357,7 +357,7 @@ export function useActiveSpace(of: string | null = null): {
   id: string | null
   spaces: SpaceInfo[]
   resolving: boolean
-  failed: { message: string; retry: () => void } | null
+  failed: { message: string; error: unknown; retry: () => void } | null
 } {
   const route = useRouteSpace()
   const list = useSpaces()
@@ -381,7 +381,9 @@ export function useActiveSpace(of: string | null = null): {
   // What is already there is not lost by a later read of it that fails. (A query that is not asked any more keeps its
   // old error: hence `listed`.)
   const asked = list.data === undefined ? list : !listed && viewed.data === undefined ? viewed : null
-  const failed = asked?.error ? { message: asked.error.message, retry: () => void asked.refetch() } : null
+  const failed = asked?.error
+    ? { message: asked.error.message, error: asked.error, retry: () => void asked.refetch() }
+    : null
   return { id, spaces, resolving: list.isPending || viewed.isLoading, failed }
 }
 

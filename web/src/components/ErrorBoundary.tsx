@@ -24,9 +24,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   render() {
     if (!this.state.error) return this.props.children
     if (isChunkLoadError(this.state.error)) {
-      if (this.state.reloading) return null
+      if (this.state.reloading) return <span hidden data-slot="crash" />
       return (
-        <div className="flex flex-col items-center gap-3 py-24 text-center">
+        <div data-slot="crash" className="flex flex-col items-center gap-3 py-24 text-center">
           <p className="text-sm text-muted-foreground">{t.errors.updated}</p>
           <Button variant="outline" size="sm" onClick={() => env.reload()}>
             {t.errors.reloadPage}
@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
       )
     }
     return (
-      <div className="flex flex-col items-center gap-3 py-24 text-center">
+      <div data-slot="crash" className="flex flex-col items-center gap-3 py-24 text-center">
         <p className="text-sm text-muted-foreground">{t.fmt.labeled(t.errors.unknown, this.state.error.message)}</p>
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" size="sm" onClick={() => this.setState({ error: null })}>

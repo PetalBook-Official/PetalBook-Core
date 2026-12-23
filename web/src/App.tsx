@@ -62,7 +62,7 @@ import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
 import { MY_EXPORTS_PATH } from '@/components/settings/sections'
-import { chunk } from '@/lib/chunk'
+import { chunk, CodeWait } from '@/lib/chunk'
 import { SettingsRoute } from '@/lib/preload'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
@@ -169,7 +169,7 @@ function PrefsGate({ userId, children }: { userId: string; children: ReactNode }
 }
 
 // The pages without a session (and those a session is held at) are one card in a quiet frame, there from the start.
-const card = (el: ReactNode) => <Suspense fallback={<AuthFallback />}>{el}</Suspense>
+const card = (el: ReactNode) => <Suspense fallback={<CodeWait shape={<AuthFallback />} />}>{el}</Suspense>
 
 // A route's chunk is read: its bar with its name, and the page's own shape in its place (RouteWaiting); the plain one for
 // a page with no app around it.
@@ -240,6 +240,7 @@ function AuthGate() {
       <ErrorState
         message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
         onRetry={() => void session.refetch()}
+        error={session.error}
       />
     )
   const s = session.data
@@ -281,7 +282,7 @@ function ToLastSpace() {
   // It leads to the home of a space: that is what stands here meanwhile.
   if (spaces.isPending) return <HomeWaiting />
   if (spaces.isError && !spaces.data)
-    return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+    return <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   const list = spaces.data.spaces
   const last = lastSpace()
   const space = list.find((s) => s.id === last) ?? list[0]

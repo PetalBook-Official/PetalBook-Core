@@ -64,6 +64,7 @@ function Part() {
   if (targets.isError)
     return (
       <ErrorState
+        error={targets.error}
         message={t.fmt.labeled(tss.loadFailed, errorText(targets.error))}
         onRetry={() => void targets.refetch()}
       />

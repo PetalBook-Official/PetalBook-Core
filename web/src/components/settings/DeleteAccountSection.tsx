@@ -69,6 +69,7 @@ export function DeleteAccountSection({ username }: { username: string }) {
         <Reveal open={(plan.isError && !p) || blocked}>
           {plan.isError && !p ? (
             <ErrorState
+              error={plan.error}
               message={t.fmt.labeled(tda.loadFailed, plan.error.message)}
               onRetry={() => void plan.refetch()}
             />

@@ -25,7 +25,7 @@ export function AutoCleanupSection() {
       {q.isPending ? (
         <PanelSkeleton />
       ) : q.isError ? (
-        <ErrorState message={errorMessage(q.error, a.failed)} onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} message={errorMessage(q.error, a.failed)} onRetry={() => void q.refetch()} />
       ) : (
         <Rows key={`${q.data.days}`} v={q.data} manage={manage} />
       )}
