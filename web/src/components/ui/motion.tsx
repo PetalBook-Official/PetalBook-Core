@@ -51,16 +51,28 @@ function Placeholder({ children, className }: { children: ReactNode; className?:
 
 // A page, a tab or a view that takes the place of another in the element this is the ref of: what is in it fades in
 // when `on` changes, whether it was there already (from the cache) or not. Not when it is first drawn. An element that
-// has a ref already gives it.
-export function useOpening<T extends HTMLElement>(on: string, given?: RefObject<T | null>) {
+// has a ref already gives it. `come` says how a whole page comes in: where it travels from, and whether it moves at all.
+export function useOpening<T extends HTMLElement>(
+  on: string,
+  given?: RefObject<T | null>,
+  come?: () => { from?: string; still: boolean },
+) {
   const own = useRef<T>(null)
   const root = given ?? own
   const shown = useRef(on)
+  const latest = useRef(come)
+  useLayoutEffect(() => {
+    latest.current = come
+  })
   useLayoutEffect(() => {
     if (shown.current === on) return
     shown.current = on
     // What a person writes changes nothing with a motion (how the text is saved, in the bar over it).
-    if (root.current) arrive([...root.current.children], undefined, !typing())
+    if (!root.current) return
+    const parts = [...root.current.children]
+    const { from, still } = latest.current?.() ?? { still: false }
+    arrive(parts, undefined, !still && !typing(), from)
+    if (still && motionOk()) settleFades(parts)
   }, [on, root])
   return root
 }
