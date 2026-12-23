@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
 import { ChevronDown, Copy, MoreHorizontal, Table2, Trash2 } from 'lucide-react'
@@ -73,22 +73,24 @@ export function HeadingMenu({
   level,
   disabled,
   held,
-  open,
-  onOpenChange,
+  away = false,
   className,
 }: {
   editor: Editor
   level: number
   disabled: boolean
   held: boolean
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  // Its bar is out of sight.
+  away?: boolean
   className?: string
 }) {
+  // Kept here, so that it goes with the button: a button that comes back comes back closed.
+  const [open, setOpen] = useState(false)
+  if (away && open) setOpen(false)
   const props = menuProps(editor, held)
   const label = level ? t.toolbar.heading(level) : t.toolbar.paragraph
   return (
-    <DropdownMenu {...props.root} open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu {...props.root} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         data-tool="style"
         disabled={disabled}
@@ -149,6 +151,11 @@ function TableMenu({
   away: boolean
 }) {
   const menu = useExclusiveMenu()
+  // Closed for good, not only out of sight: it would be open again when the bar is back.
+  const { open, onOpenChange } = menu
+  useEffect(() => {
+    if (away && open) onOpenChange(false)
+  }, [away, open, onOpenChange])
   const props = menuProps(editor, held)
   return (
     <DropdownMenu {...props.root} {...menu} open={menu.open && !away}>
@@ -208,11 +215,7 @@ export function EditorToolbar({
   useRovingToolbar(rowRef)
   const files = useFilePickers(editor)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [styleOpen, setStyleOpen] = useState(false)
-  if (away && (menuOpen || styleOpen)) {
-    setMenuOpen(false)
-    setStyleOpen(false)
-  }
+  if (away && menuOpen) setMenuOpen(false)
   const tools = useEditTools(editor, { seen: (id) => fit.shown(id) || menuOpen, pickers: files })
   const s = tools.state
   const cell = useEditorState({ editor, selector: ({ editor: e }) => cellAtSelection(e.state) })
@@ -223,14 +226,7 @@ export function EditorToolbar({
       return measure ? (
         <span data-tool="style" className="inline-block h-8 w-[6.5rem] shrink-0" />
       ) : (
-        <HeadingMenu
-          editor={editor}
-          level={s.level}
-          disabled={s.table || s.codeBlock}
-          held={held}
-          open={styleOpen}
-          onOpenChange={setStyleOpen}
-        />
+        <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} held={held} away={away} />
       )
     if (id === 'table' && cell && !measure)
       return <TableMenu editor={editor} cell={cell} disabled={s.codeBlock} word={words} held={held} away={away} />

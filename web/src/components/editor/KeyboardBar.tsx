@@ -1,4 +1,4 @@
-import { Component, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import { useEditorState } from '@tiptap/react'
@@ -352,7 +352,6 @@ function MainRow({
   useRovingToolbar(row)
   const tools = useEditTools(editor, { seen: (id) => fit.roomy && fit.shown(id), pickers })
   const s = tools.state
-  const [styleOpen, setStyleOpen] = useState(false)
   const items = { ...tools.items, plus: { ...tools.items.plus, run: onInsert } }
   // In a table the table tool is the sheet, which has the table's tiles.
   if (s.table)
@@ -404,8 +403,6 @@ function MainRow({
         level={s.level}
         disabled={s.table || s.codeBlock}
         held
-        open={styleOpen}
-        onOpenChange={setStyleOpen}
         className="h-11 pointer-coarse:h-11"
       />
     )

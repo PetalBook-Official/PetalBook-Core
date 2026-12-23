@@ -850,6 +850,32 @@ describe('a wide bar above the keyboard', () => {
       )
   })
 
+  it('has its text style menu closed when the row that had it is swiped, and after', async () => {
+    const tell: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          tell.push(() => cb([{ contentRect: { width: wide, height: 48 } } as ResizeObserverEntry], this as never))
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    )
+    wide = 600
+    await up('甲\n')
+    await click(byLabel('段落样式: 正文'))
+    await settle(() => q('[role="menu"]') !== null, 'the menu')
+    for (const width of [440, 600]) {
+      wide = width
+      await act(async () => tell.forEach((f) => f()))
+      await act(() => new Promise<void>((r) => setTimeout(r, 100)))
+      expect(q('[role="menu"]'), `${width}`).toBeNull()
+    }
+    vi.unstubAllGlobals()
+  })
+
   it('swipes under 480 px of its own width', async () => {
     wide = 479
     await up('甲\n')

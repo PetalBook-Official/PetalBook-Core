@@ -1,4 +1,4 @@
-import { act } from 'react'
+import { act, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { EditorToolbar } from './EditorToolbar'
@@ -566,5 +566,41 @@ describe('a menu of the bar with a keyboard on the screen', () => {
     const editor = await held('正文\n', false)
     await tap(byLabel('更多'))
     await expect.poll(() => document.activeElement).not.toBe(editor.view.dom)
+  })
+
+  const menus = () => all('[role="menu"]').length
+
+  it('a table’s menu closed by the tools moving to the keyboard does not open again when they are back', async () => {
+    rowWidth = WIDE
+    const editor = pageEditor('| 甲 | 乙 |\n| --- | --- |\n| 丙 | 丁 |\n')
+    document.body.appendChild(editor.view.dom.parentElement!)
+    let away!: (v: boolean) => void
+    function Moving() {
+      const [is, set] = useState(false)
+      away = set
+      return <EditorToolbar editor={editor} held away={is} />
+    }
+    await mount(editor, <Moving />)
+    editor.view.focus()
+    editor.commands.setTextSelection(4)
+    await settle()
+    await tap(byLabel('表格'))
+    await expect.poll(menus).toBe(1)
+    await act(async () => away(true))
+    await expect.poll(menus).toBe(0)
+    await act(async () => away(false))
+    await act(() => new Promise<void>((r) => setTimeout(r, 100)))
+    expect(menus()).toBe(0)
+  })
+
+  it('the text style menu goes with its button, and stays closed when the button is back', async () => {
+    await held('正文\n', true)
+    await tap(byLabel('段落样式: 正文'))
+    await expect.poll(menus).toBe(1)
+    await resize(40)
+    await expect.poll(menus).toBe(0)
+    await resize(WIDE)
+    await act(() => new Promise<void>((r) => setTimeout(r, 100)))
+    expect(menus()).toBe(0)
   })
 })
