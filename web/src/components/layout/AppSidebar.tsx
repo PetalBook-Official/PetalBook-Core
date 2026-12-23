@@ -47,7 +47,7 @@ import { TAG_ATTR, TagColorMenu, useOpenTagColorMenu } from '@/components/TagCol
 import { isTagColor } from '@/lib/tagColors'
 import { tagPillClass, tagPillStyle } from '@/components/TagChip'
 import { useSearchDialog } from '@/components/search/SearchDialog'
-import { useOpenSettings } from '@/components/settings/useSettings'
+import { useOpenSettingsFront } from '@/components/settings/useSettings'
 import { Button } from '@/components/ui/button'
 import { ENTRY_ATTR, FileContextMenu } from '@/components/files/FileContextMenu'
 import { useFileOps } from '@/components/files/FileOps'
@@ -833,7 +833,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   const { id, spaces } = useActiveSpace()
   const ops = useFileOps()
   const { write } = useSpacePermissions()
-  const openSettings = useOpenSettings()
+  const openSettings = useOpenSettingsFront()
   const accounts = session?.mode === 'accounts'
   const dropAvailable = useDropAvailable()
   const switcher = accounts || isLocalMulti(session)
@@ -993,7 +993,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                 size="icon"
                 aria-label={t.nav.settings}
                 title={t.nav.settings}
-                onClick={() => openSettings(accounts ? 'profile' : 'preferences')}
+                onClick={openSettings}
                 {...settingsPreload}
               >
                 <Settings className="size-4" />

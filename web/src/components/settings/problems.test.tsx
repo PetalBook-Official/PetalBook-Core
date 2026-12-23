@@ -99,10 +99,8 @@ describe('the close button of the settings dialog', () => {
     expect(close.parentElement).toBe(dialog())
     expect(dialog()!.querySelector('header [data-slot="settings-close"]')).toBeNull()
     expect(close.textContent).toBe(t.settingsUi.close)
-    // On a phone the corner button is as small as anywhere (its tap area is the box of touch-hit), and a way back is drawn next to the title.
+    // As small as anywhere on a touch screen: its tap area is the box of touch-hit.
     expectCompactHit(close)
-    const back = [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === t.settingsUi.back)
-    expect(back).toBeDefined()
     await click(close)
     await settle(() => dialog() === null, 'closed')
   })
