@@ -33,15 +33,36 @@ function most(x: Layer): number {
   }
 }
 
+// What forces the default at this layer, and the two limits in effect there: a looser limit over a forced default
+// opens every space, as forcing does.
+export interface Forced {
+  // The forced value of sharing.spaceDefault; null or undefined: it is not forced.
+  value: unknown
+  maxOpen: unknown
+  maxEdit: unknown
+}
+
+// The question before every space is opened for reading or for editing.
+function forcing(access: 'read' | 'edit', org?: string): Question {
+  const text = tsh.forceText(access, org)
+  return access === 'edit'
+    ? { title: org ? tsh.forceEditTitle(org) : tsh.forceEditTitleSite, text, confirm: tsh.forceEdit }
+    : { title: org ? tsh.forceTitle(org) : tsh.forceTitleSite, text, confirm: tsh.force }
+}
+
 // The question before `key` changes from `before` to `after`, or null. `org` names the organization; none: the site.
-export function widening(key: string, before: Layer, after: Layer, org?: string): Question | null {
+export function widening(key: string, before: Layer, after: Layer, org?: string, forced?: Forced): Question | null {
   const loosen = { title: tsh.loosenTitle, text: tsh.loosenText, confirm: tsh.loosen }
-  if (key === 'sharing.maxOpen' || key === 'sharing.maxEdit')
-    return open(after.value) > open(before.value) ? loosen : null
+  if (key === 'sharing.maxOpen' || key === 'sharing.maxEdit') {
+    if (open(after.value) <= open(before.value)) return null
+    const to = open(forced?.value)
+    const editing = to === 2 && open(key === 'sharing.maxEdit' ? after.value : forced?.maxEdit) > 0
+    if (key === 'sharing.maxOpen') return to > 0 ? forcing(editing ? 'edit' : 'read', org) : loosen
+    return editing && open(forced?.maxOpen) > 0 ? forcing('edit', org) : loosen
+  }
   if (key !== 'sharing.spaceDefault') return null
-  const forced = (x: Layer) => (x.lower.mode === 'lock' ? open(x.value) : 0)
-  if (forced(after) > forced(before))
-    return { title: org ? tsh.forceTitle(org) : tsh.forceTitleSite, text: tsh.forceText, confirm: tsh.force }
+  const locked = (x: Layer) => (x.lower.mode === 'lock' ? open(x.value) : 0)
+  if (locked(after) > locked(before)) return forcing(locked(after) === 2 ? 'edit' : 'read', org)
   // Choices that were held back count again. A lock that opened and is lifted only narrows.
   return after.lower.mode !== 'lock' && most(after) > most(before) ? loosen : null
 }

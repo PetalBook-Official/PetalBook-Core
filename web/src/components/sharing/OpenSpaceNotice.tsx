@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { failureText } from '@/lib/failure'
 import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
+import { viewAsId } from '@/lib/viewAs'
 import { ACCESS_ICON } from './AccessSelect'
 
 // Whether the organization is the only way the person is in the space.
@@ -23,6 +24,11 @@ export function OpenSpaceNotice({ space }: { space: SpaceInfo }) {
   const access = space.openTo === 'edit' && space.permissions.includes('write') ? 'edit' : 'read'
   const Icon = ACCESS_ICON[access]
   const add = !space.added
+  // A view as a person changes nothing, and does not know the organization's name. A space that is in the list already
+  // is taken out under "All spaces"; one added just now keeps the button, to take it back.
+  const inView = viewAsId() !== null
+  const offered = !inView && (add || toggle.variables !== undefined)
+  const who = org === '' ? (access === 'edit' ? tsh.editNameless : tsh.readNameless) : tsh[access](org)
   const Mark = add ? BookmarkPlus : BookmarkMinus
   const run = () =>
     toggle.mutate(
@@ -35,17 +41,29 @@ export function OpenSpaceNotice({ space }: { space: SpaceInfo }) {
   return (
     <div
       data-slot="open-space-notice"
-      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-muted/50 px-4 py-2 text-sm"
+      className="flex min-w-0 items-center gap-x-3 border-b bg-muted/50 px-4 py-2 text-sm max-sm:py-1"
     >
       <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      <p className="min-w-0 flex-1 basis-40 break-words">
-        <span className="font-medium">{tsh[access](org)}</span>
+      <p className="min-w-0 flex-1 break-words max-sm:truncate" title={who}>
+        <span className="font-medium">{who}</span>
         <span className="text-muted-foreground max-sm:hidden"> · {tsh.notMember}</span>
       </p>
-      <Button type="button" variant="outline" size="sm" busy={toggle.isPending} onClick={run}>
-        <Mark key={String(add)} aria-hidden="true" className="pb-fade" />
-        {add ? tsh.add : tsh.remove}
-      </Button>
+      {offered && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          busy={toggle.isPending}
+          focusableWhenDisabled
+          title={add ? tsh.add : tsh.remove}
+          onClick={run}
+          // An icon alone on a phone, on one line with the words; touch-hit (of this size) gives it its 44 px.
+          className="max-sm:w-9 max-sm:px-0"
+        >
+          <Mark key={String(add)} aria-hidden="true" className="pb-fade" />
+          <span className="max-sm:sr-only">{add ? tsh.add : tsh.remove}</span>
+        </Button>
+      )}
     </div>
   )
 }

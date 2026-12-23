@@ -143,7 +143,7 @@ function SpaceRow({ space, org, onTogglePin }: { space: SpaceInfo; org?: string;
           </span>
         )}
       </Link>
-      {space.added && <RemoveAdded space={space} />}
+      {space.added && viewAsId() === null && <RemoveAdded space={space} />}
       <Button variant="ghost" size="icon" aria-label={label} title={label} onClick={onTogglePin} className={ROW_MENU}>
         {space.pinned ? <Pin className="size-4 fill-current" /> : <Pin className="size-4 text-muted-foreground" />}
       </Button>

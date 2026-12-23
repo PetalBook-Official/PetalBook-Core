@@ -70,7 +70,7 @@ function Body({
 // The question before the access becomes wider. The focus is on the way back.
 function Confirm({ control }: { control: AccessControlState }) {
   const org = control.query.data?.organization?.name ?? ''
-  const q = question(control.space.name, org, control.asking ?? 'read')
+  const q = question(control.space.name, org, control.asked)
   const busy = control.sent !== null
   const back = useRef<HTMLButtonElement>(null)
   useEffect(() => back.current?.focus(), [])
@@ -113,6 +113,7 @@ function Main({
     asked.current = false
     return () => void (asked.current = true)
   }, [])
+  const heading = page === undefined ? tsh.access : tsh.spaceAccess(space.name)
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-4 max-sm:pb-[env(safe-area-inset-bottom)]">
       <DialogHeader>
@@ -121,14 +122,17 @@ function Main({
       <CopyLink button={copy} />
       {!space.personal && (
         <section className="grid min-w-0 gap-2">
-          <h3 className="text-sm font-medium">{tsh.access}</h3>
-          <AccessControl control={control} />
+          <h3 className="text-sm font-medium break-words">{heading}</h3>
+          {page !== undefined && <p className="text-xs text-muted-foreground">{tsh.allPages}</p>}
+          <AccessControl control={control} label={heading} />
         </section>
       )}
       {space.personal ? (
         <p className="text-xs text-muted-foreground">{tsh.personalSpace}</p>
       ) : (
-        shared && <MembersLine space={space} page={page !== undefined} onClose={onClose} />
+        shared && (
+          <MembersLine space={space} page={page !== undefined} open={shared.inEffect !== 'none'} onClose={onClose} />
+        )
       )}
     </div>
   )
@@ -185,7 +189,17 @@ function CopyLink({ button }: { button: RefObject<HTMLButtonElement | null> }) {
   )
 }
 
-function MembersLine({ space, page, onClose }: { space: SpaceInfo; page: boolean; onClose: () => void }) {
+function MembersLine({
+  space,
+  page,
+  open,
+  onClose,
+}: {
+  space: SpaceInfo
+  page: boolean
+  open: boolean
+  onClose: () => void
+}) {
   const manage = can(space, 'members')
   const members = useMembers(space.id, can(space, 'read') || manage)
   if (!members.data) return null
@@ -194,7 +208,7 @@ function MembersLine({ space, page, onClose }: { space: SpaceInfo; page: boolean
   return (
     <p className="pb-fade flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-t pt-3 text-sm text-muted-foreground">
       <Users aria-hidden="true" className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 basis-48">{tsh.members(page, n)}</span>
+      <span className="min-w-0 flex-1 basis-48">{tsh.members(page, n, open)}</span>
       {manage && (
         <Link
           to={settingsPath('members', space.id)}

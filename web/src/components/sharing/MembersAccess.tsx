@@ -24,7 +24,7 @@ export function MembersAccess({ space }: { space: SpaceInfo }) {
   const control = useAccessControl(space, inOrg)
   const shared = control.query.data
   const org = shared?.organization?.name ?? ''
-  const q = question(space.name, org, control.asking ?? 'read')
+  const q = question(space.name, org, control.asked)
   const busy = control.sent !== null
   if (!inOrg || (shared && !shared.organization)) return null
   return (

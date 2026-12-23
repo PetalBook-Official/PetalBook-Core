@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { AccessSelect } from '@/components/sharing/AccessSelect'
+import { FixedAccess } from '@/components/sharing/OrganizationAccess'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { tsh } from '@/i18n/sharing'
 import type { SharingAccess } from '@/api/types'
@@ -123,10 +124,13 @@ function NewSpaceForm({
         : undefined
       // What everyone in the organization may do in a new space: the default, and what else may be asked for.
       const shared = all.find((x) => x.key === 'sharing.spaceDefault')
-      const sharing =
-        shared && !shared.locked
-          ? { default: shared.effective as SharingAccess, allowed: (shared.allowed ?? []) as SharingAccess[] }
-          : undefined
+      const sharing = shared
+        ? {
+            default: shared.effective as SharingAccess,
+            allowed: (shared.allowed ?? []) as SharingAccess[],
+            locked: !!shared.locked,
+          }
+        : undefined
       return found
         ? {
             on: found.effective === 'repository',
@@ -155,7 +159,10 @@ function NewSpaceForm({
   // Only in an organization, and only where there is something to choose.
   const tenant = useTenant()
   const org = tenant.places.find((p) => p.id === tenant.current && !p.home)?.name
-  const sharing = org && rule?.sharing && rule.sharing.allowed.length > 1 ? rule.sharing : undefined
+  const rules = org ? rule?.sharing : undefined
+  const sharing = rules && !rules.locked && rules.allowed.length > 1 ? rules : undefined
+  // No choice, and the new space is open all the same: it is said.
+  const fixed = !sharing && rules && rules.default !== 'none' ? rules.default : undefined
   const [accessChoice, setAccessChoice] = useState<SharingAccess | null>(null)
   const access = accessChoice ?? sharing?.default ?? 'none'
   // What the modes allow: the server's disk, a remote of their own (a platform, or an address), the organization's target.
@@ -376,6 +383,14 @@ function NewSpaceForm({
           <div className="pb-fade grid min-w-0 gap-1.5">
             <span className="text-sm font-medium">{tsh.access}</span>
             <AccessSelect value={access} org={org!} choices={sharing.allowed} onChange={setAccessChoice} />
+          </div>
+        )}
+
+        {fixed && (
+          <div className="pb-fade grid min-w-0 gap-1.5">
+            <span className="text-sm font-medium">{tsh.access}</span>
+            <FixedAccess access={fixed} org={org!} />
+            <p className="text-xs text-muted-foreground">{tsh.forced}</p>
           </div>
         )}
 

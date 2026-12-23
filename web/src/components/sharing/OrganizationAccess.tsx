@@ -28,6 +28,8 @@ export function useAccessControl(space: SpaceInfo, enabled = true) {
   const [asking, setAsking] = useState<SharingAccess | null>(null)
   // What is on its way: the choice shows it, and the stored one again if it is refused.
   const [sent, setSent] = useState<SharingAccess | null>(null)
+  // The last one asked about: the question keeps its words while it closes.
+  const [asked, setAsked] = useState<SharingAccess>('read')
   const notice = useNotice()
 
   const send = async (access: SharingAccess) => {
@@ -48,6 +50,7 @@ export function useAccessControl(space: SpaceInfo, enabled = true) {
     const stored = query.data?.access ?? 'none'
     if (RANK[access] > RANK[stored]) {
       notice.say('')
+      setAsked(access)
       setAsking(access)
     } else void send(access)
   }
@@ -55,6 +58,7 @@ export function useAccessControl(space: SpaceInfo, enabled = true) {
     space,
     query,
     asking,
+    asked,
     sent,
     notice,
     choose,
@@ -76,7 +80,8 @@ export function question(space: string, org: string, access: SharingAccess) {
 const bySite = (r: SharingReason | null) => r?.by !== 'tenant'
 const notAllowed = (r: SharingReason | null) => (bySite(r) ? tsh.notAllowedBySite : tsh.notAllowedByOrganization)
 
-export function AccessControl({ control }: { control: AccessControlState }) {
+// `label` names the control where the plain words would not say what it is for.
+export function AccessControl({ control, label }: { control: AccessControlState; label?: string }) {
   const { query, sent, notice } = control
   const notes = useId()
   if (query.isPending)
@@ -98,15 +103,16 @@ export function AccessControl({ control }: { control: AccessControlState }) {
   const org = v.organization
   if (!org) return <Note>{control.space.personal ? tsh.personalSpace : tsh.noOrganization}</Note>
   const forced = v.reason?.mode === 'lock'
-  const lines = noteLines(v)
+  const lines = noteLines(v, org.name)
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {forced || !v.canChange ? (
-        <Fixed access={forced ? v.inEffect : v.access} org={org.name} />
+        <FixedAccess access={forced ? v.inEffect : v.access} org={org.name} />
       ) : (
         <AccessSelect
           value={sent ?? v.access}
           org={org.name}
+          label={label}
           busy={sent !== null}
           describedBy={lines.length ? notes : undefined}
           reason={(a) =>
@@ -133,12 +139,15 @@ export function AccessControl({ control }: { control: AccessControlState }) {
   )
 }
 
-function noteLines(v: SpaceSharing): string[] {
+function noteLines(v: SpaceSharing, org: string): string[] {
   const forced = v.reason?.mode === 'lock'
   const lines: string[] = []
   if (forced) lines.push(tsh.forced)
   else {
-    if (v.inEffect !== v.access) lines.push(bySite(v.reason) ? tsh.limitedBySite : tsh.limitedByOrganization)
+    if (v.inEffect !== v.access) {
+      const limited = bySite(v.reason) ? tsh.limitedBySite : tsh.limitedByOrganization
+      lines.push(limited(accessLabel(v.inEffect, org)))
+    }
     if (!v.canChange) lines.push(tsh.readOnly)
     else if (v.narrowOnly) lines.push(tsh.narrowOnly)
   }
@@ -147,7 +156,7 @@ function noteLines(v: SpaceSharing): string[] {
 }
 
 // The access of someone who cannot change it: the same field, without the arrow.
-function Fixed({ access, org }: { access: SharingAccess; org: string }) {
+export function FixedAccess({ access, org }: { access: SharingAccess; org: string }) {
   const Icon = ACCESS_ICON[access]
   return (
     <p

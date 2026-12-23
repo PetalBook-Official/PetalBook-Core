@@ -26,6 +26,7 @@ export function AccessSelect({
   onChange,
   busy = false,
   describedBy,
+  label = tsh.access,
 }: {
   value: SharingAccess
   org: string
@@ -35,13 +36,14 @@ export function AccessSelect({
   onChange: (access: SharingAccess) => void
   busy?: boolean
   describedBy?: string
+  label?: string
 }) {
   const Icon = ACCESS_ICON[value]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         data-slot="access-select"
-        aria-label={t.fmt.labeled(tsh.access, accessLabel(value, org))}
+        aria-label={t.fmt.labeled(label, accessLabel(value, org))}
         aria-describedby={describedBy}
         aria-busy={busy || undefined}
         disabled={busy}

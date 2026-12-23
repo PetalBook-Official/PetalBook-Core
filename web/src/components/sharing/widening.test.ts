@@ -20,7 +20,7 @@ describe('the question before a sharing setting opens something', () => {
   it('asks before existing spaces are forced open, naming the organization', () => {
     const key = 'sharing.spaceDefault'
     expect(title(key, at('members'), at('organizationRead', 'lock'), 'Acme')).toBe(tsh.forceTitle('Acme'))
-    expect(title(key, at('organizationRead', 'lock'), at('organizationEdit', 'lock'))).toBe(tsh.forceTitleSite)
+    expect(title(key, at('organizationRead', 'lock'), at('organizationEdit', 'lock'))).toBe(tsh.forceEditTitleSite)
     // Forcing closed, and lifting a lock that opened, only narrow.
     expect(title(key, at('organizationRead'), at('members', 'lock'))).toBeNull()
     expect(title(key, at('organizationEdit', 'lock'), at('organizationEdit', 'allow'))).toBeNull()
@@ -33,5 +33,35 @@ describe('the question before a sharing setting opens something', () => {
     expect(title(key, at('organizationRead', 'tighten'), at('organizationRead', 'allow'))).toBe(tsh.loosenTitle)
     expect(title(key, at('members', 'tighten'), at('organizationRead', 'tighten'))).toBe(tsh.loosenTitle)
     expect(title(key, at('members'), at('organizationEdit'))).toBeNull()
+  })
+})
+
+describe('the words of the question before spaces are forced open', () => {
+  const key = 'sharing.spaceDefault'
+  const lock = (v: string) => at(v, 'lock')
+
+  it('says who can then read, or read and change', () => {
+    expect(widening(key, at('members'), lock('organizationRead'), 'Acme')!.text).toBe(tsh.forceText('read', 'Acme'))
+    expect(widening(key, lock('organizationRead'), lock('organizationEdit'), 'Acme')).toEqual({
+      title: tsh.forceEditTitle('Acme'),
+      text: tsh.forceText('edit', 'Acme'),
+      confirm: tsh.forceEdit,
+    })
+    expect(widening(key, at('members'), lock('organizationEdit'))!.text).toBe(tsh.forceText('edit'))
+    expect(tsh.forceText('read', 'Acme')).not.toBe(tsh.forceText('edit', 'Acme'))
+  })
+
+  it('asks it too when a limit is loosened over a forced default', () => {
+    const loose = [at('members', 'tighten'), at('organization', 'tighten')] as const
+    const forced = { value: 'organizationEdit', maxOpen: 'organization', maxEdit: 'organization' }
+    expect(widening('sharing.maxOpen', ...loose, 'Acme', forced)!.text).toBe(tsh.forceText('edit', 'Acme'))
+    expect(widening('sharing.maxOpen', ...loose, 'Acme', { ...forced, maxEdit: 'members' })!.text).toBe(
+      tsh.forceText('read', 'Acme'),
+    )
+    expect(widening('sharing.maxEdit', ...loose, 'Acme', forced)!.text).toBe(tsh.forceText('edit', 'Acme'))
+    expect(widening('sharing.maxEdit', ...loose, 'Acme', { ...forced, value: 'organizationRead' })!.title).toBe(
+      tsh.loosenTitle,
+    )
+    expect(widening('sharing.maxOpen', ...loose, 'Acme', { ...forced, value: null })!.title).toBe(tsh.loosenTitle)
   })
 })

@@ -18,8 +18,12 @@ export const sharingZhCN = {
   edit: (org: string) => withName('', org, '的所有成员可以编辑'),
   canRead: '可以阅读',
   canEdit: '可以编辑',
-  limitedBySite: '未生效：受站点管理员限制。',
-  limitedByOrganization: '未生效：受组织管理员限制。',
+  // `now` is what counts in place of the choice kept: one of the three lines above.
+  limitedBySite: (now: string) => `当前生效：${now}。受站点管理员限制。`,
+  limitedByOrganization: (now: string) => `当前生效：${now}。受组织管理员限制。`,
+  // In the dialog of a page: the access is that of the whole space.
+  spaceAccess: (space: string) => `空间「${space}」的组织访问权限`,
+  allPages: '适用于此空间的全部页面。',
   // A choice that cannot be picked, as the settings are.
   notAllowedBySite: '站点管理员不允许此选项。',
   notAllowedByOrganization: '组织管理员不允许此选项。',
@@ -48,12 +52,20 @@ export const sharingZhCN = {
   saveFailed: '无法更改组织访问权限',
 
   // The line about the space in the dialog; `n` is null where the members are not all counted (groups).
-  members: (page: boolean, n: number | null) =>
-    `${n === null ? '这个空间的成员' : `这个空间的 ${n} 名成员`}可以打开此${page ? '页面' : '空间'}。`,
+  // `open`: the organization has access too, so the members are named as an addition to it.
+  members: (page: boolean, n: number | null, open: boolean) => {
+    const who = n === null ? '这个空间的成员' : `这个空间的 ${n} 名成员`
+    if (open) return `${who}也可以按其角色访问。`
+    if (page) return `${who}可以打开此页面。`
+    return n === null ? '此空间有成员和群组。' : `此空间有 ${n} 名成员。`
+  },
   manageMembers: '管理成员',
   link: '链接',
   // Over the pages of a space the person is no member of.
   notMember: '你不是此空间的成员。',
+  // Where the organization's name is not known (a view as a person).
+  readNameless: '组织的所有成员可以阅读',
+  editNameless: '组织的所有成员可以编辑',
 
   // "All spaces": the tabs, and the list of the spaces that are open.
   mine: '我的空间',
@@ -61,6 +73,7 @@ export const sharingZhCN = {
   searchOpen: '搜索对组织开放的空间',
   openLoadFailed: '无法加载对组织开放的空间。',
   showMore: '显示更多',
+  moreLoadFailed: '无法加载更多空间。',
   noneOpen: (org: string) => withName('尚无对', org, '所有成员开放的空间。'),
   noMatch: '没有匹配的空间。',
   listed: '已在我的空间中',
@@ -79,8 +92,12 @@ export const sharingZhCN = {
   cardNote: '空间可对组织开放的范围，以及新空间的默认设置。',
   forceTitle: (org: string) => withName('开放', org, '的所有空间？'),
   forceTitleSite: '开放所有组织的所有空间？',
-  forceText: '现有空间也会开放，包括成员很少的空间。个人空间不受影响。',
+  forceEditTitle: (org: string) => withName('允许', org, '的所有成员编辑所有空间？'),
+  forceEditTitleSite: '允许各组织的所有成员编辑本组织的所有空间？',
+  forceText: (access: 'read' | 'edit', org?: string) =>
+    `${org ? withName('', org, '的所有成员') : '各组织的所有成员'}可以${access === 'edit' ? '阅读、更改、移动和删除' : '阅读'}${org ? '' : '本组织'}所有空间的全部页面，包括现有空间和成员很少的空间。个人空间不会开放。`,
   force: '全部开放',
+  forceEdit: '允许',
   loosenTitle: '放宽此限制？',
   loosenText: '之前选择、目前未生效的共享将重新生效。',
   loosen: '放宽',

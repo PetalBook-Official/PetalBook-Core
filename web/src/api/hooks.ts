@@ -2588,9 +2588,12 @@ export function useAddSpace() {
       const listed = qc.getQueryData<{ spaces: SpaceInfo[] }>(keys.spaces)?.spaces.find((s) => s.id === id)
       if (!add && listed) qc.setQueryData(keys.openedSpace(id), { ...listed, added: false, pinned: false })
     },
+    // Both lists are read before it is done: a row of the open ones draws from the two.
     onSettled: async (_none, _error, { id }) => {
-      await qc.invalidateQueries({ queryKey: keys.spaces })
-      void qc.invalidateQueries({ queryKey: keys.openSpaces })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: keys.spaces }),
+        qc.invalidateQueries({ queryKey: keys.openSpaces }),
+      ])
       void qc.invalidateQueries({ queryKey: keys.openedSpace(id) })
     },
   })

@@ -1,5 +1,8 @@
 import type { SharingMessages } from '../sharingTypes.ts'
 
+// The same words in the middle of a sentence; a name they start with is left as it is.
+const lowerFirst = (s: string) => s.replace(/^(Everyone|Members)/, (w) => w.toLowerCase())
+
 export const sharingEn: SharingMessages = {
   // The button and the dialog of a page or a space.
   share: 'Share',
@@ -18,8 +21,12 @@ export const sharingEn: SharingMessages = {
   edit: (org) => `Everyone in ${org} can edit`,
   canRead: 'Can read',
   canEdit: 'Can edit',
-  limitedBySite: 'Not in effect: limited by the site’s administrator.',
-  limitedByOrganization: 'Not in effect: limited by the organization’s administrator.',
+  // `now` is what counts in place of the choice kept: one of the three lines above.
+  limitedBySite: (now) => `In effect now: ${lowerFirst(now)}. Limited by the site’s administrator.`,
+  limitedByOrganization: (now) => `In effect now: ${lowerFirst(now)}. Limited by the organization’s administrator.`,
+  // In the dialog of a page: the access is that of the whole space.
+  spaceAccess: (space) => `Organization access to the space “${space}”`,
+  allPages: 'Applies to all pages of the space.',
   // A choice that cannot be picked, as the settings are.
   notAllowedBySite: 'Not allowed by the site’s administrator.',
   notAllowedByOrganization: 'Not allowed by the organization’s administrator.',
@@ -49,12 +56,21 @@ export const sharingEn: SharingMessages = {
   saveFailed: 'The organization access could not be changed',
 
   // The line about the space in the dialog; `n` is null where the members are not all counted (groups).
-  members: (page: boolean, n: number | null) =>
-    `${n === null ? 'Members of this space' : n === 1 ? 'The 1 member of this space' : `The ${n} members of this space`} can open this ${page ? 'page' : 'space'}.`,
+  // `open`: the organization has access too, so the members are named as an addition to it.
+  members: (page, n, open) => {
+    const who =
+      n === null ? 'Members of this space' : n === 1 ? 'The 1 member of this space' : `The ${n} members of this space`
+    if (open) return `${who} also ${n === 1 ? 'has' : 'have'} access, by their role.`
+    if (page) return `${who} can open this page.`
+    return n === null ? 'This space has members and groups.' : `This space has ${n} ${n === 1 ? 'member' : 'members'}.`
+  },
   manageMembers: 'Manage members',
   link: 'Link',
   // Over the pages of a space the person is no member of.
   notMember: 'You are not a member of this space.',
+  // Where the organization's name is not known (a view as a person).
+  readNameless: 'Everyone in the organization can read',
+  editNameless: 'Everyone in the organization can edit',
 
   // "All spaces": the tabs, and the list of the spaces that are open.
   mine: 'My spaces',
@@ -62,6 +78,7 @@ export const sharingEn: SharingMessages = {
   searchOpen: 'Search spaces open to the organization',
   openLoadFailed: 'The spaces open to the organization could not be loaded.',
   showMore: 'Show more',
+  moreLoadFailed: 'More spaces could not be loaded.',
   noneOpen: (org) => `No space is open to everyone in ${org}.`,
   noMatch: 'No spaces match.',
   listed: 'In my spaces',
@@ -80,8 +97,12 @@ export const sharingEn: SharingMessages = {
   cardNote: 'How far spaces may be opened to their organization, and what a new space starts with.',
   forceTitle: (org) => `Open every space of ${org}?`,
   forceTitleSite: 'Open every space of every organization?',
-  forceText: 'Existing spaces open too, including ones with few members. Personal spaces do not.',
+  forceEditTitle: (org) => `Let everyone in ${org} edit every space?`,
+  forceEditTitleSite: 'Let everyone in each organization edit every space of it?',
+  forceText: (access, org) =>
+    `Everyone in ${org ?? 'each organization'} can ${access === 'edit' ? 'read, change, move, and delete' : 'read'} all pages of every space${org ? '' : ' of it'}, including existing spaces and ones with few members. Personal spaces do not open.`,
   force: 'Open all',
+  forceEdit: 'Allow',
   loosenTitle: 'Loosen this limit?',
   loosenText: 'Sharing that was chosen before and is not in effect now takes effect again.',
   loosen: 'Loosen',
