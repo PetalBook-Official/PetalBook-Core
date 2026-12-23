@@ -20,6 +20,9 @@ const SOON_MS = 1000
 
 /** The move that follows is between places that are as deep: the bar at the bottom, the sidebar. */
 export const goLevel = () => void (pressed = performance.now())
+// A press in the sidebar may lead nowhere: what is pressed next is another matter.
+if (typeof window !== 'undefined')
+  for (const e of ['pointerdown', 'keydown']) window.addEventListener(e, () => void (pressed = -Infinity), true)
 
 /** Said once for each step of the router's: `top` is for a replacement that stands for Back (BackButton). */
 export function stepTo(type: 'PUSH' | 'POP' | 'REPLACE', top: boolean, idx: number | undefined): Way {

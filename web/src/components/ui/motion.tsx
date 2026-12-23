@@ -10,7 +10,16 @@ import {
   type RefObject,
 } from 'react'
 import { cn } from 'cn'
-import { arrive, follow, settleFades, spotOf, usePlaceholder, Waiting, type Spot } from '@/components/ui/arrive'
+import {
+  arrive,
+  follow,
+  leavePage,
+  settleFades,
+  spotOf,
+  usePlaceholder,
+  Waiting,
+  type Spot,
+} from '@/components/ui/arrive'
 import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
@@ -71,6 +80,7 @@ export function useOpening<T extends HTMLElement>(
     if (!root.current) return
     const parts = [...root.current.children]
     const { from, still } = latest.current?.() ?? { still: false }
+    if (latest.current) leavePage()
     arrive(parts, undefined, !still && !typing(), from)
     if (still && motionOk()) settleFades(parts)
   }, [on, root])

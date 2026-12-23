@@ -46,6 +46,14 @@ describe('the way of a page', () => {
     expect(pop(1)).toBe('level')
   })
 
+  it('is deeper for what is pressed after a press in the sidebar that led nowhere', () => {
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 1))
+    m.goLevel()
+    window.dispatchEvent(new Event('pointerdown'))
+    expect(m.stepTo('PUSH', false, 1)).toBe('deeper')
+    expect(pop(0)).toBe('back')
+  })
+
   it('is back where Back takes the page’s place, and level for any other that does', () => {
     m.stepTo('PUSH', false, 1)
     expect(m.stepTo('REPLACE', true, 1)).toBe('back')
