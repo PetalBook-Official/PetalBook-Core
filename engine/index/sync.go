@@ -79,7 +79,11 @@ type known struct{ size, mtimeNs int64 }
 // start-up, on a reindex, and when a lookup misses (throttled), never per
 // request otherwise.
 func (x *Index) Sync(src Source, full bool) (Stats, error) {
-	return x.sync(context.Background(), src, full, x.sliceTime)
+	slice := x.sliceTime
+	if full && slice > 0 { // 0 is a test's
+		slice = max(slice, rebuildSliceTime)
+	}
+	return x.sync(context.Background(), src, full, slice)
 }
 
 // SyncOpening is Sync for an index that nobody else has yet, when its space is
@@ -448,9 +452,14 @@ func (b *build) count(rel string) {
 }
 
 // sliceTime is about how long a sync holds the write lock at a time while nobody
-// waits for it: a write that comes ends the slice after the files being read, so
-// this decides how many commits a rebuild makes, and hardly how long a save waits.
-const sliceTime = 500 * time.Millisecond
+// waits for it; a write that comes ends the slice after the files being read. It
+// waits for the commit too, which is long after a long slice that took texts out of
+// the full-text table and put others in. A rebuild fills a new table, so its slices
+// can be longer: fewer commits, and saves wait no longer.
+const (
+	sliceTime        = 50 * time.Millisecond
+	rebuildSliceTime = 500 * time.Millisecond
+)
 
 var errClosed = errors.New("the index is closed")
 
