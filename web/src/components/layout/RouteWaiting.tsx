@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, type LucideIcon } from 'lucide-react'
 import { useSession, useSpacePermissions } from '@/api/hooks'
 import { NOTIFY_KINDS } from '@/api/types'
 import { RouteSkeleton, WordsSkeleton, type RouteKind } from '@/components/skeletons'
@@ -8,7 +8,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { tdr } from '@/i18n/drop'
 import { tn } from '@/i18n/notify'
 import { ttd } from '@/i18n/todos'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { t } from '@/i18n'
 import { CARD_EDGE } from '@/lib/density'
+import { PAGE_ICONS } from '@/lib/pageIcons'
+import { BarTitle } from './BarTitle'
 import { TopBar } from './TopBar'
 import { topBarButton } from './topBarStyles'
 
@@ -17,11 +21,13 @@ import { topBarButton } from './topBarStyles'
 export function RouteWaiting({
   kind,
   title,
+  icon,
   back,
   above,
 }: {
   kind: RouteKind
   title?: () => string
+  icon?: LucideIcon
   // The page has a way back in its bar on a phone.
   back?: boolean
   above?: ReactNode
@@ -34,12 +40,20 @@ export function RouteWaiting({
           <ArrowLeft className="size-5" />
         </Link>
       )}
-      {name && (
-        <h1 className={`truncate ${kind === 'narrow' ? 'text-base font-semibold' : 'text-sm font-medium'}`}>{name}</h1>
+      {name && icon && (
+        <BarTitle icon={icon} behindBack={back}>
+          {name}
+        </BarTitle>
       )}
     </TopBar>
   )
   return <RouteSkeleton kind={kind} bar={bar} above={above} />
+}
+
+// Home, waited for. On a phone its bar has the name of the space (HomePage), which is not known yet.
+export function HomeWaiting() {
+  const phone = useIsMobile()
+  return <RouteWaiting kind="home" title={phone ? undefined : () => t.nav.home} icon={PAGE_ICONS.home} />
 }
 
 // What each page has over its list, in the page's own sizes.
