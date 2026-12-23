@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, useEffect, useLayoutEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
-import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
+import { createBrowserRouter, createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import {
   adminReturn,
   forgetAdminReturn,
@@ -16,7 +16,7 @@ import {
 import type { NavPlace } from './navEntries'
 import { Skeleton } from '@/components/ui/skeleton'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { backAsked, backLeft, forgetBack, underPicture } from './pageBack'
+import { backAsked, backDone, backLeft, forgetBack, underPicture } from './pageBack'
 import { stepTo } from './pageMotion'
 import type { NavPage } from './shell'
 import { LEFT_MS, usePrivate } from './privateEntry'
@@ -495,6 +495,27 @@ describe('coming back to a page whose content is read again', () => {
   })
 })
 
+describe('an address that is given another part of the page by hand', () => {
+  it('is left where the browser went, not taken for a page that is come back to', async () => {
+    await act(async () => root.unmount())
+    window.history.replaceState(null, '', '/s/a/')
+    const browser = createBrowserRouter([{ element: <Shell />, children: [{ path: '*', element: <p>page</p> }] }])
+    root = createRoot(document.createElement('div'))
+    await act(async () => root.render(<RouterProvider router={browser} />))
+    await act(async () => void (await browser.navigate('/s/a/p/doc')))
+    await act(async () => {
+      window.location.hash = 'part'
+      scrollBy(900)
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(browser.state.location.hash).toBe('#part')
+    resized()
+    expect(y).toBe(900)
+    browser.dispose()
+    window.history.replaceState(null, '', '/')
+  })
+})
+
 describe('a shell that keeps pictures of pages', () => {
   let shell: FakeShell
   const start = async (calls: string[]) => {
@@ -505,6 +526,8 @@ describe('a shell that keeps pictures of pages', () => {
     vi.useFakeTimers()
   }
   const all = ['nav.layers', 'nav.back.state', 'nav.page', 'nav.back.done']
+  const finger = (type: string, clientY: number) =>
+    window.dispatchEvent(Object.assign(new Event(type), { touches: [{ clientY }] }))
   const pages = () => shell.calls.filter((c) => c.name === 'nav.page').map((c) => c.payload as NavPage)
   const done = () => shell.calls.filter((c) => c.name === 'nav.back.done').map((c) => c.payload)
   afterEach(() => shell.remove())
@@ -656,8 +679,6 @@ describe('a shell that keeps pictures of pages', () => {
 
   it('leaves the page to a finger that came down under its picture, once that is gone', async () => {
     vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000)
-    const finger = (type: string, clientY: number) =>
-      window.dispatchEvent(Object.assign(new Event(type), { touches: [{ clientY }] }))
     await start(all)
     scrollBy(3000)
     await go('/s/a/p/1')
@@ -678,6 +699,35 @@ describe('a shell that keeps pictures of pages', () => {
     expect(y).toBe(3375)
     vi.advanceTimersByTime(200)
     expect(pages().at(-1)!.scroll).toBe(3375)
+  })
+
+  it('leaves the page to a finger the browser scrolls with, of which it tells no moves', async () => {
+    await start(all)
+    backAsked(true)
+    backLeft()
+    restoreScroll(3000)
+    finger('touchstart', 600)
+    // It begins under the picture, where nothing of it counts,
+    window.dispatchEvent(new Event('pointercancel'))
+    scrollBy(3010)
+    resized()
+    expect(y).toBe(3000)
+    // and goes on when that has gone.
+    backDone('arrived')
+    scrollBy(3375)
+    resized()
+    expect(y).toBe(3375)
+  })
+
+  it('goes on putting the page back when the finger was taken by the system', async () => {
+    await start(all)
+    restoreScroll(3000)
+    finger('touchstart', 600)
+    window.dispatchEvent(new Event('pointercancel'))
+    window.dispatchEvent(new Event('touchcancel'))
+    scrollBy(2000)
+    resized()
+    expect(y).toBe(3000)
   })
 
   it('is not listened to by a hand while its picture lies over the page', async () => {

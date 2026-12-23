@@ -207,9 +207,27 @@ export function restoreScroll(
   let hand = -Infinity
   let press = -Infinity
   let from: number | null = null
-  const hands = ['touchstart', 'touchmove', 'wheel', 'keydown', 'pointerdown'] as const
+  // The browser scrolls with the finger that is down, and may tell none of its moves any more (Chromium).
+  let pans = false
+  const hands = [
+    'touchstart',
+    'touchmove',
+    'touchend',
+    'touchcancel',
+    'pointercancel',
+    'wheel',
+    'keydown',
+    'pointerdown',
+  ] as const
   function onHand(e: Event) {
     const now = (e as TouchEvent).touches?.[0]?.clientY ?? null
+    if (e.type === 'pointercancel') return void (pans = true)
+    if (e.type.startsWith('touch') && e.type !== 'touchmove') {
+      // It is lifted, and the page goes on for a moment. (A finger the system has taken is canceled.)
+      if (pans && e.type === 'touchend' && !underPicture()) hand = performance.now()
+      pans = false
+      if (e.type !== 'touchstart') return
+    }
     // Under the picture of a shell a finger does nothing; what it goes on to do once that is gone counts from there.
     if (e.type === 'touchstart' || (e.type === 'touchmove' && underPicture())) return void (from = now)
     if (underPicture()) return
@@ -228,6 +246,7 @@ export function restoreScroll(
   function onScroll() {
     if (Math.abs(window.scrollY - put) <= 1) return
     const now = performance.now()
+    if (pans && !underPicture()) hand = now
     // Where the page has another length the browser may have moved it, and not the press.
     if (now - hand > HAND_MS && (now - press > HAND_MS || root.scrollHeight !== tall)) return
     // The page got shorter, and the browser went to its end.
@@ -298,6 +317,9 @@ export function useNavPlaces({
   const navigate = useNavigate()
   const { key, pathname } = location
   const addr = pathname + location.search + location.hash
+  // Whose the noted scroll is. The entries the router did not make (the first; a part of the page asked for by hand in
+  // the address bar) all have the one key.
+  const entry = key === 'default' ? `${key} ${addr}` : key
   // A move that takes a page's place and is to start at its top (Back with nothing before it, BackButton).
   const top = type === 'REPLACE' && (location.state as { top?: boolean } | null)?.top === true
   const active = activeEntry(pathname)
@@ -366,19 +388,19 @@ export function useNavPlaces({
     const first = last.current === null
     const before = last.current
     const moved = before?.pathname !== pathname
-    const same = here.current === key
+    const same = here.current === entry
     covered.current = false
-    here.current = key
-    last.current = { addr, pathname, key }
+    here.current = entry
+    last.current = { addr, pathname, key: entry }
     // A document is not a place to come back to: it has no bar, so a press could only lead there and Back out again.
-    if (places && isPlace(active) && !isDocumentPath(pathname)) memory.places.set(active, { to: addr, key })
+    if (places && isPlace(active) && !isDocumentPath(pathname)) memory.places.set(active, { to: addr, key: entry })
     if (before && !isAdminPath(before.pathname) && isAdminPath(pathname))
       keepReturn({ to: before.addr, y: memory.scrolls.get(before.key) ?? 0, person, tenant })
     const want = memory.going?.to === addr ? memory.going : null
     memory.going = null
     // The page held under the settings is as it was; the first one is the browser's to place.
     if (uncovered || first || same) {
-      if (!memory.scrolls.has(key)) memory.scrolls.set(key, window.scrollY)
+      if (!memory.scrolls.has(entry)) memory.scrolls.set(entry, window.scrollY)
       tell()
       // Another way of asking for the same page, or a tree that was made anew.
       if (backAwaited() && (first || other)) {
@@ -389,12 +411,12 @@ export function useNavPlaces({
     }
     stop.current?.()
     stop.current = null
-    returned.current = want?.root ? { key, root: want.root } : null
+    returned.current = want?.root ? { key: entry, root: want.root } : null
     const y = want
       ? want.y
       : type === 'POP'
         ? // One this document has not shown yet opens at its top, or where its address says.
-          (memory.scrolls.get(key) ?? (location.hash ? undefined : 0))
+          (memory.scrolls.get(entry) ?? (location.hash ? undefined : 0))
         : (type === 'PUSH' || top) && moved && !location.hash
           ? 0
           : undefined
@@ -402,10 +424,26 @@ export function useNavPlaces({
     const keep = type === 'POP' || (want !== null && want.y > 0)
     if (y !== undefined && !keep) window.scrollTo({ top: y, behavior: 'instant' })
     // Its place, though it may never be scrolled.
-    if (!memory.scrolls.has(key)) memory.scrolls.set(key, y ?? window.scrollY)
+    if (!memory.scrolls.has(entry)) memory.scrolls.set(entry, y ?? window.scrollY)
     tell(y)
     stop.current = restoreScroll(keep ? y : undefined, arrived)
-  }, [places, person, tenant, space, whose, addr, key, pathname, location.hash, top, active, type, tell, arrived])
+  }, [
+    places,
+    person,
+    tenant,
+    space,
+    whose,
+    addr,
+    key,
+    entry,
+    pathname,
+    location.hash,
+    top,
+    active,
+    type,
+    tell,
+    arrived,
+  ])
 
   // Once the commit that drew the secret is done (it may have changed the page too), and before it is painted.
   useLayoutEffect(() => onPrivate(() => queueMicrotask(() => tell())), [tell])
