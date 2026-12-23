@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -9,6 +9,7 @@ import type { PageHeading, PageSummary } from '@/api/types'
 import { useDebounced } from '@/lib/useDebounced'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
+import { useAtCursor } from './atCursor'
 import { rowId as rowIdOf, useEditorListbox } from './editorListbox'
 import { insertPageLink, pickerOf } from './pageLinkTrigger'
 
@@ -182,40 +183,29 @@ function Open({
   const listId = `${base}-list`
   useEditorListbox(editor, listId, rows.length > 0 ? rowId(index) : undefined)
 
-  // Below the line the cursor is on; drawn again when the page scrolls or resizes.
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
-  useLayoutEffect(() => {
-    const place = () => {
-      try {
-        const c = editor.view.coordsAtPos(to)
-        const width = 352
-        setPos({ left: Math.max(8, Math.min(c.left, window.innerWidth - width - 8)), top: c.bottom + 6 })
-      } catch {
-        setPos(null)
-      }
-    }
-    place()
-    window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
-    return () => {
-      window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
-    }
-  }, [editor, to])
+  // At the cursor (atCursor.ts).
+  const pos = useAtCursor(editor, to)
+
+  // The row that is chosen stays in view: the list may have less height than its rows.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [index])
 
   return createPortal(
     <div
-      className="fixed z-50 w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
-      style={pos ? { left: pos.left, top: pos.top } : { left: 8, top: 56 }}
+      className="fixed z-50 flex w-[min(22rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
+      style={pos ?? { left: 8, top: 56 }}
       // Pressing on the list must not take the focus from the text.
       onMouseDown={(e) => e.preventDefault()}
       data-testid="page-link-picker"
     >
       <div
         id={listId}
+        ref={list}
         role="listbox"
         aria-label={shown ? t.pageLinks.headingsLabel(labelOf(shown)) : t.pageLinks.pickerLabel}
-        className="max-h-72 overflow-y-auto p-1"
+        className="max-h-72 min-h-0 overflow-y-auto p-1"
       >
         {rows.map((r, i) => (
           <div
