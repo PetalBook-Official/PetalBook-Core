@@ -194,8 +194,14 @@ export const accountRoutes: Route[] = [
       }
       // A new address is not verified until its link is followed.
       delete a.emailPending
+      // With several addresses the old one stays when it was verified, and one of the account's own keeps what it is.
+      const several = c.data.features['accounts.multipleEmails']
+      const own = several ? a.emails.find((e) => e.email.toLowerCase() === email.toLowerCase()) : undefined
+      a.emails = a.emails.filter((e) => e !== own)
+      if (several && u.email && u.emailVerified)
+        a.emails.push({ email: u.email, primary: false, verified: true, created: u.created })
       u.email = email
-      u.emailVerified = false
+      u.emailVerified = own?.verified === true
       return { user: plain(u) }
     },
   ],

@@ -128,6 +128,8 @@ export const mailZhCN = {
     pendingHelp: '点击发送到此邮箱的链接后才会加入账号。删除即撤回此次请求。',
     marked: '管理员标为已验证',
     markedHelp: '管理员已将其标为已验证。你需要自行确认一次，才能将其设为主邮箱。',
+    relayHelp:
+      '主邮箱是 Apple 的中转地址，其他人无法通过它认出你；如果在 Apple 关闭转发，你将收不到邮件。请添加一个常用邮箱，并将其设为主邮箱。',
     verify: '验证',
     makePrimary: '设为主邮箱',
     remove: '删除',

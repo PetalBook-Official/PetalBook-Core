@@ -1946,8 +1946,9 @@ that the user has no linked account at.
 `{"user": {…}}`. `lang` is the account's language (see "Languages"): read
 loosely, stored as a registry tag, `400 invalid` when it reads as no language;
 it is not audited and sends no message. A changed `email` makes `emailVerified` `false` (ask for the
-link with `POST /api/account/email/verify`); the old address is sent a note. A
-changed `username` is `409 exists` when taken, `400 username_reserved`, and at most
+link with `POST /api/account/email/verify`); the old address is sent a note, and
+stays on the account as another address when it was verified (see "More than one
+email address"). A changed `username` is `409 exists` when taken, `400 username_reserved`, and at most
 once in 30 days (`409 username_change_limit` with `nextAt`; see "Usernames"); the
 old one signs in no more. Each change is audited as `user_changed` with `old`.
 
@@ -12580,8 +12581,8 @@ tenants.
 ### Features
 
 A **feature** is a whole thing a tenant may or may not have: a boolean setting
-named `features.*` (and `mail.ownSender` and `accounts.multipleEmails`, which
-are off by default), on unless a rule, a plan or the tenant says otherwise (see "Settings by layer"). Every route of the API says in
+named `features.*` (and `mail.ownSender`, which is off by default, and
+`accounts.multipleEmails`), on unless a rule, a plan or the tenant says otherwise (see "Settings by layer"). Every route of the API says in
 the server's route table which feature it belongs to, or that it belongs to
 none, and one check answers for all of them: **while the caller's tenant does
 not have the feature, the route is `403 feature_off` before its handler runs**
@@ -12607,8 +12608,7 @@ not have the feature, the route is `403 feature_off` before its handler runs**
   chooses, so the route declares none);
   `POST /api/admin/tenants` (`features.tenancy`);
   `POST /api/account/emails`, `…/emails/verify`, `…/emails/primary` and
-  `DELETE /api/account/emails/{email}` (`accounts.multipleEmails`, a feature
-  that is off by default);
+  `DELETE /api/account/emails/{email}` (`accounts.multipleEmails`);
   `POST`/`DELETE /api/admin/spaces/{space}/view` (`features.adminView`, through
   its key). Checks that depend on more than the switch stay where they are: a
   token or an OAuth access token is refused with `feature_off` (also at `/mcp`)
@@ -13177,7 +13177,7 @@ the account's `email` is no longer the one it was sent to.
 
 #### More than one email address
 
-Behind the layered setting `accounts.multipleEmails` (a feature, off by
+Behind the layered setting `accounts.multipleEmails` (a feature, on by
 default: the site allows, restricts or locks it, and a tenant decides inside).
 While it is on, a person may have up to 10 addresses on their account. One is
 the **primary**: the UPN, shown as the account's `email`, where notices go.
@@ -13202,6 +13202,15 @@ address"), and the rule of who holds an address applies to each.
   addresses; `400 invalid`, `400 email_not_ascii`, `409 mail_not_configured`;
   `429 rate_limited` by the mail caps (3 messages an hour to an address, 5 an
   hour from one caller).
+- **The first address.** On an account without any address (the first
+  administrator, an account made with a username alone), the first one whose
+  link is followed becomes the primary one, whether it was a row or a claim.
+- **A new primary typed in the profile** (`PATCH /api/account` with an `email`):
+  it is the primary at once, unverified until its link is followed. The old
+  primary, when the person holds it verified, stays as another address and
+  goes on signing in; one that was not verified is replaced. Typing an address
+  the account already holds verified makes it the primary, verified as it was.
+  `409 email_limit` when the account has 10 addresses already.
 - **Verify again.** `POST /api/account/emails/verify` with `{"email", "lang"}`
   sends a new link (the earlier link of that address stops working; links of
   the account's other addresses keep working). `202`. The primary is
@@ -13214,6 +13223,8 @@ address"), and the rule of who holds an address applies to each.
   primary stays as another address. The new and the old primary are told.
 - **Remove.** `DELETE /api/account/emails/{email}`: `204`, with the links sent
   to it; for a pending claim it withdraws the claim (its link stops working). Never the primary: `409 primary_email` (make another primary first).
+  `409 last_method` for the last address the person holds verified when nothing
+  else signs them in (no password, passkey or linked sign-in that works).
   The primary is told, and the removed address when it was verified.
 - Every add, confirmation, primary change and removal is audited:
   `email_added`, `email_verified` (with `primary`), `email_primary_changed`
@@ -13224,14 +13235,24 @@ address"), and the rule of who holds an address applies to each.
   the primary or another (`POST /api/login`'s `username` may be an address;
   `POST /api/password/forgot`'s `login`). A reset link sent to an address
   stops working once the account no longer signs in by it.
+- **Giving something to an address** (`POST /api/spaces/{space}/members/batch`,
+  `POST /api/admin/groups/{group}/members/batch`) finds only the person who
+  holds it verified (not one only a tenant administrator marked): an address
+  somebody only typed is `not_found`. `POST /api/admin/members/batch` says
+  `already_member` for such an address of a member and gives them no group.
+- **An Apple relay address** (`@privaterelay.appleid.com`) is an address like
+  any other and may be the primary; the client suggests adding another.
 - **An organization's domain requirement** (with the organization part of
   3.6) is met by any address the account
   holds verified in one of its domains (or below one), not only the primary.
-- **Off** (the default, or turned off later): the account has its primary
+- **Off** (turned off by an administrator): the account has its primary
   address only, as before. Addresses added while it was on are kept, but not
   shown (`GET /api/account`, `GET /api/users/{id}`), not used to sign in or
   reset, and their links do not confirm them; the four routes above answer
-  `403 feature_off`. Turned on again, they are back as they were.
+  `403 feature_off`. Turned on again, they are back as they were. An account
+  belongs to the person, not to an organization: turned off for an organization
+  alone, the four routes answer so in its sessions, while what is listed and
+  what signs in follow the server's own value.
 
 #### Email addresses are ASCII
 

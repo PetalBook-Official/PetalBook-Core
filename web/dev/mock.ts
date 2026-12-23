@@ -489,7 +489,6 @@ function seedAccounts(d: FixtureData) {
   }
   if (process.env.MOCK_EMAILS === '1') {
     d.auth.forgot = true
-    d.features['accounts.multipleEmails'] = true
     Object.assign(d.auth.users[0], { email: 'admin@example.test', emailVerified: true })
     d.area.account.emails.push({
       email: 'work@example.test',
@@ -893,7 +892,6 @@ function seedAccounts(d: FixtureData) {
     )
     if (methods.length === 0) throw new Error('MOCK_REVERIFY is a list of passkey, password, email and signin')
     d.auth.forgot = true
-    d.features['accounts.multipleEmails'] = true
     Object.assign(d.auth.users[0], { email: 'admin@example.test', emailVerified: true })
     d.auth.reverify = reverifyData({
       methods,

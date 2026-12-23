@@ -22,6 +22,8 @@ function useStoreUser() {
       (prev) => prev && { ...prev, user, ...(pending === undefined ? {} : { emailPending: pending || undefined }) },
     )
     applyUser(qc, user)
+    // The addresses changed with it: the old primary may have stayed as another one.
+    if (pending !== undefined) void qc.invalidateQueries({ queryKey: keys.account })
   }
 }
 
@@ -106,7 +108,8 @@ function EditProfileInner({
       if (Object.keys(body).length > 0) {
         const answer = await api.updateAccount(body)
         store(answer.user, emailChanged ? (answer.emailPending ?? '') : undefined)
-        if (emailChanged) {
+        // An address of the account that was verified before needs no link.
+        if (emailChanged && (answer.emailPending || !answer.user.emailVerified)) {
           setResult(await emailResult(answer, madeFor))
           setBusy(false)
           return

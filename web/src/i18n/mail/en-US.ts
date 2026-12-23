@@ -143,6 +143,8 @@ export const mailEn: MailMessages = {
     pendingHelp: 'Follow the link sent to this address to add it. Remove it to withdraw the request.',
     marked: 'Marked verified by an administrator',
     markedHelp: 'An administrator marked it verified. Confirm it yourself before it can be the primary address.',
+    relayHelp:
+      'The primary address is an Apple relay address. Others do not recognize you by it, and mail stops if you turn off forwarding at Apple. Add an address that you use and make it the primary address.',
     verify: 'Verify',
     makePrimary: 'Make primary',
     remove: 'Remove',

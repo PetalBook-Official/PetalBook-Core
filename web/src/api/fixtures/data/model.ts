@@ -240,7 +240,7 @@ export type ConsentRec = Omit<ConsentInfo, 'tenants' | 'tenant' | 'spaces'> & {
 
 // The site's feature switches, as GET /api/settings says them.
 export const DEFAULT_FEATURES: Record<string, boolean> = {
-  'accounts.multipleEmails': false,
+  'accounts.multipleEmails': true,
   'features.adminView': false,
   'features.auditDownload': false,
   'features.customRoles': false,
