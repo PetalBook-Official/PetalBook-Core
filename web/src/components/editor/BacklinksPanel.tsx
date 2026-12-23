@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Arrive, Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
+import { useLayer } from '@/lib/layers'
 import { ExcerptText } from '@/components/files/ExcerptText'
 
 // The pages that link to this one, on the right of the page: the page's name, the paragraph the link is in, and
@@ -34,6 +35,7 @@ export default function BacklinksPanel({
   useEffect(() => {
     close.current = onClose
   })
+  useLayer(overlay && !leaving, onClose)
   useEffect(() => {
     if (!overlay) return
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -64,7 +66,7 @@ export default function BacklinksPanel({
         tabIndex={-1}
         aria-label={t.pageLinks.backlinks}
         inert={leaving}
-        className={`fixed top-(--topbar-h) right-0 bottom-0 max-md:bottom-(--bottom-inset) z-30 flex w-80 max-w-[calc(100%-3rem)] flex-col border-l bg-background shadow-lg outline-none duration-fast animate-in slide-in-from-right-8 fade-in-0 lg:shadow-none ${leaving ? 'animate-out slide-out-to-right-8 fade-out-0' : ''}`}
+        className={`fixed top-(--topbar-h) right-0 bottom-0 z-30 flex w-[calc(20rem+var(--safe-right))] max-w-[calc(100%-3rem)] flex-col border-l bg-background pr-(--safe-right) pb-(--bottom-inset) shadow-lg outline-none duration-fast animate-in slide-in-from-right-8 fade-in-0 lg:shadow-none ${leaving ? 'animate-out slide-out-to-right-8 fade-out-0' : ''}`}
       >
         <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
           <h2 className="flex-1 text-sm font-medium">{t.pageLinks.backlinks}</h2>

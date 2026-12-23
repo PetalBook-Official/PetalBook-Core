@@ -56,7 +56,7 @@ export function LicensesDialog({
       <DialogContent
         scroll
         // One height, so a search that shortens the list does not move the dialog.
-        className="h-[min(44rem,calc(100dvh-2rem))] sm:max-w-xl"
+        className="h-176 sm:max-w-xl"
         data-slot="licenses-dialog"
         initialFocus={() => (fine ? field.current : (field.current?.closest<HTMLElement>('[role="dialog"]') ?? true))}
         finalFocus={finalFocus}

@@ -1383,6 +1383,7 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 	// A change may make or take away a folder at the root.
 	defer s.forgetAssetsDir()
 	defer s.forgetUnreferenced()
+	defer s.dropBasesOfDeleted()
 	// A change to the types or to the folders they are bound to changes which
 	// pages have problems with their type (see checks.go).
 	defer func() {

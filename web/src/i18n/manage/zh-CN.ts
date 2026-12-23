@@ -436,6 +436,5 @@ export const manageZhCN: ManageMessages = {
       `「${name}」${size ? `大小为 ${size}，` : ''}超过单个文件 ${limit} 的上限，未保存。你编辑的内容仍保留在此处，不会丢失；请缩小该文件，或请管理员调高上限。`,
     tooLargeNoName: (limit) =>
       `其中有文件超过单个文件 ${limit} 的上限，未保存。你编辑的内容仍保留在此处，不会丢失；请缩小该文件，或请管理员调高上限。`,
-    saveShort: (limit) => `文件过大（上限 ${limit}），内容仍保留在本机`,
   },
 }

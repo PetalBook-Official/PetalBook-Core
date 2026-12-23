@@ -77,13 +77,23 @@ export function RoleEditor({
 
   // What a start put in the form (blank at first): the form counts as entered by the administrator as soon as it differs.
   const blankKeys = level === 'space' ? ['space.read'] : []
-  const [applied, setApplied] = useState({ name: '', description: '', keys: blankKeys })
+  // For a role that exists: what it was opened with.
+  const [applied, setApplied] = useState({
+    name: role?.name ?? '',
+    description: role?.description ?? '',
+    keys: role?.keys ?? blankKeys,
+  })
   const [asking, setAsking] = useState<'blank' | RoleTemplateId | null>(null)
   const edited =
     name !== applied.name ||
     description !== applied.description ||
     keys.size !== applied.keys.length ||
     applied.keys.some((k) => !keys.has(k))
+  const close = () => {
+    if (busy) return
+    if (edited && !readOnly && !window.confirm(tr.editor.discardEdits)) return
+    onClose()
+  }
 
   // A template fills the form in; a key behind a feature the organization lacks is left out, as it could not be saved.
   const fill = (id: 'blank' | RoleTemplateId) => {
@@ -168,16 +178,17 @@ export function RoleEditor({
     <>
       <ResponsiveDialog
         open
-        onOpenChange={(o) => !o && onClose()}
+        asks={!readOnly}
+        onOpenChange={(o) => !o && close()}
         title={title}
         footer={
           onHolders || readOnly ? (
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={close}>
               {tr.editor.close}
             </Button>
           ) : (
             <>
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={close}>
                 {tr.editor.cancel}
               </Button>
               <Button type="submit" form={FORM} disabled={busy}>

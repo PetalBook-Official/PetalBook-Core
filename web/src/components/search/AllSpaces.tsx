@@ -55,17 +55,20 @@ export function ScopeSwitch({
   value,
   onChange,
   className = '',
+  compact = false,
 }: {
   value: SearchScope
   onChange: (v: SearchScope) => void
   className?: string
+  // Lower to the eye (34 px in all), for the dialog on a phone.
+  compact?: boolean
 }) {
   const choice = (v: SearchScope, label: string) => (
     <button
       type="button"
       aria-pressed={value === v}
       onClick={() => onChange(v)}
-      className={`min-h-9 flex-1 rounded-md px-3 text-[0.8rem] font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${
+      className={`${compact ? 'h-7.5' : 'min-h-9'} flex-1 rounded-md px-3 text-[0.8rem] font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${
         value === v ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
       }`}
     >

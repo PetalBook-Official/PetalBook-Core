@@ -183,6 +183,7 @@ export const securityZhCN = {
     classHelp: '社交登录是每个登录页上的一个按钮（用于个人账号）；单点登录是组织的企业登录。创建后不能修改。',
     classFixed: '用途创建后不能修改。',
     pickTitle: '添加登录方式',
+    discardEdits: '为这个登录方式填写的内容尚未保存，确定要放弃吗？',
     pickHelp: '模板会填好地址和范围，你只需填写客户端信息。',
     moreTemplates: '更多模板',
     regions: { global: '通用' } as Record<string, string>,

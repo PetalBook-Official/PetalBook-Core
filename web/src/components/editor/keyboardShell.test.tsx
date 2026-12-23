@@ -3,7 +3,8 @@ import { act, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
-import { SHELL_ATTR, useKeyboardShell } from './keyboardShell'
+import type { Editor } from '@tiptap/core'
+import { revealCaret, SHELL_ATTR, useCaretInView, useKeyboardShell } from './keyboardShell'
 
 // Where the keyboard shell is placed: across the room the page has in the flow (its parent), or, for an editor in a
 // panel, across the panel that hosts it.
@@ -41,7 +42,7 @@ function Page({ withHost, contents }: { withHost: boolean; contents?: boolean })
   const host = useRef<HTMLDivElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  useKeyboardShell(shell, scroller, true, withHost ? host : undefined)
+  useKeyboardShell(shell, scroller, true, false, withHost ? host : undefined)
   return (
     <div
       data-testid="host"
@@ -102,6 +103,25 @@ describe('the keyboard shell', () => {
     expect(shell.style.getPropertyValue('--kb-width')).toBe('420px')
     expect(document.documentElement.style.getPropertyValue('--vvh')).toBe('400px')
   })
+
+  it('keeps out of the sides its place keeps clear: a column of the shell, a camera, a line', async () => {
+    const sheet = document.head.appendChild(document.createElement('style'))
+    sheet.textContent =
+      '[data-testid="column"] > div { padding: 0 84px 0 10px } [data-testid="host"] { padding: 24px 62px 0 0; border-left: 1px solid }'
+    const page = await render(false)
+    expect([page.style.getPropertyValue('--kb-left'), page.style.getPropertyValue('--kb-width')]).toEqual([
+      '650px',
+      '286px',
+    ])
+    unmount?.()
+    document.body.innerHTML = ''
+    const panel = await render(true)
+    expect([panel.style.getPropertyValue('--kb-left'), panel.style.getPropertyValue('--kb-width')]).toEqual([
+      '601px',
+      '357px',
+    ])
+    sheet.remove()
+  })
 })
 
 // What was on the screen before is there after, wherever the browser has moved the view meanwhile. The numbers are
@@ -115,7 +135,7 @@ describe('the page as the keyboard shell takes it in', () => {
     const shell = useRef<HTMLDivElement>(null)
     const scroller = useRef<HTMLDivElement>(null)
     const keyboard = useKeyboardOpen()
-    useKeyboardShell(shell, scroller, on && keyboard)
+    useKeyboardShell(shell, scroller, on && keyboard, false)
     return (
       <div ref={shell}>
         <div
@@ -316,5 +336,103 @@ describe('the page as the keyboard shell takes it in', () => {
       await settle()
       expect(asked).toHaveLength(0)
     })
+  })
+})
+
+describe('the line with the cursor', () => {
+  // A scroller from 0 to 400 with the format bar stuck under its top, 56 to 100, and an editor whose cursor is at `at`.
+  type Sides = { top: number; bottom: number }
+  let props: { scrollMargin?: Sides | number; scrollThreshold?: Sides | number } = {}
+  const heard = new Map<string, () => void>()
+  let move: (to: number) => Promise<number>
+  let scrollerNow: HTMLElement
+
+  async function caret(at: number, on: boolean, shown = true) {
+    let top = 500
+    props = {}
+    heard.clear()
+    const scroller = document.createElement('div')
+    scroller.setAttribute('data-keyboard-scroller', '')
+    scroller.getBoundingClientRect = () => new DOMRect(0, 0, 800, 400)
+    Object.defineProperty(scroller, 'scrollTop', { get: () => top, set: (n: number) => void (top = n) })
+    const toolbar = document.createElement('div')
+    toolbar.setAttribute('data-editor-toolbar', '')
+    toolbar.style.visibility = shown ? '' : 'hidden'
+    toolbar.getBoundingClientRect = () => new DOMRect(0, 56, 800, 44)
+    const dom = document.createElement('div')
+    scroller.append(toolbar, dom)
+    document.body.append(scroller)
+    const editor = {
+      isDestroyed: false,
+      view: {
+        dom,
+        coordsAtPos: () => ({ top: at, bottom: at + 20, left: 0, right: 0 }),
+        setProps: (next: object) => void Object.assign(props, next),
+      },
+      state: { selection: { head: 1 } },
+      on: (name: string, f: () => void) => void heard.set(name, f),
+      off: (name: string) => void heard.delete(name),
+    } as unknown as Editor
+    // The cursor moves (the browser's own arrow keys, typing), and the editor says so.
+    move = async (to: number) => {
+      at = to
+      await act(async () => {
+        heard.get('selectionUpdate')?.()
+        await new Promise((r) => requestAnimationFrame(r))
+      })
+      return top
+    }
+    scrollerNow = scroller
+    function Probe() {
+      useCaretInView(editor, on)
+      return null
+    }
+    const root = createRoot(document.body.appendChild(document.createElement('div')))
+    await act(async () => root.render(<Probe />))
+    unmount = () => act(() => root.unmount())
+    await act(async () => {
+      revealCaret(editor)
+      await new Promise((r) => requestAnimationFrame(r))
+    })
+    return top
+  }
+
+  it('is brought from under the format bar at the top of the page', async () => {
+    expect(await caret(70, true)).toBe(500 - (100 + 8 - 70))
+  })
+
+  it('is left where it is below that bar, and where the bar is out of sight', async () => {
+    expect(await caret(150, true)).toBe(500)
+    unmount!()
+    document.body.innerHTML = ''
+    expect(await caret(70, true, false)).toBe(500)
+  })
+
+  it('stays below that bar as the cursor moves up to it, by keys or by typing', async () => {
+    await caret(150, true)
+    expect(await move(70)).toBe(500 - (100 + 8 - 70))
+  })
+
+  it('is given that room by the editor’s own scrolling and by the browser’s, while the bar is there', async () => {
+    await caret(150, true)
+    expect((props.scrollMargin as Sides).top).toBe(108)
+    expect((props.scrollThreshold as Sides).top).toBe(108)
+    expect((props.scrollMargin as Sides).bottom).toBe(5)
+    expect(scrollerNow.style.scrollPaddingTop).toBe('108px')
+    await unmount!()
+    unmount = undefined
+    expect(props).toEqual({ scrollMargin: 5, scrollThreshold: 0 })
+    expect(scrollerNow.style.scrollPaddingTop).toBe('')
+  })
+
+  it('needs no room where the bar is out of sight', async () => {
+    await caret(150, true, false)
+    expect((props.scrollThreshold as Sides).top).toBe(0)
+    expect((props.scrollMargin as Sides).top).toBe(5)
+    expect(scrollerNow.style.scrollPaddingTop).toBe('')
+  })
+
+  it('is not moved while the page is not laid out for the keyboard', async () => {
+    expect(await caret(390, false)).toBe(500)
   })
 })

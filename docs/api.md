@@ -3895,7 +3895,7 @@ Fetches now. `200` with the remote.
 `{"commit": "<the remote commit shown in rewritten.remote>"}`. Accepts a
 rewritten history: the space moves to that commit. `200` with the remote;
 `409 conflict` if the remote is no longer at that commit. Drafts are kept;
-those whose page changed are stale and are shown as such.
+those whose page changed are merged with it, or are stale and shown as such.
 
 ## Connections
 
@@ -5262,8 +5262,8 @@ The journal of the space (the changes the lost clone had written and not
 answered) is emptied whenever a space is restored from its remote: it
 describes a clone that is not the new one. It is the same for a directory that
 is gone altogether. The drafts, the index and the settings are untouched; a
-draft whose base the file no longer has is `stale`, as after any change made
-elsewhere.
+draft whose base the file no longer has is `stale` or merged, as after any change
+made elsewhere.
 
 The owners who can still use the space (not disabled, still in their
 organization), by membership or through a group that owns the space, get
@@ -5928,12 +5928,23 @@ The page, or `404 not_found`. With the caller's draft, if any:
 `draft` and `committed` are for the person themselves: an API token and an
 administrator's view as a person get neither.
 
-When the caller has no draft because the server applied it (see "Drafts"), and
-the file is still as that left it, the page carries `committed` instead:
+When the caller has no draft because the server applied it (see "Drafts"), the
+page carries `committed` instead:
 `{"version": "k3f9…", "rev": "3b18e5…", "textRev": "57ad…"}`, the version of the
 draft that was applied, the rev of the file it made, and the rev the draft's
 text stands for ("Typing during a save"; equal to `rev` when no link was
-rewritten). It is never present together with `draft`.
+rewritten or merged), with `"merged": true` when the save was a merge. It is
+never present together with `draft`.
+
+A draft on an older base that merges with what others saved since ("Merging on
+save") is answered merged: `meta` and `body` have both, `baseRev` is the page's
+`rev`, `stale` is `false` and `"merged": true` says so. The stored draft, its
+`version` included, stays as it was, and committing it gives the same page. An
+editor whose own text it is goes on from the base it had; one that shows what it
+was answered goes on from the `baseRev` in the answer. `textRev` is there too:
+the rev the merged text stands for. When the server has applied the draft by the
+next store (`committed` has its `version`), what was typed on the merged text is
+based on that `textRev`, not on the one in `committed`.
 
 `pinned` is `true` when the page is pinned in the folder it is in (see "Folder
 pins") and left out otherwise.
@@ -5970,25 +5981,84 @@ Changing the title renames the file; the id does not change.
 Saving this way leaves the caller's draft for the page alone, unless the draft
 says exactly what was saved (then it is removed). A draft holds text that may
 exist nowhere else: the server never discards one as a side effect. After a
-save the draft is usually stale, and the app shows both versions when the page
-is opened. A save that would write the bytes the file already has changes
+save the draft is on an older base: it is merged when it is committed, or stale
+(see "Merging on save"), and then the app shows both versions when the page is
+opened. A save that would write the bytes the file already has changes
 nothing and returns the same `rev`.
 
 - `200` with the page (new `rev`, possibly new `path`) and `textRev` (see
   below).
 - `409 conflict` when `baseRev` is not the file's current rev, unless only the
-  server's link rewrites changed the file since (see "Links between pages").
+  server's link rewrites changed the file since (see "Links between pages"), or
+  the save could be merged with what changed it (next section; the answer then
+  has `"merged": true`).
   The response is `{"error": "conflict", "message": "…", "current": {/* page */}}`
   so the client can show both versions.
 - `400 invalid` for a body that is not valid UTF-8, an `id` mismatch, or a
   request without `baseRev`, `meta` or `body`.
+
+#### Merging on save
+
+When the file is no longer at `baseRev` because someone saved it meanwhile, the
+server first merges: it takes the text the save started from, what the file has
+now and what was sent, and makes both changes. Two people in different
+paragraphs lose nothing and see no question. It holds for this request, for a
+draft's commit and for a draft the server applies by itself. `PATCH …/props`
+and the MCP tools do not merge; they answer `409 conflict` as before.
+
+The answer is that of any save, with the page as it became, `textRev` ("Typing
+during a save") and `"merged": true`. `merged` is left out when the file is what
+was sent. The commit is the saver's and holds their changes only.
+
+The merge is made only when there is nothing to choose. Otherwise the answer is
+the `409` it would be without it, and nothing is written. It is a `409` when:
+
+- both changed the same paragraph, heading, list item, table row, code block,
+  formula or block of HTML, or one deleted what the other changed;
+- both added text at the same place, or one added to a part the other deleted;
+- a line that one of them moved or added is one the other moved, added or
+  deleted elsewhere: it would be there twice, or come back;
+- the result would have a block that neither text has as it stands and in that
+  kind of place (a code block opened around someone's paragraph, a list item
+  that would hang under another);
+- one changed the head of a table (its first row or the line under it, also when
+  only a name in it) and the other added or changed rows: a row is written for
+  the columns its writer saw;
+- a footnote or link definition would be there twice, or be gone while the text
+  names it;
+- both changed the same header field to different values, tags included, or one
+  changed `cover` and the other `cover_position`, or a header does not read. The
+  header is merged field by field. `publish` and `slug` are the file's, as in
+  every save;
+- one of the texts is over 2 MiB, has lists and quotes more than 32 deep, or
+  would take more than about a second to compare (a table of a million cells);
+- the file changed again during each of the merges: four, or up to sixteen while
+  they take less than a second together. Saves of one page that have to be merged
+  take turns, so several people who save at once are not asked for that;
+- the text of `baseRev` is not known.
+
+A `baseRev` is known when that version of this page was committed: several saves
+by one person within a few seconds are one commit, so a version in between is
+not. The `textRev` of a merged save, or of a draft shown merged, is known for a
+day, for the last 20 such texts of a page, while the page exists. The server never waits for a remote to find one.
+
+The rules of a save (sizes, header values) are applied to the merged page.
+A file that one person took out of the page stays out: the text of the other,
+who still had it, brings it back only where they changed that same paragraph,
+and that is a `409`. A client that repeats a `PUT` whose answer it never got
+reads the page first: what the first one wrote may have been changed since.
+
+Other pages of the space are saved while one is merged. A save whose `baseRev`
+is current costs nothing more. A merge costs two short
+git commands for a base that is not in memory, and about 1 ms for a page of
+3 KB, 65 ms for one of 350 KB.
 
 #### Typing during a save
 
 A save can write other text than it was sent. A save whose `baseRev` is behind
 the file only by the server's link rewrites (a page it links to was renamed or
 moved meanwhile, see "Links between pages") gets the same rewrites made to its
-text; and when the save moves the file, the links in it that the move changes
+text; one that is merged gets what others wrote (above); and when the save moves the file, the links in it that the move changes
 are rewritten too. The answer to a save
 (`PUT …/pages/{id}`) and to a commit (`POST …/pages/{id}/commit`) therefore
 carries `textRev` next to `rev`:
@@ -5998,8 +6068,8 @@ carries `textRev` next to `rev`:
 ```
 
 `textRev` is the rev of the page file as the client's text makes it (its
-`meta` and `body` as sent), before this save's link rewrites; `rev` is the file
-after them. When nothing was rewritten the two are equal. (Ids the server adds
+`meta` and `body` as sent), before this save's link rewrites and its merge; `rev`
+is the file after them. When nothing was rewritten or merged the two are equal. (Ids the server adds
 to links on save do not count: they are added again on the next save.) Only these two answers carry it: `GET`, `PATCH
 …/props` (which never rewrites links) and the other answers that return a page
 leave it out, and a client reads a missing `textRev` as `rev`.
@@ -6013,12 +6083,14 @@ The rule for a client that keeps editing while the save is out:
   it is based on `textRev`, not on `rev`. The next save (or draft) sends
   `baseRev = textRev`. The server has logged the rewrites as steps from
   `textRev` to `rev`, makes them again to that text, and keeps the typing (the
-  same rebase as "Links between pages" describes). If the file changed in any other way since, the answer is the usual
-  `409 conflict` (or a stale draft), with nothing new to handle.
+  same rebase as "Links between pages" describes). After a merged save it merges
+  again, from `textRev`. What cannot be merged is the usual `409 conflict` (or a
+  stale draft).
 
 Sending `baseRev = rev` with the old text would write the old link back: a
 link that carries an `id` is put right again on save, but one without (written
 outside PetalBook, or with a title of its own) would point at the old name.
+After a merged save it would take out what the others wrote.
 
 The cost is one field in two answers. A save that rewrote nothing does no
 more work than before. One that was rebased logs one rebase step more per
@@ -6055,7 +6127,7 @@ not reserved (`publish`, `slug`, `cover_position`); at most 200 keys at once, no
 would leave the file as it is writes nothing and returns the same `rev`.
 
 - `200` with the page (new `rev`).
-- `409 conflict` when `baseRev` is not the file's current rev, as for `PUT`:
+- `409 conflict` when `baseRev` is not the file's current rev; nothing is merged:
   `{"error": "conflict", "message": "…", "current": {/* page */}}`.
 - `400 invalid` for a request without `baseRev` or without anything to change,
   a key that may not be changed this way, or a value that cannot be written.
@@ -6063,8 +6135,9 @@ would leave the file as it is writes nothing and returns the same `rev`.
   there.
 
 The caller's draft of the page is handled as `PUT` does: kept, unless it says
-exactly what the file now says. After a change it is usually stale, and the
-app shows both versions when the page is opened. The change is journaled and
+exactly what the file now says. A draft on an older base is merged when it is
+committed, or stale, and then the app shows both versions when the page is
+opened. The change is journaled and
 committed like a save, and in a space that follows a remote it is pushed
 before it is answered.
 
@@ -6183,8 +6256,17 @@ typing on two devices cannot silently replace one draft with the other:
 
 - `200` with `{"version": "p81c…", "baseRev": "3b18e5…", "updated": "2026-11-21T08:31:10Z", "stale": false}`.
   `stale` is `true` when the file's rev is no longer `baseRev` (and not only
-  because of the server's link rewrites, see "Links between pages"): the draft
-  is kept, but it cannot be committed as it is.
+  because of the server's link rewrites, see "Links between pages") and the
+  draft cannot be merged with what the file has now ("Merging on save"): the
+  draft is kept, but it cannot be committed as it is. A draft that merges is not
+  stale; whoever types need not know until it is committed. A draft the server
+  was writing to the file when it stopped (a crash) is stale too, if the file
+  does not have all it says: its text may have been in the file and taken out
+  since, so it is not merged again. A store never changes that by the way, also
+  not one on the file's current `rev` (which may be the very one the draft
+  started from): the new text is kept and is stale. Only `chosen` does (below).
+  When the file does have all the older draft says, the store is answered with
+  `409` and `committed`, like one that meets a draft the server applied.
 - `409 conflict` with `{"error": "conflict", "message": "…", "draft": {…} or null, "current": {/* page */}, "committed": {…}}`
   when the caller's draft on the server is not version `prev`: there is
   another one (`draft`, in the shape `GET` gives), or there is none any more
@@ -6202,6 +6284,11 @@ the answer, in `draft`, and in `committed` once the server has applied the
 draft. The part before the dot is random and has no dot. The version of a draft
 stored without a mark has none, whatever the one it replaced had. For
 comparing, in `prev` and in `?version=`, a version is still one opaque string.
+
+`chosen` is optional: `true` when the person was shown the file at `baseRev`
+beside this text and chose the text. It makes a difference only for a draft that
+is stale because it may have been in the file, and only while the file is at
+`baseRev`: the draft is then one like any other.
 
 The app's marks are entries joined by `_`, each an editor's random id and, in
 base 36, how often its text had changed when it was read: `k3f9x2ab-1f`. An
@@ -6245,26 +6332,29 @@ with `"draft": null`, and `GET …/pages/{id}` when the caller has no draft,
 carry `committed`:
 
 ```json
-{"version": "p81c…", "rev": "3b18e5…", "textRev": "57ad…"}
+{"version": "p81c…", "rev": "3b18e5…", "textRev": "57ad…", "merged": true}
 ```
 
 It is the last draft of the caller's on that page that the server applied (by
 itself after the idle time, or on a commit): its `version`, the `rev` of the
 file it made, and the `textRev` of the answer to a commit ("Typing during a
-save"; `rev` when nothing was rewritten). It is there only while the file is
-still at that `rev`: once anyone saves the page, or it is moved, it is left out
-and the `409` is a plain one. A client whose last stored draft was that
-`version`, and whose `current.rev` equals `committed.rev`, knows the file is its
-own text: it takes the answer as that of its own commit, and text typed since
-goes out with `baseRev = textRev`. Any other case is a change made by someone
-else, as before. The server keeps this record in memory only, for at most 10 000
+save"; `rev` when nothing was rewritten or merged; `merged` is left out when it
+was no merge). A client whose last stored draft was that
+`version` knows that its own text was written to the file: it takes the answer as that of
+its own commit, and text typed since goes out with `baseRev = textRev`. That
+holds whatever `current.rev` is, also when it is the rev the client has known all
+along: then somebody has taken the text out again, and stored on that rev it
+would be back. When
+`current.rev` is no longer `committed.rev`, others have saved the page since,
+and that store is merged with it ("Merging on save"). Any other case is a change
+made by someone else. The server keeps this record in memory only, for at most 10 000
 drafts and one day each, and forgets it when it restarts or when the caller
 stores or deletes a draft of the page again; a client that gets no
 `committed` treats the page as changed elsewhere, which is safe and may show a
 conflict that was none.
 
 To get past a stale draft the app shows both versions and then either deletes
-the draft, or stores it again with the current rev as `baseRev`.
+the draft, or stores it again with the current rev as `baseRev` and `chosen`.
 
 `DELETE …/draft` takes an optional `?version=`; when given and the caller's
 draft is another version, or there is none any more (the server committed it
@@ -12457,7 +12547,8 @@ cost the same in a space of 50 000 pages as the matching REST listing.
 `PATCH …/props`, `move`): checked against `baseRev`, journaled, committed
 (and pushed, in a space that follows a remote, before the tool answers). They
 do not go through the owner's drafts: a write by MCP leaves the owner's draft of
-the page alone, as a `PUT` does, and the draft shows as stale in the app. The
+the page alone, as a `PUT` does; the draft is merged with it or shows as stale in
+the app. The
 author of the commit is the owner of the credential, as for their own saves.
 Changes made through MCP are never committed together with changes made another
 way: when the source of the pending changes of a space changes, what is pending

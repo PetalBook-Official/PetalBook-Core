@@ -18,6 +18,9 @@ const KEYBOARD_MIN = 120
 export const KEYBOARD_GONE_MS = 400
 export const KEYBOARD_TURN_MS = 1000
 
+// What the keyboard of a phone held sideways leaves is about 200 px; upright, and on a tablet, it is well over 300.
+const LOW_MAX = 300
+
 const viewport = () => (typeof window === 'undefined' ? null : window.visualViewport)
 
 function keyboardSeen(): boolean {
@@ -29,8 +32,14 @@ function keyboardSeen(): boolean {
   return vv.height * vv.scale < document.documentElement.clientHeight - KEYBOARD_MIN
 }
 
+const lowSeen = () => {
+  const vv = viewport()
+  return keyboardSeen() && vv!.height * vv!.scale < LOW_MAX
+}
+
 const listeners = new Set<() => void>()
 let open = false
+let low = false
 let turned = false
 let width = 0
 let gone: ReturnType<typeof setTimeout> | undefined
@@ -39,8 +48,10 @@ function set(next: boolean) {
   clearTimeout(gone)
   gone = undefined
   turned = false
-  if (next === open) return
+  const nowLow = next && lowSeen()
+  if (next === open && nowLow === low) return
   open = next
+  low = nowLow
   listeners.forEach((f) => f())
 }
 
@@ -60,6 +71,7 @@ function subscribe(onChange: () => void) {
   if (listeners.size === 0) {
     const vv = viewport()
     open = keyboardSeen()
+    low = lowSeen()
     width = vv?.width ?? 0
     vv?.addEventListener('resize', look)
     vv?.addEventListener('scroll', look)
@@ -83,5 +95,29 @@ export function useKeyboardOpen(): boolean {
     subscribe,
     () => (listeners.size > 0 ? open : keyboardSeen()),
     () => false,
+  )
+}
+
+// Whether the keyboard leaves very little height, as it does on a phone held sideways.
+export function useLowView(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => (listeners.size > 0 ? low : lowSeen()),
+    () => false,
+  )
+}
+
+function subscribeWindow(onChange: () => void) {
+  window.addEventListener('resize', onChange)
+  return () => window.removeEventListener('resize', onChange)
+}
+
+// Whether the window is `min` px tall or more without the keyboard: the root element's height, which a keyboard over
+// the page leaves as it was. Read as it is, with nothing remembered, so a window that is split or folded is what it is.
+export function useWindowTall(min: number): boolean {
+  return useSyncExternalStore(
+    subscribeWindow,
+    () => document.documentElement.clientHeight >= min,
+    () => true,
   )
 }

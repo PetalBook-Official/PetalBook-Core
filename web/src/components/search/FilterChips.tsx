@@ -4,15 +4,19 @@ import { useTags, useTree } from '@/api/hooks'
 import { TagChip } from '@/components/TagChip'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import { type DateFilter, type DatePreset, type SearchFilters } from './searchModel'
 
 // The row of chips under the search box. Each one either toggles (title only)
 // or opens a small panel to choose from; a chip with a value says it and has
-// its own button to clear it.
+// its own button to clear it. On a phone the chips are one line that the dialog
+// scrolls sideways, so their tap areas grow only above and below.
 
-const chipBase =
-  'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50'
+const chipLook =
+  'inline-flex items-center gap-1.5 rounded-full border px-2.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50'
+const chipBase = (phone: boolean) =>
+  `${chipLook} ${phone ? 'h-8 touch-hit-y text-[0.8125rem] whitespace-nowrap' : 'h-7 text-xs'}`
 const chipOff = 'text-muted-foreground hover:bg-muted hover:text-foreground'
 const chipOn = 'border-ring/50 bg-accent text-accent-foreground'
 
@@ -30,6 +34,7 @@ function Chip({
   children: (close: () => void) => ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const phone = useIsMobile()
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <span className="inline-flex items-center">
@@ -37,7 +42,7 @@ function Chip({
           render={
             <button
               type="button"
-              className={`${chipBase} ${value ? `${chipOn} rounded-r-none border-r-0` : chipOff}`}
+              className={`${chipBase(phone)} ${value ? `${chipOn} rounded-r-none border-r-0` : chipOff}`}
             />
           }
         >
@@ -51,7 +56,7 @@ function Chip({
             type="button"
             aria-label={t.search.clear(label)}
             onClick={onClear}
-            className={`${chipBase} ${chipOn} rounded-l-none px-1.5`}
+            className={`${chipBase(phone)} ${chipOn} rounded-l-none px-1.5`}
           >
             <X className="size-3" />
           </button>
@@ -251,15 +256,20 @@ export function FilterChips({
   filters: SearchFilters
   onChange: (next: SearchFilters) => void
 }) {
+  const phone = useIsMobile()
   const set = (patch: Partial<SearchFilters>) => onChange({ ...filters, ...patch })
   const folderName = filters.folder === null ? undefined : filters.folder
   return (
-    <div role="group" aria-label={t.search.filters} className="flex flex-wrap items-center gap-1.5">
+    <div
+      role="group"
+      aria-label={t.search.filters}
+      className={`flex items-center gap-1.5 ${phone ? 'shrink-0' : 'flex-wrap'}`}
+    >
       <button
         type="button"
         aria-pressed={filters.titleOnly}
         onClick={() => set({ titleOnly: !filters.titleOnly })}
-        className={`${chipBase} ${filters.titleOnly ? chipOn : chipOff}`}
+        className={`${chipBase(phone)} ${filters.titleOnly ? chipOn : chipOff}`}
       >
         <Type className="size-3" />
         {t.search.chips.titleOnly}

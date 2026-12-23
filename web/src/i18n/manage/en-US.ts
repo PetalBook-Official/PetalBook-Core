@@ -456,6 +456,5 @@ export const manageEn = {
       `“${name}” ${size ? `is ${size}, ` : ''}over the limit of ${limit} for a single file, so it was not saved. Your changes are still here and are not lost; make the file smaller, or ask an administrator to raise the limit.`,
     tooLargeNoName: (limit: string) =>
       `A file here is over the limit of ${limit} for a single file, so it was not saved. Your changes are still here and are not lost; make the file smaller, or ask an administrator to raise the limit.`,
-    saveShort: (limit: string) => `File too large (limit ${limit}); your changes are still on this device`,
   },
 }

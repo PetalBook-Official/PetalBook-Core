@@ -3,26 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createElement, useRef } from 'react'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { peekGap, SWIPE_HINT_KEY, useSwipeHint } from './swipeHint'
-
-describe('the gap that leaves half a button at the edge', () => {
-  it('is none when every button fits, or the width is not known', () => {
-    expect(peekGap(0, 8)).toBeNull()
-    expect(peekGap(400, 8)).toBeNull()
-    expect(peekGap(278, 6)).toBeNull()
-  })
-
-  it('puts whole buttons and then half of one in the width, never closer than they were', () => {
-    for (const width of [230, 278, 300, 333, 351]) {
-      const gap = peekGap(width, 8)!
-      expect(gap, String(width)).toBeGreaterThanOrEqual(2)
-      // Where the row ends, in buttons: a whole number and a half.
-      const slots = (width - 4 + gap) / (44 + gap)
-      const whole = Math.floor(slots)
-      expect((width - 4 - whole * (44 + gap)) / 44, String(width)).toBeCloseTo(0.5, 5)
-    }
-  })
-})
+import { SWIPE_HINT_KEY, useSwipeHint } from './swipeHint'
 
 describe('the row moving by itself', () => {
   let host: HTMLDivElement
@@ -52,6 +33,22 @@ describe('the row moving by itself', () => {
     await act(async () => root.unmount())
     host.remove()
     vi.useRealTimers()
+  })
+
+  it('leaves the buttons side by side: spreading them would cost a whole one', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(276)
+    const eight = Array.from({ length: 8 }, (_, key) => createElement('button', { key }))
+    function Full() {
+      const ref = useRef<HTMLDivElement>(null)
+      useSwipeHint(ref)
+      return createElement('div', { ref, 'data-row': '' }, eight)
+    }
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => root.render(createElement(Full)))
+    expect(host.querySelector<HTMLElement>('[data-row]')!.style.columnGap).toBe('')
+    width.mockRestore()
   })
 
   it('goes a little way and back the first three times, and no more', async () => {

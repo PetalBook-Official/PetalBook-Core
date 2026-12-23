@@ -49,7 +49,10 @@ export function StarButton({
       onClick={toggle}
       data-slot="favorite-star"
     >
-      <Star className={on ? 'fill-amber-400 text-amber-500' : ''} />
+      {/* (`none` is no color to go over from.) */}
+      <Star
+        className={`transition-[fill,color] duration-base motion-reduce:transition-none ${on ? 'fill-amber-400 text-amber-500' : 'fill-transparent'}`}
+      />
     </Button>
   )
 }

@@ -52,16 +52,77 @@ describe('what is said of the connection', () => {
     ['server', () => Promise.resolve(new Response('Bad gateway', { status: 502 }))],
   ] as const)('an error names the reason while there is one (%s), once, and not after', async (cause, how) => {
     const reason = tcn.whole(tcn.reach[cause].title, tcn.reach[cause].body)
+    const { title, body } = tcn.reach[cause]
+    // The title and the sentence are apart on the page: each stands once.
+    const once = () => [title, body].forEach((s) => expect(host.textContent!.split(s)).toHaveLength(2))
     await act(async () => root.render(<ErrorState message="Failed." onRetry={() => undefined} />))
     expect(host.textContent).not.toContain(reason)
     answer = how
     connection.failedOne(true)
     await pass(100)
-    expect(host.textContent).toContain(reason)
+    once()
     await act(async () => root.render(<ErrorState message={reason} onRetry={() => undefined} />))
-    expect(host.textContent!.split(reason)).toHaveLength(2)
+    once()
     await act(async () => root.render(<ErrorState message="Failed." onRetry={() => undefined} />))
     await act(async () => connection.heard('one', 10))
-    expect(host.textContent).not.toContain(reason)
+    expect(host.textContent).not.toContain(title)
+  })
+
+  const both = (
+    <>
+      <ErrorState message="Failed." />
+      <ConnectionLabel />
+    </>
+  )
+  const region = () => host.querySelector<HTMLElement>('.pb-connection')!
+  // What can be seen of the label; a screen reader is told also while it cannot.
+  const label = () => (region().dataset.quiet === undefined ? region().textContent : '')
+  async function goAway() {
+    answer = () => Promise.reject(new TypeError('failed'))
+    await act(async () => connection.failedOne(true))
+    await pass(5_000)
+  }
+
+  it('the label is silent while the page says it, also in the moment after the return', async () => {
+    await act(async () => root.render(both))
+    await goAway()
+    expect(label()).toBe('')
+    expect(region().getAttribute('role')).toBe('status')
+    expect(region().textContent).toBe(tcn.label.away)
+    await act(async () => connection.heard('one', 10))
+    // The notice goes as what failed is read again; the label would still say "away" for three seconds.
+    await act(async () => root.render(<ConnectionLabel />))
+    await pass(500)
+    expect(label()).toBe('')
+    // (What follows the three seconds depends on how often it went before: never "away".)
+    await pass(3_000)
+    expect(label()).not.toContain(tcn.label.away)
+  })
+
+  it('the label says it again when the notice is left while still away', async () => {
+    await act(async () => root.render(both))
+    await goAway()
+    await act(async () => root.render(<ConnectionLabel />))
+    await pass(100)
+    expect(label()).toBe('')
+    await pass(500)
+    expect(label()).toBe(tcn.label.away)
+  })
+
+  it('the label stays silent from one notice to the next', async () => {
+    const two = (key: string | null) => (
+      <>
+        {key && <ErrorState key={key} message="Failed." />}
+        <ConnectionLabel />
+      </>
+    )
+    await act(async () => root.render(two('one')))
+    await goAway()
+    await act(async () => root.render(two(null)))
+    await pass(100)
+    expect(label()).toBe('')
+    await act(async () => root.render(two('two')))
+    await pass(1_000)
+    expect(label()).toBe('')
   })
 })

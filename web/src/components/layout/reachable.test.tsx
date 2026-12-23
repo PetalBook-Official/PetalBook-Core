@@ -93,6 +93,13 @@ describe('on a phone', () => {
     expect(items()).toEqual([t.spaces.rename, t.spaces.settings])
   })
 
+  it('has no top bar on "Me", and its name for a screen reader', async () => {
+    app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/`, { data: scene })
+    await openMe()
+    expect(document.querySelector('header[data-fold]')).toBeNull()
+    expect([...document.querySelectorAll('h1')].map((h) => h.className)).toEqual(['sr-only'])
+  })
+
   it('opens the settings over "Me", and another space from it', async () => {
     app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/`, { data: scene })
     await openMe()
@@ -102,7 +109,7 @@ describe('on a phone', () => {
     await click(entry('me'))
     await settle(() => me() !== null, 'me again')
     await click(row(t.userMenu.settings))
-    await settle(() => where().startsWith('/settings/'), 'the settings')
+    await settle(() => where() === '/settings', 'the list of the settings')
   })
 
   it('has no person, sign-out or administration on "Me" without accounts, and says so by leaving them out', async () => {

@@ -3,19 +3,27 @@
 export const connectionZhCN = {
   // 无法连接。原因只取自最近一次探测；浏览器不说明原因时不做猜测。
   reach: {
+    // 仅当系统报告没有网络时使用。
+    offline: {
+      title: '当前没有网络连接',
+      body: '请检查网络。应用会继续尝试连接。',
+    },
     none: {
-      title: '无法连接到 PetalBook。',
-      body: '请检查网络连接。部分网络（例如酒店网络）需要先登录。',
+      title: '无法连接 PetalBook',
+      body: '请检查网络、VPN 或代理设置。应用会继续尝试连接。',
     },
     network: {
-      title: '无法通过此网络连接 PetalBook。',
-      body: '此网络可能需要先登录。',
+      title: '无法通过此网络连接 PetalBook',
+      body: '此网络可能需要先登录，或拦截了连接。请完成网络登录，或更换网络。',
     },
     server: {
-      title: 'PetalBook 暂时无法使用。',
-      body: '恢复后将自动连接。',
+      title: 'PetalBook 暂时不可用',
+      body: '应用会继续尝试连接。',
     },
   },
+  // 没有网络或无法连接时，替换上面那句话：尚未读取的页面内，以及整屏。
+  notKept: '这一页还没有保存到此设备。网络恢复后会自动打开。',
+  screen: '请检查网络连接。网络恢复后会自动打开。',
   // 窗口底部的提示。
   label: {
     away: '未连接',
@@ -25,7 +33,7 @@ export const connectionZhCN = {
   },
   tryAgain: '重试',
   // 标题与其后的一句，连成一段。
-  whole: (title: string, body: string) => `${title}${body}`,
+  whole: (title: string, body: string) => `${title}。${body}`,
   part: '此部分无法加载。',
   write: {
     notSent: '未连接。更改未生效。',

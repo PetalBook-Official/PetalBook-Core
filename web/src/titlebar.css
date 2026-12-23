@@ -295,7 +295,7 @@ html[data-titlebar] [data-layer="dialog"]:not([data-sheet]) {
 }
 @media (max-width: 639px) {
     /* A dialog that is the whole screen on a phone. */
-    html[data-titlebar] [data-layer="dialog"]:is([class*="max-sm:inset-0"], [class*="max-sm:top-0"]) {
+    html[data-titlebar] [data-layer="dialog"][data-full] {
         top: var(--titlebar-h);
         height: calc(100dvh - var(--titlebar-h));
         max-height: none;

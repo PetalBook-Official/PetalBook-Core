@@ -9,9 +9,9 @@ import {
   type FormEvent,
 } from 'react'
 import { NARROW_COLUMN } from '@/components/layout/frames'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, FilePlus2, Plus, X } from 'lucide-react'
+import { FilePlus2, Plus, X } from 'lucide-react'
 import { ApiError, onNextPerson } from '@/api/client'
 import {
   useDropAdd,
@@ -28,10 +28,10 @@ import type { DropExpiryDays } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
-import { topBarButton } from '@/components/layout/topBarStyles'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -83,6 +83,7 @@ const messageOf = (e: unknown) => (e instanceof ApiError || e instanceof Error ?
 // anywhere on the page, dragged in or chosen; each item has its own buttons. The page follows the server's live stream, so
 // what one device adds shows on the others.
 export default function DropPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
   useDocumentTitle(tdr.title)
   const session = useSession()
   const accounts = session.data?.mode === 'accounts' && !!session.data.user
@@ -287,15 +288,13 @@ export default function DropPage() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <TopBar>
-        <Link to="/" aria-label={tdr.title} className={`${topBarButton} md:hidden`}>
-          <ArrowLeft className="size-5" />
-        </Link>
-        <BarTitle icon={PAGE_ICONS.drop} behindBack>
+      <TopBar ownBack>
+        <BarTitle icon={PAGE_ICONS.drop} of={heading}>
           {tdr.title}
         </BarTitle>
       </TopBar>
       <main className={NARROW_COLUMN}>
+        <PageHeading ref={heading}>{tdr.title}</PageHeading>
         <p className="mb-4 text-sm text-muted-foreground">{tdr.description}</p>
 
         <form onSubmit={(e) => void submit(e)} className="mb-4 space-y-2" aria-label={tdr.add.label}>

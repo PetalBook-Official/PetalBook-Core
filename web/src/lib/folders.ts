@@ -202,6 +202,16 @@ export function collapseCrumbs<T>(
   }
 }
 
+// What a path shows, from the most to the least: it takes the first of these that fits with every name whole (where none
+// does, it is not drawn). The levels in the middle go into "…" first, then all above the current folder. A narrow page
+// starts with the current folder alone.
+export function trailStages<T>(items: T[], narrow = false) {
+  const ends = (keepStart: number) => collapseCrumbs(items, keepStart, 1, 1)
+  if (narrow) return [ends(0)]
+  const stages = [collapseCrumbs(items, 1, 2), ends(1), ends(0)]
+  return stages.filter((s, i) => i === 0 || s.hidden.length > stages[i - 1]!.hidden.length)
+}
+
 // --- dragging and moving -----------------------------------------------------------
 
 // What can be picked up in a listing.

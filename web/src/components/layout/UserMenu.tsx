@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Avatar } from '@/components/people/Avatar'
 import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
-import { useOpenSettings } from '@/components/settings/useSettings'
+import { useOpenSettingsFront } from '@/components/settings/useSettings'
 import { useConsolePath } from '@/components/admin/useConsolePath'
 import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
@@ -28,7 +28,7 @@ import { useSignOut } from './useSignOut'
 export function UserMenu() {
   const session = useSession().data
   const navigate = useNavigate()
-  const openSettings = useOpenSettings()
+  const openSettings = useOpenSettingsFront()
   const user = session?.user
   const consolePath = useConsolePath()
   const signOut = useSignOut()
@@ -50,10 +50,7 @@ export function UserMenu() {
           <span className="truncate">{user.name}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="top" className="min-w-48">
-          <DropdownMenuItem
-            onClick={() => openSettings(session?.mode === 'accounts' ? 'profile' : 'preferences')}
-            {...settingsPreload}
-          >
+          <DropdownMenuItem onClick={openSettings} {...settingsPreload}>
             <Settings />
             {t.userMenu.settings}
           </DropdownMenuItem>

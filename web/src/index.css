@@ -4,6 +4,8 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 @import "./motion.css";
+@import "./edges.css";
+@import "./bars.css";
 @import "./titlebar.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -93,12 +95,13 @@
     /* What is above the app: the safe area (the notch, or the status bar of an installed app), and in a tab that views
        the app as a person the banner of the view, which sits in it (components/viewas/Banner.tsx). */
     --viewas-h: 0px;
-    --app-top: env(safe-area-inset-top, 0px);
+    --app-top: var(--safe-top);
     /* The top bar: 56 px, under what is above the app. */
     --topbar-h: calc(3.5rem + var(--app-top));
     /* The bars above the two panes of the split view (the source side's header toggle, the editor side's formatting
        toolbar) are this high, border not counted, so their bottom borders are on one line. It is the toolbar's own
-       content: its buttons (28 px, 36 on a touch screen) and 4 px above and below. */
+       content: its buttons (28 px and 4 px above and below; 36 px on a touch screen, where the strip of the capsule has the
+       room above and below: editorStrip). */
     --editor-bar-h: 2.25rem;
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
@@ -211,6 +214,31 @@
         background-clip: padding-box;
     }
 }
+/* The foot of a dialog or a sheet: its actions keep their own width and stand at the right edge, the main one last, and
+   wrap where they do not fit. On a narrow window a quiet action before them stands at the left with its words, not its
+   box, on the edge of the fields above (so it takes back its own padding and line). */
+@utility dialog-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    > * {
+        flex: none;
+        max-width: 100%;
+    }
+    :is(button, a)[data-variant]:not([data-size^="icon"]) {
+        min-width: 4.5rem;
+    }
+    > div:last-child {
+        margin-left: auto;
+    }
+    @media (width < 48rem) {
+        > [data-variant="ghost"]:first-child:not(:last-child) {
+            margin-right: auto;
+            margin-left: calc(-0.625rem - 1px);
+        }
+    }
+}
 /* The icon of every button in a top bar is 20 px on a touch screen, whoever draws the button and whatever size it gives:
    the bar says it once (topBarStyles). Not in the title's place (the trail has small ones), nor in a status, which is text
    with a mark, nor in the group of a window's buttons, which has a size of its own (WindowButtons). */
@@ -219,8 +247,8 @@
         &
             :is(button, a):not([data-slot="bar-title"] *, [data-slot="bar-status"] *, [data-slot="window-buttons"] *)
             > svg {
-            width: 1.25rem !important;
-            height: 1.25rem !important;
+            width: min(1.25rem, 6.5vw) !important;
+            height: min(1.25rem, 6.5vw) !important;
         }
     }
 }
@@ -486,6 +514,15 @@
         transition-delay: 0ms !important;
         scroll-behavior: auto !important;
     }
+    [data-measuring] * {
+        transition: none !important;
+    }
+}
+
+/* While the bar is fitted (TopBar): Back and the name count where they stand, not on the way there (topBarMove). One that
+   comes from the right would run over the title's edge, and the actions would fold for it and stay so. */
+[data-measuring] > [data-slot="bar-title"] > * {
+    translate: none !important;
 }
 
 /* ---- the writing surface ----
@@ -1866,13 +1903,13 @@ html[data-palette="rose-pine"].dark {
 
 /* A tab that views the app as a person: its banner, 44 px under the safe area, is above the app (lib/viewAs.ts). */
 html[data-view-as] {
-    --viewas-h: calc(2.75rem + env(safe-area-inset-top, 0px));
+    --viewas-h: calc(2.75rem + var(--safe-top));
     --app-top: var(--viewas-h);
 }
 
 /* A session for one organization only: its bar (organizations/ScopedBanner.tsx) takes the same room as the one above. */
 html[data-scoped] {
-    --viewas-h: calc(2.75rem + env(safe-area-inset-top, 0px));
+    --viewas-h: calc(2.75rem + var(--safe-top));
     --app-top: var(--viewas-h);
 }
 /* While the bar above a phone's keyboard is up, the editor's page is laid out inside what the keyboard leaves and
@@ -2134,21 +2171,21 @@ html[data-floating-bar] [data-sonner-toaster] {
 /* On a phone it stands above what is at the bottom of the screen (--bottom-inset: the bar, the home indicator). */
 @media (width < 48rem) {
     [data-sonner-toaster] {
-        --offset-bottom: calc(var(--bottom-inset) + 1rem) !important;
-        --mobile-offset-bottom: calc(var(--bottom-inset) + 1rem) !important;
+        --offset-bottom: calc(var(--float-under) + 1rem) !important;
+        --mobile-offset-bottom: calc(var(--float-under) + 1rem) !important;
     }
     html[data-floating-bar] [data-sonner-toaster] {
-        --offset-bottom: calc(var(--bottom-inset) + 6rem) !important;
-        --mobile-offset-bottom: calc(var(--bottom-inset) + 6rem) !important;
+        --offset-bottom: calc(var(--float-under) + 6rem) !important;
+        --mobile-offset-bottom: calc(var(--float-under) + 6rem) !important;
     }
 }
 
 /* What is said about the connection (components/ConnectionLabel): above what else stands at the bottom. */
 .pb-connection {
-    bottom: calc(1rem + var(--bottom-inset, env(safe-area-inset-bottom, 0px)));
+    bottom: calc(1rem + var(--float-under));
 }
 html[data-floating-bar] .pb-connection {
-    bottom: calc(5.5rem + var(--bottom-inset, env(safe-area-inset-bottom, 0px)));
+    bottom: calc(5.5rem + var(--float-under));
 }
 
 /* ==== Printing: the print view of a page (pages/PrintPage) and Ctrl/Cmd+P on a page of the app ====
@@ -2354,11 +2391,6 @@ html[data-floating-bar] .pb-connection {
         overflow-wrap: anywhere;
     }
 }
-@media (pointer: coarse) {
-    :root {
-        --editor-bar-h: 2.75rem;
-    }
-}
 
 /* The split view's grid: see components/editor/SplitDivider.tsx. */
 .pb-split-grid {
@@ -2372,9 +2404,10 @@ html[data-floating-bar] .pb-connection {
    (components/layout/BottomBar) while it is shown. With the keyboard up both are under it. A shell may say the room
    itself (its event `insets`, App.tsx), its own bar included. */
 :root {
-    --safe-bottom: var(--shell-bottom, env(safe-area-inset-bottom, 0px));
     --bar-h: 56px;
     --bottom-inset: var(--safe-bottom);
+    /* What floats there keeps above the keyboard too. */
+    --float-under: max(var(--bottom-inset), var(--keyboard));
 }
 /* What the focus moves to, or a script brings into view, stops above it too. */
 html {

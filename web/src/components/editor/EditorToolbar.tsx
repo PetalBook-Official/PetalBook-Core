@@ -1,25 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
-import {
-  Bold,
-  ChevronDown,
-  Code,
-  Eraser,
-  IndentDecrease,
-  IndentIncrease,
-  Italic,
-  Link2,
-  MoreHorizontal,
-  Plus,
-  List,
-  ListChecks,
-  ListOrdered,
-  Redo2,
-  Strikethrough,
-  Table2,
-  Undo2,
-} from 'lucide-react'
+import { ChevronDown, Copy, MoreHorizontal, Table2, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { touchDense } from '@/lib/touch'
 import { editorBar } from './SplitDivider'
@@ -35,71 +17,82 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { t } from '@/i18n'
-import { UrlInput } from './BubbleToolbar'
-import { shortcutText, withShortcut } from './shortcuts'
+import { actOnBlock, type BlockAction } from './block/BlockHandle'
+import { selectedBlock } from './block/blockOps'
+import { GROUPS, useEditTools, wordOf, type ToolId, type ToolItem } from './editTools'
+import { shortcutText } from './shortcuts'
+import { keepFocus, keepTextFocus } from './keepFocus'
 import { useExclusiveMenu } from './table/exclusiveMenu'
 import { ColumnItems, RowItems, TableItems } from './table/TableMenus'
-import { cellAtSelection, inTableCell, insertTable } from './table/tableOps'
-import { openSlashMenu } from './slash/slashTrigger'
-import { COMMAND_ICONS } from './slash/SlashMenu'
-import { canInsertFootnote, insertFootnote } from './footnote'
-import { canInsertMathInline, insertMathBlock, insertMathInline } from './math/mathCommands'
-import { useFilePickers } from './useFilePickers'
-import { fitGroups } from './toolbarFit'
+import { cellAtSelection, type CellRef } from './table/tableOps'
+import { ToolButton, ToolRow, useToolFit } from './ToolRow'
 import { onToolbarKeyDown, useRovingToolbar } from './toolbarRoving'
-
-// One button of the toolbar, and what its line is in the "More" menu when the row has no room for it: the same
-// command either way (`run`).
-export interface ToolItem {
-  id: string
-  label: string
-  // Said when the pointer rests on the button, where the label alone is too little.
-  hint?: string
-  // As Tiptap writes it ("Mod-b"); shown in the tooltip and in the menu.
-  shortcut?: string
-  icon: ReactNode
-  // Whether it is on at the cursor. Only an item that can be on has it (it is `aria-pressed` and a ticked line).
-  active?: boolean
-  disabled: boolean
-  run: () => void
-}
-
-function Tool({ item, children }: { item: ToolItem; children?: ReactNode }) {
-  const { label, hint, shortcut, active, disabled } = item
-  const title = shortcut ? withShortcut(label, shortcut) : (hint ?? label)
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      title={title}
-      aria-label={label}
-      aria-keyshortcuts={shortcut?.replace('Mod', 'Control')}
-      aria-pressed={active}
-      disabled={disabled}
-      // Keep the text selection and focus in the editor while clicking.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={item.run}
-      className={cn(touchDense, 'size-8', active ? 'bg-muted text-foreground' : 'text-muted-foreground')}
-    >
-      {children ?? item.icon}
-    </Button>
-  )
-}
-
-const Sep = () => <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden />
+import type { useFilePickers } from './useFilePickers'
 
 // The levels the menu offers. Markdown has six, and a page that uses 5 or 6
 // shows and keeps them; they are just not offered for new text.
 const OFFERED_LEVELS = [1, 2, 3, 4]
 
-function HeadingMenu({ editor, level, disabled }: { editor: Editor; level: number; disabled: boolean }) {
+// The text styles as radio lines, in the menu of its own or in "…".
+function HeadingLines({ editor, level, disabled }: { editor: Editor; level: number; disabled?: boolean }) {
+  return (
+    <DropdownMenuRadioGroup
+      value={String(level)}
+      onValueChange={(v) => {
+        const next = Number(v)
+        const chain = editor.chain().focus()
+        ;(next === 0 ? chain.setParagraph() : chain.setHeading({ level: next as 1 | 2 | 3 | 4 })).run()
+      }}
+    >
+      <DropdownMenuRadioItem value="0" closeOnClick disabled={disabled}>
+        {t.toolbar.paragraph}
+      </DropdownMenuRadioItem>
+      {OFFERED_LEVELS.map((n) => (
+        <DropdownMenuRadioItem key={n} value={String(n)} closeOnClick disabled={disabled}>
+          {t.toolbar.heading(n)}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
+}
+
+// What a menu of the bar is given while the keyboard is on the screen (`held`): it takes no focus, neither as it
+// opens nor at a press, so the keyboard stays up and the text keeps the cursor. With a mouse or keys a menu takes the
+// focus as ever. (`initialFocus` is read by Base UI's menu but is not in its types.)
+function menuProps(editor: Editor, held: boolean): { root: object; content: object } {
+  if (!held) return { root: {}, content: {} }
+  return {
+    root: { modal: false, highlightItemOnHover: false },
+    content: { ...keepFocus(editor), initialFocus: false, finalFocus: false, 'data-editor-bar': '' },
+  }
+}
+
+export function HeadingMenu({
+  editor,
+  level,
+  disabled,
+  held,
+  away = false,
+  className,
+}: {
+  editor: Editor
+  level: number
+  disabled: boolean
+  held: boolean
+  // Its bar is out of sight.
+  away?: boolean
+  className?: string
+}) {
+  // Kept here, so that it goes with the button: a button that comes back comes back closed.
+  const [open, setOpen] = useState(false)
+  if (away && open) setOpen(false)
+  const props = menuProps(editor, held)
   const label = level ? t.toolbar.heading(level) : t.toolbar.paragraph
   return (
-    <DropdownMenu>
+    <DropdownMenu {...props.root} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
+        data-tool="style"
         disabled={disabled}
         render={
           <Button
@@ -108,7 +101,10 @@ function HeadingMenu({ editor, level, disabled }: { editor: Editor; level: numbe
             size="sm"
             title={t.toolbar.headingMenu}
             aria-label={`${t.toolbar.headingMenu}: ${label}`}
-            className="h-8 w-[6.5rem] touch-hit-y justify-between gap-1 text-muted-foreground pointer-coarse:h-9"
+            className={cn(
+              'h-8 w-[6.5rem] touch-hit-y justify-between gap-1 text-muted-foreground pointer-coarse:h-9',
+              className,
+            )}
             onMouseDown={(e) => e.preventDefault()}
           />
         }
@@ -116,38 +112,55 @@ function HeadingMenu({ editor, level, disabled }: { editor: Editor; level: numbe
         <span className="truncate">{label}</span>
         <ChevronDown className="size-3 shrink-0" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-40">
-        <DropdownMenuRadioGroup
-          value={String(level)}
-          onValueChange={(v) => {
-            const next = Number(v)
-            const chain = editor.chain().focus()
-            ;(next === 0 ? chain.setParagraph() : chain.setHeading({ level: next as 1 | 2 | 3 | 4 })).run()
-          }}
-        >
-          <DropdownMenuRadioItem value="0" closeOnClick>
-            {t.toolbar.paragraph}
-          </DropdownMenuRadioItem>
-          {OFFERED_LEVELS.map((n) => (
-            <DropdownMenuRadioItem key={n} value={String(n)} closeOnClick>
-              {t.toolbar.heading(n)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+      <DropdownMenuContent data-editor-menu="" {...props.content} align="start" className="min-w-40">
+        <HeadingLines editor={editor} level={level} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
-// Inside a table, its row, column and table actions (the keyboard's way to what the handles at the table's edges do
-// with the pointer). A new table is inserted from the `/` menu or the `+` button.
-function TableMenu({ editor, disabled }: { editor: Editor; disabled: boolean }) {
-  const cell = useEditorState({ editor, selector: ({ editor: e }) => cellAtSelection(e.state) })
-  const menu = useExclusiveMenu()
-  if (!cell) return null
+// A table's row, column and table actions, as the lines of a menu.
+function CellItems({ editor, cell }: { editor: Editor; cell: CellRef }) {
   return (
-    <DropdownMenu {...menu}>
+    <>
+      <RowItems editor={editor} cell={cell} />
+      <DropdownMenuSeparator />
+      <ColumnItems editor={editor} cell={cell} />
+      <DropdownMenuSeparator />
+      <TableItems editor={editor} cell={cell} />
+    </>
+  )
+}
+
+// In a table the table tool is the table's menu (the keyboard's way to what the handles at the table's edges do with
+// the pointer): a new table cannot be made there anyway. The same place and width, so moving into a table and out of
+// it changes nothing about what fits.
+function TableMenu({
+  editor,
+  cell,
+  disabled,
+  word,
+  held,
+  away,
+}: {
+  editor: Editor
+  cell: CellRef
+  disabled: boolean
+  word?: string
+  held: boolean
+  away: boolean
+}) {
+  const menu = useExclusiveMenu()
+  // Closed for good, not only out of sight: it would be open again when the bar is back.
+  const { open, onOpenChange } = menu
+  useEffect(() => {
+    if (away && open) onOpenChange(false)
+  }, [away, open, onOpenChange])
+  const props = menuProps(editor, held)
+  return (
+    <DropdownMenu {...props.root} {...menu} open={menu.open && !away}>
       <DropdownMenuTrigger
+        data-tool="table"
         render={
           <Button
             type="button"
@@ -156,453 +169,168 @@ function TableMenu({ editor, disabled }: { editor: Editor; disabled: boolean }) 
             title={t.toolbar.table}
             aria-label={t.toolbar.table}
             disabled={disabled}
-            className={cn(touchDense, 'size-8 bg-muted text-foreground')}
+            className={cn(
+              touchDense,
+              'size-8 bg-muted text-foreground',
+              word && 'w-auto gap-1.5 px-2.25 text-[0.8125rem] font-normal pointer-coarse:w-auto',
+            )}
             onMouseDown={(e) => e.preventDefault()}
           />
         }
       >
         <Table2 />
+        {word && <span>{word}</span>}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" collisionPadding={8} className="min-w-64 max-w-[calc(100vw-1rem)]">
-        <RowItems editor={editor} cell={cell} />
-        <DropdownMenuSeparator />
-        <ColumnItems editor={editor} cell={cell} />
-        <DropdownMenuSeparator />
-        <TableItems editor={editor} cell={cell} />
+      <DropdownMenuContent
+        data-editor-menu=""
+        {...props.content}
+        align="start"
+        className="min-w-64 max-w-[calc(100vw-1rem)]"
+      >
+        <CellItems editor={editor} cell={cell} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
-// The groups, in the order they are drawn, which is also the order of priority: when the row is too narrow the last
-// group goes into the "More" menu first, then the one before it. The text style menu and the `+` never go (the `+`
-// reaches everything the groups after the text style do, so it is what is left when those have gone).
-export const GROUPS = ['history', 'block', 'text', 'lists', 'insert', 'extras', 'plus'] as const
-export type GroupId = (typeof GROUPS)[number]
-const PINNED: ReadonlySet<GroupId> = new Set<GroupId>(['block', 'plus'])
-
-// What a divider and the gaps (2 px) on both sides of it take, when it cannot be measured, and the row's own padding.
-const BETWEEN = 13
-const PADDING = 8
-// The gap between two things in the row.
-const GAP = 2
-
-// The groups as drawn, and what lies between two of them (a divider with its gaps), read from the page.
-type Widths = Record<GroupId, number> & { between: number }
+// What the format bar has, without what moves a block (that is in "…").
+const ROWS: readonly (readonly ToolId[])[] = GROUPS.slice(0, -1)
+const ROWS_WITHOUT_PAGES = ROWS.map((ids) => ids.filter((id) => id !== 'page'))
 
 // Formatting. Shown above the page body and kept in view while scrolling. The row holds what its own width allows
-// (not the window's: beside the source in split view it is half as wide), a whole group at a time; what is left goes
-// into a "More" menu, with the same names, shortcuts and on/off state. The widths of the groups are measured once, in
-// a hidden pass before the first paint, and again only when the size of the buttons changes (a touch screen); a
-// resize only compares the width of the row with those numbers and renders again when a group comes or goes.
-export function EditorToolbar({ editor }: { editor: Editor }) {
-  const barRef = useRef<HTMLDivElement>(null)
-  const measureRef = useRef<HTMLDivElement>(null)
-  useRovingToolbar(barRef)
-  const files = useFilePickers(editor)
-  const [linkOpen, setLinkOpen] = useState(false)
-  // `widths`: null while they are being measured (a hidden pass, before paint), 'none' where there is no layout to
-  // measure (a hidden toolbar, a test environment): the whole row is drawn then.
-  const [widths, setWidths] = useState<Widths | 'none' | null>(null)
-  // The groups that are in the row, as ids joined; null while there is nothing to go by (the row is whole).
-  const [fitKey, setFitKey] = useState<string | null>(null)
+// (useToolFit); what has left it is in the "…" menu at its end, with the same names, shortcuts and on/off state, above
+// what is done to the block with the cursor.
+export function EditorToolbar({
+  editor,
+  pickers,
+  held = false,
+  away = false,
+}: {
+  editor: Editor
+  // The file inputs, which outlast this bar: one is still there when a file has been chosen.
+  pickers: Pick<ReturnType<typeof useFilePickers>, 'pickImage' | 'pickFile'>
+  held?: boolean
+  // The tools are above the keyboard, and this bar is out of sight: nothing of it stays open.
+  away?: boolean
+}) {
+  // A link to a page is written only where the editor has the picker for it.
+  const [rowRef, measureRef, fit] = useToolFit('pageLinkPicker' in editor.storage ? ROWS : ROWS_WITHOUT_PAGES)
+  useRovingToolbar(rowRef)
   const [menuOpen, setMenuOpen] = useState(false)
-  // Whether the insert group can be seen, in the row or in the open menu: only then is it asked what can be inserted
-  // where the cursor is (building a table to ask is not free, and the cursor moves on every key).
-  const insertSeen = fitKey === null || fitKey.split(',').includes('insert') || menuOpen
-  const s = useEditorState({
-    editor,
-    selector: ({ editor: e }) => {
-      const inCell = inTableCell(e.state)
-      const { $to } = e.state.selection
-      // A line of text that takes inline content: where a picture, a formula or a link to a page can be written.
-      const inText = $to.parent.inlineContent && !$to.parent.type.spec.code
-      return {
-        level: e.isActive('heading') ? Number(e.getAttributes('heading').level) : 0,
-        bold: e.isActive('bold'),
-        italic: e.isActive('italic'),
-        strike: e.isActive('strike'),
-        code: e.isActive('code'),
-        link: e.isActive('link'),
-        href: (e.getAttributes('link').href as string | undefined) ?? '',
-        // Code blocks take no formatting; a link needs text to sit on or a link to edit.
-        canMark: e.can().toggleBold(),
-        canLink: e.can().setLink({ href: 'https://example.com' }) && (!e.state.selection.empty || e.isActive('link')),
-        bullet: e.isActive('bulletList'),
-        ordered: e.isActive('orderedList'),
-        task: e.isActive('taskList'),
-        canIndent: e.can().sinkListItem('listItem') || e.can().sinkListItem('taskItem'),
-        canOutdent: e.can().liftListItem('listItem') || e.can().liftListItem('taskItem'),
-        codeBlock: e.isActive('codeBlock'),
-        quote: e.isActive('blockquote'),
-        table: e.isActive('table'),
-        // A block cannot be made in a table cell (a cell is one line of text in Markdown).
-        canBlock: e.isEditable && !inCell,
-        canTable:
-          insertSeen && e.isEditable && !inCell && e.can().insertTable({ rows: 2, cols: 3, withHeaderRow: true }),
-        canQuote: insertSeen && e.isEditable && !inCell && e.can().toggleBlockquote(),
-        canCodeBlock: insertSeen && e.isEditable && !inCell && e.can().toggleCodeBlock(),
-        canRule: insertSeen && e.isEditable && !inCell && e.can().setHorizontalRule(),
-        canMathBlock: e.isEditable && !inCell,
-        canInline: e.isEditable && inText,
-        canFootnote: e.isEditable && canInsertFootnote(e.state),
-        canMath: e.isEditable && canInsertMathInline(e),
-        // Where a `/` can be written, which opens the menu of what to insert.
-        canInsert: e.isEditable && !e.isActive('codeBlock') && !e.isActive('code'),
-        canUndo: e.can().undo(),
-        canRedo: e.can().redo(),
-      }
-    },
-  })
-  const run = () => editor.chain().focus()
-  const hasPages = 'pageLinkPicker' in editor.storage
+  if (away && menuOpen) setMenuOpen(false)
+  const tools = useEditTools(editor, { seen: (id) => fit.shown(id) || menuOpen, pickers })
+  const s = tools.state
+  const cell = useEditorState({ editor, selector: ({ editor: e }) => cellAtSelection(e.state) })
 
-  // Ctrl/Cmd+K opens the link box, as in Docs and Notion.
-  useEffect(() => {
-    const dom = editor.view.dom
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
-      if (
-        !editor.can().setLink({ href: 'https://example.com' }) ||
-        (editor.state.selection.empty && !editor.isActive('link'))
-      )
-        return
-      e.preventDefault()
-      setLinkOpen(true)
-    }
-    dom.addEventListener('keydown', onKey)
-    return () => dom.removeEventListener('keydown', onKey)
-  }, [editor])
-
-  const item = (
-    id: string,
-    label: string,
-    icon: ReactNode,
-    disabled: boolean,
-    run: () => void,
-    more: Pick<ToolItem, 'shortcut' | 'active' | 'hint'> = {},
-  ): ToolItem => ({ id, label, icon, disabled, run, ...more })
-  const slashIcon = (id: keyof typeof COMMAND_ICONS) => {
-    const Icon = COMMAND_ICONS[id]
-    return <Icon />
-  }
-  const items: Record<Exclude<GroupId, 'block'>, ToolItem[]> = {
-    history: [
-      item('undo', t.toolbar.undo, <Undo2 />, !s.canUndo, () => run().undo().run(), { shortcut: 'Mod-z' }),
-      item('redo', t.toolbar.redo, <Redo2 />, !s.canRedo, () => run().redo().run(), { shortcut: 'Mod-Shift-z' }),
-    ],
-    text: [
-      item('bold', t.toolbar.bold, <Bold />, !s.canMark, () => run().toggleBold().run(), {
-        shortcut: 'Mod-b',
-        active: s.bold,
-      }),
-      item('italic', t.toolbar.italic, <Italic />, !s.canMark, () => run().toggleItalic().run(), {
-        shortcut: 'Mod-i',
-        active: s.italic,
-      }),
-      item('strike', t.toolbar.strike, <Strikethrough />, !s.canMark, () => run().toggleStrike().run(), {
-        shortcut: 'Mod-Shift-s',
-        active: s.strike,
-      }),
-      item('code', t.toolbar.code, <Code />, !s.canMark, () => run().toggleCode().run(), {
-        shortcut: 'Mod-e',
-        active: s.code,
-      }),
-      item('link', t.toolbar.link, <Link2 />, !s.canLink, () => setLinkOpen(true), {
-        shortcut: 'Mod-k',
-        active: s.link,
-      }),
-    ],
-    lists: [
-      item('bullet', t.toolbar.bulletList, <List />, s.table, () => run().toggleBulletList().run(), {
-        shortcut: 'Mod-Shift-8',
-        active: s.bullet,
-      }),
-      item('ordered', t.toolbar.orderedList, <ListOrdered />, s.table, () => run().toggleOrderedList().run(), {
-        shortcut: 'Mod-Shift-7',
-        active: s.ordered,
-      }),
-      item('task', t.toolbar.taskList, <ListChecks />, s.table, () => run().toggleTaskList().run(), {
-        shortcut: 'Mod-Shift-9',
-        active: s.task,
-      }),
-      item(
-        'outdent',
-        t.toolbar.outdent,
-        <IndentDecrease />,
-        !s.canOutdent,
-        () =>
-          run()
-            .liftListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem')
-            .run(),
-        { shortcut: 'Shift-Tab' },
-      ),
-      item(
-        'indent',
-        t.toolbar.indent,
-        <IndentIncrease />,
-        !s.canIndent,
-        () =>
-          run()
-            .sinkListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem')
-            .run(),
-        { shortcut: 'Tab' },
-      ),
-    ],
-    insert: [
-      item('table', t.toolbar.insertTable, <Table2 />, !s.canTable, () => void insertTable(editor, 3, 2)),
-      item('image', t.slash.items.image, slashIcon('image'), !s.canInline, () => files.pickImage()),
-      item('codeBlock', t.slash.items.code, slashIcon('code'), !s.canCodeBlock, () => run().toggleCodeBlock().run(), {
-        shortcut: 'Mod-Alt-c',
-        active: s.codeBlock,
-      }),
-      item('quote', t.slash.items.quote, slashIcon('quote'), !s.canQuote, () => run().toggleBlockquote().run(), {
-        shortcut: 'Mod-Shift-b',
-        active: s.quote,
-      }),
-      item('rule', t.slash.items.rule, slashIcon('rule'), !s.canRule, () => run().setHorizontalRule().run()),
-    ],
-    extras: [
-      ...(hasPages
-        ? [item('page', t.slash.items.page, slashIcon('page'), !s.canInline, () => run().insertContent('[[').run())]
-        : []),
-      item('file', t.slash.items.file, slashIcon('file'), !s.canInline, () => files.pickFile()),
-      item('math', t.slash.items.math, slashIcon('math'), !s.canMath, () => void insertMathInline(editor)),
-      item(
-        'mathBlock',
-        t.slash.items.mathBlock,
-        slashIcon('mathBlock'),
-        !s.canMathBlock,
-        () => void insertMathBlock(editor),
-      ),
-      item(
-        'footnote',
-        t.slash.items.footnote,
-        slashIcon('footnote'),
-        !s.canFootnote,
-        () => void insertFootnote(editor),
-      ),
-      item('clear', t.toolbar.clearFormat, <Eraser />, !s.canMark, () =>
-        run().unsetBold().unsetItalic().unsetStrike().unsetCode().run(),
-      ),
-    ],
-    plus: [
-      item('plus', t.toolbar.insert, <Plus />, !s.canInsert, () => void openSlashMenu(editor), {
-        hint: t.toolbar.insertHint,
-      }),
-    ],
-  }
-
-  // --- how much of it fits ---
-  const latest = useRef({ widths, table: s.table, row: 0 })
-  useLayoutEffect(() => {
-    latest.current.widths = widths
-    latest.current.table = s.table
-  })
-  const recompute = () => {
-    const { widths: w, table, row } = latest.current
-    if (!w || w === 'none' || row <= 0) return
-    const list = GROUPS.map((id) => ({
-      id,
-      // The table menu is a second button after the `+`.
-      width: id === 'plus' && table ? w.plus * 2 + 2 : w[id],
-      pinned: PINNED.has(id),
-    }))
-    const next = fitGroups(list, row, { between: w.between, more: w.plus + GAP }).visible.join(',')
-    // The same groups: React keeps the state and does not render again.
-    setFitKey(next)
-  }
-
-  // The measuring pass: every group drawn once, hidden, and its width read.
-  useLayoutEffect(() => {
-    if (widths !== null) return
-    const measure = measureRef.current
-    const bar = barRef.current
-    const found = {} as Widths
-    let total = 0
-    const sep = measure?.querySelector<HTMLElement>('[data-sep]')
-    const gap = parseFloat(measure ? getComputedStyle(measure).columnGap : '') || GAP
-    found.between = sep && sep.offsetWidth > 0 ? sep.offsetWidth + 2 * gap : BETWEEN
-    for (const id of GROUPS) {
-      const el = measure?.querySelector<HTMLElement>(`[data-group="${id}"]`)
-      found[id] = el ? el.offsetWidth : 0
-      total += found[id]
-    }
-    latest.current.row = bar ? Math.max(0, bar.clientWidth - PADDING) : 0
-    // Measuring is reading the page after it was drawn, which can only be said in an effect: the result is
-    // what the same render pass then draws (before paint).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setWidths(total > 0 ? found : 'none')
-  }, [widths])
-  useLayoutEffect(() => {
-    if (widths === 'none') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setFitKey(null)
-      return
-    }
-    recompute()
-  }, [widths, s.table])
-
-  // The row's own width, not the window's.
-  useLayoutEffect(() => {
-    const bar = barRef.current
-    if (!bar || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver((entries) => {
-      const width = Math.floor(entries?.at(-1)?.contentRect.width ?? Math.max(0, bar.clientWidth - PADDING))
-      latest.current.row = width
-      // A toolbar that was hidden (no width) when it was measured is measured again once it has one.
-      if (width > 0 && latest.current.widths === 'none') setWidths(null)
-      else recompute()
-    })
-    ro.observe(bar)
-    return () => ro.disconnect()
-  }, [])
-
-  // A touch screen has bigger buttons than a mouse: measured again when the kind of pointer changes.
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return
-    const query = matchMedia('(pointer: coarse)')
-    const again = () => setWidths(null)
-    query.addEventListener?.('change', again)
-    return () => query.removeEventListener?.('change', again)
-  }, [])
-
-  const inRow = fitKey === null ? new Set<string>(GROUPS) : new Set(fitKey.split(','))
-  const hidden = widths === null ? [] : GROUPS.filter((id) => !inRow.has(id))
-  const linkOut = hidden.includes('text')
-
-  // `measure`: drawn only for its width (no popover, no menu, nothing to act on).
-  const drawGroup = (id: GroupId, measure: boolean): ReactNode => {
-    if (id === 'block')
+  const draw = (id: ToolId, { word, measure }: { word: boolean; measure: boolean }) => {
+    const words = word ? wordOf(id) : undefined
+    if (id === 'style')
       return measure ? (
-        <span className="inline-block h-8 w-[6.5rem]" />
+        <span data-tool="style" className="inline-block h-8 w-[6.5rem] shrink-0" />
       ) : (
-        <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} />
+        <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} held={held} away={away} />
       )
-    return items[id].map((it) =>
-      it.id === 'link' && !measure ? (
-        <PopoverTrigger
-          key={it.id}
-          disabled={it.disabled}
-          title={withShortcut(it.label, it.shortcut!)}
-          aria-label={it.label}
-          aria-pressed={it.active}
-          aria-keyshortcuts="Control+K"
-          onMouseDown={(e) => e.preventDefault()}
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className={cn(touchDense, 'size-8', it.active ? 'bg-muted text-foreground' : 'text-muted-foreground')}
-            />
-          }
-        >
-          {it.icon}
-        </PopoverTrigger>
-      ) : (
-        <Tool key={it.id} item={it} />
-      ),
-    )
+    if (id === 'table' && cell && !measure)
+      return <TableMenu editor={editor} cell={cell} disabled={s.codeBlock} word={words} held={held} away={away} />
+    return <ToolButton editor={editor} item={tools.items[id]} word={words} />
   }
-  const group = (id: GroupId, measure: boolean) => (
-    <div key={id} data-group={id} className="flex shrink-0 items-center gap-0.5">
-      {drawGroup(id, measure)}
-      {id === 'plus' && !measure && s.table && (
-        // The keyboard's way to a table's rows and columns, so it is there while the cursor is in one.
-        <TableMenu editor={editor} disabled={s.codeBlock} />
-      )}
-    </div>
+
+  const gone = fit.groups.map((ids) => ids.filter((id) => !fit.shown(id))).filter((ids) => ids.length > 0)
+  const line = (id: ToolId) => {
+    if (id === 'style')
+      return <HeadingLines key={id} editor={editor} level={s.level} disabled={s.table || s.codeBlock} />
+    if (id === 'table' && cell) return <CellItems key={id} editor={editor} cell={cell} />
+    return <MoreLine key={id} item={tools.items[id]} />
+  }
+  const moreMenu = menuProps(editor, held)
+  // A line that works on the block leaves the focus in the text, not on "…" as a closing menu would (a key pressed
+  // next would open it again). With the keyboard up the menu takes no focus and gives none back.
+  const toText = useRef(false)
+  const onText = (run: () => void) => () => {
+    toText.current = true
+    run()
+  }
+  const act = (action: BlockAction) => () => {
+    toText.current = true
+    const block = selectedBlock(editor.state)
+    if (block) actOnBlock(editor, block, action)
+  }
+  const more = (
+    <Button type="button" variant="ghost" size="icon-sm" className={cn(touchDense, 'size-8 text-muted-foreground')} />
   )
-  const shown = GROUPS.filter((id) => inRow.has(id))
 
   return (
-    <Popover open={linkOpen} onOpenChange={setLinkOpen}>
-      {files.inputs}
-      {widths === null && (
-        <div
-          ref={measureRef}
-          aria-hidden
-          inert
-          className="pointer-events-none invisible fixed top-0 left-0 flex items-center gap-0.5"
-        >
-          {GROUPS.map((id) => group(id, true))}
-          <div data-sep className="flex">
-            <Sep />
-          </div>
-        </div>
-      )}
+    <>
       <div
-        ref={barRef}
+        ref={rowRef}
         role="toolbar"
         data-editor-toolbar
         aria-label={t.toolbar.label}
         onKeyDown={onToolbarKeyDown}
-        className={`${editorBar} flex items-center gap-0.5 overflow-hidden px-1`}
+        onMouseDown={keepTextFocus}
+        className={`${editorBar} bar-capsule flex min-w-0 items-center gap-0.5 overflow-hidden px-1`}
       >
-        {/* What does not fit even after every group has left (a row under about 180 px) is clipped here, never the
-            More button after it. */}
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
-          {widths !== null &&
-            shown.map((id, i) => (
-              <div key={id} className="contents">
-                {i > 0 && <Sep />}
-                {group(id, false)}
-              </div>
-            ))}
-        </div>
-        <PopoverContent
-          contain={false}
-          align={linkOut ? 'end' : 'start'}
-          className="w-auto flex-row items-center gap-0.5 p-1"
-        >
-          <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkOpen(false)} />
-        </PopoverContent>
-        {hidden.length > 0 && (
-          <span className="relative shrink-0">
-            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-              <DropdownMenuTrigger
-                title={t.toolbar.more}
-                aria-label={t.toolbar.more}
-                onMouseDown={(e) => e.preventDefault()}
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className={cn(touchDense, 'size-8 text-muted-foreground')}
-                  />
-                }
-              >
-                <MoreHorizontal />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-64 max-w-[calc(100vw-1rem)]" collisionPadding={8}>
-                {hidden.map((id, i) => (
-                  <div key={id} className="contents">
-                    {i > 0 && <DropdownMenuSeparator />}
-                    {id !== 'block' && items[id].map((it) => <MoreLine key={it.id} item={it} />)}
-                  </div>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {/* Where the link box opens from, now that the button for it is in the menu. */}
-            {linkOut && (
-              <PopoverTrigger
-                nativeButton={false}
-                tabIndex={-1}
-                aria-hidden
-                className="pointer-events-none absolute inset-0"
-                render={<span />}
-              />
-            )}
-          </span>
+        <ToolRow
+          fit={fit}
+          measure={measureRef}
+          draw={draw}
+          end={
+            <Button type="button" variant="ghost" size="icon-sm" className={cn(touchDense, 'size-8')}>
+              <MoreHorizontal />
+            </Button>
+          }
+        />
+        {/* (With the tools, not before them: the first button of the bar is its stop in the Tab order.) */}
+        {fit.measured && (
+          <DropdownMenu
+            {...moreMenu.root}
+            open={menuOpen}
+            onOpenChange={(open) => {
+              if (open) toText.current = false
+              setMenuOpen(open)
+            }}
+          >
+            <DropdownMenuTrigger
+              data-more
+              title={t.toolbar.more}
+              aria-label={t.toolbar.more}
+              onMouseDown={(e) => e.preventDefault()}
+              render={more}
+            >
+              <MoreHorizontal />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              data-editor-menu=""
+              finalFocus={() => (toText.current ? editor.view.dom : true)}
+              {...moreMenu.content}
+              align="end"
+              className="min-w-64 max-w-[calc(100vw-1rem)]"
+            >
+              {gone.map((ids) => (
+                <div key={ids[0]} className="contents">
+                  {ids.map(line)}
+                  <DropdownMenuSeparator />
+                </div>
+              ))}
+              <MoreLine item={{ ...tools.items.up, run: onText(tools.items.up.run) }} />
+              <MoreLine item={{ ...tools.items.down, run: onText(tools.items.down.run) }} />
+              <DropdownMenuItem disabled={!s.hasBlock} onClick={act('duplicate')} className="pr-8">
+                <Copy />
+                <span className="whitespace-nowrap">{t.block.duplicate}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" disabled={!s.hasBlock} onClick={act('delete')} className="pr-8">
+                <Trash2 />
+                <span className="whitespace-nowrap">{t.block.delete}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
-    </Popover>
+    </>
   )
 }
 
-// A line of the "More" menu: the icon, the name and the shortcut, and ticked when it is on.
+// A line of the "…" menu: the icon, the name and the shortcut, and ticked when it is on.
 function MoreLine({ item }: { item: ToolItem }) {
   const body = (
     <>

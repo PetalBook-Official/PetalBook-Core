@@ -247,12 +247,18 @@ export interface PageDraft {
   body: string
   updated: string
   stale: boolean
+  // `meta` and `body` are the draft's merged with what others saved since its base; `baseRev` is the file's rev
+  // (docs/api.md, "Merging on save"), and `textRev` is what that text stands for.
+  merged?: true
+  textRev?: string
 }
 
 export interface CommittedDraft {
   version: string
   rev: string
   textRev: string
+  // The file has what others saved since the draft's base as well.
+  merged?: true
 }
 
 export interface Page {
@@ -265,6 +271,8 @@ export interface Page {
   // when nothing was rewritten. Text typed while the save was out is based on it, not on `rev` (docs/api.md,
   // "Typing during a save").
   textRev?: string
+  // In the same answers: the file has what others saved since `baseRev` as well (docs/api.md, "Merging on save").
+  merged?: true
   updated: string
   meta: PageMeta
   // The header exactly as the file has it (the text between the `---` lines),
@@ -273,8 +281,9 @@ export interface Page {
   body: string
   // Only `GET .../pages/{id}` carries it, and only when the caller has one.
   draft?: PageDraft
-  // The server applied the caller's draft to the file on its own (the idle commit) and the file is still as that
-  // left it: the version of that draft, the file's rev, and the rev the draft's text stands for (see `textRev`). Set
+  // The server applied the caller's draft to the file on its own (the idle commit): the version of that draft, the
+  // rev that gave the file (`rev` is another one when others saved since), and the rev the draft's text stands for (see
+  // `textRev`). Set
   // by `GET .../pages/{id}` with no draft, and on the `current` of a draft 409 with `draft: null`; never with a draft.
   committed?: CommittedDraft
   // The type the page has: its header's `type`, else its folder's, else "".
@@ -439,6 +448,8 @@ export interface DraftInput extends SavePageInput {
   prev: string
   // Which edits the text contains (editor/editMark.ts); the version of the stored draft ends in it, after a dot.
   mark?: string
+  // The person was shown the file at `baseRev` beside this text and chose the text.
+  chosen?: true
 }
 
 // --- page types (docs/api.md, "Page types") ----------------------------------------

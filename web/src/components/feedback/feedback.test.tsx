@@ -9,7 +9,7 @@ import { TenantProvider } from '@/components/layout/TenantProvider'
 import { UserMenu } from '@/components/layout/UserMenu'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { addTenant, setSite } from '@/testing/adminScene'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type, type FxMounted, press } from '@/testing/harness'
 import { t } from '@/i18n'
 import { tcn } from '@/i18n/connection'
 import { tfb } from '@/i18n/feedback'
@@ -211,9 +211,8 @@ describe('the dialog', () => {
     await openDialog()
     const content = document.querySelector('[data-slot="feedback-dialog"]')!
     expect(content.hasAttribute('data-sheet')).toBe(true)
-    // Anchored to the bottom edge, above the on-screen keyboard when there is one, and no taller than what is left.
-    expect(content.getAttribute('class')).toContain('max-sm:bottom-[var(--kb-bottom,0px)]')
-    expect(content.getAttribute('class')).toContain('max-sm:max-h-[var(--kb-max,')
+    // Above the on-screen keyboard as every sheet is (edges.css).
+    expect(content.getAttribute('data-layer')).toBe('dialog')
     expect(content.getAttribute('class')).toContain('overflow-y-auto')
   })
 
@@ -428,6 +427,28 @@ describe('the dialog', () => {
     await settle(() => form() === null, 'the dialog to close')
     await settle(() => document.body.textContent!.includes(tfb.sent), 'the confirmation')
     expect(m!.fx.data.admin.feedback.items[0]!.text).toBe('Thank you for this app.')
+  })
+
+  it('keeps what was typed and chosen when it is closed, and drops it on Cancel or once sent', async () => {
+    await boot()
+    await openDialog()
+    const again = async () => {
+      await settle(() => form() === null, 'the dialog to close')
+      await openDialog()
+    }
+    await typeText('Half a sentence')
+    await click(radios('kind')[1])
+    await press(textarea(), 'Escape')
+    await again()
+    expect(textarea().value).toBe('Half a sentence')
+    expect(radios('kind')[1]!.checked).toBe(true)
+    await click([...form()!.querySelectorAll('button')].find((b) => b.textContent === tfb.cancel))
+    await again()
+    expect(textarea().value).toBe('')
+    await typeText('Sent this time')
+    await click(sendButton())
+    await again()
+    expect(textarea().value).toBe('')
   })
 
   it('tells a person at the daily limit so, in the page’s words, and keeps what they wrote', async () => {

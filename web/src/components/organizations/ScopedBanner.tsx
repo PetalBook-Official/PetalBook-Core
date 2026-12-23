@@ -64,7 +64,7 @@ export function ScopedBanner({ org }: { org: string }) {
       role="region"
       aria-label={torg.scoped.region}
       data-slot="scoped-banner"
-      className="fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-sky-700 pt-[env(safe-area-inset-top)] pr-[max(0.5rem,env(safe-area-inset-right),var(--tb-r,0px))] pl-[max(0.75rem,env(safe-area-inset-left),var(--tb-l,0px))] text-sm text-white shadow-sm dark:bg-sky-900"
+      className="window-banner fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-sky-700 text-sm text-white shadow-sm dark:bg-sky-900"
     >
       {'ref' in titleRow && <RowMenuButton className={onBanner} />}
       <Building2 className="size-4 shrink-0" aria-hidden="true" />

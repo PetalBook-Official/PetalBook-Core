@@ -189,6 +189,8 @@ type Space struct {
 	// rb remembers the service's rewrites of links, so that a save or a draft
 	// based on the rev before one is not a conflict (rebase.go).
 	rb *rebaseLog
+	// mb are the texts a save can be merged from (mergesave.go).
+	mb *mergeBases
 	// tagCfg is what was last read of the views in tags.yml (see views.go).
 	tagCfg tagCache
 	// daily is what was picked for the daily text (see daily.go).
@@ -511,7 +513,7 @@ func Open(opt Options) (*Space, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, moving: moving, stuck: stuck, unflushed: true}
+	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), mb: openMergeBases(stateDir), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, moving: moving, stuck: stuck, unflushed: true}
 	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A panic from here on leaves nothing open: the caller may recover it and

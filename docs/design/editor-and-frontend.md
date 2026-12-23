@@ -12,14 +12,24 @@
 - People who know Markdown can type shortcuts such as `#`, `-` and `>` directly.
 - **Links**: when the cursor is in a link, a small popover appears, where you can
   change the address, change the text, open it, or remove the link.
-- **The toolbar above the page** holds only the everyday formatting: undo, redo,
-  text style, bold, italic, strikethrough, code, link, the three lists, and a `+`
-  that starts the `/` menu at the cursor. Everything else is inserted from the
-  `/` menu. The table menu (rows, columns, alignment) is there only while the
-  cursor is in a table. Pictures are uploaded compressed or as they are by the
-  `/` menu's two image items ("Image", "Image, original size"); the choice is
-  remembered, as the toolbar's image menu remembered it, and is also in the
-  panel of a selected image and in the settings.
+- **The editing bar** (where it is goes by the size of the window: 8.6) has the
+  tools in one order: `+`; undo, redo; text style; bold, italic, strikethrough,
+  code, link; the three lists, outdent, indent; table, picture, code block,
+  quote, divider; link to a page, file, formula, formula block, footnote,
+  today's date; clear formatting. Where they do not all fit, they leave one at a
+  time, the least used first (date, footnote, the formulas, file, page, clearing,
+  the blocks, the lists, move down and up, then link, code, strikethrough, redo,
+  italic, bold, undo, text style), and are in the "…" menu in the same order; `+`
+  never leaves, and no button is ever cut. A wider row never has less in it. Where
+  all fit with room to spare, some say what they are beside their icon, a step at
+  a time: table and picture; file and formula; page, footnote and date; then code
+  block, quote, divider and formula block. "…" is always at the end, with Move up,
+  Move down, Duplicate and Delete. In a table, the table tool is the table menu
+  (rows, columns, alignment). Pictures are uploaded compressed or as they are by
+  the `/` menu's two image items ("Image", "Image, original size"); the choice is
+  remembered and is also in the panel of a selected image and in the settings.
+  While an on-screen keyboard is up, the bar's menus do not take the focus, so
+  it stays up.
 - **The `/` menu**: typing `/` at the start of a block or after a space (or `、`
   at the start of a block, which is what a Chinese input method writes for the
   key; after `、` only letters and digits filter, so `、表` stays text) opens a list at the cursor of what the block can be turned into (text,
@@ -211,7 +221,10 @@ here). The UI supports Chinese and English from the first phase.
 ### 8.2 Layout
 
 - **Left column**: space switcher, quick capture, search (⌘K),
-  inbox/recent/favorites, folder tree, tags. Can be collapsed.
+  inbox/recent/favorites, folder tree, tags. Can be collapsed. It starts open from
+  1024 px, and on a touch screen from 900 px where the window is more than 480 px
+  high; below that, and from 768 px, it starts collapsed. What a person chooses is
+  kept in the browser and wins.
 - **Middle**: folder view or the editor.
 - **Right column** (expanded on demand): properties, outline, backlinks, version
   history.
@@ -223,7 +236,16 @@ here). The UI supports Chinese and English from the first phase.
   and type properties, then the body.
 - The body has a limited width, with line height and letter spacing tuned for
   reading Chinese; two body fonts are offered, sans-serif and serif.
-- The top right shows the save state: "Draft saved", "Version saved", "Offline".
+- The save state is one icon beside the page's title in the top bar: in the title's
+  capsule on a phone, after the path on a wider window, at the start of a peek's
+  actions, and there while the history is open. A cloud is a server, a laptop this
+  computer; the shape, not the color, tells offline from a failure. Offline is only a
+  server that cannot be reached: any 5xx answer is a failure, and the text goes again
+  with the next typing or "Try again". A press says the
+  state in one sentence, with "Try again" or "Resolve…" where there is something to
+  do, and leaves the keyboard up. A screen reader hears a failure or a conflict as it
+  comes and the save after it, not autosaves. A state shows for a second at least,
+  so that typing does not make it flicker.
 - Focus mode: hide the side columns and leave only the text.
 
 ### 8.4 Folder view
@@ -258,6 +280,12 @@ the middle entry of the bar at the bottom ([apps.md §7.6](apps.md#76-the-bar-at
 Single column. The left column becomes a drawer, with navigation and quick
 capture at the bottom.
 
+Notifications and Me have no top bar here: the bar at the bottom says which of them
+is open, and they begin under the system's status. Their name is a heading for
+screen readers only. "Mark all as read" is a button at the end of the row of
+filters. Home's title is its greeting, with the name of the space in a small line
+over it; once that has scrolled away the name is in the bar, as a list's is.
+
 While editing with the on-screen keyboard up (the editor has the focus and the
 visible height is more than 120 px less than the window's), the editor's page is
 laid out inside what the keyboard leaves in view, and nothing of it is placed by
@@ -279,25 +307,58 @@ keyboard is recognized by the visual viewport being smaller than the window,
 which that would hide, every page would be laid out again on each keyboard, and
 the shell does not need it.
 
-The toolbar at the top of the page is hidden under 768 px while the bar is
-there. The bar holds `+` (starts the `/` menu), ⋮ (the block's actions), bold,
-italic, link, undo, redo, and "Done" (puts the keyboard away); every target is
-at least 44 px, and the bar scrolls sideways, with a fade, if it overflows. ⋮
-turns the bar itself into the block's actions, for the block with the cursor,
-which is outlined while they last: ← (back to the ordinary bar), move up, move
-down, duplicate, "Turn into" (only where the block can be turned into
-something), and delete, last and set apart. Move up and down can be pressed
-again and again and keep the mode, the block and its outline; duplicate, delete
-and a choice of "Turn into" go back to the ordinary bar, and so do the cursor
-leaving the block, `/`, Escape and the keyboard closing. Delete is one tap:
-Undo is in the ordinary bar. A move is told to assistive technology. The `/`
-menu and "Turn into" open a list in the row above the bar, as tall as its rows
-and at most 45% of the visible height or 18 rem; there is no list area while
-neither is open. None of this is a dialog or a sheet: those take the focus and
-the keyboard goes, so the buttons keep the focus in the text (a button that gets
-it anyway gives it straight back), and typing goes on filtering the `/` list.
-The line with the cursor stays in view: typing and the block's moves scroll the
-page's scroller (whose bottom is the bar's top) themselves, and the cursor is
+Where the editing bar is goes by the size of the window, not the kind of device
+(`barPlace.ts`):
+
+- **768 px wide and 600 px tall or more** (the height without the keyboard): at the
+  top of the page, and it stays there when the keyboard comes and goes. 600 leaves
+  five lines of text for keyboards up to about 390 px; measured in Chromium with a
+  faked keyboard, 11 whole lines at 1280x800 (keyboard 330) and 7 at 951x669
+  (keyboard 340).
+- **Narrower or lower, with the keyboard up**: above the keyboard, in the shell's
+  last row.
+- **A touch screen under 768 px** has no format bar at the top at all. The bar above
+  the keyboard is there for as long as the page is written in. It comes with the
+  keyboard. Where none comes within 0.8 s (the phone has a keyboard of its own) it
+  comes up at the bottom of the page, over the safe area, and it stays there when
+  the keyboard on the screen is put away; the shell is then as tall as the window.
+- A window of a computer made narrow has the format bar at the top.
+
+The page is laid out inside what the keyboard leaves wherever the bar is. When the
+window changes size (turned, split, folded) the bar moves; the text, the cursor
+and the focus stay, menus of the bar that goes close, and the link box stays.
+
+Where the keyboard leaves less than 300 px, as on a phone held sideways, the top bar
+goes away while the text is typed, and is back when the keyboard is gone. The text
+stays where it is on the screen. "Not saved", a failed save and a conflict are then
+said in a small mark at the top right corner (below the format bar where that is
+at the top); the connection is said at the bottom as
+always.
+
+Above the keyboard, a bar under 480 px of its own width is one row that is swiped
+sideways, with a fade: `+`, bold, italic, strikethrough, code, link, outdent,
+indent, Move up, Move down, undo, redo, clear formatting. A wider one has the
+tools in the shared order, leaving one at a time as at the top; what has left is in the sheet of "…", in a group "More" (the text style,
+lists, quote and code block are in "Turn into" already). Either way every tool is
+in the row or in one of the two sheets, and at the end are "…" and "Done", which
+puts the keyboard away. Both rows are one Tab stop with arrows, Home and End. To
+a finger a button of the bar is a box of 44 px, here as at the top, and two
+buttons are 8 px apart as drawn (`bars.css`): at the top with 2 px between the
+boxes, above the keyboard with the boxes touching, so that a phone's row shows six
+at 375 px and four at 320. The fade says that the row goes on.
+
+A sheet comes up from the bottom over the row: `+` (or a typed `/`) lists what can
+be inserted, "…" has the actions of the block with the cursor, which is outlined
+meanwhile (duplicate, delete, "More", "Table", "Turn into"). In a table the table
+tool opens it. A press on a sheet does its work and closes it; so do its close
+button, a tap outside, Escape and the cursor leaving the block. Delete is one tap,
+and Undo takes it back. A move is told to assistive technology. Text selected over
+several blocks is turned as a whole, as the format bar does. None of this is a
+dialog: that would take the focus and the keyboard would go, so the buttons keep
+the focus in the text (a button that gets it anyway gives it straight back), and
+typing goes on filtering the `/` list. The line with the cursor stays in view: typing, the arrow keys and the block's
+moves stop below the format bar at the top and above the bar at the bottom (the
+editor's scroll margin and the scroller's scroll padding), and the cursor is
 brought back into view when the scroller gets shorter under it (the keyboard
 opening, the list opening, the phone turning).
 There is no hover handle, no long press and no drag on a touch screen: Move up
@@ -362,3 +423,65 @@ rendered with a read-only editor plus highlight decorations. The comparison is
 computed in the browser on demand, only when the history panel is opened and a
 version is selected; the server only provides the version list and the file
 contents of a given version.
+
+### 8.8 The bars on a touch screen
+
+On a touch screen (`pointer: coarse`), whatever its size, the bars at the top have
+no lines and no boxes: what can be pressed floats over the page, and the page fades
+out under it. A computer keeps its lines and its bordered buttons. All of it is one
+stylesheet, `web/src/bars.css`.
+
+- **Three parts.** The way back or the button of the sidebar, the title, and the
+  buttons at the end. Under 768 px, touched or not, a document (its
+  source and history too) and a folder have Back alone at the start: no path anywhere
+  and no button of the sidebar. The name comes beside Back, on a touch screen in a
+  capsule of its own, once the big title has gone under the bar; folders and every
+  list have their name over the list for that (under 768 px), and home its greeting.
+  Nothing stands in the middle of the bar. A wide touch screen has the sidebar's
+  button, Back and the path. All that floats in the bar is 44 px high. A button alone
+  is a circle of that. Buttons that belong together share one capsule (`BarGroup`),
+  each in 44 px of it and 4 px at the ends, with no border or ground of their own. The
+  bell is a circle, and shares a capsule with the downloads where there are any. The
+  save state is an icon in the title's capsule (8.3). With large text on a phone a
+  round button takes no more than 12 % of the screen's width, and 44 px at least. The
+  main action of a list ("New page") keeps its color, with round ends. Icons are 20 px
+  and tap areas 44 px.
+- **What is selected.** One of several in a capsule (`BarChoice`: a list's views, a
+  document's editing modes) has a pill under it: 36 px high, as wide as its place of
+  46 px, round at the ends, 4 px inside the capsule. On a change it slides there in
+  200 ms and can turn on its way; with less motion, and when the buttons themselves
+  move (words, the text's size, folding) or none was chosen before, it is simply
+  there. Its color is the capsule's with about 13 % of the theme's primary color in it,
+  22 % on a dark page, less where a theme's icon would be under 3:1 against it (one
+  variable, `--bar-pill-tint`). The icon is in the theme's color with bolder lines. A
+  switch of its own (the star, solid when set) has no ground, and "…" is never under
+  the pill. With the system's colors the pill is gone and the chosen button has the
+  system's color for it. On a phone a list's views are two buttons, and one button
+  with a menu only where they do not fit.
+- **The format bar**, where it is at the top (8.6), is a capsule of 36 px in a strip
+  of its own, 12 px from the sides and 4 px from what is above and below; its "…"
+  is at the end. A narrow touch screen has none. Where nothing can be written there
+  is no strip.
+- **Ground.** On a light page the page's own, with a hair line and two soft shadows.
+  On a dark page a lighter one (oklch 0.26 with the plain theme; other themes mix it
+  from their own colors), as a shadow alone lifts nothing there.
+- **The fade.** The ground behind the top bar is whole from the very top of the
+  screen, the strip of the system's status too, to the lower edge of the lowest bar.
+  From there it fades out over 18 px, so that nothing shows between or beside the
+  capsules and nothing is cut off at an edge. The fade is there only while something
+  has scrolled under the bar, and comes and goes in 200 ms.
+- **Folding** is the same as anywhere (`topBarFold`), by the room the bar has and not by
+  the device. First the words of the buttons go. Then the buttons used least go into the
+  "…" menu: a document's links, reminder and history. Then the reading and editing
+  switch becomes one button, and last "Save version" and "Share" go into the menu. The star, that
+  one button, "…" and Back always stay, and the title is cut with an ellipsis. Home has no "…" menu, and its bar leaves room for "Share" at
+every width and size of text.
+- **The path** (from 768 px) never cuts a name to a few letters. The bar folds for
+  the current folder's name first. Where the names still do not all fit, the levels
+  in the middle go into "…", then all above the current folder, which stands whole;
+  where even that does not fit no path is drawn, only Back, and a screen reader
+  still has it.
+
+- **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
+  capsules have an outline, the bars their lines, and what is on has the system's
+  color for it.

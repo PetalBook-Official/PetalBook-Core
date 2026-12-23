@@ -2,19 +2,25 @@ import type { ConnectionMessages } from '../connectionTypes.ts'
 
 export const connectionEn: ConnectionMessages = {
   reach: {
+    offline: {
+      title: 'You are offline',
+      body: 'Check the network connection. The app keeps trying.',
+    },
     none: {
-      title: 'PetalBook cannot be reached.',
-      body: 'Check the network connection. Some networks, such as those in hotels, require you to sign in first.',
+      title: 'PetalBook cannot be reached',
+      body: 'Check your network, VPN or proxy. The app keeps trying.',
     },
     network: {
-      title: 'PetalBook cannot be reached through this network.',
-      body: 'The network may require you to sign in first.',
+      title: 'PetalBook cannot be reached through this network',
+      body: "The network may require you to sign in, or it intercepts the connection. Complete the network's sign-in, or use another network.",
     },
     server: {
-      title: 'PetalBook is temporarily unavailable.',
-      body: 'It reconnects automatically.',
+      title: 'PetalBook is temporarily unavailable',
+      body: 'The app keeps trying.',
     },
   },
+  notKept: 'This page is not kept on this device. It opens by itself when the connection returns.',
+  screen: 'Check the network connection. It opens by itself when the connection returns.',
   label: {
     away: 'Not connected',
     unstable: 'The connection is unstable.',
@@ -23,7 +29,7 @@ export const connectionEn: ConnectionMessages = {
   },
   tryAgain: 'Try again',
   // The title and the sentence after it, as one text.
-  whole: (title, body) => `${title} ${body}`,
+  whole: (title, body) => `${title}. ${body}`,
   part: 'This part could not be loaded.',
   write: {
     notSent: 'Not connected. The change was not made.',

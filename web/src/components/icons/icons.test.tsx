@@ -235,6 +235,13 @@ describe('the picker', () => {
     expect(document.querySelector('[data-slot="icon-picker"]')!.textContent).toContain(t.icons.noResults)
   })
 
+  it('keeps room for the icons in a low window, where the dialog scrolls', async () => {
+    await openPicker()
+    await menuFor()
+    expect(document.querySelector('[data-slot="icon-picker"]')!.className).toMatch(/\bmin-h-56\b/)
+    expect(document.querySelector('[data-layer="dialog"]')!.className).toContain('overflow-y-auto')
+  })
+
   it('keeps what is chosen in space.yml, draws it in the tree, and lists it first next time', async () => {
     await openPicker()
     await menuFor()

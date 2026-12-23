@@ -798,7 +798,12 @@ function DefaultsSection({
               </option>
             ))}
           </NativeSelect>
-          <Button type="submit" variant="outline" disabled={folder === '' || template === '' || setFolder.isPending}>
+          <Button
+            type="submit"
+            variant="outline"
+            className="justify-self-end"
+            disabled={folder === '' || template === '' || setFolder.isPending}
+          >
             {tt.defaults.setFolder}
           </Button>
         </form>

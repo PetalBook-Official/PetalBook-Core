@@ -13,7 +13,7 @@ import {
 import { useNavigate } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowRight, FileText, Loader2, Search, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, FileText, Loader2, Search, X } from 'lucide-react'
 import { keys, useSpaceId, useSpaces, useUrls } from '@/api/hooks'
 import { spaceApi } from '@/api/client'
 import { useSpaceState } from '@/components/layout/useSpaceState'
@@ -23,13 +23,14 @@ import { Button } from '@/components/ui/button'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { Arrive } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
+import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { FoundText, PlainText } from '@/components/files/EntryRows'
 import { ExcerptText } from '@/components/files/ExcerptText'
 import { ROW_FOUND, ROW_ICON, ROW_ONE } from '@/lib/listRow'
 import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
-import { useCloseWatcher } from '@/hooks/use-close-watcher'
+import { useLayer } from '@/lib/layers'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import { inShell, inPhoneApp } from '@/lib/shell'
@@ -62,13 +63,15 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 
 interface SearchControl {
   open: () => void
+  close: () => void
+  isOpen: boolean
 }
 const Ctx = createContext<SearchControl | null>(null)
 
 // What the sidebar's search box calls. Outside the provider (a test that mounts
 // the sidebar alone) it does nothing.
 export function useSearchDialog(): SearchControl {
-  return useContext(Ctx) ?? { open: () => {} }
+  return useContext(Ctx) ?? { open: () => {}, close: () => {}, isOpen: false }
 }
 
 // Another dialog is on screen (settings, the quick note): the shortcut must not
@@ -82,9 +85,7 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
   // Its results are of the space it was opened in, and open there: it goes when another is shown.
   const [open, setOpen, close] = useSpaceState<true>()
   const show = useCallback(() => setOpen(true), [setOpen])
-  // Only on a phone: a watcher takes Escape too, which with a keyboard is first the open menu's.
-  const phone = useIsMobile()
-  useCloseWatcher(open !== null && phone, close)
+  useLayer(open !== null, close)
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       // The editor takes ⌘K for its link box: a handled key is not the search's too.
@@ -98,7 +99,7 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [show])
-  const value = useMemo(() => ({ open: show }), [show])
+  const value = useMemo(() => ({ open: show, close, isOpen: open !== null }), [show, close, open])
   return (
     <Ctx.Provider value={value}>
       {children}
@@ -136,6 +137,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   // The reader's clock when the dialog opened; the date presets and the time
   // groups are worked out from it.
   const [now] = useState(() => new Date())
+  const phone = useIsMobile()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
 
@@ -225,17 +227,21 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 
   const filtered = text.trim() !== '' || hasFilters(filters)
   const showSort = text.trim() !== '' && scope === 'here'
+  // On a phone, with no bar at the bottom, the way to the rest ends a list that has more than it shows.
+  // Only of the answer to what is typed now: while another is on screen, it is not known.
+  const more = scope === 'here' && filtered && !typing && !query.isPlaceholderData && Boolean(query.data?.next)
 
   return (
     <DialogPrimitive.Root open onOpenChange={(o) => !o && onClose()}>
       <DialogPortal>
-        <DialogOverlay />
+        <DialogOverlay page />
         <DialogPrimitive.Popup
           data-slot="search-dialog"
           ref={ghost}
           data-search-dialog=""
+          data-layer="window"
           initialFocus={input}
-          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-popover text-sm text-popover-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:top-[10vh] md:left-1/2 md:h-[min(36rem,80dvh)] md:w-[min(58rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95"
+          className="fixed inset-0 z-50 flex flex-col overflow-x-hidden overflow-y-auto bg-popover text-sm text-popover-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:h-[min(36rem,80dvh)] md:w-[min(58rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95"
         >
           <DialogTitle className="sr-only">{t.search.title}</DialogTitle>
           <div className="flex items-center gap-2 border-b px-3">
@@ -265,31 +271,27 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               <span className="sr-only">{t.common.close}</span>
             </DialogPrimitive.Close>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
-            {several && <ScopeSwitch value={scope} onChange={setChosen} className="max-md:w-full" />}
-            {scope === 'here' && <FilterChips filters={filters} onChange={setFilters} />}
-            {/* Its room is kept while there are no words to sort by, so nothing below moves when they are typed. */}
-            {showSort ? (
-              <div className="w-36 pb-fade">
-                <NativeSelect
-                  className="h-7 text-xs"
-                  aria-label={t.search.sortLabel}
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value as SearchSort)}
-                >
-                  <option value="relevance">{t.search.sorts.relevance}</option>
-                  <option value="updated">{t.search.sorts.updated}</option>
-                </NativeSelect>
-              </div>
-            ) : (
-              scope === 'here' && (
-                <div data-slot="sort-room" aria-hidden="true" className="h-7 w-36 pointer-coarse:h-9" />
-              )
+          <div
+            className={`flex flex-wrap items-center justify-between border-b px-3 ${phone ? 'gap-3 py-2.5' : 'gap-2 py-2'}`}
+          >
+            {several && <ScopeSwitch value={scope} onChange={setChosen} compact={phone} className="max-md:w-full" />}
+            {scope === 'here' && (
+              <ChipRow phone={phone}>
+                <FilterChips filters={filters} onChange={setFilters} />
+                {showSort ? (
+                  <SortChoice phone={phone} value={sort} onChange={setSort} />
+                ) : (
+                  // Its room is kept while there are no words to sort by, so nothing below moves when they are typed. A
+                  // phone needs none: the sort joins the end of the chips' line.
+                  !phone && <div data-slot="sort-room" aria-hidden="true" className="h-7 w-36 pointer-coarse:h-9" />
+                )}
+              </ChipRow>
             )}
           </div>
-          <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-40 flex-1">
             <div
               ref={list}
+              data-pane-scroll=""
               className="min-w-0 flex-1 overflow-y-auto overscroll-contain @container"
               aria-busy={refreshing}
             >
@@ -381,46 +383,120 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                       ))}
                     </ul>
                   )}
+                  {/* After the list, not in it: it is no option, and the arrows go round the options alone. */}
+                  {phone && more && (
+                    <div className="px-1.5 pb-1.5">
+                      <Button variant="ghost" className="w-full text-muted-foreground" onClick={seeAll}>
+                        {t.search.seeAll}
+                        <ArrowRight />
+                      </Button>
+                    </div>
+                  )}
                 </Arrive>
               )}
             </div>
             <Preview page={active} />
           </div>
-          <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
-            <span className="hidden items-center gap-1.5 md:flex">
-              <Kbd>↑</Kbd>
-              <Kbd>↓</Kbd>
-              {t.search.hintMove}
-              <Kbd>↵</Kbd>
-              {t.search.hintOpen}
-              {!inPhoneApp() && (
-                <>
-                  <Kbd>{isMac ? '⌘↵' : 'Ctrl+↵'}</Kbd>
-                  {inShell() ? t.search.hintNewTabInApp : t.search.hintNewTab}
-                </>
-              )}
-              <Kbd>Esc</Kbd>
-              {t.search.hintClose}
-            </span>
-            {/* There from the start, unseen: the bar keeps its height. */}
-            <Button
-              variant="ghost"
-              size="sm"
-              className={filtered ? 'ml-auto pb-fade' : 'invisible ml-auto'}
-              aria-hidden={!filtered || undefined}
-              onClick={seeAll}
-            >
-              {filtered && (
-                <>
-                  {t.search.seeAll}
-                  <ArrowRight />
-                </>
-              )}
-            </Button>
-          </div>
+          {!phone && (
+            <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <Kbd>↑</Kbd>
+                <Kbd>↓</Kbd>
+                {t.search.hintMove}
+                <Kbd>↵</Kbd>
+                {t.search.hintOpen}
+                {!inPhoneApp() && (
+                  <>
+                    <Kbd>{isMac ? '⌘↵' : 'Ctrl+↵'}</Kbd>
+                    {inShell() ? t.search.hintNewTabInApp : t.search.hintNewTab}
+                  </>
+                )}
+                <Kbd>Esc</Kbd>
+                {t.search.hintClose}
+              </span>
+              {/* There from the start, unseen: the bar keeps its height. */}
+              <Button
+                variant="ghost"
+                size="sm"
+                className={filtered ? 'ml-auto pb-fade' : 'invisible ml-auto'}
+                aria-hidden={!filtered || undefined}
+                onClick={seeAll}
+              >
+                {filtered && (
+                  <>
+                    {t.search.seeAll}
+                    <ArrowRight />
+                  </>
+                )}
+              </Button>
+            </div>
+          )}
         </DialogPrimitive.Popup>
       </DialogPortal>
     </DialogPrimitive.Root>
+  )
+}
+
+// The line of the chips and the sort. On a phone it is one row from edge to edge that scrolls sideways, fading where
+// there is more (the room above and below is the chips' tap area, which a scroller would cut); wider, it is no box of
+// its own, and the two lie in the row around them.
+function ChipRow({ phone, children }: { phone: boolean; children: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null)
+  useScrollFade(strip)
+  return (
+    <div
+      ref={strip}
+      data-slot="search-chips"
+      className={
+        phone
+          ? `${scrollFadeClass} -mx-3 -my-1.5 flex w-[calc(100%+1.5rem)] items-center gap-1.5 px-3 py-1.5`
+          : 'contents'
+      }
+    >
+      {children}
+    </div>
+  )
+}
+
+// The order of the results. On a phone it looks like one more chip: the select itself lies over it unseen, 44 px high,
+// with the large text that keeps iOS from zooming in on it.
+function SortChoice({
+  phone,
+  value,
+  onChange,
+}: {
+  phone: boolean
+  value: SearchSort
+  onChange: (v: SearchSort) => void
+}) {
+  return (
+    <div
+      className={
+        phone
+          ? 'relative h-8 shrink-0 rounded-full border pb-fade has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring/50'
+          : 'w-36 pb-fade'
+      }
+    >
+      {phone && (
+        <span
+          aria-hidden="true"
+          className="flex h-full items-center gap-1.5 px-2.5 text-[0.8125rem] whitespace-nowrap text-muted-foreground"
+        >
+          {t.search.sorts[value]}
+          <ChevronDown className="size-3 opacity-60" />
+        </span>
+      )}
+      <NativeSelect
+        className={phone ? 'h-11!' : 'h-7 text-xs'}
+        wrapperClassName={phone ? 'absolute inset-x-0 top-1/2 h-11 -translate-y-1/2 opacity-0' : undefined}
+        aria-label={t.search.sortLabel}
+        value={value}
+        onChange={(e) => onChange(e.target.value as SearchSort)}
+      >
+        <option value="relevance">{t.search.sorts.relevance}</option>
+        <option value="updated">{t.search.sorts.updated}</option>
+      </NativeSelect>
+    </div>
   )
 }
 

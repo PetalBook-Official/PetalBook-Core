@@ -1,126 +1,49 @@
-import { Component, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import { useEditorState } from '@tiptap/react'
-import {
-  ArrowDown,
-  ArrowUp,
-  Bold,
-  Code,
-  Copy,
-  Italic,
-  Link2,
-  MoreVertical,
-  Plus,
-  Redo2,
-  Strikethrough,
-  Trash2,
-  Undo2,
-  X,
-} from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Copy, MoreHorizontal, Trash2, X } from 'lucide-react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
+import { makeGhost } from '@/components/ui/exitGhost'
+import { EASE, flow, motionOk, MS } from '@/lib/motion'
+import { useLayer } from '@/lib/layers'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
-import { UrlInput } from './BubbleToolbar'
-import { keepFocus } from './keepFocus'
+import { keepFocus, keepTextFocus } from './keepFocus'
+import { revealCaret } from './keyboardShell'
+import { GROUPS, SWIPED, useEditTools, wordOf, type ToolId } from './editTools'
+import { HeadingMenu } from './EditorToolbar'
+import { BarButton, ToolButton, ToolRow, touchPlace, useToolFit } from './ToolRow'
+import { onToolbarKeyDown, useRovingToolbar } from './toolbarRoving'
+import { useTableTiles, type Tile } from './table/tableTiles'
 import { BLOCK_ACTION_META, actOnBlock, blockHandleOf, outlineBlock, type BlockAction } from './block/BlockHandle'
 import { canTurn, turnChoices } from './block/BlockHandleLayer'
-import { canMove, selectedBlock } from './block/blockOps'
-import { COMMANDS, labelOf, turnInto } from './slash/commands'
+import { selectedBlock, type Block } from './block/blockOps'
+import { canRun, COMMANDS, labelOf, turnInto, type CommandId, type SlashCommand } from './slash/commands'
 import { COMMAND_ICONS } from './slash/SlashMenu'
 import { useSwipeHint } from './swipeHint'
 import { openSlashMenu, slashOf } from './slash/slashTrigger'
 
-// On a phone the tools sit above the on-screen keyboard: the toolbar at the top of the page is out of sight there,
-// and out of reach of a thumb. The bar is the last row of the page's shell, which is laid out inside what the
-// keyboard leaves in view (keyboardShell.ts): it is in the normal flow, and nothing places it by script.
+// In a window that is narrow or low the tools sit above the on-screen keyboard, in reach of a thumb (barPlace.ts), and
+// there are no others: every tool of the format bar at the top of the page (EditorToolbar) is in this bar or in one of
+// its sheets. A narrow touch window has no format bar at the top at all, and with a keyboard of its own has this one at
+// the bottom of the page. The bar is the last row of the page's shell, which is laid out inside what the keyboard leaves
+// in view (keyboardShell.ts): it is in the normal flow, and nothing places it by script.
 //
-// The bar is one row that is swiped sideways; what does not fit a row comes up from the bottom as a sheet over the
-// page, in the bar's own color so that it reads as the bar grown taller: what can be inserted (+, or a typed `/`), and the actions of the block with the cursor (⋮, at the end of
+// A bar narrower than SWIPE_MAX is one row that is swiped sideways, the everyday tools first; a wider one has the tools
+// in the order of the format bar, and what does not fit it is in the sheet of its "…". What does not fit a row comes up from the bottom as a sheet over the
+// page, in the bar's own color so that it reads as the bar grown taller: what can be inserted (+, or a typed `/`), and the actions of the block with the cursor ("…", at the end of
 // the bar; the block is outlined while it lasts). A sheet is drawn over the bar and never takes the focus: the
 // keyboard stays up under it, so typing goes on filtering what + lists, and nothing jumps when it closes.
 
-// Whether the editor is being written in: it has the focus (or something of the bar, a box for a link, does).
-function useEditing(editor: Editor | null): boolean {
-  const [editing, setEditing] = useState(false)
-  useEffect(() => {
-    if (!editor) return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const check = () => {
-      clearTimeout(timer)
-      // Focus is between two elements for a moment when it moves; what it settled on is what counts.
-      timer = setTimeout(() => {
-        setEditing(!editor.isDestroyed && (editor.isFocused || !!document.activeElement?.closest('[data-editor-bar]')))
-      }, 0)
-    }
-    editor.on('focus', check)
-    editor.on('blur', check)
-    document.addEventListener('focusin', check)
-    document.addEventListener('focusout', check)
-    return () => {
-      clearTimeout(timer)
-      editor.off('focus', check)
-      editor.off('blur', check)
-      document.removeEventListener('focusin', check)
-      document.removeEventListener('focusout', check)
-    }
-  }, [editor])
-  return editing
-}
+// A bar narrower than this is swiped. Under it even the everyday tools would leave the row: "+", undo, redo, the text
+// style, bold and italic with the end of the bar take about 452 px.
+const SWIPE_MAX = 480
+const GROUPS_WITHOUT_PAGES = GROUPS.map((ids) => ids.filter((id) => id !== 'page'))
 
-// Whether the bar is up: the keyboard is, and the editor is being written in. It comes with the keyboard, stays while
-// the phone is turned, and goes when the writing ends (at once) or the keyboard is really gone (use-visual-viewport.ts).
-export function useKeyboardBar(editor: Editor | null): boolean {
-  const keyboard = useKeyboardOpen()
-  const editing = useEditing(editor)
-  return !!editor && editing && keyboard && editor.isEditable
-}
-
-// The line with the cursor stays in view when the page's scroller gets shorter under it: the keyboard opening (the
-// shell taking the page in), the phone turning, and when a sheet comes up over the end of the page. Typing and the block's moves
-// scroll it into view themselves (the editor scrolls the scroller, whose bottom is the top of the bar), so this
-// runs only on those changes of size, never on a scroll.
-function useCaretInView(editor: Editor, sheetOpen: boolean) {
-  const reveal = useRef(() => {})
-  useEffect(() => {
-    let frame = 0
-    const scroller = editor.view.dom.closest<HTMLElement>('[data-keyboard-scroller]')
-    const show = () => {
-      if (editor.isDestroyed || !scroller) return
-      let caret: { top: number; bottom: number }
-      try {
-        caret = editor.view.coordsAtPos(editor.state.selection.head)
-      } catch {
-        return
-      }
-      const box = scroller.getBoundingClientRect()
-      // A sheet that is up covers the end of the page: the line is kept above it, where there is room.
-      const sheet = document.querySelector('[data-keyboard-list]:not(.hidden)')?.getBoundingClientRect()
-      const bottom = sheet && sheet.height > 0 ? Math.min(box.bottom, sheet.top) : box.bottom
-      const below = caret.bottom - (bottom - 8)
-      const above = box.top + 8 - caret.top
-      if (below > 0) scroller.scrollTop += below
-      else if (above > 0) scroller.scrollTop -= above
-    }
-    reveal.current = () => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(show)
-    }
-    // At once, before the new size is painted: a frame later the line would be seen to move a second time.
-    // (Where there is no ResizeObserver, a test environment say, only the list opening is followed.)
-    const ro = !scroller || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(show)
-    if (scroller) ro?.observe(scroller)
-    return () => {
-      cancelAnimationFrame(frame)
-      ro?.disconnect()
-    }
-  }, [editor])
-  useEffect(() => reveal.current(), [sheetOpen])
-}
+type Pickers = Parameters<typeof useEditTools>[1]['pickers']
 
 // A sheet goes down as it came up. What was in it is gone the moment it closes (the `/` menu takes its list away,
 // the block's actions end), so what goes down is a picture of it: a copy of the sheet as it stood just before the
@@ -184,7 +107,11 @@ function useSheetTouch(root: React.RefObject<HTMLElement | null>, open: boolean)
 // In landscape a phone's camera and round corners take a strip at its sides: what can be pressed keeps out of it. Only
 // as much as the shell reaches into it (beside a sidebar, or in a panel, it may not).
 const sideInsets =
-  'pl-[max(0px,calc(env(safe-area-inset-left,0px)-var(--kb-left,0px)))] pr-[max(0px,calc(env(safe-area-inset-right,0px)-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
+  'pl-[max(0px,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0px,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
+
+// The bar's own first and last buttons keep out of the round corners too (4 px of it are the row's).
+const barInsets =
+  'pl-[max(0.5rem,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0.5rem,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
 // A keyboard with an arrow down: a bare arrow is what the system's keyboards have for "more", right below.
 function KeyboardDown() {
@@ -204,50 +131,46 @@ function KeyboardDown() {
   )
 }
 
-function BarButton({
-  editor,
-  label,
-  active,
-  expanded,
-  disabled,
-  className,
-  onClick,
-  children,
-}: {
-  editor: Editor
-  label: string
-  active?: boolean
-  expanded?: boolean
-  disabled?: boolean
-  className?: string
-  onClick?: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      aria-pressed={active}
-      aria-expanded={expanded}
-      disabled={disabled}
-      // A press on the bar does not take the focus from the text: the keyboard stays up.
-      {...keepFocus(editor)}
-      onClick={onClick}
-      className={cn(
-        // (A finger has no hover: the press itself has to show.)
-        'size-11 shrink-0 transition-all active:scale-90 active:bg-muted',
-        active || expanded ? 'bg-muted text-foreground' : 'text-muted-foreground',
-        className,
-      )}
-    >
-      {children}
-    </Button>
-  )
+// With a keyboard on the screen the bar comes and goes with that. Without one it comes up from the bottom by itself, and a
+// picture of it goes back down.
+function useBarMotion(row: React.RefObject<HTMLElement | null>) {
+  const keyboard = useKeyboardOpen()
+  const latest = useRef(keyboard)
+  useLayoutEffect(() => {
+    latest.current = keyboard
+  }, [keyboard])
+  useLayoutEffect(() => {
+    const el = row.current
+    const moves = () => !latest.current && motionOk()
+    if (!el) return
+    if (moves()) flow(el, { translate: '0 100%' }, { ms: MS.slow })
+    return () => {
+      const { top, left, width, height } = el.getBoundingClientRect()
+      if (!moves() || height === 0) return
+      const ghost = makeGhost(el)
+      Object.assign(ghost.style, {
+        position: 'fixed',
+        top: `${top}px`,
+        left: `${left}px`,
+        width: `${width}px`,
+        zIndex: 40,
+      })
+      document.body.append(ghost)
+      const down = [{ translate: '0 0' }, { translate: '0 100%' }]
+      flow(ghost, down, { ms: MS.fast, ease: EASE.leave, keep: true }).onfinish = () => ghost.remove()
+    }
+  }, [row])
 }
 
-export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: HTMLElement | null) => void }) {
+export function KeyboardBar({
+  editor,
+  pickers,
+  onDock,
+}: {
+  editor: Editor
+  pickers: Pickers
+  onDock: (el: HTMLElement | null) => void
+}) {
   const fine = useFinePointer()
   const slash = slashOf(editor)
   const slashOpen = useSyncExternalStore(
@@ -268,12 +191,22 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
   // (A hardware keyboard's Ctrl+/ on a touch device asks for it too; a mouse has the menu beside the block.)
   const blockOpen = asked === 'bar' || (asked === 'keyboard' && !fine)
   const sheetOpen = slashOpen || blockOpen
-  useCaretInView(editor, sheetOpen)
+  // A sheet covers the end of the page: the line with the cursor is brought above it.
+  useEffect(() => revealCaret(editor), [editor, sheetOpen])
   const root = useRef<HTMLDivElement>(null)
+  // The row's own width says whether it is swiped or holds what fits (a panel may be narrower than the window).
+  const [row, measure, fit] = useToolFit('pageLinkPicker' in editor.storage ? GROUPS : GROUPS_WITHOUT_PAGES, {
+    from: SWIPE_MAX,
+    pad: 4,
+  })
+  useBarMotion(row)
+  const gone = fit.roomy ? fit.groups.flat().filter((id) => !fit.shown(id)) : []
   const sheet = useRef<HTMLDivElement>(null)
   useSheetTouch(root, sheetOpen)
 
   const closeBlock = () => handle.set({ menu: null })
+  // The phone's back closes the block's sheet. Not the `/` menu's: it comes and goes with what is typed.
+  useLayer(blockOpen, closeBlock)
   const closeSheet = () => {
     if (slashOpen) slash.dismiss()
     if (blockOpen) closeBlock()
@@ -298,7 +231,8 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
       const now = selectedBlock(editor.state)?.pos ?? null
       if (transaction.getMeta(BLOCK_ACTION_META)) at = now
       else if (at !== null) at = transaction.mapping.map(at, 1)
-      if (now === null || now !== at) blockHandleOf(editor).set({ menu: null })
+      // (With no block, in a footnote, the sheet has tiles all the same: it stays until there is one.)
+      if (now !== at) blockHandleOf(editor).set({ menu: null })
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -323,6 +257,7 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
       ref={root}
       data-editor-bar
       className="relative flex flex-col"
+      onMouseDown={keepTextFocus}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && blockOpen) {
           e.preventDefault()
@@ -348,7 +283,7 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
           ref={sheet}
           data-keyboard-list
           className={cn(
-            'absolute inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--vvh,100dvh)-3.5rem)] flex-col overflow-hidden rounded-t-2xl border-t bg-background text-foreground shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.12)]',
+            'absolute inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--vvh,100dvh)-max(3.5rem,var(--safe-top)+0.5rem))] flex-col overflow-hidden rounded-t-2xl border-t bg-background pb-(--view-under) text-foreground shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.12)]',
             // (A display that changes starts the animation again each time it opens.)
             sideInsets,
             sheetOpen ? 'pb-bar-sheet-up' : 'hidden',
@@ -364,16 +299,26 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
           </div>
           {/* The `/` menu draws what can be inserted here. */}
           <div ref={onDock} className={cn('flex min-h-0 flex-col', !slashOpen && 'hidden')} />
-          {blockOpen && <BlockSheet editor={editor} onDone={closeBlock} />}
+          {blockOpen && <BlockSheet editor={editor} pickers={pickers} gone={gone} onDone={closeBlock} />}
         </div>
       </SheetExit>
       <div
+        ref={row}
         role="toolbar"
         aria-label={t.keyboardBar.label}
-        className={cn('flex h-12 touch-pan-x items-center border-t bg-background/95 backdrop-blur', sideInsets)}
+        onKeyDown={onToolbarKeyDown}
+        className={cn(
+          'flex h-[calc(3rem+var(--view-under))] touch-pan-x items-center border-t bg-background/95 pb-(--view-under) backdrop-blur',
+          barInsets,
+        )}
       >
         <MainRow
           editor={editor}
+          pickers={pickers}
+          row={row}
+          measure={measure}
+          fit={fit}
+          gone={gone}
           blockOpen={blockOpen}
           onInsert={() => {
             closeBlock()
@@ -389,195 +334,226 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
   )
 }
 
+type Fit = ReturnType<typeof useToolFit>
+
 function MainRow({
   editor,
+  pickers,
+  row,
+  measure,
+  fit,
+  gone,
   blockOpen,
   onInsert,
   onBlock,
 }: {
   editor: Editor
+  pickers: Pickers
+  row: Fit[0]
+  measure: Fit[1]
+  fit: Fit[2]
+  gone: ToolId[]
   blockOpen: boolean
   onInsert: () => void
   onBlock: () => void
 }) {
-  const fade = useRef<HTMLDivElement>(null)
-  useScrollFade(fade)
-  // That the row goes on past the edge has to show (swipeHint.ts).
-  useSwipeHint(fade)
-  const [linkOpen, setLinkOpen] = useState(false)
-  const s = useEditorState({
-    editor,
-    selector: ({ editor: e }) => {
-      const block = selectedBlock(e.state)
-      return {
-        bold: e.isActive('bold'),
-        italic: e.isActive('italic'),
-        strike: e.isActive('strike'),
-        code: e.isActive('code'),
-        link: e.isActive('link'),
-        href: (e.getAttributes('link').href as string | undefined) ?? '',
-        canMark: e.can().toggleBold(),
-        canCode: e.can().toggleCode(),
-        canLink: e.can().setLink({ href: 'https://example.com' }) && (!e.state.selection.empty || e.isActive('link')),
-        canUndo: e.can().undo(),
-        canRedo: e.can().redo(),
-        hasBlock: block !== null,
-        up: block !== null && canMove(e.state.doc, block, -1),
-        down: block !== null && canMove(e.state.doc, block, 1),
-        canInsert: !e.isActive('codeBlock') && !e.isActive('code'),
-      }
-    },
-  })
-  const move = (action: BlockAction) => () => {
-    const block = selectedBlock(editor.state)
-    if (block) actOnBlock(editor, block, action)
+  useRovingToolbar(row)
+  const tools = useEditTools(editor, { seen: (id) => fit.roomy && fit.shown(id), pickers })
+  const s = tools.state
+  const items = { ...tools.items, plus: { ...tools.items.plus, run: onInsert } }
+  // In a table the table tool is the sheet, which has the table's tiles.
+  if (s.table)
+    items.table = { ...items.table, label: t.toolbar.table, active: true, disabled: s.codeBlock, run: onBlock }
+  const hasTiles = sheetTools(gone, s.table).length > 0
+  // Always in reach, at the end: more for this block, and the keyboard away.
+  const end = (narrow: boolean) => (
+    <div className="flex shrink-0 items-center gap-0 border-l px-0">
+      <BarButton
+        editor={editor}
+        label={t.keyboardBar.block}
+        expanded={blockOpen}
+        data-more
+        disabled={!s.hasBlock && !hasTiles}
+        className={cn(narrow && 'w-10', touchPlace)}
+        onClick={onBlock}
+      >
+        <MoreHorizontal />
+      </BarButton>
+      <BarButton
+        editor={editor}
+        label={t.keyboardBar.done}
+        className={cn(narrow && 'w-10', touchPlace)}
+        onClick={() => editor.commands.blur()}
+      >
+        <KeyboardDown />
+      </BarButton>
+    </div>
+  )
+  if (!fit.roomy)
+    return (
+      <>
+        <SwipedRow>
+          {SWIPED.map((id) => (
+            <ToolButton key={id} editor={editor} item={items[id]} keyboard="swiped" />
+          ))}
+        </SwipedRow>
+        {end(false)}
+      </>
+    )
+  const draw = (id: ToolId, { word, measure: measuring }: { word: boolean; measure: boolean }) => {
+    if (id !== 'style')
+      return <ToolButton editor={editor} item={items[id]} keyboard="fitted" word={word ? wordOf(id) : undefined} />
+    return measuring ? (
+      <span data-tool="style" className="inline-block h-11 w-[6.5rem] shrink-0" />
+    ) : (
+      <HeadingMenu
+        editor={editor}
+        level={s.level}
+        disabled={s.table || s.codeBlock}
+        held
+        className="h-11 pointer-coarse:h-(--bar-tool)"
+      />
+    )
   }
   return (
     <>
-      {/* The row that is swiped sideways. */}
-      <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0.5 px-1`}>
-        <BarButton editor={editor} label={t.toolbar.insert} disabled={!s.canInsert} onClick={onInsert}>
-          <Plus />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.bold}
-          active={s.bold}
-          disabled={!s.canMark}
-          onClick={() => editor.chain().focus().toggleBold().run()}
-        >
-          <Bold />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.italic}
-          active={s.italic}
-          disabled={!s.canMark}
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-        >
-          <Italic />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.strike}
-          active={s.strike}
-          disabled={!s.canMark}
-          onClick={() => editor.chain().focus().toggleStrike().run()}
-        >
-          <Strikethrough />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.code}
-          active={s.code}
-          disabled={!s.canCode}
-          onClick={() => editor.chain().focus().toggleCode().run()}
-        >
-          <Code />
-        </BarButton>
-        <Popover open={linkOpen} onOpenChange={setLinkOpen}>
-          <PopoverTrigger
-            disabled={!s.canLink}
-            aria-label={t.toolbar.link}
-            aria-pressed={s.link}
-            onPointerDown={(e) => e.preventDefault()}
-            onMouseDown={(e) => e.preventDefault()}
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  'size-11 shrink-0 transition-all active:scale-90 active:bg-muted',
-                  s.link ? 'bg-muted text-foreground' : 'text-muted-foreground',
-                )}
-              />
-            }
-          >
-            <Link2 />
-          </PopoverTrigger>
-          <PopoverContent
-            contain={false}
-            side="top"
-            align="start"
-            data-editor-bar
-            className="w-auto max-w-[calc(100vw-1rem)] flex-row items-center gap-0.5 p-1"
-          >
-            <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkOpen(false)} />
-          </PopoverContent>
-        </Popover>
-        {/* Moving the block is in the row, not in the sheet: it is pressed again and again, with the block in
-            sight. */}
-        <BarButton editor={editor} label={t.block.moveUp} disabled={!s.up} onClick={move('up')}>
-          <ArrowUp />
-        </BarButton>
-        <BarButton editor={editor} label={t.block.moveDown} disabled={!s.down} onClick={move('down')}>
-          <ArrowDown />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.undo}
-          disabled={!s.canUndo}
-          onClick={() => editor.chain().focus().undo().run()}
-        >
-          <Undo2 />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.redo}
-          disabled={!s.canRedo}
-          onClick={() => editor.chain().focus().redo().run()}
-        >
-          <Redo2 />
-        </BarButton>
-      </div>
-      {/* Always in reach, at the end: more for this block, and the keyboard away. */}
-      <div className="flex shrink-0 items-center border-l px-1">
-        <BarButton
-          editor={editor}
-          label={t.keyboardBar.block}
-          expanded={blockOpen}
-          disabled={!s.hasBlock}
-          onClick={onBlock}
-        >
-          <MoreVertical />
-        </BarButton>
-        <BarButton editor={editor} label={t.keyboardBar.done} onClick={() => editor.commands.blur()}>
-          <KeyboardDown />
-        </BarButton>
-      </div>
+      <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="gap-0 pl-1" />
+      {end(true)}
     </>
   )
 }
 
-// What the sheet lists for the block with the cursor: a copy of it, its removal, and what it can be turned into.
-// Each closes the sheet. Delete is one tap: Undo, in the bar, brings the block back, and a question first would
-// make every delete two taps.
-function BlockSheet({ editor, onDone }: { editor: Editor; onDone: () => void }) {
+// The row that is swiped sideways. Moving the block is in it, not in the sheet: it is pressed again and again, with the
+// block in sight.
+function SwipedRow({ children }: { children: ReactNode }) {
+  const fade = useRef<HTMLDivElement>(null)
+  useScrollFade(fade)
+  // That the row goes on past the edge has to show (swipeHint.ts).
+  useSwipeHint(fade)
+  return (
+    <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0 px-1`}>
+      {children}
+    </div>
+  )
+}
+
+// What a list, a quote or a code block is while the cursor is in one: on, and pressed again it is gone, as in the format bar.
+const NODES: Partial<Record<CommandId, string>> = {
+  bullet: 'bulletList',
+  ordered: 'orderedList',
+  task: 'taskList',
+  quote: 'blockquote',
+  code: 'codeBlock',
+}
+const isOn = (e: Editor, c: SlashCommand) => NODES[c.id] !== undefined && e.isActive(NODES[c.id]!)
+// Text over more than one block is turned as a whole; else the block with the cursor is.
+const spansBlocks = (e: Editor) => {
+  const { $from, $to, empty } = e.state.selection
+  return !empty && !$from.sameParent($to)
+}
+const turnsBlock = (e: Editor, block: Block | null): block is Block =>
+  block !== null && canTurn(block) && !spansBlocks(e)
+
+function turnTiles(e: Editor): SlashCommand[] {
+  // Code is code or plain text, and nothing else.
+  if (e.isActive('codeBlock')) return COMMANDS.filter((c) => c.id === 'code')
+  const block = selectedBlock(e.state)
+  const choices = turnsBlock(e, block)
+    ? turnChoices(e, block)
+    : COMMANDS.filter((c) => c.group === 'turn' && canRun(e, c))
+  return COMMANDS.filter((c) => choices.includes(c) || (c.group === 'turn' && isOn(e, c)))
+}
+
+function turn(editor: Editor, c: SlashCommand) {
+  const block = selectedBlock(editor.state)
+  if (!isOn(editor, c) && turnsBlock(editor, block)) turnInto(editor, c, block.pos)
+  else c.chain!(editor.chain().focus()).run()
+}
+
+const pressed = 'transition-[background-color,scale] duration-fast active:scale-[0.97] active:bg-accent'
+
+function Tiles({ editor, label, tiles, onDone }: { editor: Editor; label: string; tiles: Tile[]; onDone: () => void }) {
+  if (tiles.length === 0) return null
+  return (
+    <div role="group" aria-label={label}>
+      <div aria-hidden className="px-2 pt-3 pb-1 text-xs text-muted-foreground">
+        {label}
+      </div>
+      <div className="grid grid-cols-4 gap-0.5">
+        {tiles.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            {...keepFocus(editor)}
+            aria-pressed={c.active}
+            disabled={c.disabled}
+            onClick={() => {
+              c.run()
+              onDone()
+            }}
+            className={cn(
+              'flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 py-1.5 text-center text-xs leading-tight disabled:opacity-50 [&>svg]:size-5 [&>svg]:shrink-0',
+              c.active && 'bg-muted',
+              c.danger ? 'text-destructive' : '[&>svg]:text-muted-foreground',
+              pressed,
+            )}
+          >
+            {c.icon}
+            <span className="line-clamp-2 w-full break-words">{c.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// What the sheet has of the tools the row has no room for: not what "Turn into" has already, and in a table not the
+// table tool, whose tiles are there.
+const TURNED: ReadonlySet<ToolId> = new Set(['style', 'bullet', 'ordered', 'task', 'quote', 'codeBlock'])
+const sheetTools = (gone: ToolId[], inTable: boolean) =>
+  gone.filter((id): id is Exclude<ToolId, 'style'> => !TURNED.has(id) && !(inTable && id === 'table'))
+
+// What the sheet lists for the block with the cursor: a copy of it, its removal, in a table what the format bar's table
+// menu has for the cell, and what the block can be turned into. Each closes the sheet. Delete is one tap: Undo, in the
+// bar, brings the block back, and a question first would make every delete two taps.
+function BlockSheet({
+  editor,
+  pickers,
+  gone,
+  onDone,
+}: {
+  editor: Editor
+  pickers: Pickers
+  // What the bar has no room for.
+  gone: ToolId[]
+  onDone: () => void
+}) {
+  const tools = useEditTools(editor, { seen: () => true, pickers })
+  const more = sheetTools(gone, tools.state.table).map((id): Tile => tools.items[id])
   const s = useEditorState({
     editor,
-    selector: ({ editor: e }) => {
-      const block = selectedBlock(e.state)
-      return {
-        has: block !== null,
-        // (Joined: the selector's value is compared as it is, and a new array each time would draw this again.)
-        turn:
-          block && canTurn(block)
-            ? turnChoices(e, block)
-                .map((c) => c.id)
-                .join(' ')
-            : '',
-      }
-    },
+    selector: ({ editor: e }) => ({
+      has: selectedBlock(e.state) !== null,
+      // (Joined: the selector's value is compared as it is, and a new array each time would draw this again.)
+      turn: turnTiles(e)
+        .map((c) => (isOn(e, c) ? `${c.id}!` : c.id))
+        .join(' '),
+    }),
   })
+  const table = useTableTiles(editor)
   const ids = s.turn.split(' ')
+  const turns = COMMANDS.filter((c) => ids.includes(c.id) || ids.includes(`${c.id}!`)).map((c): Tile => {
+    const Icon = COMMAND_ICONS[c.id]
+    // (Only what can be switched off again says whether it is on.)
+    const active = NODES[c.id] ? ids.includes(`${c.id}!`) : undefined
+    return { id: c.id, label: labelOf(c), icon: <Icon />, active, run: () => turn(editor, c) }
+  })
   const act = (action: BlockAction) => () => {
     const block = selectedBlock(editor.state)
     if (block) actOnBlock(editor, block, action)
     onDone()
   }
   const row = 'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-muted/60 px-3 text-sm'
-  const pressed = 'transition-[background-color,scale] duration-fast active:scale-[0.97] active:bg-accent'
   return (
     <div
       role="group"
@@ -608,37 +584,9 @@ function BlockSheet({ editor, onDone }: { editor: Editor; onDone: () => void }) 
           <span className="truncate">{t.block.delete}</span>
         </button>
       </div>
-      {s.turn !== '' && (
-        <div role="group" aria-label={t.block.turnInto}>
-          <div aria-hidden className="px-2 pt-3 pb-1 text-xs text-muted-foreground">
-            {t.block.turnInto}
-          </div>
-          <div className="grid grid-cols-4 gap-0.5">
-            {COMMANDS.filter((c) => ids.includes(c.id)).map((c) => {
-              const Icon = COMMAND_ICONS[c.id]
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  {...keepFocus(editor)}
-                  onClick={() => {
-                    const block = selectedBlock(editor.state)
-                    if (block) turnInto(editor, c, block.pos)
-                    onDone()
-                  }}
-                  className={cn(
-                    'flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 py-1.5 text-center text-xs leading-tight',
-                    pressed,
-                  )}
-                >
-                  <Icon className="size-5 shrink-0 text-muted-foreground" />
-                  <span className="line-clamp-2 w-full break-words">{labelOf(c)}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      <Tiles editor={editor} label={t.toolbar.more} tiles={more} onDone={onDone} />
+      <Tiles editor={editor} label={t.toolbar.table} tiles={table} onDone={onDone} />
+      <Tiles editor={editor} label={t.block.turnInto} tiles={turns} onDone={onDone} />
     </div>
   )
 }

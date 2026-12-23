@@ -1,4 +1,4 @@
-import { isUnavailable } from '@/api/client'
+import { ApiError, isUnavailable } from '@/api/client'
 import { fileTooLargeText } from '@/lib/fileTooLarge'
 import { t } from '@/i18n'
 
@@ -12,3 +12,6 @@ export function failureText(e: unknown): string {
     return e.serverMessage ? t.fmt.note(t.remote.unavailable.write, e.serverMessage) : t.remote.unavailable.write
   return e instanceof Error ? e.message : ''
 }
+
+// A read that no answer of the server's came for. What was read before is still true then: a refusal is another matter.
+export const isLost = (e: unknown): e is ApiError => e instanceof ApiError && e.lost === 'read'

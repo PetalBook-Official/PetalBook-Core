@@ -248,7 +248,6 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
             type="submit"
             busy={busy === 'allow' && oa.consent.allowing}
             disabled={busy !== null || left || offered.length === 0}
-            className="max-sm:w-full"
           >
             {oa.consent.allow}
           </Button>
@@ -258,7 +257,6 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
             busy={busy === 'deny' && oa.consent.denying}
             disabled={busy !== null || left}
             onClick={() => void decide(false)}
-            className="max-sm:w-full"
           >
             {oa.consent.deny}
           </Button>
