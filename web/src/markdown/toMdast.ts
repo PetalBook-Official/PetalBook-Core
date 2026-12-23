@@ -2,6 +2,7 @@
 
 import type { DocJSON, MdNode } from './types'
 import { mathSpanEnd, texOnOneLine } from './math'
+import { writeAddresses } from './addresses'
 
 // An empty paragraph has no Markdown form of its own; a line holding only this
 // HTML tag stands for it, and fromMdast.ts turns it back.
@@ -35,7 +36,7 @@ function inlineToMdast(nodes: DocJSON[] = []): MdNode[] {
           .join('')
       : '',
   }))
-  return nest(items)
+  return writeAddresses(nest(items))
 }
 
 // About what a node is written as, as far as dollar signs go.

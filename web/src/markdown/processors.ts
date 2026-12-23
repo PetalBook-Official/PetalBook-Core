@@ -92,6 +92,12 @@ export const printer = unified()
       },
     })
   })
+  // See addresses.ts.
+  .use(function bareAddresses(this: Processor) {
+    const bareAddress = (node: any) => node.value
+    bareAddress.peek = (node: any) => node.value.charAt(0)
+    toMarkdownExtensions(this).push({ handlers: { bareAddress } })
+  })
   .use(remarkStringify, {
     bullet: '-',
     emphasis: '*',
