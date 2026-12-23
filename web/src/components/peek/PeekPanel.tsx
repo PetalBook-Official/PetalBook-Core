@@ -212,6 +212,8 @@ function PeekPanel({ id, docked }: { id: string; docked: boolean }) {
           page={id}
           fallback={(failure) => (
             <>
+              {/* As the app's own boundary marks what it shows (lib/appReady). */}
+              <span hidden data-slot="crash" />
               <TopBar variant="panel">
                 <PeekControls frame={frame} id={id} />
               </TopBar>

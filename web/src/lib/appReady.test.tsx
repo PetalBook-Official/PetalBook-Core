@@ -244,6 +244,25 @@ describe('app.ready', () => {
     expect(reports()).toEqual([])
   })
 
+  it('is not said where the panel beside a list shows that its page threw', async () => {
+    inApp()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.doMock('@/components/editor/EditorSession', async (original) => ({
+      ...(await original<typeof import('@/components/editor/EditorSession')>()),
+      EditorSession: () => {
+        throw new Error('broken editor')
+      },
+    }))
+    server('single')
+    const id = await aPage()
+    // As wide as a screen with room for the panel: a phone has none.
+    window.innerWidth = 1400
+    await start(`/s/default/recent?peek=${id}`)
+    await until(() => has('[data-slot="peek-error"]'), 'the panel’s error')
+    await step(20_000)
+    expect(reports()).toEqual([])
+  })
+
   it('is not said where a part asked for once the page has come cannot be loaded', async () => {
     inApp()
     vi.spyOn(console, 'error').mockImplementation(() => {})
