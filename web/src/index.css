@@ -211,6 +211,19 @@
         background-clip: padding-box;
     }
 }
+/* The icon of every button in a top bar is 20 px on a touch screen, whoever draws the button and whatever size it gives:
+   the bar says it once (topBarStyles). Not in the title's place (the trail has small ones), nor in a status, which is text
+   with a mark, nor in the group of a window's buttons, which has a size of its own (WindowButtons). */
+@utility bar-icons {
+    @media (pointer: coarse) {
+        &
+            :is(button, a):not([data-slot="bar-title"] *, [data-slot="bar-status"] *, [data-slot="window-buttons"] *)
+            > svg {
+            width: 1.25rem !important;
+            height: 1.25rem !important;
+        }
+    }
+}
 /* The tap area of a small control on a touch screen. A control keeps its compact look (the size it has for a mouse, at most
    a step more); a transparent box around it (its ::after) makes the area to hit at least 44 px in each direction, and
    it grows only as much as the control is short of 44 (a control that is already 44 or wider gets none). Only a coarse

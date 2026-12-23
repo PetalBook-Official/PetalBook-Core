@@ -1090,8 +1090,8 @@ neither.
   above the narrow sidebar. On a narrow window the button of its sections stands
   where the sidebar's button does. Under a banner, or the bar of an organization's
   scope, Back and Forward start the trail.
-- Under a banner the sidebar's head is as tall as the top bar, so that the
-  buttons of both stand level.
+- The sidebar's head is as tall as the top bar, under a banner and in a browser
+  too, so that what is in both stands level.
 
 In the top bar the names of the trail give way last: a short one is shown whole
 even when the bar has nothing left to fold, as the room to grab gives way to it.
