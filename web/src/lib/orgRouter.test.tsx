@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Outlet, RouterProvider, useLocation, useParams, type RouteObject } from 'react-router'
 import { StripOrgAddress } from '@/components/layout/TenantProvider'
-import { createOrgRouter, writeAddressOrg } from './orgAddress'
+import { addressSlug, createOrgRouter, writeAddressOrg } from './orgAddress'
 
 // The router the app runs on (createOrgRouter), on the browser's history (jsdom's): what its routes see of an address
 // that names an organization, and what it writes back.
@@ -53,6 +53,20 @@ async function boot(at: string, routes: RouteObject[]) {
   await act(async () => root!.render(<RouterProvider router={router} />))
   return router
 }
+
+describe('the organization of an entry of the history', () => {
+  it('a navigation with a mask writes that address, and the entry before keeps its own', async () => {
+    const { routes } = scene()
+    writeAddressOrg('acme')
+    const router = await boot('/o/acme/s/x', routes)
+    const before = router.state.location.key
+    await act(async () => void (await router.navigate('/s/y', { mask: '/o/globex/s/y' })))
+    expect(window.location.pathname).toBe('/o/globex/s/y')
+    expect(router.state.location.pathname).toBe('/s/y')
+    expect(addressSlug(router.state.location.key)).toBe('globex')
+    expect(addressSlug(before)).toBe('acme')
+  })
+})
 
 describe('the routes under an address that names an organization', () => {
   it('see the path inside from the first render, and the address is not written again', async () => {

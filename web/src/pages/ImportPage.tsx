@@ -9,8 +9,9 @@ import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-route
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileText, Upload } from 'lucide-react'
-import { ApiError, spaceApi } from '@/api/client'
-import { invalidateListings, useActiveSpace, useSession, useSpaces } from '@/api/hooks'
+import { toast } from 'sonner'
+import { ApiError, currentUserId } from '@/api/client'
+import { invalidateListings, useActiveSpace, useSession, useSpaceApiOf, useSpaces } from '@/api/hooks'
 import { canWrite } from '@/lib/permissions'
 import type { ImportReport } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
@@ -21,6 +22,7 @@ import { TopBar } from '@/components/layout/TopBar'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import { checkFolderPath } from '@/lib/folders'
+import { isAsking, onMayLeave } from '@/lib/leaving'
 import { addReports, classifyFiles, emptyReport, mergeFiles } from '@/lib/importFiles'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { useMaxImport } from '@/lib/useMaxImport'
@@ -33,6 +35,7 @@ export default function ImportPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const client = useSpaceApiOf(space)
   const session = useSession().data
   const spaces = useSpaces()
   // The space in use, which for an administrator may be one they are not a member of.
@@ -51,16 +54,39 @@ export default function ImportPage() {
   const [partial, setPartial] = useState<ImportReport | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
-  useEffect(() => () => abort.current?.abort(), [])
-  // Leaving in the middle would stop the import after some of the files:
-  // closing the tab and going elsewhere in the app both ask first.
+  // Leaving in the middle would stop the import after some of the files: closing the tab, going elsewhere in the app
+  // and signing out ask first. A page that the app takes away without asking says that the import was interrupted.
   const busyRef = useRef(false)
+  const agreed = useRef(false)
+  useEffect(() => {
+    const owner = currentUserId()
+    return () => {
+      // Another person who signed in in another tab is not told of it.
+      const now = currentUserId()
+      const theirs = now === null || now === owner
+      if (busyRef.current && !agreed.current && theirs)
+        toast.error(t.import.interrupted, { id: 'import-interrupted', duration: Infinity, closeButton: true })
+      abort.current?.abort()
+    }
+  }, [])
+  useEffect(
+    () =>
+      onMayLeave(
+        () => {
+          if (!busyRef.current) return true
+          agreed.current = window.confirm(t.import.leaveWhileRunning)
+          return agreed.current
+        },
+        () => (agreed.current = false),
+      ),
+    [],
+  )
   useEffect(() => {
     busyRef.current = running !== null
   }, [running])
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!busyRef.current) return
+      if (!busyRef.current || agreed.current) return
       e.preventDefault()
       e.returnValue = ''
     }
@@ -68,12 +94,15 @@ export default function ImportPage() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => busyRef.current && !isSettingsHop(currentLocation, nextLocation),
+    ({ currentLocation, nextLocation }) =>
+      isAsking() && busyRef.current && !isSettingsHop(currentLocation, nextLocation),
   )
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (window.confirm(t.import.leaveWhileRunning)) blocker.proceed()
-    else blocker.reset()
+    if (window.confirm(t.import.leaveWhileRunning)) {
+      agreed.current = true
+      blocker.proceed()
+    } else blocker.reset()
   }, [blocker])
 
   if (!session || resolving) return <RouteSkeleton kind="import" />
@@ -126,6 +155,7 @@ export default function ImportPage() {
     setError('')
     setReport(null)
     setPartial(null)
+    agreed.current = false
     const ctl = new AbortController()
     abort.current = ctl
     let total = emptyReport()
@@ -134,10 +164,7 @@ export default function ImportPage() {
     try {
       for (const file of send) {
         setRunning({ at: done + 1, of: send.length })
-        total = addReports(
-          total,
-          await spaceApi(space).importMarkdown(file, { folder: target, name: file.name }, ctl.signal),
-        )
+        total = addReports(total, await client.importMarkdown(file, { folder: target, name: file.name }, ctl.signal))
         done++
       }
       setReport({ total, folder: target })

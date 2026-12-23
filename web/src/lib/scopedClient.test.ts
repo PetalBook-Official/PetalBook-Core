@@ -4,7 +4,9 @@ import { MutationObserver, QueryClient } from '@tanstack/react-query'
 import { request } from '@/api/client'
 import { keys } from '@/api/hooks'
 import { adminApi, findByUsername } from '@/api/admin'
+import { adoptCurrentPersonId } from '@/lib/currentPerson'
 import { adoptCurrentTenantId } from '@/lib/currentTenant'
+import { tenantClient } from '@/lib/tenantClient'
 import { runInScope } from './adminScope'
 import { scopeOfClient, scopedClient } from './scopedClient'
 
@@ -159,5 +161,19 @@ describe('the search for a person', () => {
       ['T9', 'tenant:T9'],
       ['T9', 'tenant:T9'],
     ])
+  })
+})
+
+describe('a scoped client over an organization client', () => {
+  afterEach(() => adoptCurrentPersonId(null))
+
+  it("sends for that client's person alone, from its queries and mutations", async () => {
+    const scoped = scopedClient(tenantClient(fresh(), 'a', 'o1'), 'T1', 'a', keys.tenants)
+    adoptCurrentPersonId('b')
+    const query = scoped.fetchQuery({ queryKey: ['u'], queryFn: ({ signal }) => request('/users', { signal }) })
+    await expect(query).rejects.toMatchObject({ status: 401 })
+    const write = new MutationObserver(scoped, { mutationFn: () => request('/users', { method: 'POST' }) }).mutate()
+    await expect(write).rejects.toMatchObject({ status: 401 })
+    expect(sent).toEqual([])
   })
 })

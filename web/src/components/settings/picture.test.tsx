@@ -158,7 +158,11 @@ describe('the picture of the account', () => {
     const face = () => document.querySelector<HTMLElement>('[data-slot="avatar"]')!
     expect(face().tagName).toBe('SPAN')
     expect(face().textContent).toBe('管理员'.slice(-2))
-    await act(async () => applyAvatar(m!.qc, { url: '/api/avatars/users/x?v=1' }))
+    // The answer to an upload of someone who is not signed in any more is not this person's.
+    await act(async () => applyAvatar(m!.qc, 'someone-else', { url: '/api/avatars/users/y?v=1' }))
+    expect(face().tagName).toBe('SPAN')
+    const me = m.qc.getQueryData<SessionInfo>(keys.session)!.user!.id
+    await act(async () => applyAvatar(m!.qc, me, { url: '/api/avatars/users/x?v=1' }))
     await settle(() => face().tagName === 'IMG', 'the picture')
     expect(face().getAttribute('src')).toBe('/api/avatars/users/x?v=1')
     expect(face().getAttribute('alt')).toBe('')

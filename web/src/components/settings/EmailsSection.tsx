@@ -3,8 +3,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Ellipsis, MailCheck, Plus, Star, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/api/client'
-import { keys, useAuthProviders } from '@/api/hooks'
-import type { AccountEmail, AccountInfo, SessionInfo } from '@/api/types'
+import { applyUser, keys, useAuthProviders } from '@/api/hooks'
+import type { AccountEmail, AccountInfo } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import {
@@ -108,7 +108,7 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
   const makePrimary = (e: AccountEmail) =>
     run(`primary:${e.email}`, async () => {
       const { user } = await api.makePrimaryEmail(e.email)
-      qc.setQueryData<SessionInfo>(keys.session, (prev) => prev && { ...prev, user: { ...prev.user!, ...user } })
+      applyUser(qc, user)
       await refresh()
       toast.success(tm.emails.madePrimary(e.email))
     })
