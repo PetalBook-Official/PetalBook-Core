@@ -30,6 +30,8 @@ import { SizeInput } from '@/components/ui/size-input'
 import { SIZE_UNIT_BYTES, formatBytes, isSizeKey } from '@/lib/bytes'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { widening } from '@/components/sharing/widening'
+import { tsh } from '@/i18n/sharing'
 import { tt } from '@/i18n/tenants'
 import { TenantLogo } from './TenantLogo'
 import { HOME_TENANT } from '@/lib/currentTenant'
@@ -761,7 +763,13 @@ export function SiteRow({
     ...(dirtyLower ? { lower } : {}),
     ...(tellable && notify ? { notify: true } : {}),
   }
-  const { managed, saving } = useDraftRow(rowId, dirty, () => change)
+  const { managed, saving } = useDraftRow(
+    rowId,
+    dirty,
+    () => change,
+    undefined,
+    () => widening(s.key, s.site, { value, lower }),
+  )
   // Alone, the row sends its change itself, and asks itself for the confirmation of a feature in use (on the page, the
   // page does both).
   const capability = useCapabilityConfirm(() => {
@@ -860,8 +868,10 @@ function floorText(s: { key: string; kind: SettingKind }, v: unknown): string {
   return ts.choices[s.key]?.[String(v)] ?? String(v)
 }
 
+const LOCK: SettingLower = { mode: 'lock' }
+
 // One setting at a tenant's layer, with what the site above says about it.
-function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; isSite: boolean }) {
+function TenantRow({ tenant, org, s, isSite }: { tenant: string; org: string; s: TenantSetting; isSite: boolean }) {
   const put = usePutSetting()
   const mine = s.tenant
   // A value the site locked for this tenant lives in the site's rule for it; the tenant's own is kept beside it.
@@ -933,7 +943,21 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
     ...(dirtySiteLock || (forcing && dirtyValue) ? { siteLock } : {}),
     ...(tellable && notify ? { notify: true } : {}),
   }
-  const { managed, saving } = useDraftRow(rowId, dirty, () => change)
+  // What the organization has now, and what it would have: a lock by the site, else its own rule for its spaces.
+  const rules = (locked: boolean, v: unknown, l: SettingLower) => ({ value: v, lower: locked ? LOCK : l })
+  const { managed, saving } = useDraftRow(
+    rowId,
+    dirty,
+    () => change,
+    undefined,
+    () =>
+      widening(
+        s.key,
+        rules(forcedForTenant, s.effective, base.lower),
+        rules(siteLock, follow ? s.site.value : value, lower),
+        org,
+      ),
+  )
   const capability = useCapabilityConfirm(() => {
     clear(false)
     setMessage({ tone: 'info', text: ts.saved })
@@ -1160,6 +1184,7 @@ function Grouped<T extends { key: string }>({
                 </span>
               )}
             </div>
+            {id === 'sharing' && <p className="text-xs text-muted-foreground">{tsh.cardNote}</p>}
             <div data-columns="" className="overflow-hidden rounded-lg border">
               <ColumnHeader rule={rule} tenant={tenant} />
               <ul className="divide-y divide-border/60">{rows.map(render)}</ul>
@@ -1233,6 +1258,7 @@ export function TenantLayer({
           <TenantRow
             key={`${tenant}:${s.key}:${JSON.stringify([s.site, s.tenant])}`}
             tenant={tenant}
+            org={name}
             s={s}
             isSite={isSite}
           />
