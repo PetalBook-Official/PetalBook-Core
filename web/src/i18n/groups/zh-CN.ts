@@ -130,7 +130,7 @@ export const groupsZhCN = {
     adding: '正在添加…',
     added: (name: string) => `已添加「${name}」`,
     pick: '请先选一个组',
-    viaGroups: '也通过组进来',
+    viaGroups: '也可通过组访问',
     effective: (role: string) => `有效角色：${role}`,
     effectiveTitle: '可访问这个空间的用户',
     effectiveHelp: '每个可访问这个空间的用户，以及访问方式：自己的角色、所在的组。已停用的用户不列出。',

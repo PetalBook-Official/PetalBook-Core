@@ -121,7 +121,13 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
   pages(member, ['预算流程'])
   const closed = sharedSpace(d, 'owner', 'Acme 草稿')
   closed.tenant = tenant
-  if (how === 'limited') d.admin.settings.find((s) => s.key === 'sharing.maxEdit')!.site.value = 'members'
+  if (how === 'limited')
+    (d.admin.tenantRules[tenant] ??= {})['sharing.maxEdit'] = {
+      value: 'members',
+      lower: { mode: 'tighten' },
+      inEffect: true,
+      siteLocked: false,
+    }
   if (how === 'forced')
     (d.admin.tenantRules[tenant] ??= {})['sharing.spaceDefault'] = {
       value: 'organizationRead',
@@ -167,7 +173,7 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    asks for a verification (a lock in the switcher, and the verification step)
 //   MOCK_SHARING=1|limited|forced  with MOCK_ORGS: spaces of Acme open to the organization. Two the administrator is no
 //                    member of (one reads, one edits and is in their list), one they only read as a member, and their own
-//                    "Acme 手册" open for reading; "Acme 草稿" is not open. `limited`: the site lets nobody edit by it, so
+//                    "Acme 手册" open for reading; "Acme 草稿" is not open. `limited`: Acme lets nobody edit by it, so
 //                    the one chosen for editing is not in effect; `forced`: Acme opens every space for reading
 //   MOCK_MANY_ORGS=1 with MOCK_ORGS: the administrator is in eight more organizations (ten, with the personal home eleven
 //                    places: the switcher has a search box past eight), one of them with a long name. The log prints
