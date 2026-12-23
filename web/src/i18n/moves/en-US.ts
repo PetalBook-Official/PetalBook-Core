@@ -84,6 +84,9 @@ export const movesEn: MovesMessages = {
     failedWhy: (why: string) => `The move did not finish. The space is where it was. ${why}`,
     unsettled:
       'The move did not finish, and the space could not be returned to its previous repository. Until the server is restarted it may follow either one. Nothing is lost. Contact an administrator.',
+    // It was on its way to the server, and the old connection could not be made again.
+    unsent:
+      'The move did not finish, and the space could not be connected to its repository again. Until the server is restarted, the space is saved on this server only and nothing is sent to the repository. Nothing is lost. Contact an administrator.',
     stalled: 'It made no progress in several attempts.',
     noRight: 'The person who started it may no longer move the space.',
     endedAt: (when: string) => `Ended ${when}`,
@@ -125,6 +128,7 @@ export const movesEn: MovesMessages = {
     failedTitle: 'The space was not connected',
     interrupted: 'The connection was interrupted. Nothing in the space was changed.',
     canceled: 'The connection was canceled. Nothing in the space was changed.',
+    noRight: 'The person who started this connection may no longer connect the space.',
     // The server's four reasons for `remote_refused`.
     refused: {
       content:
@@ -137,9 +141,13 @@ export const movesEn: MovesMessages = {
     },
     retry: 'Retry',
     retrying: 'Retrying…',
+    // A retry that did not begin; what the server adds may be the text of Git or of the platform.
+    notReached: 'The retry did not start: the repository or the platform could not be reached. Try again later.',
     dismiss: 'Dismiss',
     kept: 'The space still follows the repository shown below.',
     again: 'Correct the settings below and connect again.',
+    // For a failure that no setting caused.
+    anew: 'You may connect again below.',
     startedBy: (name: string) =>
       `${name} started this connection, and only that person can retry it. You may connect again below.`,
     tokenTitle: 'The token is needed again',

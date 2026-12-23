@@ -196,6 +196,8 @@ export const storageZhCN: StorageMessages = {
     moveBackStart: '迁回附件',
     moveBackStarted: '正在将附件迁回空间。',
     moveBackFailed: '无法开始迁回',
+    // Counted apart from the moves of the space itself.
+    cooldown: (when: string) => `附件近期已迁移过，请在 ${when} 之后再行迁移。`,
     moveBackTitle: '将附件迁回空间？',
     moveBackConfirmHelp: '空间的仓库将增大相当于附件的大小，与迁出之前一样。附件仓库中不会删除任何内容。',
     moveBackNothing: '附件仓库中没有可迁回的附件。',

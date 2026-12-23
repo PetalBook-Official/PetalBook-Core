@@ -151,11 +151,14 @@ export function BulkDialog({
   action,
   request,
   onClose,
+  onStarted,
   label,
 }: {
   action: ConfirmAction
   request: Omit<ConfirmRequest, 'action'>
   onClose: () => void
+  // The job runs, also when the dialog is closed before it ends.
+  onStarted?: (job: string) => void
   label: string
 }) {
   const confirm = useConfirm()
@@ -230,7 +233,10 @@ export function BulkDialog({
     if (!plan || !matches || blocked || start.isPending) return
     setError('')
     start.mutate(plan.confirm, {
-      onSuccess: (r) => setJobId(r.job.id),
+      onSuccess: (r) => {
+        setJobId(r.job.id)
+        onStarted?.(r.job.id)
+      },
       onError: (e) => {
         if (e instanceof ApiError && e.code === 'confirm_stale') setStale(true)
         else if (e instanceof ApiError && e.status === 404) setError(tg.bulk.expired)

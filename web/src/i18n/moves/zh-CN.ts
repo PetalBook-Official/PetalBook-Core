@@ -79,6 +79,9 @@ export const movesZhCN = {
     failedWhy: (why: string) => `迁移未完成，空间仍在原来的位置。${why}`,
     unsettled:
       '迁移未完成，且空间未能恢复到原来的仓库。在服务器重新启动之前，它可能跟随其中任一仓库。内容没有丢失，请联系管理员。',
+    // It was on its way to the server, and the old connection could not be made again.
+    unsent:
+      '迁移未完成，且空间未能重新连接到原来的仓库。在服务器重新启动之前，空间仅保存在本服务器上，不会向仓库发送任何内容。内容没有丢失，请联系管理员。',
     stalled: '多次尝试后仍无进展。',
     noRight: '发起迁移的用户已无权迁移该空间。',
     endedAt: (when: string) => `结束于 ${when}`,
@@ -120,6 +123,7 @@ export const movesZhCN = {
     failedTitle: '空间未能连接',
     interrupted: '连接已中断，空间内容未作任何更改。',
     canceled: '连接已取消，空间内容未作任何更改。',
+    noRight: '发起此次连接的用户已无权连接该空间。',
     // The server's four reasons for `remote_refused`.
     refused: {
       content: '空间与仓库各有内容，PetalBook 不会合并这两份历史。请新建一个空间并连接到此仓库，或改用空仓库。',
@@ -129,9 +133,13 @@ export const movesZhCN = {
     },
     retry: '重试',
     retrying: '正在重试…',
+    // A retry that did not begin; what the server adds may be the text of Git or of the platform.
+    notReached: '重试未能开始：无法访问仓库或平台。请稍后再试。',
     dismiss: '关闭提示',
     kept: '空间仍跟随下方所示的仓库。',
     again: '请在下方更正设置后重新连接。',
+    // For a failure that no setting caused.
+    anew: '你可以在下方重新连接。',
     startedBy: (name: string) => `此次连接由 ${name} 发起，仅该用户可以重试。你可以在下方重新连接。`,
     tokenTitle: '需要重新输入令牌',
     tokenBody: '此次连接的令牌已不再保存。请在下方输入令牌并重新连接，已上传的部分不会重复上传。',

@@ -212,6 +212,8 @@ export const storageEn = {
     moveBackStart: 'Move attachments back',
     moveBackStarted: 'Moving the attachments back.',
     moveBackFailed: 'Could not start the move back',
+    // Counted apart from the moves of the space itself.
+    cooldown: (when: string) => `The attachments were moved recently. They may be moved again after ${when}.`,
     moveBackTitle: 'Move the attachments back into the space?',
     moveBackConfirmHelp:
       'The space’s repository grows by the size of the attachments, as it was before they moved. Nothing is deleted from the attachment repository.',

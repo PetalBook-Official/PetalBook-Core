@@ -78,7 +78,7 @@ import { spaceUrls } from '@/lib/urls'
 import { settingsPath } from '@/components/settings/sections'
 import { useOutside, useSettingsLink } from '@/components/settings/useSettings'
 import { t } from '@/i18n'
-import { jobActive, useSpaceMove } from '@/api/manage'
+import { jobActive, useKnownConnect, useSpaceMove } from '@/api/manage'
 import { tm } from '@/i18n/moves'
 import { moveError } from '@/lib/moveError'
 import { tg } from '@/i18n/github'
@@ -234,6 +234,8 @@ function MoveOffer({ space, owner }: { space: string; owner: boolean }) {
   const places = tm.to as Record<string, string>
   const where = tm.where as Record<string, string>
   const busy = jobActive(connecting ?? undefined)
+  // What was refused is told by what is under way, and is no longer true once that has ended.
+  if (error && (active || busy)) setError('')
   const go = () => {
     if (!to) return
     setError('')
@@ -241,10 +243,7 @@ function MoveOffer({ space, owner }: { space: string; owner: boolean }) {
       (r) => {
         if (!('job' in r)) setConnect(true)
       },
-      (e) => {
-        setError(moveError(e))
-        if (e instanceof ApiError && e.code === 'move_cooldown') void latest.refetch()
-      },
+      (e) => setError(moveError(e)),
     )
   }
   return (
@@ -337,17 +336,28 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
   const moving = jobActive(useSpaceMove(space).data?.job)
   const [dismissed, dismiss] = useDismissed(space)
   const [editing, setEditing] = useState(false)
-  // The job whose retry asks for the token again: the form is open for it.
+  const known = useKnownConnect(space)
+  // The job whose retry asked for the token again. The form for it stays as it is, with what was typed and what the
+  // server said, until a connection is under way or made.
   const [tokenFor, setTokenFor] = useState<string | null>(null)
-  // The form says why the server refused what was just sent, so the job that failed for it is not told as well.
-  const [refused, setRefused] = useState(false)
+  // The job that had failed when the server refused what the form sent: the form says why, so that one is not told as
+  // well. Any other is.
+  const [told, setTold] = useState<string | null>(null)
+  const onRefused = () => {
+    const now = known()
+    setTold(now && !jobActive(now) ? now.id : null)
+  }
+  const onDone = () => {
+    setTokenFor(null)
+    setEditing(false)
+  }
   useConnectedWord(job, () => dropKept(connectForm(space)))
   const active = jobActive(job ?? undefined)
+  if (active && tokenFor) setTokenFor(null)
   const atTarget =
     remote?.credential.type === 'connection' && (remote.credential.via === 'tenant' || remote.credential.via === 'site')
   const failed =
-    job && !active && job.state !== 'done' && !refused && !atTarget && !moving && !dismissed(job) ? job : null
-  const tokenNeeded = !!failed && tokenFor === failed.id
+    job && !active && job.state !== 'done' && job.id !== told && !atTarget && !moving && !dismissed(job) ? job : null
   const body = useOpening<HTMLDivElement>(`${active ? 'connecting' : remote ? 'following' : 'none'}`)
   const notice = (
     <Reveal open={!!failed}>
@@ -356,7 +366,7 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
           space={space}
           job={failed}
           follows={remote !== null}
-          tokenNeeded={tokenNeeded}
+          tokenNeeded={tokenFor === failed.id}
           onTokenNeeded={() => {
             setTokenFor(failed.id)
             if (remote) setEditing(true)
@@ -381,11 +391,12 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
           <>
             <p className="text-sm text-muted-foreground">{t.remote.intro}</p>
             <ConnectForm
-              key={tokenNeeded ? 'token' : 'form'}
+              key={tokenFor ? 'token' : 'form'}
               space={space}
               existing={null}
-              tokenNeeded={tokenNeeded}
-              onRefused={setRefused}
+              tokenNeeded={!!tokenFor}
+              onRefused={onRefused}
+              onDone={onDone}
             />
           </>
         )
@@ -396,8 +407,9 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
           busy={active || moving}
           editing={editing && !active && !moving}
           setEditing={setEditing}
-          tokenNeeded={tokenNeeded}
-          onRefused={setRefused}
+          tokenNeeded={!!tokenFor}
+          onRefused={onRefused}
+          onDone={onDone}
         />
       )}
     </div>
@@ -434,6 +446,7 @@ function Following({
   setEditing,
   tokenNeeded,
   onRefused,
+  onDone,
 }: {
   space: string
   remote: Remote
@@ -442,7 +455,8 @@ function Following({
   editing: boolean
   setEditing: (open: boolean) => void
   tokenNeeded: boolean
-  onRefused: (refused: boolean) => void
+  onRefused: () => void
+  onDone: () => void
 }) {
   const sync = useSyncRemote(space)
   const disconnect = useDisconnectRemote(space)
@@ -577,7 +591,7 @@ function Following({
               existing={remote}
               tokenNeeded={tokenNeeded}
               onRefused={onRefused}
-              onDone={() => setEditing(false)}
+              onDone={onDone}
             />
           </div>
         )}
@@ -972,10 +986,11 @@ function ConnectForm({
   existing: Remote | null
   // The connection that failed asks for its token again: the form is open at it.
   tokenNeeded?: boolean
-  // The server refused what was sent, and the form says why; false once something is sent again.
-  onRefused: (refused: boolean) => void
-  onDone?: () => void
+  // The server refused what was sent, and the form says why.
+  onRefused: () => void
+  onDone: () => void
 }) {
+  const known = useKnownConnect(space)
   const connect = useConnectRemote(space)
   // Also one asked for before the form was closed and opened again.
   const connecting = useConnecting(space)
@@ -1043,7 +1058,6 @@ function ConnectForm({
     e?.preventDefault()
     if (connecting) return
     setError(null)
-    onRefused(false)
     const errs: typeof fieldError = {}
     // owner/name is enough for GitHub.
     const address =
@@ -1068,18 +1082,32 @@ function ConnectForm({
             ? { type: 'connection', provider: 'github', via }
             : { type: 'token', ...(username.trim() ? { username: username.trim() } : {}), ...(token ? { token } : {}) },
     }
+    const made = () => {
+      dropKept(connectForm(space))
+      toast.success(existing ? t.remote.updated : t.remote.connected)
+    }
+    const before = known()
     try {
       const r = await connect.mutateAsync(input)
       setToken('')
       // One that takes longer goes on as a job, and the page shows that in place of the form.
-      if (!('job' in r)) {
-        dropKept(connectForm(space))
-        toast.success(existing ? t.remote.updated : t.remote.connected)
-      }
-      onDone?.()
+      if (!('job' in r)) made()
+      onDone()
     } catch (err) {
+      const now = known()
+      // The answer was lost, and the connection was made.
+      if (
+        err instanceof ApiError &&
+        err.lost &&
+        before !== undefined &&
+        now?.state === 'done' &&
+        now.id !== before?.id
+      ) {
+        made()
+        return onDone()
+      }
       if (told(err)) return
-      onRefused(true)
+      onRefused()
       setError(err)
     } finally {
       // The mutation holds the request, token included: let go of it at once.

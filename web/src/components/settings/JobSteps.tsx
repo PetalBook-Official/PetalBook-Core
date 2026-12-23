@@ -101,6 +101,7 @@ export function moveFailure(job: Job): string {
     return tm.offer.failedWhy(tm.offer.noRight)
   if (Object.hasOwn(tm.blockers, code)) return tm.offer.failedWhy((tm.blockers as Record<string, string>)[code])
   if (job.error.startsWith('The space could not be put back')) return tm.offer.unsettled
+  if (job.error.startsWith('The space could not be connected to its repository again')) return tm.offer.unsent
   if (job.error.startsWith('the move made no progress')) return tm.offer.failedWhy(tm.offer.stalled)
   return tm.offer.failed
 }

@@ -55,6 +55,7 @@ let space = ''
 async function open(scene?: (d: FixtureData, space: string) => void, tenant = false) {
   m = await mount(routes, {
     signIn: true,
+    quietFocus: true,
     fixtures: {
       mode: 'accounts',
       data: (d) => {
@@ -75,14 +76,40 @@ const move = (scene: MoveScene) => (d: FixtureData, id: string) => void sceneOfM
 const connectJob = () => m!.fx.data.admin.jobs.findLast((j) => j.kind === 'remote.connect')!
 const moveJob = () => m!.fx.data.admin.jobs.findLast((j) => j.kind === 'storage.move')!
 
-// Fills in the plain form and sends it.
-async function send(url: string) {
+// What a page that a person comes back to is told.
+const comeBack = () => act(async () => void window.dispatchEvent(new Event('visibilitychange')))
+// The server handles these requests, and its answers never arrive.
+function loseAnswers(method: string, path: string) {
+  const real = globalThis.fetch
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (...args) => {
+    const r = await real(...args)
+    if ((args[1]?.method ?? 'GET') === method && String(args[0]).endsWith(path)) throw new TypeError('Failed to fetch')
+    return r
+  })
+}
+const REMOTE = {
+  url: 'https://git.example.com/kazuha/old.git',
+  branch: 'main',
+  provider: 'git',
+  credential: { type: 'token', username: '' },
+  state: 'ok',
+  error: '',
+  errorCode: '',
+  rewritten: null,
+} as const
+const follow = (d: FixtureData, id: string) => void (d.area.remotes[id] = { remote: { ...REMOTE }, assets: null })
+const failJob = () =>
+  Object.assign(connectJob(), { state: 'failed', code: 'stalled', error: 'It was given up.', retryable: true })
+
+// Fills in the plain form and sends it. `before` is what happens just before it is sent.
+async function send(url: string, before?: () => void) {
   await settle(() => button(tgd.advanced) !== undefined || input(t.remote.url) !== null, 'the form')
   await click(button(tgd.advanced))
   await settle(() => input(t.remote.url) !== null, 'the plain form')
   await type(input(t.remote.url), url)
   await settle(() => input(t.remote.tokenField) !== null, 'the token field')
   await type(input(t.remote.tokenField), 'secret-token')
+  before?.()
   await click(button(t.remote.connect))
 }
 
@@ -269,6 +296,231 @@ describe('a connection the server carries out as a job', () => {
   })
 })
 
+describe('a failure and what is said of it', () => {
+  it.each([false, true])(
+    'keeps the token form and its error when the server refuses it (follows one: %s)',
+    async (has) => {
+      await open((d, id) => {
+        sceneOfConnect(d, id, 'token', Date.now())
+        if (has) follow(d, id)
+      })
+      await settle(() => slot('connect-failed') !== null, 'the failure')
+      await click(button(tm.connect.retry))
+      await settle(() => input(t.remote.tokenField) !== null, 'the token form')
+      await type(input(t.remote.url), 'https://git.example.com/kazuha/notes.git')
+      await type(input(t.remote.tokenField), 'secret-token')
+      m!.fx.fail('PUT', '/api/spaces/:space/remote', 502, { code: 'unavailable', message: 'x' })
+      await click(button(has ? t.remote.saveChanges : t.remote.connect))
+      await settle(() => asked('/remote', 'PUT') === 1, 'the request')
+      await settle(() => text().includes(t.remote.unreachableTitle), 'the refusal')
+      await wait(100)
+      expect(text()).toContain(t.remote.unreachableTitle)
+      expect(input(t.remote.tokenField).value).toBe('secret-token')
+    },
+  )
+
+  it('tells the failure of a later connection after the form was refused', async () => {
+    await open()
+    // Somebody else connects the space meanwhile.
+    await send('https://git.example.com/kazuha/notes.git', () => {
+      sceneOfConnect(m!.fx.data, space, 'running', Date.now()).madeBy = { id: 'other', username: 'mei' }
+    })
+    await settle(() => slot('connect-status') !== null, 'the progress')
+    failJob()
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    expect(slot('connect-reason')!.textContent).toBe(apiErrorText('stalled', {}))
+  })
+
+  it('tells the failure of its own connection whose answer was lost', async () => {
+    await open()
+    const spy = loseAnswers('PUT', '/remote')
+    await send('https://git.example.com/kazuha/slow.git')
+    await settle(() => slot('connect-status') !== null, 'the progress')
+    spy.mockRestore()
+    m!.fx.data.area.connects[space].held = true
+    failJob()
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    expect(button(tm.connect.retry)).not.toBeUndefined()
+  })
+
+  it('leaves the reason to the form when what it sent failed at once', async () => {
+    await open()
+    m!.fx.fail('PUT', '/api/spaces/:space/remote', 503, { code: 'unavailable', message: 'x' })
+    // The server has a job for that too.
+    sceneOfConnect(m!.fx.data, space, 'unreached', Date.now())
+    await send('https://git.example.com/kazuha/notes.git')
+    await settle(() => text().includes(t.remote.unreachableTitle), 'the refusal')
+    await wait(100)
+    expect(slot('connect-failed')).toBeNull()
+  })
+
+  it.each([
+    ['repo_in_use', 409],
+    ['connection_expired', 409],
+    ['rate_limited', 429],
+    ['unavailable', 502],
+    ['remote_required', 409],
+  ] as const)('says why a retry was refused before it began: %s', async (code, status) => {
+    await open(connect('unreached'))
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    m!.fx.fail(
+      'POST',
+      '/api/spaces/:space/remote/job/retry',
+      status,
+      { code, message: 'raw words' },
+      { headers: status === 429 ? { 'Retry-After': '120' } : {} },
+    )
+    await click(button(tm.connect.retry))
+    await settle(() => slot('connect-refusal') !== null, 'the refusal')
+    const said = slot('connect-refusal')!.textContent!
+    expect(said).not.toContain('raw words')
+    if (status === 429) expect(said).toContain('2')
+    else expect(said).toBe(code === 'unavailable' ? tm.connect.notReached : apiErrorText(code, {}))
+  })
+
+  it('says only what the new job says when a retry ran and failed', async () => {
+    await open(connect('unreached'))
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    m!.fx.fail('POST', '/api/spaces/:space/remote/job/retry', 409, { code: 'repo_in_use', message: 'x' })
+    sceneOfConnect(m!.fx.data, space, 'stalled', Date.now())
+    await click(button(tm.connect.retry))
+    await settle(() => slot('connect-reason')?.textContent === apiErrorText('stalled', {}), 'the new reason')
+    expect(slot('connect-refusal')).toBeNull()
+  })
+
+  it('says of a lost right that it was of the person who started it', async () => {
+    await open((d, id) => {
+      const job = sceneOfConnect(d, id, 'denied', Date.now())
+      job.code = 'forbidden'
+      job.madeBy = { id: 'other', username: 'mei' }
+    })
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    expect(slot('connect-reason')!.textContent).toBe(tm.connect.noRight)
+    expect(slot('connect-failed')!.textContent).toContain(tm.connect.anew)
+    expect(slot('connect-failed')!.textContent).not.toContain(tm.connect.again)
+  })
+
+  it('does not show an earlier failure over a connection that was just made', async () => {
+    await open(connect('denied'))
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    const real = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (...args) => {
+      if (String(args[0]).endsWith('/remote/job') && asked('/remote', 'PUT') > 0)
+        await new Promise((r) => setTimeout(r, 300))
+      return real(...args)
+    })
+    await send('https://git.example.com/kazuha/notes.git')
+    await settle(() => button(t.remote.syncNow) !== undefined, 'the remote')
+    // It fades away; what counts is that it is not said again, above the repository.
+    expect(slot('connect-failed')?.textContent ?? '').not.toContain(tm.connect.kept)
+    await wait(100)
+    expect(slot('connect-failed')?.textContent ?? '').not.toContain(tm.connect.kept)
+    spy.mockRestore()
+  })
+})
+
+describe('what somebody else starts while the page is open', () => {
+  const offered = () => settle(() => button(tm.offer.moveTo(tm.to.tenant)) !== undefined, 'the offer')
+
+  it('follows a move after connecting was refused for it', async () => {
+    await open(undefined, true)
+    await offered()
+    sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
+    await send('https://git.example.com/kazuha/notes.git')
+    await settle(() => slot('move-progress') !== null, 'the move')
+    expect(button(tm.offer.moveTo(tm.to.tenant))).toBeUndefined()
+  })
+
+  it('follows a move after moving was refused for it, and keeps no old refusal', async () => {
+    await open(undefined, true)
+    await offered()
+    sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
+    await click(button(tm.offer.moveTo(tm.to.tenant)))
+    await settle(() => slot('move-progress') !== null, 'the move')
+    Object.assign(moveJob(), { state: 'failed', error: 'x' })
+    delete m!.fx.data.admin.storageMoves[space]
+    await offered()
+    expect(slot('move-error')).toBeNull()
+  })
+
+  it('follows a connection after moving was refused for it', async () => {
+    await open(undefined, true)
+    await offered()
+    sceneOfConnect(m!.fx.data, space, 'running', Date.now())
+    await click(button(tm.offer.moveTo(tm.to.tenant)))
+    await settle(() => slot('connect-status') !== null, 'the connection')
+  })
+
+  it('follows a move after disconnecting was refused for it', async () => {
+    await open(follow, true)
+    await settle(() => button(t.remote.disconnect) !== undefined, 'the remote')
+    sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
+    await click(button(t.remote.disconnect))
+    await settle(() => button(t.remote.disconnectConfirm) !== undefined, 'the question')
+    await click(button(t.remote.disconnectConfirm))
+    await settle(() => slot('move-progress') !== null, 'the move')
+  })
+
+  it('follows a move after a retry was refused for it', async () => {
+    await open(connect('unreached'), true)
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
+    m!.fx.fail('POST', '/api/spaces/:space/remote/job/retry', 409, { code: 'busy', message: 'it is being moved' })
+    await click(button(tm.connect.retry))
+    await settle(() => slot('move-progress') !== null, 'the move')
+  })
+
+  it('looks again when the person comes back to the page', async () => {
+    await open(undefined, true)
+    await offered()
+    await wait(60)
+    sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
+    await comeBack()
+    await settle(() => slot('move-progress') !== null, 'the move')
+    delete m!.fx.data.admin.storageMoves[space]
+    Object.assign(moveJob(), { state: 'failed', error: 'x' })
+    await offered()
+    sceneOfConnect(m!.fx.data, space, 'running', Date.now())
+    await comeBack()
+    await settle(() => slot('connect-status') !== null, 'the connection')
+  })
+
+  it('shows the repository when the answer was lost and the space is connected', async () => {
+    await open()
+    const spy = loseAnswers('PUT', '/remote')
+    await send('https://git.example.com/kazuha/notes.git')
+    await settle(() => button(t.remote.syncNow) !== undefined, 'the remote')
+    expect(text()).not.toContain(t.remote.failed)
+    expect(button(tgd.advanced)).toBeUndefined()
+    spy.mockRestore()
+  })
+
+  it('closes the form of a connection that was changed when the answer was lost', async () => {
+    await open(follow)
+    await settle(() => button(t.remote.editConnection) !== undefined, 'the remote')
+    await click(button(t.remote.editConnection))
+    await settle(() => input(t.remote.url) !== null, 'the form')
+    await type(input(t.remote.url), 'https://git.example.com/kazuha/new.git')
+    const spy = loseAnswers('PUT', '/remote')
+    await click(button(t.remote.saveChanges))
+    await settle(
+      () => text().includes('kazuha/new.git') && button(t.remote.saveChanges) === undefined,
+      'the new address',
+    )
+    spy.mockRestore()
+  })
+
+  it('shows where the space is when it was moved there meanwhile', async () => {
+    await open(undefined, true)
+    await offered()
+    sceneOfMove(m!.fx.data, space, 'moved', Date.now())
+    await click(button(tm.offer.moveTo(tm.to.tenant)))
+    await settle(() => button(t.remote.syncNow) !== undefined, 'the remote')
+    await settle(() => button(tm.offer.moveTo(tm.to.tenant)) === undefined, 'no offer')
+    expect(slot('move-ended')!.dataset.state).toBe('done')
+  })
+})
+
 describe('a storage move the server carries out as a job', () => {
   it('shows where it stands when the page is opened, and keeps the repository settings closed', async () => {
     await open(move('uploading'), true)
@@ -303,6 +555,18 @@ describe('a storage move the server carries out as a job', () => {
     }, true)
     await settle(() => slot('move-ended') !== null, 'the end')
     expect(slot('move-ended')!.textContent).toContain(tm.offer.noRight)
+  })
+
+  it.each([
+    ['The space could not be put back on its old remote: until the server is started again x', tm.offer.unsettled],
+    ['The space could not be connected to its repository again: until the server is started again x', tm.offer.unsent],
+  ])('does not say that the space is where it was when it is not: %s', async (error, words) => {
+    await open((d, id) => {
+      sceneOfMove(d, id, 'failed', Date.now()).error = error
+    }, true)
+    await settle(() => slot('move-ended') !== null, 'the end')
+    expect(slot('move-ended')!.textContent).toContain(words)
+    expect(slot('move-ended')!.textContent).not.toContain(tm.offer.failed)
   })
 
   it('never shows what Git or the platform said of a failure', async () => {

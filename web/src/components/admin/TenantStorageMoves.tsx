@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowRightLeft, RefreshCw } from 'lucide-react'
 import { useTenantStorageMoves } from '@/api/admin'
 import { useSession, useMoveStorage } from '@/api/hooks'
-import { jobActive, useJobs, useSpaceMove, useStorageChanged } from '@/api/manage'
+import { jobActive, useActiveJobs, useJob, useJobs, useSpaceMove, useStorageChanged } from '@/api/manage'
 import type { Job, StorageMoveItem } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
@@ -27,8 +27,19 @@ export function TenantStorageMoves() {
   const scope = useScope()
   const own = ownTenantOf(useSession().data?.user)?.id ?? null
   const moves = useTenantStorageMoves(scope ?? own)
-  const jobs = useMoveJobs(scope ?? own)
+  const jobs = useMoveJobs(scope ?? own, moves.data?.pages.flatMap((p) => p.items.map((i) => i.space.id)) ?? [])
   const [bulk, setBulk] = useState<{ ids: string[]; mode: 'tenant' | 'server' | 'site' } | null>(null)
+  // The bulk job, followed here once its dialog is closed: it may still be queuing the moves.
+  const [queuing, setQueuing] = useState<string | null>(null)
+  const queued = useJob(bulk ? null : queuing)
+  const over = !!queued.data && !jobActive(queued.data)
+  useEffect(() => {
+    if (!queued.dataUpdatedAt) return
+    if (over) jobs.look()
+    else jobs.glance()
+    // Each time it was asked about.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued.dataUpdatedAt, over])
   if (moves.isPending) return <SectionSkeleton />
   if (moves.isError)
     return (
@@ -109,6 +120,7 @@ export function TenantStorageMoves() {
           action="move_storage"
           request={{ spaces: bulk.ids, mode: bulk.mode }}
           label={tm.bulkLabel}
+          onStarted={setQueuing}
           onClose={() => {
             setBulk(null)
             void moves.refetch()
@@ -121,22 +133,31 @@ export function TenantStorageMoves() {
   )
 }
 
-// The latest move of each space of the tenant, from the list of jobs: one question for all of them, asked again only
-// while a move is queued or running. The spaces are read again when a move ends.
-function useMoveJobs(tenant: string | null) {
-  const list = useJobs({ kind: 'storage.move', ...(tenant ? { tenant } : {}) })
+// How far back the list of moves is read for the latest one of each space.
+const PAGES = 5
+
+// The latest move of each of these spaces of the tenant, from two questions for all of them: the moves that are queued or
+// running, asked again only while there is one, and the list, newest first, for how the others ended. The spaces and the
+// list are read again when a move ends.
+function useMoveJobs(tenant: string | null, spaces: string[]) {
+  const params = { kind: 'storage.move' as const, ...(tenant ? { tenant } : {}) }
+  const live = useActiveJobs(params)
+  // The two disagree about one that ended between them: the list is asked until it says how.
+  const list = useJobs(
+    params,
+    (items) => !!live.data && items.some((j) => jobActive(j) && !live.data.some((x) => x.id === j.id)),
+  )
   const changed = useStorageChanged()
   const all = list.data?.pages.flatMap((p) => p.items) ?? []
-  // Newest first: where the last one read still runs, there may be more of them behind it.
+  const of = (space: string) => live.data?.find((j) => j.subject === space) ?? all.find((j) => j.subject === space)
   const { hasNextPage, isFetching, fetchNextPage, isError } = list
-  const more = hasNextPage && !isFetching && !isError && jobActive(all.at(-1))
+  const read = list.data?.pages.length ?? 0
+  const more = hasNextPage && !isFetching && !isError && live.isFetched && read < PAGES && spaces.some((id) => !of(id))
   useEffect(() => {
     if (more) void fetchNextPage()
-  }, [more, fetchNextPage])
-  const active = all
-    .filter(jobActive)
-    .map((j) => j.id)
-    .join(' ')
+    // Once for each page: one that comes at once is never seen on its way.
+  }, [more, read, fetchNextPage])
+  const active = (live.data ?? []).map((j) => j.id).join(' ')
   const [was, setWas] = useState(active)
   const [ended, setEnded] = useState(0)
   if (was !== active) {
@@ -144,16 +165,24 @@ function useMoveJobs(tenant: string | null) {
     const now = new Set(active.split(' '))
     if (was.split(' ').some((id) => id && !now.has(id))) setEnded((n) => n + 1)
   }
+  const look = () => {
+    void live.refetch()
+    void list.refetch()
+  }
   useEffect(() => {
-    if (ended > 0) void changed()
+    if (ended === 0) return
+    void changed()
+    look()
     // Only when one ended.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ended])
   return {
-    of: (space: string) => all.find((j) => j.subject === space),
-    look: () => void list.refetch(),
+    of,
+    look,
+    // Only what is under way, and not over a question that is on its way.
+    glance: () => void live.refetch({ cancelRefetch: false }),
     // Following jobs has a permission of its own; without it a move started here is followed through its space.
-    unread: isError,
+    unread: live.isError,
   }
 }
 
@@ -166,6 +195,7 @@ function MoveRow({
   item: StorageMoveItem
   listed: Job | undefined
   unread: boolean
+  // A move was asked for: the jobs are to be read again.
   onStarted: () => void
 }) {
   const move = useMoveStorage(item.space.id)
@@ -175,6 +205,8 @@ function MoveRow({
   const own = useSpaceMove(item.space.id, unread && job !== null)
   const shown = job && (!listed || listed.created < job.created) ? (own.data?.job ?? job) : listed
   const active = jobActive(shown)
+  // What was refused is told by the move that is under way, and is no longer true once that has ended.
+  if (error && active) setError('')
   const go = () => {
     setError('')
     move.mutate(item.to, {
@@ -183,7 +215,11 @@ function MoveRow({
         setJob(r.job)
         onStarted()
       },
-      onError: (e) => setError(moveError(e)),
+      onError: (e) => {
+        setError(moveError(e))
+        // It may be moving already, from elsewhere.
+        onStarted()
+      },
     })
   }
   return (

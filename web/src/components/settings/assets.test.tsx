@@ -3,7 +3,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { adminOf } from '@/api/fixtures/data/scenes'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { ts } from '@/i18n/storage'
+import { momentText } from '@/lib/time'
 import SettingsRoute from './SettingsRoute'
 
 // The attachment repository in a space's sync settings, against the fixture server.
@@ -152,6 +154,43 @@ describe('the attachment repository in the sync settings', () => {
     await settle(() => text().includes(ts.assets.moveBackDone), 'the move back to end', 400)
     expect(button(ts.assets.disconnect)).toBeDefined()
     expect(button(ts.assets.moveBackStart)).toBeUndefined()
+  })
+})
+
+describe('a move of the attachments that has to wait', () => {
+  const at = '2026-12-24T08:00:00Z'
+  const cooling = (path: string) =>
+    m!.fx.fail('POST', path, 409, { code: 'move_cooldown', message: 'x', retryAt: at }, { times: 5 })
+  const said = () => document.body.textContent ?? ''
+
+  it('says so of the attachments, not of the space: into the repository and back', async () => {
+    await open(true)
+    const space = localStorage.getItem('pb.space')!
+    m!.fx.call('PUT', `/api/spaces/${space}/remote/assets`, {
+      url: 'https://github.com/kazuhahub/wiki-assets.git',
+      credential: { type: 'token', token: 'x' },
+    })
+    await m!.qc.invalidateQueries()
+    await settle(() => button(ts.assets.moveStart) !== undefined, 'the way in')
+    cooling('/api/spaces/:space/remote/assets/move')
+    await click(button(ts.assets.moveStart))
+    await settle(() => said().includes(ts.assets.cooldown(momentText(at))), 'the wait')
+    expect(said()).not.toContain(apiErrorText('move_cooldown', { when: momentText(at) }))
+    const assets = m!.fx.data.area.remotes[space].assets!
+    assets.move = { direction: 'in', state: 'done', files: 1, filesDone: 1, bytes: 3, bytesDone: 3, error: '' }
+    await m!.qc.invalidateQueries()
+    await settle(() => button(ts.assets.moveBackStart) !== undefined, 'the way back')
+    cooling('/api/spaces/:space/remote/assets/move-back')
+    await click(button(ts.assets.moveBackStart))
+    const yes = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
+        (b) => b.textContent === ts.assets.moveBackStart,
+      )
+    await settle(() => yes() !== undefined, 'the question')
+    await click(yes())
+    await settle(() => said().includes(`${ts.assets.moveBackFailed}`), 'the refusal')
+    expect(said().split(ts.assets.cooldown(momentText(at))).length).toBe(3)
+    expect(said()).not.toContain(apiErrorText('move_cooldown', { when: momentText(at) }))
   })
 })
 

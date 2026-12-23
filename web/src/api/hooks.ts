@@ -1528,6 +1528,22 @@ function useRemoteCache(space: string) {
 // dropped as soon as nothing shows it.
 export const secretMutation = { gcTime: 0 } as const
 
+// A refused change of where the space is kept: something may have begun elsewhere (a connection, a move), or the change
+// came through and only its answer did not. What the page shows of it is read again before the refusal is told, so that
+// both are true together; a read that takes long is not waited for.
+const LOOK_MS = 3000
+async function lookAgain(qc: QueryClient, space: string, e: unknown) {
+  const reads = [
+    qc.invalidateQueries({ queryKey: keys.connectJob(space) }),
+    qc.invalidateQueries({ queryKey: keys.spaceMove(space) }),
+  ]
+  if (e instanceof ApiError && (e.lost || e.code === 'conflict' || e.code === 'move_cooldown'))
+    reads.push(qc.invalidateQueries({ queryKey: keys.remote(space) }))
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([Promise.all(reads), new Promise((ok) => (timer = setTimeout(ok, LOOK_MS)))])
+  clearTimeout(timer)
+}
+
 export function useConnectRemote(space: string) {
   const put = useRemoteCache(space)
   const qc = useQueryClient()
@@ -1536,12 +1552,10 @@ export function useConnectRemote(space: string) {
     mutationKey: connectingKey(space),
     mutationFn: (input: ConnectRemoteInput) => spaceApi(space).connectRemote(input),
     onSuccess: (r) => connectAnswered(qc, space, r, put),
-    // The server has a job for one that failed too.
-    onError: () => void qc.invalidateQueries({ queryKey: keys.connectJob(space) }),
+    onError: (e) => lookAgain(qc, space, e),
   })
 }
-// The connection that failed, once more (docs/api.md, `POST /api/spaces/{space}/remote/job/retry`). What it ended as is
-// read again when it is refused: the job says why.
+// The connection that failed, once more (docs/api.md, `POST /api/spaces/{space}/remote/job/retry`).
 export function useRetryConnect(space: string) {
   const put = useRemoteCache(space)
   const qc = useQueryClient()
@@ -1549,17 +1563,19 @@ export function useRetryConnect(space: string) {
     mutationKey: connectingKey(space),
     mutationFn: () => spaceApi(space).retryConnect(),
     onSuccess: (r) => connectAnswered(qc, space, r, put),
-    onError: () => qc.invalidateQueries({ queryKey: keys.connectJob(space) }),
+    onError: (e) => lookAgain(qc, space, e),
   })
 }
 const connectingKey = (space: string) => ['space', space, 'connect'] as const
 // A connection is being asked for here, and the server has not said yet whether it is a matter of seconds.
 export const useConnecting = (space: string) => useIsMutating({ mutationKey: connectingKey(space) }) > 0
 
-function connectAnswered(qc: QueryClient, space: string, r: ConnectAnswer, put: (remote: Remote | null) => void) {
-  if ('job' in r) return void qc.setQueryData<Job | null>(keys.connectJob(space), r.job)
+async function connectAnswered(qc: QueryClient, space: string, r: ConnectAnswer, put: (remote: Remote | null) => void) {
+  // What is on its way about an earlier connection is over with this one, and so is its failure.
+  await qc.cancelQueries({ queryKey: keys.connectJob(space) })
+  qc.setQueryData<Job | null>(keys.connectJob(space), 'job' in r ? r.job : null)
+  if ('job' in r) return
   put(r)
-  // An earlier connection that failed is over with this one.
   void qc.invalidateQueries({ queryKey: keys.connectJob(space) })
   // A space that had nothing takes the remote's pages; one that was behind moves forward.
   void invalidateListings(qc, space)
@@ -1593,11 +1609,17 @@ export function useMoveStorage(space: string) {
       void qc.invalidateQueries({ queryKey: keys.adminSpaces })
       void qc.invalidateQueries({ queryKey: keys.adminStorage })
     },
+    onError: (e) => lookAgain(qc, space, e),
   })
 }
 export function useDisconnectRemote(space: string) {
   const put = useRemoteCache(space)
-  return useMutation({ mutationFn: () => spaceApi(space).disconnectRemote(), onSuccess: () => put(null) })
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => spaceApi(space).disconnectRemote(),
+    onSuccess: () => put(null),
+    onError: (e) => lookAgain(qc, space, e),
+  })
 }
 export function useSyncRemote(space: string) {
   const put = useRemoteCache(space)

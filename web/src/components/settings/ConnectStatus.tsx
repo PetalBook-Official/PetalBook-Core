@@ -63,9 +63,14 @@ const REFUSED: Record<string, string> = {
 function reasonOf(job: Job): string {
   if (job.state === 'interrupted') return tm.connect.interrupted
   if (job.state === 'cancelled') return tm.connect.canceled
+  // It is of the person who started it, who need not be the one who reads this.
+  if (job.code === 'forbidden') return tm.connect.noRight
   if (job.code === 'remote_refused' && Object.hasOwn(REFUSED, job.error)) return REFUSED[job.error]
   return (job.code && apiErrorText(job.code, {})) || apiErrorText('internal', {}) || ''
 }
+
+// Failures that no setting on the page caused: there is nothing to correct before connecting again.
+const NOT_SET = ['forbidden', 'space_changed', 'space_gone']
 
 // A failure stays until it is dismissed on this device, or another connection takes its place.
 const seenKey = (space: string) => `pb.connect-seen.${space}`
@@ -110,7 +115,9 @@ export function ConnectFailed({
   const me = useSession().data?.user?.id
   const retry = useRetryConnect(space)
   const mine = job.madeBy.id === me
-  const again = () =>
+  const [tried, setTried] = useState<string | null>(null)
+  const again = () => {
+    setTried(job.id)
     retry.mutate(undefined, {
       onSuccess: (r) => {
         if (!('job' in r)) toast.success(t.remote.connected)
@@ -119,14 +126,16 @@ export function ConnectFailed({
         if (e instanceof ApiError && e.code === 'credential_needed') onTokenNeeded()
       },
     })
-  // A retry that ran and failed is told by the job itself; one that did not run is told here.
+  }
+  // A retry that ran and failed has a job of its own, which says why. While the job is still the one that was tried
+  // again, the retry did not begin, and the reason is told here.
+  const code = retry.error instanceof ApiError ? retry.error.code : ''
   const refusal =
-    retry.error instanceof ApiError &&
-    (retry.error.code === 'busy' || retry.error.code === 'conflict' || retry.error.status === 403)
-      ? retry.error.message
-      : retry.error instanceof ApiError && retry.error.lost
-        ? retry.error.message
-        : ''
+    tried !== job.id || !retry.error || code === 'credential_needed'
+      ? ''
+      : code === 'unavailable'
+        ? tm.connect.notReached
+        : retry.error.message
   return (
     <div
       role="alert"
@@ -146,11 +155,21 @@ export function ConnectFailed({
       {follows && <p className="text-muted-foreground">{tm.connect.kept}</p>}
       {!tokenNeeded && (
         <p className="text-muted-foreground">
-          {job.retryable ? (mine ? '' : tm.connect.startedBy(job.madeBy.username)) : tm.connect.again}
+          {job.retryable
+            ? mine
+              ? ''
+              : tm.connect.startedBy(job.madeBy.username)
+            : NOT_SET.includes(job.code ?? '')
+              ? tm.connect.anew
+              : tm.connect.again}
         </p>
       )}
       <Reveal open={!!refusal}>
-        <p className="break-words text-destructive">{refusal}</p>
+        {refusal && (
+          <p className="break-words text-destructive" data-slot="connect-refusal">
+            {refusal}
+          </p>
+        )}
       </Reveal>
       <div className="flex flex-wrap gap-2">
         {job.retryable && mine && !tokenNeeded && (

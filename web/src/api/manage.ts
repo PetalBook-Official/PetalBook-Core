@@ -296,8 +296,15 @@ function spaceSettled(qc: QueryClient, space: string) {
   return qc.invalidateQueries({ queryKey: keys.remote(space) })
 }
 
+// Whether a job that was read has changed the space since it was last asked about: the one that was under way has ended,
+// or one that was not known is done already (begun elsewhere, or its answer was lost). `undefined`: not asked before.
+const changedSpace = (before: Job | null | undefined, now: Job) =>
+  !jobActive(now) &&
+  (jobActive(before ?? undefined) ||
+    (before !== undefined && now.state === 'done' && (before?.id !== now.id || before.state !== 'done')))
+
 // The space's latest move (docs/api.md, "When the mode changes"), null when it has none or is not this person's to
-// move: read when the page opens, and every poll interval only while it is queued or running.
+// move: read when the page opens or is looked at again, and every poll interval only while it is queued or running.
 export function useSpaceMove(space: string, enabled = true) {
   const qc = useQueryClient()
   return useQuery({
@@ -307,7 +314,7 @@ export function useSpaceMove(space: string, enabled = true) {
       try {
         const move = await spaceApi(space).storageMove(signal)
         const before = qc.getQueryData<SpaceMove | null>(keys.spaceMove(space))
-        if (jobActive(before?.job) && !jobActive(move.job)) await spaceSettled(qc, space)
+        if (changedSpace(before && before.job, move.job)) await spaceSettled(qc, space)
         return move
       } catch (e) {
         if (absent(e)) return null
@@ -315,6 +322,7 @@ export function useSpaceMove(space: string, enabled = true) {
       }
     },
     refetchInterval: (q) => (refused(q.state.error) ? false : followMs(q.state.data?.job)),
+    refetchOnWindowFocus: true,
     staleTime: 0,
   })
 }
@@ -328,8 +336,7 @@ export function useConnectJob(space: string) {
     queryFn: async ({ signal }): Promise<Job | null> => {
       try {
         const { job } = await spaceApi(space).connectJob(signal)
-        if (jobActive(qc.getQueryData<Job | null>(keys.connectJob(space)) ?? undefined) && !jobActive(job))
-          await spaceSettled(qc, space)
+        if (changedSpace(qc.getQueryData<Job | null>(keys.connectJob(space)), job)) await spaceSettled(qc, space)
         return job
       } catch (e) {
         if (absent(e)) return null
@@ -337,22 +344,52 @@ export function useConnectJob(space: string) {
       }
     },
     refetchInterval: (q) => (refused(q.state.error) ? false : followMs(q.state.data ?? undefined)),
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  })
+}
+// What is known of it at this moment, for a handler; undefined when it was not read yet.
+export function useKnownConnect(space: string) {
+  const qc = useQueryClient()
+  return () => qc.getQueryData<Job | null>(keys.connectJob(space))
+}
+
+// Every job of a kind that has not ended, however many newer ones there are: read again only while there is one.
+export function useActiveJobs(params: Omit<JobsParams, 'state' | 'cursor' | 'limit'>) {
+  return useQuery({
+    queryKey: [...JOB_KEY, 'active', JSON.stringify(params)],
+    queryFn: async ({ signal }) => {
+      const found = new Map<string, Job>()
+      // The queued ones first: one that begins between the two questions is in the second answer.
+      for (const state of ['queued', 'running'] as const) {
+        let cursor: string | undefined
+        do {
+          const page = await manageApi.jobs({ ...params, state, cursor, limit: MANAGE_PAGE_SIZE }, signal)
+          for (const j of page.items) found.set(j.id, j)
+          cursor = page.next || undefined
+        } while (cursor)
+      }
+      return [...found.values()]
+    },
+    refetchInterval: (q) => (!refused(q.state.error) && q.state.data?.length ? pollMs.value : false),
+    refetchOnWindowFocus: true,
     staleTime: 0,
   })
 }
 
-// A page of jobs (newest first), read again only while one on it is queued or running.
-export function useJobs(params: Omit<JobsParams, 'cursor' | 'limit'>, enabled = true) {
+// Pages of jobs, newest first, read again while `poll` says so of them.
+export function useJobs(params: Omit<JobsParams, 'cursor' | 'limit'>, poll: (items: Job[]) => boolean) {
   return useInfiniteQuery({
     queryKey: [...JOB_KEY, 'list', JSON.stringify(params)],
     initialPageParam: '',
     queryFn: ({ pageParam, signal }) =>
       manageApi.jobs({ ...params, cursor: pageParam || undefined, limit: MANAGE_PAGE_SIZE }, signal),
     getNextPageParam: (last) => last.next || undefined,
-    enabled,
     staleTime: 0,
     refetchInterval: (q) =>
-      !refused(q.state.error) && q.state.data?.pages.some((p) => p.items.some(jobActive)) ? pollMs.value : false,
+      !refused(q.state.error) && q.state.data && poll(q.state.data.pages.flatMap((p) => p.items))
+        ? pollMs.value
+        : false,
   })
 }
 

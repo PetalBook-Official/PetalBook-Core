@@ -8,8 +8,9 @@ import type { FixtureData } from './model.ts'
 
 export const MOVE_STEPS = 5
 export const MOVE_SECONDS = 5
-// The step a move is at once so many of its five are done.
-const STEP_OF: MoveStep[] = ['history', 'create', 'upload', 'switch', 'verify']
+// The step a move is at once so many of its five are done. One to the server makes no repository and uploads nothing.
+const TO_TARGET: MoveStep[] = ['history', 'create', 'upload', 'switch', 'verify']
+const TO_SERVER: MoveStep[] = ['history', 'history', 'attachments', 'switch', 'verify']
 // The organization's storage target the mock moves spaces to.
 export const MOCK_TARGET = 'tgt-acme'
 
@@ -25,10 +26,13 @@ export interface MoveRun {
 const stamp = (at: number) => new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
 // When the space may be moved again, as an RFC 3339 time: a day (the default of storage.moveCooldownHours) after its
-// last move that was done.
+// last move that was done, but for those an administrator made of a space they do not own.
 export const COOLDOWN_HOURS = 24
 export function retryAtOf(d: FixtureData, id: string, at: number): string | undefined {
-  const last = d.admin.jobs.filter((j) => j.kind === 'storage.move' && j.subject === id && j.state === 'done').at(-1)
+  const last = d.admin.jobs
+    .filter((j) => j.kind === 'storage.move' && j.subject === id && j.state === 'done')
+    .filter((j) => !d.admin.exemptMoves.includes(j.id))
+    .at(-1)
   const until = last ? Date.parse(last.updated) + COOLDOWN_HOURS * 3600_000 : 0
   return until > at ? stamp(until) : undefined
 }
@@ -58,7 +62,7 @@ export function settleMoves(d: FixtureData, at: number): void {
     const done = share >= 1 ? MOVE_STEPS : Math.floor(share * MOVE_STEPS)
     job.state = done >= MOVE_STEPS ? 'done' : 'running'
     job.done = done
-    job.step = STEP_OF[Math.min(done, MOVE_STEPS - 1)]
+    job.step = (run.to === 'server' ? TO_SERVER : TO_TARGET)[Math.min(done, MOVE_STEPS - 1)]
     job.started ??= stamp(run.since)
     job.updated = stamp(at)
     if (done < MOVE_STEPS) continue

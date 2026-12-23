@@ -875,13 +875,16 @@ function applyBulk(
 function startMove(c: Ctx, id: string, to: StorageMode): Job {
   const job = jobOf(c, { kind: 'storage.move', subject: id, state: 'queued', total: MOVE_STEPS, done: 0 })
   A(c).storageMoves[id] = { job: job.id, space: id, to, since: c.now() }
+  if (!ownsSpace(c, id)) A(c).exemptMoves.push(job.id)
   return job
 }
+
+const ownsSpace = (c: Ctx, id: string) => spacesOf(c).find((s) => s.info.id === id)?.info.role === 'owner'
 
 // The cooldown holds a space's owner; an administrator who does not own the space moves it for somebody else.
 function cooldownRefusal(c: Ctx, id: string): { code: string; message: string; retryAt: string } | null {
   const retryAt = retryAtOf(c.data, id, c.now())
-  if (!retryAt || spacesOf(c).find((s) => s.info.id === id)?.info.role !== 'owner') return null
+  if (!retryAt || !ownsSpace(c, id)) return null
   return {
     code: 'move_cooldown',
     message: 'The space was moved a short time ago: it can be moved again after the time given.',

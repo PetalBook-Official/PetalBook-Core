@@ -3866,9 +3866,10 @@ client and after a restart of the server; how it ends is in the job, and an
 error that came in time is answered as above. Single-user mode has no jobs: it
 always answers with the remote or the error. Eight connections run at once on
 the server; the others wait as `queued`. While a connection is queued or running,
-the space's remote cannot be changed, and it cannot be moved to another storage
-place: `409 busy`. The same holds the other way round while a move is queued or
-running.
+the space's remote and its attachment repository cannot be changed, its
+attachments cannot be moved, and the space cannot be moved to another storage
+place or taken to another organization (by itself or in a merge): `409 busy`. The
+same holds the other way round while a move is queued or running.
 
 - `step` is where it is: `check` (the repository and the credential are looked
   at), `history` (old versions that are not on the server are fetched),
@@ -5499,6 +5500,13 @@ organization, two on the server; `copying` while it waits), and a stop of the
 server, or a crash, leaves it to go on at the next start. `503 unavailable`
 while the server is stopping: nothing is added.
 
+`409 busy` while the space itself is being connected to a repository or moved to
+another storage place, or waits for that. After a move of the attachments that
+ended well, in either direction, the next one is `409 move_cooldown` with
+`retryAt` and `Retry-After` until the cooldown is over (see "Cooldown" under "When
+the mode changes"). It is counted apart from the moves of the space, and a move by
+an administrator who does not own the space neither waits nor counts.
+
 #### `DELETE /api/spaces/{space}/remote/assets`
 
 Needs `manage`. `204` while no attachment has gone to it (nothing was uploaded
@@ -5530,7 +5538,8 @@ attachments (`failed`, `error` says why); commits already pushed to the space
 stay, and the next `POST …/move-back` goes on from them (a file already in
 `assets/` with the same content is not committed again). The same one-at-a-
 time rule as `…/move` (`409 conflict`), the same job kind (`assets.move`, with
-`direction`) and turn, and `503 unavailable` while the server is stopping.
+`direction`) and turn, `503 unavailable` while the server is stopping, and the
+same `409 busy` and `409 move_cooldown`.
 `409 conflict` when the space has no attachment repository, and when the
 policy locks attachments to a repository (`storage.assets` locked to
 `repository`; `current: {"setting": "storage.assets"}`). Like `…/move`, it is
@@ -6965,8 +6974,8 @@ without the words about verifying again), and **Sign out**.
   processor, and it rests more while the machine's load is above its cores. It never holds a request, a lock of a space
   or a database transaction while it runs.
 - **Asked again when it runs.** When a job starts, the person's right is checked again: for a person's export, that they
-  still read the space and `exports.members` still lets them export it; for a tenant administrator's, that each space
-  is still in their organization. Otherwise the job ends `failed` ("You can no longer export this space.") and writes
+  still read the space and `exports.members` still lets them export it; for an administrator's, as under
+  `POST /api/admin/exports`. Otherwise the job ends `failed` ("You can no longer export this space.") and writes
   nothing.
 - **Limits** are site settings, read when an export is asked for (a change applies at once, with no restart; the
   defaults are given). For a person: `exports.activePerPerson` queued or running (2), `exports.keptPerPerson` ready ones
@@ -16624,7 +16633,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `outbound.perMinute`, `outbound.tenantPerMinute` | limit, 1 or more, default 600 and 120 | S! (the cap counts the requests made for every tenant's configuration together) |
 | `storage.assets` | choice `space` < `repository` | S, T, Sp (the owner's request when the space is made) |
 | `storage.assets.ownStorageExempt`, `storage.pinnedBytes` | boolean, limit | S + rule |
-| `storage.target.createsPerHour` | limit, 0 to 100000, default 100 (a burst of 20): the repositories made in an hour through one installation at a storage target | S + rule |
+| `storage.target.createsPerHour` | limit, 0 to 100000, default 100 (a burst of 20): the repositories made in an hour through one installation at a storage target; for the site's own installation the site's value applies, and a rule for one tenant holds for that tenant's own storage target only | S + rule |
 | `storage.moveCooldownHours` | limit, 0 (off) to 720, default 24: the hours before a space may be moved again after a move that ended well | S! (what a move costs the platform is the site's to bear) |
 | `storage.remotes.require`, `.scope`, `.graceDays`, `storage.localSpaces.maxBytes` | text, choice, limits | S, T (the site's lock: a tenant may only tighten) |
 | `storage.hosts`, `cache.*` | list, limits | S! |
@@ -18059,7 +18068,9 @@ ones that spaces are still on:
   - **The cap.** `storage.target.createsPerHour` repositories may be made an hour
     (a limit; 100 by default; a rule for one tenant may
     replace it), with a burst of 20, counted for each installation: organizations
-    whose spaces go to the site's own installation share one count. It is kept in
+    whose spaces go to the site's own installation share one count, and the site's
+    value applies there: a rule for one tenant holds for that tenant's own storage
+    target only. It is kept in
     memory, so a restart gives back up to one burst. When GitHub itself says that
     there were too many, nothing more is made through that installation until the
     time it gives, a minute at least. Each repository takes one, so a space with
@@ -18290,14 +18301,20 @@ removes a mode, or the tenant changes its target:
     repository and the attachment repository, which are made one at a time. A cap
     that can never be met fails at once.
   - One move per space, one per tenant at a time and two on the server
-    (`jobs.perTenant`, `jobs.maxRunning`). While it is queued or running, another
+    (`jobs.perTenant`, `jobs.maxRunning`). The moves of each person take turns
+    with those of the others. While it is queued or running, another
     move, a connection, `DELETE …/remote` and taking the space to another
     organization (by itself or in a merge) are `409 busy`. Deleting or disabling the
     space cancels a move that waits.
   - A failure is in `error`, up to 500 characters; it may hold what Git or the
     platform said, without credentials, so a client shows it to nobody as it is. A
-    `storage.move` has no `code`. The space is still where it was. Repositories the
-    move made are deleted when nothing was pushed to them, and else listed in the
+    `storage.move` has no `code`. The space is still where it was, with two
+    exceptions, in which nothing is lost and an administrator has to look: when the
+    space could not be put back on its old remote, it may follow either repository
+    until the server is started again; and when a move to the server failed and the
+    space could not be connected to its repository again, it is saved on this server
+    only, and nothing is sent to the repository, until the server is started again.
+    Repositories the move made are deleted when nothing was pushed to them, and else listed in the
     target's `leftovers`. A move whose requester may no longer move the space fails
     with a sentence that says so.
   - **Cooldown.** After a move that ended well the space may be moved again after

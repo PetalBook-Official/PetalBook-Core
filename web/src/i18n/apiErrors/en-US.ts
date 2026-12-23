@@ -150,8 +150,8 @@ export const apiErrorsEn: ApiErrorTexts = {
     'The connection made no progress in several attempts and was ended. What was uploaded is kept; you may retry.',
   remote_refused: 'The repository or the platform refused the connection.',
   remote_changed: 'The repository was changed by someone else during the connection. The changes made there were kept.',
-  space_changed: 'The space or your role in it changed during the connection, so it was not connected.',
-  space_gone: 'The space no longer exists.',
+  space_changed: 'The space or its repository settings changed during the connection, so it was not connected.',
+  space_gone: 'The space was deleted or disabled during the connection.',
   repo_in_use: 'That repository is already the remote of another space. Use a repository of its own.',
   account_in_use: 'That GitHub account is connected to another person on this server.',
   different_account:

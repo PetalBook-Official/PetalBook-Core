@@ -202,6 +202,8 @@ export interface AdminData {
   storageEffective?: { mode: StorageMode; target: string; usable: boolean }
   spaceModes: Record<string, { mode: StorageMode; target: string }>
   storageMoves: Record<string, MoveRun>
+  // The moves (job ids) an administrator made of a space they do not own: they start no cooldown.
+  exemptMoves: string[]
   // The moves of spaces to another organization and the merges of organizations that run (data/tenantMoves.ts).
   tenantRuns: TenantRun[]
   // The restores that run, by space (data/archive.ts).
@@ -360,6 +362,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     restores: {},
     spaceModes: {},
     storageMoves: {},
+    exemptMoves: [],
     tenantRuns: [],
     people: {},
     views: {},

@@ -127,30 +127,35 @@ function refuseWhileBusy(c: Ctx): void {
     throw new Refusal(409, 'busy', 'it is being moved to another storage place; wait for the move to end')
 }
 
-function startConnect(c: Ctx, next: Remote, play: NonNullable<ReturnType<typeof playOf>>, old?: Job) {
-  const id = spaceOf(c).info.id
+// Every connection is a job of its own, one that is tried again too, and one that is answered at once.
+function connectJob(c: Ctx, init: Partial<Job>): Job {
   const me = signedIn(c.data)
   const at = rfc3339(c.now())
   const job: Job = {
-    id: old?.id ?? newId(c.data, '01JB'),
+    id: newId(c.data, '01JB'),
     kind: 'remote.connect',
-    subject: id,
+    subject: spaceOf(c).info.id,
     state: 'running',
-    step: 'check',
     total: 0,
     done: 0,
     bytesTotal: 0,
     bytesDone: 0,
     failed: [],
     error: '',
-    created: old?.created ?? at,
+    created: at,
     started: at,
     updated: at,
     expires: null,
     madeBy: { id: me.id, username: me.username },
+    ...init,
   }
-  c.data.admin.jobs = [...c.data.admin.jobs.filter((j) => j !== old), job]
-  c.data.area.connects[id] = { job: job.id, since: c.now(), play, remote: next }
+  c.data.admin.jobs.push(job)
+  return job
+}
+
+function startConnect(c: Ctx, next: Remote, play: NonNullable<ReturnType<typeof playOf>>) {
+  const job = connectJob(c, { step: 'check' })
+  c.data.area.connects[spaceOf(c).info.id] = { job: job.id, since: c.now(), play, remote: next }
   return reply(202, { job })
 }
 
@@ -174,6 +179,7 @@ export const remoteRoutes: Route[] = [
       localOutcome(c, next.url)
       const play = c.data.auth.local ? null : playOf(next.url)
       if (play) return startConnect(c, next, play)
+      if (!c.data.auth.local) connectJob(c, { state: 'done', step: 'switch' })
       if (c.data.auth.local) next.result = localResult(c, next.url, true)
       rec.remote = next
       spaceOf(c).info.sync = 'ok'
@@ -207,7 +213,7 @@ export const remoteRoutes: Route[] = [
           'credential_needed',
           'The credential of that connection is no longer kept: connect again and enter it.',
         )
-      return startConnect(c, run.remote, 'slow', job)
+      return startConnect(c, run.remote, 'slow')
     },
   ],
   [

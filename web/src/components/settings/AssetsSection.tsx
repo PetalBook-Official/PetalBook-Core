@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Archive, CircleAlert, CirclePause, Cloud, CloudOff, Link2, RefreshCw, Undo2, Unlink } from 'lucide-react'
+import { ApiError } from '@/api/client'
 import {
   useActiveSpace,
   useAssetsRemote,
@@ -29,6 +30,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { formatBytes } from '@/lib/bytes'
+import { momentText } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
 import { SettingsSection } from './SettingsParts'
@@ -355,6 +357,16 @@ function Progress({ move, bucket = false }: { move: AssetMove; bucket?: boolean 
   )
 }
 
+// Why a move of the attachments was refused. Their cooldown is counted apart from that of the space, so it is told of
+// them (docs/api.md, "Cooldown").
+function moveProblem(e: unknown): string {
+  if (e instanceof ApiError && e.code === 'move_cooldown') {
+    const at = (e.body as { retryAt?: unknown } | undefined)?.retryAt
+    if (typeof at === 'string' && momentText(at)) return ts.assets.cooldown(momentText(at))
+  }
+  return e instanceof Error ? e.message : ''
+}
+
 function MoveButton({ space, running, failed }: { space: string; running: boolean; failed: boolean }) {
   const move = useMoveAssets(space)
   const a = ts.assets
@@ -364,7 +376,7 @@ function MoveButton({ space, running, failed }: { space: string; running: boolea
       if (!r.move) toast(a.moveNothing)
       else toast(a.moveStarted)
     } catch (e) {
-      toast.error(t.fmt.labeled(a.moveFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(a.moveFailed, moveProblem(e)))
     }
   }
   return (
@@ -390,7 +402,7 @@ function MoveToBucketButton({ space, running, failed }: { space: string; running
       const r = await move.mutateAsync('bucket')
       toast(r.move ? b.moveStarted : b.moveNothing)
     } catch (e) {
-      toast.error(t.fmt.labeled(b.moveFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(b.moveFailed, moveProblem(e)))
     }
   }
   const busy = running || move.isPending
@@ -439,7 +451,7 @@ function MoveBackButton({
       if (!r.move) toast(a.moveBackNothing)
       else toast(a.moveBackStarted)
     } catch (e) {
-      toast.error(t.fmt.labeled(a.moveBackFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(a.moveBackFailed, moveProblem(e)))
     }
   }
   const busy = running || move.isPending
