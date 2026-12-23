@@ -72,12 +72,14 @@ export function isSettingsHop(
 // - a move between sections keeps it in the state;
 // - else it is the one of the page they were opened from.
 // An entry that says nothing is of the space the settings were already of, or this tab's. A name that is not one of the
-// person's spaces changes nothing they see: it falls back to the first (useActiveSpace). `at` is null while they are closed.
+// person's spaces is kept, and the settings say that it does not exist (useActiveSpace). `at` is null while they are
+// closed.
 export function useHeldSettingsSpace(
   at: { search: string; state: unknown; key: string } | null,
   moved: boolean,
 ): string | null {
-  // Not while a space only an administrator may open is still asked for: the first one stands in for it then.
+  // Not while the tab's space may be one only an administrator may open, still asked for: the first one stands in for
+  // it then.
   const { id: now, resolving } = useActiveSpace()
   const id = resolving ? null : now
   const [held, setHeld] = useState<{ space: string; from?: string; key: string } | null>(null)

@@ -5,6 +5,7 @@ import { Link, Navigate, useLocation, useMatch, useNavigate } from 'react-router
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ArrowLeft, X } from 'lucide-react'
 import { useAccount, useActiveSpace, useSession } from '@/api/hooks'
+import { ErrorState } from '@/components/common'
 import { can, canWrite } from '@/lib/permissions'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
@@ -22,12 +23,13 @@ import { OrganizationsPanel } from './OrganizationsPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { SecurityPanel } from './SecurityPanel'
 import { ProblemDot } from './ProblemDot'
-import { SectionIcon } from './SettingsParts'
+import { SectionIcon, SettingsNote } from './SettingsParts'
 import {
   groupsOf,
   hasSpaceParts,
   MY_EXPORTS_HASH,
   resolveSection,
+  SECTIONS,
   settingsPath,
   visibleSections,
   type Visibility,
@@ -87,7 +89,7 @@ export default function SettingsRoute() {
   // only in accounts mode: single-user mode has none).
   const accountQuery = useAccount(session?.mode === 'accounts' && !!session.user)
   const account = accountQuery.data
-  const { id: space, spaces, resolving } = useActiveSpace()
+  const { id: space, spaces, resolving, failed } = useActiveSpace()
   // An address that names the Groups section waits for the account that says whether the person has it.
   const spacesReady = !resolving && !accountQuery.isLoading
 
@@ -97,7 +99,7 @@ export default function SettingsRoute() {
     localMulti: isLocalMulti(session),
     signedIn: !!session?.user,
     administersGroup: account?.groups.some((g) => g.admin) === true,
-    hasSpace: !!space,
+    hasSpace: !!current,
     canRead: can(current, 'read'),
     canWrite: canWrite(current),
     canExport: current?.canExport,
@@ -107,7 +109,16 @@ export default function SettingsRoute() {
     spacesPending: !spacesReady,
   }
   const shown = visibleSections(visibility)
-  const section = resolveSection(requested, visibility)
+  // A section of a space that is named and cannot be opened, or could not be asked for, stays where it is and says so:
+  // no other space's takes its place. A person who has no space at all goes on to a section they have.
+  const asked = SECTIONS.find((s) => s.group === 'space' && s.id === requested)?.id
+  const unopened = !!session && spacesReady && !current && !!asked && (space !== null || failed !== null)
+  const section = unopened ? asked : resolveSection(requested, visibility)
+  const notOpened = failed ? (
+    <ErrorState message={failed.message} onRetry={failed.retry} />
+  ) : (
+    <SettingsNote>{t.editor.spaceMissing}</SettingsNote>
+  )
   // What this server cannot offer is not listed; its address still opens the section, which says why there is nothing.
   // What is still being asked is a placeholder row, neither listed nor left out: nothing shows and then goes.
   const { off: unavailable, pending } = useUnavailable(shown.map((s) => s.id))
@@ -192,11 +203,13 @@ export default function SettingsRoute() {
       />
     )
 
-  // The sections that need a space are only offered while there is one, so
+  // The sections that need a space are only drawn while it can be opened, so
   // `sp` is a real space id whenever one of them is showing.
   const sp = space ?? ''
   let body: ReactNode = <SectionSkeleton />
-  if (session && spacesReady) {
+  // Import & export has the person's own exports too, of every space: they are there all the same.
+  if (unopened && section !== 'import') body = notOpened
+  else if (session && spacesReady) {
     switch (section) {
       case 'profile':
         body = <ProfilePanel />
@@ -244,7 +257,12 @@ export default function SettingsRoute() {
         body = <PublishingPanel waiting={<SectionSkeleton />} />
         break
       case 'import':
-        body = <ImportPanel space={sp} canWrite={visibility.canWrite} />
+        body = (
+          <>
+            {unopened && notOpened}
+            <ImportPanel space={sp} canWrite={visibility.canWrite} />
+          </>
+        )
         break
     }
   }
