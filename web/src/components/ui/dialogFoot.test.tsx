@@ -73,5 +73,8 @@ describe('the foot of a dialog', () => {
       for (const [block] of source.matchAll(/<((?:Alert)?DialogFooter|SheetFooter)\b[\s\S]*?<\/\1>/g))
         if (/[\s"'`:](flex-1|w-full|flex-col(-reverse)?|h-1[0-2])[\s"'`]/.test(block)) own.push(path)
     expect(own).toEqual([])
+    // Nor a foot of its own that shares its width out on a phone.
+    const shared = Object.entries(sources).filter(([, s]) => /phone:\*:flex-1/.test(s))
+    expect(shared.map(([path]) => path)).toEqual([])
   })
 })

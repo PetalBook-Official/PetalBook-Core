@@ -33,6 +33,27 @@ func TestConformsToUserstate(t *testing.T) {
 	})
 }
 
+// macOS keeps what fsync wrote in the disk's own cache, which a power cut
+// empties: a commit has to ask for more (F_FULLFSYNC), and so has a checkpoint,
+// before the log that holds the same pages is written over.
+func TestACommitIsOnTheDiskItself(t *testing.T) {
+	t.Parallel()
+	s, err := localstate.Open(ctx, filepath.Join(t.TempDir(), "local.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for pragma, want := range map[string]int{"synchronous": 2, "fullfsync": 1, "checkpoint_fullfsync": 1} {
+		var got int
+		if err := s.Q().QueryRow(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s is %d, want %d", pragma, got, want)
+		}
+	}
+}
+
 func TestTheFileKeepsItsStateAndItsVersion(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "local.db")

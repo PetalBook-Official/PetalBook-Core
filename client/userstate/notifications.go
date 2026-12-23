@@ -3,6 +3,7 @@ package userstate
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"strings"
 	"time"
 )
@@ -254,8 +255,10 @@ func UnreadCapped(ctx context.Context, q Q, userID, tenantID string, limit int) 
 
 // MarkNotificationsRead marks the person's own rows with these ids as read and
 // returns how many were unread before. Ids that are not theirs, or are read
-// already, change nothing.
+// already, change nothing; nor does one with a NUL in it, which is no row's and
+// which PostgreSQL refuses to be asked about.
 func MarkNotificationsRead(ctx context.Context, q Q, userID, tenantID string, ids []string, now time.Time) (int64, error) {
+	ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return strings.ContainsRune(id, 0) })
 	var total int64
 	for len(ids) > 0 {
 		n := min(len(ids), 100)

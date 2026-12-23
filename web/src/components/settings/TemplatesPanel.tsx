@@ -292,18 +292,13 @@ interface TemplateDraft {
   body: string
   savedAt: number
 }
-const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
+// However old: it was never saved, and is shown beside the template as it is now.
 const readDraft = (key: string): TemplateDraft | null => {
   try {
     const raw = localStorage.getItem(key)
     if (raw === null) return null
     const d = JSON.parse(raw) as TemplateDraft
     if (typeof d?.base?.rev !== 'string' || typeof d.body !== 'string' || typeof d.header?.title !== 'string') {
-      localStorage.removeItem(key)
-      return null
-    }
-    if (Date.now() - d.savedAt > DRAFT_MAX_AGE_MS) {
-      localStorage.removeItem(key)
       return null
     }
     return d
@@ -311,11 +306,13 @@ const readDraft = (key: string): TemplateDraft | null => {
     return null
   }
 }
-const writeDraft = (key: string, d: TemplateDraft) => {
+// Whether it is kept: not when the storage is blocked or full, and then the form alone has the text.
+const writeDraft = (key: string, d: TemplateDraft): boolean => {
   try {
     localStorage.setItem(key, JSON.stringify(d))
+    return true
   } catch {
-    // Storage blocked or full: the form still has the text.
+    return false
   }
 }
 const dropDraft = (key: string) => {
@@ -369,6 +366,8 @@ function TemplateEditor({
   // A save was refused because the template changed meanwhile (or the text comes back from such a refusal).
   const [conflict, setConflict] = useState(kept !== null && template !== null && template.rev !== kept.base.rev)
 
+  const [keptHere, setKeptHere] = useState(true)
+
   const before = useMemo(() => JSON.stringify([metaOf(base.meta, draftOf(base.meta)), base.body]), [base])
   const meta = metaOf(base.meta, header)
   const dirty = isNew || JSON.stringify([meta, body]) !== before
@@ -395,7 +394,9 @@ function TemplateEditor({
 
   // While a conflict is open the text is kept in this browser, so a reload does not lose it.
   useEffect(() => {
-    if (conflict && draftKey !== '') writeDraft(draftKey, { base, header, body, savedAt: Date.now() })
+    // Whether the browser took it is known only by writing.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (conflict && draftKey !== '') setKeptHere(writeDraft(draftKey, { base, header, body, savedAt: Date.now() }))
   }, [conflict, draftKey, base, header, body])
 
   const submit = async (overwrite = false) => {
@@ -546,6 +547,7 @@ function TemplateEditor({
         <ConflictPanel
           mine={base}
           theirs={theirs}
+          keptHere={keptHere}
           busy={save.isPending}
           onUseTheirs={() => theirs !== null && adopt(theirs)}
           onOverwrite={() => void submit(true)}
@@ -573,6 +575,7 @@ function TemplateEditor({
 function ConflictPanel({
   mine,
   theirs,
+  keptHere,
   busy,
   onUseTheirs,
   onOverwrite,
@@ -580,6 +583,8 @@ function ConflictPanel({
 }: {
   mine: { meta: PageMeta; body: string }
   theirs: PageTemplate | null
+  // Whether this browser holds what was typed.
+  keptHere: boolean
   busy: boolean
   onUseTheirs: () => void
   onOverwrite: () => void
@@ -609,6 +614,11 @@ function ConflictPanel({
       <div className="grid gap-1">
         <h4 className="text-sm font-medium text-destructive">{c.title}</h4>
         <p className="text-xs text-muted-foreground">{c.help}</p>
+        <Reveal open={!keptHere}>
+          <p role="alert" className="text-xs text-destructive">
+            {c.notKept}
+          </p>
+        </Reveal>
       </div>
       {theirs === null ? (
         <p className="text-xs text-muted-foreground">{c.reading}</p>

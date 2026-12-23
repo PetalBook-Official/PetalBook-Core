@@ -22,6 +22,7 @@ import {
   Save,
   Search,
   Trash2,
+  UserPlus,
 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -58,6 +59,9 @@ import { useShellBarPlace } from '@/lib/windowEdges'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
+import { tsh } from '@/i18n/sharing'
+import { sharingEn } from '@/i18n/sharing/en-US'
+import { sharingZhCN } from '@/i18n/sharing/zh-CN'
 import { useDefaultWidth, widthName, type PageWidth } from '@/lib/pageWidth'
 import type { PeekFrame } from './editorFrame'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
@@ -102,6 +106,7 @@ export function PageMenu({
   onHistory,
   onBacklinks,
   onRemind,
+  onShare,
   onSave,
   onMove,
   onDelete,
@@ -135,6 +140,8 @@ export function PageMenu({
   onBacklinks?: () => void
   // Opens the reminder picker; absent where a page has no to-dos (a peek, a server with no accounts, a view as a person).
   onRemind?: () => void
+  // Opens the Share dialog; absent where there is nothing to share with (a server without accounts, a view).
+  onShare?: () => void
   onSave: () => void
   onMove: () => void
   onDelete: () => void
@@ -239,6 +246,13 @@ export function PageMenu({
         disabled: !canSave,
         onSelect: onSave,
       },
+    share: !!onShare && {
+      id: 'share',
+      label: tsh.share,
+      keywords: `${sharingEn.share} ${sharingZhCN.share} share 分享`,
+      icon: <UserPlus />,
+      onSelect: onShare,
+    },
     pin: !readOnly &&
       !!data && {
         id: 'pin',
@@ -351,6 +365,7 @@ export function PageMenu({
     {
       id: 'page',
       actions: only(
+        'share',
         'history',
         'backlinks',
         'remind',
