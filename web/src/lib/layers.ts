@@ -159,6 +159,24 @@ function step(by: number) {
   win?.history.go(by)
 }
 
+// Between pages.
+function goBy(by: number) {
+  // Nothing arrives when there is no such entry: then it is not waited for. (With a mouse on a wide screen there is
+  // nothing to wait for, but where the shell's back is a step too.)
+  if (steps > 0 || byTouch() || shellGoesBackPages()) {
+    moving = true
+    clearTimeout(gaveUp)
+    gaveUp = setTimeout(() => {
+      moving = false
+      release()
+      // What opened meanwhile gets its step; none is taken back while this one may only be slow.
+      if (count(layers) >= steps) settle()
+    }, 1000)
+  }
+  if (steps > 0) askedFor = (pageIdx ?? NaN) + by
+  win?.history.go(by < 0 ? by - steps : by)
+}
+
 const whenStill = (act: () => void) => (moving || waiting.length > 0 ? void waiting.push(act) : act())
 
 function release() {
@@ -238,7 +256,9 @@ function onTouch(e: Event) {
   // One finger of several, or what is left of a touch the system took over.
   if (type === 'pointerup' && (down.size > 0 || lifted)) return
   goneBy()
-  if (edge && /up|end|cancel/.test(type) && !(e as TouchEvent).touches?.length) {
+  // (Where the shell goes back from page to page no layer has a step to be kept for a back that comes late, and what back
+  // would do is the page's again when the touch has ended.)
+  if (edge && !shellGoesBackPages() && /up|end|cancel/.test(type) && !(e as TouchEvent).touches?.length) {
     down.clear()
     held = { since: performance.now(), tap: held?.tap ?? true }
     return settle()
@@ -373,7 +393,8 @@ function shellBack(began?: number) {
       if (open.has(top) && !top.closing) shut(top)
       changed()
     })
-  if (shellGoesBackPages() && (stateNow().idx ?? 0) > 0) whenStill(() => win?.history.go(-1))
+  // Looked at when it is its turn: one before it may have come to the first page.
+  if (shellGoesBackPages()) whenStill(() => (stateNow().idx ?? 0) > 0 && goBy(-1))
 }
 
 // For lib/backing, as a gesture begins: the touch is held to be down until that has ended, however long it takes.
@@ -447,7 +468,8 @@ function onPop(e: Event) {
 
 /** Says that a layer is open; what it returns says that it is closed. */
 export function openLayer(close: () => void, asks = false, parts = layerParts(), stays = () => asks): () => void {
-  const told = byTouch() && shellGoesBack()
+  // (With a mouse on a wide screen back is the page's, but not for a shell that is given every back of the system.)
+  const told = shellGoesBack() && (byTouch() || shellGoesBackPages())
   const steps = !told && byTouch() ? (asks ? 2 : 1) : 0
   const layer: Layer = { close, steps, told, page: null, closing: false, parts, stays }
   layers = [...layers, layer]
@@ -564,23 +586,7 @@ export function throughLayers(w: Window) {
         w.history.replaceState({ ...stateNow(), layer, under }, '')
         owe([was])
       }),
-    go: (by: number) =>
-      whenStill(() => {
-        // Nothing arrives when there is no such entry: then it is not waited for. (With a mouse on a wide screen there
-        // is nothing to wait for.)
-        if (steps > 0 || byTouch()) {
-          moving = true
-          clearTimeout(gaveUp)
-          gaveUp = setTimeout(() => {
-            moving = false
-            release()
-            // What opened meanwhile gets its step; none is taken back while this one may only be slow.
-            if (count(layers) >= steps) settle()
-          }, 1000)
-        }
-        if (steps > 0) askedFor = (pageIdx ?? NaN) + by
-        w.history.go(by < 0 ? by - steps : by)
-      }),
+    go: (by: number) => whenStill(() => goBy(by)),
   }
 }
 
