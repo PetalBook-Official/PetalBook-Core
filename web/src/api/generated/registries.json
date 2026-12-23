@@ -1553,6 +1553,7 @@
     "features.ownGithub",
     "features.customRoles",
     "storage.mode",
+    "storage.moveCooldownHours",
     "storage.target.createsPerHour",
     "storage.pinnedBytes",
     "quota.people",

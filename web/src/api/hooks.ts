@@ -49,7 +49,9 @@ import type {
   Publishing,
   CleanupAttachmentsInput,
   NotificationList,
+  ConnectAnswer,
   ConnectRemoteInput,
+  Job,
   DailyPrefs,
   DailySettings,
   Favorite,
@@ -74,6 +76,7 @@ import type {
   GeneralAccess,
   SpaceSharing,
   SpaceInfo,
+  SpaceMove,
   RoleRef,
   SyncState,
   IconColor,
@@ -199,6 +202,8 @@ export const keys = {
   history: (space: string, id: string) => ['space', space, 'history', id, 'list'] as const,
   version: (space: string, id: string, commit: string) => ['space', space, 'history', id, 'version', commit] as const,
   remote: (space: string) => ['space', space, 'remote'] as const,
+  connectJob: (space: string) => ['space', space, 'connect-job'] as const,
+  spaceMove: (space: string) => ['space', space, 'storage-move'] as const,
   assetsRemote: (space: string) => ['space', space, 'remote', 'assets'] as const,
   members: (space: string) => ['space', space, 'members'] as const,
   spaceRoles: (space: string) => ['space', space, 'roles'] as const,
@@ -1528,13 +1533,36 @@ export function useConnectRemote(space: string) {
   const qc = useQueryClient()
   return useMutation({
     ...secretMutation,
+    mutationKey: connectingKey(space),
     mutationFn: (input: ConnectRemoteInput) => spaceApi(space).connectRemote(input),
-    onSuccess: (remote) => {
-      put(remote)
-      // A space that had nothing takes the remote's pages; one that was behind moves forward.
-      void invalidateListings(qc, space)
-    },
+    onSuccess: (r) => connectAnswered(qc, space, r, put),
+    // The server has a job for one that failed too.
+    onError: () => void qc.invalidateQueries({ queryKey: keys.connectJob(space) }),
   })
+}
+// The connection that failed, once more (docs/api.md, `POST /api/spaces/{space}/remote/job/retry`). What it ended as is
+// read again when it is refused: the job says why.
+export function useRetryConnect(space: string) {
+  const put = useRemoteCache(space)
+  const qc = useQueryClient()
+  return useMutation({
+    mutationKey: connectingKey(space),
+    mutationFn: () => spaceApi(space).retryConnect(),
+    onSuccess: (r) => connectAnswered(qc, space, r, put),
+    onError: () => qc.invalidateQueries({ queryKey: keys.connectJob(space) }),
+  })
+}
+const connectingKey = (space: string) => ['space', space, 'connect'] as const
+// A connection is being asked for here, and the server has not said yet whether it is a matter of seconds.
+export const useConnecting = (space: string) => useIsMutating({ mutationKey: connectingKey(space) }) > 0
+
+function connectAnswered(qc: QueryClient, space: string, r: ConnectAnswer, put: (remote: Remote | null) => void) {
+  if ('job' in r) return void qc.setQueryData<Job | null>(keys.connectJob(space), r.job)
+  put(r)
+  // An earlier connection that failed is over with this one.
+  void qc.invalidateQueries({ queryKey: keys.connectJob(space) })
+  // A space that had nothing takes the remote's pages; one that was behind moves forward.
+  void invalidateListings(qc, space)
 }
 // Where this person's organization stores new spaces now (the effective `storage.mode`), and whether that place can be
 // used: what a space's owner is offered a move to. Null while it is read, or when the server says nothing.
@@ -1557,7 +1585,11 @@ export function useMoveStorage(space: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (mode: StorageMode) => spaceApi(space).moveStorage(mode),
-    onSuccess: () => {
+    onSuccess: (r) => {
+      if ('job' in r) {
+        const move: SpaceMove = { job: r.job }
+        qc.setQueryData(keys.spaceMove(space), move)
+      }
       void qc.invalidateQueries({ queryKey: keys.adminSpaces })
       void qc.invalidateQueries({ queryKey: keys.adminStorage })
     },

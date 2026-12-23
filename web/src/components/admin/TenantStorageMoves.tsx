@@ -1,14 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRightLeft, RefreshCw } from 'lucide-react'
 import { useTenantStorageMoves } from '@/api/admin'
 import { useSession, useMoveStorage } from '@/api/hooks'
-import { useJob } from '@/api/manage'
+import { jobActive, useJobs, useSpaceMove, useStorageChanged } from '@/api/manage'
 import type { Job, StorageMoveItem } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Notice } from './storageParts'
 import { BulkDialog } from './manage/BulkDialog'
-import { JobBar } from './manage/JobProgress'
+import { JobSteps, moveFailure } from '@/components/settings/JobSteps'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { Reveal, Rows } from '@/components/ui/motion'
@@ -27,6 +27,7 @@ export function TenantStorageMoves() {
   const scope = useScope()
   const own = ownTenantOf(useSession().data?.user)?.id ?? null
   const moves = useTenantStorageMoves(scope ?? own)
+  const jobs = useMoveJobs(scope ?? own)
   const [bulk, setBulk] = useState<{ ids: string[]; mode: 'tenant' | 'server' | 'site' } | null>(null)
   if (moves.isPending) return <SectionSkeleton />
   if (moves.isError)
@@ -77,7 +78,13 @@ export function TenantStorageMoves() {
             data-slot="moves-list"
           >
             {items.map((i) => (
-              <MoveRow key={i.space.id} item={i} />
+              <MoveRow
+                key={i.space.id}
+                item={i}
+                listed={jobs.of(i.space.id)}
+                unread={jobs.unread}
+                onStarted={jobs.look}
+              />
             ))}
           </Rows>
         )}
@@ -105,6 +112,8 @@ export function TenantStorageMoves() {
           onClose={() => {
             setBulk(null)
             void moves.refetch()
+            // The bulk job only queued them: each space has a move of its own from here.
+            jobs.look()
           }}
         />
       )}
@@ -112,17 +121,67 @@ export function TenantStorageMoves() {
   )
 }
 
-function MoveRow({ item }: { item: StorageMoveItem }) {
+// The latest move of each space of the tenant, from the list of jobs: one question for all of them, asked again only
+// while a move is queued or running. The spaces are read again when a move ends.
+function useMoveJobs(tenant: string | null) {
+  const list = useJobs({ kind: 'storage.move', ...(tenant ? { tenant } : {}) })
+  const changed = useStorageChanged()
+  const all = list.data?.pages.flatMap((p) => p.items) ?? []
+  // Newest first: where the last one read still runs, there may be more of them behind it.
+  const { hasNextPage, isFetching, fetchNextPage, isError } = list
+  const more = hasNextPage && !isFetching && !isError && jobActive(all.at(-1))
+  useEffect(() => {
+    if (more) void fetchNextPage()
+  }, [more, fetchNextPage])
+  const active = all
+    .filter(jobActive)
+    .map((j) => j.id)
+    .join(' ')
+  const [was, setWas] = useState(active)
+  const [ended, setEnded] = useState(0)
+  if (was !== active) {
+    setWas(active)
+    const now = new Set(active.split(' '))
+    if (was.split(' ').some((id) => id && !now.has(id))) setEnded((n) => n + 1)
+  }
+  useEffect(() => {
+    if (ended > 0) void changed()
+    // Only when one ended.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ended])
+  return {
+    of: (space: string) => all.find((j) => j.subject === space),
+    look: () => void list.refetch(),
+    // Following jobs has a permission of its own; without it a move started here is followed through its space.
+    unread: isError,
+  }
+}
+
+function MoveRow({
+  item,
+  listed,
+  unread,
+  onStarted,
+}: {
+  item: StorageMoveItem
+  listed: Job | undefined
+  unread: boolean
+  onStarted: () => void
+}) {
   const move = useMoveStorage(item.space.id)
+  // The move started here, until the list of jobs has it.
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState('')
-  const polled = useJob(job?.id ?? null)
-  const shown = polled.data ?? job
+  const own = useSpaceMove(item.space.id, unread && job !== null)
+  const shown = job && (!listed || listed.created < job.created) ? (own.data?.job ?? job) : listed
+  const active = jobActive(shown)
   const go = () => {
     setError('')
     move.mutate(item.to, {
       onSuccess: (r) => {
-        if ('job' in r) setJob(r.job)
+        if (!('job' in r)) return
+        setJob(r.job)
+        onStarted()
       },
       onError: (e) => setError(moveError(e)),
     })
@@ -138,14 +197,23 @@ function MoveRow({ item }: { item: StorageMoveItem }) {
         <p className="text-xs text-muted-foreground">{tm.row(place(item.mode), place(item.to))}</p>
         {item.to === 'own' && <p className="text-xs text-muted-foreground">{tm.ownByOwner}</p>}
         {item.disabled && <p className="text-xs text-muted-foreground">{tm.disabledSpace}</p>}
-        {shown && <JobBar job={shown} />}
+        {shown && active && (
+          <div className="mt-2">
+            <JobSteps job={shown} brief />
+          </div>
+        )}
+        {shown && !active && shown.state !== 'done' && !error && (
+          <p className="text-xs text-destructive" data-slot="move-ended" data-state={shown.state}>
+            {moveFailure(shown)}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-xs text-destructive" data-slot="move-error">
             {error}
           </p>
         )}
       </div>
-      {item.to !== 'own' && !item.disabled && !shown && (
+      {item.to !== 'own' && !item.disabled && !active && (
         <Button
           type="button"
           variant="outline"

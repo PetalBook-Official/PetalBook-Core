@@ -4,7 +4,7 @@ import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
 import { featureName } from '@/i18n/featureNames'
 import { formatBytes } from '@/lib/bytes'
-import { shortDate } from '@/lib/time'
+import { momentText, shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
@@ -77,6 +77,7 @@ import type {
   BatchAnswer,
   AssetsPlace,
   AssetsRemote,
+  ConnectAnswer,
   ConnectAssetsInput,
   ConnectRemoteInput,
   AuthProviders,
@@ -161,6 +162,7 @@ import type {
   GeneralAccess,
   SpaceSharing,
   SpaceInfo,
+  SpaceMove,
   RoleRef,
   SpaceRoleChoice,
   Appearance,
@@ -311,6 +313,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     wait: retryAfter ? t.auth.wait(retryAfter) : undefined,
     eta: code === 'restoring' ? count(b.eta) : undefined,
     date: str(b.nextAt) ? shortDate(new Date(str(b.nextAt)!)) : undefined,
+    when: str(b.retryAt) ? momentText(str(b.retryAt)!) : undefined,
   }
 }
 
@@ -1359,7 +1362,14 @@ export function spaceApi(space: string, tenant?: string) {
     getRemote: (signal?: AbortSignal) => request<Remote>(base('/remote'), { signal }),
     remoteKey: (rotate = false) =>
       request<RemoteKey>(base('/remote/key'), { method: 'POST', body: rotate ? { rotate: true } : {} }),
-    connectRemote: (input: ConnectRemoteInput) => request<Remote>(base('/remote'), { method: 'PUT', body: input }),
+    // 200 with the remote when it is connected within a few seconds, else 202 with the job that goes on with it.
+    connectRemote: (input: ConnectRemoteInput) =>
+      request<ConnectAnswer>(base('/remote'), { method: 'PUT', body: input }),
+    // The latest connection of the space: for who started it and who manages the space; 404 no_connect when there is none.
+    connectJob: (signal?: AbortSignal) => request<{ job: Job }>(base('/remote/job'), { signal }),
+    // The connection that failed, once more, by who started it: answers as connecting does; 409 credential_needed when
+    // its token is no longer kept.
+    retryConnect: () => request<ConnectAnswer>(base('/remote/job/retry'), { method: 'POST' }),
     disconnectRemote: () => request<void>(base('/remote'), { method: 'DELETE' }),
     syncRemote: () => request<Remote>(base('/remote/sync'), { method: 'POST' }),
     // Moves the space to another storage mode (docs/api.md, "When the mode changes"): its owners, its organization's
@@ -1367,8 +1377,8 @@ export function spaceApi(space: string, tenant?: string) {
     moveStorage: (mode: StorageMode) =>
       request<StorageMoveAnswer>(base('/storage/move'), { method: 'POST', body: { mode } }),
     // The latest move of the space, for those who may move it (its owners cannot read the administration's jobs);
-    // 404 no_move when there is none since the server started.
-    storageMove: (signal?: AbortSignal) => request<{ job: Job }>(base('/storage/move'), { signal }),
+    // 404 no_move when there is none.
+    storageMove: (signal?: AbortSignal) => request<SpaceMove>(base('/storage/move'), { signal }),
     // The attachment repository (docs/api.md, "Server storage"); 404 when the space has none.
     getAssetsRemote: (signal?: AbortSignal) => request<AssetsRemote>(base('/remote/assets'), { signal }),
     connectAssets: (input: ConnectAssetsInput) =>

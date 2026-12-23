@@ -3,7 +3,7 @@
 // space either lives on the server only, or follows a remote repository; the
 // sync section connects it, shows how the connection is doing and disconnects it.
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import {
   AlertTriangle,
@@ -24,6 +24,7 @@ import { toast } from 'sonner'
 import { api, ApiError, spaceApi } from '@/api/client'
 import {
   useAcceptRemote,
+  useConnecting,
   useConnectRemote,
   useDisconnectRemote,
   useActiveSpace,
@@ -40,7 +41,6 @@ import {
 import type {
   ConnectRemoteInput,
   ConnectionVia,
-  Job,
   Remote,
   RemoteUpdates,
   RemoteKey,
@@ -54,6 +54,8 @@ import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { can } from '@/lib/permissions'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { AssetsSection } from './AssetsSection'
+import { JobSteps, moveFailure, usePassed } from './JobSteps'
+import { ConnectFailed, ConnectProgress, useConnectedWord, useDismissed, useShownConnect } from './ConnectStatus'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -70,12 +72,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Input } from '@/components/ui/input'
 import { checkFolderPath } from '@/lib/folders'
-import { absoluteTime, relativeTime } from '@/lib/time'
+import { absoluteTime, momentText, relativeTime } from '@/lib/time'
+import { dropKept, useKept } from '@/lib/kept'
 import { spaceUrls } from '@/lib/urls'
 import { settingsPath } from '@/components/settings/sections'
 import { useOutside, useSettingsLink } from '@/components/settings/useSettings'
 import { t } from '@/i18n'
-import { useSpaceMove } from '@/api/manage'
+import { jobActive, useSpaceMove } from '@/api/manage'
 import { tm } from '@/i18n/moves'
 import { moveError } from '@/lib/moveError'
 import { tg } from '@/i18n/github'
@@ -100,10 +103,21 @@ export function SyncPanel({ space }: { space: string }) {
   if (!can(current, 'manage')) return <SettingsNote>{t.remote.ownerOnly}</SettingsNote>
   return (
     <div className={`flex flex-col ${SECTION_STACK}`}>
-      <MoveOffer space={space} />
+      <MoveOffer space={space} owner={current.role === 'owner'} />
       <RemoteSection space={space} />
-      <AssetsSection space={space} />
+      <Attachments space={space} />
     </div>
+  )
+}
+
+// The attachments' place cannot change while the space itself is being connected or moved.
+function Attachments({ space }: { space: string }) {
+  const { job } = useShownConnect(space)
+  const move = useSpaceMove(space)
+  return (
+    <fieldset className="contents" disabled={jobActive(job ?? undefined) || jobActive(move.data?.job)}>
+      <AssetsSection space={space} />
+    </fieldset>
   )
 }
 
@@ -185,65 +199,107 @@ function modeOf(remote: Remote | null): StorageMode {
   return c.via === 'tenant' || c.via === 'site' ? c.via : 'own'
 }
 
+// A move that ended is told to a page that did not see it end for this long.
+const ENDED_MS = 24 * 3600_000
+
 // An owner's offer to move the space to where the organization now stores new ones (docs/api.md, "When the mode
 // changes"): shown while the space is somewhere else and that place can be used. `own` has nothing to move: the owner
-// connects their repository below. A move runs as a job; saving pauses briefly at its end.
-function MoveOffer({ space }: { space: string }) {
+// connects their repository below. A move runs as a job on the server, and whoever may move the space sees how it stands
+// here, also after the page was closed. The cooldown binds an owner; an administrator who moves for others has none.
+function MoveOffer({ space, owner }: { space: string; owner: boolean }) {
   const remote = useRemote(space)
   const effective = useEffectiveStorageMode()
   const move = useMoveStorage(space)
-  const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useRefusal()
   const [connect, setConnect] = useState(false)
-  // The space's own view of its move (its owners cannot read the administration's jobs): how far it came, and why it
-  // failed when it did.
-  const followed = useSpaceMove(space, job !== null)
-  const refetchRemote = remote.refetch
-  const ended = followed.data?.state === 'done'
-  useEffect(() => {
-    if (ended) void refetchRemote()
-  }, [ended, refetchRemote])
+  const latest = useSpaceMove(space)
+  const { job: connecting } = useShownConnect(space)
+  const job = latest.data?.job
+  const active = jobActive(job)
+  // The move this page saw under way: its end is told here.
+  const [under, setUnder] = useState<string | null>(null)
+  if (job && active && under !== job.id) setUnder(job.id)
+  // When the page was opened: what ended long before is no news.
+  const [opened] = useState(() => Date.now())
+  const free = usePassed(latest.data?.retryAt)
+  const held = owner && !free ? tm.offer.cooldown(momentText(latest.data!.retryAt!)) : ''
   const from = remote.isSuccess ? modeOf(remote.data) : null
   const to = effective.data?.mode
-  const shown: Job | null = followed.data ?? job
   // Nothing until both answers are there, and then only where there is somewhere to move to: it opens its own room.
-  const offered = !!from && !!to && (!!shown || (effective.data?.usable === true && from !== to))
+  const offered = !active && !!from && !!to && effective.data?.usable === true && from !== to
+  const ended =
+    !!job &&
+    !active &&
+    (under === job.id || opened - Date.parse(job.updated) < ENDED_MS || (offered && job.state !== 'done'))
   const places = tm.to as Record<string, string>
-  const running = shown !== null && (shown.state === 'queued' || shown.state === 'running')
+  const where = tm.where as Record<string, string>
+  const busy = jobActive(connecting ?? undefined)
   const go = () => {
     if (!to) return
     setError('')
     void move.mutateAsync(to).then(
       (r) => {
-        if ('job' in r) setJob(r.job)
-        else setConnect(true)
+        if (!('job' in r)) setConnect(true)
       },
-      (e) => setError(moveError(e)),
+      (e) => {
+        setError(moveError(e))
+        if (e instanceof ApiError && e.code === 'move_cooldown') void latest.refetch()
+      },
     )
   }
   return (
-    <Reveal open={offered}>
-      {offered && (
+    <Reveal open={offered || active || ended}>
+      {(offered || active || ended) && (
         <SettingsSection title={tm.offer.title} id="move-title">
-          <div className="flex flex-col gap-3" data-slot="move-offer">
-            {shown ? (
-              <MoveProgress job={shown} />
-            ) : (
+          <div className="flex min-w-0 flex-col gap-3" data-slot="move-offer">
+            {job && active && (
+              <div className={`rounded-lg border bg-muted/20 p-4 ${CARD_EDGE}`}>
+                <JobSteps job={job} />
+              </div>
+            )}
+            {job && ended && (
+              <div className="pb-fade grid gap-1" data-slot="move-ended" data-state={job.state}>
+                <p
+                  className={`text-sm break-words ${job.state === 'done' ? '' : 'text-destructive'}`}
+                  role={job.state === 'done' ? 'status' : 'alert'}
+                >
+                  {job.state === 'done' ? tm.offer.done : moveFailure(job)}
+                </p>
+                <p className="text-xs text-muted-foreground">{tm.offer.endedAt(momentText(job.updated))}</p>
+                {!offered && held && <p className="text-xs text-muted-foreground">{held}</p>}
+              </div>
+            )}
+            {offered && (
               <>
                 <p className="text-sm font-medium">{tm.offer.text(places[to] ?? to)}</p>
-                <p className="text-sm text-muted-foreground">{tm.offer.help(places[from] ?? from, places[to] ?? to)}</p>
+                <p className="text-sm text-muted-foreground">{tm.offer.help(where[from] ?? from, where[to] ?? to)}</p>
                 <Reveal open={connect}>
                   <p className="text-sm" role="status" data-slot="move-connect">
                     {tm.offer.ownNext}
                   </p>
                 </Reveal>
+                <Reveal open={busy}>
+                  <p className="text-sm text-muted-foreground" data-slot="move-busy">
+                    {tm.connect.busy}
+                  </p>
+                </Reveal>
+                <Reveal open={!!held && to !== 'own'}>
+                  <p className="text-sm text-muted-foreground" id="move-cooldown" data-slot="move-cooldown">
+                    {held}
+                  </p>
+                </Reveal>
                 <Reveal open={!!error}>
-                  <p role="alert" className="text-sm text-destructive" data-slot="move-error">
+                  <p role="alert" className="text-sm break-words text-destructive" data-slot="move-error">
                     {error}
                   </p>
                 </Reveal>
                 <div>
-                  <Button type="button" disabled={move.isPending || running} onClick={go}>
+                  <Button
+                    type="button"
+                    disabled={move.isPending || busy || (!!held && to !== 'own')}
+                    aria-describedby={held && to !== 'own' ? 'move-cooldown' : undefined}
+                    onClick={go}
+                  >
                     {move.isPending ? <Spinner /> : <ArrowRightLeft aria-hidden="true" />}
                     {tm.offer.moveTo(places[to] ?? to)}
                   </Button>
@@ -254,58 +310,6 @@ function MoveOffer({ space }: { space: string }) {
         </SettingsSection>
       )}
     </Reveal>
-  )
-}
-
-// How the move stands: the bar of its steps and, while it runs, what to expect.
-function MoveProgress({ job }: { job: Job }) {
-  const active = job.state === 'queued' || job.state === 'running'
-  const bad = job.state === 'failed' || job.state === 'interrupted' || job.state === 'cancelled'
-  const pct = job.total > 0 ? Math.min(100, Math.round((job.done / job.total) * 100)) : job.state === 'done' ? 100 : 0
-  return (
-    <div className="grid gap-2" data-slot="move-progress" data-state={job.state}>
-      <div
-        className="h-2 overflow-hidden rounded-full bg-muted"
-        role="progressbar"
-        aria-label={tm.offer.progressLabel}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(job.total, 1)}
-        aria-valuenow={job.done}
-      >
-        <div
-          className={`h-full transition-all ${bad ? 'bg-destructive' : 'bg-primary'}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      {active && (
-        <div className="grid gap-2 pb-fade">
-          <p className="text-sm" role="status">
-            {tm.offer.moving}
-          </p>
-          <p className="text-xs text-muted-foreground tabular-nums">{tm.offer.step(job.done, job.total)}</p>
-        </div>
-      )}
-      {job.state === 'done' && (
-        <p className="pb-fade text-sm" role="status">
-          {tm.offer.done}
-        </p>
-      )}
-      {job.state === 'failed' && (
-        <p className="pb-fade text-sm text-destructive" role="alert">
-          {tm.offer.failed(job.error || job.failed[0]?.error || '')}
-        </p>
-      )}
-      {job.state === 'interrupted' && (
-        <p className="pb-fade text-sm text-destructive" role="alert">
-          {tm.offer.interrupted}
-        </p>
-      )}
-      {job.state === 'cancelled' && (
-        <p className="pb-fade text-sm text-destructive" role="alert">
-          {tm.offer.canceled}
-        </p>
-      )}
-    </div>
   )
 }
 
@@ -329,16 +333,72 @@ function RemoteSection({ space }: { space: string }) {
 }
 
 function RemoteBody({ space, remote }: { space: string; remote: Remote | null }) {
-  const body = useOpening<HTMLDivElement>(remote ? 'following' : 'none')
+  const { job } = useShownConnect(space)
+  const moving = jobActive(useSpaceMove(space).data?.job)
+  const [dismissed, dismiss] = useDismissed(space)
+  const [editing, setEditing] = useState(false)
+  // The job whose retry asks for the token again: the form is open for it.
+  const [tokenFor, setTokenFor] = useState<string | null>(null)
+  // The form says why the server refused what was just sent, so the job that failed for it is not told as well.
+  const [refused, setRefused] = useState(false)
+  useConnectedWord(job, () => dropKept(connectForm(space)))
+  const active = jobActive(job ?? undefined)
+  const atTarget =
+    remote?.credential.type === 'connection' && (remote.credential.via === 'tenant' || remote.credential.via === 'site')
+  const failed =
+    job && !active && job.state !== 'done' && !refused && !atTarget && !moving && !dismissed(job) ? job : null
+  const tokenNeeded = !!failed && tokenFor === failed.id
+  const body = useOpening<HTMLDivElement>(`${active ? 'connecting' : remote ? 'following' : 'none'}`)
+  const notice = (
+    <Reveal open={!!failed}>
+      {failed && (
+        <ConnectFailed
+          space={space}
+          job={failed}
+          follows={remote !== null}
+          tokenNeeded={tokenNeeded}
+          onTokenNeeded={() => {
+            setTokenFor(failed.id)
+            if (remote) setEditing(true)
+          }}
+          onDismiss={() => dismiss(failed)}
+        />
+      )}
+    </Reveal>
+  )
   return (
-    <div ref={body} className="flex flex-col gap-3">
+    <div ref={body} className="flex min-w-0 flex-col gap-3">
+      {active && job && <ConnectProgress key={job.id} job={job} />}
+      {notice}
+      <Reveal open={moving}>
+        <p className="text-sm text-muted-foreground" data-slot="remote-moving">
+          {tm.connect.moving}
+        </p>
+      </Reveal>
       {remote === null ? (
-        <>
-          <p className="text-sm text-muted-foreground">{t.remote.intro}</p>
-          <ConnectForm space={space} existing={null} />
-        </>
+        !active &&
+        !moving && (
+          <>
+            <p className="text-sm text-muted-foreground">{t.remote.intro}</p>
+            <ConnectForm
+              key={tokenNeeded ? 'token' : 'form'}
+              space={space}
+              existing={null}
+              tokenNeeded={tokenNeeded}
+              onRefused={setRefused}
+            />
+          </>
+        )
       ) : (
-        <Following space={space} remote={remote} />
+        <Following
+          space={space}
+          remote={remote}
+          busy={active || moving}
+          editing={editing && !active && !moving}
+          setEditing={setEditing}
+          tokenNeeded={tokenNeeded}
+          onRefused={setRefused}
+        />
       )}
     </div>
   )
@@ -366,10 +426,26 @@ export function StateBadge({ state }: { state: RemoteState }) {
   )
 }
 
-function Following({ space, remote }: { space: string; remote: Remote }) {
+function Following({
+  space,
+  remote,
+  busy,
+  editing,
+  setEditing,
+  tokenNeeded,
+  onRefused,
+}: {
+  space: string
+  remote: Remote
+  // It is being connected elsewhere or moved: the server changes nothing else of the remote meanwhile.
+  busy: boolean
+  editing: boolean
+  setEditing: (open: boolean) => void
+  tokenNeeded: boolean
+  onRefused: (refused: boolean) => void
+}) {
   const sync = useSyncRemote(space)
   const disconnect = useDisconnectRemote(space)
-  const [editing, setEditing] = useState(false)
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   // The platform a connection goes through: the icon is picked by the provider's type.
   const platform = useProvider(
@@ -467,10 +543,19 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
         </Button>
         {atTarget ? null : (
           <>
-            <Button variant="outline" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                // What was typed goes with the button that cancels it.
+                if (editing) dropKept(connectForm(space))
+                setEditing(!editing)
+              }}
+              aria-expanded={editing}
+            >
               {editing ? t.remote.cancelEdit : t.remote.editConnection}
             </Button>
-            <Button variant="outline" onClick={() => setConfirmDisconnect(true)}>
+            <Button variant="outline" disabled={busy} onClick={() => setConfirmDisconnect(true)}>
               <Unlink aria-hidden="true" />
               {t.remote.disconnect}
             </Button>
@@ -486,7 +571,14 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
       <Reveal open={editing}>
         {editing && (
           <div className={`rounded-lg border bg-muted/20 p-4 ${CARD_EDGE}`}>
-            <ConnectForm space={space} existing={remote} onDone={() => setEditing(false)} />
+            <ConnectForm
+              key={tokenNeeded ? 'token' : 'form'}
+              space={space}
+              existing={remote}
+              tokenNeeded={tokenNeeded}
+              onRefused={onRefused}
+              onDone={() => setEditing(false)}
+            />
           </div>
         )}
       </Reveal>
@@ -817,9 +909,6 @@ function Problem({ error }: { error: unknown }) {
         className={`grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm ${CARD_EDGE}`}
       >
         <p className="font-medium">{gh}</p>
-        {(e.serverMessage ?? e.message) && (
-          <p className="font-mono text-xs break-words text-muted-foreground">{e.serverMessage ?? e.message}</p>
-        )}
       </div>
     )
   if (e?.code === 'partial_unsupported')
@@ -833,7 +922,8 @@ function Problem({ error }: { error: unknown }) {
         <p className="text-muted-foreground">{t.remote.partialAdvice}</p>
       </div>
     )
-  if (e?.status === 409)
+  // Other refusals with the same status (it is being moved, the repository is another space's) have words of their own.
+  if (e?.code === 'conflict' && !e.serverMessage?.startsWith('the space was not connected'))
     return (
       <div
         role="alert"
@@ -842,9 +932,6 @@ function Problem({ error }: { error: unknown }) {
         <p className="font-medium">{t.remote.conflictTitle}</p>
         <p>{t.remote.conflictBody}</p>
         <p className="text-muted-foreground">{t.remote.conflictAdvice}</p>
-        {(e.serverMessage ?? e.message) && (
-          <p className="font-mono text-xs break-words text-muted-foreground">{e.serverMessage ?? e.message}</p>
-        )}
       </div>
     )
   if (e?.code === 'unavailable')
@@ -871,24 +958,53 @@ function Problem({ error }: { error: unknown }) {
   return <FormMessage>{t.fmt.labeled(t.remote.failed, error instanceof Error ? error.message : '')}</FormMessage>
 }
 
-function ConnectForm({ space, existing, onDone }: { space: string; existing: Remote | null; onDone?: () => void }) {
+// What was typed into the form outlives it (never the token): it is there again when the connection fails.
+const connectForm = (space: string) => `connect:${space}:`
+
+function ConnectForm({
+  space,
+  existing,
+  tokenNeeded = false,
+  onRefused,
+  onDone,
+}: {
+  space: string
+  existing: Remote | null
+  // The connection that failed asks for its token again: the form is open at it.
+  tokenNeeded?: boolean
+  // The server refused what was sent, and the form says why; false once something is sent again.
+  onRefused: (refused: boolean) => void
+  onDone?: () => void
+}) {
   const connect = useConnectRemote(space)
-  const [url, setUrl] = useState(existing?.url ?? '')
-  const [branch, setBranch] = useState(existing?.branch ?? '')
-  const [kind, setKind] = useState<'ssh' | 'token' | 'github'>(
-    existing?.credential.type === 'connection' ? 'github' : (existing?.credential.type ?? 'ssh'),
+  // Also one asked for before the form was closed and opened again.
+  const connecting = useConnecting(space)
+  const form0 = connectForm(space) + (existing ? 'edit:' : 'new:')
+  const [url, setUrl] = useKept(`${form0}url`, existing?.url ?? '')
+  const [branch, setBranch] = useKept(`${form0}branch`, existing?.branch ?? '')
+  const [kind, setKind] = useKept<'ssh' | 'token' | 'github'>(
+    `${form0}kind${tokenNeeded ? ':token' : ''}`,
+    tokenNeeded
+      ? 'token'
+      : existing?.credential.type === 'connection'
+        ? 'github'
+        : (existing?.credential.type ?? 'ssh'),
   )
   const github = useProvider('github')
   const githubOffered = !!github.data?.app || existing?.credential.type === 'connection'
-  const [via, setVia] = useState<ConnectionVia>(
+  const [via, setVia] = useKept<ConnectionVia>(
+    `${form0}via`,
     existing?.credential.type === 'connection' &&
       (existing.credential.via === 'app' || existing.credential.via === 'user')
       ? existing.credential.via
       : 'app',
   )
   // Until the person picks one, the address decides.
-  const [chose, setChose] = useState(existing !== null)
-  const [username, setUsername] = useState(existing?.credential.type === 'token' ? existing.credential.username : '')
+  const [chose, setChose] = useKept(`${form0}chose${tokenNeeded ? ':token' : ''}`, existing !== null || tokenNeeded)
+  const [username, setUsername] = useKept(
+    `${form0}username`,
+    existing?.credential.type === 'token' ? existing.credential.username : '',
+  )
   const [token, setToken] = useState('')
   const [key, setKey] = useState<RemoteKey | null>(
     existing?.credential.type === 'ssh'
@@ -901,7 +1017,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
   const [error, setError] = useState<unknown>(null)
   const [fieldError, setFieldError] = useState<{ url?: string; token?: string; key?: string }>({})
 
-  const hadToken = existing?.credential.type === 'token'
+  const hadToken = existing?.credential.type === 'token' && !tokenNeeded
   const pickByAddress = (next: string) => {
     setUrl(next)
     if (!chose) {
@@ -925,8 +1041,9 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
-    if (connect.isPending) return
+    if (connecting) return
     setError(null)
+    onRefused(false)
     const errs: typeof fieldError = {}
     // owner/name is enough for GitHub.
     const address =
@@ -952,12 +1069,17 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
             : { type: 'token', ...(username.trim() ? { username: username.trim() } : {}), ...(token ? { token } : {}) },
     }
     try {
-      await connect.mutateAsync(input)
+      const r = await connect.mutateAsync(input)
       setToken('')
-      toast.success(existing ? t.remote.updated : t.remote.connected)
+      // One that takes longer goes on as a job, and the page shows that in place of the form.
+      if (!('job' in r)) {
+        dropKept(connectForm(space))
+        toast.success(existing ? t.remote.updated : t.remote.connected)
+      }
       onDone?.()
     } catch (err) {
       if (told(err)) return
+      onRefused(true)
       setError(err)
     } finally {
       // The mutation holds the request, token included: let go of it at once.
@@ -1136,9 +1258,9 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
         <Problem error={error} />
       </Reveal>
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={connect.isPending}>
-          {connect.isPending ? <Spinner /> : <Save aria-hidden="true" />}
-          {connect.isPending ? t.remote.connecting : existing ? t.remote.saveChanges : t.remote.connect}
+        <Button type="submit" disabled={connecting}>
+          {connecting ? <Spinner /> : <Save aria-hidden="true" />}
+          {connecting ? t.remote.connecting : existing ? t.remote.saveChanges : t.remote.connect}
         </Button>
       </div>
     </form>
@@ -1243,13 +1365,13 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
   ]
   return (
     <GuideSwitch
-      initial="guide"
+      initial={tokenNeeded ? 'form' : 'guide'}
       guide={
         <Guide
           title={g.title}
           intro={g.intro}
           steps={steps}
-          finish={{ label: g.connect.action, onClick: () => void submit(), pending: connect.isPending }}
+          finish={{ label: g.connect.action, onClick: () => void submit(), pending: connecting }}
         />
       }
       form={form}

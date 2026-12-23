@@ -7,6 +7,8 @@ import type { Plugin } from 'vite'
 import { downloadsShell } from './downloadsShell.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
+import { CONNECT_SCENES, sceneOfConnect } from '../src/api/fixtures/data/connect.ts'
+import { MOVE_SCENES, sceneOfMove } from '../src/api/fixtures/data/moves.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
 import { seedTraffic } from '../src/api/fixtures/data/traffic.ts'
 import { seedUsage, seedUsageVersions } from '../src/api/fixtures/data/usage.ts'
@@ -167,6 +169,9 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    "notes", so a search of every space has several groups and goes on ("Search more spaces")
 //   MOCK_MANY_FOLDERS=1  the first space has 40 more folders (the first with 15 subfolders, a few with accents in the name):
 //                    the sidebar lists twelve and "All folders", a page with a search
+//   MOCK_CONNECT=1   a space for each state of a connection to a repository (data/connect.ts, CONNECT_SCENES) and of a
+//                    storage move (data/moves.ts, MOVE_SCENES), named by it; each stays as it is, but for a retry. An
+//                    address with "slow", "unreached", "expired" or "denied" in it plays the case as it runs
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
 //   MOCK_DISABLED=1  the administrator's account is disabled: signing in gives the restricted session, and the app its one
 //                    page (Download my account data, Sign out)
@@ -556,6 +561,12 @@ function seedAccounts(d: FixtureData) {
     }
   }
 
+  if (process.env.MOCK_CONNECT === '1') {
+    d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: true }
+    for (const scene of CONNECT_SCENES)
+      sceneOfConnect(d, sharedSpace(d, 'owner', `connect ${scene}`).info.id, scene, Date.now())
+    for (const scene of MOVE_SCENES) sceneOfMove(d, sharedSpace(d, 'owner', `move ${scene}`).info.id, scene, Date.now())
+  }
   const remote = process.env.MOCK_REMOTE
   if (remote) {
     if (!(REMOTE_STATES as readonly string[]).includes(remote))

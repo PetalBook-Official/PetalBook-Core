@@ -24,7 +24,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   answer_reveals_secret: '对方的响应包含密钥，已被拒绝。',
   not_cached: (p) =>
     p.wait ? `这个空间的内容还不在服务器上，请 ${p.wait}后再试。` : '这个空间的内容还不在服务器上，请稍后再试。',
-  no_move: '这个空间自服务器启动以来尚未迁移过。',
+  no_move: '该空间尚未迁移过。',
   restoring: (p) => (p.eta ? `这个空间正在恢复，约 ${p.eta} 秒，请稍后再试。` : '这个空间正在恢复，请稍后再试。'),
   history_incomplete:
     '这个空间的部分历史版本不在服务器上，也无法从原仓库获取，因此没有连接新仓库。当前内容完整，未作任何更改。请先确认原仓库可以访问，然后重试。',
@@ -115,6 +115,16 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   remote_required: '这个空间需要先连接远程仓库。',
   partial_unsupported: (p) => `${p.host ?? '这个主机'}不支持仅同步仓库的一部分，管理员不允许空间存放在这样的主机上。`,
   storage_target_error: '组织的存储位置无法创建仓库，未保留任何内容。请重试，或联系组织管理员。',
+  move_cooldown: (p) =>
+    p.when ? `该空间近期已迁移过，请在 ${p.when} 之后再行迁移。` : '该空间近期已迁移过。请在所示时间之后再行迁移。',
+  no_connect: '该空间尚未连接过仓库。',
+  credential_needed: '该次连接的令牌已不再保存。请重新输入令牌并连接。',
+  remote_unavailable: '无法访问仓库。请确认仓库可用后重试。',
+  stalled: '连接在多次尝试后仍无进展，已结束。已上传的内容会保留，可以重试。',
+  remote_refused: '仓库或平台拒绝了此次连接。',
+  remote_changed: '连接期间，仓库内容已被他人修改。对方的修改未受影响。',
+  space_changed: '连接期间，空间或你在其中的角色发生了变化，因此未建立连接。',
+  space_gone: '该空间已不存在。',
   repo_in_use: '这个仓库已是另一个空间的远程仓库，请改用一个专用的仓库。',
   no_storage_target: '你的组织尚未设置存储目标。请让组织管理员先设置，或选择其他存放位置。',
   no_site_storage: '站点尚无可用的存储组织。请让站点管理员先设置，或选择其他存放位置。',

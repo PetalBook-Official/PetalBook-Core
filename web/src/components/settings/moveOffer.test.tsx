@@ -85,13 +85,13 @@ describe("a space's offer to move", () => {
     await open({ mode: 'tenant', target: 'tgt-acme', usable: true })
     await settle(() => offer() !== null, 'the offer')
     expect(offer()!.textContent).toContain(tm.offer.text(tm.to.tenant))
-    expect(offer()!.textContent).toContain(tm.offer.help(tm.to.server, tm.to.tenant))
+    expect(offer()!.textContent).toContain(tm.offer.help(tm.where.server, tm.where.tenant))
     await click(button(tm.offer.moveTo(tm.to.tenant)))
     await settle(() => offer()!.querySelector('[data-slot="move-progress"]') !== null, 'the progress')
-    expect(m!.requests.find((r) => r.url === `/api/spaces/${space}/storage/move`)!.body).toBe(
+    expect(m!.requests.find((r) => r.method === 'POST' && r.url === `/api/spaces/${space}/storage/move`)!.body).toBe(
       JSON.stringify({ mode: 'tenant' }),
     )
-    expect(offer()!.textContent).toContain(tm.offer.moving)
+    await settle(() => offer()!.textContent!.includes(tm.job.moveSteps.history), 'the first step')
     expect(button(tm.offer.moveTo(tm.to.tenant))).toBeUndefined()
     m!.fx.data.admin.storageMoves[space].since = Date.now() - (MOVE_SECONDS * 1000) / 2
     await settle(() => offer()!.textContent!.includes(tm.offer.step(2, 5)), 'step 2 of 5')
@@ -107,7 +107,7 @@ describe("a space's offer to move", () => {
     m!.fx.fail('GET', '/api/admin/jobs/:id', 403, { code: 'forbidden', message: 'x' })
     await click(button(tm.offer.moveTo(tm.to.tenant)))
     await settle(() => offer()!.querySelector('[data-slot="move-progress"]') !== null, 'the progress')
-    expect(offer()!.textContent).toContain(tm.offer.moving)
+    await settle(() => offer()!.textContent!.includes(tm.job.moveSteps.history), 'the first step')
     m!.fx.data.admin.storageMoves[space].since = Date.now() - MOVE_SECONDS * 1000 - 1
     await settle(() => offer()!.querySelector('[data-state="done"]') !== null, 'the end, seen in the remote')
     expect(offer()!.textContent).toContain(tm.offer.done)
@@ -160,6 +160,8 @@ describe("a space's offer to move", () => {
     job.state = 'failed'
     job.error = 'the target refused the push'
     await settle(() => offer()!.querySelector('[data-state="failed"]') !== null, 'the failure')
-    expect(offer()!.textContent).toContain(tm.offer.failed('the target refused the push'))
+    expect(offer()!.textContent).toContain(tm.offer.failed)
+    // What the platform said is not shown.
+    expect(offer()!.textContent).not.toContain('the target refused the push')
   })
 })

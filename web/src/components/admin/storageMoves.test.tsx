@@ -4,9 +4,10 @@ import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { emptySpace } from '@/api/fixtures/data/model'
-import { MOVE_SECONDS } from '@/api/fixtures/data/moves'
+import { MOVE_SECONDS, sceneOfMove } from '@/api/fixtures/data/moves'
 import { pollMs } from '@/api/manage'
 import { tg } from '@/i18n/manage'
+import { momentText } from '@/lib/time'
 import { tm } from '@/i18n/moves'
 import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
@@ -177,12 +178,56 @@ describe("a tenant's spaces to move", () => {
     expect(confirm.disabled).toBe(false)
     await click(confirm)
     await settle(() => dialog()?.querySelector('[data-slot="job"][data-state="done"]') !== null, 'the job')
-    // It went for the one that could, and listed the other as one that did not work.
+    // It queued the one that could move, said so and no more, and listed the other by its name.
+    expect(dialog()!.textContent).toContain(tm.bulk.queuedSome(1, 1))
+    expect(dialog()!.textContent).not.toContain(tg.bulk.doneSome(1, 1))
+    expect(dialog()!.querySelector('[data-slot="job-failed"]')!.textContent).toContain('旅行计划')
+    expect(m!.fx.data.admin.spaceModes['01MVSPACE1']).toBeUndefined()
     expect(dialog()!.querySelector('[data-slot="job-failed"]')).not.toBeNull()
+    await click(buttonIn(dialog(), tg.bulk.close))
+    // The list then follows each move by itself.
+    await settle(() => row('读书笔记').querySelector('[data-slot="move-progress"]') !== null, 'its progress')
+    expect(rows()).toHaveLength(2)
+    m!.fx.data.admin.storageMoves['01MVSPACE1'].since = Date.now() - MOVE_SECONDS * 1000 - 1
+    await settle(() => rows().length === 1, 'the list after the move')
     expect(m!.fx.data.admin.spaceModes['01MVSPACE1']).toEqual({ mode: 'tenant', target: 'tgt-acme' })
     expect(m!.fx.data.admin.spaceModes['01MVSPACE2']).toBeUndefined()
-    await click(buttonIn(dialog(), tg.bulk.close))
-    await settle(() => rows().length === 1, 'the list after the bulk move')
+  })
+
+  it('names the spaces that were moved recently before the confirmation, with when each may be moved again', async () => {
+    await open((d) => {
+      sceneOfMove(d, '01MVSPACE1', 'cooldown', Date.now())
+    })
+    await settle(() => rows().length === 2, 'two spaces')
+    const at = m!.fx.call('GET', '/api/spaces/01MVSPACE1/storage/move').body.retryAt as string
+    await click(slot('moves-all'))
+    await settle(() => slot('blockers') !== null, 'what will not move')
+    expect(slot('blockers')!.textContent).toContain(`读书笔记: ${tm.cooldownUntil(momentText(at))}`)
+    expect(slot('blockers')!.textContent).not.toContain('旅行计划')
+  })
+
+  it('shows the moves that run when the page is opened, with when a waiting one goes on, and asks no more after', async () => {
+    let at = ''
+    await open((d) => {
+      at = sceneOfMove(d, '01MVSPACE1', 'waiting', Date.now()).notBefore!
+      sceneOfMove(d, '01MVSPACE2', 'failed', Date.now())
+    })
+    await settle(() => row('读书笔记')?.querySelector('[data-slot="move-progress"]') != null, 'the waiting move')
+    expect(row('读书笔记').textContent).toContain(tm.job.waiting(momentText(at)))
+    expect(buttonIn(row('读书笔记'), tm.move)).toBeUndefined()
+    // The failed one says so in the app's words, and can be moved again.
+    expect(row('旅行计划').querySelector('[data-slot="move-ended"]')!.textContent).toBe(tm.offer.failed)
+    expect(text()).not.toContain('raw text')
+    expect(buttonIn(row('旅行计划'), tm.move)).toBeDefined()
+    const jobs = () => m!.requests.filter((r) => r.url.startsWith('/api/admin/jobs?')).length
+    m!.fx.data.admin.jobs.find((j) => j.state === 'queued')!.state = 'done'
+    delete m!.fx.data.admin.storageMoves['01MVSPACE1']
+    await act(async () => void (await m!.qc.invalidateQueries({ queryKey: ['admin'] })))
+    await settle(() => row('读书笔记')?.querySelector('[data-slot="move-progress"]') === null, 'the end')
+    await act(() => new Promise((r) => setTimeout(r, 60)))
+    const n = jobs()
+    await act(() => new Promise((r) => setTimeout(r, 150)))
+    expect(jobs()).toBe(n)
   })
 
   it('says the target is not usable yet, lists nothing and offers no move', async () => {

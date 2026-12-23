@@ -569,9 +569,14 @@ export const tenantsZhCN = {
       'feedback.publicUrl': '公开想法与投票的链接（仅 https，留空则不提供）',
       'welcome.space': '为新用户提供页面副本的空间',
       'features.ownGithub': '组织自己的 GitHub App',
-      'storage.target.createsPerHour': '每个组织的空间每小时可在其存储目标上新建的仓库数（突发 5 个）',
+      'storage.target.createsPerHour': '每个 GitHub App 安装每小时可新建的仓库数（一次最多 20 个）',
+      'storage.moveCooldownHours': '空间迁移冷却时间（小时）',
     } as Record<string, string>,
     helps: {
+      'storage.moveCooldownHours':
+        '空间成功迁移后，须经过该时长方可再次迁移。笔记与附件分别计算。失败或已取消的迁移不计入。管理员代他人执行的迁移不受此限制。设为 0 表示不限制，最大值为 720。',
+      'storage.target.createsPerHour':
+        '新建或迁移空间时在存储目标上创建的仓库，按 GitHub App 的每个安装合并计算。达到上限后，后续迁移将等待。设为 0 表示不允许创建。',
       'features.tokens':
         '默认开启。关闭后，组织内任何人都不能创建或使用 API 令牌；令牌会保留，重新开启后即恢复。组织可以为自己关闭，全站也可以为某个组织强制关闭。',
       'features.mcp':

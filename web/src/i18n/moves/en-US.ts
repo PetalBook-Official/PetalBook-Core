@@ -49,6 +49,20 @@ export const movesEn: MovesMessages = {
     quota_exceeded: 'Moving it would exceed a quota.',
     forbidden: 'You do not have permission to move it.',
     not_found: 'Space not found.',
+    move_cooldown: 'It was moved recently and cannot be moved again yet.',
+  },
+  cooldownUntil: (when: string) => `It was moved recently. It may be moved again after ${when}.`,
+  // A bulk move only queues the moves: each space has a job of its own.
+  bulk: {
+    queuing: 'Queuing the moves',
+    queued: 'The moves are queued',
+    queuedAll: (n: number) =>
+      n === 1
+        ? '1 space is queued. It is moved in the background; the list shows its progress.'
+        : `${n} spaces are queued. Each is moved separately in the background; the list shows the progress.`,
+    queuedSome: (ok: number, bad: number) =>
+      `${ok} queued to move, ${bad} not queued. The list shows the progress of each move.`,
+    notQueued: 'Spaces that were not queued',
   },
   planWillNot: 'These cannot move now and will be skipped',
   planLine: (from: string, to: string) => `${from} → ${to}`,
@@ -57,19 +71,80 @@ export const movesEn: MovesMessages = {
     text: (to: string) => `This space can move to ${to}`,
     help: (from: string, to: string) =>
       `It is ${from} now, and the organization stores new spaces ${to}. A move leaves the old repositories unchanged, and pages, drafts, links, and favorites stay as they are.`,
+    cooldown: (when: string) => `This space was moved recently. It may be moved again after ${when}.`,
     move: 'Move',
     moveTo: (to: string) => `Move to ${to}`,
     ownNext: 'To follow a remote of your own, connect your repository below. Nothing moves until you do.',
-    moving: 'Moving; saving pauses briefly at the end',
-    step: (done: number, total: number) => `Step ${done} of ${total}`,
+    moving: 'Moving',
+    leave: 'You may close this page. The move continues on the server. Saving pauses briefly at the end.',
+    step: (done: number, total: number) => `${done} of ${total} steps done`,
     progressLabel: 'Progress of the move',
     done: 'The move is done',
-    failed: (why: string) =>
-      why
-        ? `The move did not finish: ${why}. The space is where it was.`
-        : 'The move did not finish. The space is where it was.',
+    failed: 'The move did not finish. The space is where it was.',
+    failedWhy: (why: string) => `The move did not finish. The space is where it was. ${why}`,
+    unsettled:
+      'The move did not finish, and the space could not be returned to its previous repository. Until the server is restarted it may follow either one. Nothing is lost. Contact an administrator.',
+    stalled: 'It made no progress in several attempts.',
+    noRight: 'The person who started it may no longer move the space.',
+    endedAt: (when: string) => `Ended ${when}`,
     interrupted: 'The server stopped and the move did not finish. The space is where it was.',
     canceled: 'The move was canceled. The space is where it was.',
+  },
+  // How a connection or a move stands (components/settings/JobSteps).
+  job: {
+    started: (when: string) => `Started ${when}`,
+    waiting: (when: string) => `Waiting. It continues automatically at ${when}.`,
+    waitingSoon: 'Waiting. It continues automatically in a moment.',
+    waitingWhy: 'The platform limits how often it may be used, or the repository could not be reached.',
+    queued: 'Waiting for its turn. It starts automatically.',
+    queuedAgain: 'Waiting for its turn. It continues automatically.',
+    parts: (done: number, total: number) => `Part ${done} of ${total} uploaded`,
+    bytes: (done: string, total: string) => `${done} of ${total}`,
+    connectSteps: {
+      check: 'Checking the repository',
+      history: 'Completing the history of the space',
+      upload: 'Uploading the history',
+      confirm: 'Verifying what was uploaded',
+      switch: 'Switching the space to the repository',
+    },
+    moveSteps: {
+      history: 'Completing the history of the space',
+      create: 'Creating the repository',
+      attachments: 'Copying the attachments',
+      upload: 'Uploading the history',
+      switch: 'Switching over; saving pauses briefly',
+      verify: 'Verifying the result',
+    },
+  },
+  connect: {
+    progressLabel: 'Progress of the connection',
+    connecting: 'Connecting',
+    leave: 'You may close this page. The connection continues on the server.',
+    busy: 'The space is being connected to a repository. Its storage settings cannot be changed until that ends.',
+    moving: 'The space is being moved. The repository settings cannot be changed until the move ends.',
+    failedTitle: 'The space was not connected',
+    interrupted: 'The connection was interrupted. Nothing in the space was changed.',
+    canceled: 'The connection was canceled. Nothing in the space was changed.',
+    // The server's four reasons for `remote_refused`.
+    refused: {
+      content:
+        'The space and the repository each have content of their own. PetalBook does not merge the two histories. Create a new space and connect it to this repository, or use an empty repository.',
+      credential:
+        'The repository refused the credential or the upload. Check that the credential is valid and may write, and that no rule of the repository forbids it, then connect again.',
+      platform:
+        'The platform refused the connection. Check the permissions of the account or the App, then connect again.',
+      rule: 'A rule of this server does not allow this connection. Contact an administrator.',
+    },
+    retry: 'Retry',
+    retrying: 'Retrying…',
+    dismiss: 'Dismiss',
+    kept: 'The space still follows the repository shown below.',
+    again: 'Correct the settings below and connect again.',
+    startedBy: (name: string) =>
+      `${name} started this connection, and only that person can retry it. You may connect again below.`,
+    tokenTitle: 'The token is needed again',
+    tokenBody:
+      'The token of this connection is no longer kept. Enter it below and connect again. Parts already uploaded are not uploaded again.',
   },
   errors: {
     no_storage_target: 'The organization has no usable storage target. Ask its administrators to set one up.',

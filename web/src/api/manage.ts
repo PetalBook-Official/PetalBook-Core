@@ -2,9 +2,9 @@
 // previews of a deletion, the confirmation token and the bulk jobs, the exports and the audited view of a space.
 // Kept apart from admin.ts, which is the older half of the administration's calls.
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, enc, request, spaceApi } from './client'
-import { keys } from './hooks'
+import { invalidateListings, keys } from './hooks'
 import type {
   ConfirmRequest,
   ConfirmResult,
@@ -18,6 +18,7 @@ import type {
   RecycleList,
   RestoreResult,
   SpaceDeletionPreview,
+  SpaceMove,
   SpaceView,
   StoragePeopleList,
   StoragePersonDetail,
@@ -276,28 +277,70 @@ export function useJob(id: string | null) {
   })
 }
 
-// Follows the space's latest move while it runs (docs/api.md, "When the mode changes"): read every poll interval
-// until it ends; when it is done the remote and the lists are read again.
-export function useSpaceMove(space: string, enabled: boolean) {
+// How long until a job of a space is asked about again: a poll interval while it runs, longer while it waits for a time
+// (it may be told to go on sooner), and never once it has ended.
+function followMs(job: Job | undefined): number | false {
+  if (!job || !jobActive(job)) return false
+  const wait = job.state === 'queued' && job.notBefore ? Date.parse(job.notBefore) - Date.now() : 0
+  return wait > 0 ? Math.min(Math.max(wait, pollMs.value), 15 * pollMs.value) : pollMs.value
+}
+const absent = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 403)
+
+// The remote and what the lists say of the space, once a job that changes them has ended. Waited for, so that the page
+// goes from the job to what it made with nothing in between.
+function spaceSettled(qc: QueryClient, space: string) {
+  void invalidateListings(qc, space)
+  void qc.invalidateQueries({ queryKey: keys.spaces })
+  void qc.invalidateQueries({ queryKey: keys.adminSpaces })
+  void qc.invalidateQueries({ queryKey: keys.adminStorage })
+  return qc.invalidateQueries({ queryKey: keys.remote(space) })
+}
+
+// The space's latest move (docs/api.md, "When the mode changes"), null when it has none or is not this person's to
+// move: read when the page opens, and every poll interval only while it is queued or running.
+export function useSpaceMove(space: string, enabled = true) {
   const qc = useQueryClient()
   return useQuery({
-    queryKey: ['space', space, 'storage-move'],
     enabled,
-    queryFn: async ({ signal }) => {
-      const { job } = await spaceApi(space).storageMove(signal)
-      if (job.state === 'done') {
-        void qc.invalidateQueries({ queryKey: keys.adminSpaces })
-        void qc.invalidateQueries({ queryKey: keys.adminStorage })
+    queryKey: keys.spaceMove(space),
+    queryFn: async ({ signal }): Promise<SpaceMove | null> => {
+      try {
+        const move = await spaceApi(space).storageMove(signal)
+        const before = qc.getQueryData<SpaceMove | null>(keys.spaceMove(space))
+        if (jobActive(before?.job) && !jobActive(move.job)) await spaceSettled(qc, space)
+        return move
+      } catch (e) {
+        if (absent(e)) return null
+        throw e
       }
-      return job
     },
-    refetchInterval: (q) => {
-      const j = q.state.data
-      return q.state.error || (j && j.state !== 'queued' && j.state !== 'running') ? false : pollMs.value
-    },
+    refetchInterval: (q) => (refused(q.state.error) ? false : followMs(q.state.data?.job)),
     staleTime: 0,
   })
 }
+
+// The space's latest connection to a repository (docs/api.md, `GET /api/spaces/{space}/remote/job`), null when it has
+// none or it is not this person's to see. As useSpaceMove.
+export function useConnectJob(space: string) {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: keys.connectJob(space),
+    queryFn: async ({ signal }): Promise<Job | null> => {
+      try {
+        const { job } = await spaceApi(space).connectJob(signal)
+        if (jobActive(qc.getQueryData<Job | null>(keys.connectJob(space)) ?? undefined) && !jobActive(job))
+          await spaceSettled(qc, space)
+        return job
+      } catch (e) {
+        if (absent(e)) return null
+        throw e
+      }
+    },
+    refetchInterval: (q) => (refused(q.state.error) ? false : followMs(q.state.data ?? undefined)),
+    staleTime: 0,
+  })
+}
+
 // A page of jobs (newest first), read again only while one on it is queued or running.
 export function useJobs(params: Omit<JobsParams, 'cursor' | 'limit'>, enabled = true) {
   return useInfiniteQuery({

@@ -26,7 +26,7 @@ export const apiErrorsEn: ApiErrorTexts = {
     p.wait
       ? `This space is not on the server yet. Try again in ${p.wait}.`
       : 'This space is not on the server yet. Try again in a moment.',
-  no_move: 'This space has not been moved since the server started.',
+  no_move: 'This space has not been moved.',
   restoring: (p) =>
     p.eta
       ? `This space is being restored, about ${p.eta} s. Try again in a moment.`
@@ -139,6 +139,19 @@ export const apiErrorsEn: ApiErrorTexts = {
     'The site has no usable storage organization yet. Ask a site administrator to set one up, or pick another place.',
   storage_target_error:
     'Your organization’s storage could not create the repository, so nothing was kept. Try again, or ask its administrators.',
+  move_cooldown: (p) =>
+    p.when
+      ? `This space was moved recently. It may be moved again after ${p.when}.`
+      : 'This space was moved recently. It may be moved again after the time shown.',
+  no_connect: 'This space has not been connected to a repository.',
+  credential_needed: 'The token of that connection is no longer kept. Enter it again to connect.',
+  remote_unavailable: 'The repository could not be reached. Check that it is available, then retry.',
+  stalled:
+    'The connection made no progress in several attempts and was ended. What was uploaded is kept; you may retry.',
+  remote_refused: 'The repository or the platform refused the connection.',
+  remote_changed: 'The repository was changed by someone else during the connection. The changes made there were kept.',
+  space_changed: 'The space or your role in it changed during the connection, so it was not connected.',
+  space_gone: 'The space no longer exists.',
   repo_in_use: 'That repository is already the remote of another space. Use a repository of its own.',
   account_in_use: 'That GitHub account is connected to another person on this server.',
   different_account:

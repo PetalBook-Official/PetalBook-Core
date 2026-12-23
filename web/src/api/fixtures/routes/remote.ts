@@ -2,8 +2,10 @@
 // sent; nothing here reaches a remote, and the answer is always "in sync". A test that needs a failure or a move in
 // progress says so with `fx.fail`, `fx.reply` or by changing the record in `data.area.remotes`.
 
-import type { AssetsRemote, Remote, RemoteCredential, RemoteUpdates, SyncResult } from '../../types.ts'
-import { Refusal, rfc3339, type Ctx, type Route } from '../kit.ts'
+import type { AssetsRemote, Job, Remote, RemoteCredential, RemoteUpdates, SyncResult } from '../../types.ts'
+import { newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { connectActive, connectJobOf, playOf } from '../data/connect.ts'
+import { isMoving } from '../data/moves.ts'
 import { spaceOf } from './files.ts'
 
 const KEY = {
@@ -114,6 +116,44 @@ function bucketPlace(c: Ctx): AssetsRemote {
 
 const recordOf = (c: Ctx) => (c.data.area.remotes[spaceOf(c).info.id] ??= { remote: null, assets: null })
 
+const signedIn = (d: Ctx['data']) => d.auth.users.find((u) => u.id === d.auth.signedIn) ?? d.auth.users[0]
+
+// The server changes nothing else of a space's remote while it is being connected or moved.
+function refuseWhileBusy(c: Ctx): void {
+  const id = spaceOf(c).info.id
+  if (connectActive(c.data, id))
+    throw new Refusal(409, 'busy', 'it is being connected to a repository; wait for that to end')
+  if (isMoving(c.data, id))
+    throw new Refusal(409, 'busy', 'it is being moved to another storage place; wait for the move to end')
+}
+
+function startConnect(c: Ctx, next: Remote, play: NonNullable<ReturnType<typeof playOf>>, old?: Job) {
+  const id = spaceOf(c).info.id
+  const me = signedIn(c.data)
+  const at = rfc3339(c.now())
+  const job: Job = {
+    id: old?.id ?? newId(c.data, '01JB'),
+    kind: 'remote.connect',
+    subject: id,
+    state: 'running',
+    step: 'check',
+    total: 0,
+    done: 0,
+    bytesTotal: 0,
+    bytesDone: 0,
+    failed: [],
+    error: '',
+    created: old?.created ?? at,
+    started: at,
+    updated: at,
+    expires: null,
+    madeBy: { id: me.id, username: me.username },
+  }
+  c.data.admin.jobs = [...c.data.admin.jobs.filter((j) => j !== old), job]
+  c.data.area.connects[id] = { job: job.id, since: c.now(), play, remote: next }
+  return reply(202, { job })
+}
+
 export const remoteRoutes: Route[] = [
   [
     'GET',
@@ -127,10 +167,13 @@ export const remoteRoutes: Route[] = [
   [
     'PUT',
     '/api/spaces/:space/remote',
-    (c): Remote => {
+    (c) => {
       const rec = recordOf(c)
+      refuseWhileBusy(c)
       const next = remoteFrom(c)
       localOutcome(c, next.url)
+      const play = c.data.auth.local ? null : playOf(next.url)
+      if (play) return startConnect(c, next, play)
       if (c.data.auth.local) next.result = localResult(c, next.url, true)
       rec.remote = next
       spaceOf(c).info.sync = 'ok'
@@ -138,9 +181,40 @@ export const remoteRoutes: Route[] = [
     },
   ],
   [
+    'GET',
+    '/api/spaces/:space/remote/job',
+    (c) => {
+      const job = connectJobOf(c.data, spaceOf(c).info.id)
+      if (!job) throw new Refusal(404, 'no_connect', 'This space has not been connected to a repository by a job.')
+      return { job }
+    },
+  ],
+  [
+    'POST',
+    '/api/spaces/:space/remote/job/retry',
+    (c) => {
+      const id = spaceOf(c).info.id
+      const job = connectJobOf(c.data, id)
+      const run = c.data.area.connects[id]
+      if (!job) throw new Refusal(404, 'no_connect', 'This space has not been connected to a repository by a job.')
+      if (job.madeBy.id !== signedIn(c.data).id)
+        throw new Refusal(403, 'no_permission', 'Only the person who started the connection can try it again.')
+      if (job.state !== 'failed' || !job.retryable || !run)
+        throw new Refusal(409, 'conflict', 'The connection cannot be tried again as it is.')
+      if (run.play === 'expired')
+        throw new Refusal(
+          409,
+          'credential_needed',
+          'The credential of that connection is no longer kept: connect again and enter it.',
+        )
+      return startConnect(c, run.remote, 'slow', job)
+    },
+  ],
+  [
     'DELETE',
     '/api/spaces/:space/remote',
     (c) => {
+      refuseWhileBusy(c)
       const rec = recordOf(c)
       rec.remote = null
       rec.assets = null
