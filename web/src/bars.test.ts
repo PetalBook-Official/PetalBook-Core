@@ -53,6 +53,27 @@ describe('the floating bars', () => {
     expect(by['@media (pointer: coarse) and (forced-colors: active)']).toContain(`${on} {`)
   })
 
+  it('give all that floats one ground and one shadow from one rule, which no button’s own border gets past', () => {
+    const touch = by['@media (pointer: coarse)']!
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }))
+    const floats = rules.filter((r) => r.body.includes('background-color: var(--bar-ground);'))
+    expect(floats).toHaveLength(1)
+    const { selector, body } = floats[0]!
+    expect(touch).toContain(selector)
+    expect(selector.split(/,\s*\n\s*/)).toEqual([
+      '.bar-button:not(.bar-group *, [data-slot="window-buttons"] *)',
+      '.bar-group',
+      '.bar-capsule',
+      '[data-slot="bar-page-title"]',
+    ])
+    expect(body).toContain('box-shadow: var(--bar-shadow);')
+    // A button's transparent border is painted by the ground too: left out, it is a ring of the page around the ground.
+    expect(body).toContain('border-color: transparent;')
+    expect(body).toContain('background-clip: border-box;')
+    // Outside a layer, so that it wins over every utility a button is given.
+    expect(readFileSync('src/index.css', 'utf8')).toContain('@import "./bars.css";\n')
+  })
+
   it('cap a phone’s round buttons by the width of the screen, so that large text leaves room for the save state', () => {
     const phone = by['@media (pointer: coarse) and (max-width: 767px)']!
     expect(phone).toContain('--bar-button: min(2.25rem, 12vw);')
