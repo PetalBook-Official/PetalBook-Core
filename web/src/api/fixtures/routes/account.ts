@@ -15,6 +15,7 @@ import type {
 } from '../../types.ts'
 import { rfc3339, newId, Refusal, reply, type Ctx, type Route } from '../kit.ts'
 import { actingTenant, currentTenantOf } from '../places.ts'
+import { chooseUsername } from '../usernames.ts'
 import { current, view } from './auth.ts'
 import { resolveLanguage } from '../../../i18n/languages.ts'
 
@@ -165,7 +166,8 @@ export const accountRoutes: Route[] = [
     (c) => {
       const u = me(c)
       const a = c.data.area.account
-      for (const k of ['name', 'username'] as const) if (c.body[k] !== undefined) u[k] = c.body[k]
+      if (c.body.username !== undefined) u.username = chooseUsername(c, u, c.body.username)
+      if (c.body.name !== undefined) u.name = c.body.name
       // A language is read as the server reads one; one that reads as none is refused.
       if (c.body.lang !== undefined) {
         const tag = resolveLanguage(c.body.lang)
@@ -192,8 +194,14 @@ export const accountRoutes: Route[] = [
       }
       // A new address is not verified until its link is followed.
       delete a.emailPending
+      // With several addresses the old one stays when it was verified, and one of the account's own keeps what it is.
+      const several = c.data.features['accounts.multipleEmails']
+      const own = several ? a.emails.find((e) => e.email.toLowerCase() === email.toLowerCase()) : undefined
+      a.emails = a.emails.filter((e) => e !== own)
+      if (several && u.email && u.emailVerified)
+        a.emails.push({ email: u.email, primary: false, verified: true, created: u.created })
       u.email = email
-      u.emailVerified = false
+      u.emailVerified = own?.verified === true
       return { user: plain(u) }
     },
   ],

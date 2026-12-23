@@ -6921,6 +6921,7 @@
  "PATCH /api/account 409": {
   "error": "string",
   "message": "string",
+  "nextAt?": "string",
   "request?": "string"
  },
  "PATCH /api/admin/feedback/{} 200": {
@@ -8344,8 +8345,7 @@
    "role": "string",
    "siteAdmin": "boolean",
    "tenant": "string",
-   "token": "string",
-   "username": "string"
+   "token": "string"
   },
   "logo": {
    "$or": [
@@ -8859,8 +8859,7 @@
      "slug": "string"
     }
    ]
-  },
-  "username": "string"
+  }
  },
  "POST /api/invites/check 404": {
   "error": "string",

@@ -538,7 +538,7 @@ export function makeProvider(
       authMethod: 'client_secret_basic',
       clientId: '',
       ...rest,
-      fields: { subject: 'id', email: '', emailVerified: '', name: '', username: '', ...fields },
+      fields: { subject: 'id', email: '', emailVerified: '', name: '', ...fields },
       hasSecret: !!clientSecret,
       redirectUrl: `${url}/callback`,
     }
@@ -551,7 +551,7 @@ export function makeProvider(
       signRequests: false,
       allowIdpInitiated: false,
       singleLogout: true,
-      attributes: { email: 'email', name: 'name', username: 'username' },
+      attributes: { email: 'email', name: 'name' },
       ...input.saml,
       idpEntityId: '',
       entityId: `${url}/metadata`,

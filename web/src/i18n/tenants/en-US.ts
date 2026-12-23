@@ -186,7 +186,7 @@ export const tenantsEn: TenantsMessages = {
     nameLabel: 'Name',
     nameHelp: '1 to 80 characters.',
     slugLabel: 'Slug',
-    adminLabel: 'Username of the first administrator',
+    adminLabel: 'Name of the first administrator',
     adminHelp:
       'Optional. If given, an administrator invite is created for the organization; the link is shown once and nothing is mailed.',
     creating: 'Creating…',
@@ -589,7 +589,6 @@ export const tenantsEn: TenantsMessages = {
       'exports.activePerPerson': 'Exports one person may have queued or generating',
       'exports.keptPerPerson': 'Ready exports one person may keep',
       'exports.bytesPerPerson': 'Storage that one person’s exports may use',
-      'users.reuseUsernames': 'A username may be used again once its account is purged (or never)',
       'features.feedback': 'In-app feedback to the administrators',
       'usage.overview': 'Usage counting',
       'todos.email': 'Email reminders for to-dos',
@@ -738,7 +737,7 @@ export const tenantsEn: TenantsMessages = {
       'recycle.days':
         'How many days deleted spaces and people stay in the recycle bin before they are purged. Site administrators only.',
       'accounts.multipleEmails':
-        'Off by default. On: a person may add more email addresses to their account (each counts once its link is followed), make a verified one primary, and remove the others; any verified address signs in. Every address stays unique on the server. Turned off again, the extra addresses are kept but neither shown nor used to sign in. The site may allow, restrict or lock it; an organization decides inside.',
+        'On by default: a person may add more email addresses to their account (each counts once its link is followed), make a verified one primary, and remove the others; any verified address signs in. Every address stays unique on the server. Turned off for the site, the extra addresses are kept but neither shown nor used to sign in. The site may allow, restrict or lock it; an organization decides inside, and while it is off there, its members cannot add or change addresses in that organization.',
       'accounts.disabledData':
         'On by default: a person whose account a site administrator disabled can still sign in, with the proof a sign-in always needs (a password and its passkey step, a passkey, or single sign-on), to download their own account data and to sign out; nothing else, and no space can be exported. Turn it off when an account was disabled because it was compromised: such sign-ins are then refused as before, and restricted sessions that are open end at their next request. Site administrators only.',
       'users.emailNonAscii':

@@ -42,7 +42,7 @@ describe('accepting an invitation as the account that is signed in', () => {
     await settle(() => document.querySelector('[data-slot="invite-accept-account"]') !== null, 'the offer')
     expect(text()).toContain(torg.accept.heading('Gamma Labs'))
     // The form that makes a new account waits behind "use another account".
-    expect(document.querySelector('form input[autocomplete="username"]')).toBeNull()
+    expect(document.querySelector('form input[autocomplete="name"]')).toBeNull()
     const go = [...document.querySelectorAll<HTMLElement>('button')].find(
       (b) => b.textContent === torg.accept.button('Gamma Labs'),
     )!
@@ -55,7 +55,7 @@ describe('accepting an invitation as the account that is signed in', () => {
 
   it('shows the form that makes an account for someone who is not signed in', async () => {
     await open(false)
-    await settle(() => document.querySelector('form input[autocomplete="username"]') !== null, 'the form')
+    await settle(() => document.querySelector('form input[autocomplete="name"]') !== null, 'the form')
     expect(document.querySelector('[data-slot="invite-accept-account"]')).toBeNull()
   })
 
@@ -63,6 +63,6 @@ describe('accepting an invitation as the account that is signed in', () => {
     await open(true)
     await settle(() => document.querySelector('[data-slot="invite-accept-account"]') !== null, 'the offer')
     await click([...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === torg.accept.other)!)
-    await settle(() => document.querySelector('form input[autocomplete="username"]') !== null, 'the form')
+    await settle(() => document.querySelector('form input[autocomplete="name"]') !== null, 'the form')
   })
 })

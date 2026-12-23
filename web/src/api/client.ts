@@ -4,6 +4,7 @@ import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
 import { featureName } from '@/i18n/featureNames'
 import { formatBytes } from '@/lib/bytes'
+import { shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
@@ -306,6 +307,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     notified: b.notified === true ? '1' : undefined,
     wait: retryAfter ? t.auth.wait(retryAfter) : undefined,
     eta: code === 'restoring' ? count(b.eta) : undefined,
+    date: str(b.nextAt) ? shortDate(new Date(str(b.nextAt)!)) : undefined,
   }
 }
 
@@ -1567,13 +1569,7 @@ export const api = {
     request<PasskeyCeremony>('/session/emergency/begin', { method: 'POST', body: { tenant } }),
   emergencyFinish: (ceremony: string, credential: unknown) =>
     request<void>(`/session/emergency/finish?ceremony=${enc(ceremony)}`, { method: 'POST', body: credential }),
-  setup: async (input: {
-    token: string
-    username: string
-    name?: string
-    password: string
-    captcha?: CaptchaAnswer
-  }) => {
+  setup: async (input: { token: string; name?: string; password: string; captcha?: CaptchaAnswer }) => {
     const r = await request<SignInAnswer>('/setup', { method: 'POST', body: input })
     markSignedIn()
     rememberUser(r.user.id)
@@ -1814,13 +1810,7 @@ export const api = {
       body: { token, ...(captcha ? { captcha } : {}) },
       signal,
     }),
-  acceptInvite: async (input: {
-    token: string
-    username: string
-    name?: string
-    password: string
-    captcha?: CaptchaAnswer
-  }) => {
+  acceptInvite: async (input: { token: string; name?: string; password: string; captcha?: CaptchaAnswer }) => {
     const r = await request<SignInAnswer>('/invites/accept', { method: 'POST', body: input })
     markSignedIn()
     rememberUser(r.user.id)

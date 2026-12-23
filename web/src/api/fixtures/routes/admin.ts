@@ -6,6 +6,7 @@
 import { canonicalTag } from '../../../lib/langTags.ts'
 import { resolveLanguage } from '../../../i18n/languages.ts'
 import { settleAvatars } from '../data/avatars.ts'
+import { chooseUsername, madeUsername } from '../usernames.ts'
 import type {
   DomainJoinMode,
   EmergencyPlanLine,
@@ -1051,6 +1052,7 @@ export const adminRoutes: Route[] = [
         const holder = c.data.auth.users.find((o) => o.id !== u.id && o.email === rest.email)
         if (holder) throw new Refusal(409, 'email_taken', 'That address belongs to another account.')
       }
+      if (rest.username !== undefined) rest.username = chooseUsername(c, u, rest.username, true)
       Object.assign(u, rest)
       if (quota) person(c, u.id).quota = { spaces: null, bytes: null, pages: null, ...person(c, u.id).quota, ...quota }
       return { user: userView(c, u, 'change') }
@@ -1137,8 +1139,8 @@ export const adminRoutes: Route[] = [
     'POST',
     '/api/admin/users',
     (c) => {
-      const { username, name, email = '', role = 'member' } = c.body
-      if (!username) throw new Refusal(400, 'invalid', 'A username is needed.')
+      const { name, email = '', role = 'member' } = c.body
+      const username = c.body.username || madeUsername(c.data.auth.users, name)
       if (c.data.auth.users.some((u) => u.username === username))
         throw new Refusal(409, 'exists', 'That username is taken.')
       if (email && c.data.auth.users.some((u) => u.email === email))
@@ -1893,7 +1895,8 @@ export const adminRoutes: Route[] = [
           role: 'admin' as const,
           created: at,
           expires: rfc3339(c.now() + 7 * 86_400_000),
-          username: admin.username,
+          name: admin.name ?? '',
+          email: admin.email ?? '',
           you: false,
         }
         return reply(201, { ...t, invite: inv })
@@ -2904,7 +2907,6 @@ export const adminRoutes: Route[] = [
         email: 'tester@example.test',
         emailTrusted: true,
         name: 'Test Person',
-        username: 'tester',
         unresolved: p.kind === 'oauth2' ? ['data.user.avatar'] : [],
         // A GitHub provider's test sign-in lists the organizations and teams the person is in, by id.
         ...(p.kind === 'github'
@@ -3028,7 +3030,6 @@ export const adminRoutes: Route[] = [
         email: 'tester@example.test',
         emailTrusted: true,
         name: 'Test Person',
-        username: 'tester',
         unresolved: p.kind === 'oauth2' ? ['data.user.avatar'] : [],
         at: now(c),
       }
