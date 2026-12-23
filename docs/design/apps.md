@@ -995,7 +995,7 @@ them on desktop):
 | Name | Kind | Payload | Why |
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
-| `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. `visible` is false on a document page too |
+| `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. `visible` is false on a document page too |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `insets` | event | `{top, right, bottom, left}`, in CSS pixels, again on every change | Safe areas where `env(safe-area-inset-*)` is not enough. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
@@ -1159,11 +1159,15 @@ In an app the shell draws it natively; in a browser the web draws it
     "99+".
   - `canCreate`: whether a quick note can be made here. The shell dims New
     when it is false and still sends the press: the web then says why.
+  - `room` (optional): whether the page keeps the bar's height free. It is false
+    on a document page, also with a dialog or the settings over it, and from
+    768 px; it stays true on another page while a dialog only hides the bar.
 - **What the shell tells the web**: `nav.select` for every press, and `insets` with
   the height of its bar in `bottom`. Pages, notices and floating bars end above it.
 - **A document page**, reading or editing, has no bar at the bottom. The shell
   hides its own when `visible` is false there, and sends `insets` without its
-  height.
+  height when `room` is false. While only `visible` is false it keeps the height,
+  so that the page behind a dialog holds still.
 - **The top left of a document** is one Back, in a browser as in the apps: to the
   page before in the app, else to the page's folder, at the top level to the
   space's home; an open dialog, search or history view closes first. There is no

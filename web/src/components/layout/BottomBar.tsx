@@ -19,7 +19,7 @@ import {
 import { useNavPlaces } from '@/lib/navPlaces'
 import { has, onNavSelect, setNavBar } from '@/lib/shell'
 import { viewAsId } from '@/lib/viewAs'
-import { isSettingsPath } from '@/components/settings/useSettings'
+import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
 import { tnav } from '@/i18n/nav'
 import { tn } from '@/i18n/notify'
 import { useQuickCapture } from './QuickCapture'
@@ -43,6 +43,7 @@ export function BottomBar() {
         canCreate={canCreate}
         press={press}
         shown={mobile && !keyboard && !doc}
+        room={mobile && !doc}
       />
     )
   if (!mobile) return null
@@ -51,8 +52,11 @@ export function BottomBar() {
 
 // Whether the page is a document: with the settings open over it, still the page under them.
 function useOnDocument() {
-  const { pathname } = useLocation()
-  const [under, setUnder] = useState(false)
+  const { pathname, state } = useLocation()
+  // Loaded again with the settings open, the page under them is the one their entry came from.
+  const [under, setUnder] = useState(() =>
+    isDocumentPath(((state as SettingsState | null)?.from ?? '').split(/[?#]/)[0]),
+  )
   const here = isSettingsPath(pathname) ? under : isDocumentPath(pathname)
   if (here !== under) setUnder(here)
   return here
@@ -218,19 +222,21 @@ function ShellBar({
   canCreate,
   press,
   shown,
+  room,
 }: {
   active: NavId
   unread: number
   canCreate: boolean
   press: (id: NavId) => void
   shown: boolean
+  room: boolean
 }) {
   const settings = isSettingsPath(useLocation().pathname)
   const under = useSyncExternalStore(subscribeOverlaid, overlaid, () => false)
   const visible = shown && !settings && !under
-  useEffect(() => setNavBar({ active, visible, unread, canCreate }), [active, visible, unread, canCreate])
+  useEffect(() => setNavBar({ active, visible, unread, canCreate, room }), [active, visible, unread, canCreate, room])
   // The pages around signing in have no bar.
-  useEffect(() => () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false }), [])
+  useEffect(() => () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false, room: false }), [])
   const latest = useRef(press)
   useEffect(() => {
     latest.current = press
