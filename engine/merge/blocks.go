@@ -2,8 +2,9 @@ package merge
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
@@ -27,11 +28,23 @@ var blockParser = parser.NewParser(
 	)...),
 )
 
+// block is one of the smallest blocks: its place and its text, and whether it
+// is a row of a table.
+type block struct {
+	key string
+	row bool
+}
+
 // blocksOf is the text cut into its smallest blocks (a paragraph, a heading, a
 // code block, a row of a table), each with where it stands: "list item in a
-// quote". ok is false for a text nested too deep to compare, or with a block
-// whose place the parser does not say.
-func blocksOf(body string) (blocks []string, ok bool) {
+// quote", and for a table under which head: a row's cells are what the columns
+// say they are. ok is false for a text nested too deep to compare, one that w
+// has no room for, or one with a block whose place the parser does not say.
+func blocksOf(body string, w *work) (blocks []block, ok bool) {
+	cost, ok := parseCost(body)
+	if !ok || !w.spend(cost) || w.late() {
+		return nil, false
+	}
 	src := []byte(body)
 	root := blockParser.Parse(text.NewReader(src))
 	var starts []int // of the lines
@@ -43,9 +56,12 @@ func blocksOf(body string) (blocks []string, ok bool) {
 		}
 		i += n + 1
 	}
+	lines := strings.Split(body, "\n")
+	lineOf := func(pos int) int { return sort.SearchInts(starts, pos+1) - 1 }
 	type leaf struct {
 		line  int
 		where string
+		row   bool
 	}
 	var leaves []leaf
 	var walk func(n ast.Node, where string, depth int) bool
@@ -62,7 +78,12 @@ func blocksOf(body string) (blocks []string, ok bool) {
 			case *ast.List:
 				in += string(v.Marker)
 			case *extast.Table:
-				in += strconv.Itoa(len(v.Alignments))
+				h := v.FirstChild()
+				if h == nil || h.Pos() < 0 {
+					return false
+				}
+				at := lineOf(h.Pos())
+				in += fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(lines[at:min(at+2, len(lines))], "\n"))))
 			}
 			if holdsBlocks(c) && c.HasChildren() {
 				if !walk(c, in, depth+1) {
@@ -77,7 +98,7 @@ func blocksOf(body string) (blocks []string, ok bool) {
 			if pos < 0 {
 				return false
 			}
-			leaves = append(leaves, leaf{sort.SearchInts(starts, pos+1) - 1, in})
+			leaves = append(leaves, leaf{lineOf(pos), in, c.Kind() == extast.KindTableRow})
 		}
 		return true
 	}
@@ -85,7 +106,6 @@ func blocksOf(body string) (blocks []string, ok bool) {
 		return nil, false
 	}
 	sort.SliceStable(leaves, func(i, j int) bool { return leaves[i].line < leaves[j].line })
-	lines := strings.Split(body, "\n")
 	for i, l := range leaves {
 		end := len(lines)
 		if i+1 < len(leaves) {
@@ -94,7 +114,7 @@ func blocksOf(body string) (blocks []string, ok bool) {
 		for end > l.line && strings.TrimSpace(lines[end-1]) == "" {
 			end--
 		}
-		blocks = append(blocks, l.where+"\x00"+strings.Join(lines[l.line:end], "\n"))
+		blocks = append(blocks, block{l.where + "\x00" + strings.Join(lines[l.line:end], "\n"), l.row})
 	}
 	return blocks, true
 }

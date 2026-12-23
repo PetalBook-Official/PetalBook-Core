@@ -31,8 +31,11 @@ const maxDepth = 32
 //   - the result has a paragraph, list item, table row, code block, formula or
 //     HTML block that neither side has as it stands and in that kind of place
 //     (two edits of one paragraph, a code block opened around someone's text);
+//   - a table row would stand under another head than the one it was written
+//     under;
 //   - a footnote or link definition would be there twice, or be gone while the
-//     text still names it.
+//     text still names it;
+//   - finding out would take too long (work.go).
 //
 // The header is merged by field; its order is for the caller to settle.
 func Save(base, ours, theirs *page.Doc) (meta page.Meta, body string, ok bool) {
@@ -46,7 +49,7 @@ func Save(base, ours, theirs *page.Doc) (meta page.Meta, body string, ok bool) {
 	if len(conf) > 0 || splitPair(bm, om, tm, "cover", "cover_position") {
 		return nil, "", false
 	}
-	body, ok = mergeText(base.Body, ours.Body, theirs.Body)
+	body, ok = mergeTextIn(newWork(), base.Body, ours.Body, theirs.Body)
 	return meta, body, ok
 }
 
@@ -78,6 +81,10 @@ func (e edit) same(o edit) bool {
 }
 
 func mergeText(base, ours, theirs string) (string, bool) {
+	return mergeTextIn(newWork(), base, ours, theirs)
+}
+
+func mergeTextIn(w *work, base, ours, theirs string) (string, bool) {
 	switch {
 	case ours == theirs, theirs == base:
 		return ours, true
@@ -89,9 +96,9 @@ func mergeText(base, ours, theirs string) (string, bool) {
 	tl, tnl := splitLines(theirs)
 	ids := make(map[string]int32, len(bl)+len(ol)+len(tl))
 	b := internLines(ids, bl)
-	oe := editsOf(ol, matchLines(b, internLines(ids, ol)))
-	te := editsOf(tl, matchLines(b, internLines(ids, tl)))
-	if returns(bl, oe, te) {
+	oe := editsOf(ol, matchLinesIn(w, b, internLines(ids, ol)))
+	te := editsOf(tl, matchLinesIn(w, b, internLines(ids, tl)))
+	if !w.do(len(base)+len(ours)+len(theirs)) || w.late() || returns(bl, oe, te) {
 		return "", false
 	}
 
@@ -126,7 +133,7 @@ func mergeText(base, ours, theirs string) (string, bool) {
 	merged = append(merged, bl[at:]...)
 	nl, _ := scalar3(bnl, onl, tnl)
 	out := joinLines(merged, nl)
-	return out, whole(out, ours, theirs) && defined(merged, ol, tl)
+	return out, whole(w, out, ours, theirs) && defined(w, merged, ol, tl)
 }
 
 func internLines(ids map[string]int32, lines []string) []int32 {
@@ -202,8 +209,21 @@ func filled(lines []string) int {
 // Where both deleted the same text, text that either adds elsewhere may be
 // that text, moved and changed.
 func returns(base []string, ours, theirs []edit) bool {
+	// The edits of one side that the other made as well. A side has no two edits
+	// at one place.
+	both := map[[2]int]bool{}
+	at := make(map[[2]int]edit, len(ours))
+	for _, e := range ours {
+		at[[2]int{e.lo, e.hi}] = e
+	}
+	for _, e := range theirs {
+		if o, ok := at[[2]int{e.lo, e.hi}]; ok && e.same(o) {
+			both[[2]int{e.lo, e.hi}] = true
+		}
+	}
+	once := func(e edit) bool { return both[[2]int{e.lo, e.hi}] }
 	type seen struct{ in, out map[string]bool }
-	collect := func(es, others []edit) seen {
+	collect := func(es []edit) seen {
 		s := seen{map[string]bool{}, map[string]bool{}}
 		for _, e := range es {
 			for _, l := range base[e.lo:e.hi] {
@@ -211,7 +231,7 @@ func returns(base []string, ours, theirs []edit) bool {
 					s.out[l] = true
 				}
 			}
-			if slices.ContainsFunc(others, e.same) {
+			if once(e) {
 				continue // made once
 			}
 			for _, l := range e.lines {
@@ -222,7 +242,7 @@ func returns(base []string, ours, theirs []edit) bool {
 		}
 		return s
 	}
-	o, t := collect(ours, theirs), collect(theirs, ours)
+	o, t := collect(ours), collect(theirs)
 	for l := range o.in {
 		if t.in[l] || t.out[l] {
 			return true
@@ -234,14 +254,14 @@ func returns(base []string, ours, theirs []edit) bool {
 		}
 	}
 	gone := slices.ContainsFunc(ours, func(e edit) bool {
-		return filled(e.lines) == 0 && filled(base[e.lo:e.hi]) > 0 && slices.ContainsFunc(theirs, e.same)
+		return filled(e.lines) == 0 && filled(base[e.lo:e.hi]) > 0 && once(e)
 	})
-	grew := func(es, others []edit) bool {
+	grew := func(es []edit) bool {
 		return slices.ContainsFunc(es, func(e edit) bool {
-			return filled(e.lines) > filled(base[e.lo:e.hi]) && !slices.ContainsFunc(others, e.same)
+			return filled(e.lines) > filled(base[e.lo:e.hi]) && !once(e)
 		})
 	}
-	return gone && (grew(ours, theirs) || grew(theirs, ours))
+	return gone && (grew(ours) || grew(theirs))
 }
 
 // telling reports whether a line says enough to be known again elsewhere: not
@@ -257,24 +277,33 @@ func telling(l string) bool {
 }
 
 // whole reports whether every block of merged stands in ours or theirs with
-// the same words and in the same kind of place.
-func whole(merged, ours, theirs string) bool {
-	has := map[string]bool{}
+// the same words and in the same kind of place, a row of a table as often as
+// that: one that is there twice may be one more, written under another head.
+func whole(w *work, merged, ours, theirs string) bool {
+	has := map[string]int{}
 	for _, s := range []string{ours, theirs} {
-		blocks, ok := blocksOf(s)
+		blocks, ok := blocksOf(s, w)
 		if !ok {
 			return false
 		}
+		here := make(map[string]int, len(blocks))
 		for _, b := range blocks {
-			has[b] = true
+			here[b.key]++
+		}
+		for k, n := range here {
+			has[k] = max(has[k], n)
 		}
 	}
-	blocks, ok := blocksOf(merged)
+	blocks, ok := blocksOf(merged, w)
 	if !ok {
 		return false
 	}
+	here := map[string]int{}
 	for _, b := range blocks {
-		if !has[b] {
+		if b.row {
+			here[b.key]++
+		}
+		if has[b.key] < max(1, here[b.key]) {
 			return false
 		}
 	}
@@ -283,40 +312,62 @@ func whole(merged, ours, theirs string) bool {
 
 var definition = regexp.MustCompile(`^ {0,3}\[([^\[\]]+)\]:`)
 
-// defined reports whether the definitions of merged ([^1]: …, [name]: …) are
-// in order as far as they are in ours and theirs: none is there more often than
-// in either, and none is gone that the text still names.
-func defined(merged, ours, theirs []string) bool {
-	count := func(lines []string) map[string]int {
-		n := map[string]int{}
-		for _, l := range lines {
-			if m := definition.FindStringSubmatch(l); m != nil {
-				n[strings.ToLower(m[1])]++
+// labels are the definitions of a text ([^1]: …, [name]: …), how often each is
+// there, and everything it has in brackets, which may name one.
+type labels struct {
+	defs  map[string]int
+	names map[string]bool
+}
+
+func labelsOf(w *work, lines []string) labels {
+	s := labels{map[string]int{}, map[string]bool{}}
+	for _, l := range lines {
+		if !w.do(2 * (len(l) + 1)) {
+			break
+		}
+		if strings.IndexByte(l, '[') < 0 {
+			continue
+		}
+		if m := definition.FindStringSubmatch(l); m != nil {
+			s.defs[strings.ToLower(m[1])]++
+		}
+		l = strings.ToLower(l)
+		open := -1
+		for i := 0; i < len(l); i++ {
+			switch l[i] {
+			case '[':
+				open = i + 1
+			case ']':
+				if open >= 0 {
+					s.names[l[open:i]] = true
+				}
+				open = -1
 			}
 		}
-		return n
 	}
-	m, o, t := count(merged), count(ours), count(theirs)
-	for label, n := range m {
-		if n > max(o[label], t[label]) {
+	return s
+}
+
+// defined reports whether the definitions of merged are in order as far as they
+// are in ours and theirs: none is there more often than in either, and none is
+// gone that the text still names.
+func defined(w *work, merged, ours, theirs []string) bool {
+	m, o, t := labelsOf(w, merged), labelsOf(w, ours), labelsOf(w, theirs)
+	if w.late() {
+		return false
+	}
+	for label, n := range m.defs {
+		if n > max(o.defs[label], t.defs[label]) {
 			return false
 		}
 	}
-	names := func(lines []string, label string) bool {
-		return slices.ContainsFunc(lines, func(l string) bool {
-			return strings.Contains(strings.ToLower(l), "["+label+"]")
-		})
-	}
-	for _, side := range []struct {
-		defs  map[string]int
-		lines []string
-	}{{o, ours}, {t, theirs}} {
+	for _, side := range []labels{o, t} {
 		for label := range side.defs {
-			if m[label] > 0 || !names(merged, label) {
+			if m.defs[label] > 0 || !m.names[label] {
 				continue
 			}
 			// The side that took it out may have left the name standing itself.
-			if o[label] == 0 && names(ours, label) || t[label] == 0 && names(theirs, label) {
+			if o.defs[label] == 0 && o.names[label] || t.defs[label] == 0 && t.names[label] {
 				continue
 			}
 			return false
