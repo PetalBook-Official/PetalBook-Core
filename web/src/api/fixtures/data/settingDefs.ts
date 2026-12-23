@@ -590,6 +590,14 @@ const DEFS: SiteSetting[] = [
     choices: ['en-US', 'zh-CN'],
     site: { value: 'en-US', lower: { mode: 'allow' } },
   },
+  // Whether the usage overview counts anything (docs/api.md, "Usage overview").
+  {
+    key: 'usage.overview',
+    kind: 'boolean',
+    layers: ['site'],
+    serverWide: 'the counts are of the whole server',
+    site: { value: true, lower: { mode: 'allow' } },
+  },
 ]
 
 // What stricter means for a key comes from the server's registry (the generated registries.json), as the keys do.

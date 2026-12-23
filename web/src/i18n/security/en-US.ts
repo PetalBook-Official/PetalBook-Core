@@ -461,6 +461,7 @@ export const securityEn: SecurityMessages = {
       identity_linked: 'Identity linked',
       identity_unlinked: 'Identity removed',
       sessions_ended: 'Sessions ended',
+      sessions_viewed: 'Signed-in devices viewed',
       passkey_added: 'Passkey added',
       passkey_removed: 'Passkey removed',
       password_reset_requested: 'Password reset requested',

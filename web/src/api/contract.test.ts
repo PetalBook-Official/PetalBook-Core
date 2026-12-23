@@ -1053,6 +1053,17 @@ function suite(target: Target) {
             expect(Date.parse(s.lastUsed)).not.toBeNaN()
           }
           expect(sessions.some((s) => s.method === 'password')).toBe(true)
+          // The person's own list: the same sign-ins, the one asking marked; the client is said or null.
+          const own = (await as(second, () => api.accountSessions())).sessions
+          expect(own.filter((s) => s.current)).toHaveLength(1)
+          for (const s of own) {
+            expect(s).toHaveProperty('client')
+            expect(Date.parse(s.created)).not.toBeNaN()
+          }
+          const unknownId = await call(second, 'DELETE', '/api/account/sessions/no-such-session')
+          expect([unknownId.status, unknownId.json.error]).toEqual([404, 'not_found'])
+          // A refusal carries the request's number, in the header and in the body.
+          expect(unknownId.headers.get('petalbook-request-number')).toBeTruthy()
           // End one: the browser that held it is told it signed out elsewhere; the other still works.
           const gone = sessions.find((s) => s.method === 'password')!
           await as(admin, () => adminApi.endUserSession(m.user.id, gone.id))
@@ -7958,6 +7969,19 @@ function suite(target: Target) {
         for (const n of [one.today, one.yesterday, one.days7, one.days30]) numbers(n)
         expect([one.space, one.series.length]).toEqual([spaceId, 30])
         expect((await call(admin, 'GET', '/api/admin/publishing/traffic/01NOSUCHSPACE')).status).toBe(404)
+        // The space's managers read the same of their own space.
+        const owned = await as(admin, () => spaceApi(spaceId).publishingTraffic())
+        for (const n of [owned.today, owned.yesterday, owned.days7, owned.days30]) numbers(n)
+        expect([owned.space, owned.series.length]).toEqual([spaceId, 30])
+        // The usage overview: counts, of every period, and nothing else.
+        for (const period of ['today', 'days7', 'days30'] as const) {
+          const usage = await as(admin, () => adminApi.usageClients(period))
+          if (!usage.enabled) continue
+          expect([usage.period, usage.series.length]).toEqual([period, 30])
+          for (const c of [...usage.clients, ...usage.versions]) expect(c.days).toHaveLength(30)
+        }
+        const badPeriod = await call(admin, 'GET', '/api/admin/usage/clients?period=week')
+        expect([badPeriod.status, badPeriod.json.error]).toEqual([400, 'invalid'])
         // Who took a site down is said as well.
         const down = `/api/admin/spaces/${spaceId}/publishing/takedown`
         expect((await call(admin, 'POST', down, { reason: 'a complaint' })).status).toBe(204)

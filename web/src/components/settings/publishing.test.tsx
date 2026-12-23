@@ -124,6 +124,35 @@ describe('the publishing panel of a space', () => {
     expect(button(a.save)).toBeUndefined()
   })
 
+  const published = (manage: boolean, slug: string) => (d: any) => {
+    const s = d.spaces[0]
+    s.publishing.section = { ...s.publishing.section, site: slug !== '', slug }
+    if (!manage) s.info.permissions = ['read']
+  }
+  const traffic = () => m!.requests.filter((r) => r.url.endsWith('/publishing/traffic'))
+  const section = () => dialog().querySelector('[data-slot="own-traffic"]')
+
+  it('shows the openings of the public pages to who manages a space with a public name', async () => {
+    await open(published(true, 'handbook'))
+    await settle(() => section()?.querySelector('[data-slot="site-figures"]') != null, 'the figures')
+    expect(section()!.textContent).toContain(tp.traffic.owner.title)
+    expect(section()!.querySelector('[data-slot="traffic-chart"]')).not.toBeNull()
+    expect(section()!.textContent).not.toMatch(/visitor|访客/i)
+    expect(traffic()).toHaveLength(1)
+  })
+
+  it('shows no openings without a public name', async () => {
+    await open(published(true, ''))
+    expect(section()).toBeNull()
+    expect(traffic()).toHaveLength(0)
+  })
+
+  it('shows no openings to who does not manage the space', async () => {
+    await open(published(false, 'handbook'))
+    expect(section()).toBeNull()
+    expect(traffic()).toHaveLength(0)
+  })
+
   it('says how many public pages could not be stored', async () => {
     await open((d) => void (d.spaces[0].publishing.notPublished = 2))
     await settle(() => dialog().textContent!.includes(a.notPublished(2)), 'the count')

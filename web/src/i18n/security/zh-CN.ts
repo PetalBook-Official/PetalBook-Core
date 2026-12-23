@@ -425,6 +425,7 @@ export const securityZhCN = {
       identity_linked: '绑定身份',
       identity_unlinked: '解除身份',
       sessions_ended: '结束会话',
+      sessions_viewed: '查看了登录设备',
       passkey_added: '添加通行密钥',
       passkey_removed: '删除通行密钥',
       password_reset_requested: '请求重置密码',

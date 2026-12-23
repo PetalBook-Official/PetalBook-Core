@@ -162,6 +162,8 @@ import type {
   TrafficPeriod,
   TrafficSort,
   TrafficState,
+  UsageOverview,
+  UsagePeriod,
 } from './types'
 
 // What the traffic of public sites is asked for; an empty text is left out.
@@ -397,6 +399,8 @@ export const adminApi = {
     const qs = q.toString()
     return request<PublishTraffic>(`/admin/publishing/traffic${qs ? `?${qs}` : ''}`, { signal })
   },
+  usageClients: (period: UsagePeriod, signal?: AbortSignal) =>
+    request<UsageOverview>(`/admin/usage/clients?period=${period}`, { signal }),
   publishingSiteTraffic: (space: string, signal?: AbortSignal) =>
     request<PublishSiteTraffic>(`/admin/publishing/traffic/${enc(space)}`, { signal }),
   adminDisableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/disable`, { method: 'POST' }),
@@ -1872,6 +1876,15 @@ export function useSetSpaceDisabled() {
   })
 }
 // What public sites sent. The keys are under the spaces' lists, so a takedown, which reads them again, reads these too.
+// Who uses the site, in numbers (docs/api.md, "Usage overview").
+export function useUsageClients(period: UsagePeriod) {
+  return useQuery({
+    queryKey: ['admin', 'usage', period],
+    queryFn: ({ signal }) => adminApi.usageClients(period, signal),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  })
+}
 export const trafficKey = (params: TrafficParams) => [...keys.adminSpaces, 'traffic', params] as const
 export function usePublishingTraffic(params: TrafficParams) {
   return useQuery({

@@ -27,7 +27,7 @@ import {
 import { addTenant, asOrgAdmin, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { resetChartChoice } from './home/TrendChart'
-import { gridOf } from './traffic/TrafficChart'
+import { gridOf } from '@/components/stats/grid'
 
 // The traffic of public sites (docs/api.md, "Traffic of public sites"): the fixture routes, and the page of the spaces
 // that shows it: figures, a chart, the list and one site's drawer.

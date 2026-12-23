@@ -3,6 +3,7 @@
 // the server's is a `Lost`, whatever its status: a network's sign-in page, a proxy's error, a connection that broke, a
 // silence.
 
+import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { clock } from '@/lib/clock'
 import { Connection, pace, type Pinged } from '@/lib/connection'
 import { firstByte, LARGE, limits, type Kind, type Method } from './limits'
@@ -43,7 +44,8 @@ export interface Outgoing {
 
 const API_HEADER = 'PetalBook-API'
 const INSTANCE_HEADER = 'PetalBook-Instance'
-const PASSED_ON = [API_HEADER, INSTANCE_HEADER, 'Retry-After', 'Location']
+export const REQUEST_NUMBER_HEADER = 'PetalBook-Request-Number'
+const PASSED_ON = [API_HEADER, INSTANCE_HEADER, REQUEST_NUMBER_HEADER, 'Retry-After', 'Location']
 
 const { now } = clock
 
@@ -352,6 +354,7 @@ export async function ping(limitMs: number): Promise<Pinged> {
     const asked = fetch(`/api/ping?n=${n}`, {
       signal: ctl.signal,
       cache: 'no-store',
+      headers: { [CLIENT_HEADER]: clientHeader() },
       credentials: 'omit',
       redirect: 'manual',
     })

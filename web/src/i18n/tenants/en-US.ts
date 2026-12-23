@@ -385,6 +385,7 @@ export const tenantsEn: TenantsMessages = {
       moderation: 'Reports',
       admin: 'Administrators’ views of people',
       daily: 'Daily text',
+      usage: 'Usage',
       language: 'Language',
       mail: 'Mail',
       recycle: 'Recycle bin',
@@ -579,6 +580,7 @@ export const tenantsEn: TenantsMessages = {
       'exports.bytesPerPerson': 'Storage that one person’s exports may use',
       'users.reuseUsernames': 'A username may be used again once its account is purged (or never)',
       'features.feedback': 'In-app feedback to the administrators',
+      'usage.overview': 'Usage counting',
       'todos.email': 'Email reminders for to-dos',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
       'welcome.space': 'Space whose pages every new person gets a copy of',
@@ -712,6 +714,8 @@ export const tenantsEn: TenantsMessages = {
       'drop.maxBytes':
         'How much one person’s drop area may hold in all, texts and links included. It is the person’s own and counts apart from their spaces. Site administrators only.',
       'drop.maxFileBytes': 'The largest single file a person may put in their drop area. Site administrators only.',
+      'usage.overview':
+        'Whether the people and devices that use this site each day are counted, by platform and app version. Only numbers are kept, nothing about a person. While it is off nothing is counted.',
       'todos.email':
         'Whether reminders about pages of an organization may be sent by email. A reminder always appears in the notification center; this only decides whether email may leave.',
       'recycle.days':

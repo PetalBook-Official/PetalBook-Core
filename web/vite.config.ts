@@ -28,6 +28,8 @@ export default defineConfig(async ({ mode }) => {
   }
   return {
     plugins,
+    // The interface build, which every request names (lib/clientInfo): set by whoever builds, else `dev`.
+    define: { __PB_BUILD__: JSON.stringify(process.env.PETALBOOK_WEB_BUILD || 'dev') },
     resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
     // The Go server only accepts browser requests from the origin it was told
     // about (--allow-origin http://localhost:5173), so the port is fixed.

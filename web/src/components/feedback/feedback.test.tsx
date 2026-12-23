@@ -15,6 +15,7 @@ import { tcn } from '@/i18n/connection'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { MAX_CHARS } from './FeedbackDialog'
+import { ownClientName } from '@/lib/clientInfo'
 
 // "Send feedback" (docs/api.md, "Feedback"): the account menu's entry and the error pages' button, and the dialog they
 // open: where it goes, the kind, the text, the page, the diagnostics shown in full, a screenshot, and the refusals.
@@ -330,7 +331,9 @@ describe('the dialog', () => {
     expect(shown).not.toContain('fixture')
     expect(shown).not.toMatch(/version|版本/i)
     expect(m!.requests.some((r) => r.url === '/api/meta')).toBe(false)
-    expect(shown).toContain(navigator.userAgent)
+    // The client by its name; the whole user agent is its title.
+    expect(shown).toContain(ownClientName())
+    expect(form()!.querySelector('[data-slot="feedback-client"]')!.getAttribute('title')).toBe(navigator.userAgent)
     expect(shown).toContain('1280x720')
     expect(shown).toContain(navigator.language)
     await typeText('With diagnostics')
@@ -350,8 +353,7 @@ describe('the dialog', () => {
     await openDialog()
     await click(checkbox(tfb.diagnostics.label))
     await settle(() => form()!.querySelector('[data-slot="feedback-diagnostics"]') !== null, 'the diagnostics')
-    const shown = [...form()!.querySelectorAll('dt')].find((e) => e.textContent === tfb.diagnostics.userAgent)!
-      .nextElementSibling!.textContent!
+    const shown = form()!.querySelector('[data-slot="feedback-client"]')!.getAttribute('title')
     expect(shown).toBe('a' + 'é'.repeat(149))
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('x'.repeat(400))
     await m!.unmount()
@@ -359,8 +361,7 @@ describe('the dialog', () => {
     await openDialog()
     await click(checkbox(tfb.diagnostics.label))
     await settle(() => form()!.querySelector('[data-slot="feedback-diagnostics"]') !== null, 'the diagnostics')
-    const plain = [...form()!.querySelectorAll('dt')].find((e) => e.textContent === tfb.diagnostics.userAgent)!
-      .nextElementSibling!.textContent!
+    const plain = form()!.querySelector('[data-slot="feedback-client"]')!.getAttribute('title')
     expect(plain).toBe('x'.repeat(300))
   })
 

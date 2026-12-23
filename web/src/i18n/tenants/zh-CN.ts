@@ -362,6 +362,7 @@ export const tenantsZhCN = {
       moderation: '举报',
       admin: '管理员查看他人',
       daily: '每日文案',
+      usage: '使用统计',
       language: '语言',
       mail: '邮件',
       recycle: '回收站',
@@ -553,6 +554,7 @@ export const tenantsZhCN = {
       'exports.bytesPerPerson': '每人的导出可占用的存储空间',
       'users.reuseUsernames': '账号被清除后，其用户名才可再次使用（或永不）',
       'features.feedback': '给管理员的站内反馈',
+      'usage.overview': '使用统计',
       'todos.email': '待办的邮件提醒',
       'feedback.publicUrl': '公开想法与投票的链接（仅 https，留空则不提供）',
       'welcome.space': '为新用户提供页面副本的空间',
@@ -673,6 +675,8 @@ export const tenantsZhCN = {
         '批量操作、导出和迁移在整台服务器上可同时运行的数量，其余任务排队等待。调低该值不会中止正在运行的任务。只有站点管理员可设置。',
       'jobs.perTenant':
         '每个组织可同时运行的这类任务数（默认 1）。站点管理员可以通过规则或套餐为某个组织调高或设置上限；组织自己不能更改。',
+      'usage.overview':
+        '是否统计每天使用本站的人数和设备数（按平台和应用版本）。只记录数量，不记录个人的使用情况。关闭后不记录任何数字。',
       'todos.email':
         '此组织页面上的待办提醒是否可以通过邮件发送。提醒始终会出现在通知中心；此设置只决定是否可以发送邮件。',
       'drop.maxBytes':

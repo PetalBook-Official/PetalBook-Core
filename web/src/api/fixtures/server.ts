@@ -50,6 +50,8 @@ import { localSpaceRoutes } from './routes/localSpaces.ts'
 import { homeRoutes } from './routes/home.ts'
 import { termsRefusal, termsRoutes } from './routes/terms.ts'
 import { safeguardRoutes } from './routes/safeguards.ts'
+import { sessionRoutes } from './routes/sessions.ts'
+import { usageRoutes } from './routes/usage.ts'
 import { settleSafeguards } from './data/safeguards.ts'
 
 export interface Sent {
@@ -127,6 +129,8 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...groupAdminRoutes,
     ...termsRoutes,
     ...safeguardRoutes,
+    ...sessionRoutes,
+    ...usageRoutes,
   ]
 
   function answer(
@@ -231,8 +235,13 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   }
 
   const answers = createAnswers(now)
-  const handle: FixtureServer['handle'] = (method, target, body, headers, raw) =>
-    answers.mark(target, answer(method, target, body, headers, raw))
+  let numbered = 0
+  const handle: FixtureServer['handle'] = (method, target, body, headers, raw) => {
+    const out = answers.mark(target, answer(method, target, body, headers, raw))
+    if (out.status < 400) return out
+    const number = `FX${String(++numbered).padStart(8, '0')}`
+    return { ...out, headers: { 'PetalBook-Request-Number': number, ...out.headers } }
+  }
 
   const fail = (status: number, code: string, message = '', extra: Record<string, unknown> = {}): Reply => ({
     status,

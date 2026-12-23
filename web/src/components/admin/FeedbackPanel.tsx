@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
+import { clientName } from '@/lib/clientInfo'
 import { ImageIcon, Reply } from 'lucide-react'
 import { toast } from 'sonner'
 import { feedbackScreenshotUrl, useCloseFeedback, useFeedbackItem, useFeedbackList } from '@/api/admin'
@@ -255,7 +256,12 @@ function Body({ f }: { f: FeedbackDetail }) {
                   </>
                 )}
                 <dt className="text-muted-foreground">{d.diag.userAgent}</dt>
-                <dd className="break-words">{f.diagnostics.userAgent}</dd>
+                <dd
+                  className="break-words"
+                  title={clientName(f.diagnostics.client) ? f.diagnostics.userAgent : undefined}
+                >
+                  {clientName(f.diagnostics.client) || f.diagnostics.userAgent}
+                </dd>
                 {f.diagnostics.screen && (
                   <>
                     <dt className="text-muted-foreground">{d.diag.screen}</dt>

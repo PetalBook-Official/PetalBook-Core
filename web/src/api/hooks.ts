@@ -2361,6 +2361,15 @@ export function usePutAutoCleanup() {
 }
 
 // Public pages (docs/api.md, "Public pages"): how the space is published, and the public pages it has.
+export function useSpaceTraffic() {
+  const space = useSpaceId()
+  return useQuery({
+    queryKey: ['space', space, 'publishing', 'traffic'] as const,
+    queryFn: ({ signal }) => spaceApi(space).publishingTraffic(signal),
+    staleTime: 30_000,
+    enabled: space !== '',
+  })
+}
 export function usePublishing(enabled = true) {
   const space = useSpaceId()
   return useQuery({

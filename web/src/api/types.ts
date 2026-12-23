@@ -3704,6 +3704,7 @@ export interface FeedbackItem {
 export interface FeedbackDiagnostics {
   // The build's version, stamped on feedback to the site only: an organization's administrators are not told it.
   version?: string
+  client?: Client | null
   userAgent: string
   screen?: string
   language?: string
@@ -4147,9 +4148,76 @@ export interface OrgMembersParams {
   limit?: number
   cursor?: string
 }
+// What the server knows of a client (docs/api.md, "Client information"): "" for what is not known.
+export interface Client {
+  // web, desktop, ios or android.
+  platform: string
+  os: string
+  // For a browser only.
+  browser: string
+  // The app's version.
+  version: string
+  // The interface build.
+  build: string
+}
+// One sign-in of the person, as their own list has it.
+export interface AccountSession {
+  id: string
+  client: Client | null
+  userAgent: string
+  method: string
+  created: string
+  lastUsed: string
+  current: boolean
+}
+// GET /api/admin/usage/clients (docs/api.md, "Usage overview"): counts only.
+export type UsagePeriod = 'today' | 'days7' | 'days30'
+export interface UsagePair {
+  people: number
+  devices: number
+}
+export interface UsageTotals extends UsagePair {
+  appPeople: number
+  browserPeople: number
+}
+export interface UsageDay extends UsagePair {
+  day: string
+  appDevices: number
+  browserDevices: number
+}
+export interface UsageClient {
+  // "desktop.windows", "ios", "web.chrome", "unknown".
+  client: string
+  now: UsagePair
+  // Null where there is no count for the time before.
+  before: UsagePair | null
+  // The people of each of the last 30 days, the oldest first.
+  days: number[]
+  firstSeen: string
+}
+export interface UsageVersion extends UsageClient {
+  // "unknown" where the app did not send one, "other" for those over the day's limit.
+  version: string
+  state: 'new' | 'leaving' | ''
+}
+export type UsageOverview =
+  | { enabled: false }
+  | {
+      enabled: true
+      // The first day with a count; null while there is none.
+      since: string | null
+      day: string
+      period: UsagePeriod
+      total: { now: UsageTotals; before: UsageTotals | null }
+      // 30 days, the oldest first.
+      series: UsageDay[]
+      clients: UsageClient[]
+      versions: UsageVersion[]
+    }
 // One sign-in of a person, for a site administrator. `method` is password, passkey, invite, registration, setup or sso:<slug>.
 export interface PersonSession {
   id: string
+  client?: Client | null
   userAgent: string
   method: string
   created: string

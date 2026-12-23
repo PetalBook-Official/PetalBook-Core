@@ -13,6 +13,7 @@ const NOT_YET_SAFEGUARDS =
 
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
+  'GET /api/admin/usage/clients 200': "not recorded until the server's own contract run has it",
   'GET /api/admin/github/providers 200':
     "not recorded until the server's own contract run has it (5.10); the shape is docs/api.md's",
   'POST /api/admin/github/providers 201': "not recorded until the server's own contract run has it (5.10)",
@@ -456,6 +457,8 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', U],
     ['PATCH', U, { name: '戴夫' }],
     ['GET', `${U}/memberships`],
+    // the usage overview
+    ['GET', '/api/admin/usage/clients'],
     ['GET', `${U}/sessions`],
     ['GET', `${U}/links`],
     ['GET', `${U}/passkeys`],

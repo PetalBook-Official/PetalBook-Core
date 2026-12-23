@@ -25,39 +25,7 @@ import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { PanelSkeleton } from '@/components/skeletons'
-import { CARD_EDGE } from '@/lib/density'
-
-// The browser and system a user agent names, in a few words: "Firefox · Linux". Anything it cannot read is shown as it
-// is (cut), because the administrator may know better than the parser.
-export function deviceOf(ua: string): string {
-  if (!ua) return ''
-  const browser = /Edg\//.test(ua)
-    ? 'Edge'
-    : /OPR\/|Opera/.test(ua)
-      ? 'Opera'
-      : /Firefox\//.test(ua)
-        ? 'Firefox'
-        : /Chrome\//.test(ua)
-          ? 'Chrome'
-          : /Safari\//.test(ua)
-            ? 'Safari'
-            : /curl\//.test(ua)
-              ? 'curl'
-              : ''
-  const system = /Windows/.test(ua)
-    ? 'Windows'
-    : /iPhone|iPad/.test(ua)
-      ? 'iOS'
-      : /Android/.test(ua)
-        ? 'Android'
-        : /Mac OS X|Macintosh/.test(ua)
-          ? 'macOS'
-          : /Linux|X11/.test(ua)
-            ? 'Linux'
-            : ''
-  if (!browser && !system) return ua.length > 60 ? ua.slice(0, 60) + '…' : ua
-  return [browser, system].filter(Boolean).join(' · ')
-}
+import { sessionName, SessionRow } from '@/components/sessions/SessionRow'
 
 export function methodText(method: string): string {
   const m = tc.person.sessions.methods
@@ -89,7 +57,7 @@ export function PersonSessions({ u }: { u: User }) {
     onSettled: () => setEnding(null),
   })
   const sessions = list.data?.sessions ?? []
-  const nameOf = (s: PersonSession) => deviceOf(s.userAgent) || tc.person.sessions.unknownDevice
+  const nameOf = (s: PersonSession) => sessionName(s, tc.person.sessions.unknownDevice)
   return (
     <PersonCard
       title={tc.person.sessions.title}
@@ -121,37 +89,22 @@ export function PersonSessions({ u }: { u: User }) {
           )}
           <Rows className="divide-y divide-border/60 empty:hidden" data-slot="sessions">
             {sessions.map((s) => (
-              <li
+              <SessionRow
                 key={s.id}
-                className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 transition-colors hover:bg-muted/40 ${CARD_EDGE}`}
-                data-session={s.id}
-              >
-                <div className="min-w-0 flex-1 basis-56">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-sm font-medium">{nameOf(s)}</span>
+                id={s.id}
+                name={nameOf(s)}
+                title={s.userAgent}
+                badges={
+                  <>
                     {s.current && <Badge>{tc.person.sessions.thisDevice}</Badge>}
                     {s.held && <Badge variant="outline">{tc.person.sessions.held}</Badge>}
-                  </div>
-                  <div className="text-xs break-words text-muted-foreground">
-                    {methodText(s.method)} · {tc.person.sessions.started} {absoluteTime(s.created)} ·{' '}
-                    {tc.person.sessions.lastUsed} {absoluteTime(s.lastUsed)}
-                  </div>
-                  {s.userAgent && (
-                    <div className="truncate text-xs text-muted-foreground/80" title={s.userAgent}>
-                      {s.userAgent}
-                    </div>
-                  )}
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-label={tc.person.sessions.endFor(nameOf(s))}
-                  onClick={() => setEnding(s)}
-                >
-                  <LogOut aria-hidden="true" />
-                  {tc.person.sessions.end}
-                </Button>
-              </li>
+                  </>
+                }
+                detail={`${methodText(s.method)} · ${tc.person.sessions.started} ${absoluteTime(s.created)} · ${tc.person.sessions.lastUsed} ${absoluteTime(s.lastUsed)}`}
+                endLabel={tc.person.sessions.end}
+                endFor={tc.person.sessions.endFor(nameOf(s))}
+                onEnd={() => setEnding(s)}
+              />
             ))}
           </Rows>
         </>

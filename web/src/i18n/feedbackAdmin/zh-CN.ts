@@ -30,7 +30,7 @@ export const feedbackAdminZhCN = {
     diagnostics: '诊断信息',
     diag: {
       version: '应用版本',
-      userAgent: '浏览器',
+      userAgent: '客户端',
       screen: '屏幕尺寸',
       language: '语言',
     },
