@@ -28,7 +28,16 @@ export interface MenuAction {
 
 // The "⋯" menu at the end of a list row (and of a phone's card): every action that changes or removes something goes
 // here, where a click is a deliberate choice. `label` names the row for a screen reader.
-export function RowActionsMenu({ label, actions }: { label: string; actions: readonly MenuAction[] }) {
+export function RowActionsMenu({
+  label,
+  actions,
+  width = 'min-w-44',
+}: {
+  label: string
+  actions: readonly MenuAction[]
+  // A wider menu, for words that would break badly at the usual width.
+  width?: string
+}) {
   const shown = actions.filter((a) => !a.hidden)
   if (shown.length === 0) return null
   return (
@@ -36,7 +45,7 @@ export function RowActionsMenu({ label, actions }: { label: string; actions: rea
       <DropdownMenuTrigger aria-label={label} title={tc.lists.more} className={rowMenuTrigger}>
         <Ellipsis className="size-4" aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-44">
+      <DropdownMenuContent align="end" className={width}>
         {shown.map((a, i) => (
           <div key={i}>
             {a.separated && i > 0 && <DropdownMenuSeparator />}
