@@ -352,10 +352,10 @@ func (s *Space) changedFiles(ctx context.Context, repo gitstore.Store, req Chang
 
 // writeChanged writes the lines and the texts, reading a few megabytes at a time.
 func (s *Space) writeChanged(ctx context.Context, repo gitstore.Store, files []changed, out io.Writer, lines *json.Encoder) error {
-	// Whose text it is, is read from the text. Where many are not sent, the
-	// index knows most of them.
+	// Whose text it is, is read from the text. For a long answer the index is
+	// asked first: it knows most of them by their blobs.
 	known := map[string]string{}
-	if unread := slices.DeleteFunc(slices.Clone(files), func(f changed) bool { return f.text }); len(unread) > 200 {
+	if len(files) > 200 {
 		var err error
 		if known, err = s.idx.PageRevs(); err != nil {
 			return err
@@ -369,6 +369,7 @@ func (s *Space) writeChanged(ctx context.Context, repo gitstore.Store, files []c
 			f := &files[n]
 			switch {
 			case f.text:
+				f.Page = known[f.Blob]
 				need, size = append(need, f.Blob), size+f.Size
 			case f.Deleted && f.was != "":
 				if f.Page = known[f.was]; f.Page == "" {

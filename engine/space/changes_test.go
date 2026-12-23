@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/page"
 )
 
 // told is an answer of Changes, read as a device reads it.
@@ -361,6 +362,37 @@ func TestChangesInParts(t *testing.T) {
 	for p := range sizes {
 		if strings.HasSuffix(p, ".md") && blobOf(got[p]) != git(t, s.Root(), "rev-parse", tip+":"+p) {
 			t.Errorf("%s is not the text of the first commit", p)
+		}
+	}
+}
+
+// The id of a page is the one in its text, also where the index is asked for it:
+// in a long answer, with and without texts.
+func TestChangesSayWhosePageItIs(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	for i := range 230 {
+		writeRaw(t, s, fmt.Sprintf("p%03d.md", i), pageText(fmt.Sprintf("%010X", i+1), fmt.Sprintf("P%d", i), "text\n"))
+	}
+	writeRaw(t, s, "no id.md", "just text\n")
+	writeRaw(t, s, "twice.md", pageText("0000000001", "Another", "other text\n"))
+	writeRaw(t, s, "the same.md", pageText("0000000002", "P1", "text\n"))
+	commitRaw(t, s, "pages")
+	want := map[string]string{}
+	all := changesOf(t, s, ChangesRequest{})
+	for p, text := range all.texts {
+		if strings.HasSuffix(p, ".md") {
+			want[p] = page.Parse([]byte(text)).Meta().ID()
+		}
+	}
+	if len(want) != 233 {
+		t.Fatalf("%d pages", len(want))
+	}
+	for _, a := range []*told{all, changesOf(t, s, ChangesRequest{NoText: true})} {
+		for p, id := range want {
+			if got := a.file(p).Page; got != id {
+				t.Errorf("%s is said to be %q, its text says %q", p, got, id)
+			}
 		}
 	}
 }
