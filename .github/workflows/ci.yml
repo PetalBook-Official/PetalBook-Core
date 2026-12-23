@@ -236,7 +236,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [space-1, space-2, rest]
+        group: [space-1, space-2, space-3, copies, stores, rest]
     defaults:
       run:
         shell: bash
@@ -251,8 +251,8 @@ jobs:
           if [ -n "$crlf" ]; then echo "$crlf" >&2; exit 1; fi
       - uses: ./.github/actions/go
         with:
-          # The two space groups build the same, so they share a cache.
-          cache-suffix: windows-${{ matrix.group == 'rest' && 'rest' || 'space' }}
+          # The space groups build the same, so they share a cache.
+          cache-suffix: windows-${{ startsWith(matrix.group, 'space-') && 'space' || matrix.group }}
       - if: matrix.group == 'rest'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -269,6 +269,10 @@ jobs:
         run: |
           set -euo pipefail
           run=.
+          # The slowest packages have groups of their own; rest is every other.
+          copies=./client/copies
+          stores="./engine/filestore ./engine/gitstore ./engine/index"
+          # shellcheck disable=SC2086 # the package lists are split on purpose
           case "$GROUP" in
             space-*)
               pkgs=$(go list ./engine/space)
@@ -276,13 +280,14 @@ jobs:
                 echo "there is a package below engine/space that no group would test" >&2
                 exit 1
               fi
-              # What go test would run, in its order: the first, third, fifth...
-              # in space-1, the others in space-2, so each is in exactly one. The
-              # list of names goes on a command line, which Windows ends at 32767
-              # characters (half of them took 15000 in December 2026).
+              # What go test would run, in its order: the first, fourth, seventh...
+              # in space-1, the ones after them in space-2 and space-3, so each is
+              # in exactly one. The list of names goes on a command line, which
+              # Windows ends at 32767 characters (half of them took 15000 in
+              # December 2026).
               list=$(go test -list . "$pkgs")
               run=$(awk -v n="${GROUP#space-}" '
-                /^(Test|Example|Fuzz)/ { if (++i % 2 == n % 2) names = names "|" $1 }
+                /^(Test|Example|Fuzz)/ { if (++i % 3 == n % 3) names = names "|" $1 }
                 END { print substr(names, 2) }' <<< "$list")
               if [ -z "$run" ]; then
                 echo "go test lists no tests in engine/space" >&2
@@ -291,7 +296,9 @@ jobs:
               echo "$GROUP: $(tr '|' '\n' <<< "$run" | wc -l) of $(grep -cE '^(Test|Example|Fuzz)' <<< "$list") tests"
               run="^($run)\$"
               ;;
-            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | tr '\n' ' ') ;;
+            copies) pkgs=$(go list $copies) ;;
+            stores) pkgs=$(go list $stores | tr '\n' ' ') ;;
+            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | grep -vxF "$(go list $copies $stores)" | tr '\n' ' ') ;;
           esac
           # shellcheck disable=SC2086 # the package list is split on purpose
           go test $pkgs -run "$run" -count=1 -timeout 25m
