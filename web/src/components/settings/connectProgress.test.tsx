@@ -638,3 +638,121 @@ describe('a storage move the server carries out as a job', () => {
     expect(slot('move-error')!.textContent).toBe(tm.offer.cooldown(momentText(at)))
   })
 })
+
+describe('the form and what comes after it', () => {
+  const PLANS = 'https://git.example.com/mei/plans.git'
+  // The connection of another device asks for its token again.
+  async function atToken(has: boolean) {
+    await open((d, id) => {
+      Object.assign(sceneOfConnect(d, id, 'token', Date.now()), { address: PLANS, branch: 'trunk' })
+      if (has) follow(d, id)
+    })
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    await click(button(tm.connect.retry))
+    await settle(() => input(t.remote.tokenField) !== null, 'the token form')
+  }
+
+  it('tells the failure of its own connection that had ended when its answer was lost', async () => {
+    await open()
+    const real = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (...args) => {
+      const r = await real(...args)
+      if (args[1]?.method !== 'PUT') return r
+      m!.fx.data.area.connects[space].held = true
+      Object.assign(connectJob(), { state: 'failed', code: 'remote_refused', error: 'x', retryable: false })
+      throw new TypeError('Failed to fetch')
+    })
+    await send('https://git.example.com/kazuha/slow.git')
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    spy.mockRestore()
+    expect(slot('connect-reason')!.textContent).toBe(tm.connect.refused.credential)
+    // The form does not say beside it that nothing is known.
+    expect(text()).not.toContain(t.remote.failed)
+  })
+
+  it('does not open the form again over a space that has moved to the organization’s storage', async () => {
+    await open(follow, true)
+    await settle(() => button(t.remote.editConnection) !== undefined, 'the remote')
+    await click(button(t.remote.editConnection))
+    await settle(() => input(t.remote.url) !== null, 'the form')
+    sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
+    await click(button(t.remote.saveChanges))
+    await settle(() => slot('move-progress') !== null, 'the move')
+    await settle(() => button(t.remote.saveChanges) === undefined, 'the form closed')
+    Object.assign(m!.fx.data.admin.storageMoves[space], { held: false, since: Date.now() - 60_000 })
+    await settle(() => slot('at-target-note') !== null, 'the new place')
+    await wait(400)
+    expect(button(t.remote.saveChanges)).toBeUndefined()
+  })
+
+  it('edits the present repository after the failure of another was dismissed', async () => {
+    await atToken(true)
+    await click(button(t.remote.cancelEdit))
+    await click(button(tm.connect.dismiss))
+    await settle(() => slot('connect-failed') === null, 'the failure gone')
+    await settle(() => button(t.remote.editConnection) !== undefined, 'the way to edit')
+    await click(button(t.remote.editConnection))
+    await settle(() => input(t.remote.url) !== null, 'the form')
+    expect(input(t.remote.url).value).toBe(REMOTE.url)
+    expect(input(t.remote.branch).value).toBe(REMOTE.branch)
+  })
+
+  it.each([false, true])(
+    'has what was typed into the token form after that fails too (follows one: %s)',
+    async (has) => {
+      await atToken(has)
+      await type(input(t.remote.url), 'https://git.example.com/mei/denied.git')
+      await type(input(t.remote.username), 'mei')
+      await type(input(t.remote.tokenField), 'secret-token')
+      await click(button(has ? t.remote.saveChanges : t.remote.connect))
+      await settle(() => slot('connect-status') !== null, 'the progress')
+      m!.fx.data.area.connects[space].since = Date.now() - 10_000
+      await settle(() => slot('connect-failed') !== null, 'the failure')
+      if (has) await click(button(t.remote.editConnection))
+      await settle(() => button(tgd.advanced) !== undefined || input(t.remote.url) !== null, 'the way to the form')
+      if (!input(t.remote.url)) await click(button(tgd.advanced))
+      await settle(() => input(t.remote.tokenField) !== null, 'the form')
+      expect(input(t.remote.url).value).toBe('https://git.example.com/mei/denied.git')
+      expect(input(t.remote.branch).value).toBe('trunk')
+      expect(input(t.remote.username).value).toBe('mei')
+      expect(input(t.remote.tokenField).value).toBe('')
+    },
+  )
+
+  it('keeps the progress of a move when an older question about it is answered later', async () => {
+    await open(undefined, true)
+    const start = () => button(tm.offer.moveTo(tm.to.tenant))
+    await settle(() => start() !== undefined, 'the offer')
+    await wait(60)
+    const real = globalThis.fetch
+    let first = true
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (...args) => {
+      const r = await real(...args)
+      if ((args[1]?.method ?? 'GET') === 'GET' && String(args[0]).endsWith('/storage/move') && first) {
+        first = false
+        await new Promise((ok) => setTimeout(ok, 300))
+      }
+      return r
+    })
+    await comeBack()
+    await click(start())
+    await settle(() => slot('move-progress') !== null, 'the move')
+    await wait(600)
+    spy.mockRestore()
+    expect(first).toBe(false)
+    expect(slot('move-progress')).not.toBeNull()
+  })
+
+  it.each([
+    ['the repository could not be reached', false],
+    ['could not reach the remote', false],
+    ['the remote did not accept the push; a rule of the repository may forbid it', true],
+  ])('says once that a repository was not reached: %s', async (message, shown) => {
+    await open()
+    m!.fx.fail('PUT', '/api/spaces/:space/remote', 503, { code: 'unavailable', message })
+    await send('https://git.example.com/kazuha/notes.git')
+    await settle(() => text().includes(t.remote.unreachableTitle), 'the refusal')
+    expect(text()).toContain(t.remote.unreachableAdvice)
+    expect(text().includes(message)).toBe(shown)
+  })
+})

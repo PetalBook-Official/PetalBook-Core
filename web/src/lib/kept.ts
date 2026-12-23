@@ -31,6 +31,9 @@ export function useKept<T>(key: string, initial: T): [T, (value: SetStateAction<
   return [value, set]
 }
 
+/** Keeps a value for a field of a form that is not open. */
+export const keep = (key: string, value: unknown) => void kept.set(key, value)
+
 /** Tells the dialog around a form, through `ref`, what decides whether it may close: a send on its way, input held. */
 export function useTold(ref: RefObject<boolean> | undefined, value: boolean) {
   useEffect(() => {

@@ -95,7 +95,7 @@ export const movesZhCN = {
     forbidden: '发起迁移的用户已无权执行此操作。',
     space_gone: '该空间已被删除或停用。',
     space_changed: '迁移期间，空间或其仓库设置发生了变化。',
-    remote_changed: '迁移期间，仓库内容已被他人修改。对方的修改未受影响。',
+    remote_changed: '新仓库中有该空间没有的更改，这些更改已保留。删除该仓库前请先查看。',
     remote_refused: '仓库拒绝了凭据或上传。',
     connection_refused: '平台拒绝了连接。请检查账号或 App 的权限。',
     connection_not_allowed: '本服务器的规则不允许此次迁移。',

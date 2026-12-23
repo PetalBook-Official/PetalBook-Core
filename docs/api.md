@@ -18441,6 +18441,7 @@ removes a mode, or the tenant changes its target:
     | `code` | What happened |
     |---|---|
     | `attachments_differ` | an attachment is not the same in both places, or has a name the space would not give it |
+    | `remote_changed` | the new repository holds commits that the space does not have, which may be the space's own later edits; they are kept, and in that case `error` names the repository |
     | `conflict` | it cannot be moved there as things are now |
     | `quota_exceeded`, `space_full` | there is no room for it |
     | `rate_limited` | the cap on new repositories can never be met |

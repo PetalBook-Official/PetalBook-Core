@@ -3,7 +3,7 @@
 // space either lives on the server only, or follows a remote repository; the
 // sync section connects it, shows how the connection is doing and disconnects it.
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import {
   AlertTriangle,
@@ -74,7 +74,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Input } from '@/components/ui/input'
 import { checkFolderPath } from '@/lib/folders'
 import { absoluteTime, momentText, relativeTime } from '@/lib/time'
-import { dropKept, useKept } from '@/lib/kept'
+import { dropKept, keep, useKept } from '@/lib/kept'
 import { spaceUrls } from '@/lib/urls'
 import { settingsPath } from '@/components/settings/sections'
 import { useOutside, useSettingsLink } from '@/components/settings/useSettings'
@@ -357,6 +357,11 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
   if (active && tokenFor) setTokenFor(null)
   const atTarget =
     remote?.credential.type === 'connection' && (remote.credential.via === 'tenant' || remote.credential.via === 'site')
+  // A space that has moved to such a place has no repository of its own to edit any more.
+  if (atTarget && editing) setEditing(false)
+  useEffect(() => {
+    if (atTarget) dropKept(`${connectForm(space)}edit:`)
+  }, [atTarget, space])
   const failed =
     job && !active && job.state !== 'done' && job.id !== told && !atTarget && !moving && !dismissed(job) ? job : null
   const body = useOpening<HTMLDivElement>(`${active ? 'connecting' : remote ? 'following' : 'none'}`)
@@ -372,7 +377,11 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
             setTokenFor(failed)
             if (remote) setEditing(true)
           }}
-          onDismiss={() => dismiss(failed)}
+          onDismiss={() => {
+            dismiss(failed)
+            setTokenFor(null)
+            dropKept(`${connectForm(space)}token:`)
+          }}
         />
       )}
     </Reveal>
@@ -406,7 +415,7 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
           space={space}
           remote={remote}
           busy={active || moving}
-          editing={editing && !active && !moving}
+          editing={editing && !active && !moving && !atTarget}
           setEditing={setEditing}
           tokenFor={tokenFor}
           onRefused={onRefused}
@@ -912,6 +921,9 @@ const looksHttps = (url: string) => /^https:\/\//i.test(url.trim())
 const looksGitHub = (url: string) =>
   /^(https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)[^/\s]+\/[^/\s]+/i.test(url.trim())
 
+// The server's sentences that only say what the title of the box says already. Any other of the same code is shown.
+const UNREACHED = /could not (reach the re|be reached)/i
+
 // What the server said to a connect that did not go through, in plain words.
 function Problem({ error }: { error: unknown }) {
   if (!error) return null
@@ -949,17 +961,19 @@ function Problem({ error }: { error: unknown }) {
         <p className="text-muted-foreground">{t.remote.conflictAdvice}</p>
       </div>
     )
-  if (e?.code === 'unavailable')
+  if (e?.code === 'unavailable') {
+    const said = e.serverMessage ?? e.message
     return (
       <div
         role="alert"
         className={`grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm ${CARD_EDGE}`}
       >
         <p className="font-medium">{t.remote.unreachableTitle}</p>
-        <p className="break-words">{e.serverMessage ?? e.message}</p>
+        {!UNREACHED.test(said) && <p className="break-words">{said}</p>}
         <p className="text-muted-foreground">{t.remote.unreachableAdvice}</p>
       </div>
     )
+  }
   if (e?.code === 'forbidden')
     return (
       <div
@@ -1088,25 +1102,28 @@ function ConnectForm({
       dropKept(connectForm(space))
       toast.success(existing ? t.remote.updated : t.remote.connected)
     }
+    // What was typed for a connection that asked for its token again is there in the plain form if this one fails too.
+    const passOn = () => {
+      if (!tokenFor) return
+      const plain = connectForm(space) + (existing ? 'edit:' : 'new:')
+      for (const [field, value] of Object.entries({ url, branch, kind, chose, username })) keep(plain + field, value)
+      dropKept(form0)
+    }
     const before = known()
     try {
       const r = await connect.mutateAsync(input)
       setToken('')
       // One that takes longer goes on as a job, and the page shows that in place of the form.
-      if (!('job' in r)) made()
+      if ('job' in r) passOn()
+      else made()
       onDone()
     } catch (err) {
       const now = known()
-      // The answer was lost, and the connection was made.
-      if (
-        err instanceof ApiError &&
-        err.lost &&
-        before !== undefined &&
-        now?.state === 'done' &&
-        now.id !== before?.id
-      ) {
-        made()
-        return onDone()
+      // The answer was lost, and the connection was begun: it is told as what it came to, made or failed.
+      if (err instanceof ApiError && err.lost && before !== undefined && now && now.id !== before?.id) {
+        if (now.state === 'done') made()
+        else passOn()
+        if (!jobActive(now)) return onDone()
       }
       if (told(err)) return
       onRefused()

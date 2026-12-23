@@ -1601,9 +1601,11 @@ export function useMoveStorage(space: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (mode: StorageMode) => spaceApi(space).moveStorage(mode),
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
       if ('job' in r) {
         const move: SpaceMove = { job: r.job }
+        // What was asked before this move is not to be answered over it.
+        await qc.cancelQueries({ queryKey: keys.spaceMove(space) })
         qc.setQueryData(keys.spaceMove(space), move)
       }
       void qc.invalidateQueries({ queryKey: keys.adminSpaces })
@@ -1689,23 +1691,37 @@ function useAssetsCache(space: string) {
     )
   }
 }
+// The attachments are held by a connection or a move of the space, which may have begun elsewhere.
+function lookAgainAtAssets(qc: QueryClient, space: string, e: unknown) {
+  void qc.invalidateQueries({ queryKey: keys.assetsRemote(space) })
+  return lookAgain(qc, space, e)
+}
+
 export function useConnectAssets(space: string) {
   const put = useAssetsCache(space)
+  const qc = useQueryClient()
   return useMutation({
     ...secretMutation,
     mutationFn: (input: ConnectAssetsInput) => spaceApi(space).connectAssets(input),
     onSuccess: put,
+    onError: (e) => lookAgainAtAssets(qc, space, e),
   })
 }
 export function useDisconnectAssets(space: string) {
   const put = useAssetsCache(space)
-  return useMutation({ mutationFn: () => spaceApi(space).disconnectAssets(), onSuccess: () => put(null) })
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => spaceApi(space).disconnectAssets(),
+    onSuccess: () => put(null),
+    onError: (e) => lookAgainAtAssets(qc, space, e),
+  })
 }
 export function useMoveAssetsBack(space: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => spaceApi(space).moveAssetsBack(),
     onSuccess: (v) => qc.setQueryData(keys.assetsRemote(space), v),
+    onError: (e) => lookAgainAtAssets(qc, space, e),
   })
 }
 export function useMoveAssets(space: string) {
@@ -1713,6 +1729,7 @@ export function useMoveAssets(space: string) {
   return useMutation({
     mutationFn: (to?: AssetsPlace) => spaceApi(space).moveAssets(to),
     onSuccess: (v) => qc.setQueryData(keys.assetsRemote(space), v),
+    onError: (e) => lookAgainAtAssets(qc, space, e),
   })
 }
 

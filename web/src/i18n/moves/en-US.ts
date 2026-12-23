@@ -100,7 +100,8 @@ export const movesEn: MovesMessages = {
     forbidden: 'The person who started it no longer has permission to do so.',
     space_gone: 'The space was deleted or disabled.',
     space_changed: 'The space or its repository settings changed during the move.',
-    remote_changed: 'Someone else changed the repository during the move. The changes made there were kept.',
+    remote_changed:
+      'The new repository holds changes that the space does not have. They were kept. Check them before you delete that repository.',
     remote_refused: 'The repository refused the credential or the upload.',
     connection_refused: 'The platform refused the connection. Check the permissions of the account or the App.',
     connection_not_allowed: 'A rule of this server does not allow the move.',

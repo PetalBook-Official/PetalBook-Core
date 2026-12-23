@@ -276,6 +276,42 @@ describe("a tenant's spaces to move", () => {
     expect(m!.requests.length).toBe(n)
   })
 
+  it('follows the moves of a bulk action whose dialog was closed while it was being started', async () => {
+    await open()
+    await settle(() => rows().length === 2, 'two spaces')
+    const bulk = {
+      ...sceneOfMove(m!.fx.data, 'other', 'running', Date.now()),
+      id: 'JBBULK',
+      kind: 'bulk',
+      action: 'move_storage',
+      total: 2,
+      done: 0,
+    }
+    m!.fx.data.admin.jobs.pop()
+    delete m!.fx.data.admin.storageMoves['other']
+    await click(slot('moves-all'))
+    await settle(() => dialog()?.querySelector('#bulk-count') != null, 'the plan')
+    await type(dialog()!.querySelector<HTMLInputElement>('#bulk-count')!, '2')
+    m!.fx.reply('POST', '/api/admin/bulk', { job: bulk }, { status: 202 })
+    m!.fx.reply('GET', '/api/admin/jobs/JBBULK', { job: bulk }, { times: 10_000 })
+    const real = globalThis.fetch
+    globalThis.fetch = async (...args) => {
+      const r = await real(...args)
+      if (String(args[0]).endsWith('/api/admin/bulk')) await new Promise((ok) => setTimeout(ok, 200))
+      return r
+    }
+    try {
+      await click(buttonIn(dialog(), tg.bulk.confirm))
+      await click(buttonIn(dialog(), tg.cancel))
+      await settle(() => dialog() === null, 'the dialog gone')
+      await act(() => new Promise((r) => setTimeout(r, 300)))
+      for (const id of ['01MVSPACE1', '01MVSPACE2']) sceneOfMove(m!.fx.data, id, 'running', Date.now())
+      await settle(() => document.querySelectorAll('[data-slot="move-progress"]').length === 2, 'both moves')
+    } finally {
+      globalThis.fetch = real
+    }
+  })
+
   it('shows a waiting and a failed move behind many newer ones', async () => {
     await open((d) => {
       sceneOfMove(d, '01MVSPACE1', 'waiting', Date.now())

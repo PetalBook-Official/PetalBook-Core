@@ -162,7 +162,7 @@ export function BulkDialog({
   label: string
 }) {
   const confirm = useConfirm()
-  const start = useStartBulk()
+  const start = useStartBulk(onStarted)
   const [plan, setPlan] = useState<ConfirmResult | null>(null)
   // The heir the plan was made with ('' for none): a plan made for another can never be confirmed.
   const [planHeir, setPlanHeir] = useState('')
@@ -233,10 +233,7 @@ export function BulkDialog({
     if (!plan || !matches || blocked || start.isPending) return
     setError('')
     start.mutate(plan.confirm, {
-      onSuccess: (r) => {
-        setJobId(r.job.id)
-        onStarted?.(r.job.id)
-      },
+      onSuccess: (r) => setJobId(r.job.id),
       onError: (e) => {
         if (e instanceof ApiError && e.code === 'confirm_stale') setStale(true)
         else if (e instanceof ApiError && e.status === 404) setError(tg.bulk.expired)

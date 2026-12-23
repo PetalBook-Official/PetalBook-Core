@@ -245,9 +245,11 @@ export function useConfirm() {
     mutationFn: (input: ConfirmRequest) => manageApi.confirm(input),
   })
 }
-export function useStartBulk() {
+// `onStarted` is told of the job also when the dialog was closed before the answer.
+export function useStartBulk(onStarted?: (job: string) => void) {
   return useMutation({
     mutationFn: (confirm: string) => manageApi.bulk(confirm),
+    onSuccess: (r) => onStarted?.(r.job.id),
   })
 }
 export const jobActive = (j: { state: string } | undefined) => !!j && (j.state === 'queued' || j.state === 'running')

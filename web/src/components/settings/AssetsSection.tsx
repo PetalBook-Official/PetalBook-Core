@@ -182,9 +182,7 @@ function InBucket({ space, v }: { space: string; v: AssetsRemote }) {
           {movedBack ? b.backDone : v.move?.direction === 'in' && !movedIn ? b.moveHelp : b.backHelp}
         </p>
         {v.move && !movedIn && !movedBack && <Progress move={v.move} bucket />}
-        <Reveal open={failed}>
-          {v.move?.state === 'failed' && <FormMessage>{moveReason(v.move.code)}</FormMessage>}
-        </Reveal>
+        <Reveal open={failed}>{v.move?.state === 'failed' && <MoveFailed move={v.move} />}</Reveal>
         {movedBack && <MoveToBucketButton space={space} running={false} failed={false} />}
         {v.move?.direction === 'in' && !movedIn && (
           <MoveToBucketButton space={space} running={moving} failed={failed} />
@@ -295,9 +293,7 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
         </p>
         {!v.move && <p className="text-xs text-muted-foreground">{a.keepsOld}</p>}
         {v.move && v.move.state !== 'done' && <Progress move={v.move} />}
-        <Reveal open={v.move?.state === 'failed'}>
-          {v.move?.state === 'failed' && <FormMessage>{moveReason(v.move.code)}</FormMessage>}
-        </Reveal>
+        <Reveal open={v.move?.state === 'failed'}>{v.move?.state === 'failed' && <MoveFailed move={v.move} />}</Reveal>
         {!v.move && <MoveButton space={space} running={false} failed={false} />}
         {v.move?.direction === 'in' && v.move.state !== 'done' && (
           <MoveButton space={space} running={moving} failed={v.move.state === 'failed'} />
@@ -354,6 +350,19 @@ function Progress({ move, bucket = false }: { move: AssetMove; bucket?: boolean 
       <div className="text-xs text-muted-foreground">
         {a.progress(move.filesDone, move.files)} · {formatBytes(move.bytesDone)} / {formatBytes(move.bytes)}
       </div>
+    </div>
+  )
+}
+
+// Why a move of the attachments failed. Which attachment differs, or has a name of its own, only the server's sentence
+// says.
+function MoveFailed({ move }: { move: NonNullable<AssetsRemote['move']> }) {
+  return (
+    <div className="grid gap-1">
+      <FormMessage>{moveReason(move.code)}</FormMessage>
+      {move.code === 'attachments_differ' && move.error && (
+        <p className="text-xs break-words text-muted-foreground">{move.error}</p>
+      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { sceneOfMove } from '@/api/fixtures/data/moves'
 import { adminOf } from '@/api/fixtures/data/scenes'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { apiErrorText } from '@/i18n/apiErrors'
@@ -179,7 +180,57 @@ describe('a move of the attachments that failed', () => {
     await m!.qc.invalidateQueries()
     await settle(() => text().includes(ts.assets.states.failed), 'the failure')
     expect(text()).toContain(tm.failures[code ?? 'internal'])
-    expect(text()).not.toContain('raw text')
+    // Only the sentence that names the file is shown as the server wrote it.
+    expect(text().includes('raw text')).toBe(code === 'attachments_differ')
+  })
+})
+
+describe('an attachment action refused for a move of the space begun elsewhere', () => {
+  it.each(['move', 'move-back', 'disconnect', 'connect'])('shows that move: %s', async (what) => {
+    await open(true)
+    const space = localStorage.getItem('pb.space')!
+    const path = '/api/spaces/:space/remote/assets'
+    if (what !== 'connect') {
+      m!.fx.call('PUT', `/api/spaces/${space}/remote/assets`, {
+        url: 'https://github.com/kazuhahub/wiki-assets.git',
+        credential: { type: 'token', token: 'x' },
+      })
+      if (what === 'move-back')
+        m!.fx.data.area.remotes[space].assets!.move = {
+          direction: 'in',
+          state: 'done',
+          files: 1,
+          filesDone: 1,
+          bytes: 3,
+          bytesDone: 3,
+          error: '',
+        }
+      await m!.qc.invalidateQueries()
+    }
+    const label = {
+      move: ts.assets.moveStart,
+      'move-back': ts.assets.moveBackStart,
+      disconnect: ts.assets.disconnect,
+      connect: ts.assets.connect,
+    }[what]!
+    const field = () => panel()!.querySelector<HTMLInputElement>('input[placeholder*="-assets.git"]')
+    if (what === 'connect') {
+      await settle(() => field() !== null, 'the attachment section')
+      await type(field()!, 'https://github.com/kazuhahub/wiki-assets.git')
+    }
+    await settle(() => button(label) !== undefined, 'the action')
+    sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
+    const [method, to] =
+      what === 'connect' ? ['PUT', path] : what === 'disconnect' ? ['DELETE', path] : ['POST', `${path}/${what}`]
+    m!.fx.fail(method, to, 409, { code: 'busy', message: 'x' })
+    await click(button(label))
+    const yes = () => document.querySelector<HTMLButtonElement>('[role="alertdialog"] button:last-of-type')
+    if (what === 'move-back' || what === 'disconnect') {
+      await settle(() => yes() !== null, 'the question')
+      await click([...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].at(-1))
+    }
+    await settle(() => document.querySelector('[data-slot="move-progress"]') !== null, 'the move')
+    expect(button(label)!.matches(':disabled')).toBe(true)
   })
 })
 
@@ -214,8 +265,7 @@ describe('a move of the attachments that has to wait', () => {
       )
     await settle(() => yes() !== undefined, 'the question')
     await click(yes())
-    await settle(() => said().includes(`${ts.assets.moveBackFailed}`), 'the refusal')
-    expect(said().split(ts.assets.cooldown(momentText(at))).length).toBe(3)
+    await settle(() => said().split(ts.assets.cooldown(momentText(at))).length === 3, 'the refusal')
     expect(said()).not.toContain(apiErrorText('move_cooldown', { when: momentText(at) }))
   })
 })
