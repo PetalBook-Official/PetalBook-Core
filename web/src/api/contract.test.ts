@@ -1700,7 +1700,7 @@ function suite(target: Target) {
                   'no_organization',
                 ])
               } finally {
-                expect((await call(admin, 'DELETE', at.replace('/api/', '/api/admin/'))).status).toBe(204)
+                expect((await call(admin, 'DELETE', at.replace('/api/', '/api/admin/'))).status).toBe(200)
               }
             }),
           60_000,
