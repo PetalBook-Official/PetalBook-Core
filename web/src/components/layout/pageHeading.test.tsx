@@ -42,7 +42,11 @@ const LISTS: [string, (fx: FixtureServer) => string][] = [
 
 const heading = () => document.querySelector<HTMLElement>('[data-slot="page-heading"] h1')
 const capsule = () => document.querySelector<HTMLElement>('header [data-slot="bar-page-title"]')
-const centered = () => document.querySelector('header[data-fold]')!.hasAttribute('data-centered')
+// The title's place takes what the actions leave, from the start: nothing puts it in the middle of the bar.
+const centered = () => {
+  const slot = document.querySelector('header [data-slot="bar-title"]')!.className.split(' ')
+  return !slot.includes('flex-1') || slot.includes('justify-center')
+}
 
 describe('the name of a list on a phone', () => {
   it.each(LISTS)('is over the list and in the capsule, once as a heading (%s)', async (_, path) => {

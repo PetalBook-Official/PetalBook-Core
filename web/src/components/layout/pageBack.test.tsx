@@ -369,7 +369,7 @@ describe('To-dos and Drop on a phone', () => {
 })
 
 describe('the bar’s title on a phone', () => {
-  const centered = () => document.querySelector('header[data-fold]')!.hasAttribute('data-centered')
+  const header = () => document.querySelector('header[data-fold]')!.className.split(' ')
   const slot = () => document.querySelector('header [data-slot="bar-title"]')!.className.split(' ')
 
   it.each([
@@ -382,8 +382,10 @@ describe('the bar’s title on a phone', () => {
   ])('is never in the middle of the whole bar (%s)', async (_, width, path) => {
     app = await openApp(path, { width })
     await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
-    expect(centered()).toBe(false)
+    // The title takes what the actions leave; nothing places it in the middle.
+    expect(slot()).toContain('flex-1')
     expect(slot()).not.toContain('justify-center')
+    expect(header().filter((c) => c === 'grid' || c.startsWith('grid-') || c === 'justify-center')).toEqual([])
   })
 })
 
@@ -400,7 +402,18 @@ describe('the least widths on the bar’s last step', () => {
     const slot = document.querySelector('header [data-slot="bar-title"]')!.className
     expect(slot.split(' ')).toContain('min-w-48')
     // On the last step: room for Back and the save state still, whatever the size of the text.
-    expect(slot).toContain('fold-4:min-w-[min(7rem,max(calc(var(--bar-button,2.25rem)*2+0.5rem),30vw))]')
+    expect(slot).toContain('fold-4:min-w-[min(7rem,max(calc(var(--bar-button,2.25rem)*2+0.75rem),30vw))]')
+  })
+})
+
+// A bar without Back asks for little: home has no "…" menu, so what folds away there is gone, and Share would be.
+describe('the title’s least width on a phone’s bar without Back', () => {
+  it('leaves room for Share on home, with large text too', async () => {
+    app = await openApp((fx) => `${base(fx)}/`)
+    await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
+    const slot = document.querySelector('header [data-slot="bar-title"]')!.className.split(' ')
+    expect(slot).toContain('min-w-16')
+    expect(slot.filter((c) => c.includes('min-w-28'))).toEqual([])
   })
 })
 

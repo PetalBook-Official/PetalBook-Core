@@ -450,7 +450,8 @@ stylesheet, `web/src/bars.css`.
   the device. First the words of the buttons go. Then the buttons used least go into the
   "…" menu: a document's links, reminder and history. Then the reading and editing
   switch becomes one button, and last "Save version" and "Share" go into the menu. The star, that
-  one button, "…" and Back always stay, and the title is cut with an ellipsis. Share
+  one button, "…" and Back always stay, and the title is cut with an ellipsis. Home has no "…" menu, and its bar leaves room for "Share" at
+every width and size of text.
 
 - **The path** (from 768 px) never cuts a name to a few letters. The bar folds for
   the current folder's name first. Where the names still do not all fit, the levels
