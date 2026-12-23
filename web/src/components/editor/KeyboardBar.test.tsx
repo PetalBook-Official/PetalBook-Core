@@ -444,6 +444,20 @@ describe('a window of 768 by 600 or more', () => {
     expect(shell()).not.toBeNull()
   })
 
+  it('says what is not saved below the format bar, where the top bar has gone', async () => {
+    const v = await writing(800)
+    await v.resize({ height: 200 })
+    await act(async () => void editorOf().commands.insertContent('丙'))
+    await settle(() => document.querySelector('[data-slot="low-status"]') !== null, 'the mark')
+    const mark = () => document.querySelector('[data-slot="low-status"]')!.className.split(' ')
+    expect(bar()).toBeNull()
+    expect(mark()).toContain('top-[calc(var(--app-top)+3.25rem)]')
+    // With the bar above the keyboard there is nothing at the top to keep clear of.
+    await v.window(590)
+    await settle(() => bar() !== null, 'the bar')
+    expect(mark()).toContain('top-[calc(var(--app-top)+0.25rem)]')
+  })
+
   it('has no bubble over a selection while the keyboard is up, as the system’s menu comes up there', async () => {
     await writing(800)
     await act(async () => void editorOf().commands.selectAll())
@@ -825,6 +839,15 @@ describe('a wide bar above the keyboard', () => {
       '这一块的操作',
       '收起键盘',
     ])
+  })
+
+  it('has buttons 40 px wide and 44 high, on a touch screen too', async () => {
+    wide = 600
+    await up('甲\n')
+    for (const label of ['撤销', '粗体', '这一块的操作', '收起键盘'])
+      expect(byLabel(label).className.split(' ')).toEqual(
+        expect.arrayContaining(['pointer-coarse:h-11', 'pointer-coarse:w-10']),
+      )
   })
 
   it('swipes under 480 px of its own width', async () => {

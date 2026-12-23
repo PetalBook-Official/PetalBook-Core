@@ -262,7 +262,7 @@ export function EditorToolbar({
         data-editor-toolbar
         aria-label={t.toolbar.label}
         onKeyDown={onToolbarKeyDown}
-        className={`${editorBar} bar-capsule flex w-full items-center gap-0.5 overflow-hidden px-1`}
+        className={`${editorBar} bar-capsule flex min-w-0 items-center gap-0.5 overflow-hidden px-1`}
       >
         <ToolRow
           fit={fit}

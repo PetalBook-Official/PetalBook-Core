@@ -104,6 +104,7 @@ import { ConflictDialog } from '@/components/editor/ConflictDialog'
 import { EditorTools } from '@/components/editor/EditorTools'
 import type { Under } from '@/lib/scrolledUnder'
 import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
+import { cn } from '@/lib/utils'
 import { useLowView } from '@/hooks/use-visual-viewport'
 import { useBarPlace } from '@/components/editor/barPlace'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
@@ -1260,7 +1261,11 @@ export function EditorSession({
         {low && LOUD.has(snapshot.state) && (
           <div
             data-slot="low-status"
-            className="absolute top-[calc(var(--app-top)+0.25rem)] right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) px-3 py-1.5 shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in"
+            className={cn(
+              'absolute right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) px-3 py-1.5 shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in',
+              // (Below the format bar, where that is what is at the top.)
+              keyboardBar ? 'top-[calc(var(--app-top)+0.25rem)]' : 'top-[calc(var(--app-top)+3.25rem)]',
+            )}
           >
             <SaveIndicator
               snapshot={snapshot}

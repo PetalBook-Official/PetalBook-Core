@@ -97,7 +97,10 @@ export function ToolButton({
         onClick={run}
         data-tool={id}
         data-words={word ? '' : undefined}
-        className={cn(keyboard === 'fitted' && 'w-10', word && 'w-auto gap-1.5 px-2.25 text-[0.8125rem] font-normal')}
+        className={cn(
+          keyboard === 'fitted' && 'w-10 pointer-coarse:h-11 pointer-coarse:w-10',
+          word && 'w-auto gap-1.5 px-2.25 text-[0.8125rem] font-normal pointer-coarse:w-auto',
+        )}
       >
         {icon}
         {word && <span>{word}</span>}
