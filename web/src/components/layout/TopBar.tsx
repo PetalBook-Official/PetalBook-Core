@@ -3,7 +3,7 @@ import { useLocation } from 'react-router'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { DownloadsButton } from '@/components/downloads/DownloadsButton'
 import { topBarCentered, topBarFrame, topBarPanelFrame } from './topBarStyles'
-import { BackButton, useCanGoBack } from './BackButton'
+import { BackButton, useCanGoBack, type Up } from './BackButton'
 import { useBarMove } from './topBarMove'
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -65,7 +65,7 @@ export function TopBar({
   // What scrolls under the bar, where that is not the page itself: another bar under this one has the fade then.
   under?: Under
   // Where Back goes when the app has no page before this one.
-  up?: string
+  up?: Up
   // Closes what is open over the page, in the place of going back.
   onBack?: () => void
   // The page has Back on a phone though it is no document.

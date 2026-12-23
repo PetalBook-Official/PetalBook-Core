@@ -1389,6 +1389,7 @@ export function EditorSession({
               of={titleRef}
               // The tools are out of sight, and cover nothing, while the keyboard has a bar of its own.
               under={keyboardBar ? null : toolbar}
+              within={keyboardBar ? pageScroller : null}
               text={fields.title.trim() || t.editor.untitled}
             />
           ) : (

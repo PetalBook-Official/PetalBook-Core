@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
 import { usePlaceGone } from '@/lib/navPlaces'
 import type { Page } from '@/api/types'
 import {
   invalidateListings,
+  keys,
   pageReadAfter,
   pageReadMark,
   useActiveSpace,
@@ -71,7 +72,7 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
     if (missing) return <MissingPage space={space} id={id} userId={userId} frame={frame} />
     return (
       <>
-        <FrameBar frame={frame} id={id} />
+        <FrameBar frame={frame} space={space} id={id} />
         <div className="py-24 text-center">
           <ErrorState
             error={error}
@@ -85,7 +86,7 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
   }
   return (
     <>
-      <FrameBar frame={frame} id={id} />
+      <FrameBar frame={frame} space={space} id={id} />
       <EditorSkeleton toolbar={write} width={width} mode={frame.kind === 'peek' ? 'rich' : loadMode()} />
     </>
   )
@@ -120,11 +121,31 @@ function useFreshPage(space: string, id: string, sessionKey: string) {
   return { page: current.page, error: current.page || query.isFetching ? null : query.error, refetch }
 }
 
+// The folder of a page as far as what has been read tells it (a list, a copy of the page): nothing is asked for it.
+function knownFolder(qc: QueryClient, space: string, id: string): string | undefined {
+  const find = (v: unknown): string | undefined => {
+    if (!v || typeof v !== 'object') return undefined
+    const o = v as { id?: unknown; folder?: unknown }
+    if (o.id === id && typeof o.folder === 'string') return o.folder
+    for (const child of Object.values(v)) {
+      const found = find(child)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  return find(qc.getQueriesData({ queryKey: keys.space(space) }).map(([, data]) => data))
+}
+
 // The bar above a page that is loading or cannot be shown: the page's own, or the peek's with its way out.
-function FrameBar({ frame, id }: { frame: EditorFrame; id: string }) {
+function FrameBar({ frame, space, id }: { frame: EditorFrame; space: string; id: string }) {
   const urls = useUrls()
-  // The page's folder is not known here.
-  if (frame.kind === 'page') return <TopBar up={urls.home()} />
+  const qc = useQueryClient()
+  // Back leads to the page's folder where that is known by the time of the press, else to the home of the space.
+  const up = () => {
+    const folder = knownFolder(qc, space, id)
+    return folder ? urls.folder(folder) : urls.home()
+  }
+  if (frame.kind === 'page') return <TopBar up={up} />
   return (
     <TopBar variant="panel">
       <PeekControls frame={frame} id={id} />
@@ -189,7 +210,7 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
 
   return (
     <>
-      <FrameBar frame={frame} id={id} />
+      <FrameBar frame={frame} space={space} id={id} />
       <div className="mx-auto flex max-w-[560px] flex-col items-center gap-4 px-5 py-20 text-center">
         <p className="text-sm text-muted-foreground">{frame.kind === 'peek' ? t.peek.notFound : t.editor.notFound}</p>
         {draft && (
