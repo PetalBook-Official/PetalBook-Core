@@ -210,4 +210,21 @@ describe('the administration of announcements', () => {
     )
     await settle(() => m!.fx.data.announcements[0]!.state === 'withdrawn', 'withdrawn')
   })
+
+  it('a deleted draft goes to the list and is not asked for again', async () => {
+    await open('/admin/announcements/an_D', [draft()])
+    await opened()
+    await click($(`[aria-label="${tan.editor.more}"]`))
+    await settle(() => $('[role="menuitem"]') !== null, 'the menu')
+    await click($('[role="menuitem"]'))
+    await settle(() => $('[role="alertdialog"]') !== null, 'the question')
+    const asked = calls('GET', '/api/admin/announcements/an_D').length
+    await click(
+      [...document.querySelectorAll('[role="alertdialog"] button')].find(
+        (b) => b.textContent === tan.editor.removeConfirm,
+      ),
+    )
+    await settle(() => $('[data-slot="announcements-panel"]') !== null, 'the list')
+    expect(calls('GET', '/api/admin/announcements/an_D')).toHaveLength(asked)
+  })
 })

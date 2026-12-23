@@ -427,7 +427,8 @@ export function DraftEditor({ loaded }: { loaded: AdminAnnouncement }) {
           run={async () => {
             await announcementsApi.remove(base.id)
             setForm(formOf(base))
-            void qc.invalidateQueries({ queryKey: announcementKeys.all })
+            // The list reads again when it comes; the deleted draft is not asked for.
+            void qc.invalidateQueries({ queryKey: announcementKeys.all, refetchType: 'none' })
             toast.success(tan.editor.removed)
             // After the form is as saved, so that leaving is not asked about.
             setTimeout(() => void navigate(path('announcements')))
