@@ -1188,8 +1188,10 @@ In an app the shell draws it natively; in a browser the web draws it
   once the big title has scrolled out of view. **A folder** has the same, with its
   name over the list, and Back leads to the folder above where nothing is before it;
   the bar at the bottom stays.
-  To-dos and Drop have the same Back beside the sidebar's button. A phone's pages
-  without Back have their title in the middle of the bar.
+  To-dos and Drop have the same Back beside the sidebar's button. **Every list**, and
+  home, has its big title over the page and its name in the capsule at the left once
+  that has scrolled away; home's big title is the greeting, with the space's name in a
+  small line over it. Nothing stands in the middle of the bar.
 - **What a press does** is the web's part, the same in both: another entry comes back
   to where the person was in it, with its scroll; the entry that is on goes to its
   first page, and from there to the top. A document is not a place that is come

@@ -226,7 +226,14 @@ here). The UI supports Chinese and English from the first phase.
   and type properties, then the body.
 - The body has a limited width, with line height and letter spacing tuned for
   reading Chinese; two body fonts are offered, sans-serif and serif.
-- The top right shows the save state: "Draft saved", "Version saved", "Offline".
+- The save state is one icon beside the page's title in the top bar: in the title's
+  capsule on a phone, after the path on a wider window, at the start of a peek's
+  actions, and there while the history is open. A cloud is a server, a laptop this
+  computer; the shape, not the color, tells offline from a failure. A press says the
+  state in one sentence, with "Try again" or "Resolve…" where there is something to
+  do, and leaves the keyboard up. A screen reader hears a failure or a conflict as it
+  comes and the save after it, not autosaves. A state shows for a second at least,
+  so that typing does not make it flicker.
 - Focus mode: hide the side columns and leave only the text.
 
 ### 8.4 Folder view
@@ -264,7 +271,8 @@ capture at the bottom.
 Notifications and Me have no top bar here: the bar at the bottom says which of them
 is open, and they begin under the system's status. Their name is a heading for
 screen readers only. "Mark all as read" is a button at the end of the row of
-filters. Home keeps the name of the space at its top.
+filters. Home's title is its greeting, with the name of the space in a small line
+over it; once that has scrolled away the name is in the bar, as a list's is.
 
 While editing with the on-screen keyboard up (the editor has the focus and the
 visible height is more than 120 px less than the window's), the editor's page is
@@ -402,13 +410,18 @@ stylesheet, `web/src/bars.css`.
   buttons at the end. Under 768 px, touched or not, a document (its
   source and history too) and a folder have Back alone at the start: no path anywhere
   and no button of the sidebar. The name comes beside Back, on a touch screen in a
-  capsule of its own, once the big title has gone under the bar; a folder has its
-  name over its list for that. A wide touch screen has the sidebar's button, Back and
-  the path. A button alone is a circle of 36 px. Buttons that belong
+  capsule of its own, once the big title has gone under the bar; folders and every
+  list have their name over the list for that (under 768 px), and home its greeting.
+  Nothing stands in the middle of the bar. A wide touch screen has the sidebar's
+  button, Back and the path. A button alone is a circle of 36 px. Buttons that belong
   together share one capsule (`BarGroup`): 38 px high, buttons of 36 px with 4 px
   between them and 5 px at the ends, with no border or ground of their own. The bell
-  is a circle, and shares a capsule with the downloads where there are any. A status
-  ("Saved") is outside the capsule, 8 px from it. The main action of a list ("New
+  is a circle, and shares a capsule with the downloads where there are any. The save
+  state is an icon in the title's capsule (8.3). What is selected in a capsule is told
+  by its icon, in the theme's color with bolder lines (the star solid), with no
+  ground under it. On a phone the views of a list are one button with a menu. With
+  large text on a phone a round button takes no more than 12 % of the screen's width.
+  The main action of a list ("New
   page") keeps its color, with round ends. Icons are 20 px and tap areas 44 px.
 - **The format bar**, from 768 px, is a capsule of 36 px in a strip of its own, 12 px
   from the sides and 4 px from what is above and below; its "More" is at the end.
@@ -424,8 +437,9 @@ stylesheet, `web/src/bars.css`.
 - **Folding** is the same as anywhere (`topBarFold`), by the room the bar has and not by
   the device. First the words of the buttons go. Then the buttons used least go into the
   "…" menu: a document's links, reminder and history. Then the reading and editing
-  switch becomes one button, and last "Save version" goes into the menu. The star, that
-  one button, "…" and Back always stay, and the title is cut with an ellipsis.
+  switch becomes one button, and last "Save version" and "Share" go into the menu. The star, that
+  one button, "…" and Back always stay, and the title is cut with an ellipsis. Share
+
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's
   color for it.
