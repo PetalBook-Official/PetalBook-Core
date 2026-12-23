@@ -19,7 +19,13 @@ import {
   githubProvider,
   githubProviderMore,
 } from '../src/api/fixtures/data/connections.ts'
-import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
+import {
+  emptySpace,
+  sharedSpace,
+  type FixtureData,
+  type FixtureOptions,
+  type SpaceData,
+} from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
 import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
 import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
@@ -29,7 +35,7 @@ import { newHost } from '../src/api/fixtures/routes/hosts.ts'
 import { exportLimits } from '../src/api/fixtures/routes/exports.ts'
 import { reverifyData } from '../src/api/fixtures/routes/reverify.ts'
 import { createFixtureServer } from '../src/api/fixtures/server.ts'
-import type { ApprovalExport, ReverifyMethod } from '../src/api/types.ts'
+import type { ApprovalExport, ReverifyMethod, SharingAccess } from '../src/api/types.ts'
 
 // The body as bytes: an uploaded file must reach the server unchanged. JSON requests read the same bytes as text.
 // It rejects after 30 seconds without a byte, or 2 minutes in all, as the server gives up on one.
@@ -57,6 +63,59 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
       reject(e)
     })
   })
+}
+
+// MOCK_SHARING (see above).
+function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string) {
+  if (!['1', 'limited', 'forced'].includes(how)) throw new Error('MOCK_SHARING must be 1, limited or forced')
+  const now = Date.now()
+  const pages = (s: SpaceData, titles: string[]) =>
+    titles.forEach((title, i) => {
+      const id = `${s.info.id}P${i}`
+      s.pages.push({
+        id,
+        folder: '',
+        file: `${title}.md`,
+        meta: { id, title, created: '2026-11-20' },
+        body: `## ${title}\n\n这一页对组织内的所有人开放。先看目录，再按需要查阅各节。\n\n- 目标\n- 做法\n- 负责人\n`,
+        updated: now - (i + 1) * 5 * 3_600_000,
+      })
+    })
+  const opened = (name: string, access: SharingAccess, emoji: string, titles: string[]) => {
+    const s = emptySpace({
+      id: `01FOPEN${String(d.spaces.length).padStart(3, '0')}`,
+      name,
+      role: '',
+      directRole: '',
+      permissions: [],
+    })
+    s.tenant = tenant
+    s.access = access
+    d.spaces.push(s)
+    giveSpaceIcon(d, s.info.id, { emoji })
+    pages(s, titles)
+    return s
+  }
+  own.access = 'read'
+  pages(own, ['欢迎来到 Acme', '请假与报销', '办公室指南'])
+  opened('员工手册', 'read', '📘', ['入职第一周', '假期政策', '设备申领'])
+  opened('产品路线图', 'edit', '🗺️', ['下一季度目标', '版本计划']).info.added = true
+  opened('设计系统', 'read', '🎨', ['颜色与字体', '组件清单'])
+  opened('市场资料', 'edit', '📣', ['发布清单'])
+  const member = sharedSpace(d, 'viewer', '财务制度')
+  member.tenant = tenant
+  member.access = 'read'
+  pages(member, ['预算流程'])
+  const closed = sharedSpace(d, 'owner', 'Acme 草稿')
+  closed.tenant = tenant
+  if (how === 'limited') d.admin.settings.find((s) => s.key === 'sharing.maxEdit')!.site.value = 'members'
+  if (how === 'forced')
+    (d.admin.tenantRules[tenant] ??= {})['sharing.spaceDefault'] = {
+      value: 'organizationRead',
+      lower: { mode: 'lock' },
+      inEffect: true,
+      siteLocked: false,
+    }
 }
 
 // MOCK_MODE picks what the fixtures play:
@@ -93,6 +152,10 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_ORGS=1      mail, tenants, registration and creating one's own organization are on; the administrator
 //                    also administers two tenants of their own (the console's scope selector); the second one
 //                    asks for a verification (a lock in the switcher, and the verification step)
+//   MOCK_SHARING=1|limited|forced  with MOCK_ORGS: spaces of Acme open to the organization. Two the administrator is no
+//                    member of (one reads, one edits and is in their list), one they only read as a member, and their own
+//                    "Acme 手册" open for reading; "Acme 草稿" is not open. `limited`: the site lets nobody edit by it, so
+//                    the one chosen for editing is not in effect; `forced`: Acme opens every space for reading
 //   MOCK_MANY_ORGS=1 with MOCK_ORGS: the administrator is in eight more organizations (ten, with the personal home eleven
 //                    places: the switcher has a search box past eight), one of them with a long name. The log prints
 //                    links to a space of Acme, Northwind (which asks for a verification) and the home: opened while the
@@ -572,6 +635,7 @@ function seedAccounts(d: FixtureData) {
           { userId: d.auth.users[2]!.id, role: '01JRACME03' },
         ]
       if (slug === 'acme' || slug === 'northwind') deepLinks[slug] = own.info.id
+      if (slug === 'acme' && process.env.MOCK_SHARING) seedSharing(d, id, own, process.env.MOCK_SHARING)
       if (slug === 'acme' && (process.env.MOCK_MOVES === '1' || process.env.MOCK_MOVES === 'unusable')) {
         d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: process.env.MOCK_MOVES === '1' }
         for (const extra of ['Acme 研究笔记', 'Acme 会议记录']) sharedSpace(d, 'owner', extra).tenant = id
