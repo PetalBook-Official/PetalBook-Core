@@ -151,7 +151,8 @@ again while the page is open:
 - after 1 second, then 2, 4, 8 … up to 60, each up to half longer at random, and
   never before the time in `Retry-After`;
 - one try at a time and one timer, the one typing uses, so typing makes no more
-  tries, nor does hiding and showing the window;
+  tries. Nor does hiding and showing the window after a fault of the server's; after
+  no answer at all, looking at the window again sends at once;
 - not while the server cannot be reached ([connection.md](connection.md)): it goes on
   when it can; not in a window hidden for more than 5 minutes: it goes on when it is
   looked at; not after the page was left, which sends once more as always;

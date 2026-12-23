@@ -270,7 +270,8 @@ export function SaveNews(state: State) {
       <span role="alert">{news.alert}</span>
       <span role="status">{news.status}</span>
       <span role="status" data-slot="merge-news">
-        {mergeSaid(state) ? t.editor.save.merged : ''}
+        {/* (Also under a failure: said again after it, it would be heard twice.) */}
+        {state.merge ? t.editor.save.merged : ''}
       </span>
     </div>
   )

@@ -329,3 +329,31 @@ describe('a failure that is tried again by itself', () => {
     expect(heard('status')).not.toBe('')
   })
 })
+
+it('others’ changes merged into the text are heard once, also with a failure in between that is seen first', async () => {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  const merge = { who: () => Promise.resolve([]) }
+  const to = (snapshot: SaveSnapshot) =>
+    act(async () => {
+      const state = { snapshot, draftSafe: true, kept: true, savedAt: at, merge }
+      root!.render(
+        <>
+          <SaveNews {...state} />
+          <SaveIndicator {...state} onRetry={noop} onOpenConflict={noop} />
+        </>,
+      )
+    })
+  const said = () => host!.querySelector('[data-slot="merge-news"]')!.firstChild
+  const icon = () => host!.querySelector<HTMLElement>('[data-slot="save-state"]')!.dataset.icon
+  await to({ state: 'saved' })
+  const node = said()
+  expect(node?.textContent).toBe(t.editor.save.merged)
+  expect(icon()).toBe('merged')
+  await to(broken)
+  expect(icon()).not.toBe('merged')
+  await to({ state: 'saved' })
+  expect(icon()).toBe('merged')
+  expect(said()).toBe(node)
+})

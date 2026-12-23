@@ -2042,8 +2042,9 @@ export class SaveController {
     // what others saved: the file is not the text in the editor plus nothing.
     const rewritten = textRev !== page.rev
     const typing = this.hasUnsaved()
+    const news = merged || this.mergedFrom !== undefined
     const mergedFrom = this.mergedFrom ?? this.lineage
-    this.mergedFrom = typing && (merged || this.mergedFrom) ? mergedFrom : undefined
+    this.mergedFrom = typing && news ? mergedFrom : undefined
     this.file = file
     this.textBase = undefined
     this.lineage = page.rev
@@ -2079,7 +2080,7 @@ export class SaveController {
     // link is not sent back by the next edit.
     if (rewritten && !typing && !this.detached) {
       this.opts.onExternalChange?.(merged ? { ...file, merged } : file)
-      if (merged) this.opts.onMerge?.({ from: mergedFrom, upTo: page.rev, own: page.rev })
+      if (news) this.opts.onMerge?.({ from: mergedFrom, upTo: page.rev, own: page.rev })
     }
   }
 }
