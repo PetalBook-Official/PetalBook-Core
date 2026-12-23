@@ -157,7 +157,8 @@ export function SpaceSwitcher() {
                   <p className="px-2 py-3 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</p>
                 )}
               </div>
-              {many && (
+              {/* In an organization that page also has the spaces open to everyone in it, however few are one's own. */}
+              {(many || (here && !here.home)) && (
                 <DropdownMenuItem className={row} onClick={() => navigate(ALL_SPACES_PATH)}>
                   {t.spaces.allSpaces}
                 </DropdownMenuItem>
