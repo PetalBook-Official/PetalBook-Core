@@ -54,6 +54,7 @@ export const notifyEn: NotifyMessages = {
     report_received: 'New report',
     report_closed: 'Your report was reviewed',
     moderation_notice: 'Decision by an administrator',
+    announcement: 'Announcements',
     join_approved: 'Joined',
   },
   unreadMark: 'Unread',

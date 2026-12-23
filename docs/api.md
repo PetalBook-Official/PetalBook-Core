@@ -9219,8 +9219,9 @@ facts, and the web app writes the sentence in the person's language.
  "at": "2026-11-24T08:00:00Z", "read": false}
 ```
 
-`ref` is the space the notice is about. `at` is null for a derived one. A
-derived one also has `"derived": true` and the id `problems:<space id>`. The
+`ref` is the space the notice is about. `at` is null for the derived problems. A
+derived one also has `"derived": true`: `problems:<space id>`, and an
+announcement, `announcement:<id>` (see "Announcements"), which has a time. The
 kinds (a registry in the server's code, `store.NotifyKinds`):
 
 | kind | made by | payload |
@@ -9257,6 +9258,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `report_received` | a report opened for the organization or the site (see "Reports and content rules"); to its enabled built-in administrators who may read it, at most one an hour for each with the count of what opened meanwhile, `child_safety` at once; `ref` is the organization's id or `site` | `{"to": "organisation" \| "site", "count"}` |
 | `report_closed` | a report the person sent was closed; `ref` is their entry | `{"kind", "title", "action": bool}` (whether anything was done, never what) |
 | `moderation_notice` | an administrator took action on something of the person's by closing a report, or withdrew the decision (`overturned: true`); to the owners of the space (`ref` the space), or to the person an action is about (`ref` the person) | `{"actions", "kind", "title", "category", "note", "contact", "overturned": bool, "username"?}` (`contact` is `legal.contact` of who handled it, `""` for none; `username` the new one after `clear_profile`) |
+| `announcement` | derived: an announcement of the site's administrators (see "Announcements"); no row | `{"level", "title", "lang"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -9329,6 +9331,180 @@ no push server yet. **Reserved:** Web Push with a VAPID key would reach a
 browser with no tab open: a `GET /api/notifications/push` that gives the public
 key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; phone push
 comes with a later step of the to-do reminders (see "To-dos").
+
+## Announcements
+
+What the site's administrators tell everyone. One announcement is written once,
+in one or more languages, and is shown to each person in the notification
+center and, for the more serious kinds, in a bar at the top of the app. Accounts
+mode only: in single-user mode the routes of this section answer `404`, and the
+lists of notifications hold no announcement.
+
+**Built so far:** announcements in the app, to every account. E-mail
+(`"mail": true`), choosing recipients (`"audience"` other than `all`,
+`tenants`, `people`), scheduling (`"at"`) and templates are refused until they
+are built (`400 invalid`, with a sentence that says which).
+
+### Kinds
+
+| `kind` | 中文 | Bar | Bar runs for |
+|---|---|---|---|
+| `general` | 一般 | never | – |
+| `important` | 重要 | on by default; can be closed | 7 days |
+| `critical` | 安全或重大变更 | always; stays until "Got it" | 30 days |
+
+Every announcement is in the notification center; that is not a choice.
+
+### Who sees one
+
+An announcement applies to a person when it is live (sent, not withdrawn), was
+sent less than 180 days ago, the person is in its audience now, and either was
+when it was sent or its bar is still running. So a maintenance notice reaches
+someone who joins an hour after it was sent, and last month's news does not. It
+is the site's word to the person, so it shows wherever they are. A session for
+one organization only (a single sign-on by the domain rule, or an
+organization's own host) sees those to everyone and to that organization. A
+view as a person, an emergency entry, an API token and an MCP client get none.
+
+Nothing is written for a person when an announcement is sent; a row is written
+when they read or close one. A poll of the badge makes no query for
+announcements.
+
+### The text
+
+A title (at most 80 characters) and a body (at most 5,000) for each language.
+A person is given the text of their language, else of the language whose
+content theirs reads (`contentOf`), else of the announcement's default
+language `lang`, which must have one. In the app the language is the account's,
+else the request's.
+
+The body is a small part of Markdown: paragraphs, line breaks, headings of two
+levels (`#` and `##`), bold, italic, lists, inline code and links. A link is
+`https:` (a host in ASCII), `mailto:`, or a path of the app beginning with one
+`/`. Anything else is named as a problem and left out: raw HTML, pictures,
+tables, footnotes, formulas, quotations, code blocks, task lists. The server
+renders it (`publish.Notice`); the HTML holds only `p`, `br`, `h2`, `h3`,
+`strong`, `em`, `ul`, `ol` (with `start`), `li`, `code` and `a` (with `href`
+only), and after a link that leaves the app its host in brackets. A client
+builds these elements from it and no others, and opens a link outside the app
+with `rel="noopener noreferrer"`.
+
+### For everybody
+
+**`GET /api/notifications`** also lists the announcements that apply, among the
+other notifications by the time they were sent. It is the one exception to
+"nothing is written as prose": the title is the administrators' own text.
+
+```json
+{"id": "announcement:01JF3DXK9Q", "kind": "announcement", "ref": "01JF3DXK9Q", "derived": true,
+ "payload": {"level": "critical", "title": "Update your devices", "lang": "en-US"},
+ "at": "2026-12-23T08:00:00Z", "read": false}
+```
+
+`kind=announcement` lists only them. `POST /api/notifications/read` and
+`…/read-all` take them, and the badge counts them. Reading one in the list does
+not close its bar.
+
+**`GET /api/notifications/unread`** also answers the bars to show, so the app
+makes no further request:
+
+```json
+{"count": 3, "bars": [{"id": "01JF3DXK9Q", "level": "critical", "title": "Update your devices",
+                       "lang": "en-US", "until": "2027-01-22T08:00:00Z"}]}
+```
+
+`bars` are those that apply, run now and are not closed: `critical` first, then
+the newest, at most 3. It is left out when there is none.
+
+**`GET /api/announcements/{id}`** → `{"id", "level", "title", "html", "lang",
+"at"}`. It marks it read. `404 not_found` for one that does not apply to the
+caller, was withdrawn, or does not exist: the three look the same.
+
+**`POST /api/announcements/{id}/close`** → `204`. Closes the bar for the person
+on all their devices and marks it read. Again is `204`.
+
+A session for one organization may use both.
+
+### For the site's administrators
+
+All need `site.announcements.manage`, which only the built-in site
+administrator holds (no custom role may), in the site's console.
+
+| Route | Does |
+|---|---|
+| `GET /api/admin/announcements?state=&q=&cursor=&limit=` | `{"items", "next"}`, the last changed first, without bodies; `state` is `draft`, `live` or `withdrawn`; `q` searches the titles; `limit` 1 to 100 (default 50) |
+| `POST /api/admin/announcements` `{"from"?, "kind"?, …}` | a new draft, empty or copied from the announcement `from`; `201` with the announcement |
+| `GET /api/admin/announcements/{id}` | the announcement, with `reads` (how many people, no names) |
+| `PUT /api/admin/announcements/{id}` | replaces the draft; the body carries the `rev` it was made from; `409 conflict` for an old one |
+| `DELETE /api/admin/announcements/{id}` | deletes a draft; `204` |
+| `POST /api/admin/announcements/preview` | the body of `PUT`, nothing is stored: `{"languages": {"en-US": {"title", "html"}}, "problems": [], "hosts": []}` |
+| `POST /api/admin/confirm` `{"action": "send_announcement", "announcement": id}` | the numbers and the token (below) |
+| `POST /api/admin/announcements/{id}/send` `{"confirm"}` | sends it now; asks for a **fresh** sign-in |
+| `PATCH /api/admin/announcements/{id}/bar` `{"until"}` | changes the end of the bar of a live one, at most 90 days ahead; a time that has passed ends it |
+| `POST /api/admin/announcements/{id}/withdraw` | takes a live one out of the center and the bar; does not ask for a fresh sign-in |
+
+An announcement:
+
+```json
+{"id": "01JF3DXK9Q", "state": "live", "kind": "important", "audience": "all",
+ "tenants": [], "people": [], "bar": true, "barDays": 7, "barUntil": "2026-12-30T08:00:00Z",
+ "mail": false, "lang": "zh-CN",
+ "texts": {"zh-CN": {"title": "…", "body": "…"}, "en-US": {"title": "…", "body": "…"}},
+ "starts": null, "ends": null, "zone": "", "rev": 4,
+ "published": "2026-12-23T08:00:00Z", "withdrawn": null,
+ "sentBy": {"id": "…", "name": "Wu"}, "reads": 812,
+ "created": "2026-12-22T10:00:00Z", "updated": "2026-12-23T08:00:00Z"}
+```
+
+`barUntil`, `published` and `withdrawn` are null until they happen; `sentBy` is
+null for a draft. `rev` goes up with every change of a draft. An item of the
+list has the same keys without `texts`, `tenants`, `people` and `reads`, and
+with `title` (of the default language).
+
+A new draft is `general` unless `kind` says otherwise, in the creator's
+language, with the bar its kind has. In `PUT`, `bar` and `barDays` (1 to 90)
+left out are the kind's own. A **sent announcement's text does not change**
+(people would have read different things under one name): withdraw it, make a
+copy (`from`) and send that.
+
+The confirmation, in the form of the others (see "Confirmations and bulk
+actions"):
+
+```json
+{"confirm": "c_6c1…", "expires": "…", "count": 1240,
+ "plan": [{"people": 1240, "mails": 0, "noAddress": 0, "newsOff": 0, "disabled": 12,
+           "languages": [{"lang": "zh-CN", "people": 1000, "gets": "zh-CN"},
+                         {"lang": "en-US", "people": 240, "gets": "zh-CN"},
+                         {"lang": "", "people": 0, "gets": "zh-CN"}],
+           "hosts": ["status.example.com"], "minutes": 0}],
+ "bytes": 0, "needsHeir": [], "blockers": []}
+```
+
+`count` is people, and is what the administrator types. `languages` counts the
+accounts by their language (`""`: not known) and says which text each gets.
+`hosts` are the hosts outside the app that links lead to. The token is for the
+caller, this announcement and its `rev`; it lasts ten minutes and works once.
+The numbers may have moved a little when it is sent; only a changed draft makes
+it stale (`409 confirm_stale`).
+
+At most 200 announcements are live at once.
+
+### Errors
+
+`not_found`, `invalid`, `conflict`, `forbidden`, `reverify_required`,
+`confirm_stale`, and:
+
+- `409 announcement_state`: not possible in this state, which `state` names;
+  also when 200 are live already.
+- `400 announcement_problems`, with `problems`: `[{"lang", "code", "text"}]`,
+  `code` one of `text_missing`, `title_long`, `body_long`, `markup`, `link`. A
+  draft may be saved with problems, and not sent.
+
+A send is audited (`announcement_sent`), and a withdrawal
+(`announcement_withdrawn`), for the site only: the id, kind, audience, title in
+the default language and numbers, no addresses. An announcement is kept for a
+year after it was sent, the marks of reading for 180 days; drafts until they
+are deleted.
 
 ## Drop area (中转站)
 

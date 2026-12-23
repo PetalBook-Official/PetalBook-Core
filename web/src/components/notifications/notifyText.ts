@@ -282,6 +282,9 @@ export function describeNotification(n: NotificationItem): Described {
         to: '',
       }
     }
+    // An announcement of the site's administrators: its title is their own text.
+    case 'announcement':
+      return { title: str(p.title), body: '', to: '' }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
       const names = p2.accountChanged.fields as Record<string, string>
