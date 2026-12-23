@@ -156,6 +156,9 @@ import type {
   RemoteKey,
   SavePageInput,
   SessionInfo,
+  OpenSpaceList,
+  GeneralAccess,
+  SpaceSharing,
   SpaceInfo,
   RoleRef,
   SpaceRoleChoice,
@@ -710,6 +713,9 @@ interface RequestOptions {
   who?: string | null
   // Made in the name of whoever the browser is signed in as, whomever the app shows: the end of a view as a person.
   anyone?: boolean
+  // A look in the background at something that need not concern the screen: a refusal is the caller's alone, and tells
+  // the app nothing (no sign-in, verification or terms page, no gate of a space).
+  quiet?: boolean
   // Made for no organization, whatever the one the tab is in.
   tenant?: null
 }
@@ -1028,15 +1034,16 @@ async function send<T>(s: Sending): Promise<T> {
       tenant?: unknown
     }
     // What is refused of one person's request says nothing of the session of the next.
-    const theirs = s.who === null || s.who === currentPersonId()
+    const loud = !opts.quiet
+    const theirs = loud && (s.who === null || s.who === currentPersonId())
     // An organization's gate, not the session's end nor a hold: its answer names the organization.
     const gated = typeof err.tenant === 'string' && err.tenant !== '' && GATE_CODES.includes(err.error ?? '')
     if (err.error === 'forbidden' && err.reason !== 'outranked' && !USER_LEVEL_403.test(barePath)) {
       const message = forbiddenMessage(globalThis.location?.origin ?? '')
-      forbiddenListeners.forEach((fn) => fn(message))
+      if (loud) forbiddenListeners.forEach((fn) => fn(message))
       throw numbered(new ApiError(res.status, 'forbidden', message))
     }
-    if (gated) gateListeners.forEach((fn) => fn(err.tenant as string))
+    if (gated && loud) gateListeners.forEach((fn) => fn(err.tenant as string))
     if (res.status === 401 && theirs && !isSignIn && !gated) markSignedOut(endedReasonOf(err.reason))
     if (res.status === 403 && theirs && err.error === 'passkey_required' && !isSignIn && !gated)
       holdListeners.forEach((fn) => fn('passkey'))
@@ -1051,9 +1058,9 @@ async function send<T>(s: Sending): Promise<T> {
     }
     if (res.status === 403 && theirs && err.error === 'password_change_required' && !isSignIn)
       holdListeners.forEach((fn) => fn('password'))
-    if (err.error === 'unavailable') unavailableListeners.forEach((fn) => fn(tenant))
-    if (err.error === 'view_as_ended' && viewAsId() !== null) viewAsEndedListeners.forEach((fn) => fn())
-    if (err.error === 'space_disabled' || err.error === 'no_permission' || err.error === 'not_found') {
+    if (err.error === 'unavailable' && loud) unavailableListeners.forEach((fn) => fn(tenant))
+    if (err.error === 'view_as_ended' && loud && viewAsId() !== null) viewAsEndedListeners.forEach((fn) => fn())
+    if (loud && (err.error === 'space_disabled' || err.error === 'no_permission' || err.error === 'not_found')) {
       const space = /^\/spaces\/([^/]+)/.exec(barePath)?.[1]
       // Only requests inside a space say anything about the space.
       if (space || err.error !== 'not_found')
@@ -1064,7 +1071,7 @@ async function send<T>(s: Sending): Promise<T> {
     // A space that is being restored: its gate shows how long it takes and asks again (lib/restoring).
     if (res.status === 503 && err.error === 'restoring') {
       const space = /^\/spaces\/([^/]+)/.exec(barePath)?.[1]
-      if (space) noteRestoring(decodeURIComponent(space), json, wait)
+      if (space && loud) noteRestoring(decodeURIComponent(space), json, wait)
     }
     // The text for people is by code; only a code the client has no text for shows what the server said.
     const text = err.error ? apiErrorText(err.error, errorParams(err.error, json, wait), err.message) : undefined
@@ -1172,7 +1179,7 @@ export function spaceApi(space: string, tenant?: string) {
       request<ViewList>(base(`/views?${scopeQuery(scope)}`), { signal }),
     putViews: (scope: ViewScope, input: PutViewsInput, signal?: AbortSignal) =>
       request<ViewList>(base('/views'), { method: 'PUT', body: { ...scope, ...input }, signal }),
-    getPage: (id: string, signal?: AbortSignal) => request<Page>(pageBase(id), { signal }),
+    getPage: (id: string, signal?: AbortSignal, quiet?: boolean) => request<Page>(pageBase(id), { signal, quiet }),
     createPage: (input: CreatePageInput = {}) => request<Page>(base('/pages'), { method: 'POST', body: input }),
     savePage: (id: string, input: SavePageInput, opts: { keepalive?: boolean } = {}) =>
       request<Page>(pageBase(id), { method: 'PUT', body: input, keepalive: opts.keepalive }),
@@ -1821,7 +1828,7 @@ export const api = {
   },
 
   // --- spaces ---
-  spaces: (signal?: AbortSignal) => request<{ spaces: SpaceInfo[] }>('/spaces', { signal }),
+  spaces: (signal?: AbortSignal, quiet?: boolean) => request<{ spaces: SpaceInfo[] }>('/spaces', { signal, quiet }),
   // The text searched over every space the person may read, by space (docs/api.md, "Searching every space"). `cursor`
   // is the `next` of the answer before: it goes on with the spaces that one did not reach.
   searchAll: (q: string, cursor?: string, signal?: AbortSignal) => {
@@ -1831,15 +1838,22 @@ export const api = {
   },
   // The organization a space is in, for a link to a space of another organization of the person's (docs/api.md,
   // "GET /api/spaces/{space}/tenant"); a space they cannot read, or whose organization they are not in, is a 404.
-  spaceTenant: (space: string, signal?: AbortSignal) =>
-    request<{ tenant: string }>(`/spaces/${enc(space)}/tenant`, { signal }),
+  spaceTenant: (space: string, signal?: AbortSignal, quiet?: boolean) =>
+    request<{ tenant: string }>(`/spaces/${enc(space)}/tenant`, { signal, quiet }),
   // `sync` makes the space's repository on a provider too (docs/api.md, "Spaces and remotes").
-  createSpace: (name: string, inbox?: string, sync?: NewSync, mode?: 'server' | 'own' | 'tenant' | 'site') =>
+  createSpace: (
+    name: string,
+    inbox?: string,
+    sync?: NewSync,
+    mode?: 'server' | 'own' | 'tenant' | 'site',
+    general?: GeneralAccess,
+  ) =>
     request<SpaceInfo>('/spaces', {
       method: 'POST',
       body: {
         name,
         ...(inbox === undefined ? {} : { inbox }),
+        ...(general === undefined ? {} : { general }),
         ...(sync === undefined && mode === undefined
           ? {}
           : { storage: { ...(mode === undefined ? {} : { mode }), ...(sync === undefined ? {} : { sync }) } }),
@@ -1893,6 +1907,20 @@ export const api = {
   // Pins a space for the caller, or unpins it (docs/api.md, "Pinned and recent spaces"). 409 pin_limit at 20 pins.
   pinSpace: (id: string) => request<void>(`/spaces/${enc(id)}/pin`, { method: 'PUT' }),
   unpinSpace: (id: string) => request<void>(`/spaces/${enc(id)}/pin`, { method: 'DELETE' }),
+  // A space open to its organization (docs/api.md, "Sharing: a space open to its organization").
+  openedSpace: (id: string, signal?: AbortSignal) => request<{ space: SpaceInfo }>(`/spaces/${enc(id)}`, { signal }),
+  openSpaces: (params: { q?: string; cursor?: string }, signal?: AbortSignal) => {
+    const p = new URLSearchParams()
+    if (params.q) p.set('q', params.q)
+    if (params.cursor) p.set('cursor', params.cursor)
+    const qs = p.toString()
+    return request<OpenSpaceList>(`/spaces/open${qs ? `?${qs}` : ''}`, { signal })
+  },
+  addSpace: (id: string) => request<void>(`/spaces/${enc(id)}/added`, { method: 'PUT' }),
+  unaddSpace: (id: string) => request<void>(`/spaces/${enc(id)}/added`, { method: 'DELETE' }),
+  sharing: (id: string, signal?: AbortSignal) => request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { signal }),
+  setSharing: (id: string, general: GeneralAccess) =>
+    request<SpaceSharing>(`/spaces/${enc(id)}/sharing`, { method: 'PUT', body: general }),
   renameSpace: (id: string, name: string) =>
     request<SpaceInfo>(`/spaces/${enc(id)}`, { method: 'PATCH', body: { name } }),
   // Either field or both; the server refuses a body with neither.

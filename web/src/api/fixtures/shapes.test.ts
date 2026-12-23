@@ -11,7 +11,7 @@ import { addNotification, addToken, approveApp, withAuthorizationServer } from '
 import { seedDrop } from './data/drop'
 import { seedTodos } from './data/todos'
 import { githubInstallations, githubProvider, githubProviderMore, leaveRepository } from './data/connections'
-import { addGroup, addPerson } from './data/scenes'
+import { addGroup, addPerson, openedSpace } from './data/scenes'
 import { DEMO_MEMBER } from './data/people'
 import { match } from './kit'
 import { EMAIL_CODE } from './routes/auth'
@@ -80,6 +80,9 @@ AHEAD.push(
   /\/feedback[\w/{}-]* 200: [$.\w[\]]*diagnostics\.client[\w.]*: a new key$/,
 )
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
+
+const OPEN_ORG = '01TNOPEN01'
+const OPEN_SPACE = '01FSOPEN01'
 
 // The body is made when the call is, since an earlier call changes the rev.
 type Call = [method: string, path: string, body?: unknown | (() => unknown)]
@@ -209,6 +212,43 @@ function probes(fx: FixtureServer): Call[] {
     // folders, tags, appearance
     ['GET', '/api/spaces/default/tree'],
     ['GET', '/api/spaces/default/tenant'],
+    // A space open to the organization the person acts in; the organization goes again with the last call.
+    [
+      'GET',
+      '/api/spaces/open',
+      () => {
+        const { admin, auth } = fx.data
+        admin.tenants.push({ ...admin.tenants[0], id: OPEN_ORG, slug: 'open', name: 'Open', default: false })
+        admin.members[OPEN_ORG] = [
+          {
+            userId: auth.signedIn!,
+            role: 'member',
+            via: 'created',
+            state: 'active',
+            emergency: false,
+            joined: '2026-11-01T00:00:00Z',
+          },
+        ]
+        auth.currentTenant = OPEN_ORG
+        const opened = openedSpace(fx, OPEN_ORG)
+        opened.info.id = OPEN_SPACE
+        opened.info.permissions = ['members']
+      },
+    ],
+    ['GET', `/api/spaces/${OPEN_SPACE}`],
+    ['GET', `/api/spaces/${OPEN_SPACE}/sharing`],
+    ['PUT', `/api/spaces/${OPEN_SPACE}/sharing`, { who: 'members', access: '' }],
+    ['PUT', `/api/spaces/${OPEN_SPACE}/added`],
+    [
+      'DELETE',
+      `/api/spaces/${OPEN_SPACE}/added`,
+      () => {
+        const { admin, auth } = fx.data
+        admin.tenants = admin.tenants.filter((t) => t.id !== OPEN_ORG)
+        delete admin.members[OPEN_ORG]
+        auth.currentTenant = undefined
+      },
+    ],
     ['PUT', '/api/spaces/default/pin'],
     ['DELETE', '/api/spaces/default/pin'],
     ['POST', '/api/spaces/default/folders', { path: '新文件夹' }],

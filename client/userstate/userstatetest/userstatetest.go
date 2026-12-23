@@ -705,7 +705,7 @@ func notificationsRead(t *testing.T, b Backend) {
 		t.Fatalf("counts: %d %d %d", count("A", 99), count("A", 3), count("B", 99))
 	}
 	// Ids that are not the person's, or are read already, change nothing.
-	n, err := userstate.MarkNotificationsRead(ctx, b.Q, "A", home, []string{"a1", "a2", "b1", "nothing"}, at(30))
+	n, err := userstate.MarkNotificationsRead(ctx, noNUL{b.Q}, "A", home, []string{"\x00", "a1", "a\x001", "a2", "b1", "nothing"}, at(30))
 	must(t, err)
 	if n != 2 {
 		t.Fatalf("marked %d", n)
@@ -826,4 +826,16 @@ func transactions(t *testing.T, b Backend) {
 	if got := fmt.Sprint(favs(t, b, "A", "S1")); got != "[page:p1]" {
 		t.Fatalf("committed: %s", got)
 	}
+}
+
+// noNUL refuses a text with a NUL in it, as PostgreSQL does and SQLite does not.
+type noNUL struct{ userstate.Q }
+
+func (q noNUL) Exec(ctx context.Context, stmt string, args ...any) (sql.Result, error) {
+	for _, a := range args {
+		if s, ok := a.(string); ok && strings.ContainsRune(s, 0) {
+			return nil, errors.New("invalid byte sequence for encoding UTF8: 0x00")
+		}
+	}
+	return q.Q.Exec(ctx, stmt, args...)
 }

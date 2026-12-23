@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { ApiError, api } from '@/api/client'
 import { useQuery } from '@tanstack/react-query'
 import { useConnectionOwners, useConnections, useCreateSpace, useRecheckOwners } from '@/api/hooks'
-import type { ConnectionOwner, NewSync, SpaceInfo } from '@/api/types'
+import type { ConnectionOwner, GeneralAccess, NewSync, SpaceInfo } from '@/api/types'
 import { Field } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,11 @@ import {
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { allows, isKnown, MEMBERS_ONLY, sameGeneral } from '@/components/sharing/general'
+import { FixedAccess } from '@/components/sharing/GeneralAccess'
+import { GeneralSelect } from '@/components/sharing/GeneralSelect'
+import { useTenant } from '@/components/layout/TenantProvider'
+import { tsh } from '@/i18n/sharing'
 import { t } from '@/i18n'
 import { useToldByToast } from './useSpaceState'
 import { BrandIcon } from '@/components/brand/BrandIcon'
@@ -117,6 +122,15 @@ function NewSpaceForm({
             missing: mode.missing ?? [],
           }
         : undefined
+      // Who may open a new space beside its members: the default, and what else may be asked for.
+      const shared = all.find((x) => x.key === 'sharing.spaceDefault')
+      const sharing = shared
+        ? {
+            default: shared.effective as GeneralAccess,
+            choices: shared.choices ?? [],
+            locked: !!shared.locked,
+          }
+        : undefined
       return found
         ? {
             on: found.effective === 'repository',
@@ -128,6 +142,7 @@ function NewSpaceForm({
             // No choice either when the site allows only a repository of their own without locking it.
             locked: !!found.locked || !found.allowed?.includes('space'),
             modes,
+            sharing,
           }
         : {
             on: false,
@@ -137,9 +152,22 @@ function NewSpaceForm({
             canBucket: false,
             locked: false,
             modes,
+            sharing,
           }
     },
   }).data
+  // Only in an organization, and only where there is something to choose.
+  const tenant = useTenant()
+  const org = tenant.places.find((p) => p.id === tenant.current && !p.home)?.name
+  const rules = org ? rule?.sharing : undefined
+  const sharing =
+    rules && !rules.locked && isKnown(rules.default) && rules.choices.flatMap((c) => c.access).length > 1
+      ? rules
+      : undefined
+  // No choice, and the new space is open all the same: it is said.
+  const fixed = !sharing && rules && rules.default.who !== 'members' ? rules.default : undefined
+  const [generalChoice, setGeneralChoice] = useState<GeneralAccess | null>(null)
+  const general = generalChoice ?? sharing?.default ?? MEMBERS_ONLY
   // What the modes allow: the server's disk, a remote of their own (a platform, or an address), the organization's target.
   const modes = rule?.modes
   const canServer = !modes || modes.allowed.includes('server')
@@ -257,6 +285,8 @@ function NewSpaceForm({
         name: trimmed,
         inbox: t.inbox.folderName,
         ...(gh ? { sync: gh } : {}),
+        // As with the rest, said only where it differs from the default.
+        ...(sharing && !sameGeneral(general, sharing.default) ? { general } : {}),
         // Said only where the server could not tell from the request: a space with a repository is "own", and the
         // default is what a request that does not say gets.
         ...(modes && !gh && mode !== modes.default ? { mode } : {}),
@@ -351,6 +381,27 @@ function NewSpaceForm({
           autoFocus
           autoComplete="off"
         />
+
+        {sharing && (
+          <div className="pb-fade grid min-w-0 gap-1.5">
+            <span className="text-sm font-medium">{tsh.general}</span>
+            <GeneralSelect
+              value={general}
+              org={org!}
+              why={(g) => (allows(sharing.choices, g) ? undefined : tsh.notAllowedByOrganization)}
+              hideRefused
+              onChange={setGeneralChoice}
+            />
+          </div>
+        )}
+
+        {fixed && (
+          <div className="pb-fade grid min-w-0 gap-1.5">
+            <span className="text-sm font-medium">{tsh.general}</span>
+            <FixedAccess general={fixed} org={org!} />
+            <p className="text-xs text-muted-foreground">{tsh.forced}</p>
+          </div>
+        )}
 
         {(places.length > 1 || (!canServer && canOwn && places.length > 0)) && (
           <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 pb-fade">
