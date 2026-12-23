@@ -538,7 +538,10 @@
   "error": "string",
   "message": "string"
  },
- "DELETE /api/spaces/{}/added 204": null,
+ "DELETE /api/spaces/{}/added 404": {
+  "error": "string",
+  "message": "string"
+ },
  "DELETE /api/spaces/{}/favorites 200": {
   "items": [
    {
@@ -5098,6 +5101,10 @@
    }
   ]
  },
+ "GET /api/spaces/open 400": {
+  "error": "string",
+  "message": "string"
+ },
  "GET /api/spaces/{} 200": {
   "space": {
    "added": "boolean",
@@ -5139,6 +5146,10 @@
    "viaOrganization": "boolean",
    "visitedAt": "null|string"
   }
+ },
+ "GET /api/spaces/{} 404": {
+  "error": "string",
+  "message": "string"
  },
  "GET /api/spaces/{}/appearance 200": {
   "folders": [
@@ -6024,6 +6035,10 @@
    ]
   }
  },
+ "GET /api/spaces/{}/sharing 404": {
+  "error": "string",
+  "message": "string"
+ },
  "GET /api/spaces/{}/sources 200": {
   "sources": [
    {
@@ -6106,6 +6121,10 @@
   "message": "string"
  },
  "GET /api/spaces/{}/tree 403": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/spaces/{}/tree 404": {
   "error": "string",
   "message": "string"
  },
@@ -10490,6 +10509,7 @@
   ],
   "reason?": {
    "by": "string",
+   "floor?": "string",
    "max?": "number",
    "mode": "string"
   },
@@ -11128,7 +11148,10 @@
   "error": "string",
   "message": "string"
  },
- "PUT /api/spaces/{}/added 204": null,
+ "PUT /api/spaces/{}/added 404": {
+  "error": "string",
+  "message": "string"
+ },
  "PUT /api/spaces/{}/attachments/auto-cleanup 200": {
   "days": "null|number",
   "daysBy": "string",
@@ -11624,6 +11647,37 @@
     }
    ]
   }
+ },
+ "PUT /api/spaces/{}/sharing 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/{}/sharing 403": {
+  "error": "string",
+  "message": "string"
+ },
+ "PUT /api/spaces/{}/sharing 409": {
+  "current?": {
+   "access": "string",
+   "allowed": [
+    "string"
+   ],
+   "canChange": "boolean",
+   "inEffect": "string",
+   "narrowOnly": "boolean",
+   "organization": {
+    "id": "string",
+    "name": "string"
+   },
+   "reason": {
+    "by": "string",
+    "key": "string",
+    "mode": "string",
+    "note": "string"
+   }
+  },
+  "error": "string",
+  "message": "string"
  },
  "PUT /api/spaces/{}/sources/presets 200": {
   "presets": {
