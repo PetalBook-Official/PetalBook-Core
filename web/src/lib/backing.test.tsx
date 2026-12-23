@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { RouterProvider } from 'react-router'
+import { RouterProvider, useBlocker } from 'react-router'
 import { AlertDialog, AlertDialogContent, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -197,6 +197,21 @@ function Other() {
   return <main data-other />
 }
 
+// Asks before it is left, as the settings of the administration do.
+let answer = false
+let questions = 0
+function Asking() {
+  const blocker = useBlocker(true)
+  useAsksToLeave(true)
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    questions++
+    if (answer) blocker.proceed()
+    else blocker.reset()
+  }, [blocker])
+  return <main data-asking />
+}
+
 const EVENTS = ['nav.back', 'nav.backing']
 async function boot({ calls = ['nav.layers'], events = EVENTS } = {}) {
   shell = installFakeShell({ platform: 'ios', calls, events })
@@ -206,6 +221,8 @@ async function boot({ calls = ['nav.layers'], events = EVENTS } = {}) {
   const router = createOrgRouter([
     { path: '/one', element: <Page /> },
     { path: '/two', element: <Other /> },
+    { path: '/three', element: <main data-three /> },
+    { path: '/ask', element: <Asking /> },
   ])
   away = (to) => void router.navigate(to as string)
   await act(async () => root!.render(<RouterProvider router={router} />))
@@ -713,6 +730,66 @@ describe('what back would do, told to a shell that goes back from page to page',
     })
     await wait(80)
     expect(go.mock.calls).toEqual([[-1]])
+  })
+
+  describe('from a page that asks, two at once', () => {
+    const there = () => [
+      window.location.pathname,
+      (window.history.state as { idx: number }).idx,
+      !!document.querySelector('[data-asking]'),
+    ]
+    // The question comes as `act` ends, and the step after it is one more.
+    const settled = async () => {
+      for (let n = 0; n < 4; n++) await wait(40)
+    }
+    const twice = {
+      'the shell’s': () => (shell!.emit('nav.back', {}), shell!.emit('nav.back', {})),
+      'the page’s own and the shell’s': () => (away(-1), shell!.emit('nav.back', {})),
+      'the shell’s and the page’s own': () => (shell!.emit('nav.back', {}), away(-1)),
+    }
+    beforeEach(async () => {
+      questions = 0
+      await boot({ calls })
+      for (const to of ['/two', '/three', '/ask']) await goTo(to)
+      expect(there()).toEqual(['/ask', 3, true])
+    })
+
+    it.each(Object.entries(twice))('refused: it stays as it was (%s)', async (_, back) => {
+      answer = false
+      await act(async () => void back())
+      await settled()
+      expect(there()).toEqual(['/ask', 3, true])
+      // The next is one step again.
+      answer = true
+      await navBack()
+      await settled()
+      expect(there()).toEqual(['/three', 2, false])
+      expect(document.querySelector('[data-three]')).not.toBeNull()
+    })
+
+    it('agreed to: that one page is left, for the second was made before the question was seen', async () => {
+      answer = true
+      const go = vi.spyOn(window.history, 'go')
+      await act(async () => void twice['the shell’s']())
+      await settled()
+      expect(questions).toBe(1)
+      // There, back for the question, and there again.
+      expect(go.mock.calls).toEqual([[-1], [1], [-1]])
+      expect(there()).toEqual(['/three', 2, false])
+      expect(document.querySelector('[data-three]')).not.toBeNull()
+    })
+  })
+
+  it('goes back two pages for two at once where nothing asks', async () => {
+    await boot({ calls })
+    for (const to of ['/two', '/three']) await goTo(to)
+    await act(async () => {
+      shell!.emit('nav.back', {})
+      shell!.emit('nav.back', {})
+    })
+    await wait(120)
+    expect(window.location.pathname).toBe('/one')
+    expect(document.querySelector('[data-three], [data-other]')).toBeNull()
   })
 
   it('counts a layer opened with a mouse on a wide screen: such a shell gets every back', async () => {

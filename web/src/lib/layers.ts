@@ -100,6 +100,10 @@ let offBacking: (() => void) | null = null
 const inPage = new Set<{ keeps: boolean }>()
 const askers = new Set<object>()
 let waiting: (() => void)[] = []
+// A page was just come to, in a shell that goes back from page to page: how far the router goes, at once, where it does
+// not take that (a page that asks before it is left). And how often it did.
+let undoing: number | undefined
+let undone = 0
 // Entries under an open layer whose page changed its own address meanwhile (a filter in a popover): written when come to.
 const owed = new Map<string, { state: State; url: string }>()
 // Another document is being loaded (another host, a sign-in): a step back now would call that off, one more does not.
@@ -292,6 +296,7 @@ export function leaveBy(go: () => void) {
 }
 
 function flush() {
+  undoing = undefined
   release()
   settle()
 }
@@ -393,8 +398,11 @@ function shellBack(began?: number) {
       if (open.has(top) && !top.closing) shut(top)
       changed()
     })
-  // Looked at when it is its turn: one before it may have come to the first page.
-  if (shellGoesBackPages()) whenStill(() => (stateNow().idx ?? 0) > 0 && goBy(-1))
+  if (!shellGoesBackPages()) return
+  // Looked at when it is its turn: one before it may have come to the first page. Or to a question, which was not there to
+  // be seen when this one was made: then it is for nothing.
+  const before = undone
+  whenStill(() => undone === before && (stateNow().idx ?? 0) > 0 && goBy(-1))
 }
 
 // For lib/backing, as a gesture begins: the touch is held to be down until that has ended, however long it takes.
@@ -440,6 +448,7 @@ function onPop(e: Event) {
   returning = askedFor = undefined
   // (Without `idx`, and without the mark `settle` gives, it is a link to a place in the page that was just followed.)
   const samePage = keyOf(s) === pageKey && (s.idx !== undefined || s.layer !== undefined) && (steps > 0 || depth > 0)
+  undoing = shellGoesBackPages() ? (pageIdx ?? NaN) - (s.idx ?? NaN) : undefined
   steps = s.layer ?? 0
   pageIdx = s.idx
   moving = false
@@ -524,6 +533,7 @@ export function throughLayers(w: Window) {
   moving = asked = leaving = edge = false
   held = returning = askedFor = said = saidBack = undefined
   wentAt = touchedAt = -Infinity
+  undoing = undefined
   inPage.clear()
   askers.clear()
   offBack?.()
@@ -565,6 +575,7 @@ export function throughLayers(w: Window) {
             replace()
           } else push()
           steps = 0
+          pageIdx = stateNow().idx
           pageIs(keyOf(stateNow()))
           changed()
         }
@@ -586,7 +597,13 @@ export function throughLayers(w: Window) {
         w.history.replaceState({ ...stateNow(), layer, under }, '')
         owe([was])
       }),
-    go: (by: number) => whenStill(() => goBy(by)),
+    go: (by: number) => {
+      // The router takes the next page that is come to for the end of its undoing: that goes before all that waits.
+      if (by !== undoing || moving) return whenStill(() => goBy(by))
+      undoing = undefined
+      undone++
+      goBy(by)
+    },
   }
 }
 
