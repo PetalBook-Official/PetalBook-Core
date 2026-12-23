@@ -3,7 +3,7 @@ import { useLocation } from 'react-router'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { DownloadsButton } from '@/components/downloads/DownloadsButton'
 import { topBarCentered, topBarFrame, topBarPanelFrame } from './topBarStyles'
-import { BackButton, useCanGoBack } from './BackButton'
+import { BackButton, useCanGoBack, type Up } from './BackButton'
 import { useBarMove } from './topBarMove'
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -42,7 +42,7 @@ export function TopBar({
   actionsKey?: string
   variant?: 'page' | 'panel'
   // Where Back goes when the app has no page before this one.
-  up?: string
+  up?: Up
   // Closes what is open over the page, in the place of going back.
   onBack?: () => void
   // The page has Back on a phone though it is no document.

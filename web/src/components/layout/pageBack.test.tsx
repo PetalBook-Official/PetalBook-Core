@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { isDocumentPath, isHomePath } from '@/lib/navEntries'
 import { t } from '@/i18n'
@@ -88,6 +89,71 @@ describe('a document page on a phone', () => {
     await settle(() => (document.body.textContent ?? '').includes(t.editor.notFound), 'the missing page')
     expect(backs()).toHaveLength(1)
     expect(toggle()).toBeNull()
+    // Nothing says where it was: to the home of the space.
+    window.history.replaceState({ ...window.history.state, idx: 0 }, '')
+    await click(backs()[0])
+    await settle(() => where() === `${base(app!.fx)}/`, 'home')
+  })
+
+  it('goes to the folder before the page has loaded, where a list already told it', async () => {
+    app = await openApp((fx) => `${base(fx)}/recent`)
+    const pages = app.fx.data.spaces[0].pages
+    const listed = () =>
+      [...document.querySelectorAll('a[href*="/p/"]')]
+        .map((a) => pages.find((p) => a.getAttribute('href')!.endsWith(`/p/${p.id}`)))
+        .find((p) => p && p.folder !== '')
+    await settle(() => listed() !== undefined, 'the list')
+    const page = listed()!
+    const real = globalThis.fetch
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input instanceof Request ? input.url : input).includes(`/pages/${page.id}`)
+        ? new Promise<Response>(() => {})
+        : real(input, init)) as typeof fetch
+    await act(async () => {
+      const state = { idx: 0, key: 'document' }
+      window.history.pushState(state, '', `${base(app!.fx)}/p/${page.id}`)
+      window.dispatchEvent(new PopStateEvent('popstate', { state }))
+    })
+    await settle(() => backs().length === 1, 'the loading page')
+    expect(document.querySelector('.pb-title')).toBeNull()
+    await click(backs()[0])
+    const folder = `${base(app.fx)}/f/${page.folder.split('/').map(encodeURIComponent).join('/')}`
+    await settle(() => where() === folder, 'its folder')
+  })
+
+  it('does not open the sidebar with a second press where Back stood', async () => {
+    app = await openApp((fx) => `${base(fx)}/recent`)
+    await settle(() => document.querySelector('a[href*="/p/"]') !== null, 'the list')
+    const from = where()
+    await click(document.querySelector('a[href*="/p/"]'))
+    await editor()
+    let now = 1000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const tap = (detail: number) =>
+      act(
+        async () => void toggle()!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail })),
+      )
+    const open = () => toggle()?.getAttribute('aria-expanded') === 'true' || document.querySelector('[data-mobile]')
+    await click(backs()[0])
+    await settle(() => where() === from && toggle() !== null, 'the list again')
+    now += 150
+    await tap(1)
+    expect(open()).toBeFalsy()
+    now += 400
+    await tap(1)
+    expect(open()).toBeTruthy()
+    clock.mockRestore()
+  })
+
+  it('leaves the keyboard’s press of the sidebar’s button after Back as it is', async () => {
+    app = await openApp((fx) => `${base(fx)}/recent`)
+    await settle(() => document.querySelector('a[href*="/p/"]') !== null, 'the list')
+    await click(document.querySelector('a[href*="/p/"]'))
+    await editor()
+    await click(backs()[0])
+    await settle(() => toggle() !== null, 'the list again')
+    await act(async () => void (toggle() as HTMLElement).click())
+    await settle(() => document.querySelector('[data-mobile]') !== null, 'the drawer')
   })
 
   it('goes back to the page before in the app', async () => {
@@ -335,7 +401,13 @@ describe('whether there is a page before', () => {
   it('is not so for the first entry', async () => {
     expect(await at({ key: 'k1', idx: 0 })).toBe(false)
   })
-  it('is read from the page’s own key where the page is held under another entry', async () => {
-    expect(await at({ key: 'other', idx: 0 })).toBe(true)
+  // The settings are one entry above their page: its position is the one below theirs.
+  it.each([
+    [2, true],
+    [1, false],
+    // A first entry that was replaced has a key of its own, not “default”.
+    [0, false],
+  ])('is read from the position under the settings’ entry (%i)', async (position, before) => {
+    expect(await at({ key: 'other', idx: position })).toBe(before)
   })
 })
