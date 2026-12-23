@@ -67,7 +67,6 @@ describe('where the bar is', () => {
 
   it.each([
     [(fx: FixtureServer) => `${home(fx)}recent`, 'home'],
-    [(fx: FixtureServer) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}`, 'home'],
     [() => '/todos', 'home'],
     [(fx: FixtureServer) => `${home(fx)}search?q=a`, 'search'],
     [() => '/notifications', 'notifications'],
@@ -77,6 +76,36 @@ describe('where the bar is', () => {
     app = await openApp(path)
     await barShown()
     expect(on()).toBe(id)
+  })
+
+  it('is away on a document, whose room at the bottom keeps the home indicator’s alone', async () => {
+    app = await openApp((fx) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}`)
+    await barShown()
+    expect(bar()!.dataset.state).toBe('away')
+    expect(bar()!.hasAttribute('inert')).toBe(true)
+    // Not "away", which says the keyboard is over the bottom and takes the safe area too (index.css).
+    expect(document.documentElement.dataset.bottomBar).toBeUndefined()
+    await act(async () => {
+      document.documentElement.setAttribute(SHELL_ATTR, '')
+      await Promise.resolve()
+    })
+    expect(document.documentElement.dataset.bottomBar).toBe('away')
+  })
+
+  it('stays away under the settings of a document, and is back on a list', async () => {
+    app = await openApp((fx) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}`)
+    await barShown()
+    await act(async () => {
+      window.history.pushState({}, '', '/settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(bar()!.dataset.state).toBe('away')
+    await act(async () => {
+      window.history.pushState({}, '', `${home(app!.fx)}recent`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle(() => bar()!.dataset.state === 'shown', 'the bar on the list')
+    expect(document.documentElement.dataset.bottomBar).toBe('shown')
   })
 
   it('is not on the pages around the app', async () => {
@@ -270,6 +299,17 @@ describe('in a shell that draws the bar', () => {
     await app.close()
     app = undefined
     expect(told().at(-1)?.visible).toBe(false)
+  })
+
+  it('is not to show it on a document, and is to again on the list', async () => {
+    shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select'], controls: 'none' })
+    app = await openApp((fx) => `${home(fx)}recent`)
+    await settle(() => told().at(-1)?.visible === true, 'on the list')
+    await settle(() => document.querySelector('a[href*="/p/"]') !== null, 'the list')
+    await click(document.querySelector('a[href*="/p/"]'))
+    await settle(() => told().at(-1)?.visible === false, 'on the document')
+    await act(async () => window.history.back())
+    await settle(() => told().at(-1)?.visible === true, 'on the list again')
   })
 
   it('is not to show it beside the sidebar of a wider page', async () => {
