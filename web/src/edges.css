@@ -183,6 +183,12 @@ html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-
     background: linear-gradient(to top, transparent, var(--background) var(--fade));
     pointer-events: none;
 }
+/* Under a row above the app (view-as, one organization, an announcement), that room is the row's. */
+html:is([data-view-as], [data-scoped], [data-announcing]):not([data-titlebar])
+    [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
+    height: calc(var(--viewas-h) + var(--fade));
+    background: linear-gradient(var(--background) var(--viewas-h), transparent);
+}
 /* The pages around the app. */
 :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]),
 #root > :is([data-slot="page-fallback"], [data-slot="error-state"], main) {

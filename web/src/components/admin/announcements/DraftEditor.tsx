@@ -28,7 +28,6 @@ import { LeaveGuard } from '../settings/draft'
 import { SaveBar } from '../settings/SaveBar'
 import { useAdminPaths } from '../TenantScope'
 import { ConfirmAction } from './ConfirmAction'
-import { KindBadge } from './kindBadge'
 import { languageName, LanguageSelect } from './LanguageSelect'
 import { Preview } from './Preview'
 import { SendDialog } from './SendDialog'
@@ -215,8 +214,7 @@ export function DraftEditor({ loaded }: { loaded: AdminAnnouncement }) {
     <AdminPage
       contentKey={base.id}
       title={title}
-      description={tan.states.draft}
-      meta={<KindBadge kind={base.kind} />}
+      description={`${tan.states.draft} · ${tan.kinds[base.kind]}`}
       actions={
         <>
           {!wide && (
