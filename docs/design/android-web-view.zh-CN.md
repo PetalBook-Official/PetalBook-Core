@@ -110,7 +110,7 @@
 | 键盘，缩短并发送 `keyboard.frame` | 未测 | 正常，有工具栏 | 正常，有工具栏 | 正常，有工具栏 |
 
 - **139 之前有多严重：** 如果 App 把键盘交给 WebView，输入时看不到文字。如果 App 缩短 WebView，可以正常书写，缺少的是带有粗体、斜体、代码、链接、移动段落、撤销和“收起键盘”的工具栏。顶部的工具栏仍在。
-- **`keyboard.frame` 需要多少工作：** 试过的版本在两个文件中增加了 21 行（`lib/shell.ts` 和 `hooks/use-visual-viewport.ts`）。正式的改动已经写好，带有测试，但还没有在 WebView 中运行过；它排在 [PR 232](https://github.com/PetalBook-Official/PetalBook-Core/pull/232) 之后。iPhone App 不发送这个事件，所以那边没有变化。之后 App 在所有版本上的做法相同，不必要求 139。
+- **`keyboard.frame` 需要多少工作：** 试过的版本在两个文件中增加了 21 行（`lib/shell.ts` 和 `hooks/use-visual-viewport.ts`）。正式的改动已经写好，带有测试，会单独开 PR（`feat/keyboard-frame`）。iPhone App 不发送这个事件，所以那边没有变化。之后 App 在所有版本上的做法相同，不必要求 139。
 - **113 为什么没有模糊效果和焦点框：** Tailwind 注册了自己的变量（`@property`），读取时带一个空的备用值，如 `var(--tw-blur, )`。WebView 113 会把整条声明判为无效。`backdrop-blur`、`blur`、`invert` 和 `ring-2` 的计算结果都是 `none`，`tabular-nums` 是 `normal`；在 133 上全部正确。用 Tab 键依次移动焦点：133 中到达 8 个带这种焦点框的控件，每个都显示。113 中到达 9 个，都不显示；其中 3 个的边框仍会变色，另外 6 个没有焦点框、轮廓线，边框也不变。
 - **怎样修复：** 在 113 上，变量没有注册时有效；注册时带初始值、读取时不带备用值也有效。只加初始值没有用。因此需要在构建时修改 Tailwind 的输出，不是一两行能完成的，也还没有在整个样式表上试过。
 - **最低版本是 111**，它是第一个支持 `oklch()` 颜色的版本；前提是接受缺少模糊效果和焦点框，或者修复它们。这个数字来自 Chrome，实际试过 109 和 113。焦点框从哪个版本起正常还不知道，只知道在 113 之后，不晚于 133。
@@ -148,7 +148,7 @@ App 会被问到什么，以及结果：
 
 ### Core
 
-1. 如果要支持 111 至 138 的 WebView，**接收 `keyboard.frame`**（[apps.md §7.2](apps.md#72-calls-and-events-version-1)）。约定中有这个事件，但 Core 还没有接收它。改动已经写好，还没有 PR，等待 PR 232。
+1. 如果要支持 111 至 138 的 WebView，**接收 `keyboard.frame`**（[apps.md §7.2](apps.md#72-calls-and-events-version-1)）。约定中有这个事件，但 Core 还没有接收它。改动在分支 `feat/keyboard-frame` 上。
 2. **浏览器没有 `PublicKeyCredential` 时隐藏通行密钥**，或通过 `passkey.get` 和 `passkey.create` 使用。
 3. **在窄屏上，让每个弹层都成为历史记录中的一步**，返回只关闭最上面的一层。这一点已经决定，不依赖 `CloseWatcher`，因为 WebView 不会触发它。完成后按上面的表重测。
 4. **安装包中的页面保留安全策略**，尤其是 `connect-src 'self'`。
