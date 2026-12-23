@@ -36,6 +36,7 @@ type Store interface {
 	EarlierName(ctx context.Context, commit string, candidate func(path string) bool, accept func(path string, head []byte) bool) (deleted, path string, err error)
 	FastForward(ctx context.Context, branch string) error
 	Fetch(ctx context.Context, branch string, initial bool) error
+	FlushFiles(ctx context.Context, paths []string, again bool) error
 	FileHistory(ctx context.Context, q HistoryQuery) ([]Version, *Cursor, error)
 	HasBranch(ctx context.Context, branch string) (bool, error)
 	FindCommit(ctx context.Context, ref string) (string, error)
@@ -50,6 +51,7 @@ type Store interface {
 	ListTree(ctx context.Context, commit string) ([]TreeEntry, error)
 	ListTreeUnder(ctx context.Context, commit, dir string) ([]TreeEntry, error)
 	Maintain(ctx context.Context) error
+	MendIndex(ctx context.Context) (bool, error)
 	MergeBase(ctx context.Context, a, b string) (string, error)
 	ModifiedTracked(ctx context.Context) ([]string, error)
 	Predecessor(ctx context.Context, commit string, candidate func(path string) bool, accept func(path string, head []byte) bool) (parent, path string, err error)
@@ -63,11 +65,13 @@ type Store interface {
 	RemoveRemote(ctx context.Context) error
 	ResetHard(ctx context.Context, commit string) error
 	ResetIndex(ctx context.Context, commit string, paths []string) error
+	Restore(ctx context.Context, commit string, files, index []string) error
 	ServedTip(ctx context.Context) (ServedTip, error)
 	ServeFetch(ctx context.Context, req []byte, w io.Writer, tip func(context.Context) (ServedTip, error)) error
 	ServeRefs(ctx context.Context, protocol string, w io.Writer) error
 	SetRemote(ctx context.Context, url string) error
 	StaleGitLocks(ctx context.Context, now time.Time) (left []string, err error)
+	Touch(files []string)
 	TouchesOutside(ctx context.Context, dir string) (bool, error)
 	TrackedFiles(ctx context.Context, commit string) ([]string, error)
 	TrackedUnder(ctx context.Context, dir string) ([]string, error)

@@ -10,19 +10,14 @@ import (
 	"time"
 )
 
-// durable is the repository with every object its commands write flushed to
-// the disk before they end. Git by itself leaves loose objects to the system,
-// which is right for what the work tree still has; a commit that only a record
-// in a database names has to be there after a power cut.
+// durable is the repository with everything its commands write flushed to the
+// disk before they end (Options.Flush): a commit that only a record in a
+// database names has to be there after a power cut.
 func (r *Repo) durable() *Repo {
 	d := r.WithCredential(r.opt.Cred)
-	d.flush = true
+	d.opt.Flush = true
 	return d
 }
-
-// flushArgs are the options before a command that writes loose objects, for
-// durable.
-var flushArgs = []string{"-c", "core.fsync=committed,loose-object"}
 
 // CommitOn makes a commit whose tree is base's with the files taken out and
 // put, and whose parent is base, and returns its id. HEAD, the index and the

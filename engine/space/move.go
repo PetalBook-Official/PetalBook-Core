@@ -10,11 +10,20 @@ package space
 // It moves the branch last, after the index: cut between the two, the index stages
 // all of the move, also where a new file did not come to the disk.
 //
-// So the move is noted in the Git directory before its first file changes, and
-// the note goes when it has ended. A note that is found is acted on (finishMove)
-// when the space is opened, before anything looks at the files, and before the
-// next change or sync. While a lock of git is too young to be known for a dead
-// one's the space can be read and not changed.
+// And what git wrote is not on the disk when it ends. The system writes it when
+// it likes, up to half a minute later, and the branch before the files: after a
+// power cut the branch is at the new commit, and files are missing, empty, full
+// of zeros or as they were, and so may the index be.
+//
+// So the move is noted in the Git directory before its first file changes, with
+// the commit it goes to on the disk (gitstore.Options.Flush), and the note goes
+// when the move has ended and all it wrote is on the disk (flushMoved). A note
+// that is found is acted on (finishMove) when the space is opened, before
+// anything looks at the files, and before the next change or sync. Where the
+// branch is says nothing then: every file of the move is looked at. The other way
+// round, without a note, a file that is not there is one that somebody took
+// away. While a lock of git is too young to be known for a dead one's the space
+// can be read and not changed.
 //
 // It may also be that the files can be put neither where they were going nor
 // back, for as long as anything (a filter that fails, as Git LFS does without
@@ -25,7 +34,9 @@ package space
 //
 // A copy of a server's space notes its moves in the engine's state file instead
 // (JoinOptions.BeforeMove, FinishMove): there what is shared with the server
-// goes with them.
+// goes with them. A folder that is filled before it is a space at all (a first
+// copy, a repository that is joined) needs no note: it is made again from nothing
+// until it is registered, and that waits for FlushFiles.
 
 import (
 	"context"
@@ -92,14 +103,32 @@ func writeNotedMove(gitDir string, m notedMove) error {
 		os.Remove(f.Name())
 		return err
 	}
-	return syncDir(gitDir)
+	return osfile.SyncDir(gitDir)
 }
 
+// dropNotedMove takes the note away, also from the disk: if it came back, what a
+// person deleted since would be taken for lost.
 func dropNotedMove(gitDir string, log *slog.Logger) {
-	if err := os.Remove(filepath.Join(gitDir, moveNoteFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	err := os.Remove(filepath.Join(gitDir, moveNoteFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	if err == nil {
+		err = osfile.SyncDir(gitDir)
+	}
+	if err != nil {
 		// The next start finds that the move was made.
 		log.Warn("could not remove the note of a move of the space's files", "error", err)
 	}
+}
+
+// flushMoved puts on the disk what a move did at these paths. Before it has, no
+// note of the move may go. again is for a flush after one that failed.
+func flushMoved(ctx context.Context, repo gitstore.Store, paths []string, again bool) error {
+	if err := repo.FlushFiles(ctx, paths, again); err != nil {
+		return syncErr(SyncOther, err, "the space's files were moved, but are not safely on the disk: %s", err.Error())
+	}
+	return nil
 }
 
 // finishNoted puts a move right and takes its note away. Nothing else may be at
@@ -113,7 +142,7 @@ func (g *gitRepo) finishNoted(ctx context.Context, gitDir string, m notedMove, o
 	} else if err != nil {
 		ctx, cancel := context.WithTimeout(ctx, o.limit)
 		defer cancel()
-		h, _ := g.lookHalfway(ctx, repo, m.From, m.To, o.pending, log)
+		h, _ := g.lookHalfway(ctx, repo, m.From, m.To, o, log)
 		return false, h.restore, err
 	}
 	_, touched, left, err = g.finishMove(ctx, repo, m.From, m.To, o, log)
@@ -150,9 +179,6 @@ func (g *gitRepo) noLocksOfOthers(log *slog.Logger) error {
 
 // noteMove is Sync's JoinOptions.BeforeMove. Hold mu and the run lock.
 func (s *Space) noteMove(from, to string) error {
-	if from == "" {
-		return nil // no file is the space's yet: none can be missed
-	}
 	m := notedMove{From: from, To: to}
 	if err := writeNotedMove(s.cm.git.dirs.git, m); err != nil {
 		return syncErr(SyncOther, err, "could not note that the space's files are about to be moved: %s", err.Error())
@@ -206,10 +232,11 @@ func (s *Space) finishNotedLocked(limit time.Duration) error {
 		return nil
 	}
 	s.cm.runMu.Lock()
-	o := finishing{limit: limit, back: s.overran, pending: s.cm.uncommitted()}
+	o := finishing{limit: limit, back: s.overran, again: s.unflushed, pending: s.cm.uncommitted()}
 	s.overran = false
 	touched, left, err := s.cm.git.finishNoted(s.ctx, s.cm.git.dirs.git, *s.moving, o, s.log)
 	s.cm.runMu.Unlock()
+	s.unflushed = err != nil && (o.again || errors.As(err, new(*gitstore.FlushError)))
 	s.stuck = err != nil && !errors.Is(err, errGitAtWork)
 	if err == nil || len(left) > 0 { // else it was not found out, and what was known stands
 		s.cm.setAway(left)

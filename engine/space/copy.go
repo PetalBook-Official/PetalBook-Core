@@ -429,13 +429,18 @@ func (g *gitRepo) commitOutside(ctx context.Context, paths []string, log *slog.L
 // made again.
 //
 // A move stopped part way leaves the branch at from, some files as to has them
-// and the rest as from has them. A file that is neither was changed by
-// something else since: it is kept, and committed on top of from. One that is
-// the beginning of what it has at from or to was being written by git when the
+// and the rest as from has them. After a power cut the branch may be at to and
+// the files not (move.go), so they are looked at there too, and an index that was
+// damaged is made anew. A file that is neither was changed by something else
+// since: it is kept, and committed on top of the commit the space is at. One that
+// is the beginning of what it has at from or to was being written by git when the
 // disk was full or the process ended, and is no change (writtenInPart). Nor is
 // one that is not there, of those the move writes: git takes the old file away
 // first. When to is lost it cannot be said which those are, and no file that is
 // not there is taken for deleted.
+//
+// Without an error all of it is on the disk, and what the caller noted of the
+// move may go.
 //
 // When the files cannot be moved to to, they are put back too. An error is that
 // they are neither here nor there still: another git is at work (SyncBusy), a
@@ -449,7 +454,9 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 	repo := y.repo
 	// With the run lock no git of this space is at work.
 	s.cm.runMu.Lock()
-	err = noGitLocks(ctx, repo, s.now())
+	if err = noGitLocks(ctx, repo, s.now()); err == nil {
+		err = mendIndex(ctx, repo, s.log) // or nothing can be committed below
+	}
 	s.cm.runMu.Unlock()
 	if err != nil {
 		return false, err
@@ -467,13 +474,26 @@ func (s *Space) FinishMove(ctx context.Context, from, to string) (done bool, err
 	}
 	s.cm.runMu.Lock()
 	defer s.cm.runMu.Unlock()
-	o := finishing{limit: gitstore.MoveLimit, back: s.overran, locks: func() error { return noGitLocks(ctx, repo, s.now()) }}
+	o := finishing{limit: gitstore.MoveLimit, back: s.overran, again: s.unflushed, locks: func() error { return noGitLocks(ctx, repo, s.now()) }}
 	s.overran = false
 	done, touched, _, err := s.cm.git.finishMove(ctx, repo, from, to, o, s.log)
+	s.unflushed = err != nil && (o.again || errors.As(err, new(*gitstore.FlushError)))
 	if touched {
 		s.filesMoved()
 	}
 	return done, err
+}
+
+// mendIndex makes the index anew when a power cut damaged it (Store.MendIndex).
+func mendIndex(ctx context.Context, repo gitstore.Store, log *slog.Logger) error {
+	made, err := repo.MendIndex(ctx)
+	if err != nil {
+		return syncErr(SyncOther, err, "the repository's index is damaged and could not be made anew: %s", err.Error())
+	}
+	if made {
+		log.Warn("the index of the space's repository was damaged when a move of its files was cut short; it was made anew from the last commit")
+	}
+	return nil
 }
 
 // filesMoved brings what is known of the files in line with them after a move
@@ -506,6 +526,7 @@ type finishing struct {
 	// back, for which there is repairLimit once more.
 	limit time.Duration
 	back  bool // the move is taken back, not made to its end
+	again bool // the flush before this one failed (Space.unflushed)
 	// pending are the files, and folders, that were changed and are not
 	// committed: they are the change's, however they look.
 	pending []string
@@ -515,16 +536,34 @@ type finishing struct {
 // finishMove is FinishMove for one that has made sure that nothing else is at
 // work on the files. touched says whether files may have changed; left are,
 // beside an error, the files that may be neither as they were nor anybody's
-// edit: nothing may be written or committed there.
+// edit: nothing may be written or committed there. Without an error the files are
+// on the disk, and the note may go.
 func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to string, o finishing, log *slog.Logger) (done, touched bool, left []string, err error) {
 	ctx, cancel := context.WithTimeout(all, o.limit)
 	defer cancel()
-	h, err := g.lookHalfway(ctx, repo, from, to, o.pending, log)
+	merr := mendIndex(ctx, repo, log)
+	h, err := g.lookHalfway(ctx, repo, from, to, o, log)
+	if merr != nil { // which files are the move's is known all the same
+		return false, false, h.restore, merr
+	}
 	if err != nil {
 		return false, false, h.restore, err
 	}
+	if done, touched, left, err = g.putRight(ctx, all, repo, from, to, h, o, log); err != nil {
+		return done, touched, left, err
+	}
+	if ctx.Err() != nil { // what took all of the time is done
+		more, end := context.WithTimeout(all, repairLimit)
+		defer end()
+		ctx = more
+	}
+	return done, touched, nil, flushMoved(ctx, repo, h.files, o.again)
+}
+
+// putRight does what finishMove found is to be done.
+func (g *gitRepo) putRight(ctx, all context.Context, repo gitstore.Store, from, to string, h halfway, o finishing, log *slog.Logger) (done, touched bool, left []string, err error) {
 	asWas := len(h.restore) == 0 && len(h.keep) == 0
-	if h.done || asWas && len(h.index) == 0 {
+	if asWas && len(h.index) == 0 {
 		return h.done, false, nil, nil
 	}
 	// Putting files back would end a merge that a person has going, and what
@@ -534,19 +573,8 @@ func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to 
 	} else if what != "" {
 		return false, false, h.restore, syncErr(SyncBusy, nil, "the repository is in the middle of a %s", what)
 	}
-	if asWas {
-		// Only these paths: what else is staged is a person's. What one staged at
-		// these and has not in the file is not looked for: as in Discard, it goes.
-		if err := repo.ResetIndex(ctx, h.head, h.index); err != nil {
-			if err := o.locks(); err != nil {
-				return false, false, nil, err
-			}
-			return false, false, nil, syncErr(SyncOther, err, "could not put the index of the space's files back: %s", err.Error())
-		}
-		log.Info("took back the index of a move of the space's files that was cut short", "files", len(h.index))
-		return false, false, nil, nil
-	}
-	if h.onward && !o.back {
+	if h.onward && !o.back && !asWas {
+		repo.Touch(h.restore)
 		rerr := repo.ResetHard(ctx, to)
 		if rerr == nil {
 			log.Info("finished a move of the space's files that was cut short", "files", len(h.restore))
@@ -564,22 +592,31 @@ func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to 
 		// server), a content that is not there. It may be so for long, and the
 		// space is of use as it was.
 		log.Warn("a move of the space's files cannot be made; it is taken back", "error", rerr)
-		if h, err = g.lookHalfway(ctx, repo, from, to, o.pending, log); err != nil || h.done {
+		if h, err = g.lookHalfway(ctx, repo, from, to, o, log); err != nil {
 			return h.done, true, h.restore, err
 		}
 	}
-	if err := repo.Discard(ctx, h.head, h.restore); err != nil {
+	// Only these paths: what else is staged is a person's. What one staged at
+	// these and has not in the file is not looked for: it goes.
+	if err := repo.Restore(ctx, h.head, h.restore, h.index); err != nil {
 		if err := o.locks(); err != nil {
-			return false, true, h.restore, err
+			return false, !asWas, h.restore, err
+		}
+		if asWas {
+			return false, false, nil, syncErr(SyncOther, err, "could not put the index of the space's files back: %s", err.Error())
 		}
 		err = syncErr(SyncOther, err, "could not put the space's files back: %s", err.Error())
-		after, lerr := g.lookHalfway(ctx, repo, from, to, o.pending, log)
+		after, lerr := g.lookHalfway(ctx, repo, from, to, o, log)
 		if lerr != nil {
 			return false, true, h.restore, err
 		}
 		return false, true, after.restore, err
 	}
-	log.Info("took back a move of the space's files that was cut short", "files", len(h.restore), "kept as changed outside", len(h.keep))
+	what := "took back a move of the space's files that was cut short"
+	if h.done {
+		what = "put right the space's files after a move whose end was not all on the disk"
+	}
+	log.Info(what, "files", len(h.restore), "kept as changed outside", len(h.keep), "in the index", len(h.index))
 	err = g.commitOutside(ctx, h.keep, log)
 	var skipped *gitstore.SkippedError
 	if errors.As(err, &skipped) {
@@ -588,32 +625,36 @@ func (g *gitRepo) finishMove(all context.Context, repo gitstore.Store, from, to 
 		log.Warn("files changed outside PetalBook could not be committed", "paths", skipped.Paths)
 		err = nil
 	}
-	return false, true, nil, err
+	return h.done, !asWas, nil, err
 }
 
 // halfway is what a move that was cut short left.
 type halfway struct {
 	head          string
-	done          bool // the space is at to, or past it
+	done          bool // the branch is at to, or past it, whatever the files are
 	onward        bool // the move can be made to its end: nobody's file is in its way
 	restore, keep []string
-	// index are, when there is no file to restore or keep, those of the move that
-	// git finds changed all the same: it had written the new index and not moved
-	// the branch, and the new file did not come to the disk. Left so, the index
-	// would stage a change that nobody made, and no sync would go over it.
+	// index are the files of the move that git finds changed: it had written the
+	// new index and not moved the branch, or the other way round the old index
+	// came back. Left so, the index would stage a change that nobody made, and no
+	// sync would go over it.
 	index []string
+	files []string // all that were looked at: those of the move, and the changed ones
 }
 
 // lookHalfway finds out how far the move from from to to came, but for the files
 // that are pending. It changes nothing. Beside an error restore are the files
 // that the move may have changed.
-func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to string, pending []string, log *slog.Logger) (h halfway, err error) {
+func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to string, o finishing, log *slog.Logger) (h halfway, err error) {
+	pending := o.pending
 	head, err := repo.FindCommit(ctx, "HEAD")
 	if err != nil {
 		return h, err
 	}
-	if err := needCommit(ctx, repo, from); err != nil {
-		return h, err
+	if from != "" { // else the space had no commit yet
+		if err := needCommit(ctx, repo, from); err != nil {
+			return h, err
+		}
 	}
 	if head == "" {
 		return h, ErrBaseUnknown
@@ -633,18 +674,20 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 		if at {
 			// to is behind the space. The space went there, unless to was
 			// behind from already and the space went on from from.
-			ahead, err := repo.IsAncestor(ctx, from, to)
-			if err != nil {
-				return h, err
+			ahead := from == ""
+			if !ahead {
+				if ahead, err = repo.IsAncestor(ctx, from, to); err != nil {
+					return h, err
+				}
 			}
-			on, err := repo.IsAncestor(ctx, from, head)
-			if err != nil {
-				return h, err
+			if !ahead {
+				on, err := repo.IsAncestor(ctx, from, head)
+				if err != nil {
+					return h, err
+				}
+				ahead = !on
 			}
-			if ahead || !on {
-				h.done = true
-				return h, nil
-			}
+			h.done = ahead // its files may not have come to the disk: they are looked at
 		}
 	}
 
@@ -657,11 +700,11 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 	if known && to != from {
 		ids.at[to], ids.modes[to] = map[string]string{}, map[string]string{}
 		ours.commits = append(ours.commits, to)
-		raw, err := repo.DiffRaw(ctx, from, to)
+		changes, err := changesBetween(ctx, repo, from, to)
 		if err != nil {
 			return h, err
 		}
-		for _, c := range treeChanges(raw) {
+		for _, c := range changes {
 			if isPending(c.Path, pending) {
 				continue
 			}
@@ -680,11 +723,11 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 	}
 	h.restore = files
 	if head != from {
-		raw, err := repo.DiffRaw(ctx, from, head)
+		changes, err := changesBetween(ctx, repo, from, head)
 		if err != nil {
 			return h, err
 		}
-		for _, c := range treeChanges(raw) {
+		for _, c := range changes {
 			if _, ok := ids.at[from][c.Path]; !ok {
 				ids.note(from, c.Path, c.OldID, c.OldMode)
 				if known {
@@ -723,14 +766,12 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 	if err != nil {
 		return h, err
 	}
-	h.restore, h.keep = restore, keep
-	if len(restore) == 0 && len(keep) == 0 {
-		for _, p := range files {
-			if _, ok := ours.written[p]; ok && modified[p] {
-				h.index = append(h.index, p)
-			}
+	for _, p := range files {
+		if _, ok := ours.written[p]; ok && modified[p] {
+			h.index = append(h.index, p)
 		}
 	}
+	h.restore, h.keep, h.files = restore, keep, files
 	h.onward = known && head == from && len(h.keep) == 0 && len(pending) == 0 && !byGit.blocked
 	for _, p := range written {
 		if !h.onward {
@@ -744,6 +785,23 @@ func (g *gitRepo) lookHalfway(ctx context.Context, repo gitstore.Store, from, to
 		h.onward = !others
 	}
 	return h, nil
+}
+
+// changesBetween are the files that differ between two commits; from may be "",
+// for no commit.
+func changesBetween(ctx context.Context, repo gitstore.Store, from, to string) ([]TreeChange, error) {
+	if from != "" {
+		raw, err := repo.DiffRaw(ctx, from, to)
+		return treeChanges(raw), err
+	}
+	files, err := repo.ListTree(ctx, to)
+	var out []TreeChange
+	for _, f := range files {
+		if f.Type != "tree" {
+			out = append(out, TreeChange{Path: f.Path, NewID: f.ID, NewMode: f.Mode})
+		}
+	}
+	return out, err
 }
 
 // isPending reports whether p is one of these files, or in one of these folders.
@@ -887,6 +945,9 @@ func (k *knownIDs) BlobIDAt(ctx context.Context, commit, p string) (string, erro
 			return "", gitstore.ErrNoSuchFile
 		}
 		return id, nil
+	}
+	if commit == "" {
+		return "", gitstore.ErrNoSuchFile
 	}
 	return k.Store.BlobIDAt(ctx, commit, p)
 }

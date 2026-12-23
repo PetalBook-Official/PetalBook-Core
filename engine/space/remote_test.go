@@ -31,6 +31,7 @@ type netRunner struct {
 	onRepack   func(ctx context.Context) // runs before every repack, with the command's context
 	subs       []string
 	pushes     [][]string // the arguments of every push
+	all        [][]string // those of every command
 }
 
 func (n *netRunner) setDown(v bool) { n.mu.Lock(); n.down = v; n.mu.Unlock() }
@@ -50,6 +51,7 @@ func (n *netRunner) count(sub string) int {
 func (n *netRunner) Run(ctx context.Context, c gitstore.Cmd) (string, string, error) {
 	sub, _ := gitstore.Subcommand(c.Args)
 	n.mu.Lock()
+	n.all = append(n.all, c.Args)
 	n.subs = append(n.subs, sub)
 	if sub == "push" {
 		n.pushes = append(n.pushes, append([]string{}, c.Args...))

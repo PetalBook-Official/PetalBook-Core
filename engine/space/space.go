@@ -146,6 +146,9 @@ type Space struct {
 	// overran: git did not end the last move in its time, so it is taken back
 	// and not begun once more. Under mu.
 	overran bool
+	// unflushed: files of the last move could not be put on the disk
+	// (gitstore.Store.FlushFiles, again).
+	unflushed bool
 	// late are the changes that were accepted and whose files are not in their
 	// places yet (apply_late.go), in their order, and lateNext is when they are
 	// tried again. Both under mu.
