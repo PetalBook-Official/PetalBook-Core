@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"petalbook.app/core/engine/gitstore"
@@ -334,4 +335,93 @@ func TestASpaceThatDoesNotOpenClosesItsStore(t *testing.T) {
 		t.Fatalf("the store is open still: %v", err)
 	}
 	var _ gitstore.Keeper = st
+}
+
+// A damaged description of the tables is damage: SQLite then knows no such
+// column, which is no other error than that of a wrong question.
+func TestADamagedSchema(t *testing.T) {
+	t.Parallel()
+	d := seeded(t).open()
+	mustUpdate(t, d, idA, "by the river\n")
+	want, unsent := d.files(), d.unsent()
+	d.close()
+	file := filepath.Join(d.dir, "copy", dbFile)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := []byte(strings.Replace(string(data), "mode TEXT NOT NULL, size", "modx TEXT NOT NULL, size", 1))
+	if string(bad) == string(data) {
+		t.Fatal("the schema is not in the file")
+	}
+	if err := os.WriteFile(file, bad, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d.open()
+	if err := same(want, d.files()); err != nil {
+		t.Fatal(err)
+	}
+	if err := same(want, d.listed()); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.unsent(); got != unsent {
+		t.Fatalf("not sent: %q", got)
+	}
+}
+
+// The database that was set aside makes room for the new one when there is none.
+func TestTheOldDatabaseMakesRoom(t *testing.T) {
+	t.Parallel()
+	d := seeded(t).open()
+	want := d.files()
+	d.close()
+	file := filepath.Join(d.dir, "copy", dbFile)
+	if err := os.WriteFile(file, []byte(strings.Repeat("not a database ", 1000)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o := d.options()
+	o.step = func(name string) error {
+		if _, err := os.Stat(file + oldExt); name == "filling" && err == nil {
+			return syscall.ENOSPC
+		}
+		return nil
+	}
+	st := New(o)
+	defer st.Close()
+	if err := st.Begin(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	d.st = st
+	if err := same(want, d.listed()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A damaged record beside a good one from before does not hold the page: its
+// file is put right from the good one, at every start.
+func TestAGoodRecordBesideADamagedOneCounts(t *testing.T) {
+	t.Parallel()
+	d := seeded(t).open()
+	mustUpdate(t, d, idA, "first\n")
+	want := d.files()
+	d.close()
+	file := d.recordFile(pageKey(idA))
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.Rename(file, file+prevExt), os.WriteFile(file, make([]byte, len(data)), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		d.put("Alder.md", "")
+		d.open()
+		if err := same(want, d.files()); err != nil {
+			t.Fatal(err)
+		}
+		if got := d.unsent(); got != "Alder.md" {
+			t.Fatalf("not sent: %q", got)
+		}
+		d.close()
+	}
 }

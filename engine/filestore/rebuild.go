@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -46,6 +48,7 @@ func (s *Store) rebuild(ctx context.Context, open []gitstore.Noted) error {
 	s.opt.Log("the database of the copy is built anew from the folder")
 	s.unsound.Store(true) // until it is there
 	s.closeDB()
+	s.placing = nil
 	if err := setAside(s.dbPath()); err != nil {
 		return err
 	}
@@ -54,7 +57,14 @@ func (s *Store) rebuild(ctx context.Context, open []gitstore.Noted) error {
 		return err
 	}
 	s.db = db
-	if err := s.fillFromFolder(ctx, db, open); err != nil {
+	err = s.fillFromFolder(ctx, db, open)
+	if noRoom(err) {
+		if err := dropOld(s.dbPath()); err != nil {
+			return err
+		}
+		err = s.fillFromFolder(ctx, db, open)
+	}
+	if err != nil {
 		return err
 	}
 	s.unsound.Store(false)
@@ -105,7 +115,15 @@ func unusable(err error) bool {
 		return true // the file ends before it should
 	}
 	code := se.Code() & 0xff
-	return code == sqlite3.SQLITE_CORRUPT || code == sqlite3.SQLITE_NOTADB
+	// An error of the question itself (no such column) is one too: the questions
+	// are tried by every test, so it is the tables that are not as they were made.
+	return code == sqlite3.SQLITE_CORRUPT || code == sqlite3.SQLITE_NOTADB || code == sqlite3.SQLITE_ERROR
+}
+
+// noRoom says whether an error is that the disk is full.
+func noRoom(err error) bool {
+	var se *sqlite.Error
+	return errors.Is(err, syscall.ENOSPC) || errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_FULL
 }
 
 // fillFromFolder takes every file that has no record for what the server has,
@@ -116,6 +134,9 @@ func unusable(err error) bool {
 // have no record yet: what one had before the change is the server's. When its
 // text is not there any more, its id is.
 func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB, open []gitstore.Noted) error {
+	if err := s.step("filling"); err != nil {
+		return err
+	}
 	return inTx(ctx, db, func(tx *sql.Tx) error {
 		n := 0
 		seen := map[key]bool{}
@@ -191,7 +212,7 @@ func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB, open []gitstore.
 			like := was // for its id
 			if like == nil && f.Data != nil && f.ID != "" {
 				var err error
-				if like, err = f.Data(); err != nil {
+				if like, err = f.Data(); err != nil && !lost(err) {
 					return err
 				}
 			}
@@ -255,10 +276,19 @@ func textOf(files []gitstore.Noted, blob string) ([]byte, error) {
 			if err == nil && gitstore.BlobID(data) == blob {
 				return append([]byte{}, data...), nil
 			}
+			if lost(err) {
+				err = nil
+			}
 			return nil, err
 		}
 	}
 	return nil, nil
+}
+
+// lost says that a content the journal had is not there any more, or not all of
+// it: the change is given up (engine/space, contentGone).
+func lost(err error) bool {
+	return gone(err) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // textAt is what the file at p holds, nil when that is not what blob names.

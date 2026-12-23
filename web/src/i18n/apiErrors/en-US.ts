@@ -340,6 +340,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   subject_fixed:
     'Accounts are linked to this provider, so the path of the subject and the host of the user info address cannot change. Delete the provider, or remove its linked accounts, first.',
   name_taken: 'That name is already taken. Choose another.',
+  ref_refused: 'GitHub refused to change a branch or a tag: a rule of the organization or the repository protects it.',
   push_failed: 'The content could not be pushed to the repository, so the space was not created.',
   repo_not_in_installation: 'The repository is not among those the installed app reaches. Add it on the platform.',
   app_not_installed: 'The app is not installed on that account yet. Install it first.',

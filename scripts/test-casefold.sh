@@ -36,7 +36,7 @@ cd "$(dirname "$0")/.."
 #   engine/index   works on page paths as strings and opens one fixed file name
 #                  (index.db); its stress and randomized tests are the slow ones
 # It runs on every pull request in the normal suite.
-pkgs="engine/gitstore engine/space"
+pkgs="engine/gitstore engine/space engine/filestore"
 
 if [ "$(uname -s)" != "Linux" ]; then
   echo "test-casefold needs Linux (a tmpfs with casefold)" >&2

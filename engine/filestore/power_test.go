@@ -155,7 +155,10 @@ func (d *disk) flushed(name string) {
 
 // file is a file at the moment of a stop: what it held, and what of that was
 // flushed (nil: nothing).
-type file struct{ now, safe []byte }
+type file struct {
+	now, safe []byte
+	is        *node
+}
 
 // stopped is a device's folder at the moment of a stop, by the names the files
 // have and by those that were flushed. A folder ends in a slash.
@@ -170,7 +173,7 @@ func (d *disk) stop() stopped {
 	var now func(n *node, name, rel string)
 	now = func(n *node, name, rel string) {
 		if !n.fi.IsDir() {
-			st.names[rel] = file{n.now(), n.data}
+			st.names[rel] = file{n.now(), n.data, n}
 			return
 		}
 		if rel != "" {
@@ -186,7 +189,7 @@ func (d *disk) stop() stopped {
 	var safe func(n *node, rel string)
 	safe = func(n *node, rel string) {
 		if !n.fi.IsDir() {
-			st.safe[rel] = file{n.now(), n.data}
+			st.safe[rel] = file{n.now(), n.data, n}
 			return
 		}
 		if rel != "" {
@@ -277,6 +280,7 @@ type cut struct {
 	what  string
 	files map[string][]byte
 	noDB  bool // copy.db cannot be used, or is not there
+	of    stopped
 }
 
 // cuts are what the stop may leave: everything, as a killed process does, and
@@ -288,7 +292,7 @@ func (st stopped) cuts(alone bool) []cut {
 	add := func(what string, files map[string][]byte) {
 		if k := sum(files); !seen[k] {
 			seen[k] = true
-			out = append(out, cut{what, files, strings.Contains(what, "copy.db")})
+			out = append(out, cut{what, files, strings.Contains(what, "copy.db"), st})
 		}
 	}
 	add("killed", st.left(nil, "whole"))
@@ -339,6 +343,7 @@ func (st stopped) cuts(alone bool) []cut {
 // put makes the folder dir that a cut left.
 func (c cut) put(t testing.TB, dir string) *device {
 	t.Helper()
+	names := map[*node]string{}
 	for rel, data := range c.files {
 		name := filepath.Join(dir, filepath.FromSlash(rel))
 		if strings.HasSuffix(rel, "/") {
@@ -350,6 +355,18 @@ func (c cut) put(t testing.TB, dir string) *device {
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			t.Fatal(err)
 		}
+		// A second name of a file is one again.
+		is := c.of.names[rel].is
+		if is == nil {
+			is = c.of.safe[rel].is
+		}
+		if other := names[is]; is != nil && other != "" && string(c.files[other]) == string(data) {
+			if err := os.Link(filepath.Join(dir, filepath.FromSlash(other)), name); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		names[is] = rel
 		if err := os.WriteFile(name, data, 0o644); err != nil {
 			t.Fatal(err)
 		}

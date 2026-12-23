@@ -189,6 +189,7 @@
   "push_failed",
   "quota_exceeded",
   "rate_limited",
+  "ref_refused",
   "registration_closed",
   "remote_changed",
   "remote_refused",

@@ -91,25 +91,7 @@ func TestARefusedChangeDoesNotComeBack(t *testing.T) {
 				t.Fatal(err)
 			}
 			// The process is killed here.
-			at := filepath.Join(t.TempDir(), "s")
-			for _, end := range []string{"", "-kept"} {
-				err := filepath.WalkDir(root+end, func(name string, e os.DirEntry, err error) error {
-					// What SQLite shares between processes: Windows does not let
-					// it be read, and SQLite makes it anew.
-					if err != nil || strings.HasSuffix(name, "-shm") {
-						return err
-					}
-					to := at + end + strings.TrimPrefix(name, root+end)
-					if e.IsDir() {
-						return os.MkdirAll(to, 0o755)
-					}
-					data, err := os.ReadFile(name)
-					return errors.Join(err, os.WriteFile(to, data, 0o644))
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
+			at := killedAt(t, root)
 			again := opt
 			again.Root, again.StateDir, again.Store = at, filepath.Join(at+"-kept", "state"), keptStore(at)
 			s2, err := Open(again)
@@ -122,4 +104,115 @@ func TestARefusedChangeDoesNotComeBack(t *testing.T) {
 			}
 		})
 	}
+}
+
+// What is put right before a change is in the lists too.
+func TestWhatIsPutRightIsInTheIndex(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "s")
+	st := &unsound{Store: keptStore(root)}
+	s, err := Open(Options{Root: root, StateDir: filepath.Join(root+"-kept", "state"), Store: st, CommitIdle: time.Hour, CommitMax: 2 * time.Hour, ResyncInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	p, err := s.Create(Author{}, CreateInput{Meta: page.Meta{{Key: "title", Value: "Alder"}}, Body: "first\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "Alder.md")
+	if err := os.WriteFile(file, []byte("---\nid: "+p.ID+"\ntitle: Damaged\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.idx.Refresh(s.src, []string{"Alder.md"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	st.now = true
+	if _, err := s.Create(Author{}, CreateInput{Meta: page.Meta{{Key: "title", Value: "Birch"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, err := s.idx.Summary(p.ID); err != nil || !ok || got.Title != "Alder" {
+		t.Fatalf("%+v %v %v", got, ok, err)
+	}
+}
+
+// unsound says once that something has to be put right.
+type unsound struct {
+	*filestore.Store
+	now bool
+}
+
+func (u *unsound) Unsound() bool { was := u.now; u.now = false; return was }
+
+// A change whose staged file is gone is given up, also when the database has to
+// be built anew at the same start.
+func TestAStagedFileThatIsGoneBesideADamagedDatabase(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "s")
+	opt := Options{Root: root, StateDir: filepath.Join(root+"-kept", "state"), Store: keptStore(root), CommitIdle: time.Hour, CommitMax: 2 * time.Hour}
+	s, err := Open(opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Create(Author{}, CreateInput{Meta: page.Meta{{Key: "title", Value: "Alder"}}, Body: "first\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "Alder.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := s.cm.j.newTx()
+	long := append(append([]byte{}, data...), bytes.Repeat([]byte("long\n"), txInline)...)
+	if err := b.add(txFile{path: "Alder.md", old: page.Rev(data), rev: page.Rev(long), data: long}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.commit(Author{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	root = killedAt(t, root)
+	opt.Root, opt.StateDir = root, filepath.Join(root+"-kept", "state")
+	staged, _ := filepath.Glob(filepath.Join(opt.StateDir, "tx-*.blob"))
+	if len(staged) != 1 {
+		t.Fatal(staged)
+	}
+	if err := errors.Join(os.WriteFile(filepath.Join(root, "Alder.md"), long, 0o644), os.Remove(staged[0]), os.Remove(filepath.Join(root+"-kept", "copy", "copy.db"))); err != nil {
+		t.Fatal(err)
+	}
+	opt.Store = keptStore(root)
+	again, err := Open(opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if _, err := again.Get(p.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// killedAt is a copy of the space at root and of what is kept beside it, as a
+// killed process leaves them.
+func killedAt(t *testing.T, root string) string {
+	t.Helper()
+	at := filepath.Join(t.TempDir(), "s")
+	for _, end := range []string{"", "-kept"} {
+		err := filepath.WalkDir(root+end, func(name string, e os.DirEntry, err error) error {
+			// What SQLite shares between processes: Windows does not let it be
+			// read, and SQLite makes it anew.
+			if err != nil || strings.HasSuffix(name, "-shm") {
+				return err
+			}
+			to := at + end + strings.TrimPrefix(name, root+end)
+			if e.IsDir() {
+				return os.MkdirAll(to, 0o755)
+			}
+			data, err := os.ReadFile(name)
+			return errors.Join(err, os.WriteFile(to, data, 0o644))
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return at
 }

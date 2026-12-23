@@ -1,0 +1,55 @@
+package space
+
+import (
+	"context"
+
+	"petalbook.app/core/engine/gitstore"
+)
+
+// TakeIn puts what the server has, and the space's store has received, into the
+// space's files, a part at a time: other changes come in between. A page with a
+// change that is not sent is left as it is, and so is one that leave names (it
+// has a draft); it comes at a later TakeIn. ids are the pages that changed; all
+// says that there may be others. After an error the rest is taken in by the next
+// TakeIn.
+func (s *Space) TakeIn(ctx context.Context, leave func(page string) bool) (ids []string, all bool, err error) {
+	var store gitstore.Taker
+	if c := s.cm; c != nil {
+		store, _ = c.kept.keep.(gitstore.Taker)
+	}
+	if store == nil {
+		return nil, false, invalidf("the space does not take in files this way")
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return ids, all, err
+		}
+		done, err := func() (bool, error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.closed {
+				return false, ErrClosed
+			}
+			if err := s.mayChangeLocked(); err != nil {
+				return false, err
+			}
+			// What has begun ends by itself.
+			p, err := store.Place(context.WithoutCancel(ctx), leave)
+			if len(p.Changed) > 0 {
+				more, every := s.applyChanges(s.ctx, p.Changed, nil)
+				ids, all = append(ids, more...), all || every
+			}
+			if err != nil && store.Unsound() {
+				// Some files may be in place already: the rest at once, if that
+				// can be, so that no page is missing until the next change.
+				if merr := s.mayChangeLocked(); merr != nil {
+					s.log.Error("what was being taken in is put right before the next change", "error", merr)
+				}
+			}
+			return p.Done, err
+		}()
+		if err != nil || done {
+			return ids, all, err
+		}
+	}
+}
