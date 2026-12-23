@@ -8,6 +8,7 @@ import remarkStringify from 'remark-stringify'
 import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly'
 import remarkCjkFriendlyStrike from 'remark-cjk-friendly-gfm-strikethrough'
+import { gfmFootnoteToMarkdown } from 'mdast-util-gfm-footnote'
 import { gfmTableToMarkdown } from 'mdast-util-gfm-table'
 import { gfmTaskListItemToMarkdown } from 'mdast-util-gfm-task-list-item'
 import { mathSyntax, mathFromMarkdown, mathToMarkdown } from './math'
@@ -68,6 +69,24 @@ export const printer = unified()
           if (lines.length > 1) lines[1] = lines[1].replace(/(:?)-+(:?)/g, '$1---$2')
           return lines.join('\n')
         },
+      },
+    })
+  })
+  // A label is the source it was read from: escaping it again would make another label of it, and the note would
+  // lose its reference (`[^r&d]`) or grow with each save.
+  .use(function footnoteLabels(this: Processor) {
+    const base = gfmFootnoteToMarkdown().handlers!.footnoteDefinition!
+    const footnoteReference = (node: any, _parent: any, state: any) => {
+      const label: string = node.identifier
+      return `[^${state.stack.includes('tableCell') ? label.replace(/\\[\\|]|\|/g, (m) => (m === '|' ? '\\|' : m)) : label}]`
+    }
+    footnoteReference.peek = () => '['
+    toMarkdownExtensions(this).push({
+      handlers: {
+        footnoteReference,
+        footnoteDefinition: (node: any, parent: any, state: any, info: any) =>
+          `[^${node.identifier}]` +
+          base({ ...node, identifier: 'x', label: 'x' }, parent, state, info).slice('[^x]'.length),
       },
     })
   })
