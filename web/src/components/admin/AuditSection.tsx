@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Ref, type RefObject } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleHelp, Download, Ellipsis, RefreshCw, Trash2 } from 'lucide-react'
@@ -153,6 +153,13 @@ export function AuditSection() {
   const [purging, setPurging] = useState(false)
   const [helping, setHelping] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
+  const times = useRef<HTMLDivElement>(null)
+  const tight = useTight(times)
+  const busy = log.isFetching && !log.isPending
+  const refresh = () => {
+    if (rangeOfParam(rangeParam) && !filters.to) restart()
+    else void log.refetch()
+  }
   const tenantList = useTenants(site).data
   const tenants = useMemo(() => tenantList ?? [], [tenantList])
   // The organizations the page can name: the site's list, and the scopes the person may enter (an organization's
@@ -199,29 +206,46 @@ export function AuditSection() {
         onClear={() => set(NO_FILTERS)}
         trailing={
           <>
-            <Range filters={filters} set={set} param={rangeParam} asked={customOpen} setAsked={setCustomOpen} />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={ta.refresh}
-              title={ta.refresh}
-              onClick={() => {
-                if (rangeOfParam(rangeParam) && !filters.to) restart()
-                else void log.refetch()
-              }}
-            >
-              <RefreshCw aria-hidden="true" className={log.isFetching && !log.isPending ? 'animate-spin' : ''} />
-            </Button>
+            <Range
+              ref={times}
+              tight={tight}
+              filters={filters}
+              set={set}
+              param={rangeParam}
+              asked={customOpen}
+              setAsked={setCustomOpen}
+            />
+            {!tight && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={ta.refresh}
+                title={ta.refresh}
+                onClick={refresh}
+              >
+                <RefreshCw aria-hidden="true" className={busy ? 'animate-spin' : ''} />
+              </Button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label={ta.moreActions}
                 title={ta.moreActions}
                 className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }))}
               >
-                <Ellipsis aria-hidden="true" />
+                {tight && busy ? (
+                  <RefreshCw aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <Ellipsis aria-hidden="true" />
+                )}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-52">
+                {tight && (
+                  <DropdownMenuItem className="min-h-10" data-slot="audit-refresh" onClick={refresh}>
+                    <RefreshCw />
+                    {ta.refresh}
+                  </DropdownMenuItem>
+                )}
                 {downloadOn && (
                   <DropdownMenuItem
                     className="min-h-10"
@@ -386,15 +410,45 @@ export function AuditSection() {
   )
 }
 
+// Whether the times, Refresh and the menu are too wide together for one line of the toolbar: Refresh is in the menu then,
+// and the times stand closer. What they would take is worked out from their texts, so it does not change with the answer.
+function useTight(times: RefObject<HTMLDivElement | null>): boolean {
+  const [tight, setTight] = useState(false)
+  useEffect(() => {
+    const el = times.current
+    const tools = el?.parentElement
+    const bar = el?.closest<HTMLElement>('[data-slot=list-toolbar]')
+    if (!el || !tools || !bar || typeof ResizeObserver !== 'function') return
+    // Told at once, before the first paint, and again when the bar or a text (another language, a late font) changes.
+    const seen = new ResizeObserver(() => {
+      const menu = tools.querySelector<HTMLElement>('[aria-haspopup=menu]')
+      if (!menu || bar.clientWidth === 0) return
+      const px = (v: string) => parseFloat(v) || 0
+      const pad = 1.25 * px(getComputedStyle(document.documentElement).fontSize) // px-2.5 on both sides
+      let need = 2 * (menu.offsetWidth + px(getComputedStyle(tools).columnGap)) + 2
+      for (const text of el.querySelectorAll<HTMLElement>('button > span')) need += text.scrollWidth + pad + 1
+      setTight(need > bar.clientWidth)
+    })
+    seen.observe(bar)
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [times])
+  return tight
+}
+
 // The time as presets (24 hours, 7 days, 30 days) and "Custom", which shows the two dates. The filters' days stay the
 // source of truth: a preset is only a way to set `from`, and an address with its own days opens on Custom.
 function Range({
+  ref,
+  tight,
   filters,
   set,
   param,
   asked,
   setAsked,
 }: {
+  ref: Ref<HTMLDivElement>
+  tight: boolean
   filters: AuditFilters
   set: (p: Partial<AuditFilters>, range?: AuditRange | null) => void
   param: string | null
@@ -409,13 +463,15 @@ function Range({
     else set({ from: rangeFrom(r), to: '' }, r)
   }
   const btn = (pressed: boolean) =>
-    `h-full px-2.5 text-sm outline-none transition-colors first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
+    `h-full min-w-0 ${tight ? 'px-2' : 'px-2.5'} text-sm outline-none transition-colors first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
   return (
     <div
+      ref={ref}
       role="group"
       aria-label={ta.range}
       data-slot="audit-range"
-      className="inline-flex h-8 pointer-coarse:h-9 divide-x rounded-lg border"
+      data-tools-start=""
+      className="inline-flex h-8 max-w-full pointer-coarse:h-9 divide-x rounded-lg border phone:mr-auto"
     >
       {(['h24', 'd7', 'd30'] as const).map((r) => (
         <button
@@ -426,7 +482,7 @@ function Range({
           className={btn(range === r)}
           onClick={() => pick(r)}
         >
-          {ta.ranges[r]}
+          <span className="block truncate">{ta.ranges[r]}</span>
         </button>
       ))}
       <button
@@ -444,7 +500,7 @@ function Range({
           }
         }}
       >
-        {ta.ranges.custom}
+        <span className="block truncate">{ta.ranges.custom}</span>
       </button>
     </div>
   )
