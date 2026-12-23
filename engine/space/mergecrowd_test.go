@@ -6,11 +6,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Eight people save one page at once, each their own paragraph, again and
-// again: each merge is made while the others save, and hardly any has to ask
-// (on a machine that is slow enough, one may run out of time).
+// again: each merge is made while the others save, and hardly any has to ask.
+// A save waits for its turn no longer than mergeTurn and then may ask, so how
+// many do is only counted where all of them take less than that together; no
+// text is lost in either case.
 func TestEightPeopleSaveAtOnce(t *testing.T) {
 	s := open(t)
 	const people, saves = 8, 10
@@ -20,6 +23,7 @@ func TestEightPeopleSaveAtOnce(t *testing.T) {
 		start = append(start, line(i, 0))
 	}
 	p := mustCreate(t, s, "", meta("title", "N"), strings.Join(start, "\n\n")+"\n")
+	began := time.Now()
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	asked := 0
@@ -47,6 +51,8 @@ func TestEightPeopleSaveAtOnce(t *testing.T) {
 		})
 	}
 	wg.Wait()
+	// One round is what the last of eight waits for.
+	round := time.Since(began) / saves
 	got, err := s.Get(p.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +62,7 @@ func TestEightPeopleSaveAtOnce(t *testing.T) {
 			t.Errorf("the text of person %d is gone:\n%s", i, got.Body)
 		}
 	}
-	if asked > people*saves/10 {
-		t.Errorf("%d of %d saves asked", asked, people*saves)
+	if asked > people*saves/10 && round < mergeTurn/2 {
+		t.Errorf("%d of %d saves asked, %v a round", asked, people*saves, round)
 	}
 }
