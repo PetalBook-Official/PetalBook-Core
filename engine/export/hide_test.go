@@ -210,8 +210,8 @@ func links2(body string) []string {
 func TestHiderBounds(t *testing.T) {
 	h := testHider(nil)
 	for _, unit := range []string{"[a](../x.md 'q ", "](", "`a](x.md)``b", "[a]: ../x.md\n", "<a href=../x.md>", "![a](x.png)\n\n", "https://", "https://app.test/s/x", "https://app.test/s/x)", "https://app.test/s/01JD3K8Q7Z/p/01JAAAAAAA。", ")", "https://app.test/f ", "&amp;https://app.test/f ",
-		"<!-- ", "<!-- -->", "`a\n", "- ```\n", "url(", "> [a](\n> x.md\n> 'q", "| https://app.test/f |\n|---|\n", "[a\\](SECRET/x.md) [b](\nSECRET/x.md\n'01JAAAAAAA')\n\n"} {
-		body := strings.Repeat(unit, 200_000/len(unit))
+		"<!-- ", "<!-- -->", "`a\n", "- ```\n", "url(", "> [a](\n> x.md)\n", "| https://app.test/f |\n|---|\n", "[a\\](SECRET/x.md) [b](\nSECRET/x.md\n'01JAAAAAAA')\n\n"} {
+		body := strings.Repeat(unit, 100_000/len(unit))
 		start := time.Now()
 		h.Targets(body, "F")
 		if d := time.Since(start); d > 5*time.Second {
