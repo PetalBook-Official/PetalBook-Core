@@ -2594,6 +2594,62 @@ export interface AdminSpace {
   // The audited view of the space this session has open; null when there is none (docs/api.md, "Viewing a space").
   view: AdminViewState | null
 }
+// What public sites sent and how often their pages were opened (docs/api.md, "Traffic of public sites"): bytes of the
+// bodies really sent, of which `pictures` and `downloads` are parts, and `views`, which counts programs too.
+export interface TrafficNumbers {
+  sent: number
+  pictures: number
+  downloads: number
+  views: number
+}
+export type TrafficDay = TrafficNumbers & { day: string }
+export type TrafficPeriod = 'today' | 'days7' | 'days30'
+export type TrafficSort = 'sent' | 'views' | 'pictures' | 'downloads' | 'name'
+// `up`: public now; `down`: taken down; `none`: without a public name.
+export type TrafficState = 'up' | 'down' | 'none'
+// What the list and one site's answer both say of a site.
+export interface TrafficSiteInfo {
+  space: string
+  name: string
+  icon: SpaceIcon | null
+  // The organization (an id).
+  tenant: string
+  // Both "" when the space has no public name now.
+  slug: string
+  url: string
+  // An administrator took its public pages down.
+  down: boolean
+  // Who did (null while it is not down): what the site took down only the site lifts.
+  downBy: HandledBy | null
+}
+export interface TrafficSite extends TrafficSiteInfo {
+  now: TrafficNumbers
+  // The same number of days just before the period; null for 30 days.
+  before: TrafficNumbers | null
+  // `sent` of the last 30 days, the oldest first.
+  days: number[]
+}
+export interface PublishTraffic {
+  // The UTC day that today is.
+  day: string
+  period: TrafficPeriod
+  // Of every site in the administrator's scope, whatever was searched for.
+  total: { now: TrafficNumbers; before: TrafficNumbers | null; sites: number }
+  // 30 days, the oldest first.
+  series: TrafficDay[]
+  sites: TrafficSite[]
+  // How many sites the search and the state leave.
+  count: number
+  next: string | null
+}
+export interface PublishSiteTraffic extends TrafficSiteInfo {
+  day: string
+  today: TrafficNumbers
+  yesterday: TrafficNumbers
+  days7: TrafficNumbers
+  days30: TrafficNumbers
+  series: TrafficDay[]
+}
 export interface AdminViewState {
   since: string
   until: string

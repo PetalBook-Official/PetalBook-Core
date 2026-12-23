@@ -11053,15 +11053,77 @@ attachments by relative path).
   frames; images only from the same host or an `https` address the page names),
   `Referrer-Policy: strict-origin-when-cross-origin` and no cookie. The `ETag`
   is the stored file's (it changes exactly when what is served does). Readers
-  are limited to 300 requests a minute per address (`429` with `Retry-After`).
+  are limited to 3,000 requests a minute per address (`429` with `Retry-After`):
+  a class behind one address stays below it. The time to send a file follows its
+  size: a minute and the size at 64 KB/s, at least 5 minutes.
 - **Looks**: one built-in theme, light or dark by the reader's system, readable
   at 375 px, with the space's `title`, the page's title and date, a list of the
   space's public pages (by folder with `showFolders`), and a small "Made with
   PetalBook" line. A space has no language of its own yet: the pages' language is
   `zh-CN` when the space's public title (else the first page's title) is written
   in Han characters, and `en-US` otherwise.
-- Nothing about readers is recorded beyond the server's request log: no
-  counters, no analytics.
+- For each published site, the number of bytes sent and of pages opened is kept per
+  day, for 35 days. Nothing about a reader is recorded.
+
+#### Traffic of public sites
+
+Counting only: nothing is limited or refused because of it.
+
+- **What counts:** the bytes of the bodies really sent for a site, by the UTC day.
+  A range counts as its part, a `304` and a `HEAD` as nothing, an aborted download
+  as far as it went. A request counts when it ends, on that day: a download still
+  under way is not in the numbers yet. What is pushed to GitHub Pages is not served here and does not
+  count.
+- **`sent`** is everything. **`pictures`** is the part that was png, jpg, gif, webp,
+  avif or svg, **`downloads`** every other attachment; pages, the sitemap and the
+  theme's files are in `sent` only. The theme's files have one address for all
+  sites: they count for the site whose page the request names as its `Referer`, and
+  for none without it. The fonts of formulas count for none: a browser names the
+  style sheet for them, not the page.
+- **One address** counts for at most 200 MB per site and day in `pictures` and
+  `downloads` together, and in full in `sent`. The addresses are in memory only, at
+  most 100,000, and forgotten at midnight UTC; when there is no more room, the
+  addresses that come new share one such allowance per site.
+- The counters are in memory and written once a minute, and when the server stops.
+- **`views`** is how many times a page of the site was opened: a `GET` of the site's
+  first page or of one of its pages that was answered `200` or `304`. Pictures,
+  downloads, the sitemap, the theme's files and a `HEAD` are none. It is a number
+  only: who opened the page is not known, so it does not say how many people did, and
+  search engines and other programs count too. A `304` adds a view and no bytes.
+- `GET /api/admin/publishing/traffic?period=today|days7|days30&sort=sent|views|pictures|downloads|name&order=asc|desc&q=&state=up|down|none&cursor=&limit=`
+  (`tenant.spaces.read`) lists the sites that sent something or were opened in the last
+  30 days. `period` (default `today`) is the time the numbers are of; each ends today
+  and includes it. `sort` (default `sent`) orders by that number in the period, most
+  first (`order` default `desc`, for `name` `asc`); ties by `sent` of the 30 days, then by the space's
+  id. `q` finds a part of the space's name or its public name, without regard to
+  case, and is at most 200 characters. A longer one, and a `q` or `cursor` that is not UTF-8 or holds a NUL, is `400 invalid`. `state` keeps the sites that are public now (`up`), taken down (`down`), or
+  neither (`none`): there is no public name, the site is switched off, or the space is disabled or archived. Each
+  site is in one of the three; taken down comes first. A setting above the space that switches public sites off is not looked at. `limit` is 1 to 200, default 50; `cursor` as in
+  the other lists. A site administrator sees every
+  site, an organization's its own. A space in the recycle bin
+  or deleted for good is left out, of the totals too; one that is restored has its days
+  again. A space that moved to another organization has its days there, those before the move too.
+
+  `{"day": "2026-12-22", "period": "today", "total": {"now": N, "before": N, "sites": 12},
+  "series": [{"day": "2026-11-23", …N}, …], "sites": [{"space": "019a…", "name", "icon", "tenant",
+  "slug", "url", "down": false, "downBy": null, "now": N, "before": N,
+  "days": [0, 0, 5120, …]}], "count": 12, "next": null}`, where N is
+  `{"sent", "pictures", "downloads", "views"}`.
+  - `now` is the period, `before` the same number of days just before it. For `days30`
+    `before` is `null`: 35 days are kept. **A day that is not over** is compared with the
+    whole day before; the page says so.
+  - `total` and `series` are of every site in the administrator's scope, whatever `q` and `state` are; `total.sites` is
+    how many sites have something in the period, bytes or views. `series` always has 30 entries, the oldest first, a day
+    with nothing as zeros.
+  - `days` of a site is `sent` of the same 30 days. `count` is how many sites `q` and `state` leave.
+  - `icon` is the space's icon as in the other lists of spaces, `null` when it has none. `slug` and `url`
+    are `""` when nothing is public under a name now (`none`; a name that is kept while the site is switched off is not given), `down` says that an administrator took it down, `downBy`
+    who: `organisation` or `site` (what the site took down only the site lifts), `null` when it is not down.
+  What ended in the last minute may be missing.
+- `GET /api/admin/publishing/traffic/{space}` (`tenant.spaces.read`, for a space in the
+  caller's scope; else `404`) is one site: the item above without `now`, `before` and `days`, with `"day"`,
+  `"today"`, `"yesterday"`, `"days7"`, `"days30"` (each N) and `"series"` (as above, of this site). A space that
+  never sent anything answers with zeros.
 
 ### GitHub Pages
 

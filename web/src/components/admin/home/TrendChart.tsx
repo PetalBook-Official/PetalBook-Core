@@ -31,6 +31,10 @@ const subscribe = (l: () => void) => {
   listeners.add(l)
   return () => void listeners.delete(l)
 }
+// That choice, for a chart drawn elsewhere.
+export function useChartsAsTable(): [boolean, (on: boolean) => void] {
+  return [useSyncExternalStore(subscribe, snapshot, () => false), setAsTable]
+}
 // For tests: forget what was read, so the next chart reads the storage again.
 export function resetChartChoice() {
   memory = null

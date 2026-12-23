@@ -54,6 +54,7 @@ const ManagePanel = named(() => import('./manage/ManagePanel'), 'ManagePanel')
 const DeletedPeople = named(() => import('./manage/RecyclePanel'), 'DeletedPeople')
 const ExportsPanel = named(() => import('./manage/ExportsPanel'), 'ExportsPanel')
 const DeletedSpaces = named(() => import('./manage/RecyclePanel'), 'DeletedSpaces')
+const TrafficPanel = named(() => import('./TrafficPanel'), 'TrafficPanel')
 const AccessPanel = named(() => import('./AccessPanel'), 'AccessPanel')
 const StorageRules = named(() => import('./StorageRules'), 'StorageRules')
 const StorageBudget = named(() => import('./StorageBudget'), 'StorageBudget')
@@ -233,6 +234,15 @@ export const NAV: readonly NavSection[] = [
     Icon: LayoutGrid,
     tabs: [
       { key: 'all', label: tc.tabs.spaces.all, wide: true, render: () => <SpacesPanel /> },
+      // What the public sites send, and their takedown.
+      {
+        key: 'traffic',
+        label: tc.tabs.spaces.traffic,
+        needs: 'tenant.spaces.read',
+        wide: true,
+        render: () => later(TrafficPanel),
+        preload: TrafficPanel.ahead,
+      },
       {
         key: 'deleted',
         label: tc.tabs.spaces.deleted,

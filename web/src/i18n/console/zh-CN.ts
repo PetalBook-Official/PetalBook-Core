@@ -214,6 +214,7 @@ export const consoleZhCN = {
     'roles/roles': '管理组织的内置角色和自定义角色。',
     'spaces/all': '所有空间、它们的状态和归属。',
     'spaces/deleted': '已删除的空间，在清除之前可以恢复。',
+    'spaces/traffic': '公开站点的发送量和页面打开次数，按 UTC 日期统计。',
     'exports/exports': '空间和用户数据的 zip 导出，可在此处下载。每个导出会保留一段时间，到期后删除。',
     'storage/manage': '各空间占用的位置、置顶与导出。',
     'storage/usage': '每个组织和每个人的用量。',
@@ -259,7 +260,7 @@ export const consoleZhCN = {
   } as Record<string, (name?: string) => string>,
   tabs: {
     users: { all: '全部用户', invites: '邀请', deleted: '已删除', requests: '加入申请', approvals: '审批' },
-    spaces: { all: '全部空间', deleted: '已删除' },
+    spaces: { all: '全部空间', traffic: '公开流量', deleted: '已删除' },
     storage: {
       manage: '存储管理',
       usage: '用量',

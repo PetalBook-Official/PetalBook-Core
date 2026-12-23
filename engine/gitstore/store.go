@@ -27,7 +27,7 @@ type Store interface {
 	CommitSubject(ctx context.Context, commit string) string
 	CommitMerge(ctx context.Context, theirs string, put map[string]MergePut, remove []string, message string, author, committer Identity, moving func(commit string) error) (string, error)
 	CommitOn(ctx context.Context, base string, put map[string]MergePut, remove []string, message string, author, committer Identity) (string, error)
-	CommitWithout(ctx context.Context, dir string, ignoreLine string, message string, author, committer Identity) (commit string, err error)
+	CommitWithout(ctx context.Context, dir string, ignoreLine string, message string, author, committer Identity, moving func(commit string) error) (commit string, err error)
 	CountNotIn(ctx context.Context, other string) (int, error)
 	DiffNames(ctx context.Context, from, to string) ([]Change, error)
 	DiffRaw(ctx context.Context, from, to string) ([]RawChange, error)

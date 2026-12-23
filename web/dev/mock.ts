@@ -8,6 +8,7 @@ import { downloadsShell } from './downloadsShell.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
+import { seedTraffic } from '../src/api/fixtures/data/traffic.ts'
 import { seedOrgFeedback } from '../src/api/fixtures/data/feedback.ts'
 import { seedOrgReports, seedSiteReports } from '../src/api/fixtures/data/reports.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
@@ -112,6 +113,7 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_MOVES=1     with MOCK_ORGS: Acme stores new spaces at its own storage target, and three of its spaces are still on the
 //                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
 //                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
+//   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Spaces, Public traffic); otherwise a few have
 //   MOCK_DROP=empty  the drop area (中转站) has nothing in it; otherwise it has a few items of every kind. The live stream is
 //                    served too: a change in one tab shows in another
 //   MOCK_EXPORTS=jobs  the person has exports made in the background (My exports: one of each state), and a folder or a space
@@ -337,6 +339,10 @@ function seedAccounts(d: FixtureData) {
   // The drop area has a few items (MOCK_DROP=empty: none).
   if (process.env.MOCK_DROP !== 'empty') seedDrop(d.drop, d.auth.users[0]!.id, Date.now())
   if (process.env.MOCK_EXPORTS === 'jobs') seedExports(d)
+  // Public sites and what they sent; with MOCK_ORGS one of them is Acme's (but not with MOCK_MOVES, which counts
+  // Acme's spaces).
+  const acme = process.env.MOCK_ORGS === '1' && !process.env.MOCK_MOVES ? '01TNACMEXX' : undefined
+  if (process.env.MOCK_TRAFFIC !== 'empty') seedTraffic(d, acme)
   seedAttachments(d)
   seedSchedule(d)
   // The to-dos with reminders point at the pages of the schedule folder, so they come after it.

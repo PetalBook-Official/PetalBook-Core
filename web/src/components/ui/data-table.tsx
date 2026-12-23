@@ -103,6 +103,8 @@ export interface DataTableProps<T> {
   loading?: boolean
   // The rows shown are of the page before while the next is on its way.
   fetching?: boolean
+  // What is shown is not what was asked for and nothing is on its way (it could not be read): dimmed, not busy.
+  stale?: boolean
   error?: string
   onRetry?: () => void
   empty: ReactNode
@@ -117,6 +119,8 @@ export interface DataTableProps<T> {
   }
   sort?: DataTableSort
   onSort?: (s: DataTableSort) => void
+  // The server sorts from the largest down only: a header picks the column, and nothing turns the order round.
+  descendingOnly?: boolean
   // `shift` is set when the tick of one row was clicked with Shift held: a list may then select the run from the last one.
   selection?: {
     selected: ReadonlySet<string>
@@ -238,6 +242,10 @@ const PRESS_SLOP = 8
 // The soft shade at the sticky column's left edge while rows scroll under it (never a line).
 const STICKY_SHADE =
   'before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-4 before:bg-linear-to-l before:from-foreground/[0.06] before:to-transparent before:opacity-(--sticky-shade,0) before:transition-opacity before:duration-fast'
+// Its ground, only while columns pass below it: a ground that is always there cuts off the lines between the rows, which
+// the table paints first, at some positions of the table.
+const STICKY_GROUND =
+  'after:pointer-events-none after:absolute after:inset-0 after:-z-10 after:bg-background after:opacity-(--sticky-shade,0)'
 
 interface HeaderDrag {
   id: string
@@ -259,12 +267,14 @@ export function DataTable<T>(props: DataTableProps<T>) {
     rowLabel,
     loading,
     fetching,
+    stale,
     error,
     onRetry,
     empty,
     paging,
     sort,
     onSort,
+    descendingOnly,
   } = props
   const { selection, bulk, actions, rowAttrs, rowClass, footer, defaultHidden, toolbar, card } = props
   const phone = usePhone()
@@ -302,7 +312,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
       el.removeEventListener('scroll', update)
       ro?.disconnect()
     }
-  }, [])
+    // (Rows as cards have no table: the one that comes after them is watched then.)
+  }, [cards])
 
   const byId = useMemo(() => new Map(columns.map((c) => [c.id, c])), [columns])
   const ordered = useMemo(
@@ -682,6 +693,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
     !c.sortKey ? undefined : sort?.key !== c.sortKey ? 'none' : sort.order === 'asc' ? 'ascending' : 'descending'
   const clickSort = (c: Column<T>) => {
     if (!c.sortKey || !onSort) return
+    if (descendingOnly) {
+      if (sort?.key !== c.sortKey) onSort({ key: c.sortKey, order: 'desc' })
+      return
+    }
     onSort({ key: c.sortKey, order: sort?.key === c.sortKey && sort.order === 'asc' ? 'desc' : 'asc' })
   }
 
@@ -729,7 +744,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
       <div
         ref={box}
         hidden={cards}
-        className={`${scrollFadeTouchClass} [--fade-right:0px]! rounded-lg border transition-opacity duration-fast ${fetching ? 'opacity-60' : ''}`}
+        className={`${scrollFadeTouchClass} [--fade-right:0px]! rounded-lg border transition-opacity duration-fast ${fetching || stale ? 'opacity-60' : ''}`}
         aria-busy={fetching || loading || undefined}
       >
         {!cards && (
@@ -797,7 +812,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         onClick={() => clickSort(c)}
                         aria-label={tc.table.sortBy(c.header)}
                         data-fit
-                        className="-mx-2 inline-flex h-9 pointer-coarse:h-8 pointer-coarse:touch-hit-y max-w-full items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                        className="-mx-2 inline-flex h-9 pointer-coarse:h-8 pointer-coarse:touch-hit-y max-w-[calc(100%+1rem)] items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
                         <span className="truncate">{c.header}</span>
                         {sortOf(c) === 'ascending' ? (
@@ -838,7 +853,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 {hasLast && (
                   <th
                     scope="col"
-                    className={`sticky right-0 z-10 bg-background bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-0 text-right ${STICKY_SHADE}`}
+                    className={`sticky right-0 z-10 ${STICKY_GROUND} after:bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-0 text-right ${STICKY_SHADE}`}
                   >
                     <span className="sr-only">{tc.table.actions}</span>
                     {!toolbar && settingsMenu}
@@ -924,7 +939,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       )}
                       {hasLast && (
                         <td
-                          className={`sticky right-0 bg-background bg-[linear-gradient(var(--row-tint,transparent),var(--row-tint,transparent))] px-1 text-right ${STICKY_SHADE}`}
+                          className={`sticky right-0 ${STICKY_GROUND} after:bg-[linear-gradient(var(--row-tint,transparent),var(--row-tint,transparent))] px-1 text-right ${STICKY_SHADE}`}
                         >
                           <div className="flex items-center justify-end gap-1">
                             <NarrowContext.Provider value={iconActions}>{actions?.(row)}</NarrowContext.Provider>
@@ -958,20 +973,22 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     ))}
                   </NativeSelect>
                 </label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="shrink-0 px-0"
-                  aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
-                  onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
-                >
-                  {sort.order === 'asc' ? (
-                    <ArrowUp className="size-4" aria-hidden="true" />
-                  ) : (
-                    <ArrowDown className="size-4" aria-hidden="true" />
-                  )}
-                </Button>
+                {!descendingOnly && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0 px-0"
+                    aria-label={sort.order === 'asc' ? tc.table.sortAscending : tc.table.sortDescending}
+                    onClick={() => onSort({ key: sort.key, order: sort.order === 'asc' ? 'desc' : 'asc' })}
+                  >
+                    {sort.order === 'asc' ? (
+                      <ArrowUp className="size-4" aria-hidden="true" />
+                    ) : (
+                      <ArrowDown className="size-4" aria-hidden="true" />
+                    )}
+                  </Button>
+                )}
               </div>
             )}
             {selection && rows.length > 0 && (
@@ -982,7 +999,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
             )}
           </div>
           <Rows
-            className={`divide-y divide-border/60 overflow-hidden rounded-lg border transition-opacity duration-fast ${fetching ? 'opacity-60' : ''}`}
+            className={`divide-y divide-border/60 overflow-hidden rounded-lg border transition-opacity duration-fast ${fetching || stale ? 'opacity-60' : ''}`}
           >
             {busy &&
               Array.from({ length: 5 }, (_, i) => (
