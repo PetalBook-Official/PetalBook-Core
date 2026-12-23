@@ -15,6 +15,7 @@ import { current } from './auth.ts'
 import type { AreaData } from '../data/area.ts'
 import type { FixtureData, SpaceData } from '../data/model.ts'
 import type { UserRec } from '../data/people.ts'
+import { organizationOf } from '../data/sharing.ts'
 import { Refusal, remove, type Ctx, type Route } from '../kit.ts'
 import { spaceOf } from './files.ts'
 import { permissionsOfKeys } from './roles.ts'
@@ -169,6 +170,7 @@ export const memberRoutes: Route[] = [
       return {
         members: rows.map((r) => memberOf(c.data, s, r)),
         groups: groupsIn(c.data, s).map((g) => groupMember(c.data, g)),
+        organization: organizationOf(c.data, s),
       }
     },
   ],
@@ -235,7 +237,7 @@ export const memberRoutes: Route[] = [
             you: u.id === meOf(c.data)?.id,
           }
         })
-      return { items, next: '' }
+      return { items, next: '', organization: organizationOf(c.data, s) }
     },
   ],
   [

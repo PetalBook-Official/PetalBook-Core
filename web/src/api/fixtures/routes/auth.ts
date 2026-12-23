@@ -9,6 +9,7 @@ import { actingTenant, contactOf, currentTenantOf, HOME_ID, membershipsOf, tenan
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { siteUsable } from '../data/siteStorage.ts'
+import { inList, sharingRules } from '../data/sharing.ts'
 import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
 
 // `lang` is the account's language, '' while it is not known (docs/api.md, "The account's language").
@@ -93,6 +94,12 @@ function accountFrom(c: Ctx, role: keyof typeof BASE): UserRec {
 // "Reports and content rules").
 function requireAgreement(c: Ctx) {
   if (c.body.acceptTerms !== true) throw new Refusal(400, 'terms_required', 'Accept the terms to go on.')
+}
+
+// `sharing.spaceDefault` as GET /api/settings says it: what a new space of the organization starts with.
+function newSpaceSharing(c: Ctx) {
+  const r = sharingRules(c.data, actingTenant(c))
+  return { key: 'sharing.spaceDefault', effective: r.start, allowed: r.allowed, locked: r.forced }
 }
 
 export const authRoutes: Route[] = [
@@ -574,6 +581,8 @@ export const authRoutes: Route[] = [
       // Nothing of an organization the session has not proved itself to.
       spaces: c.data.spaces
         .filter((s) => !c.data.auth.gates?.[s.tenant ?? HOME_ID])
+        // An open space the person is no member of is there only once they added it.
+        .filter((s) => !s.access || inList(c.data, s))
         .map((s) => memberInfo(c.data, s.info, c.now())),
     }),
   ],
@@ -604,6 +613,8 @@ export const authRoutes: Route[] = [
             ...(siteUsable(c.data) ? [] : ['site']),
           ],
         },
+        // What the organization may do in a new space (docs/api.md, "Sharing: a space open to its organization").
+        ...(c.data.auth.mode === 'accounts' ? [newSpaceSharing(c)] : []),
         // Where attachments may go: the bucket only while the site has one (docs/api.md, "Attachments in an S3-compatible
         // bucket"). Without one the mock says nothing, as before.
         ...(c.data.admin.siteBucket.bucket

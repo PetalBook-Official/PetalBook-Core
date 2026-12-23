@@ -12,6 +12,7 @@ import type {
   PageSummary,
   PageType,
   PageTemplate,
+  SharingAccess,
   SpaceInfo,
   TypeField,
 } from '../../types.ts'
@@ -20,8 +21,10 @@ import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ct
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
 import { publicOf } from './publish.ts'
 import { memberInfo } from '../data/archive.ts'
+import { inList, openToOf, sharingRules } from '../data/sharing.ts'
 import { siteUsable } from '../data/siteStorage.ts'
 import { pausedByStorage } from './pressure.ts'
+import { addToList } from './sharing.ts'
 import { actingTenant, HOME_ID, inOrganizations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
 
@@ -462,6 +465,9 @@ const newSpace = (c: Ctx, name: string): SpaceInfo => ({
   pinned: false,
   pinnedAt: null,
   visitedAt: null,
+  viaOrganization: false,
+  added: false,
+  openTo: null,
   readOnly: null,
 })
 
@@ -526,10 +532,12 @@ const MAX_PINNED = 20
 function setPin(c: Ctx, pinned: boolean) {
   if (c.data.auth.mode === 'single' && !c.data.auth.local) throw new Refusal(404, 'not_found', 'No such endpoint.')
   const s = spaceOf(c)
-  if (s.info.role === '') throw new Refusal(404, 'not_found', 'No such space.')
+  if (s.info.role === '' && !openToOf(c.data, s)) throw new Refusal(404, 'not_found', 'No such space.')
   if (pinned && !s.info.pinned && c.data.spaces.filter((x) => x.info.pinned).length >= MAX_PINNED)
     throw new Refusal(409, 'pin_limit', 'As many spaces are pinned as may be.', { current: { max: MAX_PINNED } })
   if (pinned === !!s.info.pinned) return reply(204, undefined)
+  // An open space that is pinned is in the list from then on.
+  if (pinned && !c.data.auth.local) addToList(c, s)
   s.info.pinned = pinned
   // Milliseconds: pins made in one second keep their order.
   s.info.pinnedAt = pinned ? new Date(c.now()).toISOString() : null
@@ -547,9 +555,10 @@ export const fileRoutes: Route[] = [
       const here = actingTenant(c)
       return {
         spaces: c.data.spaces
-          .filter((s) => !cut || tenantOfSpace(s) === here)
-          .map((s) => memberInfo(c.data, s.info, c.now()))
-          .filter((i) => i.role !== ''),
+          .filter(
+            (s) => (!cut || tenantOfSpace(s) === here) && (c.data.auth.local ? s.info.role !== '' : inList(c.data, s)),
+          )
+          .map((s) => memberInfo(c.data, s.info, c.now())),
       }
     },
   ],
@@ -586,6 +595,18 @@ export const fileRoutes: Route[] = [
           )
         s.tenant = here
       }
+      // What the organization may do in it: what was asked for, as far as the settings allow, else their default.
+      const rules = sharingRules(c.data, tenantOfSpace(s))
+      const access = (c.body as { access?: SharingAccess }).access
+      if (access !== undefined && !rules.allowed.includes(access)) {
+        if (rules.home) throw new Refusal(409, 'no_organization', 'The space belongs to no organization.')
+        throw new Refusal(
+          409,
+          rules.forced ? 'setting_locked' : 'setting_restricted',
+          'The settings do not allow this access.',
+        )
+      }
+      s.access = access ?? rules.start
       c.data.spaces.push(s)
       // At the organization's storage target: the repository is the organization's, named from the space.
       if (wantsSite || (c.body as { storage?: { mode?: string } }).storage?.mode === 'tenant') {
@@ -619,7 +640,7 @@ export const fileRoutes: Route[] = [
           assets: null,
         }
       }
-      return reply(201, s.info)
+      return reply(201, memberInfo(c.data, s.info, c.now()))
     },
   ],
   [
@@ -629,7 +650,7 @@ export const fileRoutes: Route[] = [
       if (c.data.auth.local) return patchLocalSpace(c)
       const s = spaceOf(c)
       Object.assign(s.info, c.body)
-      return { ...s.info, storage: { assets: 'local', cache: 'local', remote: null } }
+      return { ...memberInfo(c.data, s.info, c.now()), storage: { assets: 'local', cache: 'local', remote: null } }
     },
   ],
 

@@ -105,6 +105,7 @@ export function spaceMovePlan(d: FixtureData, s: SpaceData, targetId: string, ow
       site: s.publishing.section.site,
       githubPages: s.publishing.section.githubPages !== null,
     },
+    access: s.access ?? 'none',
   }
 }
 

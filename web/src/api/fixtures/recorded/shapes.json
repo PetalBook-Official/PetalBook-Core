@@ -538,6 +538,7 @@
   "error": "string",
   "message": "string"
  },
+ "DELETE /api/spaces/{}/added 204": null,
  "DELETE /api/spaces/{}/favorites 200": {
   "items": [
    {
@@ -2378,12 +2379,24 @@
     "location": "string",
     "members": "number",
     "name": "string",
+    "openTo": "null|string",
     "owner": {
      "id": "string",
      "name": "string",
      "username": "string"
     },
     "personal": "boolean",
+    "publishing": {
+     "$or": [
+      "null",
+      {
+       "site": "boolean",
+       "slug": "string",
+       "takenDown": "boolean",
+       "takenDownBy": "null|string"
+      }
+     ]
+    },
     "sizeAt": "null|string",
     "sizeBytes": "null|number",
     "storage": {
@@ -2409,17 +2422,6 @@
       {
        "since": "string",
        "until": "string"
-      }
-     ]
-    },
-    "publishing": {
-     "$or": [
-      "null",
-      {
-       "site": "boolean",
-       "slug": "string",
-       "takenDown": "boolean",
-       "takenDownBy": "null|string"
       }
      ]
     }
@@ -2454,12 +2456,24 @@
   "location": "string",
   "members": "number",
   "name": "string",
+  "openTo": "null|string",
   "owner": {
    "id": "string",
    "name": "string",
    "username": "string"
   },
   "personal": "boolean",
+  "publishing": {
+   "$or": [
+    "null",
+    {
+     "site": "boolean",
+     "slug": "string",
+     "takenDown": "boolean",
+     "takenDownBy": "null|string"
+    }
+   ]
+  },
   "sizeAt": "null",
   "sizeBytes": "null",
   "storage": {
@@ -2485,17 +2499,6 @@
     {
      "since": "string",
      "until": "string"
-    }
-   ]
-  },
-  "publishing": {
-   "$or": [
-    "null",
-    {
-     "site": "boolean",
-     "slug": "string",
-     "takenDown": "boolean",
-     "takenDownBy": "null|string"
     }
    ]
   }
@@ -2703,12 +2706,24 @@
     "location": "string",
     "members": "number",
     "name": "string",
+    "openTo": "null|string",
     "owner": {
      "id": "string",
      "name": "string",
      "username": "string"
     },
     "personal": "boolean",
+    "publishing": {
+     "$or": [
+      "null",
+      {
+       "site": "boolean",
+       "slug": "string",
+       "takenDown": "boolean",
+       "takenDownBy": "null|string"
+      }
+     ]
+    },
     "sizeAt": "null",
     "sizeBytes": "null",
     "storage": {
@@ -2728,18 +2743,7 @@
     },
     "sync": "string",
     "tenant": "string",
-    "view": "null",
-    "publishing": {
-     "$or": [
-      "null",
-      {
-       "site": "boolean",
-       "slug": "string",
-       "takenDown": "boolean",
-       "takenDownBy": "null|string"
-      }
-     ]
-    }
+    "view": "null"
    }
   ],
   "lastActive": "string",
@@ -3769,6 +3773,7 @@
   "publicUrl?": "string",
   "spaces": [
    {
+    "added": "boolean",
     "canExport": "boolean",
     "directRole": "string",
     "disabled": "boolean",
@@ -3785,6 +3790,7 @@
     "id": "string",
     "inbox": "string",
     "name": "string",
+    "openTo": "null|string",
     "permissions": [
      "string"
     ],
@@ -3801,6 +3807,7 @@
     },
     "sync": "string",
     "viaGroups": "boolean",
+    "viaOrganization": "boolean",
     "visitedAt": "null|string"
    }
   ],
@@ -4139,6 +4146,7 @@
  "GET /api/spaces 200": {
   "spaces": [
    {
+    "added": "boolean",
     "canExport": "boolean",
     "directRole": "string",
     "directRoleName?": "string",
@@ -4156,6 +4164,7 @@
     "id": "string",
     "inbox": "string",
     "name": "string",
+    "openTo": "null|string",
     "permissions": [
      "string"
     ],
@@ -4173,6 +4182,7 @@
     },
     "sync": "string",
     "viaGroups": "boolean",
+    "viaOrganization": "boolean",
     "visitedAt": "null|string"
    }
   ]
@@ -4928,6 +4938,69 @@
   "error": "string",
   "message": "string"
  },
+ "GET /api/spaces/open 200": {
+  "next": "string",
+  "spaces": [
+   {
+    "access": "string",
+    "icon": {
+     "$or": [
+      "null",
+      {
+       "emoji?": "string",
+       "icon?": "string",
+       "url?": "string"
+      }
+     ]
+    },
+    "id": "string",
+    "listed": "boolean",
+    "name": "string"
+   }
+  ]
+ },
+ "GET /api/spaces/{} 200": {
+  "space": {
+   "added": "boolean",
+   "canExport": "boolean",
+   "directRole": "string",
+   "directRoleName?": "string",
+   "disabled": "boolean",
+   "icon": {
+    "$or": [
+     "null",
+     {
+      "emoji?": "string",
+      "icon?": "string",
+      "url?": "string"
+     }
+    ]
+   },
+   "id": "string",
+   "inbox": "string",
+   "name": "string",
+   "openTo": "null|string",
+   "permissions": [
+    "string"
+   ],
+   "personal": "boolean",
+   "pinned": "boolean",
+   "pinnedAt": "null|string",
+   "readOnly": "null",
+   "role": "string",
+   "roleName?": "string",
+   "storage?": {
+    "assets": "string",
+    "bytes?": "number",
+    "cache": "string",
+    "remote": "null"
+   },
+   "sync": "string",
+   "viaGroups": "boolean",
+   "viaOrganization": "boolean",
+   "visitedAt": "null|string"
+  }
+ },
  "GET /api/spaces/{}/appearance 200": {
   "folders": [
    {
@@ -5191,7 +5264,15 @@
     "viaGroups": "boolean",
     "you": "boolean"
    }
-  ]
+  ],
+  "organization": {
+   "$or": [
+    "null",
+    {
+     "access": "string"
+    }
+   ]
+  }
  },
  "GET /api/spaces/{}/members 403": {
   "error": "string",
@@ -5225,7 +5306,15 @@
     "you": "boolean"
    }
   ],
-  "next": "string"
+  "next": "string",
+  "organization": {
+   "$or": [
+    "null",
+    {
+     "access": "string"
+    }
+   ]
+  }
  },
  "GET /api/spaces/{}/pages 200": {
   "drafts?": [
@@ -5766,6 +5855,35 @@
     ]
    }
   ]
+ },
+ "GET /api/spaces/{}/sharing 200": {
+  "access": "string",
+  "allowed": [
+   "string"
+  ],
+  "canChange": "boolean",
+  "inEffect": "string",
+  "narrowOnly": "boolean",
+  "organization": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "reason": {
+   "$or": [
+    "null",
+    {
+     "by": "string",
+     "key": "string",
+     "mode": "string",
+     "note": "string"
+    }
+   ]
+  }
  },
  "GET /api/spaces/{}/sources 200": {
   "sources": [
@@ -6631,6 +6749,7 @@
   "message": "string"
  },
  "PATCH /api/spaces/{} 200": {
+  "added": "boolean",
   "canExport": "boolean",
   "directRole": "string",
   "disabled": "boolean",
@@ -6647,6 +6766,7 @@
   "id": "string",
   "inbox": "string",
   "name": "string",
+  "openTo": "null|string",
   "permissions": [
    "string"
   ],
@@ -6663,6 +6783,7 @@
   },
   "sync": "string",
   "viaGroups": "boolean",
+  "viaOrganization": "boolean",
   "visitedAt": "null|string"
  },
  "PATCH /api/spaces/{} 400": {
@@ -8201,6 +8322,7 @@
   "message": "string"
  },
  "POST /api/spaces 201": {
+  "added": "boolean",
   "canExport": "boolean",
   "directRole": "string",
   "disabled": "boolean",
@@ -8217,6 +8339,7 @@
   "id": "string",
   "inbox": "string",
   "name": "string",
+  "openTo": "null|string",
   "permissions": [
    "string"
   ],
@@ -8227,6 +8350,7 @@
   "role": "string",
   "sync": "string",
   "viaGroups": "boolean",
+  "viaOrganization": "boolean",
   "visitedAt": "null|string"
  },
  "POST /api/spaces 400": {
@@ -9863,12 +9987,24 @@
   "location": "string",
   "members": "number",
   "name": "string",
+  "openTo": "null|string",
   "owner": {
    "id": "string",
    "name": "string",
    "username": "string"
   },
   "personal": "boolean",
+  "publishing": {
+   "$or": [
+    "null",
+    {
+     "site": "boolean",
+     "slug": "string",
+     "takenDown": "boolean",
+     "takenDownBy": "null|string"
+    }
+   ]
+  },
   "sizeAt": "null",
   "sizeBytes": "null",
   "storage": {
@@ -9888,18 +10024,7 @@
   },
   "sync": "string",
   "tenant": "string",
-  "view": "null",
-  "publishing": {
-   "$or": [
-    "null",
-    {
-     "site": "boolean",
-     "slug": "string",
-     "takenDown": "boolean",
-     "takenDownBy": "null|string"
-    }
-   ]
-  }
+  "view": "null"
  },
  "PUT /api/admin/spaces/{}/storage 403": {
   "error": "string",
@@ -10864,6 +10989,7 @@
   "error": "string",
   "message": "string"
  },
+ "PUT /api/spaces/{}/added 204": null,
  "PUT /api/spaces/{}/attachments/auto-cleanup 200": {
   "days": "null|number",
   "daysBy": "string",
@@ -11330,6 +11456,35 @@
   "error": "string",
   "message": "string",
   "require": "string"
+ },
+ "PUT /api/spaces/{}/sharing 200": {
+  "access": "string",
+  "allowed": [
+   "string"
+  ],
+  "canChange": "boolean",
+  "inEffect": "string",
+  "narrowOnly": "boolean",
+  "organization": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "reason": {
+   "$or": [
+    "null",
+    {
+     "by": "string",
+     "key": "string",
+     "mode": "string",
+     "note": "string"
+    }
+   ]
+  }
  },
  "PUT /api/spaces/{}/sources/presets 200": {
   "presets": {
