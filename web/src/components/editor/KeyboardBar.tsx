@@ -6,9 +6,8 @@ import { Copy, MoreHorizontal, Trash2, X } from 'lucide-react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
-import { makeGhost } from '@/components/ui/exitGhost'
+import { exits, makeGhost } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
-import { goesOn } from '@/lib/backing'
 import { useLayer } from '@/lib/layers'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
@@ -72,7 +71,7 @@ class SheetExit extends Component<{ open: boolean; sheet: () => HTMLElement | nu
     ghost.classList.add('pb-bar-sheet-down', 'pointer-events-none')
     parent.appendChild(ghost)
     // Let go of by a finger that had moved it: from where it was.
-    goesOn(this.props.sheet()!, ghost)
+    exits.get(this.props.sheet()!)?.(ghost)
     ghost.querySelectorAll<HTMLElement>('[data-scroll-top]').forEach((g) => (g.scrollTop = Number(g.dataset.scrollTop)))
     const done = () => ghost.remove()
     ghost.addEventListener('animationend', done)

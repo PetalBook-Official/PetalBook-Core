@@ -1,5 +1,4 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { goesOn } from '@/lib/backing'
 
 // Most dialogs here are drawn as `{thing && <Dialog open onOpenChange={(o) => !o && close()}>}`: the close request is
 // answered by unmounting, so the exit animation would never run and the dialog would pop away. A popup or backdrop
@@ -19,6 +18,10 @@ export const exitGhostSwitch = {
     globalSwitch.__pbExitGhostOff = value
   },
 }
+
+// What leaves from where a finger had moved it to (lib/backing, which knows this file and not the other way round): how
+// its copy goes on from there.
+export const exits = new WeakMap<HTMLElement, (copy: HTMLElement) => void>()
 
 // A copy of an element for the eye alone, while it leaves: inert, out of the accessibility tree, with no ids, names or
 // roles, so nothing in the page (a shortcut, a label, a password manager, a screen reader) takes it for the real one.
@@ -172,7 +175,7 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
         ghost.setAttribute('data-closed', '')
         ghost.setAttribute('data-ending-style', '')
         // Let go of by a finger that had moved it (lib/backing): from where it was.
-        goesOn(gone, ghost)
+        exits.get(gone)?.(ghost)
         setTimeout(() => ghost.remove(), EXIT_MS)
       })
     },

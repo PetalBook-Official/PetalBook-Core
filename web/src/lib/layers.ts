@@ -231,6 +231,8 @@ function onTouch(e: Event) {
     }
     down.add(pointerId)
     edge ||= atEdge(clientX)
+    // The shell goes by what it was told when the finger came down: what was typed meanwhile may make a layer ask.
+    tell()
   } else if (type === 'pointerup' || type === 'pointercancel') down.delete(pointerId)
   // One finger of several, or what is left of a touch the system took over.
   if (type === 'pointerup' && (down.size > 0 || lifted)) return

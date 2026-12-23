@@ -51,4 +51,16 @@ describe('layers and the back of a phone', () => {
   it('what is drawn by hand says it too', () => {
     for (const f of BY_HAND) expect(read(f), f).toMatch(/\buseLayer\(/)
   })
+
+  // In an app the layer goes with the finger (lib/backing), which has to know its element. The version history has none
+  // of its own: it is the page, and only fades.
+  it('each says what of it moves', () => {
+    const popups = files
+      .filter((f) => f.startsWith('components/ui/') && LAYERS.test(read(f)))
+      .filter((f) => /Primitive\.Popup\b/.test(read(f)))
+    expect(popups.length).toBeGreaterThanOrEqual(6)
+    for (const f of popups) expect(read(f), f).toContain("useLayerPart('popup'")
+    for (const f of BY_HAND.filter((f) => !f.endsWith('HistoryMode.tsx')))
+      expect(read(f), f).toMatch(/useLayerPart\('popup'|\.take\('popup'/)
+  })
 })

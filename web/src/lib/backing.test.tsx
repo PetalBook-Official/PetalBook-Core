@@ -111,6 +111,8 @@ let asks: boolean | (() => boolean) = false
 let refuse = false
 let busy = false
 let unmounts = false
+// What was still moving when a layer was told to close.
+let underWay = 0
 let setB: (open: boolean) => void
 let away: (to: number | string) => void
 function Page() {
@@ -119,7 +121,10 @@ function Page() {
   useEffect(() => {
     setB = set
   }, [])
-  const to = (name: string) => (o: boolean) => !(refuse && !o) && setOpen(o ? name : '')
+  const to = (name: string) => (o: boolean) => {
+    if (!o) underWay = live().filter((p) => p.state !== 'finished').length
+    if (!(refuse && !o)) setOpen(o ? name : '')
+  }
   const dialog = (name: string, more: { sheet?: boolean; full?: boolean } = {}) =>
     unmounts && open !== name ? null : (
       <Dialog open={open === name} onOpenChange={to(name)} asks={asks} busy={busy}>
@@ -404,8 +409,10 @@ describe('a layer that would ask or refuse', () => {
     await backing('begin', 0.5)
     await navBack()
     expect(popup()).toBe(el)
-    await wait(200)
+    // (No motion of the test ends by itself: it is put in its place all the same.)
+    await wait(300)
     expect(popup()).toBeNull()
+    expect(underWay).toBe(0)
   })
 
   it('may be asked each time: it follows while there is nothing to lose', async () => {
@@ -581,10 +588,19 @@ describe('what back would do, told to a shell that goes back from page to page',
     expect(window.location.pathname).toBe('/one')
   })
 
-  it('says that a layer asks', async () => {
-    asks = () => true
+  it('says that a layer asks, as it is when the finger comes down', async () => {
+    let dirty = false
+    asks = () => dirty
     await boot({ calls })
     await press('open dialog')
+    expect(last()).toEqual({ does: 'web', asks: false })
+    dirty = true
+    await act(
+      async () =>
+        void window.dispatchEvent(
+          Object.assign(new Event('pointerdown'), { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 4 }),
+        ),
+    )
     expect(last()).toEqual({ does: 'web', asks: true })
   })
 

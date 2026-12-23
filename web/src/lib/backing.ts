@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, type Ref } from 'react'
+import { exits } from '@/components/ui/exitGhost'
 import { EASE, motionOk, MS } from './motion'
 import { onNavBacking, type NavBacking } from './shell'
 
@@ -110,7 +111,7 @@ interface Gesture {
 
 let gesture: Gesture | undefined
 // Back in its place first, and then asked to close.
-let asking: { timer: ReturnType<typeof setTimeout>; act: () => void } | undefined
+let asking: { timer: ReturnType<typeof setTimeout> } | undefined
 const moving = new WeakMap<BackingLayer, Moved>()
 const leaving = new WeakMap<HTMLElement, Moved>()
 
@@ -187,43 +188,62 @@ function moveTo(m: Moved, progress: number) {
   for (const a of m.running) a.currentTime = m.at * SPAN
 }
 
-function springBack(layer: BackingLayer, m: Moved, ms: number = MS.base) {
+// (What it returns puts it there at once.)
+function springBack(layer: BackingLayer, m: Moved, ms: number = MS.base): () => void {
   const done = () => {
     if (m.now !== 'back') return
     stop(m)
     if (moving.get(layer) === m) moving.delete(layer)
   }
   m.now = 'back'
-  if (m.at === 0) return done()
+  if (m.at === 0) {
+    done()
+    return done
+  }
   play(m, mix(REST, m.full, m.at), REST, { duration: ms, easing: EASE.enter })
   const mine = m.running[0]!
   mine.onfinish = () => m.running[0] === mine && done()
+  return done
 }
 
-const exit = { duration: MS.base, easing: EASE.enter, fill: 'both' } as const
+const leavesIn = () => ({ duration: MS.base, easing: EASE.enter, fill: 'both' }) as const
 
 function leave(m: Moved) {
   m.at = where(m)
   m.now = 'leaving'
-  play(m, mix(REST, m.full, m.at), m.end, exit)
-  for (const el of [m.popup, m.scrim]) if (el) leaving.set(el, m)
+  play(m, mix(REST, m.full, m.at), m.end, leavesIn())
+  const parts = [m.popup, m.scrim] as const
+  parts.forEach((el, part) => {
+    if (!el) return
+    leaving.set(el, m)
+    exits.set(el, (copy) => goesOn(m, part as 0 | 1, copy))
+  })
   // It is taken off the page when this has ended. One that is kept there is not to be found out of its place.
   setTimeout(() => forget(m), 1000)
 }
 function forget(m: Moved) {
   stop(m)
-  for (const el of [m.popup, m.scrim]) if (el && leaving.get(el) === m) leaving.delete(el)
+  for (const el of [m.popup, m.scrim]) {
+    if (!el || leaving.get(el) !== m) continue
+    leaving.delete(el)
+    exits.delete(el)
+  }
 }
 
-/** A copy takes the place of what leaves (components/ui/exitGhost): it goes on from there. */
-export function goesOn(from: HTMLElement, copy: HTMLElement) {
-  const m = leaving.get(from)
-  if (!m) return
-  const frame = from === m.scrim ? scrimFrame : popupFrame
-  const real = m.running[from === m.scrim ? 1 : 0]
-  const a = copy.animate([frame(mix(REST, m.full, m.at)), frame(m.end)], exit)
+// A copy takes the place of what leaves: it goes on from there.
+function goesOn(m: Moved, part: 0 | 1, copy: HTMLElement) {
+  const frame = part ? scrimFrame : popupFrame
+  const real = m.running[part]
+  const a = copy.animate([frame(mix(REST, m.full, m.at)), frame(m.end)], leavesIn())
   if (real?.currentTime != null) a.currentTime = real.currentTime
   real?.cancel()
+  // What is in it has been seen long since: in a copy its own fades would begin again.
+  for (const inner of copy.getAnimations?.({ subtree: true }) ?? [])
+    if (
+      (inner.effect as KeyframeEffect | null)?.target !== copy &&
+      inner.effect?.getComputedTiming().endTime !== Infinity
+    )
+      inner.finish()
 }
 
 /** A layer opens. The last one may have left in the same element. */
@@ -271,14 +291,23 @@ export function closeBy(layer: BackingLayer, act: () => void) {
   }
   clearTimeout(gesture!.silence)
   gesture = undefined
-  springBack(layer, moved, MS.fast)
+  const inPlace = springBack(layer, moved, MS.fast)
   whenOver?.()
-  asking = {
-    act,
-    timer: setTimeout(() => {
+  // Seen in its place, that is: a browser may be late with the motion, and the question stops the page as it was painted
+  // last.
+  const mine = { timer: setTimeout(settled, MS.fast) }
+  asking = mine
+  function settled() {
+    inPlace()
+    const ask = () => {
+      if (asking !== mine) return
+      clearTimeout(mine.timer)
       asking = undefined
       act()
-    }, MS.fast),
+    }
+    requestAnimationFrame(() => setTimeout(ask))
+    // (Where nothing is painted.)
+    mine.timer = setTimeout(ask, 100)
   }
 }
 
