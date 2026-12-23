@@ -231,6 +231,29 @@ describe('what the entries do', () => {
   })
 })
 
+describe('Home after a document', () => {
+  it('is not the document: a press from Me leads to a page with the bar', async () => {
+    let page = ''
+    app = await openApp((fx) => {
+      page = `${home(fx)}p/${fx.data.spaces[0].pages[0].id}`
+      return '/me'
+    })
+    await barShown()
+    await act(async () => {
+      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+      const state = { idx: idx + 1, key: 'document' }
+      window.history.pushState(state, '', page)
+      window.dispatchEvent(new PopStateEvent('popstate', { state }))
+    })
+    await settle(() => document.querySelector('.pb-title') !== null, 'the page')
+    await click(document.querySelector('header [data-slot="bar-back"]'))
+    await settle(() => where() === '/me', 'Me again')
+    await click(entry('home'))
+    await settle(() => where() === home(app!.fx), 'home')
+    expect(bar()!.dataset.state).toBe('shown')
+  })
+})
+
 describe('with the keyboard up', () => {
   it('goes away for the editor’s bar, cannot be reached then, and comes back', async () => {
     app = await openApp(home)

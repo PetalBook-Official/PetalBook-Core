@@ -1173,7 +1173,8 @@ In an app the shell draws it natively; in a browser the web draws it
   without Back have their title in the middle of the bar.
 - **What a press does** is the web's part, the same in both: another entry comes back
   to where the person was in it, with its scroll; the entry that is on goes to its
-  first page, and from there to the top.
+  first page, and from there to the top. A document is not a place that is come
+  back to: an entry leads to the last page in it that had the bar.
 - **Shell without `nav.bar`**: the web draws its own bar.
 - **The sidebar on a phone** has only the space, its places and its folders, and
   the web has no button for it where the shell draws the bar, nor on a document. Everything in it is
