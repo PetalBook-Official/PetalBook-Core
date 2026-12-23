@@ -3,13 +3,20 @@
 // so the search is done here, and the rows are drawn 50 at a time.
 
 import { LIST_COLUMN } from '@/components/layout/frames'
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
-import { Book, Pin } from 'lucide-react'
-import { useSpaces } from '@/api/hooks'
+import { useMemo, useState, useRef } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { Book, BookmarkMinus, Pin } from 'lucide-react'
+import { toast } from 'sonner'
+import { useAddSpace, useSession, useSpaces } from '@/api/hooks'
+import { AdminTabs } from '@/components/admin/AdminTabs'
+import { failureText } from '@/lib/failure'
+import { viewAsId } from '@/lib/viewAs'
+import { tsh } from '@/i18n/sharing'
+import { OpenSpaces } from './OpenSpaces'
 import type { SpaceInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
@@ -24,9 +31,10 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
 import { SpaceMark } from './SpaceMark'
 import { usePinToggle } from './usePinToggle'
-import { Rows } from '@/components/ui/motion'
+import { Rows, useOpening } from '@/components/ui/motion'
 
 export default function AllSpacesPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
   const spaces = useSpaces()
   const { current, places } = useTenant()
   const togglePin = usePinToggle()
@@ -35,6 +43,13 @@ export default function AllSpacesPage() {
   useDocumentTitle(`${t.spaces.allSpaces} · ${t.appName}`)
   const all = useMemo(() => spaces.data?.spaces ?? [], [spaces.data])
   const rows = useMemo(() => searchSpaces(all, search), [all, search])
+  // The spaces open to the organization have a tab of their own; the personal home has none, and nothing to open.
+  const place = places.find((p) => p.id === current)
+  const accounts = useSession().data?.mode === 'accounts'
+  const openOrg = accounts && viewAsId() === null && place && !place.home ? place.name : undefined
+  const [params] = useSearchParams()
+  const tab = openOrg && params.get('tab') === 'open' ? 'open' : 'mine'
+  const pane = useOpening<HTMLDivElement>(tab)
   // The spaces are those of the organization the app acts in; with several organizations it is named, as the
   // switcher of organizations names it.
   const org = places.length > 1 ? places.find((p) => p.id === current)?.name : undefined
@@ -61,7 +76,7 @@ export default function AllSpacesPage() {
         />
         <Rows aria-label={t.spaces.allSpaces} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
           {rows.slice(0, shown).map((s) => (
-            <SpaceRow key={s.id} space={s} onTogglePin={() => togglePin(s)} />
+            <SpaceRow key={s.id} space={s} org={openOrg} onTogglePin={() => togglePin(s)} />
           ))}
           {rows.length === 0 && <li className="px-2 py-4 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</li>}
         </Rows>
@@ -78,15 +93,33 @@ export default function AllSpacesPage() {
   return (
     <>
       <TopBar>
-        <BarTitle icon={PAGE_ICONS.spaces}>{t.spaces.allSpaces}</BarTitle>
-        {spaces.data && (
-          <span className="pb-fade shrink-0 text-xs text-muted-foreground">
+        <BarTitle icon={PAGE_ICONS.spaces} of={heading}>
+          {t.spaces.allSpaces}
+        </BarTitle>
+        {spaces.data && tab === 'mine' && (
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground max-md:hidden">
             {t.spaces.allSpacesSummary(all.length)}
           </span>
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-spaces-page">
-        {body}
+        <PageHeading ref={heading} note={spaces.data && tab === 'mine' && t.spaces.allSpacesSummary(all.length)}>
+          {t.spaces.allSpaces}
+        </PageHeading>
+        {openOrg && (
+          <AdminTabs
+            replace
+            label={t.spaces.allSpaces}
+            active={tab}
+            tabs={[
+              { key: 'mine', label: tsh.mine, to: '?' },
+              { key: 'open', label: tsh.openTab, to: '?tab=open' },
+            ]}
+          />
+        )}
+        <div ref={pane} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 pointer-coarse:gap-3">
+          {tab === 'open' ? <OpenSpaces key="open" org={openOrg!} /> : body}
+        </div>
       </div>
     </>
   )
@@ -94,7 +127,7 @@ export default function AllSpacesPage() {
 
 // One space in a line: its icon, its name (which truncates; the line never grows wider than the screen), the marks it
 // has, and the pin.
-function SpaceRow({ space, onTogglePin }: { space: SpaceInfo; onTogglePin: () => void }) {
+function SpaceRow({ space, org, onTogglePin }: { space: SpaceInfo; org?: string; onTogglePin: () => void }) {
   const label = space.pinned ? t.spaces.unpin(space.name) : t.spaces.pin(space.name)
   return (
     <li className={`${ROW} ${ROW_ONE}`} data-slot="all-spaces-row">
@@ -103,6 +136,11 @@ function SpaceRow({ space, onTogglePin }: { space: SpaceInfo; onTogglePin: () =>
           <SpaceMark icon={space.icon} className={ROW_MARK} fallback={<Book aria-hidden="true" />} />
         </span>
         <span className={ROW_TITLE}>{space.name}</span>
+        {org && space.openTo && (
+          <span className="max-w-[45%] shrink-0 truncate rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
+            {tsh.openTo(org)}
+          </span>
+        )}
         {space.personal && <span className="shrink-0 text-xs text-muted-foreground">{t.spaces.personal}</span>}
         {(space.storage?.cache === 'archived' || space.storage?.cache === 'restoring') && (
           <span className="shrink-0 rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
@@ -115,9 +153,37 @@ function SpaceRow({ space, onTogglePin }: { space: SpaceInfo; onTogglePin: () =>
           </span>
         )}
       </Link>
+      {space.added && viewAsId() === null && <RemoveAdded space={space} />}
       <Button variant="ghost" size="icon" aria-label={label} title={label} onClick={onTogglePin} className={ROW_MENU}>
         {space.pinned ? <Pin className="size-4 fill-current" /> : <Pin className="size-4 text-muted-foreground" />}
       </Button>
     </li>
+  )
+}
+
+// A space added from the open ones is taken out here again; the pin stays at the end of the row.
+function RemoveAdded({ space }: { space: SpaceInfo }) {
+  const toggle = useAddSpace()
+  const label = tsh.removeNamed(space.name)
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      busy={toggle.isPending}
+      onClick={() =>
+        toggle.mutate(
+          { id: space.id, add: false },
+          {
+            onSuccess: () => void toast.success(tsh.removed(space.name)),
+            onError: (e) => void toast.error(t.fmt.labeled(tsh.removeFailed, failureText(e))),
+          },
+        )
+      }
+      className={ROW_MENU}
+    >
+      <BookmarkMinus aria-hidden="true" className="size-4 text-muted-foreground" />
+    </Button>
   )
 }

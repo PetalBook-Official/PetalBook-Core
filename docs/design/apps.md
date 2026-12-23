@@ -995,7 +995,7 @@ them on desktop):
 | Name | Kind | Payload | Why |
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
-| `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
+| `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
 | `insets` | event | `{top, right, bottom, left, row?, corner?, bar?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
@@ -1077,7 +1077,8 @@ has: `⌘[` and `⌘]` on macOS, `Alt+←` and `Alt+→` elsewhere. A browser sh
 neither: its own are enough. Under a finger there may be none in sight, so from
 768 px a browser or a shell without this row, on a screen that is mainly
 touched, has one Back after the sidebar's button on a page that can go back,
-never on home. A window with this row has its group and no second Back, also
+never on home, nor in the administration, which has a frame and a way back of
+its own. A window with this row has its group and no second Back, also
 under 768 px, where its sidebar's button stays on every page.
 
 - With controls at the left all of them follow the controls as one group: in the
@@ -1161,6 +1162,9 @@ In an app the shell draws it natively; in a browser the web draws it
     "99+".
   - `canCreate`: whether a quick note can be made here. The shell dims New
     when it is false and still sends the press: the web then says why.
+  - `room` (optional): whether the page keeps the bar's height free. It is false
+    on a document page, also with a dialog or the settings over it, and from
+    768 px; it stays true on another page while a dialog only hides the bar.
 - **What the shell tells the web**: `nav.select` for every press, and `insets` with
   the height of its bar in `bottom`. Pages, notices and floating bars end above it.
 - **Where the bar is** is the shell's: `bar` in `insets` is `side` where the
@@ -1174,7 +1178,8 @@ In an app the shell draws it natively; in a browser the web draws it
   are in the page's "…" menu there, right after "Go to folder". New is dimmed, with
   the reason, where nothing can be written. (With a bar at the side they are in that,
   and not in the menu.) The shell hides its own when `visible` is false there, and
-  sends `insets` without its height.
+  sends `insets` without its height when `room` is false. While only `visible` is
+  false it keeps the height, so that the page behind a dialog holds still.
 - **The top left of a document** is one Back, in a browser as in the apps: to the
   page before in the app, else to the page's folder, at the top level to the
   space's home; an open dialog, search or history view closes first. There is no
@@ -1183,11 +1188,14 @@ In an app the shell draws it natively; in a browser the web draws it
   once the big title has scrolled out of view. **A folder** has the same, with its
   name over the list, and Back leads to the folder above where nothing is before it;
   the bar at the bottom stays.
-  To-dos and Drop have the same Back beside the sidebar's button. A phone's pages
-  without Back have their title in the middle of the bar.
+  To-dos and Drop have the same Back beside the sidebar's button. **Every list**, and
+  home, has its big title over the page and its name in the capsule at the left once
+  that has scrolled away; home's big title is the greeting, with the space's name in a
+  small line over it. Nothing stands in the middle of the bar.
 - **What a press does** is the web's part, the same in both: another entry comes back
   to where the person was in it, with its scroll; the entry that is on goes to its
-  first page, and from there to the top.
+  first page, and from there to the top. A document is not a place that is come
+  back to: an entry leads to the last page in it that had the bar.
 - **Shell without `nav.bar`**: the web draws its own bar.
 - **The sidebar on a phone** has only the space, its places and its folders, and
   the web has no button for it where the shell draws the bar, nor on a document or a folder. Everything in it is
@@ -1257,7 +1265,7 @@ its own.
 |---|---|
 | `top`, `right`, `bottom`, `left` | How far in from that edge the shell or the system covers the page. A column of the shell beside the page is in `right`, or in `left` where the window is mirrored |
 | `row` | Only where the status lies flat at the end of the top row and leaves room beside it: `top` and `height` of that row, and `right`, how much of its end the status takes. Absent or null elsewhere |
-| `corner` | How far in the round corners reach at the height of that row. Sent with `row` |
+| `corner` | How far in the round corners reach at the height of the first row. Also without `row`, on a screen with round corners and no status in the row |
 | `bar` | Where the shell draws its bar: `side` or `bottom` (§7.6). Absent: `bottom` |
 
 The shell sends the whole set together, once the window has come to rest, and
@@ -1278,6 +1286,12 @@ again whenever one of them changes.
   caller limits the height with `--layer-cap`. `edges.test.ts` fails for a new fixed
   layer that uses neither a layer nor the variables.
 
+**The bars.** A bar's ground reaches the edge; its first and last button keep clear
+of the larger of the inset on that side and `corner`, and of 12 px where both are
+less. This holds for the top bar, the format bar, the bar above the keyboard, the
+sidebar's first row and foot, and the panels. The sidebar's foot stands above
+`bottom` in a browser too.
+
 **The row.** With `row`, the top bar and the head of the sidebar stand on the
 status's own line; the bar ends 12 px before the status and starts no nearer to the
 edge than `corner`; the page begins at `top`. Under a banner over the app (view as,
@@ -1293,7 +1307,8 @@ that scrolls inside itself, which never scrolls the window.
 **The keyboard.** A dialog is centred in what the keyboard leaves in view and
 scrolls inside itself where it is taller; a sheet ends above the keyboard; the field
 with the focus is scrolled into view inside its layer, also when the keyboard
-changes its height or the window is turned. The page behind does not move. The web
+changes its height or the window is turned. The page behind does not move, also after
+a turn with the keyboard up, once the keyboard has gone. The web
 takes the keyboard from `keyboard.frame` where the shell lists that, else from
 `visualViewport`, in the apps as in a browser.
 

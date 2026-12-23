@@ -81,13 +81,6 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(localStorage.getItem('pb.lang')).toBe('en-US')
   })
 
-  it('keeps the section’s name for a screen reader only on a phone, where the chosen entry says it', async () => {
-    await open('/settings/preferences')
-    const header = dialog()!.querySelector('header')!
-    expect(header.className).toContain('phone:sr-only')
-    expect(header.querySelector('h2')!.textContent).not.toBe('')
-  })
-
   it('lists the sections in groups', async () => {
     await open('/settings/profile')
     // No platform is set up on this server: connected accounts are not offered (see unavailable.test).

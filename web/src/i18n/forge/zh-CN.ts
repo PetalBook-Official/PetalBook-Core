@@ -13,7 +13,7 @@ export const forgeZhCN: ForgeMessages = {
     failed: (name: string) => `无法连上 ${name}`,
     errors: {
       denied: (name: string) => `你没有在 ${name} 上授权。`,
-      expired: () => '这次连接已超时，或不是从此浏览器发起的。请重试。',
+      expired: () => '这次连接已超时，或不是从此处发起的。请重试。',
       provider_error: (name: string) => `${name} 拒绝了请求，或无法连接。请重试。`,
       account_in_use: (name: string) => `这个 ${name} 账号已连接到这台服务器上的另一个用户。`,
       different_account: (name: string) =>

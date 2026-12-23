@@ -98,4 +98,8 @@ describe("setting the view's text aside", () => {
   it('text that was never stored anywhere is stored now', () => {
     expect(setAsideSource('k', C)).toEqual({ stored: true, list: [C] })
   })
+  it('keeps every text set aside, however many there are', () => {
+    for (let n = 0; n < 25; n++) expect(setAsideSource('k', { rev: 'r1', text: `text ${n}` }).stored).toBe(true)
+    expect(takeOldSource('k')).toHaveLength(25)
+  })
 })

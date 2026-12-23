@@ -109,7 +109,7 @@ describe('on a phone', () => {
     await click(entry('me'))
     await settle(() => me() !== null, 'me again')
     await click(row(t.userMenu.settings))
-    await settle(() => where().startsWith('/settings/'), 'the settings')
+    await settle(() => where() === '/settings', 'the list of the settings')
   })
 
   it('has no person, sign-out or administration on "Me" without accounts, and says so by leaving them out', async () => {

@@ -9,6 +9,7 @@ import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { PasskeysSection } from '@/components/settings/PasskeysSection'
 import { Button } from '@/components/ui/button'
+import { canUsePasskeys } from '@/lib/shell'
 import { useNotice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
@@ -40,7 +41,11 @@ export default function HeldPage() {
   }
 
   return (
-    <AuthLayout title={ts.held.title} intro={ts.held.help} step={account.isPending ? 'loading' : 'ready'}>
+    <AuthLayout
+      title={ts.held.title}
+      intro={canUsePasskeys() ? ts.held.help : ts.held.helpInApp}
+      step={account.isPending ? 'loading' : 'ready'}
+    >
       {account.isPending ? (
         <AuthBars />
       ) : account.isError ? (

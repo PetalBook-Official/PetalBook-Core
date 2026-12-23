@@ -36,6 +36,7 @@ import { ts } from '@/i18n/signin'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { inShell, canUsePasskeys } from '@/lib/shell'
 
 // A person's passkeys (docs/api.md, "Account passkeys"): the list, adding one, renaming and deleting. It is also
 // the page a held session is left with, where adding the first one lifts the hold. The account's security page
@@ -244,7 +245,9 @@ export function AddPasskey({
           why === 'canceled'
             ? ts.passkeys.canceled
             : why === 'unsupported'
-              ? ts.passkeys.unsupported
+              ? inShell()
+                ? ts.passkeys.unsupportedInApp
+                : ts.passkeys.unsupported
               : ts.passkeys.failed,
         )
       }
@@ -254,7 +257,9 @@ export function AddPasskey({
 
   return (
     <>
-      {unavailable && (account.passkeys ?? []).length === 0 ? (
+      {!canUsePasskeys() ? (
+        <p className="text-sm text-muted-foreground">{ts.passkeys.unsupportedInApp}</p>
+      ) : unavailable && (account.passkeys ?? []).length === 0 ? (
         <p className="text-sm text-muted-foreground">{ts.passkeys.unavailable}</p>
       ) : (
         <form className="grid grid-cols-1 gap-3 @xl:flex @xl:items-end" onSubmit={(e) => void add(e)}>
@@ -269,7 +274,7 @@ export function AddPasskey({
               autoComplete="off"
             />
           </div>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" className="justify-self-end" disabled={busy}>
             <Plus aria-hidden="true" />
             {busy ? ts.passkeys.adding : ts.passkeys.add}
           </Button>

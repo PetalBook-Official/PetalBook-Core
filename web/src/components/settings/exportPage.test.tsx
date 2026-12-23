@@ -256,11 +256,7 @@ describe('the part an address names', () => {
 
 describe('closing the settings after a link into them', () => {
   const close = async () => {
-    await click(
-      [...document.querySelectorAll<HTMLElement>('[data-slot="settings-dialog"] button')].find(
-        (b) => b.textContent === t.settingsUi.back,
-      ),
-    )
+    await click(q('[data-slot="settings-close"]'))
     await settle(() => q('[data-slot="settings-dialog"]') === null, 'the settings to close')
   }
 

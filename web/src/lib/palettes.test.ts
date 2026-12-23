@@ -194,6 +194,51 @@ describe('palettes', () => {
   })
 })
 
+// What floats on a touch screen has a ground of its own (bars.css): the page's in the light, lighter on a dark page, mixed
+// in oklab. What is selected there, and the save state, are told by colored icons on it.
+const linear = (hex: string) =>
+  [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }) as [number, number, number]
+
+function oklab(hex: string): [number, number, number] {
+  const [r, g, b] = linear(hex)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ]
+}
+
+function oklabMix(a: string, b: string, percentOfB: number): string {
+  const [x, y] = [oklab(a), oklab(b)]
+  const t = percentOfB / 100
+  const [L, A, B] = x.map((v, i) => v * (1 - t) + y[i]! * t) as [number, number, number]
+  return oklchToHex(L, Math.hypot(A, B), (Math.atan2(B, A) * 180) / Math.PI)
+}
+
+describe('icons on a floating capsule', () => {
+  const bars: string = readFileSync('src/bars.css', 'utf8')
+
+  it('reads the dark ground the way bars.css mixes it', () => {
+    expect(bars).toContain('--bar-ground: color-mix(in oklab, var(--background), var(--foreground) 13.7%);')
+  })
+
+  for (const { palette, mode, vars } of cases) {
+    it(`${palette} ${mode}: the selected, failed and warning colors are seen on it (3:1)`, () => {
+      const ground = mode === 'dark' ? oklabMix(vars.background, vars.foreground, 13.7) : vars.background
+      const warning = vars['warning-text'] ?? mix(vars.warning, 60, vars.foreground)
+      expect(contrast(vars.primary, ground), 'primary').toBeGreaterThanOrEqual(3)
+      expect(contrast(vars.destructive, ground), 'destructive').toBeGreaterThanOrEqual(3)
+      expect(contrast(warning, ground), 'warning-text').toBeGreaterThanOrEqual(3)
+    })
+  }
+})
+
 describe('tag color chips', () => {
   // The chip tints its background with a fixed hue and keeps the foreground
   // for the text; check that on every surface a chip can sit on.

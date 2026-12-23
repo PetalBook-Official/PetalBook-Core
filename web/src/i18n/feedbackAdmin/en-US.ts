@@ -33,7 +33,7 @@ export const feedbackAdminEn: FeedbackAdminMessages = {
     diagnostics: 'Diagnostics',
     diag: {
       version: 'App version',
-      userAgent: 'Browser',
+      userAgent: 'Client',
       screen: 'Screen size',
       language: 'Language',
     },

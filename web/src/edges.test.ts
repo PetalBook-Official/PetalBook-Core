@@ -12,7 +12,7 @@ let sheet: HTMLStyleElement
 beforeEach(() => {
   sheet = document.createElement('style')
   // (Tailwind's own at-rule is not a browser's.)
-  sheet.textContent = css.replace(/@utility bleed-x/, '.bleed-x')
+  sheet.textContent = css.replace(/@utility ([\w-]+)/g, '.$1')
   document.head.appendChild(sheet)
 })
 afterEach(() => {
@@ -47,6 +47,57 @@ describe('the insets', () => {
     expect(said(page)).not.toContain('padding')
     root.setAttribute('data-edges', '')
     expect(said(page)).toContain('padding-right: var(--main-r)')
+  })
+})
+
+describe('the bars', () => {
+  it('keep their first and last buttons out of the round corners, or of what is at the sides if that is more', () => {
+    for (const side of ['left', 'right']) expect(css).toContain(`max(var(--safe-${side}), var(--corner))`)
+    const page = said(put('<main data-slot="sidebar-inset"></main>'))
+    expect(page).toMatch(/--clear-l: [^;]*var\(--bar-l, 0px\)[^;]*var\(--main-l\)/)
+    expect(page).toMatch(/--clear-r: [^;]*var\(--main-r\)/)
+    const classes = (path: string) => sources[`/src/${path}`]!
+    const bars = classes('components/layout/topBarStyles.ts')
+    for (const bar of ['topBarFrame', 'topBarPanelFrame']) {
+      const its = new RegExp(`${bar} =[^;]*`).exec(bars)![0]
+      expect(its, bar).toMatch(/pr-\[max\(0\.75rem,var\(--clear-r\)/)
+    }
+    // The strip of tools has 12 px of its own.
+    expect(classes('components/layout/frames.ts')).toMatch(/editorStrip = 'bar-clear /)
+    expect(classes('components/editor/EditorSession.tsx')).toMatch(/`\$\{editorStrip\} sticky /)
+    expect(classes('components/editor/KeyboardBar.tsx')).toMatch(/barInsets =[^;]*var\(--corner\)[^;]*var\(--corner\)/)
+  })
+  it('have a panel over the page start at its own left, and end where the window does', () => {
+    const panel = said(put('<div data-slot="peek" data-peek="overlay"></div>'))
+    expect(panel).toContain('--clear-l: 0px')
+    expect(panel).toMatch(/--clear-r: max\(0px, calc\(var\(--corner\) - var\(--safe-right\)\)\)/)
+  })
+  it('have a panel laid out over a keyboard begin under the top of the window, and be that much less high', () => {
+    expect(said(put('<div data-slot="peek"></div>'))).toContain('--kb-top: max(var(--safe-top), var(--viewas-h))')
+    const shell = sources['/src/components/editor/EditorSession.tsx']!
+    expect(shell).toContain('data-[keyboard-shell]:top-(--kb-top)')
+    expect(shell).toContain('data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))]')
+  })
+  it('have the close button and the foot of a panel at the right keep out of the round corners', () => {
+    const panel = put(
+      '<div data-layer="sheet" data-side="right"><div data-slot="sheet-footer"></div><button data-slot="sheet-close"></button></div>',
+    )
+    const clear = /max\([\d.]+rem, calc\(var\(--corner\) - var\(--safe-right\)\)\)/
+    expect(said(panel.querySelector('[data-slot="sheet-close"]')!)).toMatch(clear)
+    expect(said(panel.querySelector('[data-slot="sheet-footer"]')!)).toMatch(clear)
+  })
+  it("have the sidebar's foot above what is at the bottom of the window, in a browser too", () => {
+    expect(css).toMatch(/--side-foot: var\(--safe-bottom\);/)
+    for (const slot of ['sidebar-footer', 'admin-foot']) {
+      const el = put(
+        `<div data-slot="sidebar-container"><aside><div data-slot="${slot}"></div></aside></div>`,
+      ).querySelector(`[data-slot="${slot}"]`)!
+      expect(said(el), slot).toMatch(/padding-bottom: max\([^;]*var\(--side-foot\)\)/)
+      expect(said(el), slot).toMatch(/padding-left: max\(0\.75rem, [^;]*var\(--corner\)/)
+    }
+    const head = put('<div data-slot="sidebar-container"><div data-slot="sidebar-head"></div></div>').firstElementChild!
+    root.setAttribute('data-corner', '')
+    expect(said(head)).toMatch(/margin-left: [^;]*var\(--corner\)/)
   })
 })
 

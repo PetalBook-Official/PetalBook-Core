@@ -17,9 +17,9 @@ export const oauthEn: OAuthMessages = {
     clientLabel: 'The app’s address',
     redirectLabel: 'After you decide, you go back to',
     redirectHelp: (host: string) =>
-      `Your browser is sent to ${host}, and the authorization code with it. If you do not know this address, do not allow.`,
+      `You will be sent to ${host}, with the authorization code. If you do not know this address, do not allow.`,
     punycode:
-      'Part of this address starts with xn--, which a browser may show as letters that look like another site’s. Be extra careful.',
+      'Part of this address starts with xn--, which may be shown as letters that look like another site’s. Be extra careful.',
     access: 'Access',
     accessNames: { read: 'Read only', write: 'Read and write' },
     accessHelp: 'Read only can look; read and write can also create, change and move pages.',

@@ -1,11 +1,18 @@
 import { useState, type ReactNode } from 'react'
 import { cn } from 'cn'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { useIsMobile } from '@/hooks/use-mobile'
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
 // A dialog on a computer, a sheet that rises from the bottom on a phone. The body scrolls inside it; the
 // actions (`footer`) stay in view under it. Footer buttons carry words only: icons are for actions on a page.
+// It is one dialog whose looks follow the window, so what is typed in it stays when a phone is turned or folded.
 export function ResponsiveDialog({
   open,
   onOpenChange,
@@ -21,46 +28,15 @@ export function ResponsiveDialog({
   children: ReactNode
   footer?: ReactNode
 }) {
-  const mobile = useIsMobile()
-  const body = (
-    <div data-slot="dialog-body" className="-mx-4 max-h-[min(60vh,32rem)] min-w-0 overflow-y-auto px-4">
-      {children}
-    </div>
-  )
-  const actions = footer && (
-    <div
-      data-slot="dialog-footer"
-      className={cn(
-        // On a phone the actions wrap in a row, each growing to share it: two sit side by side, three wrap.
-        'flex flex-wrap gap-2 *:flex-[1_1_8rem] sm:flex-row sm:justify-end sm:*:flex-none',
-        mobile ? 'border-t p-4' : '-mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4',
-      )}
-    >
-      {footer}
-    </div>
-  )
-  if (mobile)
-    return (
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="bottom" className="gap-0 rounded-t-xl [--layer-cap:92%]">
-          <SheetHeader>
-            <SheetTitle>{title}</SheetTitle>
-            {description && <SheetDescription>{description}</SheetDescription>}
-          </SheetHeader>
-          <div className="min-h-0 overflow-y-auto px-4 pb-4">{children}</div>
-          {actions}
-        </SheetContent>
-      </Sheet>
-    )
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent scroll className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        {body}
-        {actions}
+        <DialogBody className="block sm:max-h-[min(60vh,32rem)]">{children}</DialogBody>
+        {footer && <DialogFooter>{footer}</DialogFooter>}
       </DialogContent>
     </Dialog>
   )

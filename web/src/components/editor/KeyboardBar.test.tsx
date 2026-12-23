@@ -1091,7 +1091,7 @@ describe('on a phone', () => {
     expect(mark()).toBeNull()
     await act(async () => void editorOf().commands.insertContent('甲'))
     await settle(() => mark() !== null, 'the mark')
-    expect(mark()!.textContent).toMatch(/未保存/)
+    expect(mark()!.querySelector('button')!.getAttribute('aria-label')).toMatch(/正在保存/)
     await resize({ height: 800 })
     await wait(500)
     expect(low()).toBe(false)

@@ -23,7 +23,8 @@ import { toolbarOf } from './block/BlockHandleLayer'
 // Where there is no visual viewport there is no keyboard, and nothing is done.
 //
 // The shell is placed across the room the page has in the flow (its parent), or, given a `host` (the panel of a side
-// peek), across that.
+// peek), across that. How far down it begins (`--kb-top`) is the stylesheet's: a panel's bar has nothing of the window's
+// top in it, so its shell starts under that (edges.css).
 
 export const SHELL_ATTR = 'data-keyboard-shell'
 
@@ -93,9 +94,15 @@ export function useKeyboardShell(
     let left = NaN
     let width = NaN
     const place = () => {
+      // Inside its line and padding, which is what the place keeps clear at the window's sides (edges.css).
+      const box = getComputedStyle(host)
+      const edge = (side: 'Left' | 'Right') =>
+        (parseFloat(box[`border${side}Width`]) || 0) + (parseFloat(box[`padding${side}`]) || 0)
       const r = host.getBoundingClientRect()
-      if (r.left !== left) shell.style.setProperty('--kb-left', `${(left = r.left)}px`)
-      if (r.width !== width) shell.style.setProperty('--kb-width', `${(width = r.width)}px`)
+      const x = r.left + edge('Left')
+      const w = r.width - edge('Left') - edge('Right')
+      if (x !== left) shell.style.setProperty('--kb-left', `${(left = x)}px`)
+      if (w !== width) shell.style.setProperty('--kb-width', `${(width = w)}px`)
     }
     // (In the page's own pixels: a browser may zoom the page out for a moment while the phone turns.)
     const inView = () => (vv.scale === 1 ? vv.height : vv.height * vv.scale)

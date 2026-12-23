@@ -2,8 +2,8 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 import { useLocation } from 'react-router'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { DownloadsButton } from '@/components/downloads/DownloadsButton'
-import { topBarCentered, topBarFrame, topBarPanelFrame } from './topBarStyles'
-import { BackButton, useCanGoBack } from './BackButton'
+import { topBarFrame, topBarPanelFrame } from './topBarStyles'
+import { BackButton, useCanGoBack, type Up } from './BackButton'
 import { useBarMove } from './topBarMove'
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -65,7 +65,7 @@ export function TopBar({
   // What scrolls under the bar, where that is not the page itself: another bar under this one has the fade then.
   under?: Under
   // Where Back goes when the app has no page before this one.
-  up?: string
+  up?: Up
   // Closes what is open over the page, in the place of going back.
   onBack?: () => void
   // The page has Back on a phone though it is no document.
@@ -106,8 +106,6 @@ export function TopBar({
   // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
   const grab = titleBar.on && !titleBar.banner && !panel
 
-  // A phone's page with no Back has its title in the middle.
-  const centered = phone && !panel && !titleBar.on && !backOnly
   // What the fit tells where Back and the name stand (topBarMove).
   const kept = useRef<() => void>(() => {})
 
@@ -184,7 +182,7 @@ export function TopBar({
     }
   }, [controlsAtEnd, grab, panel])
 
-  const keep = useBarMove(bar, `${back} ${centered}`, phone || coarse)
+  const keep = useBarMove(bar, `${back}`, phone || coarse)
   useLayoutEffect(() => {
     kept.current = keep
   }, [keep])
@@ -193,9 +191,8 @@ export function TopBar({
     <header
       ref={bar}
       data-fold="0"
-      data-centered={centered ? '' : undefined}
       data-stands="frame"
-      className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame} ${centered ? topBarCentered : ''}`}
+      className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}
       {...row}
     >
       {!panel && <WindowButtons where="topbar" />}
@@ -207,11 +204,9 @@ export function TopBar({
         className={
           panel
             ? 'flex shrink-0 items-center gap-2'
-            : centered
-              ? 'col-start-2 row-start-1 flex min-w-0 items-center justify-center gap-2'
-              : // With Back in it on a phone, the least width is that much more, or no name would be left; not so much more that large
-                // text runs over the screen.
-                `flex flex-1 items-center gap-2 ${phone && back ? 'min-w-40 fold-4:min-w-[min(7rem,max(4rem,33vw))]' : 'min-w-28 fold-4:min-w-16'}`
+            : // With Back in it on a phone, the least width is that much more, or no name would be left; on the last step no
+              // more than Back and the save state take (bars.css), so that large text does not run over the screen.
+              `flex flex-1 items-center gap-2 ${phone && back ? 'min-w-48 fold-4:min-w-[min(7rem,max(calc(var(--bar-button,2.25rem)*2+0.5rem),30vw))]' : back ? 'min-w-28 fold-4:min-w-24' : 'min-w-28 fold-4:min-w-16'}`
         }
       >
         {panel ? (
@@ -219,7 +214,7 @@ export function TopBar({
         ) : (
           <>
             {back && <BackButton up={up} onBack={onBack} />}
-            <div data-slot="bar-name" className={`flex min-w-0 items-center gap-2 ${centered ? '' : 'flex-1'}`}>
+            <div data-slot="bar-name" className="flex min-w-0 flex-1 items-center gap-2">
               {children}
             </div>
           </>
@@ -231,7 +226,7 @@ export function TopBar({
         ref={end}
         data-slot="bar-actions"
         data-stands="frame"
-        className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''} ${centered ? 'col-start-3 row-start-1 justify-self-end' : ''}`}
+        className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}
       >
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && (

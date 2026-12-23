@@ -58,6 +58,7 @@ import { chunk } from '@/lib/chunk'
 import { MANUAL, MAX_ORDER } from '@/lib/manualOrder'
 import { useWorkingCopy } from '@/components/views/useWorkingCopy'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
@@ -210,6 +211,9 @@ export function ViewSwitch({
 }) {
   const [shown, show] = useListDetails()
   const fold = useBarFold()
+  const phone = useIsMobile()
+  // A phone has one button for the views from the start, with the rest beside it; on the last step the two are one menu.
+  const modesFrom = phone ? FOLD.secondary : FOLD.switches
   const item = (m: ListViewMode, label: string, Icon: typeof ListIcon) => (
     <button
       key={m}
@@ -240,22 +244,56 @@ export function ViewSwitch({
   // the views themselves. Its button is there from the first step that has something for it.
   const sortIn = !!sort && fold >= FOLD.sort
   const createIn = !!create && fold >= FOLD.create
-  const modesIn = fold >= FOLD.switches
+  const modesIn = fold >= modesFrom
   // With something that has no other place, the button is there however wide the bar is.
   const always = details.length > 0 || newPage !== undefined
-  const first = sort ? FOLD.sort : create ? FOLD.create : FOLD.switches
+  const first = sort ? FOLD.sort : create ? FOLD.create : modesFrom
+  // The views as the lines of a menu: each with its icon, and a tick at the present one.
+  const choices = (
+    <DropdownMenuRadioGroup
+      value={mode}
+      onValueChange={(v) => {
+        // The layout that is already checked stays: picking it again is not a way to switch it off.
+        if (v !== mode) onChange(v as ListViewMode)
+      }}
+    >
+      {modes.map(([m, label, Icon]) => (
+        <DropdownMenuRadioItem key={m} value={m} disabled={disabled} closeOnClick>
+          <Icon />
+          {label}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
   return (
     <>
-      {/* While the bar has room, one button per view; as it folds, one button that opens the same choices (and the
-          sort and the new folder), so the actions never run over the title. */}
-      <div
-        role="group"
-        aria-label={t.view.label}
-        aria-busy={disabled || undefined}
-        className={`flex ${topBarGroup} ${hideFrom[FOLD.switches]}`}
-      >
-        {modes.map(([m, label, Icon]) => item(m, label, Icon))}
-      </div>
+      {phone ? (
+        <DropdownMenu>
+          {/* It opens while the list is busy too: its lines wait. */}
+          <DropdownMenuTrigger
+            aria-label={t.view.label}
+            title={t.view.label}
+            aria-busy={disabled || undefined}
+            className={`${topBarButton} ${hideFrom[FOLD.secondary]}`}
+          >
+            <Current className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-40">
+            {choices}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        // While the bar has room, one button per view; as it folds, one button that opens the same choices (and the
+        // sort and the new folder), so the actions never run over the title.
+        <div
+          role="group"
+          aria-label={t.view.label}
+          aria-busy={disabled || undefined}
+          className={`flex ${topBarGroup} ${hideFrom[FOLD.switches]}`}
+        >
+          {modes.map(([m, label, Icon]) => item(m, label, Icon))}
+        </div>
+      )}
       {/* The menu itself always opens: what in it needs the list (the views, the sort) waits while the list is busy,
           and what does not (a new folder) is there as its own button was. */}
       <DropdownMenu>
@@ -267,22 +305,7 @@ export function ViewSwitch({
           {modesIn ? <Current className="size-4" /> : <MoreHorizontal className="size-4" />}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-40">
-          {modesIn && (
-            <DropdownMenuRadioGroup
-              value={mode}
-              onValueChange={(v) => {
-                // The layout that is already checked stays: picking it again is not a way to switch it off.
-                if (v !== mode) onChange(v as ListViewMode)
-              }}
-            >
-              {modes.map(([m, label, Icon]) => (
-                <DropdownMenuRadioItem key={m} value={m} disabled={disabled} closeOnClick>
-                  <Icon />
-                  {label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          )}
+          {modesIn && choices}
           {newPage && (
             <>
               {modesIn && <DropdownMenuSeparator />}
@@ -736,7 +759,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     write && scope && dateKey !== '' && dateKey !== CREATED && !creating
       ? (day: Day) => void newPage({ [dateKey]: day })
       : undefined
-  const folderTitle = useRef<HTMLHeadingElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const folderName =
     source.kind === 'folder' && source.folder !== '' ? baseName(source.folder) : (ops?.spaceName ?? t.nav.rootFolder)
   const icon = PAGE_ICONS[source.kind === 'recent' ? 'recent' : source.kind === 'tag' ? 'tags' : 'search']
@@ -854,14 +877,22 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
           )
         }
       >
-        {source.kind === 'folder' ? (
-          // While something is selected the count takes this place on a phone (the selection bar).
-          <div className={`flex min-w-0 ${selection.keys.size > 0 && ops && selectable ? 'fold-3:hidden' : ''}`}>
-            {phone ? <BarPageTitle of={folderTitle} text={folderName} /> : <Breadcrumbs folder={source.folder} />}
-          </div>
-        ) : (
-          <BarTitle icon={icon}>{title}</BarTitle>
-        )}
+        {/* While something is selected the count takes this place on a phone (the selection bar). */}
+        <div
+          className={`flex min-w-0 items-center gap-2 ${selection.keys.size > 0 && ops && selectable ? 'fold-3:hidden' : ''}`}
+        >
+          {source.kind === 'folder' ? (
+            phone ? (
+              <BarPageTitle of={heading} text={folderName} />
+            ) : (
+              <Breadcrumbs folder={source.folder} />
+            )
+          ) : (
+            <BarTitle icon={icon} of={heading}>
+              {title}
+            </BarTitle>
+          )}
+        </div>
       </TopBar>
 
       <PeekBeside column={columnWidth} setColumn={setColumn}>
@@ -879,17 +910,12 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             ref={listing}
             className={`mx-auto w-full flex-1 px-2 py-4 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' || ranged ? 'max-w-[96rem]' : 'max-w-3xl'}`}
           >
+            {/* A narrow window has no path and no name in the middle of its bar: the list says its name here, and the bar
+              once this has gone under it. */}
+            <PageHeading ref={heading} className="px-2">
+              {source.kind === 'folder' ? folderName : title}
+            </PageHeading>
             {above && <div className="mb-2">{above}</div>}
-            {/* A narrow window has no path: the folder says its name here, and in the bar once this has gone under it. */}
-            {source.kind === 'folder' && phone && (
-              <h1
-                ref={folderTitle}
-                data-slot="folder-title"
-                className="mb-3 px-2 text-2xl font-semibold tracking-tight wrap-anywhere"
-              >
-                {folderName}
-              </h1>
-            )}
             {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
               wraps when there is no room, so a phone does not spend a row on a lone "+". */}
             <div

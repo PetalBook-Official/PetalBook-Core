@@ -482,7 +482,7 @@ describe('the dialog of one group keeps its actions in the footer', () => {
     expect(dlg().querySelector('[data-slot="dialog-header"]')!.textContent).toContain('Design')
   })
 
-  it('puts Save in the footer, not in the body, with Delete on the left and Close after it', async () => {
+  it('puts Save in the footer, not in the body, with Delete on the left and Close before it', async () => {
     await open()
     const body = dlg().querySelector('[data-slot="dialog-body"]')!
     expect(button(ta.save, body)).toBeNull()
@@ -490,8 +490,8 @@ describe('the dialog of one group keeps its actions in the footer', () => {
     expect(button(ta.close, footer())).not.toBeNull()
     expect([...footer().querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
       ta.delete,
-      ta.save,
       ta.close,
+      ta.save,
     ])
   })
 

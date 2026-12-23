@@ -21,13 +21,13 @@ let go: NavigateFunction
 let still = false
 const moved: { what: string; frames: Keyframe[] }[] = []
 const real = { media: window.matchMedia, rect: Element.prototype.getBoundingClientRect }
-// jsdom lays nothing out: a list's name is in the middle, a document's beside Back.
+// jsdom lays nothing out: the name is told to stand further along in a bar that has no Back.
 const at = (el: Element) => {
   const bar = el.closest('header')
   if (el === bar) return 0
   const slot = (el as HTMLElement).dataset.slot
   if (slot === 'bar-back') return 12
-  if (slot === 'bar-name') return bar!.hasAttribute('data-centered') ? 150 : 56
+  if (slot === 'bar-name') return bar!.querySelector('[data-slot="bar-back"]') ? 56 : 150
   return 0
 }
 
@@ -53,14 +53,18 @@ beforeEach(async () => {
     go = useNavigate()
     return (
       <Routes>
-        <Route path="/s/a/recent" element={<TopBar key="list">Recent</TopBar>} />
+        <Route path="/s/a" element={<TopBar key="list">Home</TopBar>} />
         <Route path="/s/a/p/1" element={<TopBar key="page">Page</TopBar>} />
+        <Route path="/s/a/p/2" element={<p>no bar</p>} />
+        {/* One bar kept over both, as a page that changes under it. */}
+        <Route path="/" element={<TopBar key="kept">Home</TopBar>} />
+        <Route path="/s/a/p/3" element={<TopBar key="kept">Folder</TopBar>} />
       </Routes>
     )
   }
   await act(async () =>
     root.render(
-      <MemoryRouter initialEntries={['/s/a/recent']}>
+      <MemoryRouter initialEntries={['/s/a']}>
         <Pages />
       </MemoryRouter>,
     ),
@@ -87,11 +91,50 @@ describe('from one page’s bar to the next', () => {
     expect(of('bar-back')).toContainEqual({ opacity: 0, translate: '-8px 0' })
   })
 
-  it('takes it back to the middle', async () => {
+  it('takes it back again', async () => {
     await to('/s/a/p/1')
     moved.length = 0
-    await to('/s/a/recent')
+    await to('/s/a')
     expect(of('bar-name')).toContainEqual({ translate: '-94px 0' })
+  })
+
+  it('does not start from a place left long ago', async () => {
+    let now = 1000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    await to('/s/a/p/2')
+    now += 101
+    moved.length = 0
+    await to('/s/a/p/1')
+    expect(of('bar-name')).toEqual([])
+    clock.mockRestore()
+  })
+
+  it('moves inside a bar that stays, as its page changes', async () => {
+    await to('/')
+    moved.length = 0
+    await to('/s/a/p/3')
+    expect(of('bar-name')).toContainEqual({ translate: '94px 0' })
+  })
+
+  // The name goes 44 px on as the button comes in before it.
+  const intoTheBar = async () => {
+    moved.length = 0
+    const rect = Element.prototype.getBoundingClientRect
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const r = rect.call(this)
+      return new DOMRect((this as HTMLElement).dataset.slot === 'bar-name' ? r.x + 44 : r.x, 0, 0, 0)
+    }
+    await act(async () => void host.querySelector('header')!.prepend(document.createElement('i')))
+    return of('bar-name')
+  }
+
+  it('moves as something comes into the bar, such as the sidebar’s button', async () => {
+    expect(await intoTheBar()).toContainEqual({ translate: '-44px 0' })
+  })
+
+  it('moves nothing for a mouse on a wide screen', async () => {
+    await act(async () => setWidth(1024, false))
+    expect(await intoTheBar()).toEqual([])
   })
 
   it('moves nothing for less motion', async () => {

@@ -42,15 +42,6 @@
     .bar-strip[data-scrolled]::after {
         opacity: 1;
     }
-    /* What is in it has 12 px at its ends by itself. Where the screen's corners are round, or a camera is beside it, it
-       takes the rest; the ground still reaches the edge. */
-    .bar-ends {
-        padding-inline: max(
-                0px,
-                calc(max(var(--corner), var(--safe-left)) - var(--bar-l, 0px) - var(--main-l) - 0.75rem)
-            )
-            max(0px, calc(max(var(--corner), var(--safe-right)) - var(--main-r) - 0.75rem));
-    }
     /* A page with no top bar: what scrolls under the strip of the system's status goes in the same way, not at an edge. */
     html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
         --fade: min(1.125rem, var(--safe-top));
@@ -114,6 +105,10 @@
         padding-inline: 0.875rem;
         line-height: 2.25rem;
     }
+    /* With the save state at its end it is a circle of that alone until the name opens out. */
+    [data-slot="bar-page-title"][data-end] {
+        padding-inline: 0;
+    }
 
     /* Buttons that belong together share one ground: 38 px round buttons of 36. */
     [data-slot="bar-actions"] {
@@ -123,7 +118,7 @@
         display: flex;
         flex-shrink: 0;
         align-items: center;
-        gap: 0.25rem;
+        gap: min(0.5rem, 2.5vw);
         height: 2.375rem;
         padding-inline: 0.3125rem;
     }
@@ -159,9 +154,48 @@
         overflow-y: visible;
     }
     .bar-capsule button {
+        min-width: 2.75rem;
         border: 3px solid transparent;
         border-radius: 9999px;
         background-clip: padding-box;
+    }
+
+    /* ---- what is selected ----
+       Told by the icon alone, without a ground: the theme color, and a shape (a heavier line, a solid star), since the
+       color by itself is too near the muted one of the others. Every ground is painted with `--muted`. No element names
+       here: the rule for the system's colors below has the same weight and comes later. */
+    :is(.bar-group, .bar-capsule) [aria-pressed="true"] {
+        --muted: transparent;
+        color: var(--primary);
+    }
+    :is(.bar-group, .bar-capsule) [aria-pressed="true"] > svg {
+        stroke-width: 2.75;
+    }
+    .bar-group [data-slot="favorite-star"][aria-pressed="true"] > svg {
+        fill: currentColor;
+        color: inherit;
+    }
+    /* A press has a ground for as long as it lasts. */
+    :is(.bar-group, .bar-capsule) [aria-pressed]:active {
+        background-color: color-mix(in oklab, var(--bar-ground), var(--foreground) 8%);
+    }
+}
+
+/* A phone with large text: a round button of the top bar takes no more of the screen's width than this (it changes
+   nothing at a normal size), so that Back, the buttons and the save state still fit side by side. */
+@media (pointer: coarse) and (max-width: 767px) {
+    header[data-fold] {
+        --bar-button: min(2.25rem, 12vw);
+    }
+    header[data-fold] :is(.bar-button:not(.px-3), [data-slot="save-state"]) {
+        max-width: var(--bar-button);
+        max-height: var(--bar-button);
+    }
+    header[data-fold] :is(.bar-button, [data-slot="save-state"])::after {
+        inset: min(0px, calc((100% - min(2.75rem, 14vw)) / 2));
+    }
+    header[data-fold] :is([data-slot="bar-page-title"][data-end], .bar-group[data-n="1"]:not([role="toolbar"])) {
+        height: var(--bar-button);
     }
 }
 

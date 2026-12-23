@@ -41,6 +41,9 @@ export function ConflictDialog({
   const header = useRef<HTMLDivElement>(null)
   // An older copy kept in this browser: taking the server's version is the default.
   const when = info.older ? absoluteTime(new Date(info.older.savedAt).toISOString()) : ''
+  // Of any copy kept in this browser: when it was written.
+  const dated = (heading: string) =>
+    info.writtenAt === undefined ? heading : t.fmt.note(heading, absoluteTime(new Date(info.writtenAt).toISOString()))
   // The full text is asked for one conflict at a time: another one starts folded.
   const [fullFor, setFullFor] = useState<ConflictInfo | null>(null)
   const full = fullFor === info
@@ -102,7 +105,7 @@ export function ConflictDialog({
             <div className="grid gap-3 md:grid-cols-2">
               <ConflictVersion
                 side="mine"
-                heading={info.older ? c.olderMine(when) : draft ? c.draftMine : c.mine}
+                heading={info.older ? c.olderMine(when) : dated(draft ? c.draftMine : c.mine)}
                 fields={shownFields}
                 rows={rows?.mine}
               />
@@ -115,7 +118,7 @@ export function ConflictDialog({
             </div>
           </Swap>
         </DialogBody>
-        <DialogFooter className="gap-2 sm:justify-between">
+        <DialogFooter>
           <Button
             type="button"
             variant={suggested === 'theirs' ? 'default' : 'outline'}

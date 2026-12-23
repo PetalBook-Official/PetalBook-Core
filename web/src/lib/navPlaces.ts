@@ -12,7 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { isSettingsPath } from '@/components/settings/useSettings'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
-import { activeEntry, type NavPlace } from './navEntries'
+import { activeEntry, isDocumentPath, type NavPlace } from './navEntries'
 import { isAdminPath } from './realm'
 
 interface Kept {
@@ -180,7 +180,8 @@ export function useNavPlaces({
     covered.current = false
     here.current = key
     last.current = { addr, pathname, key }
-    if (places && isPlace(active)) memory.places.set(active, { to: addr, key })
+    // A document is not a place to come back to: it has no bar, so a press could only lead there and Back out again.
+    if (places && isPlace(active) && !isDocumentPath(pathname)) memory.places.set(active, { to: addr, key })
     if (before && !isAdminPath(before.pathname) && isAdminPath(pathname))
       keepReturn({ to: before.addr, y: memory.scrolls.get(before.key) ?? 0, person, tenant })
     const want = memory.going?.to === addr ? memory.going : null

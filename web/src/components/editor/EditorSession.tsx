@@ -1,6 +1,14 @@
 import { usePresence } from '@/hooks/usePresence'
 import { editorColumn, editorStrip, editorToolbarColumn, sourceColumn } from '@/components/layout/frames'
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type CSSProperties,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
@@ -22,6 +30,7 @@ import {
   keys,
   usePageLinks,
   useSpaceApiOf,
+  useActiveSpace,
   useSpacePermissions,
   useTags,
   useUsedSources,
@@ -33,7 +42,15 @@ import type { Page, PageMeta } from '@/api/types'
 import type { VersionContent } from '@/diff'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import { planRestore, type Content } from '@/editor/draftRestore'
-import { draftRefFor, draftStoreFor, loadDraft, parseSavedMarker, savedMarkerKey } from '@/editor/draftStore'
+import {
+  draftRefFor,
+  draftStoreFor,
+  loadDraft,
+  parseSavedMarker,
+  savedMarkerKey,
+  type StoredDraft,
+} from '@/editor/draftStore'
+import { offer } from '@/editor/keptDrafts'
 import { LateBound } from '@/editor/lateBound'
 import { LiveDraft } from '@/editor/liveDraft'
 import {
@@ -46,7 +63,6 @@ import {
   type ConflictInfo,
   type Fields,
 } from '@/editor/saveController'
-import type { SaveSnapshot } from '@/editor/saveController'
 import type { SourceHandle } from '@/source/SourceEditor'
 import {
   dropOldSource,
@@ -79,7 +95,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
 import { arrive } from '@/components/ui/arrive'
-import { Reveal, useOpening } from '@/components/ui/motion'
+import { Reveal } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { chunk } from '@/lib/chunk'
 import { setEditableQuietly } from '@/components/editor/editable'
@@ -123,7 +139,8 @@ import { headingAnchorsOf } from '@/components/editor/headingAnchors'
 import { findLink, LinkReport, pageLinksOf, type PageLinkTarget } from '@/components/editor/pageLinks'
 import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
-import { SaveIndicator } from '@/components/editor/SaveIndicator'
+import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
+import { useCalmSave } from '@/components/editor/useCalmSave'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
 import { SystemFields } from '@/components/editor/SystemFields'
@@ -141,6 +158,10 @@ import { onPageSaved } from '@/lib/pageEvents'
 import { pageWidthOf, useDefaultWidth, type PageWidth } from '@/lib/pageWidth'
 import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
+import { LostAccess } from '@/components/sharing/lostAccess'
+import { LostBar } from '@/components/sharing/LostBar'
+import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
+import { ShareDialog } from '@/components/sharing/ShareDialog'
 import { t } from '@/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
 import { inPlace } from '@/lib/place'
@@ -256,16 +277,21 @@ function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; o
 
 // Leaving the editor commits what was typed, which can take a moment. A slow
 // one gets a notice that does not block anything (the list refreshes by itself
-// when the file is written); one that fails says where the text is.
-function watchLeave(done: Promise<void>, c: SaveController, id: string) {
+// when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
+// text, shows it to the person: the editor that had it is gone.
+function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
   // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too.
-  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) return
+  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) {
+    if (c.hasUnsaved()) rescue?.()
+    return
+  }
   const toastId = `leave-${id}`
   const slow = setTimeout(() => toast.loading(t.editor.leaving, { id: toastId }), 700)
   void done.finally(() => {
     clearTimeout(slow)
     toast.dismiss(toastId)
     const err = c.getSnapshot().error
+    if (rescue && c.hasUnsaved()) return rescue()
     if (c.state === 'error') {
       // Text that never reached the server is in this browser; a draft that did
       // is the server's to write to the file.
@@ -282,9 +308,6 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string) {
 
 // What scrolls under a bar of the editor: the source text, the rich pane beside it, the panel of a peek, or the page (which
 // does so in the window, or in its own scroller while the bar at the bottom is up).
-// Without the top bar (`low`) only these are still said.
-const LOUD = new Set<SaveSnapshot['state']>(['dirty', 'error', 'conflict'])
-
 const underNothing: Under = () => null
 const underSource: Under = (bar) => ({
   box: bar.closest('[data-editor-shell]')?.querySelector('.cm-scroller'),
@@ -355,9 +378,17 @@ export function EditorSession({
   })
   // What this browser kept is the text of someone who could write; it is not offered back.
   const [local] = useState(() => (write ? loadDraft(ref) : null))
-  const [restore] = useState(() =>
-    planRestore(write ? initial : file, local, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md))),
-  )
+  const [{ restore, unreadable }] = useState(() => {
+    const plan = (draft: StoredDraft | null) =>
+      planRestore(write ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+    try {
+      return { restore: plan(local), unreadable: null }
+    } catch (e) {
+      if (!local) throw e
+      // A draft with a body this version cannot read: the page opens as if there were none.
+      return { restore: plan(null), unreadable: local }
+    }
+  })
   const content: Content | null = restore.kind === 'file' ? null : restore.content
   const [fields, setFields] = useState<Fields>(() => (content ? content.fields : fieldsOf(initial.meta)))
   // What has been typed, readable when a request runs (see LiveDraft).
@@ -365,6 +396,11 @@ export function EditorSession({
   const [conflict, setConflict] = useState<ConflictInfo | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
+  // The Share dialog, and the space as it is shared: not in a peek, which has the bar of a side panel.
+  const [shareOpen, setShareOpen] = useState(false)
+  const shared = useActiveSpace().spaces.find((s) => s.id === space)
+  const lost = useContext(LostAccess)
+  const canShare = useCanShare() && !peek && !!shared && !lost
   // The reminder picker of the page: opened by the bell of the bar, the page's menu and the reminder line.
   const [remindOpen, setRemindOpen] = useState(false)
   const remindBell = useRef<HTMLButtonElement>(null)
@@ -458,6 +494,18 @@ export function EditorSession({
       }),
   )
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  // Said in full once: where the bar is narrow its status is an icon alone.
+  const nowhere = snapshot.state === 'error' && !controller.keptHere && controller.hasUnsaved()
+  const nowhereToast = `nowhere-${initial.id}`
+  useEffect(() => {
+    if (!nowhere) return
+    toast.error(t.editor.save.notKept, { id: nowhereToast, description: t.editor.save.notKeptHint, duration: 12_000 })
+    return () => void toast.dismiss(nowhereToast)
+  }, [nowhere, nowhereToast])
+  // Reads the whole page as a save would write it (the header with the values as edited, then the body as Markdown),
+  // while the editor is there; what it returns holds that in memory for the person to copy. Null: nothing to read, or
+  // text of the source view that does not read, which that view holds whole.
+  const rescueWhole = useRef<() => (() => void) | null>(() => null)
 
   // Declared before useEditor on purpose: React runs cleanups in declaration
   // order, so the unsaved content is captured while the editor still exists.
@@ -505,9 +553,17 @@ export function EditorSession({
       clearTimeout(late)
       offBack()
       window.removeEventListener('keydown', onKeyDown)
-      watchLeave(controller.detach(), controller, initial.id)
+      const done = controller.detach()
+      watchLeave(done, controller, initial.id, controller.keptHere ? null : rescueWhole.current())
     }
   }, [controller, initial.id])
+
+  // Before anything is stored: what this page cannot open stays, and its owner is shown the words of it.
+  useEffect(() => {
+    if (!unreadable) return
+    drafts.hold(unreadable.token)
+    offer(unreadable)
+  }, [unreadable, drafts])
 
   // Once, on open: show the draft that was found, or raise the conflict it implies.
   useEffect(() => {
@@ -723,9 +779,11 @@ export function EditorSession({
     if (blocker.state !== 'blocked') return
     const message = lostOnLeave.current
       ? t.modes.leaveBroken
-      : controller.state === 'conflict'
-        ? t.editor.leaveConflict
-        : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
+      : !controller.keptHere && controller.hasUnsaved()
+        ? t.editor.leaveNotKept
+        : controller.state === 'conflict'
+          ? t.editor.leaveConflict
+          : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
     if (window.confirm(message)) blocker.proceed()
     else blocker.reset()
   }, [blocker, controller])
@@ -879,25 +937,32 @@ export function EditorSession({
     setNarrowTo(sv.broken ? 'source' : 'rich')
   const { noteRichChange, noteHeaderChange, settle, hasProblem, landed, brokenText } = sv
   // The session ends (the sign-in page then replaces the editor): what was typed and is not on the server must be in
-  // a local draft. It is written now; when the browser cannot store it, the whole page as a save would write it (the
-  // header with the values as edited, then the body as Markdown) is held in memory for the sign-in page to offer.
-  // Text of the source view that does not read is left to that view, which holds it whole.
+  // a local draft. It is written now; when the browser cannot store it, the whole page is held in memory for the
+  // sign-in page to offer.
   useEffect(
     () =>
       onSignedOut(() => {
-        if (controller.persistNow() !== false || hasProblem()) return
-        try {
-          const base = controller.page
-          const body = live.read().body ?? controller.shownBody
-          const save = buildSave(base, { ...live.fields, body: undefined }, () => base.body)
-          const header = save ? headerText(save.meta) : (base.header ?? headerText(base.meta))
-          rescueText({ ref, title: live.fields.title, text: composeFile(header, body) })
-        } catch {
-          // The editor is already gone: there is nothing left to read.
-        }
+        if (controller.persistNow() === false) rescueWhole.current()?.()
       }),
-    [controller, live, ref, hasProblem],
+    [controller],
   )
+  useEffect(() => {
+    rescueWhole.current = () => {
+      if (hasProblem()) return null
+      try {
+        const base = controller.page
+        const body = live.read().body ?? controller.shownBody
+        const save = buildSave(base, { ...live.fields, body: undefined }, () => base.body)
+        const header = save ? headerText(save.meta) : (base.header ?? headerText(base.meta))
+        const text = composeFile(header, body)
+        const title = live.fields.title
+        return () => rescueText({ ref, title, text })
+      } catch {
+        // The editor is already gone: there is nothing left to read.
+        return null
+      }
+    }
+  }, [controller, live, ref, hasProblem])
   useEffect(() => {
     brokenNow.current = brokenText
   }, [brokenText])
@@ -1241,8 +1306,25 @@ export function EditorSession({
       shown = was.mode === 'rich' ? sourcePane.current : was.mode === 'source' ? richScroller.current : null
     if (shown) arrive([shown])
   }, [mode, historyOpen, pageScroller, richScroller])
-  // What became of the text, said in the bar.
-  const saveStatus = useOpening<HTMLDivElement>(snapshot.state)
+  // Where the text is, as the page shows it: calmer than what it is (useCalmSave).
+  const shownSave = useCalmSave(snapshot)
+  const saveState = {
+    snapshot: shownSave,
+    draftSafe: !controller.hasUnsaved(),
+    kept: controller.keptHere,
+    savedAt: controller.savedAt,
+  }
+  const saveIcon = readOnly ? null : (
+    <SaveIndicator
+      {...saveState}
+      // After the path: room for what its tap area reaches past it, or a full bar counts as too full.
+      className={phone ? '' : 'pointer-coarse:mr-1'}
+      onRetry={() => void controller.retry()}
+      onOpenConflict={() => setConflictOpen(true)}
+    />
+  )
+  // Not safe yet: a failure, a conflict, or still on its way.
+  const unsafe = shownSave.state !== 'saved' && shownSave.state !== 'drafted'
 
   // "Save version" has something to do when there is text or a draft that is
   // not the file yet, and the request is not already out.
@@ -1259,24 +1341,20 @@ export function EditorSession({
         ref={shellRef}
         data-editor-shell
         data-low={low || undefined}
-        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-0 data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-(--vvh) data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
+        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
       >
-        {/* What the bar says that must not go unseen: that the text is not saved, or that nothing gets through. */}
-        {low && LOUD.has(snapshot.state) && (
+        {!readOnly && <SaveNews {...saveState} />}
+        {/* What the bar says that must not go unseen: that the text is not saved yet, or that nothing gets through. */}
+        {low && unsafe && (
           <div
             data-slot="low-status"
             className={cn(
-              'absolute right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) px-3 py-1.5 shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in',
+              'absolute right-[max(0.75rem,var(--safe-right),var(--corner))] z-30 flex items-center rounded-full bg-(--bar-ground) shadow-(--bar-shadow) motion-safe:animate-in motion-safe:fade-in',
               // (Below the format bar, where that is what is at the top.)
-              keyboardBar ? 'top-[calc(var(--app-top)+0.25rem)]' : 'top-[calc(var(--app-top)+3.25rem)]',
+              keyboardBar || readOnly ? 'top-[calc(var(--app-top)+0.25rem)]' : 'top-[calc(var(--app-top)+3.25rem)]',
             )}
           >
-            <SaveIndicator
-              snapshot={snapshot}
-              draftSafe={!controller.hasUnsaved()}
-              onRetry={() => void controller.retry()}
-              onOpenConflict={() => setConflictOpen(true)}
-            />
+            {saveIcon}
           </div>
         )}
         <TopBar
@@ -1286,27 +1364,21 @@ export function EditorSession({
           onBack={historyOpen ? () => setHistoryOpen(false) : undefined}
           actions={
             <>
-              {/* Status, not buttons: plain text on the same 40 px line, and only the icon where the bar is narrow. */}
-              <div
-                ref={saveStatus}
-                data-slot="bar-status"
-                onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
-                className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px] fold-1:[&>button]:min-h-10 fold-1:[&>button]:min-w-10 fold-1:[&>button]:justify-center`}
-              >
-                {readOnly ? (
+              {/* A peek's name is in the page: its save state starts the actions. */}
+              {peek && saveIcon && <BarGroup>{saveIcon}</BarGroup>}
+              {/* A status, not a button: plain text on the same line, and only the icon where the bar is narrow. */}
+              {readOnly && (
+                <div
+                  data-slot="bar-status"
+                  onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
+                  className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px]`}
+                >
                   <span className="inline-flex items-center gap-1 text-xs" title={t.permissions.readOnlyNote}>
                     <Lock className="size-3.5" />
                     {t.permissions.readOnly}
                   </span>
-                ) : (
-                  <SaveIndicator
-                    snapshot={snapshot}
-                    draftSafe={!controller.hasUnsaved()}
-                    onRetry={() => void controller.retry()}
-                    onOpenConflict={() => setConflictOpen(true)}
-                  />
-                )}
-              </div>
+                </div>
+              )}
               <BarGroup>
                 <StarButton
                   target={{ kind: 'page', target: page.id }}
@@ -1360,6 +1432,7 @@ export function EditorSession({
                     <span className={hideFrom[FOLD.words]}>{t.editor.saveVersion}</span>
                   </Button>
                 )}
+                {canShare && !historyOpen && <ShareButton onClick={() => setShareOpen(true)} />}
                 {!historyOpen && (
                   <PageMenu
                     page={page.id}
@@ -1381,6 +1454,7 @@ export function EditorSession({
                     onHistory={openHistory}
                     onBacklinks={peek ? undefined : toggleBacklinks}
                     onRemind={remindAvailable ? () => setRemindOpen(true) : undefined}
+                    onShare={canShare ? () => setShareOpen(true) : undefined}
                     onSave={() => void controller.commit()}
                     onMove={() => setMoveOpen(true)}
                     onDelete={() => setDeleteOpen(true)}
@@ -1398,12 +1472,20 @@ export function EditorSession({
               of={titleRef}
               // The tools are out of sight, and cover nothing, while the keyboard has a bar of its own.
               under={keyboardBar ? null : toolbar}
+              within={keyboardBar ? pageScroller : null}
               text={fields.title.trim() || t.editor.untitled}
+              end={saveIcon}
             />
           ) : (
-            <Breadcrumbs folder={page.folder} currentLast={false} />
+            <>
+              <Breadcrumbs folder={page.folder} currentLast={false} />
+              {saveIcon}
+            </>
           )}
         </TopBar>
+        <Reveal edge open={lost} className="shrink-0">
+          {lost && <LostBar text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />}
+        </Reveal>
 
         {/* On a wide screen the backlinks stand to the right of the page and make room for themselves. */}
         <div
@@ -1532,7 +1614,7 @@ export function EditorSession({
                   mode === 'source'
                     ? 'hidden'
                     : mode === 'split'
-                      ? `min-h-0 min-w-0 overflow-y-auto border-l ${sv.broken ? 'opacity-50' : ''}`
+                      ? `min-h-0 min-w-0 overflow-y-auto border-l [--clear-l:0px] ${sv.broken ? 'opacity-50' : ''}`
                       : 'flex flex-1 flex-col'
                 }
               >
@@ -1720,6 +1802,14 @@ export function EditorSession({
           info={conflict}
           onKeepMine={keepMine}
           onUseTheirs={useTheirs}
+        />
+      )}
+      {canShare && shared && (
+        <ShareDialog
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          space={shared}
+          page={fields.title.trim() || t.editor.untitled}
         />
       )}
       {!readOnly && (

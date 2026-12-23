@@ -61,9 +61,14 @@ export interface PhoneApp {
 
 export async function openApp(
   path: string | ((fx: FixtureServer) => string),
-  options: FixtureOptions & { width?: number; coarse?: boolean; signedOut?: boolean } = {},
+  options: FixtureOptions & {
+    width?: number
+    coarse?: boolean
+    signedOut?: boolean
+    state?: (fx: FixtureServer) => unknown
+  } = {},
 ): Promise<PhoneApp> {
-  const { width = 390, coarse = false, signedOut = false, ...fixtures } = options
+  const { width = 390, coarse = false, signedOut = false, state, ...fixtures } = options
   const realFetch = globalThis.fetch
   const realMedia = window.matchMedia
   setWidth(width, coarse)
@@ -75,7 +80,7 @@ export async function openApp(
   markSignedIn()
   if (!signedOut && (fixtures.mode ?? 'accounts') === 'accounts')
     await api.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
-  window.history.pushState({}, '', typeof path === 'function' ? path(fx) : path)
+  window.history.pushState(state?.(fx) ?? {}, '', typeof path === 'function' ? path(fx) : path)
   const { installWindowEdges } = await import('@/lib/windowEdges')
   const uninstallEdges = installWindowEdges()
   const { default: App } = await import('@/App')

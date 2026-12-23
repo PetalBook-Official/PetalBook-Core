@@ -5,6 +5,7 @@ import { has } from '@/lib/shell'
 import { EASE, flow, motionOk } from '@/lib/motion'
 import { isDocumentPath, isFolderPath } from '@/lib/navEntries'
 import { t } from '@/i18n'
+import { justWentBack } from './BackButton'
 
 // The button that opens and closes the sidebar lives in two places: in the
 // sidebar's own header, and in the page's top bar while the sidebar is out of
@@ -96,6 +97,11 @@ export function SidebarToggle({
       aria-expanded={isMobile ? openMobile : state === 'expanded'}
       className={`${PLAIN} ${LOOK[where]} ${className ?? SIZE[where]}`}
       onClick={hand}
+      // The second press of a double press on Back lands here on a phone: it is not a press of this button. (The
+      // keyboard's has no count.)
+      onClickCapture={(e) => {
+        if (where === 'topbar' && isMobile && e.detail > 0 && justWentBack()) e.stopPropagation()
+      }}
     />
   )
 }

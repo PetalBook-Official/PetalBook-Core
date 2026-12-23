@@ -57,7 +57,7 @@ export function SourcePresetsDialog({
             {error}
           </p>
         </Reveal>
-        <DialogFooter className="gap-2 sm:justify-between">
+        <DialogFooter className="sm:justify-between">
           <Button
             type="button"
             variant="ghost"

@@ -25,7 +25,8 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
-import { rowId, useEditorListbox, useCaretPlace } from '../editorListbox'
+import { useAtCursor } from '../atCursor'
+import { rowId, useEditorListbox } from '../editorListbox'
 import {
   availableCommands,
   labelOf,
@@ -254,7 +255,7 @@ function Open({
         ref={list}
         role="listbox"
         aria-label={t.slash.label}
-        className={cn('min-h-0 overflow-y-auto overscroll-contain p-1', dock ? 'px-2 pt-0 pb-2' : 'max-h-72')}
+        className={cn('overflow-y-auto overscroll-contain p-1', dock ? 'min-h-0 px-2 pt-0 pb-2' : 'max-h-72 min-h-0')}
       >
         {body}
       </div>
@@ -281,9 +282,9 @@ function Open({
   )
 }
 
-// At the cursor (useCaretPlace).
+// At the cursor (atCursor.ts): drawn again when the page scrolls or resizes and when a keyboard comes or goes.
 function Floating({ editor, to, children }: { editor: Editor; to: number; children: ReactNode }) {
-  const pos = useCaretPlace(editor, to)
+  const pos = useAtCursor(editor, to)
   return createPortal(
     <div
       className="fixed z-50 flex w-[min(22rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"

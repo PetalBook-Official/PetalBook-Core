@@ -438,7 +438,7 @@ function Crumbs({
       ref={bar}
       data-slot="admin-topbar"
       data-stands="frame"
-      className={`bar-line bar-strip sticky top-0 z-20 hidden h-(--topbar-h) shrink-0 items-center border-b bg-background/85 pt-(--app-top) pr-[max(2rem,calc(max(var(--safe-right),var(--corner))-var(--main-r)),var(--row-end))] pb-(--topbar-under) backdrop-blur md:flex ${className}`}
+      className={`bar-line bar-strip sticky top-0 z-20 hidden h-(--topbar-h) shrink-0 items-center border-b bg-background/85 pt-(--app-top) pr-[max(2rem,var(--clear-r),var(--row-end))] pb-(--topbar-under) backdrop-blur md:flex ${className}`}
       {...row}
     >
       {children}

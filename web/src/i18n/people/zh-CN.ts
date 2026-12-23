@@ -22,11 +22,12 @@ export const peopleZhCN = {
   alreadyIn: '已在其中',
   selected: (n: number) => `已选 ${n} 个`,
   clearSelected: '清空已选',
+  unpick: (name: string) => `取消选择 ${name}`,
   addSelected: (n: number) => `添加 ${n} 个`,
   adding: '正在添加……',
   addedN: (n: number) => `已添加 ${n} 个`,
   csv: {
-    help: '每行一人。列：用户名或邮箱、角色。请先检查，确认无误后再添加。文件仅在你的浏览器中读取。',
+    help: '每行一人。列：用户名或邮箱、角色。请先检查，确认无误后再添加。文件仅在此设备上读取。',
     helpTenant:
       '每行一人。列：邮箱或用户名、角色、姓名、组（多个组用分号隔开）。已有账号的用户将加入组，新的邮箱将收到邀请。',
     chooseFile: '选择文件',

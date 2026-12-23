@@ -530,7 +530,7 @@ describe.each([375, 768])('at %i px', (width) => {
     }
   }
 
-  it('shows the new-space form inside the window, with the folder field and stacked buttons', async () => {
+  it('shows the new-space form inside the window, with the folder field and buttons that wrap', async () => {
     await shown()
     await openMenu(t.spaces.new)
     await click(item(t.spaces.new))
@@ -544,8 +544,7 @@ describe.each([375, 768])('at %i px', (width) => {
     await type(field(t.spaces.pathLabel), LONG)
     expect(box.querySelector('form')!.className).toContain('min-w-0')
     const footer = box.querySelector('[data-slot="dialog-footer"]')!
-    expect(footer.className).toContain('flex-col-reverse')
-    expect(footer.className).toContain('sm:flex-row')
+    expect(footer.className).toContain('dialog-foot')
     for (const b of footer.querySelectorAll('button')) expectCompactHit(b)
     expect(checkbox(t.spaces.useFolder)!.closest('label')!.className).toContain('pointer-coarse:min-h-11')
   })

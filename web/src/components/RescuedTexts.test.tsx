@@ -55,13 +55,27 @@ describe('text kept in memory when the session ended', () => {
     await act(async () => button(t.modes.rescued.dismiss).click())
     expect(el.textContent).toBe('')
   })
-  it('keeps one entry per page: the newest text wins, other pages stay', async () => {
-    rescueText({ ref: 'u/s/p', title: 'A', text: 'first' })
+  it('keeps both texts of a page rescued twice, unless one holds the other', async () => {
+    const texts = () => rescuedTexts().map((x) => x.text)
+    rescueText({ ref: 'u/s/p', title: 'A', text: 'first\n' })
     rescueText({ ref: 'u/s/q', title: 'B', text: 'other page' })
     rescueText({ ref: 'u/s/p', title: 'A', text: 'second' })
-    expect(rescuedTexts().map((x) => x.text)).toEqual(['other page', 'second'])
+    expect(texts()).toEqual(['first\n', 'other page', 'second'])
+    // Typed on: the longer one has it all.
+    rescueText({ ref: 'u/s/p', title: 'A', text: 'first, and more\n' })
+    expect(texts()).toEqual(['other page', 'second', 'first, and more\n'])
+    rescueText({ ref: 'u/s/p', title: 'A', text: 'first' })
+    expect(texts()).toEqual(['other page', 'second', 'first, and more\n'])
+    // The same body under another title is another text.
+    rescueText({ ref: 'u/s/p', title: 'C', text: 'second' })
+    expect(
+      rescuedTexts()
+        .filter((x) => x.text === 'second')
+        .map((x) => x.title),
+    ).toEqual(['A', 'C'])
+    expect(new Set(rescuedTexts().map((x) => x.at)).size).toBe(4)
     await show()
-    expect([...el.querySelectorAll('textarea')].map((x) => x.value)).toEqual(['other page', 'second'])
+    expect(el.querySelectorAll('textarea')).toHaveLength(4)
   })
   it('lets each one go with a fade, the last one too', async () => {
     exitGhostSwitch.off = false

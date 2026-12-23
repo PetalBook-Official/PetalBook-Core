@@ -9,6 +9,7 @@ export const reverifyEn: ReverifyMessages = {
   passkeyCanceled: 'The passkey check was not completed. You can try again, or use another way.',
   passkeyFailed: 'The passkey did not verify.',
   passkeyUnsupported: 'This browser or this address cannot use passkeys. Use another way.',
+  passkeyUnsupportedInApp: 'Passkeys cannot be used in the app yet.',
   noPasskey: 'You have no passkey you can use.',
   passwordLabel: 'Password',
   passwordHelp: 'The password you sign in with.',

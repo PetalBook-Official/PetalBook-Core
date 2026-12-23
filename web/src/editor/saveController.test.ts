@@ -208,6 +208,17 @@ describe('autosave stores a draft, never the file', () => {
   })
 })
 
+describe('when what the server has was written', () => {
+  it('is the draft’s time while it holds one, else the file’s', async () => {
+    const t = setup()
+    expect(t.c.savedAt).toBe('2026-11-21T08:30:00Z')
+    t.edit({ title: '新' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ updated: '2026-11-22T00:00:00Z' })
+    expect(t.c.savedAt).toBe('2026-11-22T00:00:00Z')
+  })
+})
+
 describe('typing without a pause', () => {
   // One edit every 300 ms for `ms`: the pause of 1.5 s never comes.
   const typeFor = async (t: ReturnType<typeof setup>, ms: number, each?: () => Promise<void> | void) => {

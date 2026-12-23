@@ -64,6 +64,11 @@ export async function printPage(): Promise<void> {
 }
 export const inPhoneApp = phoneShell
 
+// Passkeys. A phone app's page is not at the server's address, so its web view can use none of the server's passkeys,
+// though it has the API. A shell that gains `passkey.get` and `passkey.create` changes this one answer (and
+// lib/webauthn then calls them).
+export const canUsePasskeys = () => !phoneShell()
+
 // Follows the shell's word on whether the window is the one in use; null where the shell does not say.
 export function onAppFocus(handler: (focused: boolean) => void): (() => void) | null {
   if (!hasEvent('app.focus')) return null
@@ -84,6 +89,9 @@ export interface NavBar {
   unread: number
   // Whether the page now may take a quick note.
   canCreate: boolean
+  // Whether the page keeps the bar's height free, also while the bar is not on the screen (under a dialog). False on
+  // a document page and from 768 px.
+  room?: boolean
 }
 export const setNavBar = (bar: NavBar) => void call('nav.bar', bar)
 

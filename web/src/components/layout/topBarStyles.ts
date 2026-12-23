@@ -11,11 +11,11 @@ const base =
  *  from the window's left edge the bar begins. Where the system's status shares the row, the bar ends before it (edges.css). On a touch screen the icon of every button in it is 20 px, whatever the
  *  button says (bar-icons, index.css). */
 export const topBarFrame =
-  'bar-icons bar-line bar-strip sticky top-0 z-30 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background/85 pt-(--app-top) pr-[max(0.75rem,calc(max(var(--safe-right),var(--corner))-var(--main-r)),var(--row-end))] pb-(--topbar-under) pl-[max(0.75rem,calc(var(--safe-left)-var(--main-l)),calc(var(--row-l,0px)-var(--bar-l,0px)-var(--main-l)))] backdrop-blur'
+  'bar-icons bar-line bar-strip sticky top-0 z-30 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background/85 pt-(--app-top) pr-[max(0.75rem,var(--clear-r),var(--row-end))] pb-(--topbar-under) pl-[max(0.75rem,var(--clear-l),calc(var(--row-l,0px)-var(--bar-l,0px)-var(--main-l)))] backdrop-blur'
 
 /** The head of a side panel: as tall as the bar, inside the panel, with nothing of the window's top to clear. */
 export const topBarPanelFrame =
-  'bar-icons bar-strip relative z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background pl-2 pr-[max(0.5rem,var(--corner))]'
+  'bar-icons bar-strip relative z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background pr-[max(0.75rem,var(--clear-r))] pl-3'
 
 /** A square icon button: 36 px, a 44 px tap area on touch. On a phone it has no border: three or four boxes side by side fill
  *  the bar and crowd the page's name, and the icon alone says as much (the tap area stays). */
@@ -38,10 +38,3 @@ export const topBarStatus = 'inline-flex h-9 items-center gap-1 text-xs text-mut
  *  screen a circle as the others are (bars.css), with an icon of 20 px. Else its icon is 24. */
 export const topBarBack =
   'bar-button relative inline-flex size-9 shrink-0 touch-hit items-center justify-center rounded-lg max-md:rounded-full text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent'
-/** A phone's bar whose page has no Back: the title in the middle of the whole bar. Three columns, the sides as wide as
- *  what stands in them and equal while there is room, so that a title that fits is exactly in the middle; a longer one
- *  takes the free room, moves off the middle and is then cut. Columns cannot overlap: it is never over a button. (The
- *  least widths still overflow a bar that is too narrow, which is what folds it: TopBar. The middle one is small: a
- *  wider one would push a short title off the middle beside three buttons.) */
-export const topBarCentered =
-  'grid! grid-rows-1 grid-cols-[minmax(max-content,1fr)_minmax(4rem,auto)_minmax(max-content,1fr)]'

@@ -92,8 +92,11 @@ A change of theme or palette touches every element. A transition on each of them
 | Tools of the editing bar, as it widens or narrows (`Rows`) | 200 ms | 150 ms |
 | Top bar, while a phone held sideways is typed on | 200 ms, `ease-move` | 200 ms, `ease-move` |
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
+| A page of the settings over their list (narrower than 768 px) | 250 ms, `ease-move`, from the right | 200 ms, `ease-leave`, to the right |
 
 A dialog whose code is read when it is asked for opens when it is there, with its own motion.
+
+The list of the settings stays under the page that covers it, so it is where it was when the page goes; the row of that page has the focus and is marked for a second. A step back or forward that the browser has drawn itself (a swipe, `lib/swiped`) has no motion of the app's, and neither has one of a browser that does not say whether it did.
 
 ### The button of the sidebar
 
@@ -101,9 +104,9 @@ It stands in the head of the open sidebar, or in the top bar while the sidebar i
 
 ### Back and the name in the bar
 
-On a phone, and on a wider screen that is mainly touched, Back and the page's name go from where they stood to where they stand in 200 ms, `ease-move`: from a list, whose title is in the middle, to a document, whose name is beside Back, and back again, and within one bar when Back or the sidebar's button comes or goes. Back that was not there comes from 8 px to the left; a name that was not there fades in. Each page draws a bar of its own, so the bar that leaves says where the two were and the next one starts them there; a motion that is under way goes on. A mouse on a wide screen, and less motion, see them in place at once.
+On a phone, and on a wider screen that is mainly touched, Back and the page's name go from where they stood to where they stand in 200 ms, `ease-move`: from a page without Back to one that has it, and back again, and within one bar when Back or the sidebar's button comes or goes. Back that was not there comes from 8 px to the left; a name that was not there fades in. Each page draws a bar of its own, so the bar that leaves says where the two were and the next one starts them there; a motion that is under way goes on. A mouse on a wide screen, and less motion, see them in place at once.
 
-A document's or a folder's name beside Back comes when its big title has scrolled out of view and goes when it is back, in 200 ms, fading and rising 4 px; with less motion it is there or not.
+A folder's or a list's name in the bar comes when its big title has scrolled out of view and goes when it is back, in 200 ms, fading and rising 4 px; with less motion it is there or not. A document's name opens out of the capsule of its save state, sideways, in the same time; with less motion at once.
 
 The star of a page fills with its color, and empties, in 200 ms; with less motion at once.
 

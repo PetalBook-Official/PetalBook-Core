@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { forgetPlaces } from '@/lib/navPlaces'
+import type { FixtureServer } from '@/api/fixtures/server'
+import { installDomShims, settle } from '@/testing/harness'
+import { openApp, type PhoneApp } from '@/testing/phoneApp'
+
+// A list on a phone has its name over the list, and in the capsule of the bar once that has scrolled away
+// (docs/design/apps.md §7.6). Home's big title is its greeting, with the space's
+// name over it; nothing stands in the middle of the bar.
+
+beforeAll(installDomShims)
+
+let app: PhoneApp | undefined
+beforeEach(() => {
+  localStorage.clear()
+  forgetPlaces()
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+})
+afterEach(async () => {
+  await app?.close()
+  app = undefined
+  window.history.replaceState(null, '', '/')
+})
+
+const base = (fx: FixtureServer) => `/s/${fx.data.spaces[0].info.id}`
+const tag = (fx: FixtureServer) => fx.data.spaces[0].pages.flatMap((p) => p.meta.tags ?? [])[0]!
+
+const LISTS: [string, (fx: FixtureServer) => string][] = [
+  ['recent', (fx) => `${base(fx)}/recent`],
+  ['a tag', (fx) => `${base(fx)}/t/${encodeURIComponent(String(tag(fx)))}`],
+  ['a search', (fx) => `${base(fx)}/search?q=a`],
+  ['a search of every space', (fx) => `${base(fx)}/search?q=a&scope=all`],
+  ['tags', (fx) => `${base(fx)}/tags`],
+  ['folders', (fx) => `${base(fx)}/folders`],
+  ['spaces', () => '/spaces'],
+  ['to-dos', () => '/todos'],
+  ['drop', () => '/drop'],
+  ['check', (fx) => `${base(fx)}/check`],
+  ['import', (fx) => `${base(fx)}/import`],
+]
+
+const heading = () => document.querySelector<HTMLElement>('[data-slot="page-heading"] h1')
+const capsule = () => document.querySelector<HTMLElement>('header [data-slot="bar-page-title"]')
+const centered = () => document.querySelector('header[data-fold]')!.hasAttribute('data-centered')
+
+describe('the name of a list on a phone', () => {
+  it.each(LISTS)('is over the list and in the capsule, once as a heading (%s)', async (_, path) => {
+    app = await openApp(path)
+    await settle(() => heading() !== null && capsule() !== null, 'the name')
+    expect(heading()!.textContent).not.toBe('')
+    expect(capsule()!.textContent).toBe(heading()!.textContent)
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    expect(centered()).toBe(false)
+  })
+
+  it.each([
+    ['tags', (fx: FixtureServer) => `${base(fx)}/tags`],
+    ['folders', (fx: FixtureServer) => `${base(fx)}/folders`],
+    ['spaces', () => '/spaces'],
+  ])('has the count under it and not in the bar (%s)', async (_, path) => {
+    app = await openApp(path)
+    await settle(() => document.querySelector('[data-slot="page-heading"] p') !== null, 'the count')
+    const note = document.querySelector('[data-slot="page-heading"] p')!.textContent!
+    const inBar = [...document.querySelectorAll('header span')].filter((s) => s.textContent === note)
+    expect(inBar.every((s) => s.className.split(' ').includes('max-md:hidden'))).toBe(true)
+  })
+
+  it.each(LISTS)('is in the bar alone from 768 px (%s)', async (_, path) => {
+    app = await openApp(path, { width: 768 })
+    await settle(() => document.querySelector('header h1') !== null, 'the name')
+    expect(heading()).toBeNull()
+    expect(capsule()).toBeNull()
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+  })
+})
+
+describe('home on a phone', () => {
+  const line = () => document.querySelector<HTMLElement>('[data-slot="home"] [data-slot="space-name"]')
+
+  it('has the greeting for its title, the space’s name over it and in the capsule', async () => {
+    let name = ''
+    app = await openApp((fx) => {
+      name = fx.data.spaces[0].info.name
+      return `${base(fx)}/`
+    })
+    await settle(() => line() !== null && capsule() !== null, 'the name')
+    expect(line()!.textContent).toBe(name)
+    expect(capsule()!.textContent).toBe(name)
+    expect(centered()).toBe(false)
+    const titles = document.querySelectorAll('h1')
+    expect(titles).toHaveLength(1)
+    expect(titles[0]!.getAttribute('data-slot')).toBe('greeting')
+    expect(line()!.compareDocumentPosition(titles[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has neither from 768 px, where the sidebar says which space it is', async () => {
+    app = await openApp((fx) => `${base(fx)}/`, { width: 768 })
+    await settle(() => document.querySelector('header h1') !== null, 'the title')
+    expect(line()).toBeNull()
+    expect(capsule()).toBeNull()
+  })
+})

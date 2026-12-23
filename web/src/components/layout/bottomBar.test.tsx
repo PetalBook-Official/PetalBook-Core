@@ -108,6 +108,17 @@ describe('where the bar is', () => {
     expect(document.documentElement.dataset.bottomBar).toBe('shown')
   })
 
+  it('is still away when the settings of a document were loaded again', async () => {
+    app = await openApp(
+      '/settings/profile',
+      // What the history holds of the entry after a reload: the page under the settings.
+      { state: (fx) => ({ usr: { from: `${home(fx)}p/${fx.data.spaces[0].pages[0].id}` }, key: 'settings', idx: 1 }) },
+    )
+    await barShown()
+    expect(bar()!.dataset.state).toBe('away')
+    expect(document.documentElement.dataset.bottomBar).toBeUndefined()
+  })
+
   it('is not on the pages around the app', async () => {
     app = await openApp((fx) => `${home(fx)}p/${fx.data.spaces[0].pages[0].id}/print`)
     await settle(() => document.querySelector('[data-slot="print-bar"]') !== null, 'the print view')
@@ -231,6 +242,29 @@ describe('what the entries do', () => {
   })
 })
 
+describe('Home after a document', () => {
+  it('is not the document: a press from Me leads to a page with the bar', async () => {
+    let page = ''
+    app = await openApp((fx) => {
+      page = `${home(fx)}p/${fx.data.spaces[0].pages[0].id}`
+      return '/me'
+    })
+    await barShown()
+    await act(async () => {
+      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+      const state = { idx: idx + 1, key: 'document' }
+      window.history.pushState(state, '', page)
+      window.dispatchEvent(new PopStateEvent('popstate', { state }))
+    })
+    await settle(() => document.querySelector('.pb-title') !== null, 'the page')
+    await click(document.querySelector('header [data-slot="bar-back"]'))
+    await settle(() => where() === '/me', 'Me again')
+    await click(entry('home'))
+    await settle(() => where() === home(app!.fx), 'home')
+    expect(bar()!.dataset.state).toBe('shown')
+  })
+})
+
 describe('with the keyboard up', () => {
   it('goes away for the editor’s bar, cannot be reached then, and comes back', async () => {
     app = await openApp(home)
@@ -285,7 +319,7 @@ describe('in a shell that draws the bar', () => {
     await settle(() => told().at(-1)?.canCreate === true, 'the state')
     expect(bar()).toBeNull()
     expect(document.documentElement.dataset.bottomBar).toBeUndefined()
-    expect(told().at(-1)).toEqual({ active: 'home', visible: true, unread: 0, canCreate: true })
+    expect(told().at(-1)).toEqual({ active: 'home', visible: true, unread: 0, canCreate: true, room: true })
     // Its drawer has no button: what is in it is on Home and on Me.
     expect(document.querySelector(`[data-sidebar="trigger"]`)).toBeNull()
     await act(async () => shell!.emit('nav.select', { id: 'me' }))
@@ -294,6 +328,8 @@ describe('in a shell that draws the bar', () => {
     await act(async () => shell!.emit('nav.select', { id: 'search' }))
     await settle(() => document.querySelector('[data-search-dialog]') !== null, 'the search')
     await settle(() => told().at(-1)?.visible === false, 'the bar under it')
+    // A dialog over a page that keeps the bar's room: a shell is to hold the page still.
+    expect(told().at(-1)?.room).toBe(true)
     await act(async () => shell!.emit('nav.select', { id: 'nonsense' }))
     expect(where()).toBe('/me')
     await app.close()
@@ -352,8 +388,18 @@ describe('in a shell that draws the bar', () => {
     await settle(() => document.querySelector('a[href*="/p/"]') !== null, 'the list')
     await click(document.querySelector('a[href*="/p/"]'))
     await settle(() => told().at(-1)?.visible === false, 'on the document')
+    expect(told().at(-1)?.room).toBe(false)
+    // The settings over it: still a document under them.
+    await act(async () => {
+      window.history.pushState({}, '', '/settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(told().at(-1)).toMatchObject({ visible: false, room: false })
+    await act(async () => window.history.back())
+    await settle(() => !where().startsWith('/settings'), 'the document again')
     await act(async () => window.history.back())
     await settle(() => told().at(-1)?.visible === true, 'on the list again')
+    expect(told().at(-1)?.room).toBe(true)
   })
 
   it('is not to show it beside the sidebar of a wider page', async () => {

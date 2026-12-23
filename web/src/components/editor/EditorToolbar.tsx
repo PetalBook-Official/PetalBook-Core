@@ -185,7 +185,6 @@ function TableMenu({
         data-editor-menu=""
         {...props.content}
         align="start"
-        collisionPadding={8}
         className="min-w-64 max-w-[calc(100vw-1rem)]"
       >
         <CellItems editor={editor} cell={cell} />
@@ -305,7 +304,6 @@ export function EditorToolbar({
               {...moreMenu.content}
               align="end"
               className="min-w-64 max-w-[calc(100vw-1rem)]"
-              collisionPadding={8}
             >
               {gone.map((ids) => (
                 <div key={ids[0]} className="contents">

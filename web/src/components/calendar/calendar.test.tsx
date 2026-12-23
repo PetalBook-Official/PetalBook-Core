@@ -247,7 +247,8 @@ describe('the calendar', () => {
       const before = listQueries().length
       await click(byLabel(tcal.calendar.nextWeek))
       await settle(() => listQueries().length > before, 'the next week')
-      expect(byLabel(t.view.calendar)).not.toBeNull()
+      // The views are one button on a phone.
+      expect(byLabel(t.view.label)).not.toBeNull()
     })
   })
 })

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { useSession, useSpacePermissions } from '@/api/hooks'
 import { NOTIFY_KINDS } from '@/api/types'
@@ -12,6 +12,7 @@ import { t } from '@/i18n'
 import { CARD_EDGE } from '@/lib/density'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { BarTitle } from './BarTitle'
+import { PageHeading } from './PageHeading'
 import { useNamedBelow } from './PhoneTitle'
 import { TopBar } from './TopBar'
 
@@ -36,17 +37,22 @@ export function RouteWaiting({
 }) {
   const name = title?.()
   const named = useNamedBelow()
+  const phone = useIsMobile()
+  // On a phone the name is over the page, as the page will have it, and the bar has none yet.
+  const over = phone && !below ? name : undefined
+  const heading = useRef<HTMLHeadingElement>(null)
   const bar =
     below && named ? null : (
-      <TopBar ownBack={back}>
-        {name && icon && (
-          <BarTitle icon={icon} behindBack={back}>
-            {name}
-          </BarTitle>
-        )}
-      </TopBar>
+      <TopBar ownBack={back}>{name && icon && !over && <BarTitle icon={icon}>{name}</BarTitle>}</TopBar>
     )
-  return <RouteSkeleton kind={kind} bar={bar} above={above} />
+  return (
+    <RouteSkeleton
+      kind={kind}
+      bar={bar}
+      heading={over && <PageHeading ref={heading}>{over}</PageHeading>}
+      above={above}
+    />
+  )
 }
 
 // Home, waited for. On a phone its bar has the name of the space (HomePage), which is not known yet.

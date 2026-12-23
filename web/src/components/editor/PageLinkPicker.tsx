@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -9,7 +9,8 @@ import type { PageHeading, PageSummary } from '@/api/types'
 import { useDebounced } from '@/lib/useDebounced'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
-import { rowId as rowIdOf, useEditorListbox, useCaretPlace } from './editorListbox'
+import { useAtCursor } from './atCursor'
+import { rowId as rowIdOf, useEditorListbox } from './editorListbox'
 import { insertPageLink, pickerOf } from './pageLinkTrigger'
 
 const LIMIT = 8
@@ -182,7 +183,14 @@ function Open({
   const listId = `${base}-list`
   useEditorListbox(editor, listId, rows.length > 0 ? rowId(index) : undefined)
 
-  const pos = useCaretPlace(editor, to)
+  // At the cursor (atCursor.ts).
+  const pos = useAtCursor(editor, to)
+
+  // The row that is chosen stays in view: the list may have less height than its rows.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [index])
 
   return createPortal(
     <div
@@ -194,6 +202,7 @@ function Open({
     >
       <div
         id={listId}
+        ref={list}
         role="listbox"
         aria-label={shown ? t.pageLinks.headingsLabel(labelOf(shown)) : t.pageLinks.pickerLabel}
         className="max-h-72 min-h-0 overflow-y-auto p-1"

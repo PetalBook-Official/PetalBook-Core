@@ -93,7 +93,10 @@ function look() {
   set('--keyboard', now || null)
   set('--view-h', now ? Math.round(page - hidden) : null)
   pushed()
-  if (changed) keepFieldInView()
+  if (!changed) return
+  clearTimeout(settling)
+  if (owed && !now) settling = setTimeout(hold, BAR_BACK_MS)
+  keepFieldInView()
 }
 
 // How far the browser has pushed the view up to show a field. What is fixed to the window goes up with the page, so what
@@ -151,20 +154,34 @@ const focused = (e: FocusEvent) => {
 // The keyboard takes the bar at the bottom away, and with it the room the page keeps for it. A page scrolled to its end
 // would jump behind a dialog, so the room is held as it was when the dialog came.
 let width = 0
+// Turned with the keyboard up there is no room to hold: it is held once the keyboard has gone, the bar is back and the
+// shell has said its insets.
+const BAR_BACK_MS = 600
+let owed = false
+let settling: ReturnType<typeof setTimeout> | undefined
 function hold() {
   release()
   width = window.innerWidth
   const room = getComputedStyle(root()).getPropertyValue('--bottom-inset').trim()
   if (room) root().style.setProperty('--bottom-inset', room)
 }
-const release = () => void root().style.removeProperty('--bottom-inset')
+function release() {
+  clearTimeout(settling)
+  owed = false
+  root().style.removeProperty('--bottom-inset')
+}
 
 function resized() {
   look()
   if (layers === 0 || window.innerWidth === width) return
   // Turned: the page is another one.
   release()
-  requestAnimationFrame(() => layers > 0 && !covered && hold())
+  width = window.innerWidth
+  requestAnimationFrame(() => {
+    if (layers === 0) return
+    if (covered) owed = true
+    else hold()
+  })
 }
 
 // For the backdrop of everything that lies over the page.

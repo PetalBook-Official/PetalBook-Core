@@ -14,7 +14,7 @@ export const forgeEn = {
     failed: (name: string) => `Could not connect to ${name}`,
     errors: {
       denied: (name: string) => `You did not allow it on ${name}.`,
-      expired: () => 'The attempt took too long, or was not started from this browser. Try again.',
+      expired: () => 'The attempt took too long, or was not started from here. Try again.',
       provider_error: (name: string) => `${name} refused the request or could not be reached. Try again.`,
       account_in_use: (name: string) => `That ${name} account is connected to another user of this server.`,
       different_account: (name: string) =>
