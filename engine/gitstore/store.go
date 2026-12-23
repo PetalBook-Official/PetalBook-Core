@@ -107,6 +107,47 @@ type Unsent interface {
 	Mark(ctx context.Context) (string, error)
 }
 
+// Keeper is a Store on a device without Git, of a space whose server keeps the
+// history. What is not sent stands in one place, a record for each page, and
+// nowhere else: what a file holds is never taken for an edit. So it is told of
+// every change before a file is touched, and says itself what the files are.
+//
+// The order of a change is: the journal; the records (Note); the files; the end
+// of the noting, with the files on the disk (Noting.Done); the end of the
+// journal's entry, on the disk as well; the answer.
+type Keeper interface {
+	Unsent
+	// Note writes down that these files are about to change, all of it or
+	// nothing, and has it on the disk when it returns.
+	Note(ctx context.Context, files []Noted) (Noting, error)
+	// PutRight makes the files what the records and the server's side say, and
+	// has them on the disk when it returns: after a stop, when the open entries
+	// of the journal have been noted, or when a change stopped part way. moved
+	// are the paths where something was not as it should be.
+	PutRight(ctx context.Context) (moved []string, err error)
+}
+
+// Noted is a file of a change, as the journal has it.
+type Noted struct {
+	Path string
+	// From is the path of the page that moves to Path, "" for none.
+	From string
+	// ID is the blob id of what the file is to hold, "" when it goes.
+	ID string
+	// Data gives the content. nil: the file moves with its folder unchanged, or
+	// holds it already.
+	Data func() ([]byte, error)
+}
+
+// Noting is a change that was noted.
+type Noting interface {
+	// Done says that all files are written. When it returns they are on the
+	// disk under their names.
+	Done(ctx context.Context) error
+	// Undo takes the note back: no file was changed, or each was put back.
+	Undo(ctx context.Context) error
+}
+
 // ErrNoRepository is the answer to what takes a Git repository, of a space that
 // is kept without one.
 var ErrNoRepository = errors.New("the space is not kept in a Git repository")

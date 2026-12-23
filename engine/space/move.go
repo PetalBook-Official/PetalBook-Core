@@ -233,6 +233,9 @@ func (s *Space) finishNoted() error {
 // mayChangeLocked refuses a change while a move that was cut short waits for a
 // git that may be at work. Hold mu.
 func (s *Space) mayChangeLocked() error {
+	if err := s.cm.mend(s.ctx); err != nil {
+		return unavailable(err, "the space is being put right after a change that was cut short; try again in a minute")
+	}
 	if r := s.rem.Load(); r != nil {
 		if s.moving == nil {
 			return nil

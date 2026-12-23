@@ -73,6 +73,7 @@ type committer struct {
 	heldRevs  map[string]gitstore.Blob
 	heldMoves map[string]string
 	txs       map[uint64]preparedTx // prepared, not applied or given up yet
+	kept      keptTxs               // the same, of a space without a repository (keeper.go)
 	// away are the files no change may touch now, by page.NameKey (setAway).
 	away map[string]bool
 	// recMsg are the commit messages recovered paths are to be committed with
@@ -131,7 +132,8 @@ func newCommitter(g *gitRepo, idle, max time.Duration, log *slog.Logger, j *jour
 	c := &committer{git: g, idle: idle, max: max, log: log, j: j, paths: map[string]Author{}, active: map[uint64]int{},
 		revs: map[string]gitstore.Blob{}, moves: map[string]string{}, heldPaths: map[string]Author{}, heldRevs: map[string]gitstore.Blob{},
 		heldMoves: map[string]string{}, txs: map[uint64]preparedTx{}, recMsg: map[string]string{},
-		mt: &maintainer{log: log, locks: g.lockPaths}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+		kept: newKeptTxs(g.given),
+		mt:   &maintainer{log: log, locks: g.lockPaths}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
 	if len(initial) > 0 {
 		now := time.Now()
 		c.first, c.last = now, now
@@ -295,6 +297,12 @@ func (c *committer) PrepareBuild(by Author, b *txBuild, extra ...jrec) (uint64, 
 		}
 		return 0, err
 	}
+	if err := c.note(tx, b); err != nil {
+		if kerr := c.j.append([]jrec{{Op: "k", Tx: tx}}); kerr != nil {
+			c.log.Error("a change that failed is in the journal and is made at the next start", "transaction", tx, "error", errors.Join(err, kerr))
+		}
+		return 0, err
+	}
 	pt := preparedTx{by: by}
 	for i, f := range b.files() {
 		if !f.Dir {
@@ -393,6 +401,10 @@ func (c *committer) Applied(tx uint64) {
 	if ok && len(pt.files) > 0 {
 		c.wakeUp()
 	}
+	if c.kept.keep != nil {
+		c.noteDone(tx)
+		return
+	}
 	if err := c.j.appendNoSync([]jrec{{Op: "a", Tx: tx}}); err != nil {
 		c.log.Warn("could not journal that a change was written", "error", err)
 	}
@@ -430,6 +442,7 @@ func (c *committer) forget(tx uint64) {
 	}
 	c.mu.Lock()
 	delete(c.txs, tx)
+	c.leave(tx)
 	c.mu.Unlock()
 }
 
@@ -440,6 +453,7 @@ func (c *committer) AbortAll(txs []uint64) {
 	if c == nil || c.j == nil || len(txs) == 0 {
 		return
 	}
+	c.unnote(txs...)
 	recs := make([]jrec, len(txs))
 	c.mu.Lock()
 	for i, tx := range txs {
@@ -459,6 +473,7 @@ func (c *committer) Abort(tx uint64) {
 	if c == nil || c.j == nil || tx == 0 {
 		return
 	}
+	c.unnote(tx)
 	c.mu.Lock()
 	delete(c.txs, tx)
 	c.mu.Unlock()

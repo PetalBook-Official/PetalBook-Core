@@ -364,6 +364,10 @@ type journal struct {
 	// replace, when set, stands in for the rename that puts a trimmed
 	// journal in place: a test makes a trim fail with it.
 	replace func(tmp, path string) error
+	// flushName has a trim put the name of the new journal on the disk, for a
+	// space kept without a repository: there a journal that comes back after a
+	// power cut would lack the changes since (keeper.go).
+	flushName bool
 }
 
 // openJournal reads the records an earlier run left and opens the file for
@@ -992,6 +996,9 @@ func (j *journal) trim(upTo uint64, keep []jrec, retx ...retainedTx) error {
 	j.size, j.seq, j.broken = int64(buf.Len()), seq, false
 	j.at = map[uint64][2]int64{}
 	j.index(buf.Bytes(), 0)
+	if j.flushName {
+		return osfile.SyncDir(filepath.Dir(j.path))
+	}
 	return nil
 }
 

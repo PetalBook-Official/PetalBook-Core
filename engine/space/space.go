@@ -398,23 +398,27 @@ func Open(opt Options) (*Space, error) {
 	}
 	ours := refilled // files under .petalbook the server made, for the first commit
 	var name string
+	makeConfig := func() error {
+		d, err := mkdirIn(root, ".petalbook")
+		if err != nil {
+			return err
+		}
+		d.Close()
+		var made bool
+		if name, made, err = ensureSpaceConfig(root, opt.Name, opt.Identity); made {
+			ours = append(ours, ".petalbook/space.yml")
+		}
+		return err
+	}
+	keep, _ := opt.Store.(gitstore.Keeper)
 	if opt.Remote != nil || !mayWrite {
 		// A space that follows a remote never makes tracked files of its own
 		// here: they would be commits nobody pushes. Its name is read, not
 		// written. The same for one that must not be written to now.
 		name = readSpaceName(root, opt.Name)
-	} else {
-		d, err := mkdirIn(root, ".petalbook")
-		if err != nil {
+	} else if keep == nil { // else once its files are put right, below
+		if err := makeConfig(); err != nil {
 			return nil, err
-		}
-		d.Close()
-		var madeConfig bool
-		if name, madeConfig, err = ensureSpaceConfig(root, opt.Name, opt.Identity); err != nil {
-			return nil, err
-		}
-		if madeConfig {
-			ours = append(ours, ".petalbook/space.yml")
 		}
 	}
 
@@ -498,6 +502,16 @@ func Open(opt Options) (*Space, error) {
 				recovered = map[string]Author{}
 			}
 			recovered[p] = Author{}
+		}
+	} else if keep != nil {
+		if err := recoverKept(context.Background(), keep, heal, root, recs, jrn, log); err != nil {
+			return nil, fmt.Errorf("what an earlier run left of the space cannot be finished: %w", err)
+		}
+		recs = nil
+		if mayWrite {
+			if err := makeConfig(); err != nil {
+				return nil, err
+			}
 		}
 	} else {
 		var committed map[uint64]lateApply
