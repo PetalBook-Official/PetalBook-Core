@@ -2,6 +2,7 @@
 // Nothing here goes through a route, so none of it is checked.
 
 import type { SpaceRole } from '../../types.ts'
+import type { SharingAccess } from './sharing.ts'
 import { newId } from '../kit.ts'
 import type { FixtureServer } from '../server.ts'
 import type { GroupRec } from './admin.ts'
@@ -91,6 +92,14 @@ export function foreignSpace(fx: FixtureServer, name = '别人的') {
     permissions: [],
   })
   fx.data.spaces.push(space)
+  return space
+}
+
+// A space of an organization that the signed-in person is no member of, open to everyone in it (docs/api.md, "Sharing").
+export function openedSpace(fx: FixtureServer, tenant: string, access: SharingAccess = 'read', name = '手册') {
+  const space = foreignSpace(fx, name)
+  space.tenant = tenant
+  space.access = access
   return space
 }
 

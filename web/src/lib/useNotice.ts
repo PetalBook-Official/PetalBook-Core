@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 
 export interface Notice {
   text: string
@@ -22,4 +23,18 @@ export function useNotice(initial = ''): Notice {
   const hold = useCallback(() => set((p) => (p.text ? { ...p, stale: true } : p)), [])
   const settle = useCallback(() => set((p) => (p.stale ? { ...p, text: '', stale: false } : p)), [])
   return { ...now, say, hold, settle }
+}
+
+// The same where the form can be closed while its answer is on its way: what comes after that is a toast, so a change
+// that failed is never taken for done.
+export function useLastingNotice(): Notice {
+  const notice = useNotice()
+  const { say } = notice
+  const gone = useRef(false)
+  useEffect(() => {
+    gone.current = false
+    return () => void (gone.current = true)
+  }, [])
+  const saying = useCallback((text: string) => (gone.current ? void (text && toast.error(text)) : say(text)), [say])
+  return useMemo(() => ({ ...notice, say: saying }), [notice, saying])
 }

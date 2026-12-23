@@ -192,7 +192,7 @@ export function planRestore(
         local.sent && local.sent.length > 0 ? { older: { savedAt: local.savedAt } } : { unsure: true as const }
       return {
         kind: 'conflict',
-        info: { kind: 'file', theirs: page, mine, ...older },
+        info: { kind: 'file', theirs: page, mine, ...older, writtenAt: local.savedAt },
         content: localContent(page.body),
         unsaved: true,
         token: local.token,
@@ -241,6 +241,7 @@ export function planRestore(
         mine,
         draft: serverDraft(),
         fileMeta: page.meta,
+        writtenAt: local.savedAt,
         ...(d.afterFile ? { after: page } : {}),
       },
       content: localContent(server.body),
@@ -253,7 +254,7 @@ export function planRestore(
   if (d.kind === 'conflict-file')
     return {
       kind: 'conflict',
-      info: { kind: 'file', theirs: page, mine },
+      info: { kind: 'file', theirs: page, mine, writtenAt: local.savedAt },
       content: localContent(server.body),
       unsaved: true,
       token: local.token,

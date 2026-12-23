@@ -30,6 +30,7 @@ import type {
 } from '../../types.ts'
 import { createAdminData, type AdminData } from './admin.ts'
 import { createArea, type AreaData } from './area.ts'
+import type { SharingAccess } from './sharing.ts'
 import { createDrop, type DropStore } from './drop.ts'
 import { createTodos, type TodoStore } from './todos.ts'
 import type { MyExport } from '../../types.ts'
@@ -77,6 +78,9 @@ export interface SpaceData {
   info: SpaceInfo
   // The tenant the space is in; absent: the personal home (the default tenant).
   tenant?: string
+  // What everyone in the organization may do here, as it is stored for the space (absent: nothing); what counts is
+  // worked out with the settings (data/sharing.ts).
+  access?: SharingAccess
   // Set while the space is disabled by the site's administrators, which an organization's cannot undo.
   disabledBySite?: boolean
   pages: StoredPage[]
@@ -346,6 +350,9 @@ export function emptySpace(info: Partial<SpaceInfo> & Pick<SpaceInfo, 'id' | 'na
       pinned: false,
       pinnedAt: null,
       visitedAt: null,
+      viaOrganization: false,
+      added: false,
+      openTo: null,
       readOnly: null,
       ...info,
     },

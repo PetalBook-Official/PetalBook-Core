@@ -22,9 +22,16 @@ import {
   githubProvider,
   githubProviderMore,
 } from '../src/api/fixtures/data/connections.ts'
-import { emptySpace, sharedSpace, type FixtureData, type FixtureOptions } from '../src/api/fixtures/data/model.ts'
+import {
+  emptySpace,
+  sharedSpace,
+  type FixtureData,
+  type FixtureOptions,
+  type SpaceData,
+} from '../src/api/fixtures/data/model.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
 import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
+import type { SharingAccess } from '../src/api/fixtures/data/sharing.ts'
 import { seedSchedule } from '../src/api/fixtures/data/schedule.ts'
 import { addFolders, addGroup, addPerson, addSpaces } from '../src/api/fixtures/data/scenes.ts'
 import { revOf } from '../src/api/fixtures/routes/files.ts'
@@ -62,6 +69,90 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
   })
 }
 
+// MOCK_SHARING (see above).
+function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string) {
+  if (!['1', 'limited', 'forced', 'many'].includes(how))
+    throw new Error('MOCK_SHARING must be 1, limited, forced or many')
+  const now = Date.now()
+  const pages = (s: SpaceData, titles: string[]) =>
+    titles.forEach((title, i) => {
+      const id = `${s.info.id}P${i}`
+      s.pages.push({
+        id,
+        folder: '',
+        file: `${title}.md`,
+        meta: { id, title, created: '2026-11-20' },
+        body: `## ${title}\n\n这一页对组织内的所有人开放。先看目录，再按需要查阅各节。\n\n- 目标\n- 做法\n- 负责人\n`,
+        updated: now - (i + 1) * 5 * 3_600_000,
+      })
+    })
+  const opened = (name: string, access: SharingAccess, emoji: string, titles: string[]) => {
+    const s = emptySpace({
+      id: `01FOPEN${String(d.spaces.length).padStart(3, '0')}`,
+      name,
+      role: '',
+      directRole: '',
+      permissions: [],
+    })
+    s.tenant = tenant
+    s.access = access
+    d.spaces.push(s)
+    giveSpaceIcon(d, s.info.id, { emoji })
+    pages(s, titles)
+    return s
+  }
+  own.access = 'read'
+  // Its other people: two with an account of their own, and a group.
+  const li = addPerson(d, 'liwen', { name: '李雯' })
+  const chen = addPerson(d, 'chenjia', { name: '陈嘉' })
+  d.area.members[own.info.id] = [
+    { userId: d.auth.users[0].id, role: 'owner' },
+    { userId: li.id, role: 'editor' },
+    { userId: chen.id, role: 'viewer' },
+  ]
+  const team = addGroup(d, '设计组', [li.id, chen.id])
+  d.area.spaceGroups[own.info.id] = [{ groupId: team.id, role: 'viewer' }]
+  pages(own, ['欢迎来到 Acme', '请假与报销', '办公室指南'])
+  opened('员工手册', 'read', '📘', ['入职第一周', '假期政策', '设备申领'])
+  opened('产品路线图', 'edit', '🗺️', ['下一季度目标', '版本计划']).info.added = true
+  opened('设计系统', 'read', '🎨', ['颜色与字体', '组件清单'])
+  opened('市场资料', 'edit', '📣', ['发布清单'])
+  const member = sharedSpace(d, 'viewer', '财务制度')
+  member.tenant = tenant
+  member.access = 'read'
+  pages(member, ['预算流程'])
+  const closed = sharedSpace(d, 'owner', 'Acme 草稿')
+  closed.tenant = tenant
+  if (how === 'many') {
+    // A hundred members and three groups, a hundred more people to add, and a hundred open spaces.
+    const LONG = 'Maximiliane Alexandrina von Hohenstaufen-Wittelsbach'
+    const family = ['王', '赵', '孙', '周', '吴', '郑', '冯', '蒋', '沈', '韩']
+    for (let i = 0; i < 200; i++) {
+      const name = i % 7 === 3 ? `${LONG} ${i}` : `${family[i % 10]}小${'明红华强丽'[i % 5]} ${i}`
+      const p = addPerson(d, i % 7 === 3 ? `maximiliane.alexandrina.hohenstaufen${i}` : `person${i}`, { name })
+      d.admin.members[tenant]!.push({ ...d.admin.members[tenant]![0]!, userId: p.id, role: 'member' })
+      if (i < 100) d.area.members[own.info.id]!.push({ userId: p.id, role: i % 3 ? 'viewer' : 'editor' })
+    }
+    for (const name of ['市场与品牌传播及国际合作事务联合工作组（亚太区与欧洲区）', `Research ${LONG}`, '财务组'])
+      d.area.spaceGroups[own.info.id]!.push({ groupId: addGroup(d, name, [chen.id]).id, role: 'viewer' })
+    for (let i = 0; i < 100; i++) opened(`资料库 ${i + 1}`, i % 2 ? 'read' : 'edit', '📚', ['说明'])
+  }
+  if (how === 'limited')
+    (d.admin.tenantRules[tenant] ??= {})['sharing.maxEdit'] = {
+      value: 'members',
+      lower: { mode: 'tighten' },
+      inEffect: true,
+      siteLocked: false,
+    }
+  if (how === 'forced')
+    (d.admin.tenantRules[tenant] ??= {})['sharing.spaceDefault'] = {
+      value: 'organizationRead',
+      lower: { mode: 'lock' },
+      inEffect: true,
+      siteLocked: false,
+    }
+}
+
 // MOCK_MODE picks what the fixtures play:
 //   single (default)  one space, no sign-in, as `serve --space`
 //   accounts          sign-in with the seeded administrator, an invite and two sign-in providers
@@ -96,6 +187,11 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 //   MOCK_ORGS=1      mail, tenants, registration and creating one's own organization are on; the administrator
 //                    also administers two tenants of their own (the console's scope selector); the second one
 //                    asks for a verification (a lock in the switcher, and the verification step)
+//   MOCK_SHARING=1|limited|forced|many  with MOCK_ORGS: spaces of Acme open to the organization. Two the administrator is no
+//                    member of (one reads, one edits and is in their list), one they only read as a member, and their own
+//                    "Acme 手册" open for reading; "Acme 草稿" is not open. `limited`: Acme lets nobody edit by it, so
+//                    the one chosen for editing is not in effect; `forced`: Acme opens every space for reading;
+//                    `many`: a hundred members, a hundred people to add and a hundred open spaces
 //   MOCK_MANY_ORGS=1 with MOCK_ORGS: the administrator is in eight more organizations (ten, with the personal home eleven
 //                    places: the switcher has a search box past eight), one of them with a long name. The log prints
 //                    links to a space of Acme, Northwind (which asks for a verification) and the home: opened while the
@@ -589,6 +685,7 @@ function seedAccounts(d: FixtureData) {
           { userId: d.auth.users[2]!.id, role: '01JRACME03' },
         ]
       if (slug === 'acme' || slug === 'northwind') deepLinks[slug] = own.info.id
+      if (slug === 'acme' && process.env.MOCK_SHARING) seedSharing(d, id, own, process.env.MOCK_SHARING)
       if (slug === 'acme' && (process.env.MOCK_MOVES === '1' || process.env.MOCK_MOVES === 'unusable')) {
         d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: process.env.MOCK_MOVES === '1' }
         for (const extra of ['Acme 研究笔记', 'Acme 会议记录']) sharedSpace(d, 'owner', extra).tenant = id

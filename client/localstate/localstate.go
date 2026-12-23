@@ -246,8 +246,11 @@ func Open(ctx context.Context, path string) (*State, error) {
 	}
 	// One connection does everything: SQLite has one writer anyway, and this
 	// way a write never fails with SQLITE_BUSY inside the process. FULL: a
-	// draft answered with 200 must survive a power cut.
-	uri, err := sqlitefile.URI(abs, "_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(10000)&_txlock=immediate")
+	// draft answered with 200 must survive a power cut. On macOS that is so
+	// only with fullfsync: fsync there leaves it in the disk's own cache.
+	// Elsewhere the two change nothing.
+	uri, err := sqlitefile.URI(abs, "_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=fullfsync(1)&_pragma=checkpoint_fullfsync(1)"+
+		"&_pragma=busy_timeout(10000)&_txlock=immediate")
 	if err != nil {
 		return nil, err
 	}
