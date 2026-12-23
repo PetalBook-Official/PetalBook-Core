@@ -306,6 +306,19 @@ export const zhCN = {
     tagsLabel: '标签',
     removeTag: (tag: string) => `移除标签 ${tag}`,
     save: {
+      // The sentence behind the save state's icon, one for each case (components/editor/saveLook). `when` is "刚刚" or so.
+      label: '保存状态',
+      upToDate: (when: string) => `已保存到服务器，${when}。`,
+      draftKept: (when: string) => `草稿已保存到服务器，${when}。稍后会写入页面。`,
+      sending: '正在保存，最新的更改还只在此设备上。',
+      versioning: '正在保存版本…',
+      noNetwork: '离线。最新的更改只在此设备上，恢复连接后会自动保存。',
+      noNetworkDrafted: '离线。草稿已在服务器上，版本尚未保存。',
+      signInAgain: '需要重新登录，最新的更改尚未保存。',
+      failed: '保存失败，最新的更改尚未保存。',
+      failedDrafted: '版本保存失败，草稿已在服务器上。',
+      conflicted: '有冲突，你的更改尚未保存。',
+      resolve: '解决…',
       saved: '版本已保存',
       drafted: '草稿已保存',
       dirty: '未保存的更改',
@@ -1750,9 +1763,9 @@ export const zhCN = {
       commit: '无法连接远端，内容未丢失',
       commitDraft: '无法连接远端，草稿已保存在服务器',
       commitDraftHint:
-        '你的内容已作为草稿保存在服务器上，不会丢失。远端恢复后，服务器会将其写入页面。在此之前「保存版本」不会成功。点击可重试。',
+        '你的内容已作为草稿保存在服务器上，不会丢失。远端恢复后，服务器会将其写入页面。在此之前「保存版本」不会成功。',
       commitLocal: '无法连接远端，内容仍在本机',
-      commitLocalHint: '最新的内容尚未发送到服务器，暂存在此浏览器中，不会丢失。点击可重试。',
+      commitLocalHint: '最新的内容尚未发送到服务器，暂存在此设备上，不会丢失。',
     },
   },
   // The three ways to edit a page (docs/design/editor-and-frontend.md, 7.0).
@@ -1838,6 +1851,17 @@ export const zhCN = {
   // What is said in place of the words above when the app runs on the person's own computer, where there is no
   // server to speak of (lib/place.ts).
   local: {
+    save: {
+      upToDate: (when: string) => `已保存在这台电脑上，${when}。`,
+      draftKept: (when: string) => `草稿已保存在这台电脑上，${when}。稍后会写入页面。`,
+      sending: '正在保存…',
+      noNetwork: '无法保存，最新的更改尚未保存。',
+      noNetworkDrafted: '版本保存失败，草稿已在这台电脑上。',
+      failedDrafted: '版本保存失败，草稿已在这台电脑上。',
+    },
+    commitDraftHint:
+      '你的内容已作为草稿保存在这台电脑上，不会丢失。远端恢复后会写入页面。在此之前「保存版本」不会成功。',
+    commitLocalHint: '最新的内容尚未保存，暂存在这台电脑上，不会丢失。',
     draftedHint:
       '草稿已保存在这台电脑上，页面文件尚未更新。离开此页面、点击「保存版本」或等待片刻后，PetalBook 会写入文件。',
     leaveFailed: '内容未能保存。输入的内容仍会保留，下次打开此页面时可继续使用。',

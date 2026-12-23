@@ -308,6 +308,18 @@ export const en: Messages = {
     tagsLabel: 'Tags',
     removeTag: (tag) => `Remove tag ${tag}`,
     save: {
+      label: 'Save state',
+      upToDate: (when) => `Saved to the server, ${when}.`,
+      draftKept: (when) => `Draft saved to the server, ${when}. It will be written to the page shortly.`,
+      sending: 'Saving. The latest changes are only on this device so far.',
+      versioning: 'Saving version…',
+      noNetwork: 'Offline. The latest changes are only on this device and will be saved when the connection is back.',
+      noNetworkDrafted: 'Offline. The draft is on the server; the version is not saved yet.',
+      signInAgain: 'Sign in again. The latest changes are not saved.',
+      failed: 'Could not save. The latest changes are not saved.',
+      failedDrafted: 'Could not save the version. The draft is on the server.',
+      conflicted: 'There is a conflict. Your changes are not saved.',
+      resolve: 'Resolve…',
       saved: 'Version saved',
       drafted: 'Draft saved',
       dirty: 'Unsaved changes',
@@ -1797,10 +1809,9 @@ export const en: Messages = {
       commit: 'Remote unreachable, nothing lost',
       commitDraft: 'Remote unreachable, draft kept on the server',
       commitDraftHint:
-        'Your content is on the server as a draft and is not lost. When the remote is back, the server writes it to the page. Until then “Save version” will not succeed. Click to try again.',
+        'Your content is on the server as a draft and is not lost. When the remote is back, the server writes it to the page. Until then “Save version” will not succeed.',
       commitLocal: 'Remote unreachable, content kept on this device',
-      commitLocalHint:
-        'The latest content has not reached the server yet. It is kept in this browser and is not lost. Click to try again.',
+      commitLocalHint: 'The latest content has not reached the server yet. It is kept on this device and is not lost.',
     },
   },
   modes: {
@@ -1886,6 +1897,17 @@ export const en: Messages = {
   },
   notFound: 'Page not found',
   local: {
+    save: {
+      upToDate: (when) => `Saved on this computer, ${when}.`,
+      draftKept: (when) => `Draft saved on this computer, ${when}. It will be written to the page shortly.`,
+      sending: 'Saving…',
+      noNetwork: 'Could not save. The latest changes are not saved.',
+      noNetworkDrafted: 'Could not save the version. The draft is on this computer.',
+      failedDrafted: 'Could not save the version. The draft is on this computer.',
+    },
+    commitDraftHint:
+      'Your content is kept as a draft on this computer and is not lost. When the remote is back, it is written to the page. Until then “Save version” will not succeed.',
+    commitLocalHint: 'The latest content has not been saved yet. It is kept on this computer and is not lost.',
     draftedHint:
       'The draft is saved on this computer; the page file has not changed yet. PetalBook writes it to the file when you leave this page, choose “Save version”, or after a short wait.',
     leaveFailed: 'Could not save. Your text is kept and will be used the next time you open this page.',

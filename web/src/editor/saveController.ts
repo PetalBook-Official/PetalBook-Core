@@ -574,6 +574,10 @@ export class SaveController {
     return this.snapshot.state
   }
   // The file as the server has it.
+  // When what the server has was last written: the draft while it holds one, else the file.
+  get savedAt(): string {
+    return this.serverDraft?.updated ?? this.file.updated
+  }
   get page(): Page {
     return this.file
   }
