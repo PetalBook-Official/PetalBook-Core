@@ -11901,10 +11901,19 @@ line feed, with the bytes of a text right after the line that announces it.
 - **A page of `also` that the space does not have** is
   `{"path":"","page":"…","deleted":true}`, in the first part.
 - **A file whose name is not UTF-8** is left out.
+- **Names that `apply` does not take are listed.** A space can have a page
+  `What?.md`, `Re: x.md` or `a\b.md`, made on a computer that allows such a name.
+  Every change to it is `400 invalid`, so a device shows it as read-only.
 - **Parts.** The files come in the order of the bytes of their paths, and a part
   holds at most 32 MiB of text; a larger file has a part of its own. When there is
   more, the last line has `after`. The device asks again with that `after`, with
   `at` = the `tip` of the first part, and the same `since` and `also`.
+- **Deletions wait for the last part.** A page that moved is gone in one part and
+  there again in a later one. A device takes nothing away before it has all the
+  parts; a page that is at another path in them was moved.
+- **A deletion is of exactly that spelling.** Where `foo.md` became `Foo.md`, the new
+  name is listed first and the old one is `deleted` after it. On a disk that does not
+  tell capitals apart, deleting the second would remove the first.
 - **The last line** says `end`, and what this part held. **An answer without it was
   cut off**, whatever the status: the device takes nothing for complete that was
   not.
@@ -11951,7 +11960,14 @@ What a device wrote, as one change: one commit, or nothing.
 - **`path` is a wish.** When something else has the name, also in other capitals,
   the page gets the next free one ("Beta 2.md"). No page is ever replaced or
   removed because of its name.
-- At most 10,000 files and 64 MiB of text.
+- At most 10,000 files and 64 MiB of text. The texts of bases count, and so does the
+  text of a page that is sent without one because only its place changed.
+- **An attachment**, under `assets/`, is never put over another: other bytes at a path
+  that is taken are `409 conflict` with `path`. Some spaces keep their attachments
+  outside the repository. For the device the difference is this: `changes` does not
+  list them (they are asked for by their paths, with `files`), and a deletion leaves
+  the attachment where it is, for the cleanup of what no page shows, and is answered
+  with `deleted: false`.
 
 **What the server does.** Where nobody changed a file since its base, it is taken as
 it is. Where somebody did, the two are merged with the server's as ours; what
@@ -11972,6 +11988,11 @@ The answer:
   not the one that was sent. A page is the device's base from then on, at `commit`.
 - `conflicts` are the versions kept beside the pages, `written` how many files the
   commit changed.
+- A `change` stands for one set of files. **The same one with other files is `409 conflict`**, and
+  nothing is written; the order of the files, and a content that is the base's sent or
+  left out, make no difference. The commit is looked for from the first base on: a
+  change that comes from later commits than the one that had its id is written as a
+  change of its own.
 - **The same change sent again gets the same answer and writes nothing**, also when
   others changed, moved or deleted the pages since, and also when it wrote nothing
   the first time. (`conflicts` then names only copies that commit made.) A server
@@ -11984,9 +12005,24 @@ Refusals, all with nothing written:
 |---|---|
 | `409 base_unknown` | `files` names every file, as `{"page", "path"}`, whose base the server cannot use: the commit is not in the history any more, or did not have that blob at that path; the change is not there. The device compares ids and says what these come from now. The other files are not judged |
 | `400 invalid` | `path` says which file: a name no system can store, a path under `.petalbook/`, a page whose text has another id, two files that are one, a base that is not said in full, a folder where a file is |
-| `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path` |
+| `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
 | `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
-| `409 conflict` | The id of the change was used for another one |
+| `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |
+
+**What a server does itself for attachments kept apart.** `Space.Apply` refuses them
+(`ErrApplyAssets`), so the server takes them out of the request:
+
+1. It checks **all** of them before it stores one: the path with
+   `space.ValidAssetPath` (under `assets/`, no `..`, no empty segment, none that
+   begins with a dot, no backslash or control character), or `400 invalid` with
+   `path`; and that no other bytes are at that path, or `409 conflict` with `path`.
+2. It stores them, and then has the pages applied. A page never shows an attachment
+   that is not there. When the pages are refused, the attachments stay: sent again they
+   are found, and otherwise the cleanup takes them.
+3. It answers for them in `files`, each at its place among the others.
+
+A change of such attachments alone makes no commit, so `changes` does not find it. Sent
+again it stores the same bytes once more, which changes nothing.
 
 ### Reserved for later versions
 

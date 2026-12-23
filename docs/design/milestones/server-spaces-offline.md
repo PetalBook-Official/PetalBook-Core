@@ -155,6 +155,9 @@ routes of a device". Here is why.
   with the answer. A repeated `change` gets the recorded answer and writes
   nothing, so a lost response never applies twice. Two identical requests at
   once give one write. The same id with other contents is `409 conflict`.
+  For this the record holds what the change was, and the commit a digest of it
+  (`Offline-digest`): pages, paths, contents, deletions and bases, in no order. A
+  record of its own is needed for the attachments kept apart, which no commit has.
   **A recorded answer holds only while its commit is in the space's history.** After
   a restore from an older backup the record may be there and the text not; the
   change is then made again.
@@ -188,9 +191,9 @@ routes of a device". Here is why.
   and nothing is written. Conflict copies are made as in §2.
 - **One commit per apply**, made before the answer: author the person,
   committer the service, as every write. The subject is `Offline changes`
-  with the usual list of changed pages, plus two trailers: the existing
+  with the usual list of changed pages, plus three trailers: the existing
   `Changed-via: offline`, which the history already shows, and
-  `Offline-change: <change>`. Neither carries a device name, because the
+  `Offline-change: <change>` (after `Offline-digest`, above). None carries a device name, because the
   history may be pushed to GitHub. In a space that follows a remote, the
   commit is pushed before the answer, as every write is. If the remote is
   unreachable, the answer is `503 unavailable`, nothing is applied, and the
