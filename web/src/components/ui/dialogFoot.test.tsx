@@ -31,6 +31,18 @@ afterEach(async () => {
 })
 
 describe('the foot of a dialog', () => {
+  // Over a keyboard only part of these forms is in view.
+  it.each(['NewSpaceDialog', 'NewLocalSpaceDialog'])('stays in view while the fields of %s scroll', (name) => {
+    const source = sources[`/src/components/layout/${name}.tsx`]!
+    expect(source).toMatch(
+      /<DialogContent className="flex flex-col overflow-hidden">\s*<form[^>]*className="flex min-h-0/,
+    )
+    expect(source).toMatch(/<\/DialogHeader>\s*<DialogBody>[\s\S]*<\/DialogBody>[\s\S]*<DialogFooter>/)
+    // What went wrong stands above the buttons, not among the fields that may be scrolled away.
+    expect(source).toMatch(/<\/DialogBody>[\s\S]*role="alert"[\s\S]*<DialogFooter>/)
+    expect(source).toContain('useFaultInView(form, fieldError)')
+  })
+
   it('is one row that wraps at the right edge, in both kinds of dialog, with no part stretched', async () => {
     for (const Foot of [DialogFooter, AlertDialogFooter]) {
       await act(async () =>

@@ -447,7 +447,11 @@ function Pane({
       className={`@container/pane flex min-h-0 min-w-0 flex-1 flex-col ${narrow ? 'absolute inset-0 bg-background' : ''}`}
     >
       {head}
-      <div data-slot="settings-scroll" className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div
+        data-slot="settings-scroll"
+        data-pane-scroll=""
+        className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
         {/* The forms of one space are not another's: a jump in the history may change the space of the open settings. */}
         <div key={space} ref={body} className={SETTINGS_BODY}>
           {content}

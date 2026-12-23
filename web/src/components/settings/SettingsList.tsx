@@ -81,7 +81,11 @@ export function SettingsList({
   return (
     <div ref={ref} data-slot="settings-list" inert={under} className="absolute inset-0 flex flex-col bg-background">
       <SettingsBar title={t.settingsUi.title} named={!under} onBack={onBack} />
-      <div data-slot="settings-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div
+        data-slot="settings-scroll"
+        data-pane-scroll=""
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
         {ready ? (
           <nav aria-label={t.settingsUi.nav} className={`${NARROW_COLUMN} flex flex-col gap-6`}>
             {person && (

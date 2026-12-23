@@ -289,6 +289,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           <div className="flex min-h-40 flex-1">
             <div
               ref={list}
+              data-pane-scroll=""
               className="min-w-0 flex-1 overflow-y-auto overscroll-contain @container"
               aria-busy={refreshing}
             >

@@ -4,9 +4,11 @@ import { ApiError } from '@/api/client'
 import { useCreateLocalSpace } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { Field } from '@/components/auth/Field'
+import { useFaultInView } from '@/lib/faultInView'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -44,6 +46,8 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
   const [path, setPath] = useState('')
   const [inbox, setInbox] = useState('')
   const [fieldError, setFieldError] = useState<{ name?: string; path?: string }>({})
+  const form = useRef<HTMLFormElement>(null)
+  useFaultInView(form, fieldError)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const { gone, told } = useToldByToast()
@@ -86,49 +90,58 @@ function NewLocalSpaceForm({ onClose, onCreated }: { onClose: () => void; onCrea
   }
 
   return (
-    <DialogContent className="grid-cols-[minmax(0,1fr)]">
-      <form className="flex min-w-0 flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
+    // Not all of it fits over a keyboard: the fields scroll, and the buttons stay in view.
+    <DialogContent className="flex flex-col overflow-hidden">
+      <form
+        ref={form}
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
+        onSubmit={(e) => void submit(e)}
+        noValidate
+      >
         <DialogHeader>
           <DialogTitle>{t.spaces.newTitle}</DialogTitle>
           <DialogDescription>{t.spaces.localNameHelp}</DialogDescription>
         </DialogHeader>
-        <Field
-          label={t.spaces.nameLabel}
-          inputRef={nameInput}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          error={fieldError.name}
-          autoFocus
-          autoComplete="off"
-        />
-        <label className={`${CHECK_LABEL} min-h-10 cursor-pointer gap-x-2 text-sm pointer-coarse:min-h-11`}>
-          <Checkbox className={CHECK_LINE} checked={adopt} onChange={(e) => setAdopt(e.target.checked)} />
-          <span className="min-w-0">
-            <span className="block font-medium">{t.spaces.useFolder}</span>
-            <span className="block text-xs text-muted-foreground">{t.spaces.useFolderHelp}</span>
-          </span>
-        </label>
-        <Reveal open={adopt}>
+        <DialogBody>
           <Field
-            label={t.spaces.pathLabel}
-            help={t.spaces.pathHelp}
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            error={fieldError.path}
+            label={t.spaces.nameLabel}
+            inputRef={nameInput}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            error={fieldError.name}
+            autoFocus
             autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            inputMode="url"
           />
-        </Reveal>
-        <Field
-          label={t.spaces.inboxLabel}
-          help={t.spaces.inboxHelp}
-          value={inbox}
-          onChange={(e) => setInbox(e.target.value)}
-          autoComplete="off"
-        />
+          <label className={`${CHECK_LABEL} min-h-10 cursor-pointer gap-x-2 text-sm pointer-coarse:min-h-11`}>
+            <Checkbox className={CHECK_LINE} checked={adopt} onChange={(e) => setAdopt(e.target.checked)} />
+            <span className="min-w-0">
+              <span className="block font-medium">{t.spaces.useFolder}</span>
+              <span className="block text-xs text-muted-foreground">{t.spaces.useFolderHelp}</span>
+            </span>
+          </label>
+          <Reveal open={adopt}>
+            <Field
+              label={t.spaces.pathLabel}
+              help={t.spaces.pathHelp}
+              value={path}
+              onChange={(e) => setPath(e.target.value)}
+              error={fieldError.path}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              inputMode="url"
+            />
+          </Reveal>
+          <Field
+            label={t.spaces.inboxLabel}
+            help={t.spaces.inboxHelp}
+            value={inbox}
+            onChange={(e) => setInbox(e.target.value)}
+            autoComplete="off"
+          />
+        </DialogBody>
+        {/* Not among the fields, where it could be out of view under the button that was pressed. */}
         <Reveal open={!!error}>
           <p role="alert" className="text-sm break-words text-destructive">
             {error}
