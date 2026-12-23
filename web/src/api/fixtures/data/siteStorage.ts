@@ -25,6 +25,7 @@ export function newSiteStorage(): SiteStorageState {
   return {
     target: null,
     old: [],
+    toDelete: [],
     rebuilds: {},
     failed: [],
     result: {
