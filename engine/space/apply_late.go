@@ -160,47 +160,69 @@ func (s *Space) finishLate() {
 // sides of the merge.
 func (s *Space) finishApply(l lateApply) error {
 	ctx, repo := s.ctx, s.cm.git.r()
-	files := make([]*applyFile, 0, len(l.files))
 	var want []string
 	for _, r := range l.files {
-		f := &applyFile{ApplyFile: ApplyFile{Path: r.Path, BaseBlob: r.Old, Delete: r.Rev == ""}, page: isPagePath(r.Path), blob: r.Rev}
-		if f.page && !f.Delete {
+		if isPagePath(r.Path) && r.Rev != "" {
 			want = append(want, r.Rev)
 		}
-		files = append(files, f)
 	}
 	texts, err := repo.ReadBlobsByID(ctx, uniq(want))
 	if err != nil {
 		return err
 	}
-	bases := map[string][]byte{}
-	for _, f := range files {
-		switch {
-		case f.page && !f.Delete:
-			f.Data = texts[f.blob]
-			f.ID = page.Parse(f.Data).Meta().ID()
-		case !f.page && !f.Delete:
-			commit, p := l.commit, f.Path
-			f.read = func() ([]byte, error) {
-				data, _, err := repo.ReadBlob(ctx, commit, p)
-				return data, err
-			}
-		}
-		if !f.page || f.BaseBlob == "" || bases[f.BaseBlob] != nil {
+	changes := make([]PathChange, 0, len(l.files))
+	was := map[string][]byte{} // by path
+	for _, r := range l.files {
+		c := PathChange{File: ApplyFile{Path: r.Path, Delete: r.Rev == ""}, WasBlob: r.Old}
+		if !isPagePath(r.Path) {
+			changes = append(changes, c)
 			continue
 		}
-		got, err := repo.ReadBlobsByID(ctx, []string{f.BaseBlob})
-		if err == nil {
-			bases[f.BaseBlob] = got[f.BaseBlob]
-			continue
+		if r.Rev != "" {
+			c.File.Data = texts[r.Rev]
+			c.File.Page = page.Parse(c.File.Data).Meta().ID()
 		}
-		if parent := repo.CommitOf(ctx, l.commit+"^"); parent != "" {
-			if data, _, err := repo.ReadBlob(ctx, parent, f.Path); err == nil {
-				bases[f.BaseBlob] = data
-				continue
+		if r.Old != "" {
+			got, err := repo.ReadBlobsByID(ctx, []string{r.Old})
+			text, ok := got[r.Old]
+			if err != nil {
+				ok = false
+				if parent := repo.CommitOf(ctx, l.commit+"^"); parent != "" {
+					text, _, err = repo.ReadBlob(ctx, parent, r.Path)
+					ok = err == nil
+				}
+			}
+			if ok {
+				was[r.Path], c.WasPage = text, page.Parse(text).Meta().ID()
+			} else {
+				c.WasBlob = "" // both sides made it: what differs is kept twice
 			}
 		}
-		f.BaseBlob = "" // both sides made it: what differs is kept twice
+		if c.WasBlob != "" || !c.File.Delete {
+			changes = append(changes, c)
+		}
+	}
+	rev := map[string]string{}
+	for _, r := range l.files {
+		rev[r.Path] = r.Rev
+	}
+	var files []*applyFile
+	for _, in := range FilesOfPaths(l.commit, changes) {
+		f := &applyFile{ApplyFile: in}
+		if f.Base != nil {
+			f.from, f.was, f.wasText = f.Base.Path, f.Base.Blob, was[f.Base.Path]
+		}
+		f.page = f.Page != "" || !f.Delete && isPagePath(f.Path)
+		if !f.Delete {
+			f.blob = rev[f.Path]
+			if !f.page {
+				f.read = func() ([]byte, error) {
+					data, _, err := repo.ReadBlob(ctx, l.commit, f.Path)
+					return data, err
+				}
+			}
+		}
+		files = append(files, f)
 	}
 
 	defer s.forgetAssetsDir()
@@ -208,7 +230,7 @@ func (s *Space) finishApply(l lateApply) error {
 		if err := s.cm.FlushChange(); err != nil {
 			return struct{}{}, err
 		}
-		pl := s.newApplyPlan(files, bases)
+		pl := s.newApplyPlan(files, nil)
 		pl.late = true
 		if err := pl.make(); err != nil {
 			return struct{}{}, err
@@ -242,9 +264,11 @@ func (s *Space) finishApply(l lateApply) error {
 
 // keepAsOnDisk has Git and the disk agree about the files that took part and
 // that the plan leaves as they are: a page that was given another name would else
-// be in Git twice. A file of the change goes to Git as the disk has it, a page
-// found elsewhere when Git does not have it there, and a path with no file goes
-// from Git.
+// be in Git twice, and a page somebody changed by hand to just what the device
+// sends would be in Git as it was before. A file goes to Git as the disk has it,
+// and a path with no file goes from Git. Of a late change, a page found
+// elsewhere goes there only when Git does not have it: its text is somebody's
+// edit, for a commit of its own.
 func (pl *applyPlan) keepAsOnDisk(ctx context.Context, repo gitstore.Store, head string) error {
 	planned := map[string]bool{}
 	for _, w := range pl.writes {
@@ -253,21 +277,35 @@ func (pl *applyPlan) keepAsOnDisk(ctx context.Context, repo gitstore.Store, head
 	for _, r := range pl.removes {
 		planned[r.rel] = true
 	}
-	wrote := map[string]*applyFile{}
+	wrote := map[string]string{}
 	for _, f := range pl.files {
-		wrote[f.Path] = f
+		if f.from != "" {
+			wrote[f.from] = ""
+		}
 	}
+	for _, f := range pl.files {
+		if !f.Delete {
+			wrote[f.Path] = f.blob
+		}
+	}
+	var paths []string
 	for _, p := range slices.Sorted(maps.Keys(pl.now)) {
-		n, f := pl.now[p], wrote[p]
-		if planned[p] || f != nil && n.blob == f.blob {
-			continue
+		if blob, ok := wrote[p]; !planned[p] && !(pl.late && ok && pl.now[p].blob == blob) {
+			paths = append(paths, p)
 		}
-		had, err := repo.BlobIDAt(ctx, head, p)
-		if err != nil && !errors.Is(err, gitstore.ErrNoSuchFile) {
-			return err
-		}
+	}
+	if len(paths) == 0 || head == "" {
+		return nil
+	}
+	in, err := blobsAt(ctx, repo, head, paths)
+	if err != nil {
+		return err
+	}
+	for _, p := range paths {
+		n, had := pl.now[p], in[p]
+		_, ok := wrote[p]
 		switch {
-		case had == n.blob, f == nil && n.blob != "" && had != "":
+		case had == n.blob, pl.late && !ok && n.blob != "" && had != "":
 		case n.blob == "":
 			pl.goneInGit = append(pl.goneInGit, p)
 		default:

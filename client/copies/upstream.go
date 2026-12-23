@@ -21,6 +21,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"petalbook.app/core/engine/space"
 )
 
 // Upstream is a server as one credential of an account reaches it. Every error
@@ -109,24 +111,31 @@ const (
 	HeadRemove   = "remove"
 )
 
+// ApplyForm is the number of the form an apply is sent in. A later form gets
+// another number, and a server goes on reading every form that was released.
+const ApplyForm = 1
+
 // Change is one apply.
 type Change struct {
-	ID, Base string
-	Files    []ChangeFile
+	ID    string
+	Files []ChangeFile
 }
 
-// ChangeFile is one file of a Change: gone, a page with its text, or another
-// file whose staged bytes SHA256 names.
+// ChangeFile is one file of a Change, moved or not: the page with this id (""
+// for a file that is not a page) is at Path with the text Data, or with the
+// staged bytes that SHA256 names; with neither (Data nil) its content is what it
+// was. Or it is gone. Base says what it was, nil for a new file.
 type ChangeFile struct {
-	Path, ID, BaseBlob string
-	Delete             bool
-	Data               []byte
-	SHA256             string
+	Page, Path string
+	Delete     bool
+	Data       []byte
+	SHA256     string
+	Base       *space.ApplyBase
 }
 
-// Applied is the answer to an apply.
+// Applied is the answer to an apply: the commit that holds the change.
 type Applied struct {
-	Tip       string
+	Commit    string
 	Conflicts int
 	Written   int
 }

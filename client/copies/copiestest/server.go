@@ -799,10 +799,13 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	}
 	defer done()
 	var in struct {
-		Change, Base string
-		Files        []struct {
-			Path, ID, BaseBlob, Data, SHA256 string
-			Delete                           bool
+		Form   int
+		Change string
+		Files  []struct {
+			Page, Path, SHA256 string
+			Content            *string
+			Deleted            bool
+			Base               *struct{ Commit, Path, Blob, Change, Content string }
 		}
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -821,7 +824,13 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 	var files []space.ApplyFile
 	var assets []space.AssetFile
 	for _, f := range in.Files {
-		a := space.ApplyFile{Path: f.Path, ID: f.ID, BaseBlob: f.BaseBlob, Delete: f.Delete, Data: []byte(f.Data)}
+		a := space.ApplyFile{Page: f.Page, Path: f.Path, Delete: f.Deleted}
+		if f.Content != nil {
+			a.Data = []byte(*f.Content)
+		}
+		if b := f.Base; b != nil {
+			a.Base = &space.ApplyBase{Commit: b.Commit, Path: b.Path, Blob: b.Blob, Change: b.Change, Content: []byte(b.Content)}
+		}
 		if f.SHA256 != "" {
 			s.mu.Lock()
 			b, ok := s.staged[f.SHA256]
@@ -836,8 +845,12 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 				return
 			}
 		}
-		if rel, ok := strings.CutPrefix(f.Path, "assets/"); ok && sp.Separate {
-			if !f.Delete {
+		at := f.Path
+		if f.Deleted && f.Base != nil {
+			at = f.Base.Path
+		}
+		if rel, ok := strings.CutPrefix(at, "assets/"); ok && sp.Separate {
+			if !f.Deleted {
 				assets = append(assets, space.AssetFile{Rel: rel, Data: a.Data})
 			}
 			continue
@@ -850,17 +863,19 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 			return
 		}
 	}
-	res, err := sp.sp.Apply(r.Context(), space.Author{Name: c.Person, Email: c.Person + "@example.test", MaxFile: sp.MaxFile}, in.Change, in.Base, files)
+	res, err := sp.sp.Apply(r.Context(), space.Author{Name: c.Person, Email: c.Person + "@example.test", MaxFile: sp.MaxFile}, in.Change, files)
 	var ae *space.ApplyError
 	var large *space.FileTooLargeError
+	var bases *space.BasesError
 	switch {
-	case errors.Is(err, space.ErrBaseUnknown):
-		deny(w, 409, "base_unknown", "")
+	case errors.As(err, &bases):
+		named := []any{}
+		for _, f := range bases.Files {
+			named = append(named, map[string]any{"page": f.Page, "path": f.Path})
+		}
+		writeJSON(w, 409, map[string]any{"error": "base_unknown", "message": "Refused.", "files": named})
 	case errors.Is(err, space.ErrApplyTooLarge):
 		deny(w, 413, "change_too_large", "")
-	case errors.Is(err, space.ErrApplyBaseBlob):
-		errors.As(err, &ae)
-		deny(w, 409, "conflict", ae.Path)
 	case errors.As(err, &large):
 		deny(w, 413, "file_too_large", large.Name)
 	case errors.As(err, &ae):
@@ -876,7 +891,15 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 		for _, x := range res.FileConflicts {
 			conflicts = append(conflicts, x)
 		}
-		b, _ := json.Marshal(map[string]any{"tip": res.Tip, "conflicts": conflicts, "written": res.Written})
+		out := []any{}
+		for _, f := range res.Files {
+			m := map[string]any{"page": f.Page, "path": f.Path, "blob": f.Blob, "deleted": f.Deleted}
+			if f.Text != nil {
+				m["content"] = string(f.Text)
+			}
+			out = append(out, m)
+		}
+		b, _ := json.Marshal(map[string]any{"commit": res.Commit, "files": out, "conflicts": conflicts, "written": res.Written})
 		s.mu.Lock()
 		s.applies[key] = b
 		s.mu.Unlock()

@@ -400,29 +400,42 @@ func (h *httpUpstream) Stage(ctx context.Context, sum string, size int64, open f
 }
 
 func (h *httpUpstream) Apply(ctx context.Context, space string, c Change) (Applied, error) {
+	type base struct {
+		Commit  string  `json:"commit"`
+		Path    string  `json:"path"`
+		Blob    string  `json:"blob,omitempty"`
+		Change  string  `json:"change,omitempty"`
+		Content *string `json:"content,omitempty"`
+	}
 	type file struct {
-		Path     string  `json:"path"`
-		ID       string  `json:"id,omitempty"`
-		BaseBlob string  `json:"baseBlob,omitempty"`
-		Data     *string `json:"data,omitempty"`
-		SHA256   string  `json:"sha256,omitempty"`
-		Delete   bool    `json:"delete,omitempty"`
+		Page    string  `json:"page,omitempty"`
+		Path    string  `json:"path,omitempty"`
+		Content *string `json:"content,omitempty"`
+		SHA256  string  `json:"sha256,omitempty"`
+		Deleted bool    `json:"deleted,omitempty"`
+		Base    *base   `json:"base,omitempty"`
 	}
 	in := struct {
+		Form   int    `json:"form"`
 		Change string `json:"change"`
-		Base   string `json:"base"`
 		Files  []file `json:"files"`
-	}{c.ID, c.Base, make([]file, 0, len(c.Files))}
+	}{ApplyForm, c.ID, make([]file, 0, len(c.Files))}
+	text := func(b []byte) *string { s := string(b); return &s }
 	for _, f := range c.Files {
-		w := file{Path: f.Path, ID: f.ID, BaseBlob: f.BaseBlob, SHA256: f.SHA256, Delete: f.Delete}
-		if !f.Delete && f.SHA256 == "" {
-			s := string(f.Data)
-			w.Data = &s
+		w := file{Page: f.Page, Path: f.Path, SHA256: f.SHA256, Deleted: f.Delete}
+		if f.Data != nil && !f.Delete {
+			w.Content = text(f.Data)
+		}
+		if b := f.Base; b != nil {
+			w.Base = &base{Commit: b.Commit, Path: b.Path, Blob: b.Blob, Change: b.Change}
+			if b.Change != "" {
+				w.Base.Content = text(b.Content)
+			}
 		}
 		in.Files = append(in.Files, w)
 	}
 	var a struct {
-		Tip       string            `json:"tip"`
+		Commit    string            `json:"commit"`
 		Conflicts []json.RawMessage `json:"conflicts"`
 		Written   int               `json:"written"`
 	}
@@ -431,10 +444,10 @@ func (h *httpUpstream) Apply(ctx context.Context, space string, c Change) (Appli
 	if err := h.exchange(ctx, moved, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/apply", in, &a); err != nil {
 		return Applied{}, err
 	}
-	if !isCommit(a.Tip) {
+	if !isCommit(a.Commit) {
 		return Applied{}, offline(errors.New("the answer names no commit"))
 	}
-	return Applied{Tip: a.Tip, Conflicts: len(a.Conflicts), Written: a.Written}, nil
+	return Applied{Commit: a.Commit, Conflicts: len(a.Conflicts), Written: a.Written}, nil
 }
 
 func (h *httpUpstream) Files(ctx context.Context, space string, paths []string, each func(string, int64, io.Reader) error) error {
