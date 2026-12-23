@@ -35,7 +35,17 @@ const (
 
 type wayHead struct {
 	ID    string `json:"id"`
+	Keys  []key  `json:"keys"`  // of what it names, as far as is known when it is damaged
 	Sizes []int  `json:"sizes"` // of the records
+}
+
+// Change is a change that is on its way.
+type Change struct {
+	ID    string
+	Pages []OnItsWay
+	// Damaged: it cannot be sent again. The server may have it; Settled ends it
+	// once that is dealt with. Pages has what can still be told, without texts.
+	Damaged bool
 }
 
 // OnItsWay is one page or file of a change that is on its way, as it was sent.
@@ -73,7 +83,7 @@ func (s *Store) Send(ctx context.Context, id string, paths []string) error {
 	if !wayID(id) {
 		return fmt.Errorf("%q cannot be the id of a change", id)
 	}
-	if s.wayBad || s.sent[id] != nil {
+	if _, ok := s.sent[id]; ok {
 		return ErrOnItsWay
 	}
 	var keys []key
@@ -89,10 +99,10 @@ func (s *Store) Send(ctx context.Context, id string, paths []string) error {
 		}
 	}
 	slices.Sort(keys)
-	head := wayHead{ID: id}
+	head := wayHead{ID: id, Keys: keys}
 	var all []byte
 	for _, k := range keys {
-		if s.onItsWay(k) {
+		if s.isNamed(k) {
 			return ErrOnItsWay
 		}
 		r, err := s.readRecord(k)
@@ -136,23 +146,35 @@ func (s *Store) Send(ctx context.Context, id string, paths []string) error {
 	return s.step("change on its way")
 }
 
-// Sent are the changes that have no answer yet, by their ids.
-func (s *Store) Sent(ctx context.Context) (out map[string][]OnItsWay, err error) {
+// Sent are the changes that have no answer yet, by their ids. One that cannot be
+// read is among them, and is Damaged.
+func (s *Store) Sent(ctx context.Context) (out []Change, err error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	out = map[string][]OnItsWay{}
-	for id := range s.sent {
+	for id, keys := range s.sent {
+		c := Change{ID: id}
 		_, rs, err := readWay(s.wayPath(id))
-		if err != nil {
+		if errors.Is(err, errWay) {
+			c.Damaged = true
+			for _, k := range keys {
+				w := OnItsWay{Page: k.page()}
+				if w.Page == "" {
+					w.Path = strings.TrimPrefix(string(k), "f:")
+				}
+				c.Pages = append(c.Pages, w)
+			}
+		} else if err != nil {
 			return nil, err
 		}
 		for _, r := range rs {
-			out[id] = append(out[id], OnItsWay{Page: r.Page, Version: r.Version, From: r.From.Path, Base: r.From.Blob, Commit: r.From.Commit, Path: r.To.Path, Text: r.to})
+			c.Pages = append(c.Pages, OnItsWay{Page: r.Page, Version: r.Version, From: r.From.Path, Base: r.From.Blob, Commit: r.From.Commit, Path: r.To.Path, Text: r.to})
 		}
+		out = append(out, c)
 	}
+	slices.SortFunc(out, func(a, b Change) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
 }
 
@@ -196,10 +218,12 @@ func (r *record) at() string {
 	return r.To.Path
 }
 
-func (s *Store) onItsWay(k key) bool {
-	if s.wayBad {
-		return true
-	}
+// onItsWay says that the record of k has to stay. A change that cannot be read
+// may name any page.
+func (s *Store) onItsWay(k key) bool { return s.wayBad || s.isNamed(k) }
+
+// isNamed says that a change on its way is known to name k.
+func (s *Store) isNamed(k key) bool {
 	for _, keys := range s.sent {
 		if slices.Contains(keys, k) {
 			return true
@@ -249,6 +273,7 @@ func (s *Store) loadWays() error {
 		if errors.Is(err, errWay) {
 			s.opt.Log("a change that is on its way cannot be read; nothing that is not sent is given up", "file", e.Name(), "error", err)
 			s.wayBad = true
+			s.sent[id] = head.Keys
 			continue
 		} else if err != nil {
 			return err
@@ -265,6 +290,7 @@ func (s *Store) loadWays() error {
 // errWay: what a file holds is no change that can be read.
 var errWay = errors.New("the change on its way cannot be read")
 
+// readWay reads a change. With errWay head has what can be read of it.
 func readWay(file string) (head wayHead, rs []*record, err error) {
 	data, err := osfile.ReadFile(file)
 	if err != nil {
@@ -273,12 +299,12 @@ func readWay(file string) (head wayHead, rs []*record, err error) {
 	first, body, _ := bytes.Cut(data, []byte("\n"))
 	parts := strings.Split(string(first), " ")
 	sum := sha256.Sum256(body)
+	line, all, _ := bytes.Cut(body, []byte("\n"))
+	if json.Unmarshal(line, &head) != nil {
+		head = wayHead{}
+	}
 	if len(parts) != 3 || parts[0] != wayMagic || parts[1] != strconv.Itoa(wayForm) || parts[2] != hex.EncodeToString(sum[:]) {
 		return head, nil, errWay
-	}
-	line, all, _ := bytes.Cut(body, []byte("\n"))
-	if err := json.Unmarshal(line, &head); err != nil {
-		return head, nil, fmt.Errorf("%w: %w", errWay, err)
 	}
 	for _, n := range head.Sizes {
 		if n < 0 || n > len(all) {

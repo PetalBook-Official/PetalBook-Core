@@ -68,6 +68,8 @@ type Options struct {
 	step func(name string) error
 	// fold, a test's, is how the disk compares names (foldOf).
 	fold func(string) string
+	// batch, a test's, is how many files are placed at a time (batchFiles).
+	batch int
 }
 
 // Store keeps one space. It is safe for concurrent use; what changes the files

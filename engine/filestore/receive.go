@@ -29,7 +29,7 @@ type File struct {
 	Page string
 	Mode string // as Git has it
 	Blob string
-	Size int64
+	Size int64 // -1 when it is not known, of a file that is only listed
 	// Deleted: there is no file at Path any more. That counts for this path
 	// only: a page that moved is named at its new path as well.
 	Deleted bool
@@ -240,6 +240,9 @@ func (s *Store) Receive(ctx context.Context, p Part) error {
 	size := 0
 	write := func() error {
 		err := s.change(ctx, func(tx *sql.Tx) error {
+			if err := still(ctx, tx, set); err != nil {
+				return err
+			}
 			for _, f := range held {
 				if f.Text != nil {
 					if err := putText(ctx, tx, f.Blob, f.Text); err != nil {
@@ -288,8 +291,13 @@ func (s *Store) Receive(ctx context.Context, p Part) error {
 	if next != "" && next <= p.After {
 		return fmt.Errorf("%w: it ends where it began", ErrPart)
 	}
-	set.Parts, set.After, set.Whole = part, next, next == ""
-	if err := s.change(ctx, func(tx *sql.Tx) error { return setComing(ctx, tx, set) }); err != nil {
+	if err := s.change(ctx, func(tx *sql.Tx) error {
+		if err := still(ctx, tx, set); err != nil {
+			return err
+		}
+		set.Parts, set.After, set.Whole = part, next, next == ""
+		return setComing(ctx, tx, set)
+	}); err != nil {
 		return err
 	}
 	return s.step("part received")
@@ -425,8 +433,22 @@ func allComing(ctx context.Context, q asker) ([]File, error) {
 	return out, rs.Err()
 }
 
-// hasText says whether the database has a content.
-func hasText(ctx context.Context, q asker, blob string) (ok bool, err error) {
-	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM text WHERE blob = ?)`, blob).Scan(&ok)
-	return ok, err
+// still fails when the set that is being received is another one by now: the
+// database was built anew, and has nothing of it, or it is being placed.
+func still(ctx context.Context, q asker, set comingSet) error {
+	if now, err := getComing(ctx, q); err != nil {
+		return err
+	} else if now != set {
+		return fmt.Errorf("%w: what came before is not here any more", ErrPart)
+	}
+	return nil
+}
+
+// textSize is how long a content is, ok false when the database has none.
+func textSize(ctx context.Context, q asker, blob string) (size int64, ok bool, err error) {
+	err = q.QueryRowContext(ctx, `SELECT size FROM text WHERE blob = ?`, blob).Scan(&size)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return size, err == nil, scanned(err)
 }

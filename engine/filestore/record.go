@@ -113,6 +113,9 @@ func (k key) fileName() string {
 }
 
 func (r *record) encode() ([]byte, error) {
+	if r.FromText && r.From.Size != int64(len(r.from)) || r.ToText && r.To.Size != int64(len(r.to)) {
+		return nil, errors.New("a text is not as long as the record says")
+	}
 	head, err := json.Marshal(r)
 	if err != nil {
 		return nil, err

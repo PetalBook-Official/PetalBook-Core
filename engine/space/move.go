@@ -52,6 +52,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"time"
 
@@ -236,9 +237,10 @@ func (s *Space) mayChangeLocked() error {
 	moved, err := s.cm.mend(s.ctx)
 	if len(moved) > 0 {
 		changes := make([]gitstore.Change, len(moved))
+		names := map[string]map[string]bool{}
 		for i, p := range moved {
 			changes[i] = gitstore.Change{Status: 'M', Old: p, New: p}
-			if _, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(p))); err != nil {
+			if !s.spelledSo(p, names) {
 				changes[i].Status = 'D'
 			}
 		}
@@ -260,6 +262,25 @@ func (s *Space) mayChangeLocked() error {
 		return unavailable(err, "the space is being put right after a sync that was cut short; try again in a minute")
 	}
 	return nil
+}
+
+// spelledSo says whether the file p is there, written as p is: a disk that folds
+// case finds it by another name too. names keeps what each folder has.
+func (s *Space) spelledSo(p string, names map[string]map[string]bool) bool {
+	for ; p != "."; p = path.Dir(p) {
+		dir := path.Dir(p)
+		if names[dir] == nil {
+			names[dir] = map[string]bool{}
+			es, _ := os.ReadDir(filepath.Join(s.root, filepath.FromSlash(dir)))
+			for _, e := range es {
+				names[dir][e.Name()] = true
+			}
+		}
+		if !names[dir][path.Base(p)] {
+			return false
+		}
+	}
+	return true
 }
 
 // finishNotedLocked puts right the move that was cut short, if there is one. It

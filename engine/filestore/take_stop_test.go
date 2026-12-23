@@ -12,14 +12,49 @@ import (
 	"petalbook.app/core/engine/page"
 )
 
-// taking are sets that change what a stop could leave half done.
-var taking = []struct {
+type taken struct {
 	name   string
 	folds  bool
 	before func(t *testing.T, d *device)
 	files  []File
 	want   map[string]string
-}{
+}
+
+// kind is how a set comes: what differs or every file, and how many files are
+// placed at a time, 0 for all of these.
+type kind struct {
+	name  string
+	whole bool
+	batch int
+}
+
+func (k kind) part(c taken) Part {
+	if k.whole {
+		return Part{Commit: commit(2), Read: reading(allOf(server(seeds, c.files)), "")}
+	}
+	return Part{Commit: commit(2), Since: commit(1), Read: reading(c.files, "")}
+}
+
+func (k kind) receive(d *device, c taken) {
+	d.t.Helper()
+	if err := d.st.Receive(context.Background(), k.part(c)); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+func eachTaking(t *testing.T, f func(t *testing.T, c taken, k kind)) {
+	for _, c := range taking {
+		for _, k := range []kind{{"", false, 0}, {", one at a time", false, 1}, {", of a set of every file", true, 0}, {", of a set of every file, one at a time", true, 1}} {
+			t.Run(c.name+k.name, func(t *testing.T) {
+				t.Parallel()
+				f(t, c, k)
+			})
+		}
+	}
+}
+
+// taking are sets that change what a stop could leave half done.
+var taking = []taken{
 	{name: "edits, a deletion and a new folder", files: []File{has("Alder.md", pageText(idA, "Alder", "two\n")), goneFrom("Birch.md"), has("New/Elm.md", pageText(idE, "Elm", "elm\n"))},
 		want: with(seeds, "Alder.md", pageText(idA, "Alder", "two\n"), "Birch.md", "", "New/Elm.md", pageText(idE, "Elm", "elm\n"))},
 	{name: "two that change places", files: []File{has("Alder.md", seeds["Birch.md"]), has("Birch.md", seeds["Alder.md"])},
@@ -43,67 +78,76 @@ func TestAStopWhileTakingIn(t *testing.T) {
 		t.Skip("thousands of starts")
 	}
 	skipWithoutADisk(t)
-	for _, c := range taking {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			var more []func(*Options)
-			if c.folds {
-				more = append(more, func(o *Options) { o.fold = page.NameKey })
-			}
-			d := copied(t, more...)
-			if c.before != nil {
-				c.before(t, d)
-			}
-			before, unsent := d.files(), d.unsent()
-			r := d.record()
-			d.receive(commit(2), commit(1), c.files...)
-			d.takeIn()
-			d.step("taken in")
-			stops := r.end()
-			d.is(c.want)
-			for _, p := range stops[len(stops)-1].files.unflushed() {
-				t.Errorf("taken in, and not on the disk: %s", p)
-			}
-			all := allOf(server(seeds, c.files))
-			n := 0
-			for i, s := range stops {
-				for _, cu := range s.files.cuts(false) {
-					if n++; raceDetector && n%4 != 0 {
-						continue
-					}
-					where := fmt.Sprintf("%d %s, %s", i, s.name, cu.what)
-					k := cu.put(t, filepath.Join(t.TempDir(), "d"))
-					k.more = more
-					if err := k.start(); err != nil {
-						t.Fatalf("%s: %v", where, err)
-					}
-					files := k.files()
-					if was, is := same(before, files), same(c.want, files); was != nil && is != nil && !cu.noDB {
-						t.Fatalf("%s: neither before nor after: %v; %v", where, was, is)
-					}
-					if err := same(files, k.listed()); err != nil {
-						t.Fatalf("%s: in the store: %v", where, err)
-					}
-					if got := k.unsent(); got != unsent {
-						t.Fatalf("%s: not sent: %q, not %q", where, got, unsent)
-					}
-					k.finish(all, c.files)
-					if err := same(c.want, k.files()); err != nil {
-						t.Fatalf("%s: when it was ended: %v", where, err)
-					}
-					k.is(c.want)
-					if got := k.unsent(); got != unsent {
-						t.Fatalf("%s: not sent at the end: %q", where, got)
-					}
-					if es, _ := os.ReadDir(filepath.Join(k.dir, "kept")); len(es) > 0 && !cu.noDB {
-						t.Fatalf("%s: moved aside: %v", where, es)
-					}
-					k.close()
+	eachTaking(t, func(t *testing.T, c taken, k kind) {
+		var more []func(*Options)
+		if c.folds {
+			more = append(more, func(o *Options) { o.fold = page.NameKey })
+		}
+		more = append(more, func(o *Options) { o.batch = k.batch })
+		d := copied(t, more...)
+		if c.before != nil {
+			c.before(t, d)
+		}
+		before, unsent := d.files(), d.unsent()
+		r := d.record()
+		k.receive(d, c)
+		d.takeIn()
+		d.step("taken in")
+		stops := r.end()
+		d.is(c.want)
+		for _, p := range stops[len(stops)-1].files.unflushed() {
+			t.Errorf("taken in, and not on the disk: %s", p)
+		}
+		all := allOf(server(seeds, c.files))
+		n := 0
+		for i, s := range stops {
+			for _, cu := range s.files.cuts(false) {
+				if n++; leftOut(n) {
+					continue
 				}
+				where := fmt.Sprintf("%d %s, %s", i, s.name, cu.what)
+				p := cu.put(t, filepath.Join(t.TempDir(), "d"))
+				p.more = more
+				if err := p.start(); err != nil {
+					t.Fatalf("%s: %v", where, err)
+				}
+				files := p.files()
+				if was, is := same(before, files), same(c.want, files); was != nil && is != nil && !cu.noDB && (k.batch == 0 || !eachOfOne(files, before, c.want)) {
+					t.Fatalf("%s: neither before nor after: %v; %v", where, was, is)
+				}
+				if err := same(files, p.listed()); err != nil {
+					t.Fatalf("%s: in the store: %v", where, err)
+				}
+				if got := p.unsent(); got != unsent {
+					t.Fatalf("%s: not sent: %q, not %q", where, got, unsent)
+				}
+				p.finish(all, c.files)
+				if err := same(c.want, p.files()); err != nil {
+					t.Fatalf("%s: when it was ended: %v", where, err)
+				}
+				p.is(c.want)
+				if got := p.unsent(); got != unsent {
+					t.Fatalf("%s: not sent at the end: %q", where, got)
+				}
+				if es, _ := os.ReadDir(filepath.Join(p.dir, "kept")); len(es) > 0 && !cu.noDB {
+					t.Fatalf("%s: moved aside: %v", where, es)
+				}
+				p.close()
 			}
-			t.Logf("%d stops, %d cuts", len(stops), n)
-		})
+		}
+		t.Logf("%d stops, %d cuts", len(stops), n)
+	})
+}
+
+// eachOfOne says whether every file is as one of the two has it: in batches that
+// is what a stop leaves.
+func eachOfOne(files, a, b map[string]string) bool {
+	for p, text := range files {
+		if a[p] != text && b[p] != text {
+			return false
+		}
 	}
+	return true
 }
 
 // finish goes on from what is here, to commit 2, as an app does.
@@ -130,51 +174,49 @@ func (d *device) finish(all, set []File) {
 // next try.
 func TestAFailureWhileTakingIn(t *testing.T) {
 	t.Parallel()
-	for _, c := range taking {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			for n := 0; ; n++ {
-				d := copied(t, func(o *Options) {
-					if c.folds {
-						o.fold = page.NameKey
-					}
-				})
-				if c.before != nil {
-					c.before(t, d)
+	eachTaking(t, func(t *testing.T, c taken, k kind) {
+		for n := 0; ; n++ {
+			d := copied(t, func(o *Options) {
+				o.batch = k.batch
+				if c.folds {
+					o.fold = page.NameKey
 				}
-				unsent := d.unsent()
-				at, step := 0, ""
-				d.fail = func(name string) error {
-					if at++; at == n+1 {
-						step = name
-						return errors.New("no space left")
-					}
-					return nil
-				}
-				err := d.st.Receive(context.Background(), Part{Commit: commit(2), Since: commit(1), Read: reading(c.files, "")})
-				if err == nil {
-					_, _, err = d.s.TakeIn(context.Background(), nil)
-				}
-				d.fail = nil
-				if err == nil {
-					if step == "" {
-						return // there are no more steps
-					}
-					t.Fatalf("%s failed, and nobody said so", step)
-				}
-				if err := update(d, idD, body("saved after\n")); err != nil {
-					t.Fatalf("after %s: %v", step, err)
-				}
-				mustUpdate(t, d, idD, "dogwood\n")
-				d.finish(nil, c.files)
-				d.is(c.want)
-				if got := d.unsent(); got != unsent {
-					t.Fatalf("after %s: not sent: %q", step, got)
-				}
-				d.close()
+			})
+			if c.before != nil {
+				c.before(t, d)
 			}
-		})
-	}
+			unsent := d.unsent()
+			at, step := 0, ""
+			d.fail = func(name string) error {
+				if at++; at == n+1 {
+					step = name
+					return errors.New("no space left")
+				}
+				return nil
+			}
+			err := d.st.Receive(context.Background(), k.part(c))
+			if err == nil {
+				_, _, err = d.s.TakeIn(context.Background(), nil)
+			}
+			d.fail = nil
+			if err == nil {
+				if step == "" {
+					return // there are no more steps
+				}
+				t.Fatalf("%s failed, and nobody said so", step)
+			}
+			if err := update(d, idD, body("saved after\n")); err != nil {
+				t.Fatalf("after %s: %v", step, err)
+			}
+			mustUpdate(t, d, idD, "dogwood\n")
+			d.finish(allOf(server(seeds, c.files)), c.files)
+			d.is(c.want)
+			if got := d.unsent(); got != unsent {
+				t.Fatalf("after %s: not sent: %q", step, got)
+			}
+			d.close()
+		}
+	})
 }
 
 // A first copy in parts goes on after a stop where it was, with nothing asked for
@@ -234,7 +276,7 @@ func TestAStopInAFirstCopy(t *testing.T) {
 			had++
 		}
 		for _, cu := range s.files.cuts(false) {
-			if n++; raceDetector && n%4 != 0 {
+			if n++; leftOut(n) {
 				continue
 			}
 			where := fmt.Sprintf("%d %s, %s", i, s.name, cu.what)

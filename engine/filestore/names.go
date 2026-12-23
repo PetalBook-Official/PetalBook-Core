@@ -4,7 +4,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -108,7 +110,7 @@ const longestPath = 700
 // canBeHere says whether a path of the server's can be a file of the folder. A
 // hidden name is one only in the space's settings, or keeps a folder.
 func canBeHere(p string) bool {
-	if p == "" || len(p) > longestPath || path.Clean(p) != p || !filepath.IsLocal(filepath.FromSlash(p)) || strings.Contains(p, `\`) || strings.Contains(p, tempMark) {
+	if p == "" || len(p) > longestPath || path.Clean(p) != p || !filepath.IsLocal(filepath.FromSlash(p)) || strings.Contains(p, `\`) || strings.Contains(p, tempMark) || !utf8.ValidString(p) {
 		return false
 	}
 	if filepath.Separator == '\\' && strings.ContainsAny(p, `<>:"|?*`) {
@@ -122,6 +124,81 @@ func canBeHere(p string) bool {
 		}
 	}
 	return true
+}
+
+// folds says whether the disk takes names for one that are written otherwise.
+func (s *Store) folds() bool {
+	if s.fold == nil {
+		if s.fold = s.opt.fold; s.fold == nil {
+			s.fold = foldOf(s.opt.Root)
+		}
+	}
+	return s.fold("a") == s.fold("A")
+}
+
+// takesName says whether the disk takes the names of a path at all: Apple's
+// refuses some, and is asked before anything is promised.
+func (s *Store) takesName(p string) bool {
+	for seg := range strings.SplitSeq(p, "/") {
+		if _, err := os.Lstat(filepath.Join(s.opt.Root, seg)); err != nil && !gone(err) {
+			return false
+		}
+	}
+	return true
+}
+
+// spell takes away the folders above p that the disk takes for those of p and that
+// are written otherwise, when no file is in them: they are made anew, as p has
+// them. (Renamed they would not be: Linux takes the two names for one, and does
+// nothing.) was are paths in these, as they were written.
+func (s *Store) spell(p string) (was []string, err error) {
+	var dirs []string
+	above(p, func(d string) { dirs = append(dirs, d) })
+	slices.Reverse(dirs)
+	for _, d := range dirs {
+		es, err := os.ReadDir(s.abs(path.Dir(d)))
+		if gone(err) {
+			return was, nil
+		} else if err != nil {
+			return was, err
+		}
+		other := ""
+		for _, e := range es {
+			if e.Name() == path.Base(d) {
+				other = ""
+				break
+			}
+			if e.IsDir() && s.fold(e.Name()) == s.fold(path.Base(d)) {
+				other = path.Join(path.Dir(d), e.Name())
+			}
+		}
+		if other == "" || !s.noFiles(other) {
+			continue
+		}
+		// Every folder is empty: from the innermost on.
+		var in []string
+		filepath.WalkDir(s.abs(other), func(dir string, _ os.DirEntry, err error) error {
+			in = append(in, dir)
+			return err
+		})
+		for _, dir := range slices.Backward(in) {
+			if err := os.Remove(dir); err != nil && !gone(err) {
+				return was, err
+			}
+		}
+		return append(was, other+strings.TrimPrefix(p, d)), nil
+	}
+	return was, nil
+}
+
+// noFiles says whether a folder has no file in it, at any depth.
+func (s *Store) noFiles(d string) bool {
+	return filepath.WalkDir(s.abs(d), func(_ string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			err = os.ErrExist
+		}
+		return err
+	}) == nil
 }
 
 // dropEmpty removes the folders above p that have nothing in them.

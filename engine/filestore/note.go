@@ -922,6 +922,11 @@ func tempName(dir string) string {
 func (s *Store) place(to side, data []byte) error {
 	file := s.abs(to.Path)
 	dir := filepath.Dir(file)
+	if s.folds() {
+		if _, err := s.spell(to.Path); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

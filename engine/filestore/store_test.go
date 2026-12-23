@@ -3,9 +3,12 @@ package filestore
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,9 +16,27 @@ import (
 	"petalbook.app/core/engine/space"
 )
 
+// Under the race detector the stop tests try a part of the cuts, another one in
+// each run: cutSeed says which, -1 for all.
+const cutParts = 4
+
+var cutSeed = -1
+
+// leftOut says whether the n-th cut of a test is not tried in this run.
+func leftOut(n int) bool { return cutSeed >= 0 && n%cutParts != cutSeed }
+
 // TestMain runs every test of the package with a git first in PATH that leaves a
 // mark: a space kept in files starts no program.
 func TestMain(m *testing.M) {
+	if raceDetector {
+		cutSeed = rand.IntN(cutParts)
+		if v := os.Getenv("PB_TEST_CUTS"); v == "all" {
+			cutSeed = -1
+		} else if n, err := strconv.Atoi(v); err == nil {
+			cutSeed = n
+		}
+		fmt.Fprintf(os.Stderr, "of the cuts of a stop, part %d of %d is tried (PB_TEST_CUTS=%d; all for all of them)\n", cutSeed, cutParts, cutSeed)
+	}
 	os.Exit(func() int {
 		if runtime.GOOS == "windows" {
 			return m.Run()

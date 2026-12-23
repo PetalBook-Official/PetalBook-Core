@@ -49,10 +49,13 @@ type item struct {
 	gone bool
 	here bool // to be in the folder
 	from string
+	// known is where the server had it last, when that is another place again.
+	known string
 	// waits: it is left alone; blocked: for its name only.
 	waits, blocked bool
-	// aside: a file nobody knows is at its new place, and is moved away first.
-	aside bool
+	// aside is a file nobody knows that is at its new place, or where a folder on
+	// the way to it has to be: it is moved away first.
+	aside string
 }
 
 // touches says whether a file of the folder changes.
@@ -124,15 +127,17 @@ func (s *Store) planSet(ctx context.Context) (*placing, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.fold = s.opt.fold; s.fold == nil {
-		s.fold = foldOf(s.opt.Root)
-	}
+	s.folds() // finds out
 	loose, err := getState(ctx, s.db, stateLoose)
 	if err != nil {
 		return nil, err
 	}
 	pl.loose = loose != ""
+	known := lastKnown(all, waiting)
 	items := s.items(files, all, waiting, set.Whole && set.Since == "" && !set.Begun)
+	if err := s.sizes(ctx, items); err != nil {
+		return nil, err
+	}
 	if set.Whole && !set.Begun {
 		if err := s.needTexts(ctx, items); err != nil {
 			return nil, err
@@ -144,14 +149,16 @@ func (s *Store) planSet(ctx context.Context) (*placing, error) {
 		}
 		pl.loose = len(all) == 0 && len(s.recs) == 0 && len(s.held) == 0
 		if err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-			// What the set does not name and is gone is in it from now on.
-			for _, i := range items {
-				if i.gone && i.from == "" && set.Since == "" && !listed[i.next.Path] {
-					i.from = i.next.Path
-					if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO coming (name, page, mode, size, blob, deleted, part) VALUES (?, ?, '', 0, '', 1, ?)`,
-						i.from, i.key.page(), set.Parts); err != nil {
-						return err
-					}
+			// Every place the set does not name is empty, and is in it as such from
+			// now on: after a stop part of the set is not here any more to tell,
+			// neither of a page that is gone nor of one that moved.
+			for k, p := range known {
+				if set.Since != "" || listed[p] {
+					continue
+				}
+				if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO coming (name, page, mode, size, blob, deleted, part) VALUES (?, ?, '', 0, '', 1, ?)`,
+					p, k.page(), set.Parts); err != nil {
+					return err
 				}
 			}
 			if pl.loose {
@@ -176,13 +183,10 @@ func (s *Store) planSet(ctx context.Context) (*placing, error) {
 	return pl, nil
 }
 
-// items finds out which file each line is about. all says that what no line
-// names is gone.
-func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool) []*item {
-	was := make(map[key]row, len(had))
-	known := make(map[key]string, len(had)) // where the server had it last
+// lastKnown is where the server had each file last, as far as is known here.
+func lastKnown(had []row, waiting map[key]theirs) map[key]string {
+	known := make(map[key]string, len(had))
 	for _, r := range had {
-		was[r.key] = r
 		known[r.key] = r.side.Path
 	}
 	for k, t := range waiting {
@@ -192,6 +196,17 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 			known[k] = t.side.Path
 		}
 	}
+	return known
+}
+
+// items finds out which file each line is about. all says that what no line
+// names is gone.
+func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool) []*item {
+	was := make(map[key]row, len(had))
+	for _, r := range had {
+		was[r.key] = r
+	}
+	known := lastKnown(had, waiting)
 	at := make(map[string]key, len(known))
 	for k, p := range known {
 		at[p] = k
@@ -207,7 +222,7 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 	items := map[key]*item{}
 	put := func(k key, f File) {
 		r, has := was[k]
-		i := &item{key: k, old: r, has: has, from: f.Path, gone: f.Deleted}
+		i := &item{key: k, old: r, has: has, from: f.Path, gone: f.Deleted, known: known[k]}
 		if f.Path == "" {
 			i.from = nowhere + f.Page
 		}
@@ -298,6 +313,27 @@ func (s *Store) items(files []File, had []row, waiting map[key]theirs, all bool)
 	return out
 }
 
+// sizes has every item that is to be a file say how long its text is: a file that
+// was only listed may have come without that.
+func (s *Store) sizes(ctx context.Context, items []*item) error {
+	for _, i := range items {
+		if i.gone || !i.here {
+			continue
+		}
+		if i.has && i.old.side.Blob == i.next.Blob && i.old.side.Size >= 0 {
+			i.next.Size = i.old.side.Size
+			continue
+		}
+		size, ok, err := textSize(ctx, s.db, i.next.Blob)
+		if err != nil {
+			return err
+		} else if ok {
+			i.next.Size = size
+		}
+	}
+	return nil
+}
+
 // needTexts makes sure that every text that is to be a file is in the database.
 func (s *Store) needTexts(ctx context.Context, items []*item) error {
 	var need NeedTextError
@@ -305,7 +341,7 @@ func (s *Store) needTexts(ctx context.Context, items []*item) error {
 		if i.gone || !i.here || i.unchanged() && !isPage(i.next.Path) {
 			continue
 		}
-		if ok, err := hasText(ctx, s.db, i.next.Blob); err != nil {
+		if _, ok, err := textSize(ctx, s.db, i.next.Blob); err != nil {
 			return err
 		} else if ok {
 			continue
@@ -317,6 +353,7 @@ func (s *Store) needTexts(ctx context.Context, items []*item) error {
 			if err := putText(ctx, s.db, i.next.Blob, data); err != nil {
 				return err
 			}
+			i.next.Size = int64(len(data))
 			continue
 		}
 		if id := i.key.page(); id != "" {
@@ -390,8 +427,11 @@ func together(fold func(string) string, items []*item, had []row) [][]*item {
 		if i.has {
 			about(i.old.side.Path)
 		}
-		if !i.gone {
+		if i.next.Path != "" {
 			about(i.next.Path)
+		}
+		if i.known != "" {
+			about(i.known) // who comes there says that this one left
 		}
 	}
 	groups := map[int][]*item{}
@@ -428,6 +468,9 @@ func (s *Store) batch(ctx context.Context, leave func(string) bool) (p gitstore.
 	limit := batchFiles
 	if pl.loose {
 		limit = looseFiles
+	}
+	if s.opt.batch > 0 {
+		limit = s.opt.batch
 	}
 	var items []*item
 	for files := 0; len(pl.todo) > 0; pl.todo = pl.todo[1:] {
@@ -467,7 +510,7 @@ func (s *Store) settle(ns *names, items []*item, leave func(string) bool) {
 		id := i.key.page()
 		i.blocked = false
 		i.waits = s.recs[i.key] != nil || s.held[i.key.fileName()] != nil || id != "" && leave != nil && leave(id)
-		i.aside = false
+		i.aside = ""
 		if !i.waits && !i.gone && i.here && !canBeHere(i.next.Path) {
 			i.waits, i.blocked = true, true
 		}
@@ -482,16 +525,30 @@ func (s *Store) settle(ns *names, items []*item, leave func(string) bool) {
 		if i.waits || i.gone || !i.here || leaving[s.fold(i.next.Path)] {
 			continue
 		}
+		if !s.takesName(i.next.Path) {
+			i.waits, i.blocked = true, true
+			continue
+		}
 		// Nothing of the server's is there. Whatever is, is not written over.
 		switch fi, err := os.Lstat(s.abs(i.next.Path)); {
+		case gone(err):
+			above(i.next.Path, func(d string) {
+				if fi, err := os.Lstat(s.abs(d)); err == nil && !fi.IsDir() && !leaving[s.fold(d)] {
+					i.aside = d
+				}
+			})
+			if i.aside != "" && len(s.held) > 0 {
+				i.waits, i.blocked = true, true
+			}
 		case err != nil:
+			i.waits, i.blocked = true, true
 		case fi.IsDir():
 			i.waits = os.Remove(s.abs(i.next.Path)) != nil && !s.onlyLeaving(i.next.Path, leaving)
 			i.blocked = i.waits
 		case len(s.held) > 0:
 			i.waits, i.blocked = true, true // it may be of a page whose record cannot be read
 		default:
-			i.aside = true
+			i.aside = i.next.Path
 		}
 	}
 	// Whoever waits keeps its place, and may so take that of another one.
@@ -562,11 +619,15 @@ func (s *Store) makeBatch(ctx context.Context, pl *placing, items []*item) (chan
 		}
 	}
 	for _, i := range write {
-		if i.aside {
-			s.opt.Log("a file of the space that nobody made was moved aside", "path", i.next.Path)
-			if err := s.keepAside(s.abs(i.next.Path), i.next.Path); err != nil && !gone(err) {
-				return nil, err
-			}
+		if i.aside == "" {
+			continue
+		}
+		if _, err := os.Lstat(s.abs(i.aside)); gone(err) {
+			continue // for another one already
+		}
+		s.opt.Log("a file of the space that nobody made was moved aside", "path", i.aside)
+		if err := s.keepAside(s.abs(i.aside), i.aside); err != nil {
+			return nil, err
 		}
 	}
 	var leaving []string
@@ -579,6 +640,25 @@ func (s *Store) makeBatch(ctx context.Context, pl *placing, items []*item) (chan
 	// The new names first: a page that moves is not missing in between. But a name
 	// the disk takes for one that goes, or a folder in the way, goes before.
 	first := s.inTheWay(leaving, comes)
+	var respelled []string
+	spell := func() error {
+		if !s.folds() {
+			return nil
+		}
+		for p := range comes {
+			was, err := s.spell(p)
+			if err != nil {
+				return err
+			}
+			respelled = append(respelled, was...)
+		}
+		return nil
+	}
+	if !first {
+		if err := spell(); err != nil {
+			return nil, err
+		}
+	}
 	temps, err := s.writeTemps(ctx, write, first, !pl.loose)
 	if err != nil {
 		return nil, err
@@ -621,6 +701,9 @@ func (s *Store) makeBatch(ctx context.Context, pl *placing, items []*item) (chan
 		if err := drop(); err != nil {
 			return nil, err
 		}
+		if err := spell(); err != nil {
+			return nil, err
+		}
 	}
 	for n, i := range write {
 		file := s.abs(i.next.Path)
@@ -651,6 +734,10 @@ func (s *Store) makeBatch(ctx context.Context, pl *placing, items []*item) (chan
 			st = 'A'
 		}
 		changed = append(changed, gitstore.Change{Status: st, Old: p, New: p})
+	}
+	for _, p := range respelled {
+		// The lists forget the folder as it was written.
+		changed = append(changed, gitstore.Change{Status: 'D', Old: p, New: p})
 	}
 	slices.SortFunc(changed, func(a, b gitstore.Change) int { return strings.Compare(a.New, b.New) })
 	if !pl.loose {
