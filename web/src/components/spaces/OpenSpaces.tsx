@@ -33,7 +33,11 @@ export function OpenSpaces({ org }: { org: string }) {
   let found
   if (open.isPending) found = <ListSkeleton />
   else if (open.isError && !open.data)
-    found = <ErrorState message={tsh.openLoadFailed} onRetry={() => void open.refetch()} />
+    found = (
+      <div className="pb-fade">
+        <ErrorState message={tsh.openLoadFailed} onRetry={() => void open.refetch()} />
+      </div>
+    )
   else
     found = (
       <>
