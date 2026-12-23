@@ -44,6 +44,14 @@ type Space struct {
 	Pinned    bool    `json:"pinned"`
 	PinnedAt  *string `json:"pinnedAt"`
 	VisitedAt *string `json:"visitedAt"`
+	// ViaOrganization: what the space gives everyone in its organization is part
+	// of the caller's permissions. Added: the caller is no member and put the
+	// open space in their list. OpenTo is what the organization has now, "read"
+	// or "edit", null when the space is not open (see "Sharing: a space open to
+	// its organization"). A local space has no organization: false, false, null.
+	ViaOrganization bool    `json:"viaOrganization"`
+	Added           bool    `json:"added"`
+	OpenTo          *string `json:"openTo"`
 	// ReadOnly is null, or the byte or page quota that makes the space read
 	// only for everyone who writes in it (see "Read-only over a quota"). The
 	// engine of one local space has no quotas: always null.

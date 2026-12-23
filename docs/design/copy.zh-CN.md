@@ -28,6 +28,8 @@
 | 用户组 | group | 组 |
 | 租户 | organization | 组织 |
 | 空间 | space | 空间 |
+| 让其他人可以打开空间或页面 | share | 分享 |
+| 组织的所有成员在空间中的权限 | organization access | 组织访问权限 |
 | 后台生成的导出文件 | export | 导出 |
 | 回收站 | recycle bin | 回收站 |
 | 站点管理员 | site administrator | 站点管理员 |

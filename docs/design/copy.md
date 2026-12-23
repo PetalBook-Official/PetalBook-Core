@@ -28,6 +28,8 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Group of users | group | 组 |
 | Tenant | organization | 组织 |
 | Space | space | 空间 |
+| Letting others open a space or a page | share | 分享 |
+| What everyone in the organization may do in a space | organization access | 组织访问权限 |
 | Export file made in the background | export | 导出 |
 | Recycle bin | recycle bin | 回收站 |
 | Site administrator | site administrator | 站点管理员 |
