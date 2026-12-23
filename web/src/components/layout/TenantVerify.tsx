@@ -13,6 +13,7 @@ import { useLocation } from 'react-router'
 import { api, ApiError } from '@/api/client'
 import { addressFor } from '@/lib/orgAddress'
 import { keepMadeFor } from '@/lib/currentTenant'
+import { leaveBy } from '@/lib/layers'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
 import { t } from '@/i18n'
@@ -27,7 +28,7 @@ import { Reveal } from '@/components/ui/motion'
 // organization they are in asks (VerifyGate).
 
 // Leaving the app for the provider: a navigation, which a test replaces.
-export const leave = { to: (url: string) => window.location.assign(url) }
+export const leave = { to: (url: string) => leaveBy(() => window.location.assign(url)) }
 
 const titleOf = (place: Place): string => {
   switch (place.verify?.code) {

@@ -1,0 +1,689 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, useEffect, useState, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { RouterProvider, useBlocker, useNavigate, useSearchParams, type RouteObject } from 'react-router'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { AlertDialog, AlertDialogContent, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { leaveBy } from './layers'
+import { createOrgRouter, rewriteAddress, writeAddressOrg } from './orgAddress'
+
+// Open layers as steps of the history (jsdom's own, with the app's router on it).
+
+let root: Root | undefined
+let host: HTMLElement
+let width = 390
+let coarse = false
+const listeners = new Set<() => void>()
+beforeEach(() => {
+  width = 390
+  coarse = false
+  asks = ask = block = false
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    get matches() {
+      const max = /max-width: (\d+)px/.exec(q)
+      return (!!max && width <= Number(max[1])) || (coarse && q.includes('(pointer: coarse)'))
+    },
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }))
+})
+afterEach(async () => {
+  if (root) await act(async () => root!.unmount())
+  await still()
+  host?.remove()
+  root = undefined
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+// Until a `go` of the page or of the test has arrived, and what follows from it.
+const still = () => act(async () => void (await new Promise((r) => setTimeout(r, 60))))
+const back = async (by = -1) => {
+  window.history.go(by)
+  await still()
+}
+const step = () => (window.history.state as { layer?: number } | null)?.layer ?? 0
+const press = async (text: string) => {
+  const el = [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].find(
+    (b) => b.textContent === text,
+  )
+  if (!el) throw new Error(`no ${text}`)
+  await act(async () => el.click())
+  await still()
+}
+const shown = () =>
+  [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"]')]
+    .filter((e) => !e.hasAttribute('data-closed') && !e.closest('[data-exit-ghost]'))
+    .map((e) => e.getAttribute('aria-label') ?? e.querySelector('h2')?.textContent)
+
+let asked = 0
+let block = false
+let blocker: ReturnType<typeof useBlocker>
+let away: ReturnType<typeof useNavigate>
+let filter: (v: string) => void
+let refuse = false
+let asks = false
+let ask = false
+const hold = () => {
+  asked++
+  return block
+}
+function Page({ name, children }: { name: string; children?: ReactNode }) {
+  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const held = useBlocker(hold)
+  useEffect(() => {
+    away = navigate
+    blocker = held
+    filter = (v) => setParams({ f: v }, { replace: true })
+  })
+  return (
+    <main data-page={name} data-filter={params.get('f') ?? ''}>
+      {children}
+    </main>
+  )
+}
+function Layers() {
+  const [a, setA] = useState(false)
+  const [b, setB] = useState(false)
+  const [sheet, setSheet] = useState(false)
+  return (
+    <>
+      <button onClick={() => setA(true)}>open a</button>
+      <button onClick={() => setSheet(true)}>open sheet</button>
+      <Dialog open={a} onOpenChange={(o) => (ask && !o ? setB(true) : !refuse && setA(o))} asks={asks}>
+        <DialogContent>
+          <DialogTitle>a</DialogTitle>
+          <button onClick={() => setB(true)}>open b</button>
+          <button onClick={() => setA(false)}>done</button>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={b} onOpenChange={setB}>
+        <AlertDialogContent>
+          <AlertDialogTitle>b</AlertDialogTitle>
+        </AlertDialogContent>
+      </AlertDialog>
+      <Sheet open={sheet} onOpenChange={setSheet}>
+        <SheetContent>
+          <SheetTitle>sheet</SheetTitle>
+        </SheetContent>
+      </Sheet>
+      <DropdownMenu>
+        <DropdownMenuTrigger>open menu</DropdownMenuTrigger>
+        <DropdownMenuContent aria-label="menu">
+          <DropdownMenuItem onClick={() => setA(true)}>to a</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Popover>
+        <PopoverTrigger>open popover</PopoverTrigger>
+        <PopoverContent aria-label="popover">x</PopoverContent>
+      </Popover>
+    </>
+  )
+}
+const routes: RouteObject[] = [
+  { path: '/zero', element: <Page name="zero" /> },
+  { path: '/one', element: <Page name="one" /> },
+  {
+    path: '/two',
+    element: (
+      <Page name="two">
+        <Layers />
+      </Page>
+    ),
+  },
+  { path: '/three', element: <Page name="three" /> },
+]
+const at = () => document.querySelector('main')?.dataset.page
+
+// On page two, come to from page one.
+async function boot() {
+  refuse = false
+  window.history.pushState(null, '', '/zero')
+  const router = createOrgRouter(routes)
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  await act(async () => root!.render(<RouterProvider router={router} />))
+  await act(async () => void (await router.navigate('/one')))
+  await act(async () => void (await router.navigate('/two')))
+  await still()
+  asked = 0
+  return router
+}
+
+describe('back on a narrow screen', () => {
+  it.each([
+    ['open a', 'a'],
+    ['open sheet', 'sheet'],
+    ['open menu', 'menu'],
+    ['open popover', 'popover'],
+  ])('closes what "%s" opened, stays on the page, and the next one leaves it', async (button, name) => {
+    await boot()
+    await press(button)
+    expect(shown()).toEqual([name])
+    expect(step()).toBe(1)
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+    // The router did not hear of it: nobody was asked about unsaved text.
+    expect(asked).toBe(0)
+    await back()
+    expect(at()).toBe('one')
+  })
+
+  it('closes only the topmost of two', async () => {
+    await boot()
+    await press('open a')
+    await press('open b')
+    expect(step()).toBe(2)
+    await back()
+    expect(shown()).toEqual(['a'])
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('pressed again at once, closes the next one and not the same', async () => {
+    await boot()
+    await press('open a')
+    await press('open b')
+    // (jsdom counts two that are asked for in one task from the same entry.)
+    window.history.back()
+    await new Promise((r) => setTimeout(r, 5))
+    expect(document.querySelectorAll('[role="alertdialog"], [role="dialog"]').length).toBeGreaterThan(0)
+    window.history.back()
+    await still()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('a layer closed by its own button leaves no step behind', async () => {
+    await boot()
+    await press('open a')
+    await press('done')
+    expect(step()).toBe(0)
+    await back()
+    expect(at()).toBe('one')
+  })
+
+  it('a layer opened while the step of the one before is still being taken back stays open', async () => {
+    await boot()
+    await press('open a')
+    const now = (text: string) =>
+      act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === text)!.click())
+    await now('done')
+    await now('open sheet')
+    await still()
+    expect(shown()).toEqual(['sheet'])
+    expect(step()).toBe(1)
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('a menu that opens a dialog hands its step on', async () => {
+    await boot()
+    await press('open menu')
+    await press('to a')
+    expect(shown()).toEqual(['a'])
+    expect(step()).toBe(1)
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('a page gone to from two layers comes back to the page, with no empty step', async () => {
+    const router = await boot()
+    await press('open a')
+    await press('open b')
+    await act(async () => void away('/three'))
+    await still()
+    expect(at()).toBe('three')
+    expect(step()).toBe(0)
+    await back()
+    expect(at()).toBe('two')
+    expect(router.state.location.pathname).toBe('/two')
+    await back()
+    expect(at()).toBe('one')
+    await back(1)
+    await back(1)
+    expect(at()).toBe('three')
+  })
+
+  it('a layer that refuses to close stays, with its step', async () => {
+    await boot()
+    await press('open a')
+    refuse = true
+    await back()
+    expect(shown()).toEqual(['a'])
+    expect(step()).toBe(1)
+    refuse = false
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('a layer that may ask first has a step to spare, so that back twice never leaves the page', async () => {
+    asks = true
+    await boot()
+    await press('open a')
+    expect(step()).toBe(2)
+    refuse = true
+    const before = window.history.length
+    // Each back comes to the spare step, which the person touched the page on, and never past it.
+    await back()
+    expect(shown()).toEqual(['a'])
+    expect(step()).toBe(2)
+    expect(window.history.length).toBe(before)
+    refuse = false
+    await back()
+    expect(shown()).toEqual([])
+    expect(step()).toBe(0)
+    await back()
+    expect(at()).toBe('one')
+  })
+
+  it('an address changed in place under an open layer is still there after back', async () => {
+    const router = await boot()
+    await press('open popover')
+    await act(async () => filter('new'))
+    await still()
+    expect(shown()).toEqual(['popover'])
+    await back()
+    expect(shown()).toEqual([])
+    expect(window.location.search).toBe('?f=new')
+    expect(router.state.location.search).toBe('?f=new')
+    await back()
+    expect(at()).toBe('one')
+    await back(1)
+    expect(document.querySelector('main')?.dataset.filter).toBe('new')
+  })
+
+  it('an address changed in place under an open layer is what a page gone to from it comes back to', async () => {
+    await boot()
+    await press('open popover')
+    await act(async () => filter('new'))
+    await act(async () => void away('/three'))
+    await still()
+    await back()
+    expect(at()).toBe('two')
+    expect(document.querySelector('main')?.dataset.filter).toBe('new')
+    expect(window.location.search).toBe('?f=new')
+  })
+
+  it('`navigate(-1)` with a layer open goes to the page before', async () => {
+    await boot()
+    await press('open a')
+    await act(async () => void away(-1))
+    await still()
+    expect(at()).toBe('one')
+  })
+
+  it('forward does not come to a layer that is gone', async () => {
+    await boot()
+    await press('open a')
+    await back()
+    await back(1)
+    expect(step()).toBe(0)
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('loaded again on the step of a layer, it goes back to the page', async () => {
+    window.history.pushState(null, '', '/one')
+    window.history.pushState({ key: 'k', idx: 1 }, '', '/two')
+    window.history.pushState({ key: 'k', idx: 2, layer: 1 }, '')
+    const router = createOrgRouter(routes)
+    await still()
+    expect(step()).toBe(0)
+    expect(router.state.location.pathname).toBe('/two')
+    router.dispose()
+  })
+
+  it('a browser that takes no more steps opens the layer all the same', async () => {
+    await boot()
+    vi.spyOn(window.history, 'pushState').mockImplementation(() => {
+      throw new DOMException('too many', 'SecurityError')
+    })
+    await press('open a')
+    expect(shown()).toEqual(['a'])
+    vi.restoreAllMocks()
+    await press('done')
+    expect(at()).toBe('two')
+    expect(shown()).toEqual([])
+  })
+
+  it('gives the focus back to what opened the layer', async () => {
+    await boot()
+    const opener = [...document.querySelectorAll('button')].find((b) => b.textContent === 'open popover')!
+    opener.focus()
+    await press('open popover')
+    await back()
+    expect(document.activeElement).toBe(opener)
+  })
+})
+
+// The page asks before it is left (unsaved text): the router lets the history go, and takes it back.
+describe('a page that does not want to be left', () => {
+  const stays = () => {
+    expect(at()).toBe('two')
+    expect(window.location.pathname).toBe('/two')
+    expect(blocker.state).toBe('blocked')
+  }
+  const leave = async () => {
+    await act(async () => blocker.proceed!())
+    await still()
+  }
+
+  it.each([
+    ['closed by back', async () => void (await back())],
+    ['closed by its button', async () => void (await press('done'))],
+  ])('is left for the page before it, after a layer that was %s and an address changed under it', async (_, close) => {
+    await boot()
+    await press('open a')
+    await act(async () => filter('new'))
+    await close()
+    block = true
+    await back()
+    stays()
+    await leave()
+    expect(at()).toBe('one')
+    expect(window.location.pathname).toBe('/one')
+  })
+
+  it('is left for the page before it, also when it was loaded again on the step of a layer', async () => {
+    window.history.pushState(null, '', '/zero')
+    window.history.pushState({ key: 'j', idx: 1 }, '', '/one')
+    window.history.pushState({ key: 'k', idx: 2 }, '', '/two')
+    window.history.pushState({ key: 'k', idx: 2, layer: 1 }, '')
+    const router = createOrgRouter(routes)
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => root!.render(<RouterProvider router={router} />))
+    await still()
+    expect(step()).toBe(0)
+    block = true
+    await back()
+    stays()
+    await leave()
+    expect(at()).toBe('one')
+  })
+
+  it('and is asked for past its open layer, stays with it, and is not loaded again', async () => {
+    await boot()
+    await press('open a')
+    block = true
+    const go = vi.spyOn(window.history, 'go')
+    await act(async () => void away(-1))
+    await still()
+    stays()
+    expect(go).not.toHaveBeenCalledWith(0)
+    expect(shown()).toEqual(['a'])
+    expect(step()).toBe(1)
+    await leave()
+    expect(at()).toBe('one')
+  })
+})
+
+describe('the history around a layer', () => {
+  it('a page left past its open layer can be gone forward to', async () => {
+    await boot()
+    await press('open a')
+    await act(async () => void away(-1))
+    await still()
+    expect(at()).toBe('one')
+    await back(1)
+    expect(at()).toBe('two')
+  })
+
+  it('a browser that takes long to go back is not asked twice', async () => {
+    await boot()
+    await press('open a')
+    const go = window.history.go.bind(window.history)
+    vi.spyOn(window.history, 'go').mockImplementation((by) => void setTimeout(() => go(by), 1200))
+    await press('done')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 1400))))
+    expect(window.history.go).toHaveBeenCalledTimes(1)
+    expect(at()).toBe('two')
+    expect(window.location.pathname).toBe('/two')
+    expect(step()).toBe(0)
+  })
+
+  it('a question that opens because a layer is to close is the next to be closed', async () => {
+    await boot()
+    await press('open a')
+    ask = true
+    await back()
+    expect(shown()).toEqual(['a', 'b'])
+    expect(step()).toBe(2)
+    await back()
+    expect(shown()).toEqual(['a'])
+    ask = false
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('an address written by hand under an open layer is the page’s after back', async () => {
+    const router = await boot()
+    await press('open a')
+    rewriteAddress(router.state.location.key, 'acme')
+    await back()
+    expect(window.location.pathname).toBe('/o/acme/two')
+    writeAddressOrg(null)
+  })
+
+  it('an address changed under a layer is still the page’s when it is loaded again there', async () => {
+    await boot()
+    await press('open popover')
+    await act(async () => filter('new'))
+    await still()
+    // The two entries as a reload finds them: the page's own with the address from before.
+    const left = window.history.state
+    window.history.pushState(null, '', '/one')
+    window.history.pushState({ key: left.under[0], idx: left.idx }, '', '/two')
+    window.history.pushState(left, '', '/two?f=new')
+    const router = createOrgRouter(routes)
+    await still()
+    expect(step()).toBe(0)
+    expect(window.location.search).toBe('?f=new')
+    expect(router.state.location.search).toBe('?f=new')
+    router.dispose()
+  })
+})
+
+const wait = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))))
+
+describe('a page gone to from open layers', () => {
+  it('has nothing of them ahead of it', async () => {
+    await boot()
+    await press('open a')
+    await press('open b')
+    await act(async () => void away('/three'))
+    await still()
+    expect(at()).toBe('three')
+    await back(1)
+    expect(at()).toBe('three')
+    await back()
+    expect(at()).toBe('two')
+    expect(step()).toBe(0)
+  })
+
+  it('is left for the page the layer was on, also when it asked first', async () => {
+    await boot()
+    await press('open a')
+    await act(async () => void away('/three'))
+    await still()
+    block = true
+    await back()
+    expect(at()).toBe('three')
+    await act(async () => blocker.proceed!())
+    await still()
+    expect(at()).toBe('two')
+    expect(window.location.pathname).toBe('/two')
+  })
+
+  it('leaves the address changed under the layer to the page it was on', async () => {
+    await boot()
+    await press('open a')
+    await act(async () => filter('new'))
+    await act(async () => void away('/three'))
+    await still()
+    // As a reload finds it: the page's own entry was written before the next page was gone to.
+    createOrgRouter(routes).dispose()
+    window.history.go(-1)
+    await new Promise((r) => setTimeout(r, 60))
+    expect(window.location.pathname + window.location.search).toBe('/two?f=new')
+  })
+})
+
+describe('what is on its way', () => {
+  it('a second change of the address under two layers is the one that stays', async () => {
+    await boot()
+    await press('open a')
+    await press('open b')
+    await act(async () => filter('one'))
+    await back()
+    expect(shown()).toEqual(['a'])
+    await act(async () => filter('two'))
+    await back()
+    expect(shown()).toEqual([])
+    expect(window.location.search).toBe('?f=two')
+    expect(document.querySelector('main')!.dataset.filter).toBe('two')
+  })
+
+  it('a layer that opens while a refused back is taken back is closed by the next one', async () => {
+    await boot()
+    block = true
+    const open = () => {
+      window.removeEventListener('popstate', open)
+      ;[...document.querySelectorAll('button')].find((b) => b.textContent === 'open a')!.click()
+    }
+    window.addEventListener('popstate', open)
+    await back()
+    expect(at()).toBe('two')
+    expect(shown()).toEqual(['a'])
+    expect(step()).toBe(1)
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('a step back the browser drops does not hold up the next page for good', async () => {
+    await boot()
+    await press('open a')
+    vi.spyOn(window.history, 'go').mockImplementationOnce(() => {})
+    await press('done')
+    await act(async () => void away('/three'))
+    await wait(5200)
+    expect(at()).toBe('three')
+    expect(window.location.pathname).toBe('/three')
+  }, 15_000)
+
+  it('a layer that opens after a step to nowhere has its own', async () => {
+    await boot()
+    await act(async () => void away(7))
+    await press('open a')
+    await wait(1100)
+    expect(step()).toBe(1)
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+
+  it('a layer over a place in the page that was linked to is closed by back', async () => {
+    await boot()
+    await act(async () => void (window.location.hash = 'part'))
+    await still()
+    await press('open a')
+    await back()
+    expect(shown()).toEqual([])
+    expect(window.location.hash).toBe('#part')
+  })
+})
+
+describe('another document that is being loaded', () => {
+  it('is not called off by a layer that closes meanwhile', async () => {
+    await boot()
+    await press('open a')
+    window.dispatchEvent(new Event('beforeunload'))
+    const go = vi.spyOn(window.history, 'go')
+    await press('done')
+    expect(shown()).toEqual([])
+    expect(go).not.toHaveBeenCalled()
+  })
+
+  it('is gone to once the layer it was chosen in has taken its step back', async () => {
+    await boot()
+    await press('open a')
+    const at: number[] = []
+    const item = [...document.querySelectorAll('button')].find((b) => b.textContent === 'done')!
+    item.addEventListener('click', () => leaveBy(() => at.push(step())))
+    await act(async () => item.click())
+    await still()
+    expect(shown()).toEqual([])
+    expect(at).toEqual([0])
+  })
+
+  it('is gone to at once when nothing is open', async () => {
+    await boot()
+    const go = vi.fn()
+    leaveBy(go)
+    expect(go).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a wide screen that is touched', () => {
+  it('is as a narrow one', async () => {
+    width = 1280
+    coarse = true
+    await boot()
+    await press('open a')
+    expect(step()).toBe(1)
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+    await back()
+    expect(at()).toBe('one')
+  })
+})
+
+describe('a wider screen with a mouse', () => {
+  it('adds nothing to the history, and back leaves the page', async () => {
+    width = 1280
+    await boot()
+    const before = window.history.length
+    await press('open a')
+    expect(step()).toBe(0)
+    expect(window.history.length).toBe(before)
+    await back()
+    expect(at()).toBe('one')
+  })
+
+  it('that becomes narrow with a layer open adds no step for it, and one for the next', async () => {
+    width = 1280
+    await boot()
+    await press('open a')
+    width = 390
+    await press('open b')
+    expect(step()).toBe(1)
+    await back()
+    expect(shown()).toEqual(['a'])
+    expect(at()).toBe('two')
+  })
+
+  it('that a narrow one became keeps the step until its layer closes', async () => {
+    await boot()
+    await press('open a')
+    width = 1280
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+  })
+})
