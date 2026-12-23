@@ -383,6 +383,46 @@ func draftsDue(t *testing.T, b Backend) {
 	if re.Held || !re.Created.Equal(at(80)) {
 		t.Fatalf("stored again after a hold starts the count again: %+v", re)
 	}
+	// A draft that is being applied is held, and found by that until it was looked at.
+	applying := func() int {
+		t.Helper()
+		l, err := userstate.ApplyingDrafts(ctx, b.Q, 10)
+		must(t, err)
+		return len(l)
+	}
+	before := re
+	must(t, userstate.ApplyDraft(ctx, b.Q, &re))
+	if g, err := userstate.GetDraft(ctx, b.Q, "S1", "P1", "A"); err != nil || !g.Applying || !g.Held || applying() != 1 {
+		t.Fatalf("being applied: %+v %v", g, err)
+	}
+	must(t, userstate.UnapplyDraft(ctx, b.Q, &before))
+	if g, err := userstate.GetDraft(ctx, b.Q, "S1", "P1", "A"); err != nil || g.Applying || g.Held || !g.Due.Equal(before.Due) || applying() != 0 {
+		t.Fatalf("not applied: %+v %v", g, err)
+	}
+	must(t, userstate.ApplyDraft(ctx, b.Q, &re))
+	must(t, userstate.LookedAt(ctx, b.Q, &re))
+	if g, err := userstate.GetDraft(ctx, b.Q, "S1", "P1", "A"); err != nil || !g.Applying || applying() != 0 {
+		t.Fatalf("looked at: %+v %v", g, err)
+	}
+	// Stored again it stays so, unless on the file as it is.
+	on := func(prev, fileRev string) userstate.Draft {
+		t.Helper()
+		d := newDraft("P1", "A", "r1", "again", at(80))
+		d.FileRev = fileRev
+		d, err := userstate.PutDraft(ctx, b.Q, d, prev, time.Minute, time.Hour)
+		must(t, err)
+		if g, err := userstate.GetDraft(ctx, b.Q, "S1", "P1", "A"); err != nil || g.Applying != d.Applying || g.Held != d.Held {
+			t.Fatalf("answered %+v, stored %+v, %v", d, g, err)
+		}
+		return d
+	}
+	again := on(re.Version, "r2")
+	if !again.Applying || applying() != 0 {
+		t.Fatalf("on the old base: %+v", again)
+	}
+	if again = on(again.Version, "r1"); again.Applying || again.Held {
+		t.Fatalf("on the file as it is: %+v", again)
+	}
 	// A delay pushes the due time of that version only.
 	must(t, userstate.DelayDraft(ctx, b.Q, "S1", "P2", "A", "an older version", at(500)))
 	if got := fmt.Sprint(due(75, 10)); got != "[P2]" {

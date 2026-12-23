@@ -62,6 +62,77 @@ describe('showInPlace', () => {
     }
   })
 
+  // Markdown has no empty paragraph and no space at the end of one: they are not in what the server sends.
+  it('keeps the empty paragraph and the space where the person is typing', () => {
+    for (const [name, type, to, then] of [
+      [
+        'an empty last paragraph',
+        (ed: Editor) => ed.commands.splitBlock(),
+        'One, theirs.\n\nTwo.\n',
+        'One, theirs.\n\nTwo.\n\nnext\n',
+      ],
+      [
+        'a space at the end',
+        (ed: Editor) => ed.commands.insertContent(' '),
+        'One, theirs.\n\nTwo.\n',
+        'One, theirs.\n\nTwo. next\n',
+      ],
+      [
+        'with text by others behind it',
+        (ed: Editor) => ed.commands.splitBlock(),
+        'One.\n\nTwo.\n\nThree, theirs.\n',
+        'One.\n\nTwo.\n\nnext\n\nThree, theirs.\n',
+      ],
+      [
+        'a space, and text behind it',
+        (ed: Editor) => ed.commands.insertContent(' '),
+        'One.\n\nTwo.\n\nThree, theirs.\n',
+        'One.\n\nTwo. next\n\nThree, theirs.\n',
+      ],
+      [
+        'both',
+        (ed: Editor) => ed.chain().splitBlock().insertContent(' ').run(),
+        'One, theirs.\n\nTwo.\n',
+        'One, theirs.\n\nTwo.\n\nnext\n',
+      ],
+    ] as [string, (ed: Editor) => void, string, string][]) {
+      const ed = make('One.\n\nTwo.\n')
+      ed.commands.setTextSelection(after(ed, 'Two.'))
+      type(ed)
+      showInPlace(ed, markdownToDoc(to))
+      expect(written(ed), name).toBe(docToMarkdown(markdownToDoc(to)))
+      ed.commands.insertContent('next')
+      expect(written(ed), name).toBe(docToMarkdown(markdownToDoc(then)))
+      ed.destroy()
+    }
+  })
+
+  it('keeps them inside a list and a quote', () => {
+    for (const [from, at, to, then] of [
+      ['- a\n- b\n', 'b', '- a, theirs\n- b\n', '- a, theirs\n- b\n- next\n'],
+      ['> a\n>\n> b\n', 'b', '> a, theirs\n>\n> b\n', '> a, theirs\n>\n> b\n>\n> next\n'],
+    ]) {
+      const ed = make(from)
+      ed.commands.setTextSelection(after(ed, at))
+      if (from.startsWith('-')) ed.commands.splitListItem('listItem')
+      else ed.commands.splitBlock()
+      showInPlace(ed, markdownToDoc(to))
+      ed.commands.insertContent('next')
+      expect(written(ed)).toBe(docToMarkdown(markdownToDoc(then)))
+      ed.destroy()
+    }
+  })
+
+  it('takes them away where the caret is not', () => {
+    const ed = make('One.\n\nTwo.\n')
+    ed.commands.setTextSelection(after(ed, 'Two.'))
+    ed.commands.splitBlock()
+    ed.commands.setTextSelection(after(ed, 'One.'))
+    showInPlace(ed, markdownToDoc('One.\n\nTwo, theirs.\n'))
+    expect(ed.state.doc.childCount).toBe(2)
+    ed.destroy()
+  })
+
   it('undo takes back what the person typed and nothing of the others', () => {
     const ed = make(PAGE)
     ed.commands.insertContentAt(after(ed, '第二段'), '，我的')

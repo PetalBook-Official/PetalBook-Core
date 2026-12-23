@@ -171,6 +171,9 @@ func (s *Space) dropBasesOfDeleted() {
 // It looks at most once an hour, so that it can be called at every pass over
 // the open spaces; a space that is opened looks by itself.
 func (s *Space) DropOldBases() {
+	if s.mb == nil {
+		return
+	}
 	now := time.Now()
 	last := s.mb.looked.Load()
 	if now.Sub(time.Unix(0, last)) < time.Hour || !s.mb.looked.CompareAndSwap(last, now.UnixNano()) {

@@ -1,10 +1,12 @@
 // Show another version of the page in the open editor by changing only what differs: down to the words of a paragraph,
 // however many places there are. The caret and the selection stay in the text they are in, the page does not jump, Undo
 // does not step back over what others wrote, and no update is reported (the text is the server's, nothing was typed).
+// The new line or the space just typed, which Markdown does not say, stays while the caret is at it.
 
 import type { Editor } from '@tiptap/core'
 import type { Fragment, Node as PMNode } from '@tiptap/pm/model'
-import type { Transaction } from '@tiptap/pm/state'
+import type { EditorState, Transaction } from '@tiptap/pm/state'
+import { Transform } from '@tiptap/pm/transform'
 import type { DocJSON } from '@/markdown'
 
 // Comparing every block with every other: beyond this many pairs the whole stretch counts as changed.
@@ -89,6 +91,37 @@ function change(tr: Transaction, a: PMNode, b: PMNode, pos: number) {
   }
 }
 
+const blank = (n: PMNode): boolean =>
+  n.isText ? !n.text!.trim() : !n.isLeaf && n.children.every((child) => blank(child))
+
+// `next` with what the caret is at and Markdown has no way to write: the empty paragraph (or list item) it is in, or
+// the space before it at the end of a text. `shown` is how the document becomes `next`.
+function withTyping({ doc, selection }: EditorState, next: PMNode, shown: Transform): PMNode {
+  const $at = selection.$from
+  if (!selection.empty || !$at.parent.isTextblock) return next
+  if (blank($at.parent)) {
+    let depth = $at.depth
+    while (depth > 1 && $at.node(depth - 1).childCount === 1) depth--
+    const node = $at.node(depth)
+    const was = $at.before(depth)
+    if (shown.doc.nodeAt(shown.mapping.map(was, 1))?.eq(node)) return next
+    // In the middle of what was replaced it comes after what is there now.
+    const { deletedBefore, deletedAfter } = shown.mapping.mapResult(was, -1)
+    const to = shown.mapping.map(was, deletedBefore && deletedAfter ? 1 : -1)
+    const $to = next.resolve(to)
+    const fits =
+      $to.parent.type === $at.node(depth - 1).type && $to.parent.canReplaceWith($to.index(), $to.index(), node.type)
+    return fits ? new Transform(next).insert(to, node).doc : next
+  }
+  const size = $at.parent.content.size
+  const space = $at.parentOffset === size ? /\s+$/.exec($at.nodeBefore?.text ?? '')?.[0].length : 0
+  if (!space) return next
+  const to = shown.mapping.map($at.pos - space, -1)
+  const $to = next.resolve(to)
+  if (!$to.parent.isTextblock || $to.parentOffset !== $to.parent.content.size) return next
+  return new Transform(next).insert(to, doc.slice($at.pos - space, $at.pos).content).doc
+}
+
 // The first block of the page that is in view, and where. Only for an engine that does not hold the page by itself
 // when something above changes (WebKit).
 function holdPlace(editor: Editor): () => void {
@@ -112,9 +145,15 @@ export function showInPlace(editor: Editor, json: DocJSON): void {
   try {
     const next = state.schema.nodeFromJSON(json)
     next.check()
-    tr = state.tr
-    change(tr, state.doc, next, 0)
-    if (!tr.doc.eq(next)) throw new Error('not the same document')
+    const become = (to: PMNode) => {
+      const t = state.tr
+      change(t, state.doc, to, 0)
+      if (!t.doc.eq(to)) throw new Error('not the same document')
+      return t
+    }
+    tr = become(next)
+    const typing = withTyping(state, next, tr)
+    if (typing !== next) tr = become(typing)
   } catch {
     // Not a document this editor can hold as it is: let the editor repair it.
     editor.chain().setMeta('addToHistory', false).setContent(json, { emitUpdate: false }).run()

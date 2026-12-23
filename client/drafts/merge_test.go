@@ -56,7 +56,8 @@ func TestADraftIsMergedWithWhatOthersSaved(t *testing.T) {
 			d.Stale || !d.Merged || d.BaseRev != b.Rev || d.Body != both || d.Version != s.Version {
 			t.Fatalf("%+v %v", d, err)
 		}
-		if m, err := f.svc.GetMany(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, map[string]string{p.ID: b.Rev}); err != nil || m[p.ID].Body != both {
+		if m, err := f.svc.GetMany(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, map[string]string{p.ID: b.Rev}); err != nil || !m[p.ID].Stale || m[p.ID].Merged || m[p.ID].Body != "One.\n\nTwo.\n\nThree, by me.\n" {
+			// (A list says what is stored: nothing is merged for it.)
 			t.Fatalf("%+v %v", m, err)
 		}
 		c, err := f.svc.Commit(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, p.ID, s.Version)
