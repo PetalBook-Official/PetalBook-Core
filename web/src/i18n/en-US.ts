@@ -311,8 +311,11 @@ export const en: Messages = {
     save: {
       label: 'Save state',
       upToDate: (when) => `Saved to the server, ${when}.`,
+      upToDateName: 'Saved to the server',
       draftKept: (when) => `Draft saved to the server, ${when}. It will be written to the page shortly.`,
+      draftKeptName: 'Draft saved to the server',
       sending: 'Saving. The latest changes are only on this device so far.',
+      sendingUnkept: 'Saving. The latest changes are not saved yet.',
       versioning: 'Saving version…',
       noNetwork: 'Offline. The latest changes are only on this device and will be saved when the connection is back.',
       noNetworkDrafted: 'Offline. The draft is on the server; the version is not saved yet.',
@@ -323,10 +326,12 @@ export const en: Messages = {
         'Could not save. The latest changes are still on this device and are sent again when you type on, or with “Try again”.',
       conflicted: 'There is a conflict. Your changes are not saved.',
       resolve: 'Resolve…',
+      headerBroken: 'The header has a mistake and cannot be read. Until it is put right, some changes are not saved.',
       notKept: 'Not saved, and not kept on this device',
       notKeptHint:
         'The storage on this device is full (it may hold other people’s unsaved texts) or not available. Keep this page open, and copy what matters first.',
       retry: 'Try again',
+      retrying: 'Trying again…',
     },
     saveVersion: 'Save version',
     saveVersionHint: 'Write the draft to the page and update the list (⌘S / Ctrl+S)',
@@ -1905,7 +1910,9 @@ export const en: Messages = {
   local: {
     save: {
       upToDate: (when) => `Saved on this computer, ${when}.`,
+      upToDateName: 'Saved on this computer',
       draftKept: (when) => `Draft saved on this computer, ${when}. It will be written to the page shortly.`,
+      draftKeptName: 'Draft saved on this computer',
       sending: 'Saving…',
       noNetwork: 'Could not save. The latest changes are not saved.',
       noNetworkDrafted: 'Could not save the version. The draft is on this computer.',

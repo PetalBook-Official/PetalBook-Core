@@ -22,12 +22,15 @@ export interface SaveLook {
   icon: SaveIcon
   tone: 'muted' | 'warning' | 'destructive'
   text: string
+  // The state in short, without the time: a name that stands on the page for hours must not say "just now".
+  name?: string
   action?: 'retry' | 'resolve'
 }
 
-// Neither the server nor this device's storage has all of what was typed.
+// A save failed, and neither the server nor this device's storage has all of what was typed. Text that is only on its
+// way is no alarm: a server that answers has it after the next pause.
 export function textLost(snapshot: SaveSnapshot, draftSafe: boolean, kept: boolean): boolean {
-  return !kept && !draftSafe && ['dirty', 'storing', 'error'].includes(snapshot.state)
+  return !kept && !draftSafe && snapshot.state === 'error'
 }
 
 export function saveLook({
@@ -36,6 +39,7 @@ export function saveLook({
   kept,
   savedAt,
   local,
+  headerBroken = false,
   now = Date.now(),
 }: {
   snapshot: SaveSnapshot
@@ -45,6 +49,8 @@ export function saveLook({
   kept: boolean
   savedAt: string
   local: boolean
+  // The source view has a header that cannot be read: what depends on it is not sent (source/useSourceView).
+  headerBroken?: boolean
   now?: number
 }): SaveLook {
   const s = local ? { ...t.editor.save, ...t.local.save } : t.editor.save
@@ -70,22 +76,20 @@ export function saveLook({
 
   // What was typed is on the open page alone: more urgent than why it was refused, and no sentence may say otherwise.
   if (textLost(snapshot, draftSafe, kept))
-    return look(
-      'triangle-alert',
-      'triangle-alert',
-      'destructive',
-      t.fmt.labeled(s.notKept, s.notKeptHint),
-      snapshot.state === 'error' ? 'retry' : undefined,
-    )
+    return look('triangle-alert', 'triangle-alert', 'destructive', t.fmt.labeled(s.notKept, s.notKeptHint), 'retry')
+
+  // The controller knows nothing of this text, and may well say "saved".
+  if (headerBroken && snapshot.state !== 'error' && snapshot.state !== 'conflict')
+    return failed('warning', s.headerBroken)
 
   switch (snapshot.state) {
     case 'saved':
-      return look('cloud-check', 'laptop-minimal-check', 'muted', s.upToDate(when()))
+      return { ...look('cloud-check', 'laptop-minimal-check', 'muted', s.upToDate(when())), name: s.upToDateName }
     case 'drafted':
-      return look('cloud-check', 'laptop-minimal-check', 'muted', s.draftKept(when()))
+      return { ...look('cloud-check', 'laptop-minimal-check', 'muted', s.draftKept(when())), name: s.draftKeptName }
     case 'dirty':
     case 'storing':
-      return sending(s.sending)
+      return sending(kept ? s.sending : s.sendingUnkept)
     case 'committing':
       return sending(s.versioning)
     case 'conflict':

@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SaveSnapshot } from '@/editor/saveController'
-import { QUIET_MS, useCalmSave } from './useCalmSave'
+import { QUIET_MS, useAskedRetry, useCalmSave } from './useCalmSave'
 
 // The icon keeps still while somebody types, and is late only in the safe direction.
 
@@ -88,9 +88,75 @@ describe('the calm save state', () => {
     expect(w.shown().state).toBe('drafted')
   })
 
+  it('has no old failure from the first store that went through, however long the typing goes on', async () => {
+    const w = await watch()
+    await w.to(offline)
+    for (const state of ['dirty', 'storing', 'drafted', 'dirty'] as const) await w.to({ state })
+    expect(w.shown().state).toBe('dirty')
+    // Also where the text was typed on while the store was out: the state goes from storing to dirty.
+    await w.to(offline)
+    for (const state of ['dirty', 'storing', 'dirty'] as const) await w.to({ state })
+    expect(w.shown().state).toBe('dirty')
+  })
+
+  it.each(['dirty', 'drafted', 'saved'] as const)('leaves a settled conflict at once (%s)', async (state) => {
+    const w = await watch()
+    await w.to({ state: 'conflict' })
+    await w.to({ state })
+    expect(w.shown().state).toBe(state)
+  })
+
   it('shows a conflict at once', async () => {
     const w = await watch({ state: 'storing' })
     await w.to({ state: 'conflict' })
     expect(w.shown().state).toBe('conflict')
+  })
+})
+
+describe('a retry the person asked for', () => {
+  async function asked() {
+    let now!: { shown: SaveSnapshot; retrying: boolean; ask: () => void }
+    function Probe({ snapshot }: { snapshot: SaveSnapshot }) {
+      now = useAskedRetry(snapshot)
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    const to = (snapshot: SaveSnapshot) =>
+      act(async () => {
+        root.render(createElement(Probe, { snapshot }))
+      })
+    await to({ state: 'saved' })
+    await to(offline)
+    return { to, ask: () => act(async () => now.ask()), now: () => now }
+  }
+
+  it('is running while the request is out, with the failure still shown', async () => {
+    const w = await asked()
+    expect(w.now().retrying).toBe(false)
+    await w.ask()
+    await w.to({ state: 'storing' })
+    expect([w.now().retrying, w.now().shown.state]).toEqual([true, 'error'])
+  })
+
+  it('shows its success at once, and its failure', async () => {
+    const w = await asked()
+    await w.ask()
+    await w.to({ state: 'storing' })
+    await w.to({ state: 'drafted' })
+    expect([w.now().retrying, w.now().shown.state]).toEqual([false, 'drafted'])
+    await w.to(offline)
+    await w.ask()
+    await w.to({ state: 'committing' })
+    await w.to({ ...offline })
+    expect([w.now().retrying, w.now().shown.state]).toEqual([false, 'error'])
+  })
+
+  it('is over: the next autosave is not called a retry', async () => {
+    const w = await asked()
+    await w.ask()
+    await w.to({ state: 'storing' })
+    await w.to({ state: 'drafted' })
+    await w.to({ state: 'storing' })
+    expect(w.now().retrying).toBe(false)
   })
 })

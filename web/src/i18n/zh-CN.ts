@@ -310,8 +310,11 @@ export const zhCN = {
       // The sentence behind the save state's icon, one for each case (components/editor/saveLook). `when` is "刚刚" or so.
       label: '保存状态',
       upToDate: (when: string) => `已保存到服务器，${when}。`,
+      upToDateName: '已保存到服务器',
       draftKept: (when: string) => `草稿已保存到服务器，${when}。稍后会写入页面。`,
+      draftKeptName: '草稿已保存到服务器',
       sending: '正在保存，最新的更改还只在此设备上。',
+      sendingUnkept: '正在保存，最新的更改尚未保存。',
       versioning: '正在保存版本…',
       noNetwork: '离线。最新的更改只在此设备上，恢复连接后会自动保存。',
       noNetworkDrafted: '离线。草稿已在服务器上，版本尚未保存。',
@@ -321,10 +324,12 @@ export const zhCN = {
       faultKept: '保存失败。最新的更改仍保留在此设备上，继续输入时会再次发送，也可以点「重试」。',
       conflicted: '有冲突，你的更改尚未保存。',
       resolve: '解决…',
+      headerBroken: '页头有错误，无法读取。改正之前，部分更改不会保存。',
       notKept: '未保存，也无法保留在此设备上',
       notKeptHint:
         '此设备的存储空间已满（其中可能有其他使用者尚未保存的文字）或不可用。请勿关闭此页面，并先复制重要内容。',
       retry: '重试',
+      retrying: '正在重试…',
     },
     saveVersion: '保存版本',
     saveVersionHint: '把草稿写入页面并在列表里更新（⌘S / Ctrl+S）',
@@ -1857,7 +1862,9 @@ export const zhCN = {
   local: {
     save: {
       upToDate: (when: string) => `已保存在这台电脑上，${when}。`,
+      upToDateName: '已保存在这台电脑上',
       draftKept: (when: string) => `草稿已保存在这台电脑上，${when}。稍后会写入页面。`,
+      draftKeptName: '草稿已保存在这台电脑上',
       sending: '正在保存…',
       noNetwork: '无法保存，最新的更改尚未保存。',
       noNetworkDrafted: '版本保存失败，草稿已在这台电脑上。',

@@ -416,6 +416,22 @@ describe('after a fault of the server', () => {
   })
 })
 
+describe('“Try again” after typing on', () => {
+  it('sends at once, without waiting for a timer', async () => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    await vi.advanceTimersByTimeAsync(1500)
+    t.calls[0]!.reject(new ApiError(0, 'network', ''))
+    await vi.advanceTimersByTimeAsync(0)
+    t.edit({ title: 'AB' })
+    expect(t.c.state).toBe('dirty')
+    const before = t.calls.length
+    void t.c.retry()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(t.calls.length).toBe(before + 1)
+  })
+})
+
 describe('no overlapping requests', () => {
   it('stores an edit made while a store is out only after it, and only when the person pauses', async () => {
     const t = setup()
