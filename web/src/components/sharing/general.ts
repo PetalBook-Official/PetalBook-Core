@@ -2,7 +2,7 @@
 // the people with access, narrowest first, and what may be given at each. This list is the one place a further step is
 // added: the menus, the sentences and the questions are drawn from it.
 
-import { Building2, Eye, Lock, PencilLine, type LucideIcon } from 'lucide-react'
+import { Building2, CircleHelp, Eye, Lock, PencilLine, type LucideIcon } from 'lucide-react'
 import type { GeneralAccess, GeneralChoice, GeneralLevel, GeneralWho } from '@/api/types'
 import { tsh } from '@/i18n/sharing'
 
@@ -56,7 +56,20 @@ export const LEVELS = {
 export const MEMBERS_ONLY: GeneralAccess = { who: 'members', access: '' }
 
 const at = (who: GeneralWho) => STEPS.findIndex((s) => s.who === who)
-export const stepOf = (who: GeneralWho): Step => STEPS[at(who)] ?? STEPS[0]
+// One of a newer server that this version does not know: it is shown by its name, and nothing is changed about it.
+const unknown = (who: GeneralWho): Step => ({
+  who,
+  icon: CircleHelp,
+  name: () => who,
+  about: '',
+  levels: [],
+  sentence: (access) => (access ? `${who} · ${access}` : who),
+})
+export const stepOf = (who: GeneralWho): Step => STEPS[at(who)] ?? unknown(who)
+export const isKnown = (g: GeneralAccess) => {
+  const levels: readonly GeneralLevel[] | undefined = STEPS[at(g.who)]?.levels
+  return !!levels && (levels.length ? levels.includes(g.access) : g.access === '')
+}
 
 export const generalLabel = (g: GeneralAccess, org: string) => stepOf(g.who).sentence(g.access, org)
 

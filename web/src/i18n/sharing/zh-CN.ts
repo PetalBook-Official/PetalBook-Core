@@ -23,7 +23,10 @@ export const sharingZhCN = {
   roleOf: (name: string) => withName('', name, '的角色'),
   removeRow: '移除',
   removeStill: (name: string, org: string) =>
-    withName('', name, '将不再是空间成员。') + withName('', org, '的所有成员仍可以打开此空间。'),
+    withName('', name, '在空间中的角色将被移除。') + withName('', org, '的所有成员仍可以打开此空间。'),
+  removeInGroup: (name: string) => withName('', name, '自己的角色将被移除，但仍可以通过所在的组打开此空间。'),
+  // In place of the name of the organization, where it is not known.
+  theOrganization: '组织',
   done: '完成',
 
   // General access: who may open a space beside those people, and what they may do. In the dialog, the members and a

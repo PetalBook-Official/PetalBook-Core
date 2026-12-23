@@ -25,7 +25,10 @@ export const sharingEn: SharingMessages = {
   countByRole: (n) => (n === 1 ? '1 person, by their role' : `${n} people, by their role`),
   roleOf: (name) => `Role of ${name}`,
   removeRow: 'Remove',
-  removeStill: (name, org) => `${name} will no longer be a member of the space. Everyone in ${org} can still open it.`,
+  removeStill: (name, org) => `The role of ${name} in the space will be removed. Everyone in ${org} can still open it.`,
+  removeInGroup: (name) => `The role of ${name} will be removed, but they can still open the space through a group.`,
+  // In place of the name of the organization, where it is not known.
+  theOrganization: 'the organization',
   done: 'Done',
 
   // General access: who may open a space beside those people, and what they may do. In the dialog, the members and a

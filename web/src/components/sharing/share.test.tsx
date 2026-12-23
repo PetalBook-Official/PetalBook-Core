@@ -2,16 +2,17 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useState } from 'react'
 import { Route, Routes } from 'react-router'
-import { useSpaces } from '@/api/hooks'
-import { REQUEST_HEADER } from '@/api/writeIds'
+import { keys, useSpaces } from '@/api/hooks'
+import type { GeneralAccess, SpaceSharing } from '@/api/types'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { t } from '@/i18n'
+import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
 import { tr } from '@/i18n/roles'
 import { tsh } from '@/i18n/sharing'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
-import { addPerson } from '@/api/fixtures/data/scenes'
+import { addGroup, addPerson } from '@/api/fixtures/data/scenes'
 import { ShareDialog } from './ShareDialog'
 
 // The Share dialog of a space, against the fixture server: only widening asks, a refused save puts the old choice back,
@@ -174,6 +175,19 @@ describe('the Share dialog of a space', () => {
   })
 })
 
+it('shows an access of a newer server by its name, and leaves it alone', async () => {
+  await open('read')
+  const newer = { who: 'anyone', access: 'read' } as unknown as GeneralAccess
+  await act(async () =>
+    m!.qc.setQueryData<SpaceSharing>(keys.sharing('01FSHARED1'), (v) => v && { ...v, general: newer, inEffect: newer }),
+  )
+  const fixed = () => dialog()!.querySelector('[data-slot="general-fixed"]')
+  await settle(() => fixed() !== null, 'the access, fixed')
+  expect(fixed()!.textContent).toContain('anyone')
+  expect(text()).not.toContain(tsh.whoMembers)
+  expect(who()).toBeNull()
+})
+
 describe('the people with access', () => {
   // The organization has Carol too, who is not in the space yet.
   async function withCarol() {
@@ -241,11 +255,8 @@ describe('the people with access', () => {
       init?.method === 'DELETE'
         ? new Response(JSON.stringify({ error: 'takeover_required', message: 'no' }), {
             status: 403,
-            // An answer names the request it is for (api/client).
-            headers: {
-              'content-type': 'application/json',
-              [REQUEST_HEADER]: new Headers(init.headers).get(REQUEST_HEADER) ?? '',
-            },
+            // What a server's answer is known by (api/exchange).
+            headers: { 'content-type': 'application/json', 'PetalBook-API': '1' },
           })
         : real(input, init)
     try {
@@ -256,6 +267,59 @@ describe('the people with access', () => {
       await click(button(t.members.removeConfirm))
       await settle(() => text().includes(tr.space.takeover), 'the refusal')
       expect(row(carol.id)!.getAttribute('aria-busy')).toBeNull()
+    } finally {
+      globalThis.fetch = real
+    }
+  })
+
+  it('says what stays open when a group, or someone in one, is taken out', async () => {
+    const { carol, data } = await withCarolInIt()
+    const group = addGroup(data, 'Design', [carol.id]).id
+    m!.fx.call('POST', '/api/spaces/01FSHARED1/groups', { groupId: group, role: 'editor' })
+    await act(() => m!.qc.invalidateQueries())
+    await settle(() => row(group) !== null, 'the group')
+    // What they hold through the group is said beside their own role.
+    expect(row(carol.id)!.textContent).toContain(tg.space.viaGroups)
+    expect(row(carol.id)!.textContent).toContain(tg.space.effective(t.roles.editor))
+    const ask = async (id: string) => {
+      await click(role(id))
+      await settle(() => items().length > 0, 'the menu')
+      await click([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent === tsh.removeRow))
+      await settle(() => !!button(tsh.back), 'the question')
+    }
+    await ask(group)
+    expect(text()).toContain(tsh.removeStill('Design', 'Acme'))
+    await click(button(tsh.back))
+    await settle(() => row(group) !== null, 'the list')
+    await choose(who, tsh.whoMembers)
+    await settle(() => shown().join() === tsh.whoMembers, 'closed')
+    await ask(carol.id)
+    expect(text()).toContain(tsh.removeInGroup('Carol'))
+  })
+
+  it('says a failure that comes after the dialog is closed', async () => {
+    await withCarol()
+    await settle(() => shown().length === 2, 'the choice')
+    const real = globalThis.fetch
+    let fail = () => {}
+    globalThis.fetch = (input, init) =>
+      init?.method === 'PUT'
+        ? new Promise((answer) => {
+            fail = () =>
+              answer(
+                new Response(JSON.stringify({ error: 'takeover_required', message: 'no' }), {
+                  status: 403,
+                  headers: { 'content-type': 'application/json', 'PetalBook-API': '1' },
+                }),
+              )
+          })
+        : real(input, init)
+    try {
+      await choose(who, tsh.whoMembers)
+      await click(button(tsh.done))
+      await settle(() => dialog() === null, 'closed')
+      await act(async () => fail())
+      await settle(() => document.body.textContent!.includes(tsh.saveFailed), 'said all the same')
     } finally {
       globalThis.fetch = real
     }

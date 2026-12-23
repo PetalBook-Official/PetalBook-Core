@@ -20,7 +20,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
-import { allows, MEMBERS_ONLY, sameGeneral } from '@/components/sharing/general'
+import { allows, isKnown, MEMBERS_ONLY, sameGeneral } from '@/components/sharing/general'
 import { FixedAccess } from '@/components/sharing/GeneralAccess'
 import { GeneralSelect } from '@/components/sharing/GeneralSelect'
 import { useTenant } from '@/components/layout/TenantProvider'
@@ -160,7 +160,10 @@ function NewSpaceForm({
   const tenant = useTenant()
   const org = tenant.places.find((p) => p.id === tenant.current && !p.home)?.name
   const rules = org ? rule?.sharing : undefined
-  const sharing = rules && !rules.locked && rules.choices.flatMap((c) => c.access).length > 1 ? rules : undefined
+  const sharing =
+    rules && !rules.locked && isKnown(rules.default) && rules.choices.flatMap((c) => c.access).length > 1
+      ? rules
+      : undefined
   // No choice, and the new space is open all the same: it is said.
   const fixed = !sharing && rules && rules.default.who !== 'members' ? rules.default : undefined
   const [generalChoice, setGeneralChoice] = useState<GeneralAccess | null>(null)

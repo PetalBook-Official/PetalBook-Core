@@ -38,6 +38,8 @@ export interface Holder {
   kind: 'person' | 'group'
   id: string
   name: string
+  // Someone who is in one of the groups too.
+  inGroup?: boolean
 }
 
 // How many rows are shown before "Show all".
@@ -111,9 +113,19 @@ export function PeopleList({
     }
   }
   const people = members.data.members.map((m) => ({
-    holder: { kind: 'person', id: m.userId, name: m.name } as Holder,
+    holder: { kind: 'person', id: m.userId, name: m.name, inGroup: m.viaGroups } as Holder,
     mark: <Avatar id={m.userId} name={m.name} username={m.username} avatar={m.you ? mine : undefined} />,
-    under: m.username,
+    // The same words as in the space's settings: what they hold with their groups can be more than their own role.
+    under: [
+      m.username,
+      m.viaGroups && tg.space.viaGroups,
+      m.viaGroups &&
+        m.effectiveRole &&
+        m.effectiveRole !== m.role &&
+        tg.space.effective(spaceRoleName(m.effectiveRole, m.effectivePermissions, picker.names, m.effectiveRoleName)),
+    ]
+      .filter(Boolean)
+      .join(' · '),
     you: m.you,
     role: m.role,
     roleName: m.roleName,
@@ -247,7 +259,7 @@ function Names({ name, under, you = false }: { name: string; under: ReactNode; y
         </span>
         {you && <span className="shrink-0 text-xs text-muted-foreground">{t.members.you}</span>}
       </div>
-      <div className="truncate text-xs text-muted-foreground">{under}</div>
+      <div className="text-xs break-words text-muted-foreground">{under}</div>
     </div>
   )
 }

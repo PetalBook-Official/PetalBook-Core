@@ -12,11 +12,11 @@ import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { failureText } from '@/lib/failure'
-import { useNotice } from '@/lib/useNotice'
+import { useLastingNotice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
 import { tsh } from '@/i18n/sharing'
-import { allows, generalLabel, MEMBERS_ONLY, sameGeneral, stepOf, widens, type Question } from './general'
+import { allows, generalLabel, isKnown, MEMBERS_ONLY, sameGeneral, stepOf, widens, type Question } from './general'
 import { GeneralSelect } from './GeneralSelect'
 
 export function useGeneralControl(space: SpaceInfo, enabled = true) {
@@ -28,7 +28,7 @@ export function useGeneralControl(space: SpaceInfo, enabled = true) {
   const [sent, setSent] = useState<GeneralAccess | null>(null)
   // The last one asked about: the question keeps its words while it closes.
   const [asked, setAsked] = useState<GeneralAccess>({ who: 'organization', access: 'read' })
-  const notice = useNotice()
+  const notice = useLastingNotice()
 
   const send = async (general: GeneralAccess) => {
     notice.say('')
@@ -101,7 +101,7 @@ export function GeneralAccessField({ control, label }: { control: GeneralControl
   const lines = noteLines(v, org.name)
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {forced || !v.canChange ? (
+      {forced || !v.canChange || !isKnown(v.general) ? (
         <FixedAccess general={forced ? v.inEffect : v.general} org={org.name} />
       ) : (
         <GeneralSelect

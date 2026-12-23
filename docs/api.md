@@ -2726,7 +2726,8 @@ General access is a pair everywhere in the API, `{"who": "organization", "access
 | `"organization"` | `"read"` | exactly the permissions of the built-in `viewer`: `read` | `viewer` | `organizationRead` |
 | `"organization"` | `"edit"` | exactly the permissions of the built-in `editor`: `read`, `write` | `editor` | `organizationEdit` |
 
-They are in this order, from the narrowest to the widest. Any other pair is `400 invalid`. A client that is given a
+They are in this order, from the narrowest to the widest. Anything else is `400 invalid`: another pair, half of one,
+or `null`. A client that is given a
 `who` it does not know shows it by its name and leaves it alone.
 
 It never gives `members` or `manage`, and never a space role. A space is never open beyond its

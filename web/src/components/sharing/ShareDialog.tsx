@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { useRemoveGroup, useRemoveMember } from '@/api/hooks'
 import { peopleApi, usePickRunner } from '@/api/people'
 import type { SpaceInfo } from '@/api/types'
-import { FormMessage, FormNotice } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { PickBody, type Pick } from '@/components/people/PickBody'
 import { groupMemberError, memberError } from '@/components/settings/memberErrors'
 import { settingsPath } from '@/components/settings/sections'
@@ -18,12 +18,12 @@ import type { SettingsState } from '@/components/settings/useSettings'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import { Reveal, Steps } from '@/components/ui/motion'
+import { Steps } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
 import { can } from '@/lib/permissions'
 import { settingsPreload } from '@/lib/preload'
 import { usePublicOrigin } from '@/lib/publicAddress'
-import { useNotice, type Notice } from '@/lib/useNotice'
+import { useLastingNotice, type Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
@@ -69,14 +69,17 @@ function Body({
   onClose: () => void
 }) {
   const control = useGeneralControl(space)
-  const people = useNotice()
+  const people = useLastingNotice()
   const removal = useRemoval(space, people)
   const [adding, setAdding] = useState(false)
   const [all, setAll] = useState(false)
   // Back on the first step the focus returns to where the second was opened from (`data-return`).
   const back = useRef('')
   const step = adding ? 'add' : removal.asking ? 'remove' : control.asking ? 'confirm' : 'main'
-  const org = control.query.data?.inEffect.who === 'organization' ? control.query.data.organization?.name : undefined
+  // From the answer that lists the people: whether the space stays open to who is taken out.
+  const stays = useSpaceMembers(space).data?.general
+    ? (control.query.data?.organization?.name ?? tsh.theOrganization)
+    : undefined
   return (
     <Steps step={step} depth={step === 'main' ? 0 : 1} className="flex min-w-0 flex-col gap-4">
       {step === 'add' ? (
@@ -84,7 +87,7 @@ function Body({
       ) : step === 'remove' ? (
         <Ask
           key="remove"
-          question={removalQuestion(removal.asking!, org)}
+          question={removalQuestion(removal.asking!, stays)}
           destructive
           onBack={removal.cancel}
           onConfirm={() => {
@@ -164,11 +167,15 @@ function useRemoval(space: SpaceInfo, notice: Notice) {
   }
 }
 
-// `org`: the space is open to it, so who is removed can go on opening the space.
+// `org`: the space is open to it, so who is removed can go on opening the space. So can someone in a group that stays.
 function removalQuestion(h: Holder, org?: string): Question {
   if (h.kind === 'group')
-    return { title: tg.space.removeTitle, text: tg.space.removeHelp(h.name), confirm: tg.space.removeConfirm }
-  const text = org ? tsh.removeStill(h.name, org) : t.members.removeHelp(h.name)
+    return {
+      title: tg.space.removeTitle,
+      text: org ? tsh.removeStill(h.name, org) : tg.space.removeHelp(h.name),
+      confirm: tg.space.removeConfirm,
+    }
+  const text = org ? tsh.removeStill(h.name, org) : h.inGroup ? tsh.removeInGroup(h.name) : t.members.removeHelp(h.name)
   return { title: t.members.removeTitle, text, confirm: t.members.removeConfirm }
 }
 
@@ -216,7 +223,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
   const [chosen, setRole] = useState<string | null>(null)
   const role = chosen ?? startRole(options, 'viewer')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const notice = useLastingNotice()
   const add = usePickRunner(
     (rows, dryRun) => peopleApi.spaceBatch(space.id, rows, dryRun),
     // Back in the list before it is read again: the new rows come in there.
@@ -227,11 +234,11 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
   )
   const submit = async () => {
     setBusy(true)
-    setError('')
+    notice.hold()
     try {
       await add([...selected.values()], role)
     } catch (e) {
-      setError(e instanceof Error ? e.message : tp.failed)
+      notice.say(e instanceof Error ? e.message : tp.failed)
     }
     setBusy(false)
   }
@@ -258,9 +265,9 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
           ))}
         </NativeSelect>
       </div>
-      <Reveal open={!!error}>
-        <FormMessage>{error}</FormMessage>
-      </Reveal>
+      <FormNotice attempt={notice.attempt} stale={notice.stale}>
+        {notice.text}
+      </FormNotice>
       <div className={ACTIONS}>
         <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}

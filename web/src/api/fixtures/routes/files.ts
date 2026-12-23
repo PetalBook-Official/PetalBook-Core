@@ -598,9 +598,9 @@ export const fileRoutes: Route[] = [
       }
       // What the organization may do in it: what was asked for, as far as the settings allow, else their default.
       const rules = sharingRules(c.data, tenantOfSpace(s))
-      const asked = (c.body as { general?: GeneralAccess }).general
-      const access = asked && accessOfGeneral(asked)
-      if (asked && !access) throw new Refusal(400, 'invalid', 'general is not a general access.')
+      const asked = (c.body as { general?: GeneralAccess | null }).general
+      const access = asked === undefined ? undefined : accessOfGeneral(asked)
+      if (asked !== undefined && !access) throw new Refusal(400, 'invalid', 'general is not a general access.')
       if (access && !rules.allowed.includes(access)) {
         if (rules.home) throw new Refusal(409, 'no_organization', 'The space belongs to no organization.')
         throw new Refusal(

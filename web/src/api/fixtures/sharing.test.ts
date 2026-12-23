@@ -120,6 +120,8 @@ describe('a space open to its organization', () => {
       locked: false,
     })
     expect(fx.call('POST', '/api/spaces', { name: 'A' }).body.openTo).toEqual(READ)
+    for (const bad of [null, { who: 'members' }])
+      expect(fx.call('POST', '/api/spaces', { name: 'X', general: bad }).status).toBe(400)
     expect(fx.call('POST', '/api/spaces', { name: 'B', general: MEMBERS }).body.openTo).toBeNull()
     site(fx, 'sharing.maxOpen').value = 'members'
     expect(fx.call('POST', '/api/spaces', { name: 'C', general: READ }).body.error).toBe('setting_restricted')
