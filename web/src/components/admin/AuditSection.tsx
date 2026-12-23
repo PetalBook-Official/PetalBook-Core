@@ -470,7 +470,8 @@ function Range({
       role="group"
       aria-label={ta.range}
       data-slot="audit-range"
-      className="inline-flex h-8 max-w-full pointer-coarse:h-9 divide-x rounded-lg border"
+      data-tools-start=""
+      className="inline-flex h-8 max-w-full pointer-coarse:h-9 divide-x rounded-lg border phone:mr-auto"
     >
       {(['h24', 'd7', 'd30'] as const).map((r) => (
         <button
