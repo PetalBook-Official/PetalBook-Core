@@ -312,7 +312,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
       el.removeEventListener('scroll', update)
       ro?.disconnect()
     }
-  }, [])
+    // (Rows as cards have no table: the one that comes after them is watched then.)
+  }, [cards])
 
   const byId = useMemo(() => new Map(columns.map((c) => [c.id, c])), [columns])
   const ordered = useMemo(

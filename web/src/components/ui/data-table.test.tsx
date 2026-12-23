@@ -1226,4 +1226,45 @@ describe('rows as cards on a phone', () => {
     // A card is a row of 44 px on a touch screen.
     expect(document.querySelector('li[data-row] div')!.className).toContain('pointer-coarse:min-h-row')
   })
+
+  it('covers what passes below the last cell of a table that came when the screen got wide', async () => {
+    let phone = true
+    const changed = new Set<() => void>()
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return phone && query.includes('max-width: 639px')
+      },
+      media: query,
+      addEventListener: (_: string, f: () => void) => void changed.add(f),
+      removeEventListener: (_: string, f: () => void) => void changed.delete(f),
+    })) as unknown as typeof window.matchMedia
+    const watching: [Element, () => void][] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        told: () => void
+        constructor(told: () => void) {
+          this.told = told
+        }
+        observe = (el: Element) => void watching.push([el, this.told])
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    try {
+      m = await mount(<Probe card />, { fixtures: true })
+      expect(document.querySelector('table')).toBeNull()
+      phone = false
+      await act(async () => changed.forEach((f) => f()))
+      const box = document.querySelector<HTMLElement>('[data-slot="data-table"] > div')!
+      const table = box.querySelector('table')!
+      // A column is made wider: the table no longer fits its box.
+      Object.defineProperty(box, 'scrollWidth', { value: 900 })
+      Object.defineProperty(box, 'clientWidth', { value: 600 })
+      await act(async () => watching.filter(([el]) => el === table).forEach(([, told]) => told()))
+      expect(box.style.getPropertyValue('--sticky-shade')).toBe('1')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
