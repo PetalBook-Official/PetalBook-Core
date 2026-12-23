@@ -397,7 +397,7 @@ describe('the notice of a space that needs a remote', () => {
     const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
     expect(note.dataset.overdue).toBe('false')
     expect(note.textContent).toContain(ts.notice.graceTitle)
-    expect(note.querySelector('a')!.getAttribute('href')).toBe('/settings/sync')
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/settings/sync?space=default')
     await click(note.querySelector(`button[aria-label="${ts.notice.dismiss}"]`))
     await settle(() => document.querySelector('[data-slot="storage-notice"]') === null, 'the notice put away')
   })

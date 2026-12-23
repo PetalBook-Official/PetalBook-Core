@@ -83,11 +83,15 @@ func treeSortKey(e treeNode) string {
 
 // TreeEdit is a change to a tree: files to put (path to blob id) and paths to
 // take out (a file, or a folder with everything in it). Modes gives the mode of
-// a file put ("100755", "120000"); one it does not name is "100644".
+// a file put ("100755", "120000", or "160000" for a submodule, whose id is a
+// commit); one it does not name is "100644". With Keep it is an error to put a
+// file where the tree has a folder, or the other way round; without, what was
+// there goes.
 type TreeEdit struct {
 	Put    map[string]string
 	Modes  map[string]string
 	Remove []string
+	Keep   bool
 }
 
 type editNode struct {
@@ -119,7 +123,7 @@ func (r *Repo) EditTree(ctx context.Context, base string, e TreeEdit) (tree stri
 		if mode == "" {
 			mode = "100644"
 		}
-		if !hexRe.MatchString(id) || !validTreePath(p) || (mode != "100644" && mode != "100755" && mode != "120000") {
+		if !hexRe.MatchString(id) || !validTreePath(p) || (mode != "100644" && mode != "100755" && mode != "120000" && mode != modeGitlink) {
 			return "", false, fmt.Errorf("cannot put %q at %q", id, p)
 		}
 		n := walk(p)
@@ -128,7 +132,7 @@ func (r *Repo) EditTree(ctx context.Context, base string, e TreeEdit) (tree stri
 	for _, p := range e.Remove {
 		walk(p).remove = true
 	}
-	return r.editLevel(ctx, base, root)
+	return r.editLevel(ctx, base, root, e.Keep)
 }
 
 // validTreePath: p is a path a tree can hold: names of any bytes but NUL and
@@ -146,7 +150,7 @@ func validTreePath(p string) bool {
 	return true
 }
 
-func (r *Repo) editLevel(ctx context.Context, tree string, n *editNode) (string, bool, error) {
+func (r *Repo) editLevel(ctx context.Context, tree string, n *editNode, keep bool) (string, bool, error) {
 	cur, err := r.lsTree(ctx, tree)
 	if err != nil {
 		return "", false, err
@@ -157,9 +161,16 @@ func (r *Repo) editLevel(ctx context.Context, tree string, n *editNode) (string,
 	}
 	for name, k := range n.kids {
 		old, had := byName[name]
+		if keep && k.put != "" && (len(k.kids) > 0 || had && old.typ == "tree") || keep && len(k.kids) > 0 && had && old.typ != "tree" {
+			return "", false, fmt.Errorf("%q cannot be both a file and a folder", name)
+		}
 		switch {
 		case len(k.kids) == 0 && k.put != "":
-			byName[name] = treeNode{k.mode, "blob", k.put, name}
+			typ := "blob"
+			if k.mode == modeGitlink {
+				typ = "commit"
+			}
+			byName[name] = treeNode{k.mode, typ, k.put, name}
 		case len(k.kids) == 0 && k.remove:
 			delete(byName, name)
 		default:
@@ -167,7 +178,7 @@ func (r *Repo) editLevel(ctx context.Context, tree string, n *editNode) (string,
 			if had && old.typ == "tree" && !k.remove {
 				sub = old.id
 			}
-			id, empty, err := r.editLevel(ctx, sub, k)
+			id, empty, err := r.editLevel(ctx, sub, k, keep)
 			if err != nil {
 				return "", false, err
 			}
@@ -279,6 +290,7 @@ func (r *Repo) Scratch(ctx context.Context, dir string) (*Repo, error) {
 	}
 	o := r.opt
 	o.Dir = dir
+	o.Flush = false // nothing of it outlives a power cut
 	s := New(o)
 	if err := s.Init(ctx, "main"); err != nil {
 		return nil, err

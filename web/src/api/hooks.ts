@@ -1,6 +1,6 @@
 // TanStack Query hooks over the API client.
 
-import { useEffect, useMemo, useRef } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import { useMatch } from 'react-router'
 import {
   keepPreviousData,
@@ -15,12 +15,12 @@ import {
 } from '@tanstack/react-query'
 import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
-import { forgetTenantClients, mainClientOf } from '@/lib/tenantClient'
+import { forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
 import { browserNotifyOn } from '@/lib/browserNotify'
 import { waitForSaves } from '@/editor/saveController'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { spaceUrls } from '@/lib/urls'
-import { api, ApiError, spaceApi } from './client'
+import { api, ApiError, setTermsNeeded, spaceApi } from './client'
 import { clearPendingMethod } from '@/lib/lastAccount'
 import { signOutTo } from '@/lib/auth'
 import { parseTagColor } from '../lib/tagColors.ts'
@@ -299,8 +299,13 @@ export function refreshSpaceAccess(qc: QueryClient, space: string | null, notFou
 }
 
 const LAST_SPACE_KEY = 'pb.space'
+// The space this tab chose last. The storage is shared with other tabs, whose choice must not move what is open here: a tab
+// that has chosen none takes the stored one the first time it asks, and keeps it ('' when there was none: the first space).
+let tabChoice: string | null = null
+export const tabSpace = () => (tabChoice ??= lastSpace() ?? '')
 export function rememberSpace(id: string) {
   if (viewAsId() !== null) return // a view's space is the person's, not this browser's last one
+  tabChoice = id
   try {
     localStorage.setItem(LAST_SPACE_KEY, id)
   } catch {
@@ -310,6 +315,7 @@ export function rememberSpace(id: string) {
 // A space the person left is not the one used last any more (an administrator could
 // still open it, which is not what leaving means).
 export function forgetSpace(id: string) {
+  if (tabChoice === id) tabChoice = null
   try {
     if (localStorage.getItem(LAST_SPACE_KEY) === id) localStorage.removeItem(LAST_SPACE_KEY)
   } catch {
@@ -330,15 +336,25 @@ export function useRouteSpace(): string | null {
   return m?.params.space ?? null
 }
 
+// What has no space in its address and must not change under the person (the open settings) holds the one it was opened
+// on, in place of the one used last.
+export const HeldSpace = createContext<string | null>(null)
+
 // The space whose pages are shown: the one in the address, else (on the
-// account pages, which have none) the one used last if it still exists, else
-// the first.
-export function useActiveSpace(): { id: string | null; spaces: SpaceInfo[]; resolving: boolean } {
+// account pages, which have none) the one this tab used last if it still exists,
+// else the first. `of` is asked for in place of the one used last.
+export function useActiveSpace(of: string | null = null): {
+  id: string | null
+  spaces: SpaceInfo[]
+  resolving: boolean
+} {
   const route = useRouteSpace()
   const list = useSpaces()
   const mine = list.data?.spaces ?? []
-  // The storage is only read when the address has no space.
-  const last = route ? null : lastSpace()
+  const around = useContext(HeldSpace)
+  const held = of ?? around
+  // Only asked when the address has no space.
+  const last = route ? null : (held ?? tabSpace())
   // A space in the address (or, off the space pages, the one used last) that is not
   // the person's own may still be one an administrator can open.
   const wanted = route ?? last
@@ -467,18 +483,37 @@ function startOverEverywhere(qc: QueryClient) {
   const main = mainClientOf(qc)
   startOver(qc)
   if (main !== qc) startOver(main)
+  // A read of the session still on its way was asked for the person before. It is called off before the new session is
+  // set, which its answer would else replace.
+  void main.cancelQueries({ queryKey: keys.session })
   forgetTenantClients()
   adoptCurrentTenantId(null)
+  setTermsNeeded(null)
   return main
+}
+
+// Another person signed in in another tab (api/client): the cache starts over, with their session.
+export function applyOtherPerson(qc: QueryClient, session: SessionInfo) {
+  startOverEverywhere(qc).setQueryData<SessionInfo>(keys.session, session)
+}
+
+// The person as an answer to one of their own writes says they are now. It may come after another person signed in: it
+// is then not the session's.
+export function applyUser(qc: QueryClient, user: User) {
+  mainClientOf(qc).setQueryData<SessionInfo>(keys.session, (prev) =>
+    prev?.user?.id === user.id ? { ...prev, user: { ...prev.user, ...user } } : prev,
+  )
 }
 
 // A new picture of the person (or the default again): every place that shows them takes it at once, the session's
 // user, their account, and the lists of people, which are read again.
-export function applyAvatar(qc: QueryClient, avatar: Avatar) {
+export function applyAvatar(qc: QueryClient, id: string, avatar: Avatar) {
   for (const c of new Set([qc, mainClientOf(qc)])) {
-    c.setQueryData<AccountInfo>(keys.account, (prev) => prev && { ...prev, user: { ...prev.user, avatar } })
+    c.setQueryData<AccountInfo>(keys.account, (prev) =>
+      prev?.user.id === id ? { ...prev, user: { ...prev.user, avatar } } : prev,
+    )
     c.setQueryData<SessionInfo>(keys.session, (prev) =>
-      prev?.user ? { ...prev, user: { ...prev.user, avatar } } : prev,
+      prev?.user?.id === id ? { ...prev, user: { ...prev.user, avatar } } : prev,
     )
     void c.invalidateQueries({ queryKey: keys.users })
   }
@@ -527,9 +562,19 @@ export function applySignIn(qc: QueryClient, answer: SignInAnswer) {
 
 // --- space data ----------------------------------------------------------------
 
+// A write here has a key with its space. What is mounted above the pages (the sidebar, its dialogs) stays through a
+// change of space, and without the key the next render gives a request still on its way the other space's callbacks:
+// its answer would go to that space's cache. With it, the request ends as it was sent (api/spaceWrites.test.ts).
+
+// The requests of a space for what may go on sending after its page has gone: they stay with the organization of the
+// page's client.
+export function useSpaceApiOf(space: string) {
+  const qc = useQueryClient()
+  return useMemo(() => spaceApi(space, tenantOfClient(qc)), [space, qc])
+}
+
 export function useSpaceApi() {
-  const space = useSpaceId()
-  return useMemo(() => spaceApi(space), [space])
+  return useSpaceApiOf(useSpaceId())
 }
 
 // A space that is switched off (or one the list does not show yet) is not asked
@@ -578,6 +623,7 @@ export function useSetTagColor() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ tag, color }: { tag: string; color: TagColor | null }) => spaceApi(space).setTagColor(tag, color),
     onSuccess: (res, { tag }) =>
       qc.setQueryData<TagsResponse>(keys.tags(space), (prev) => {
@@ -610,6 +656,7 @@ export function useRenameTag() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (input: { from: string; to: string; pages: number; merge?: boolean }) =>
       spaceApi(space).renameTag(input),
     onSuccess: () => invalidateTagChange(qc, space),
@@ -620,6 +667,7 @@ export function useDeleteTag() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ tag, pages }: { tag: string; pages: number }) => spaceApi(space).deleteTag(tag, pages),
     onSuccess: () => invalidateTagChange(qc, space),
   })
@@ -650,6 +698,7 @@ export function usePinPage() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (v: { folder: string; id: string; before?: string }) =>
       spaceApi(space).pinPage(v.folder, v.id, v.before),
     onSuccess: (_r, v) => {
@@ -663,6 +712,7 @@ export function useUnpinPage() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (v: { folder: string; id: string }) => spaceApi(space).unpinPage(v.folder, v.id),
     onSuccess: (_r, v) => {
       markPinned(qc, space, v.id, false)
@@ -677,6 +727,7 @@ export function useOrderPins() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (v: { folder: string; baseRev: string; pins: string[] }) =>
       spaceApi(space).orderPins(v.folder, v.baseRev, v.pins),
     onSettled: () => invalidatePins(qc, space),
@@ -868,6 +919,7 @@ export function useCreatePage() {
   const space = useSpaceId()
   const user = useSession().data?.user?.id
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (input: CreatePageInput) => spaceApi(space).createPage(input),
     onSuccess: (page) => {
       // The greeting's "just wrote" goes by what this browser saved, not by the space's recent pages.
@@ -881,6 +933,7 @@ export function useMovePage() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ id, folder }: { id: string; folder: string }) => spaceApi(space).movePage(id, folder),
     onSuccess: () => Promise.all([invalidateListings(qc, space), invalidateFavorites(qc, space)]),
   })
@@ -890,6 +943,7 @@ export function useDeletePage() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (id: string) => spaceApi(space).deletePage(id),
     onSuccess: () => Promise.all([invalidateListings(qc, space), invalidateFavorites(qc, space)]),
   })
@@ -900,6 +954,7 @@ export function useBatchPages() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (input: BatchPagesInput) => spaceApi(space).batchPages(input),
     onSuccess: () => Promise.all([invalidateListings(qc, space), invalidateFavorites(qc, space)]),
   })
@@ -911,6 +966,7 @@ export function useMoveFolder() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ from, to }: { from: string; to: string }) => spaceApi(space).moveFolder(from, to),
     // The views of a folder go with it.
     onSuccess: () =>
@@ -927,6 +983,7 @@ export function useDeleteFolder() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ path, recursive }: { path: string; recursive?: boolean }) =>
       spaceApi(space).deleteFolder(path, recursive),
     onSuccess: () =>
@@ -942,6 +999,7 @@ export function useCreateFolder() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (path: string) => spaceApi(space).createFolder(path),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.tree(space) }),
   })
@@ -1551,6 +1609,7 @@ export function useSaveType() {
   const changed = useTypesChanged()
   // A 409 means the type is not as it was opened: read it again.
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ name, input }: { name: string; input: TypeInput }) => spaceApi(space).putType(name, input),
     onSuccess: changed,
     onError: (e) => (e instanceof ApiError && e.code === 'conflict' ? void changed() : undefined),
@@ -1560,6 +1619,7 @@ export function useDeleteType() {
   const space = useSpaceId()
   const changed = useTypesChanged()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ name, baseRev }: { name: string; baseRev: string }) => spaceApi(space).deleteType(name, baseRev),
     onSuccess: changed,
     onError: (e) => (e instanceof ApiError && e.code === 'conflict' ? void changed() : undefined),
@@ -1581,6 +1641,7 @@ export function useSetFolderStyle() {
   const space = useSpaceId()
   const qc = useQueryClient()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ folder, icon, color }: { folder: string; icon: string; color: IconColor | '' }) =>
       spaceApi(space).setFolderStyle(folder, icon, color),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['space', space, 'appearance'] }),
@@ -1603,6 +1664,7 @@ export function useSetSourcePresets() {
   const space = useSpaceId()
   const qc = useQueryClient()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (presets: string[] | null) => spaceApi(space).setSourcePresets(presets),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['space', space, 'appearance'] }),
   })
@@ -1612,6 +1674,7 @@ export function useRenameTypeField() {
   const space = useSpaceId()
   const changed = useTypesChanged()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ name, ...input }: { name: string; baseRev: string; from: string; to: string }) =>
       spaceApi(space).renameTypeField(name, input),
     onSuccess: changed,
@@ -1622,6 +1685,7 @@ export function useBindFolder() {
   const space = useSpaceId()
   const changed = useTypesChanged()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ folder, type }: { folder: string; type: string }) => spaceApi(space).bindFolder(folder, type),
     onSuccess: changed,
   })
@@ -1666,6 +1730,7 @@ export function useSaveTemplate() {
   const space = useSpaceId()
   const changed = useTemplatesChanged()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ name, input }: { name: string; input: PutTemplateInput }) =>
       spaceApi(space).putTemplate(name, input),
     // What was saved is the template as it is now, even if reading it again fails.
@@ -1680,6 +1745,7 @@ export function useDeleteTemplate() {
   const space = useSpaceId()
   const changed = useTemplatesChanged()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ name, baseRev }: { name: string; baseRev: string }) => spaceApi(space).deleteTemplate(name, baseRev),
     onSuccess: changed,
     onError: (e) => (isConflict(e) ? void changed() : undefined),
@@ -1690,6 +1756,7 @@ export function useSetFolderTemplate() {
   const space = useSpaceId()
   const changed = useTemplatesChanged()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ folder, template }: { folder: string; template: string }) =>
       spaceApi(space).setFolderTemplate(folder, template),
     onSuccess: changed,
@@ -1700,6 +1767,7 @@ export function useSetQuickNoteTemplate() {
   const space = useSpaceId()
   const changed = useTemplatesChanged()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (template: string) => spaceApi(space).setQuickNoteTemplate(template),
     onSuccess: changed,
     onError: () => void changed(),
@@ -1772,6 +1840,7 @@ export function usePatchProps() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ id, ...input }: { id: string } & PatchPropsInput) => spaceApi(space).patchProps(id, input),
     onSuccess: (page, input) => {
       putTableRow(qc, space, page)
@@ -2028,6 +2097,7 @@ function useFavoritesWrite<V>(
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (v: V) => write(space, v),
     onMutate: async (v) => {
       if (!optimistic) return undefined
@@ -2105,6 +2175,7 @@ export function useSaveDailySettings() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (daily: DailySettings | null) => spaceApi(space).putDailySettings(daily),
     onSuccess: (res) => {
       qc.setQueryData(keys.dailySettings(space), res)
@@ -2135,6 +2206,7 @@ export function useSaveDailyPrefs() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (input: Parameters<ReturnType<typeof spaceApi>['putDailyPrefs']>[0]) =>
       spaceApi(space).putDailyPrefs(input),
     onSuccess: (res) => {
@@ -2203,6 +2275,7 @@ export function useFixCheck() {
   const changed = () =>
     Promise.all([qc.invalidateQueries({ queryKey: ['space', space, 'checks'] }), invalidateListings(qc, space)])
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (input: FixCheckInput) => spaceApi(space).fixCheck(input),
     onSuccess: changed,
     onError: (e) =>
@@ -2216,6 +2289,7 @@ export function useCleanupAttachments() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (input: CleanupAttachmentsInput) => spaceApi(space).cleanupAttachments(input),
     onSuccess: (_r, input) =>
       input.dryRun
@@ -2255,6 +2329,7 @@ export function usePutAutoCleanup() {
   const space = useSpaceId()
   const key = ['space', space, 'attachments', 'auto-cleanup'] as const
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (input: AutoCleanupInput) => spaceApi(space).putAutoCleanup(input),
     onSuccess: (saved: AutoCleanup) => qc.setQueryData(key, saved),
     // A lock or a limit changed meanwhile: what is in force is read again.
@@ -2295,7 +2370,10 @@ export function usePublishNameCheck(name: string, enabled: boolean) {
 // The public pages after the first 200: the panel asks for them when the person asks for more.
 export function useMorePublishedPages() {
   const space = useSpaceId()
-  return useMutation({ mutationFn: (after: string) => spaceApi(space).publishing(after) })
+  return useMutation({
+    mutationKey: ['space', space],
+    mutationFn: (after: string) => spaceApi(space).publishing(after),
+  })
 }
 
 export function usePutPublishing() {
@@ -2303,6 +2381,7 @@ export function usePutPublishing() {
   const space = useSpaceId()
   const key = ['space', space, 'publishing'] as const
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (input: PublishSection) => spaceApi(space).putPublishing(input),
     onSuccess: (saved: Publishing) => {
       qc.setQueryData(key, saved)
@@ -2319,6 +2398,7 @@ export function usePublishGithubPages() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: () => spaceApi(space).publishGithubPages(),
     onSettled: () => void qc.invalidateQueries({ queryKey: ['space', space, 'publishing'] }),
   })
@@ -2329,6 +2409,7 @@ export function usePublishPage() {
   const qc = useQueryClient()
   const space = useSpaceId()
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: ({ id, ...input }: { id: string; publish: boolean; slug?: string }) =>
       spaceApi(space).publishPage(id, input),
     onSuccess: (_r, { id }) => {
@@ -2348,6 +2429,7 @@ export function useRestoreAttachments() {
       qc.invalidateQueries({ queryKey: ['space', space, 'attachments'] }),
     ])
   return useMutation({
+    mutationKey: ['space', space],
     mutationFn: (paths: string[]) => spaceApi(space).restoreAttachments(paths),
     onSuccess: changed,
     // A 409 says a file is there again, a 404 that one is not offered any more: read the list again.

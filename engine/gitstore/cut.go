@@ -3,25 +3,21 @@ package gitstore
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
-// durable is the repository with every object its commands write flushed to
-// the disk before they end. Git by itself leaves loose objects to the system,
-// which is right for what the work tree still has; a commit that only a record
-// in a database names has to be there after a power cut.
+// durable is the repository with everything its commands write flushed to the
+// disk before they end (Options.Flush): a commit that only a record in a
+// database names has to be there after a power cut.
 func (r *Repo) durable() *Repo {
 	d := r.WithCredential(r.opt.Cred)
-	d.flush = true
+	d.opt.Flush = true
 	return d
 }
-
-// flushArgs are the options before a command that writes loose objects, for
-// durable.
-var flushArgs = []string{"-c", "core.fsync=committed,loose-object"}
 
 // CommitOn makes a commit whose tree is base's with the files taken out and
 // put, and whose parent is base, and returns its id. HEAD, the index and the
@@ -127,4 +123,48 @@ func (r *Repo) StaleGitLocks(ctx context.Context, now time.Time) (left []string,
 		}
 	}
 	return left, nil
+}
+
+// CatCheckedOut writes to w what a checkout would write to the file at path for
+// the blob: its contents after the line ends and filters the attributes ask for.
+func (r *Repo) CatCheckedOut(ctx context.Context, id, path string, w io.Writer) error {
+	if !hexRe.MatchString(id) || !validTreePath(path) {
+		return errors.New("not an object id or a usable path")
+	}
+	_, _, err := r.runner().Run(ctx, Cmd{Dir: r.opt.Dir, Args: []string{"cat-file", "--filters", "--path=" + path, id}, Stdout: w, AllowUnsafe: r.opt.AllowUnsafe})
+	if err != nil {
+		return &GitError{Sub: "cat-file", Err: err}
+	}
+	return nil
+}
+
+// CheckedIn are the blob ids the files at paths would be committed with as they
+// are in the work tree: after the line ends and filters the attributes ask for.
+// All must be regular files; one whose name has a line end is left out. Nothing
+// is stored.
+func (r *Repo) CheckedIn(ctx context.Context, paths []string) (map[string]string, error) {
+	var in strings.Builder
+	var asked []string
+	for _, p := range paths {
+		if !strings.ContainsAny(p, "\n\x00") {
+			asked = append(asked, p)
+			in.WriteString(p + "\n")
+		}
+	}
+	if len(asked) == 0 {
+		return nil, nil
+	}
+	out, err := r.gitIn(ctx, nil, []byte(in.String()), "hash-object", "--stdin-paths")
+	if err != nil {
+		return nil, err
+	}
+	ids := strings.Fields(out)
+	if len(ids) != len(asked) {
+		return nil, errors.New("hash-object did not answer for every file")
+	}
+	m := make(map[string]string, len(asked))
+	for i, p := range asked {
+		m[p] = ids[i]
+	}
+	return m, nil
 }

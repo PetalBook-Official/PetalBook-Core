@@ -13,6 +13,8 @@ import { UNSAFE_DataRouterContext, useBlocker } from 'react-router'
 import { toast } from 'sonner'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { ApiError } from '@/api/client'
+import { isAsking, onMayLeave } from '@/lib/leaving'
+import { addressSlug } from '@/lib/orgAddress'
 import { UnsendableValueError, usePutSetting } from '@/api/admin'
 import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
 import { tt } from '@/i18n/tenants'
@@ -144,6 +146,7 @@ function LeaveGuard({ count }: { count: number }) {
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
+  useEffect(() => onMayLeave(() => left.current === 0 || window.confirm(ts.leaveUnsaved(left.current))), [])
   return router ? <BlockNavigation left={left} /> : null
 }
 
@@ -151,11 +154,16 @@ function BlockNavigation({ left }: { left: { current: number } }) {
   // Only a move to another page asks, or to another group of a tenant's settings (`group`, whose rows are not drawn
   // together): a change of any other query (the category to bring into view) stays on this page.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    if (left.current === 0) return false
+    if (!isAsking() || left.current === 0) return false
     // Personal settings open over this page and close back to it: nothing is left.
     if (isSettingsHop(currentLocation, nextLocation)) return false
     const group = (l: { search: string }) => new URLSearchParams(l.search).get('group')
-    return currentLocation.pathname !== nextLocation.pathname || group(currentLocation) !== group(nextLocation)
+    // The same page of another organization is another page: its tree is made again (TenantProvider).
+    return (
+      currentLocation.pathname !== nextLocation.pathname ||
+      group(currentLocation) !== group(nextLocation) ||
+      addressSlug(currentLocation.key) !== addressSlug(nextLocation.key)
+    )
   })
   useEffect(() => {
     if (blocker.state !== 'blocked') return

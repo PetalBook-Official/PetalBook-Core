@@ -301,9 +301,68 @@ func TestNoTokenIsLeftBehind(t *testing.T) {
 	})
 }
 
-// A move of the files that failed half way: nobody writes over a page that may
-// be half of one, and it is put right as soon as it can be, without the server.
+// A move of the files that failed half way, and cannot be taken back either:
+// nobody writes over a page that may be half of one, and it is put right as soon
+// as it can be, without the server.
 func TestNobodyWritesOverAHalfMovedPage(t *testing.T) {
+	t.Parallel()
+	var page, other string
+	p := newPair(t, func(sp *space.Space) {
+		page = create(t, sp, "Page", text)
+		other = create(t, sp, "Other", text)
+	})
+	edit(t, p.sp.Sp(), page, add("there\n"))
+	gitDir := filepath.Join(p.a.svc.Root(p.ia), ".git")
+	attributes := filepath.Join(gitDir, "info", "attributes")
+	p.a.onStep(func(s string) {
+		if s != "move noted" {
+			return
+		}
+		// git takes the page away, and then cannot write one.
+		conf, err := os.OpenFile(filepath.Join(gitDir, "config"), os.O_APPEND|os.O_WRONLY, 0)
+		if err == nil {
+			_, err = conf.WriteString("[filter \"bad\"]\n\tclean = cat\n\tsmudge = false\n\trequired = true\n")
+			err = errors.Join(err, conf.Close(), os.MkdirAll(filepath.Dir(attributes), 0o755), os.WriteFile(attributes, []byte("Page.md filter=bad\n"), 0o644))
+		}
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	if err := p.a.svc.SyncNow(t.Context(), p.ia); err == nil {
+		t.Fatal("no error")
+	}
+	p.a.onStep(nil)
+	if err := p.a.svc.MayWrite(p.ia); err == nil {
+		t.Error("it can be written")
+	}
+	if p.a.tryEdit(p.ia, other, "over it\n") {
+		t.Error("it was written")
+	}
+	if err := os.Remove(attributes); err != nil {
+		t.Fatal(err)
+	}
+	p.typeOffline(t, page)
+}
+
+// typeOffline has the first device put its copy right without the server, and
+// type in it.
+func (p *pair) typeOffline(t *testing.T, page string) {
+	t.Helper()
+	p.srv.Next(copiestest.Heads, copiestest.Fault{Drop: "before"})
+	p.a.pass(time.Hour)
+	p.a.svc.Poll()
+	if err := p.a.svc.MayWrite(p.ia); err != nil {
+		t.Errorf("offline: %v", err)
+	}
+	p.a.edit(p.ia, page, add("typed after\n"))
+	p.a.pass(time.Hour)
+	p.settle(t)
+	once(t, p.sp.Root, "typed after")
+}
+
+// A move that fails and can be taken back: the copy is as it was, and is written
+// in at once.
+func TestAMoveThatIsTakenBackDoesNotStopWriting(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "windows" && os.Getuid() == 0 {
 		t.Skip("a folder that cannot be written is needed")
@@ -334,21 +393,9 @@ func TestNobodyWritesOverAHalfMovedPage(t *testing.T) {
 		t.Fatal("no error")
 	}
 	p.a.onStep(nil)
-	if err := p.a.svc.MayWrite(p.ia); err == nil {
-		t.Error("it can be written")
-	}
-	if p.a.tryEdit(p.ia, page, "over it\n") {
-		t.Error("it was written")
+	if err := p.a.svc.MayWrite(p.ia); err != nil {
+		t.Errorf("it cannot be written: %v", err)
 	}
 	letGo()
-	p.srv.Next(copiestest.Heads, copiestest.Fault{Drop: "before"})
-	p.a.pass(time.Hour)
-	p.a.svc.Poll()
-	if err := p.a.svc.MayWrite(p.ia); err != nil {
-		t.Errorf("offline: %v", err)
-	}
-	p.a.edit(p.ia, page, add("typed after\n"))
-	p.a.pass(time.Hour)
-	p.settle(t)
-	once(t, p.sp.Root, "typed after")
+	p.typeOffline(t, page)
 }

@@ -929,6 +929,9 @@ func (s *Space) CreateFolder(by Author, rel string) (string, error) {
 			return "", err
 		}
 	}
+	if err := s.mayChangeLocked(); err != nil {
+		return "", err
+	}
 	if s.rem.Load() != nil {
 		return s.createFolderRemoteLocked(rel)
 	}

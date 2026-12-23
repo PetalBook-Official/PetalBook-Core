@@ -9,13 +9,15 @@ import {
 import { noteSignal, runInScope } from './adminScope'
 import { watchQueries } from './connectionWatch'
 import { refreshFeaturesOnRefusal } from './features'
+import { bindFor, runFor } from './tenantClient'
 
 // The QueryClient of a tenant's scope (lib/adminScope): its queries and mutations run in the scope, whatever calls them
-// and whenever, so a request's scope is decided by the cache it belongs to.
+// and whenever, so a request's scope is decided by the cache it belongs to. They also run as those of the client the
+// scoped one stands over (`main`): for its organization and its person (lib/tenantClient).
 
-// The tenant a QueryClient reads in (null: the site's own client).
-const tenantOf = new WeakMap<QueryClient, string>()
-export const scopeOfClient = (client: QueryClient): string | null => tenantOf.get(client) ?? null
+// The tenant a QueryClient reads in (null: the site's own client), and the client it stands over.
+const scopedOf = new WeakMap<QueryClient, { tenant: string; main: QueryClient }>()
+export const scopeOfClient = (client: QueryClient): string | null => scopedOf.get(client)?.tenant ?? null
 
 type AnyFn = (...args: never[]) => unknown
 
@@ -38,7 +40,7 @@ function scopeFns() {
 
 // A query's context with its signal noted as the scope's when the function reads it. The signal is read lazily (a
 // query whose function never reads it is not canceled when no one watches it any more), so it is not read here.
-function scopedContext<C extends object>(tenant: string, ctx: C): C {
+function scopedContext<C extends object>(tenant: string, main: QueryClient, ctx: C): C {
   const { signal, ...rest } = Object.getOwnPropertyDescriptors(ctx) as Record<string, PropertyDescriptor>
   const out = Object.defineProperties({}, rest) as C
   if (signal)
@@ -47,6 +49,7 @@ function scopedContext<C extends object>(tenant: string, ctx: C): C {
       get: () => {
         const s = (ctx as { signal: AbortSignal }).signal
         noteSignal(s, tenant)
+        bindFor(main, s)
         return s
       },
     })
@@ -88,7 +91,7 @@ export function scopedClient(
     }),
   })
   watchQueries(client)
-  tenantOf.set(client, tenant)
+  scopedOf.set(client, { tenant, main })
   const inScopeFn = scopeFns()
 
   const defaultQuery = client.defaultQueryOptions.bind(client)
@@ -100,8 +103,10 @@ export function scopedClient(
         fn as AnyFn,
         (f) =>
           ((ctx: QueryFunctionContext) =>
-            runInScope(tenant, () =>
-              (f as unknown as (c: QueryFunctionContext) => unknown)(scopedContext(tenant, ctx)),
+            runFor(main, () =>
+              runInScope(tenant, () =>
+                (f as unknown as (c: QueryFunctionContext) => unknown)(scopedContext(tenant, main, ctx)),
+              ),
             )) as unknown as typeof f,
       ) as typeof fn
     return o
@@ -116,7 +121,9 @@ export function scopedClient(
         fn as AnyFn,
         (f) =>
           ((...args: unknown[]) =>
-            runInScope(tenant, () => (f as (...a: unknown[]) => unknown)(...args))) as unknown as typeof f,
+            runFor(main, () =>
+              runInScope(tenant, () => (f as (...a: unknown[]) => unknown)(...args)),
+            )) as unknown as typeof f,
       ) as typeof fn
     return o
   }) as typeof client.defaultMutationOptions
@@ -133,13 +140,16 @@ export function scopedClient(
   return client
 }
 
-// Runs what a component calls by itself (outside a query or a mutation: a button's write, an effect's read) in the
-// scope of the client it is under, as the client's own queries run. A request made after an await inside fn carries
-// the scope only when it is given `signal`.
+// Runs what a component calls by itself (outside a query or a mutation: a button's write, an effect's read) as the
+// queries of the client it is under run: in its scope, for its organization and its person. A request made after an
+// await inside fn carries them only when it is given `signal`.
 export function useInScope() {
-  const tenant = scopeOfClient(useQueryClient())
+  const client = useQueryClient()
   return useCallback(
-    <T>(fn: () => T, signal?: AbortSignal): T => (tenant === null ? fn() : runInScope(tenant, fn, signal)),
-    [tenant],
+    <T>(fn: () => T, signal?: AbortSignal): T => {
+      const scoped = scopedOf.get(client)
+      return runFor(scoped?.main ?? client, () => (scoped ? runInScope(scoped.tenant, fn, signal) : fn()), signal)
+    },
+    [client],
   )
 }

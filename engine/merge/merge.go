@@ -7,8 +7,9 @@
 // other meet. Each pair is merged by part: the path, the header field by
 // field, the body line by line (diff3). What cannot be merged is never
 // dropped: the page keeps ours, and theirs is saved as a conflict copy, a new
-// page next to it that names the page in its header (page.ConflictOfKey). A
-// change beats a deletion.
+// page next to it that names the page in its header (page.ConflictOfKey). The
+// copy is never public by itself: whether theirs was public, and its address,
+// are not in it, and the page keeps its own. A change beats a deletion.
 package merge
 
 import (
@@ -35,13 +36,14 @@ type Kind string
 const (
 	// KindBody: both sides changed the same lines differently. The page keeps
 	// ours (with every part of theirs that did not overlap); a conflict copy
-	// holds theirs whole.
+	// holds theirs whole, but for whether it is public and its address
+	// (page.IsPublishKey).
 	KindBody Kind = "body"
 	// KindHeader: both sides changed one header field to different values.
 	// Ours is kept; theirs is in Theirs, and the page's conflict copy (CopyID,
-	// CopyPath) holds theirs whole, header included. One page gets one copy,
-	// however many of its fields and its body conflict: every such Conflict
-	// names the same copy.
+	// CopyPath) holds theirs as with KindBody, header included. One page gets
+	// one copy, however many of its fields and its body conflict: every such
+	// Conflict names the same copy.
 	KindHeader Kind = "header"
 	// KindPath: both sides moved the page to different paths. Ours is kept.
 	KindPath Kind = "path"
@@ -400,7 +402,8 @@ func freePath(p string, taken map[string]bool, renamed func(from, to string)) st
 	return q
 }
 
-// conflictCopy is theirs, whole, as a new page next to merged.
+// conflictCopy is theirs as a new page next to merged: all of it but the
+// fields that would make the copy public.
 func conflictCopy(t *entry, merged Page, used func(id string) bool) Page {
 	doc := page.Parse(t.data)
 	meta := doc.Meta().Clone()
@@ -426,6 +429,8 @@ func conflictCopy(t *entry, merged Page, used func(id string) bool) Page {
 	} else if i := meta.Index(page.ConflictOfKey); i >= 0 {
 		meta = append(meta[:i], meta[i+1:]...)
 	}
+	// Publishing the copy is for the person to decide, and the address is the page's.
+	meta = meta.WithoutPublish()
 	// The id first, as in every page.
 	sort.SliceStable(meta, func(i, j int) bool { return meta[i].Key == "id" && meta[j].Key != "id" })
 	_ = doc.SetMeta(meta)

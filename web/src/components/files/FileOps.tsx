@@ -2,7 +2,7 @@
 // tree and the breadcrumbs: one place for the dialogs, the requests, the
 // undo after a move and the redirect when the folder being looked at moves.
 
-import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -37,6 +37,7 @@ import { MoveItemsDialog } from './MoveItemsDialog'
 import { RenameFolderDialog } from './RenameFolderDialog'
 import type { PageRef } from './SetFieldDialog'
 import { NewFolderDialog } from '@/components/layout/NewFolderDialog'
+import { useSpaceState } from '@/components/layout/useSpaceState'
 
 // Binding a folder to a type: loaded when the dialog is first opened.
 const SetTypeDialog = lazy(() => import('./SetTypeDialog'))
@@ -121,24 +122,27 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
   const { id: spaceId, spaces } = useActiveSpace()
   const tree = useTree()
   const createPage = useCreatePage()
-  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [dialog, setDialog, close] = useSpaceState<Dialog>()
 
   const index = useMemo(() => buildFolderIndex(tree.data?.folders ?? []), [tree.data])
   const spaceName = spaces.find((s) => s.id === spaceId)?.name ?? t.nav.rootFolder
 
-  // The undo of a move happens later, when the address may be another one.
+  // What ends later (a request, the undo of a move) may find another address, another space, or this tree gone (another
+  // organization's is mounted): the person is only moved while they are still in the space it was begun in.
   const where = useRef({ pathname, base: urls.base, folder: urls.folder })
   useEffect(() => {
     where.current = { pathname, base: urls.base, folder: urls.folder }
+    return () => void (where.current = { ...where.current, base: '' })
   })
-  const viewing = () => pathAfter(where.current.pathname, `${where.current.base}/f`)
+  const here = () => where.current.base === urls.base
+  const viewing = () => (here() ? pathAfter(where.current.pathname, `${urls.base}/f`) : null)
 
   // A folder renamed or moved while someone is looking at it (or inside it)
   // is followed to its new address instead of leaving a page that is gone.
   const follow = (from: string, to: string) => {
-    const here = viewing()
-    if (here !== null && here !== '' && isSameOrUnder(here, from))
-      navigate(where.current.folder(to + here.slice(from.length)), { replace: true })
+    const seen = viewing()
+    if (seen !== null && seen !== '' && isSameOrUnder(seen, from))
+      navigate(where.current.folder(to + seen.slice(from.length)), { replace: true })
   }
 
   const refresh = () => invalidateListings(qc, space)
@@ -213,8 +217,8 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
         // The pages in it go with it; the dialog said so.
         await api.deleteFolder(f.path, true)
         done += 1
-        const here = viewing()
-        if (here !== null && here !== '' && isSameOrUnder(here, f.path))
+        const seen = viewing()
+        if (seen !== null && seen !== '' && isSameOrUnder(seen, f.path))
           navigate(where.current.folder(parentOf(f.path)), { replace: true })
       }
       toast.success(t.manage.deleted(done))
@@ -237,7 +241,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
         ...(meta ? { meta } : {}),
         ...(template === undefined ? {} : { template }),
       })
-      navigate(urls.page(page.id))
+      if (here()) navigate(urls.page(page.id))
     } catch (e) {
       // A refusal with a code of its own is told in the words of templates (loaded only now).
       const code = e instanceof ApiError ? (e.code as string) : ''
@@ -264,6 +268,8 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
         const list = await qc
           .fetchQuery({ queryKey: keys.templates(space), queryFn: ({ signal }) => api.templates(signal), staleTime: 0 })
           .catch(() => null)
+        // Gone to another space meanwhile: nothing is asked or made there, nor behind the person's back.
+        if (!here()) return
         if (list && list.templates.length > 0) {
           setDialog({
             kind: 'newPage',
@@ -293,8 +299,6 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       await refresh()
     },
   }
-  const close = () => setDialog(null)
-
   return (
     <Ctx.Provider value={ops}>
       {children}

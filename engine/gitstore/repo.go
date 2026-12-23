@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"golang.org/x/text/unicode/norm"
+
+	"petalbook.app/core/internal/osfile"
 )
 
 // Identity is a Git author or committer.
@@ -53,6 +55,10 @@ type Options struct {
 	// OnPush, when set, is told the commit (HEAD) after each push that went
 	// through. It must not call back into the repository.
 	OnPush func(commit string)
+	// Flush has git put what it writes on the disk before a command ends:
+	// objects, the index and branches, but never the files of the work tree
+	// (FlushFiles). HEAD and the config of a new repository are flushed with it. By itself git leaves this to the system.
+	Flush bool
 }
 
 // StopGrace is how long a command that talks to the remote may still run once
@@ -72,9 +78,6 @@ type Repo struct {
 
 	// ensureFn is set for a partial clone (see SetEnsure).
 	ensureFn atomic.Pointer[EnsureFunc]
-
-	// flush: the objects written are flushed to the disk (see durable).
-	flush bool
 }
 
 // New returns a Repo.
@@ -124,7 +127,7 @@ const looseWriteTries = 3
 func (r *Repo) run(ctx context.Context, c Cmd) (string, error) {
 	c.Dir = r.opt.Dir
 	c.AllowUnsafe = r.opt.AllowUnsafe
-	if sub, _ := subcommand(c.Args); r.flush && looseObjectWriters[sub] {
+	if sub, _ := subcommand(c.Args); r.opt.Flush && flushes[sub] {
 		c.Args = append(append([]string{}, flushArgs...), c.Args...)
 	}
 	if sub, _ := subcommand(c.Args); lockingWrites[sub] {
@@ -286,6 +289,12 @@ func (r *Repo) initWith(ctx context.Context, branch string, extra ...string) err
 				r.gdMu.Unlock()
 			}
 		}
+	}
+	if err := r.flushSetup(ctx, "HEAD", "config"); err != nil || !r.opt.Flush {
+		return err
+	}
+	if err := flushOne(r.opt.Dir, r.opt.Dir, osfile.SyncDir); err != nil { // the name of .git
+		return &FlushError{err}
 	}
 	return nil
 }
@@ -1245,14 +1254,21 @@ func (r *Repo) ModifiedTracked(ctx context.Context) ([]string, error) {
 // HEAD) and the files it touched go back to what parent had, and files that
 // parent did not have are removed. Only these paths are touched; nothing else
 // in the work tree is reset. It does at most four git commands, whatever the
-// number of paths.
+// number of paths, unless a file cannot be written: then the others are put back
+// all the same (checkoutPaths), and the error is that file's.
 func (r *Repo) Discard(ctx context.Context, parent string, paths []string) error {
 	if parent == "" {
 		return errors.New("no commit to go back to")
 	}
-	if _, err := r.git(ctx, "reset", "--quiet", parent); err != nil {
+	if err := r.withIndex(ctx, func() error { _, err := r.git(ctx, "reset", "--quiet", parent); return err }); err != nil {
 		return err
 	}
+	return r.putBack(ctx, parent, paths)
+}
+
+// putBack writes these files as parent, and the index with it, has them, and
+// removes those that parent does not have.
+func (r *Repo) putBack(ctx context.Context, parent string, paths []string) error {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -1290,21 +1306,59 @@ func (r *Repo) Discard(ctx context.Context, parent string, paths []string) error
 		if had[p] {
 			continue
 		}
-		abs, err := safeJoin(r.opt.Dir, p)
-		if err != nil {
-			errs = append(errs, err)
-			continue
+		// p itself may be a link, which is removed and not followed.
+		dir := r.opt.Dir
+		if d := path.Dir(p); d != "." {
+			var err error
+			if dir, err = safeJoin(dir, d); err != nil {
+				errs = append(errs, err)
+				continue
+			}
 		}
-		if err := os.Remove(abs); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Remove(filepath.Join(dir, path.Base(p))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 		}
 	}
 	if len(restore) > 0 {
-		if _, err := r.gitIn(ctx, nil, nulList(restore), "checkout", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+		tries := maxFailedCheckouts
+		if err := r.checkoutPaths(ctx, restore, &tries); err != nil {
 			return errors.Join(append(errs, err)...)
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// maxFailedCheckouts bounds the commands of checkoutPaths that fail.
+const maxFailedCheckouts = 64
+
+// checkoutPaths puts files back as the index has them. git stops at the first
+// file it cannot write (a filter that fails), so a list that fails is done in
+// halves, until only such files are left. tries is how many more commands may
+// fail: when every one does, it is not for a few files. One that its time ended
+// (a filter that hangs) is the last: each half would take as long again.
+func (r *Repo) checkoutPaths(ctx context.Context, paths []string, tries *int) error {
+	err := r.withIndex(ctx, func() error {
+		_, err := r.gitIn(ctx, nil, nulList(paths), "checkout", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul")
+		return err
+	})
+	if err == nil {
+		return nil
+	}
+	*tries--
+	if errors.Is(err, context.DeadlineExceeded) {
+		*tries = 0
+	}
+	if len(paths) == 1 || *tries <= 0 || ctx.Err() != nil {
+		return err
+	}
+	half := len(paths) / 2
+	if first := r.checkoutPaths(ctx, paths[:half], tries); first != nil {
+		if *tries > 0 {
+			r.checkoutPaths(ctx, paths[half:], tries)
+		}
+		return first
+	}
+	return r.checkoutPaths(ctx, paths[half:], tries)
 }
 
 // maxArgPaths is how many paths are put on a git command line; more go
@@ -1332,8 +1386,22 @@ func (r *Repo) ResetHard(ctx context.Context, commit string) error {
 	if !commitRe.MatchString(commit) {
 		return fmt.Errorf("not a commit id: %q", commit)
 	}
-	_, err := r.git(ctx, "reset", "--quiet", "--hard", commit)
-	return err
+	return r.withIndex(ctx, func() error { _, err := r.git(ctx, "reset", "--quiet", "--hard", commit); return err })
+}
+
+// ResetIndex gives the index what a commit has at these paths. No file of the
+// work tree changes, and nothing else that is staged.
+func (r *Repo) ResetIndex(ctx context.Context, commit string, paths []string) error {
+	if !commitRe.MatchString(commit) {
+		return fmt.Errorf("not a commit id: %q", commit)
+	}
+	if len(paths) == 0 {
+		return nil // git would take none for all
+	}
+	return r.withIndex(ctx, func() error {
+		_, err := r.gitIn(ctx, nil, nulList(paths), "reset", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul", commit)
+		return err
+	})
 }
 
 // Connecting -----------------------------------------------------------------
@@ -1353,8 +1421,10 @@ func (r *Repo) SetRemote(ctx context.Context, url string) error {
 	if r.RemoteURL(ctx) != "" {
 		verb = "set-url"
 	}
-	_, err := r.git(ctx, "remote", verb, "origin", url)
-	return err
+	if _, err := r.git(ctx, "remote", verb, "origin", url); err != nil {
+		return err
+	}
+	return r.flushSetup(ctx, "config")
 }
 
 // RemoveRemote forgets origin and its remote-tracking branches.

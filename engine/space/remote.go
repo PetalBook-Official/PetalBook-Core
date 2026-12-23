@@ -1206,14 +1206,15 @@ func (t *txn) endWrites() {
 // the change; a thing that is no file (data nil) is taken in as it is.
 func (s *Space) keepIn(tx *txn) func(rel string, data []byte) (func(), error) {
 	return func(rel string, data []byte) (func(), error) {
-		tx.touch(rel)
 		if data == nil {
+			tx.touch(rel)
 			return func() {}, nil
 		}
 		w, err := tx.journalFiles(fileWrite{rel: rel, data: data})
 		if err != nil {
-			return nil, err
+			return nil, err // nothing is written, so nothing is to be committed
 		}
+		tx.touch(rel)
 		return w.applied, nil
 	}
 }
@@ -1316,6 +1317,9 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 		if err := s.gate(); err != nil {
 			return zero, err
 		}
+	}
+	if err := s.mayChangeLocked(); err != nil {
+		return zero, err
 	}
 	// A change may make or take away a folder at the root.
 	defer s.forgetAssetsDir()

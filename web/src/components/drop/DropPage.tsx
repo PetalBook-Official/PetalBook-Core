@@ -12,7 +12,7 @@ import { NARROW_COLUMN } from '@/components/layout/frames'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { ArrowLeft, FilePlus2, Plus, X } from 'lucide-react'
-import { ApiError } from '@/api/client'
+import { ApiError, onNextPerson } from '@/api/client'
 import {
   useDropAdd,
   useDropDelete,
@@ -147,11 +147,16 @@ export default function DropPage() {
         }
         const key = ++seq.current
         const ctl = new AbortController()
+        // What waits or is on its way is the person's who chose it, also when the page has been left.
+        const forget = onNextPerson(() => ctl.abort())
         setSending((s) => [...s, { key, name, loaded: 0, total: f.size, ctl }])
         // One after the other: the server takes a few at once, and the order is the order they were given.
         chain.current = chain.current.then(async () => {
           // Called off while it waited its turn.
-          if (ctl.signal.aborted) return void setSending((s) => s.filter((x) => x.key !== key))
+          if (ctl.signal.aborted) {
+            forget()
+            return void setSending((s) => s.filter((x) => x.key !== key))
+          }
           try {
             await upload.mutateAsync({
               file: f,
@@ -171,6 +176,7 @@ export default function DropPage() {
             // Calling it off is not a failure.
             if (!ctl.signal.aborted) toast.error(messageOf(e))
           } finally {
+            forget()
             setSending((s) => s.filter((x) => x.key !== key))
           }
         })

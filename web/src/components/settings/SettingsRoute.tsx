@@ -32,7 +32,7 @@ import {
   visibleSections,
   type Visibility,
 } from './sections'
-import type { SettingsState } from './useSettings'
+import { useSettingsLink, type SettingsState } from './useSettings'
 import { SyncPanel } from './SyncPanel'
 import { useUnavailable } from './useAvailability'
 import { MyGroupsPanel } from './MyGroupsPanel'
@@ -148,6 +148,7 @@ export default function SettingsRoute() {
     // The key: a link to the part the address already names shows it again.
   }, [hash, drawn, section, location.key])
 
+  const inside = useSettingsLink()
   const from = (location.state as SettingsState | null)?.from
   const close = useCallback(() => {
     // Opened from inside the app: the entry before this one is where the person was.
@@ -317,9 +318,10 @@ export default function SettingsRoute() {
                       ) : (
                         <li key={s.id}>
                           <Link
-                            to={settingsPath(s.id)}
+                            // A section of the space names it: a new tab has not this one's state.
+                            to={settingsPath(s.id, group === 'space' ? sp : undefined)}
                             replace
-                            state={location.state}
+                            state={inside.state}
                             aria-current={s.id === section ? 'page' : undefined}
                             className={`phone:row-inset flex h-10 items-center md:h-8 gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
                           >
@@ -340,7 +342,8 @@ export default function SettingsRoute() {
               <h2 className="truncate text-sm font-semibold">{t.settingsUi.sections[section]}</h2>
             </header>
             <div className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <div ref={bodyRef} className={SETTINGS_BODY}>
+              {/* The forms of one space are not another's: a jump in the history may change the space of the open settings. */}
+              <div key={sp} ref={bodyRef} className={SETTINGS_BODY}>
                 {body}
               </div>
             </div>

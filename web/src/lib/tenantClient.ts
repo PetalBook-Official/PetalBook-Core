@@ -1,4 +1,5 @@
 import { MutationCache, QueryCache, QueryClient, type QueryFunctionContext } from '@tanstack/react-query'
+import { bindPerson, runAs } from './currentPerson'
 import { bindTenant, runInTenant } from './currentTenant'
 import { watchQueries } from './connectionWatch'
 import { refreshFeaturesOnRefusal } from './features'
@@ -19,17 +20,34 @@ export const mainClientOf = (qc: QueryClient): QueryClient => mainOf.get(qc) ?? 
 
 const isSession = (key: readonly unknown[] | undefined) => key?.[0] === 'session'
 
-// The organization a client reads in (undefined: not an organization's client).
-const tenantOf = new WeakMap<QueryClient, string>()
-export const tenantOfClient = (qc: QueryClient): string | undefined => tenantOf.get(qc)
+// The organization a client reads in, and the person it was made for (none: not an organization's client).
+const madeFor = new WeakMap<QueryClient, { tenant: string; who: string | null }>()
+export const tenantOfClient = (qc: QueryClient): string | undefined => madeFor.get(qc)?.tenant
+
+// Calls fn as a query of qc runs: for its organization and its person. Any other client's is fn alone.
+export function runFor<T>(qc: QueryClient, fn: () => T, signal?: AbortSignal): T {
+  const of = madeFor.get(qc)
+  if (!of) return fn()
+  const inTenant = () => runInTenant(of.tenant, fn, signal)
+  return of.who ? runAs(of.who, inTenant, signal) : inTenant()
+}
+
+// Notes that requests made with signal are made as qc's are.
+export function bindFor(qc: QueryClient, signal: AbortSignal): void {
+  const of = madeFor.get(qc)
+  if (!of) return
+  bindTenant(signal, of.tenant)
+  if (of.who) bindPerson(signal, of.who)
+}
 
 type AnyFn = (...args: never[]) => unknown
 
-// The query and mutation functions of an organization's client run for the organization (lib/currentTenant): every
-// request they make, before their first await and after it with the query's abort signal, carries it, whatever the tab
-// moved to meanwhile (a refetch, a retry, a write that ends after a switch). The same wrapper for the same function, so
+// The query and mutation functions of an organization's client run for the organization (lib/currentTenant) and its
+// person (lib/currentPerson): every request they make, before their first await and after it with the query's abort
+// signal, carries the one and is bound to the other, whatever the tab moved to meanwhile (a refetch, a retry, a write
+// that ends after a switch, the next of a row of writes). The same wrapper for the same function, so
 // that options compare equal, and never one wrapper in another.
-function forTenant(client: QueryClient, tenant: string) {
+function forTenant(client: QueryClient) {
   const wrapped = new WeakMap<AnyFn, AnyFn>()
   const ours = new WeakSet<AnyFn>()
   const wrap = <F extends AnyFn>(fn: F, make: (fn: F) => F): F => {
@@ -52,7 +70,7 @@ function forTenant(client: QueryClient, tenant: string) {
         enumerable: true,
         get: () => {
           const s = (ctx as { signal: AbortSignal }).signal
-          bindTenant(s, tenant)
+          bindFor(client, s)
           return s
         },
       })
@@ -67,7 +85,7 @@ function forTenant(client: QueryClient, tenant: string) {
         fn as AnyFn,
         (f) =>
           ((ctx: QueryFunctionContext) =>
-            runInTenant(tenant, () =>
+            runFor(client, () =>
               (f as unknown as (c: QueryFunctionContext) => unknown)(context(ctx)),
             )) as unknown as typeof f,
       ) as typeof fn
@@ -82,7 +100,7 @@ function forTenant(client: QueryClient, tenant: string) {
         fn as AnyFn,
         (f) =>
           ((...args: unknown[]) =>
-            runInTenant(tenant, () => (f as (...a: unknown[]) => unknown)(...args))) as unknown as typeof f,
+            runFor(client, () => (f as (...a: unknown[]) => unknown)(...args))) as unknown as typeof f,
       ) as typeof fn
     return o
   }) as typeof client.defaultMutationOptions
@@ -94,6 +112,10 @@ const made = new Map<string, QueryClient>()
 let active: QueryClient | null = null
 
 export const activeTenantClient = (): QueryClient | null => active
+
+// The client of an organization that has one (none for no organization), whichever the app is under.
+export const clientOfTenant = (tenant: string | null): QueryClient | undefined =>
+  tenant === null ? undefined : made.get(tenant)
 
 // The QueryClient of tenant's cache for the site's client `main`: the same one while the same person looks at the same
 // tenant. A different person starts over.
@@ -115,8 +137,8 @@ export function tenantClient(main: QueryClient, who: string | null, tenant: stri
   })
   watchQueries(client)
   mainOf.set(client, main)
-  tenantOf.set(client, tenant)
-  forTenant(client, tenant)
+  madeFor.set(client, { tenant, who })
+  forTenant(client)
 
   const getQueryData = client.getQueryData.bind(client)
   client.getQueryData = ((key: readonly unknown[], ...rest: unknown[]) =>

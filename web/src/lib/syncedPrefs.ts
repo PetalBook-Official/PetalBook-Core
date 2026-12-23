@@ -10,8 +10,9 @@
 //     writes made meanwhile go to the server when it can be reached.
 //   - What this browser copied from one person's file is not left for the next person who signs in on it: it is taken
 //     out at sign-out, and anything left is taken out when someone else signs in.
-//   - What was written and not sent (offline, the tab closed) is remembered with the person's name: at their next sign-in
-//     on this browser it wins over the file (it is newer than the file this browser last saw) and is sent.
+//   - What was written and not sent (offline, the tab closed, the session ended) is kept for that person alone: at their
+//     next sign-in on this browser it wins over the file (it is newer than the file this browser last saw) and is sent.
+//     Nobody else's sign-in reads or removes it.
 //   - A write the server refuses for good (a 4xx: the file would be too large) is not tried again; this browser keeps it.
 
 import { ApiError, api } from '@/api/client'
@@ -28,9 +29,10 @@ export interface SyncedPrefs extends PrefsStore {
   hydrate(userId: string): Promise<void>
   // Sends what is waiting now.
   flush(): Promise<void>
-  // Forgets who the session was (sign-out): what is waiting is sent first when it can be, and this browser's copy of
-  // the person's file is taken out (what could not be sent stays, for their next sign-in here).
-  reset(): Promise<void>
+  // Forgets who the session was (sign-out, or another person): nothing is sent, since the session may be gone or be
+  // someone else's (a sign-out flushes first). What is waiting is kept for that person's next sign-in here, and this
+  // browser's copy of their file is taken out.
+  reset(): void
   // hydrated: the file was read; settled: an attempt to read it ended (read, or not: this browser's copy stands).
   status(): { hydrated: boolean; settled: boolean; personal: boolean; waiting: number }
   // Called when the status changes.
@@ -40,8 +42,8 @@ export interface SyncedPrefs extends PrefsStore {
 }
 
 const MIRROR_KEY = 'pb.prefs.mirror'
-// The keys written and not sent yet, with whose they are.
-const UNSENT_KEY = 'pb.prefs.unsent'
+// What one person wrote and has not sent yet, by key (null: a removal).
+const unsentKey = (user: string) => `pb.prefs.unsent/${user}`
 // What older versions kept in this browser alone, adopted into the person's file the first time they sign in.
 const ADOPT_PREFIXES = ['pb.table.', 'pb.files.', 'pb.onboarding']
 
@@ -55,9 +57,14 @@ function readMirror(local: PrefsStore): Mirror | null {
   return v && typeof v.user === 'string' && Array.isArray(v.keys) ? { user: v.user, keys: v.keys.map(String) } : null
 }
 
-function readUnsent(local: PrefsStore): Mirror | null {
-  const v = local.read(UNSENT_KEY) as Partial<Mirror> | null
-  return v && typeof v.user === 'string' && Array.isArray(v.keys) ? { user: v.user, keys: v.keys.map(String) } : null
+function readUnsent(local: PrefsStore, user: string): Record<string, unknown> {
+  const v = local.read(unsentKey(user))
+  return v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, unknown>) } : {}
+}
+
+function writeUnsent(local: PrefsStore, user: string, set: Record<string, unknown>) {
+  if (Object.keys(set).length === 0) local.remove(unsentKey(user))
+  else local.write(unsentKey(user), set)
 }
 
 // A refusal that will not change by trying again: the server said no to this write.
@@ -96,6 +103,8 @@ export function createSyncedPrefs(o: {
   const changed = () => listeners.forEach((fn) => fn())
   // Written, and not on the server yet. null is a removal.
   let waiting: Record<string, unknown> = {}
+  // On its way to the server.
+  let inflight: Record<string, unknown> = {}
   // Written before the person was known: sent once hydration says where it goes.
   const early: Record<string, unknown> = {}
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -110,10 +119,14 @@ export function createSyncedPrefs(o: {
 
   // What is waiting is remembered in this browser too, so a closed tab does not lose it.
   const noteUnsent = () => {
-    if (!user) return
-    const keys = Object.keys(waiting)
-    if (keys.length === 0) local.remove(UNSENT_KEY)
-    else local.write(UNSENT_KEY, { user, keys })
+    if (user) writeUnsent(local, user, { ...inflight, ...waiting })
+  }
+
+  // A batch of someone who is not the session's person any more has arrived: it is not kept for them any longer.
+  const arrived = (whose: string, set: Record<string, unknown>) => {
+    const kept = readUnsent(local, whose)
+    for (const [k, v] of Object.entries(set)) if (JSON.stringify(kept[k]) === JSON.stringify(v)) delete kept[k]
+    writeUnsent(local, whose, kept)
   }
 
   const schedule = (ms = quiet) => {
@@ -128,7 +141,13 @@ export function createSyncedPrefs(o: {
       early[key] = value
       return
     }
-    if (!personal) return
+    if (!personal) {
+      // What was not sent before is sent when the personal space is back: it follows what is set meanwhile.
+      const kept = readUnsent(local, user)
+      if (key in kept) writeUnsent(local, user, { ...kept, [key]: value })
+      if (key in waiting) waiting[key] = value
+      return
+    }
     waiting[key] = value
     track(key)
     noteUnsent()
@@ -152,14 +171,21 @@ export function createSyncedPrefs(o: {
       if (sending) await sending.catch(() => undefined)
       const set = waiting
       if (!hydrated || !personal || Object.keys(set).length === 0) return
+      const whose = user
       waiting = {}
+      inflight = set
       sending = o.api
         .patch(set)
         .then((r) => {
+          if (user !== whose) return arrived(whose, set)
+          inflight = {}
           if (!r.personal) personal = false
           noteUnsent()
         })
         .catch((e: unknown) => {
+          // Another person's by now: it stays kept for its own (reset), unless trying again could never help.
+          if (user !== whose) return refusedForGood(e) ? arrived(whose, set) : undefined
+          inflight = {}
           if (refusedForGood(e)) {
             // Trying again cannot help: this browser keeps it, the file does not get it.
             console.warn('a preference was refused by the server and is kept in this browser only', e)
@@ -177,6 +203,7 @@ export function createSyncedPrefs(o: {
       await sending
     },
     async hydrate(userId) {
+      if (user && user !== userId) store.reset()
       user = userId
       if (hydrateTimer) clearTimeout(hydrateTimer)
       hydrateTimer = null
@@ -201,14 +228,14 @@ export function createSyncedPrefs(o: {
         for (const k of mirror.keys) local.remove(k)
         local.remove(MIRROR_KEY)
       }
-      // What was written here and not sent: this person's is newer than the file; another person's is not theirs.
-      const unsentBefore = readUnsent(local)
-      if (unsentBefore && unsentBefore.user !== userId) {
-        for (const k of unsentBefore.keys) local.remove(k)
-        local.remove(UNSENT_KEY)
-      }
-      const unsent: Record<string, unknown> = {}
-      if (unsentBefore?.user === userId) for (const k of unsentBefore.keys) unsent[k] = local.read(k)
+      // What this person wrote here and did not send is newer than the file.
+      const unsent = readUnsent(local, userId)
+      // But for what was set again while the file was being read.
+      for (const k of Object.keys(unsent)) if (k in early) unsent[k] = early[k]
+      writeUnsent(local, userId, unsent)
+      for (const [k, v] of Object.entries(unsent))
+        if (v === null) local.remove(k)
+        else local.write(k, v)
       if (personal) {
         const had = readMirror(local)
         const keys = new Set(had?.user === userId ? had.keys : [])
@@ -241,15 +268,23 @@ export function createSyncedPrefs(o: {
       changed()
       if (Object.keys(waiting).length > 0) schedule(0)
     },
-    async reset() {
+    reset() {
       if (hydrateTimer) clearTimeout(hydrateTimer)
       hydrateTimer = null
-      await store.flush().catch(() => undefined)
-      // This person's copy of their file goes with them; what could not be sent stays for their next sign-in here.
+      if (timer) clearTimeout(timer)
+      timer = null
+      if (user) {
+        writeUnsent(local, user, { ...readUnsent(local, user), ...inflight, ...waiting, ...early })
+        // Not in the mirror yet, so taken out here: the next person's first read would take them for their own.
+        for (const k of Object.keys(early)) {
+          local.remove(k)
+          delete early[k]
+        }
+      }
+      // This person's copy of their file goes with them.
       const mirror = readMirror(local)
-      const keep = new Set(Object.keys(waiting))
       if (mirror && (mirror.user === user || user === '')) {
-        for (const k of mirror.keys) if (!keep.has(k)) local.remove(k)
+        for (const k of mirror.keys) local.remove(k)
         local.remove(MIRROR_KEY)
       }
       user = ''
@@ -257,6 +292,7 @@ export function createSyncedPrefs(o: {
       settled = false
       personal = false
       waiting = {}
+      inflight = {}
       first = 0
       changed()
     },
