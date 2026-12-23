@@ -101,6 +101,7 @@ import { ConflictDialog } from '@/components/editor/ConflictDialog'
 import { EditorTools } from '@/components/editor/EditorTools'
 import { useKeyboardBar } from '@/components/editor/KeyboardBar'
 import { forwardScroll, useKeyboardShell } from '@/components/editor/keyboardShell'
+import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import type { EditorFrame } from '@/components/editor/editorFrame'
 import { PageMenu } from '@/components/editor/PageMenu'
 import { CoverBanner } from '@/components/editor/CoverBanner'
@@ -817,7 +818,21 @@ export function EditorSession({
   const pageScroller = useRef<HTMLDivElement>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   // In a peek the shell takes the panel's place, not the listing's.
-  useKeyboardShell(shellRef, pageScroller, keyboardBar, peek?.frameRef)
+  // PROTOTYPE: also while another field of the page has the focus (the title, a property).
+  const typingInPage = useSyncExternalStore(
+    (changed) => {
+      const later = () => void setTimeout(changed)
+      document.addEventListener('focusin', later)
+      document.addEventListener('focusout', later)
+      return () => {
+        document.removeEventListener('focusin', later)
+        document.removeEventListener('focusout', later)
+      }
+    },
+    () => !!document.activeElement?.matches('input, textarea, [contenteditable=true]') && !!shellRef.current?.contains(document.activeElement),
+  )
+  const keyboardUp = useKeyboardOpen()
+  useKeyboardShell(shellRef, pageScroller, keyboardBar || (keyboardUp && typingInPage && !readOnly), peek?.frameRef)
   // In a peek the page scrolls in the panel, not the window: what is placed against the text (the bubble over a
   // selection, a link's popover) is told when it does, as the keyboard shell tells it (which does it itself while on).
   useEffect(() => {
