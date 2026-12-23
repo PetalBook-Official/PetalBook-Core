@@ -149,10 +149,13 @@ person) is said and not repeated. No answer, 408, 429 and every other 5xx are tr
 again while the page is open:
 
 - after 1 second, then 2, 4, 8 … up to 60, each up to half longer at random, and
-  never before the time in `Retry-After`;
+  never before the time in `Retry-After`, in seconds or as a date, also when a proxy
+  answers for the server. The waits are counted by a clock that is never set back
+  (`web/src/lib/clock.ts`). The client repeats a question that met a fault once by
+  itself, so a try can be two requests;
 - one try at a time and one timer, the one typing uses, so typing makes no more
-  tries. Nor does hiding and showing the window after a fault of the server's; after
-  no answer at all, looking at the window again sends at once;
+  tries. Nor does hiding and showing the window after a fault of the server's or a
+  proxy's; after no answer at all, looking at the window again sends at once;
 - not while the server cannot be reached ([connection.md](connection.md)): it goes on
   when it can; not in a window hidden for more than 5 minutes: it goes on when it is
   looked at; not after the page was left, which sends once more as always;
@@ -160,7 +163,11 @@ again while the page is open:
   and then stores the text as it is by then on the base it has by then. Whatever is
   newer there is met as at any store;
 - a version ("Save version") that failed is tried in the same way, unless the remote
-  is away (`unavailable`): the server has the draft and writes it later.
+  is away (`unavailable`): the server has the draft and writes it later. It holds back
+  no draft: what is typed after it is stored at the usual pace, and ends its tries;
+- leaving the page, signing out and changing the organization ask first from the
+  failure until the text is stored, also while a try is out (`notSafe`, the one
+  answer for all who ask).
 
 The browser's copy stays until the server has the text. After a reload the page opens
 with it and stores it.

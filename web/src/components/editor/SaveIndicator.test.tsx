@@ -330,30 +330,74 @@ describe('a failure that is tried again by itself', () => {
   })
 })
 
-it('others’ changes merged into the text are heard once, also with a failure in between that is seen first', async () => {
-  host = document.createElement('div')
-  document.body.append(host)
-  root = createRoot(host)
-  const merge = { who: () => Promise.resolve([]) }
-  const to = (snapshot: SaveSnapshot) =>
-    act(async () => {
-      const state = { snapshot, draftSafe: true, kept: true, savedAt: at, merge }
-      root!.render(
-        <>
-          <SaveNews {...state} />
-          <SaveIndicator {...state} onRetry={noop} onOpenConflict={noop} />
-        </>,
-      )
-    })
-  const said = () => host!.querySelector('[data-slot="merge-news"]')!.firstChild
-  const icon = () => host!.querySelector<HTMLElement>('[data-slot="save-state"]')!.dataset.icon
-  await to({ state: 'saved' })
-  const node = said()
-  expect(node?.textContent).toBe(t.editor.save.merged)
-  expect(icon()).toBe('merged')
-  await to(broken)
-  expect(icon()).not.toBe('merged')
-  await to({ state: 'saved' })
-  expect(icon()).toBe('merged')
-  expect(said()).toBe(node)
+describe('others’ changes merged into the text', () => {
+  async function withMerge() {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const onReading = vi.fn()
+    const to = (snapshot: SaveSnapshot, nth = 1) =>
+      act(async () => {
+        const state = { snapshot, draftSafe: true, kept: true, savedAt: at, merge: { nth, who } }
+        root!.render(
+          <>
+            <SaveNews {...state} />
+            <SaveIndicator {...state} onRetry={noop} onOpenConflict={noop} onReading={onReading} />
+          </>,
+        )
+      })
+    const who = () => Promise.resolve([])
+    const icon = () => host!.querySelector<HTMLButtonElement>('[data-slot="save-state"]')!
+    await to({ state: 'saved' })
+    return { to, onReading, icon, said: () => host!.querySelector('[data-slot="merge-news"]')!.firstChild }
+  }
+
+  it('are heard once, also with a failure in between that is seen first', async () => {
+    const w = await withMerge()
+    const node = w.said()
+    expect(node?.textContent).toBe(t.editor.save.merged)
+    expect(w.icon().dataset.icon).toBe('merged')
+    await w.to(broken)
+    expect(w.icon().dataset.icon).not.toBe('merged')
+    await w.to({ state: 'saved' })
+    expect(w.icon().dataset.icon).toBe('merged')
+    expect(w.said()).toBe(node)
+  })
+
+  it('are heard again when there are more', async () => {
+    const w = await withMerge()
+    const node = w.said()
+    await w.to({ state: 'saved' }, 2)
+    expect(w.said()).not.toBe(node)
+    expect(w.said()?.textContent).toBe(t.editor.save.merged)
+  })
+
+  it('are read when they were shown', async () => {
+    const w = await withMerge()
+    await tap(w.icon())
+    await opened()
+    expect(w.onReading).toHaveBeenLastCalledWith(true, 1)
+    await tap(w.icon())
+    await vi.waitFor(() => expect(w.onReading).toHaveBeenLastCalledWith(false, 1))
+  })
+
+  it('are not read while a failure is what is shown', async () => {
+    const w = await withMerge()
+    await w.to(broken)
+    await tap(w.icon())
+    await opened()
+    expect(popover()!.textContent).not.toContain(t.editor.save.mergedText)
+    await tap(w.icon())
+    await vi.waitFor(() => expect(popover()).toBeNull())
+    expect(w.onReading).not.toHaveBeenCalled()
+  })
+
+  it('that come under a failure while the first are open are not read with them', async () => {
+    const w = await withMerge()
+    await tap(w.icon())
+    await opened()
+    await w.to(broken, 2)
+    await tap(w.icon())
+    await vi.waitFor(() => expect(w.onReading).toHaveBeenLastCalledWith(false, 1))
+  })
 })

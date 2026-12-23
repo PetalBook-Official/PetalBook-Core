@@ -250,10 +250,20 @@ here). The UI supports Chinese and English from the first phase.
   comes and the save after it, not autosaves and not the tries. A state shows for a
   second at least, so that typing does not make it flicker.
 - That others' changes were merged into the text is said there too, never by a notice
-  over the text: another icon, and in its sentence who changed the page and when (from
-  the page's history, read when it is opened; no name where the history does not tell).
-  A screen reader hears it once. It goes when it has been read, or after 30 seconds in
-  which it could be seen; a failure or a conflict comes before it.
+  over the text: another icon, and in its sentence who changed the page and when. A
+  screen reader hears each merge once. It goes when it has been read, or after 30
+  seconds in which it could be seen; a failure or a conflict comes before it, and what
+  that hid has not been read. Merges that come before the first was read are said
+  together.
+- The names come from the page's history, read when the sentence is opened
+  (`web/src/components/editor/mergeNews.ts`), since the answer to a save has none. They
+  are those of the versions between the one the text was on and the one it is now. A
+  name is given only when it is certain, and with any doubt there is none, only the
+  sentence. So there is none in a space that follows a remote (its commits come in by
+  their dates and under any name), in single-user mode, when a version is not in the
+  last 100 or is there twice, or when the person's own save may have been put together
+  with a later one. Whoever has the person's name, but for signs and capitals, counts
+  as the person.
 - Focus mode: hide the side columns and leave only the text.
 
 ### 8.4 Folder view

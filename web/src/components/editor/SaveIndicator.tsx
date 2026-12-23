@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import {
   CloudAlert,
   CloudCheck,
@@ -92,8 +92,8 @@ export function SaveIndicator({
 }: State & {
   onRetry: () => void
   onOpenConflict: () => void
-  // The sentence was opened (true), or is gone again.
-  onReading?: (now: boolean) => void
+  // The news of the merges up to `nth` is shown (true), or gone again.
+  onReading?: (now: boolean, nth: number) => void
   className?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -102,22 +102,27 @@ export function SaveIndicator({
   const merge = mergeSaid(state)
   const Icon = merge ? UserRoundPen : ICONS[icon]
   const name = merge ? t.editor.save.merged : saveName
-  // (Taken away while it is open, as another layout does, it has been read too.)
-  const gone = useRef<(() => void) | undefined>(undefined)
+  // What was really shown has been read: not a merge that a failure hides. (Taken away while it is open, as another
+  // layout does, it has been read too.)
+  const shown = useRef<number | undefined>(undefined)
+  const nth = merge?.nth
   useEffect(() => {
-    gone.current = open ? () => onReading?.(false) : undefined
-  }, [open, onReading])
-  useEffect(() => () => gone.current?.(), [])
+    if (!open || nth === undefined) return
+    shown.current = nth
+    onReading?.(true, nth)
+  }, [open, nth, onReading])
+  const read = useCallback(() => {
+    if (shown.current !== undefined) onReading?.(false, shown.current)
+    shown.current = undefined
+  }, [onReading])
+  useEffect(() => read, [read])
   return (
     <Popover
       open={open}
-      onOpenChange={(now) => {
-        setOpen(now)
-        if (now) onReading?.(true)
-      }}
+      onOpenChange={setOpen}
       // Not before it has faded, or its words would change on the way out.
       onOpenChangeComplete={(now) => {
-        if (!now) onReading?.(false)
+        if (!now) read()
       }}
     >
       <PopoverTrigger
@@ -137,9 +142,9 @@ export function SaveIndicator({
         initialFocus={(by) => by === 'keyboard'}
         finalFocus={(by) => by === 'keyboard'}
         {...keep}
-        className="w-auto max-w-72 gap-2"
+        className="max-h-(--available-height) w-auto max-w-[min(18rem,var(--available-width))] gap-2 overflow-y-auto"
       >
-        {merge && <Merged {...merge} />}
+        {merge && <Merged key={merge.nth} who={merge.who} />}
         <Sentence
           {...state}
           onAction={(action) => {
@@ -154,13 +159,13 @@ export function SaveIndicator({
 }
 
 // Whose changes came into the text, and when; without a name where none is known.
-function Merged({ who }: MergeNews) {
+function Merged({ who }: Pick<MergeNews, 'who'>) {
   const [by, setBy] = useState<MergedBy[]>([])
   useEffect(() => {
     let over = false
     who().then(
       (list) => !over && setBy(list),
-      () => undefined,
+      () => !over && setBy([]),
     )
     return () => void (over = true)
   }, [who])
@@ -271,7 +276,8 @@ export function SaveNews(state: State) {
       <span role="status">{news.status}</span>
       <span role="status" data-slot="merge-news">
         {/* (Also under a failure: said again after it, it would be heard twice.) */}
-        {state.merge ? t.editor.save.merged : ''}
+        {/* The key: a second one is heard too. */}
+        {state.merge && <span key={state.merge.nth}>{t.editor.save.merged}</span>}
       </span>
     </div>
   )

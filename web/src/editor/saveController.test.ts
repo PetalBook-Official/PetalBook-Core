@@ -10,6 +10,7 @@ import {
   HIDDEN_LIMIT_MS,
   HOLD_LIMIT_MS,
   RETRY_LONGEST_MS,
+  notSafe,
   SaveController,
   sameContent,
   waitForSaves,
@@ -80,6 +81,7 @@ export function setup(
   const onExternalChange = vi.fn<(p: Page) => void>()
   const onStored = vi.fn<(id: string, stored: { meta: PageMeta; body: string }) => void>()
   const onMerge = vi.fn<(m: Merge) => void>()
+  const onSavedOn = vi.fn<(from: string, rev: string) => void>()
   const read = vi.fn(() => current)
   const c = new SaveController({
     page: start,
@@ -92,6 +94,7 @@ export function setup(
     onStored,
     onExternalChange,
     onMerge,
+    onSavedOn,
     normalizeBody: opts.normalizeBody,
     reachable: opts.reachable,
     random: opts.random ?? (() => 0),
@@ -134,6 +137,7 @@ export function setup(
     onStored,
     onExternalChange,
     onMerge,
+    onSavedOn,
     read,
     setContent: (d: Partial<Draft>) => (current = { ...current, ...d }),
   }
@@ -156,6 +160,7 @@ const serverDraft = (over: Partial<PageDraft> = {}): PageDraft => ({
 })
 
 beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.restoreAllMocks())
 afterEach(() => vi.useRealTimers())
 
 describe('autosave stores a draft, never the file', () => {
@@ -325,8 +330,12 @@ describe('typing without a pause', () => {
   it('a very large page, slow to turn into Markdown, waits longer: 20 times the work, 30 s at most', async () => {
     const t = setup()
     let work = 500
+    let worked = 0
+    const up = performance.now.bind(performance)
+    vi.spyOn(performance, 'now').mockImplementation(() => up() + worked)
     const plain = t.read.getMockImplementation()!
     t.read.mockImplementation(() => {
+      worked += work
       vi.setSystemTime(Date.now() + work)
       return plain()
     })
@@ -662,6 +671,134 @@ describe('after a failure that another try can change', () => {
     expect(t.api.commit).toHaveBeenCalledTimes(2)
   })
 
+  describe('a version that fails, while drafts work', () => {
+    const versionFailing = async (t: T, times: number, e: () => unknown = fault) => {
+      t.edit({ title: 'A' })
+      void t.c.commit()
+      await t.settle()
+      await t.answerPut()
+      for (let i = 0; i < times; i++) {
+        t.last('commit').reject(e())
+        await t.settle()
+        if (i < times - 1) await vi.advanceTimersByTimeAsync(60_000)
+      }
+      expect(t.api.commit).toHaveBeenCalledTimes(times)
+    }
+
+    it.each([1, 4, 8])('does not hold back what is typed after it (%i failures)', async (times) => {
+      const t = setup()
+      await versionFailing(t, times)
+      t.edit({ title: 'AB' })
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(t.puts().at(-1)!.input.meta.title).toBe('AB')
+      await t.answerPut()
+      expect(t.c.state).toBe('drafted')
+    })
+
+    it('does not hold back what was typed while it was out', async () => {
+      const t = setup()
+      t.edit({ title: 'A' })
+      void t.c.commit()
+      await t.settle()
+      await t.answerPut()
+      t.edit({ title: 'AB' })
+      t.last('commit').reject(fault(60, 503))
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(t.puts()).toHaveLength(2)
+      await t.answerPut()
+      expect(t.c.state).toBe('drafted')
+    })
+
+    it('nor what was typed long before it failed', async () => {
+      const t = setup()
+      t.edit({ title: 'A' })
+      void t.c.commit()
+      await t.settle()
+      await t.answerPut()
+      t.edit({ title: 'AB' })
+      await vi.advanceTimersByTimeAsync(20_000)
+      t.last('commit').reject(fault(60, 503))
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(t.puts()).toHaveLength(2)
+    })
+
+    it('does not hold back what is sent as the page goes', async () => {
+      const t = setup()
+      await versionFailing(t, 1, () => fault(30, 503))
+      t.edit({ title: 'AB' })
+      await vi.advanceTimersByTimeAsync(300)
+      t.c.flushKeepalive()
+      await t.settle()
+      expect(t.puts()).toHaveLength(2)
+      expect(t.puts()[1]).toMatchObject({ keepalive: true, input: { meta: { title: 'AB' } } })
+    })
+
+    it('does not hold back what is sent when the editor is left', async () => {
+      const t = setup()
+      await versionFailing(t, 1, () => fault(30, 503))
+      t.edit({ title: 'AB' })
+      void t.c.detach()
+      await t.settle()
+      expect(t.puts()).toHaveLength(2)
+    })
+  })
+
+  it.each(['typed on', 'looked at', 'online again'])(
+    'a clock set back an hour makes no wait longer (%s)',
+    async (what) => {
+      const t = setup()
+      await failing(t)
+      vi.setSystemTime(Date.now() - 3_600_000)
+      if (what === 'typed on') t.edit({ title: 'AB' })
+      if (what === 'looked at') {
+        t.c.noticeHidden()
+        t.c.noticeVisible()
+      }
+      if (what === 'online again') t.c.noticeOnline()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(t.calls).toHaveLength(2)
+    },
+  )
+
+  it('leaving is asked about all the while: also as a try is out, and as it is typed on', async () => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    expect(notSafe(t.c.getSnapshot())).toBe(false)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(notSafe(t.c.getSnapshot())).toBe(false)
+    t.last('put').reject(fault())
+    await t.settle()
+    expect(notSafe(t.c.getSnapshot())).toBe(true)
+    t.edit({ title: 'AB' })
+    expect(notSafe(t.c.getSnapshot())).toBe(true)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(t.last('get')).toBeDefined()
+    expect(notSafe(t.c.getSnapshot())).toBe(true)
+    await works(t)
+    expect(t.c.state).toBe('drafted')
+    expect(notSafe(t.c.getSnapshot())).toBe(false)
+  })
+
+  it('leaving is not asked about by one who is signed out', async () => {
+    const t = setup()
+    await failing(t, new ApiError(401, 'unauthenticated', ''))
+    expect(notSafe(t.c.getSnapshot())).toBe(false)
+  })
+
+  it('a proxy’s fault is one of the server’s: looking at the tab again and again makes no tries', async () => {
+    const t = setup()
+    await failing(t, Object.assign(lost(), { answered: 503, waits: 60 }))
+    for (let i = 0; i < 6; i++) {
+      t.c.noticeHidden()
+      await vi.advanceTimersByTimeAsync(1000)
+      t.c.noticeVisible()
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(t.calls).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(t.calls).toHaveLength(2)
+  })
+
   it('two tabs on one page: each at its own time, and the second does not write over the first', async () => {
     const one = setup({ random: () => 0 })
     const two = setup({ random: () => 0.8 })
@@ -696,7 +833,7 @@ describe('what is told of a merge', () => {
     await t.answerPut()
     await t.answerCommit({ rev: 'rev3', textRev: 'mine', merged: true })
     expect(t.onExternalChange).toHaveBeenCalledTimes(1)
-    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev3', own: 'rev3' })
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev3', own: ['rev3'] })
   })
 
   it('is told once it is shown, from where the text was before the first of several', async () => {
@@ -712,7 +849,7 @@ describe('what is told of a merge', () => {
     await t.settle()
     await t.answerPut()
     await t.answerCommit({ rev: 'rev4', textRev: 'mine2', merged: true })
-    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev4', own: 'rev4' })
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev4', own: ['rev3', 'rev4'] })
   })
 
   it('is told also when the save after the typing was merged with nothing more', async () => {
@@ -728,7 +865,57 @@ describe('what is told of a merge', () => {
     await t.answerPut()
     await t.answerCommit({ rev: 'rev4', textRev: 'mine2' })
     expect(t.onExternalChange).toHaveBeenCalledTimes(1)
-    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev4', own: 'rev4' })
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev4', own: ['rev3', 'rev4'] })
+  })
+
+  it('knows the person’s own save from the one somebody made on top of it', async () => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ version: 'v1' })
+    void t.c.commit()
+    const theirs = {
+      ...page({ rev: 'zhou', body: '林和周\n' }),
+      committed: { version: 'v1', rev: 'm1', textRev: 'mine', merged: true as const },
+    }
+    t.last('commit').reject(new ApiError(409, 'conflict', '', theirs, undefined, null))
+    await t.settle()
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'zhou', own: ['m1'] })
+  })
+
+  it('is told once: a later change of somebody’s is no second merge', async () => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ version: 'v1' })
+    void t.c.commit()
+    await t.answerCommit({ rev: 'm1', textRev: 'mine', merged: true })
+    expect(t.onMerge).toHaveBeenCalledTimes(1)
+    t.c.noticeVisible()
+    t.last('get').resolve({
+      ...page({ rev: 'zhou', body: '周\n' }),
+      committed: { version: 'v1', rev: 'm1', textRev: 'mine', merged: true as const },
+    })
+    await t.settle()
+    expect(t.onExternalChange).toHaveBeenCalledTimes(2)
+    expect(t.onMerge).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes on with the person’s own later saves, so that the text is always one the history has', async () => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut()
+    await t.answerCommit({ rev: 'm1', textRev: 'mine', merged: true })
+    expect(t.onSavedOn).not.toHaveBeenCalled()
+    t.edit({ title: 'AB' })
+    void t.c.commit()
+    await t.settle()
+    await t.answerPut()
+    await t.answerCommit({ rev: 'm2' })
+    expect(t.onSavedOn).toHaveBeenCalledExactlyOnceWith('m1', 'm2')
+    expect(t.onMerge).toHaveBeenCalledTimes(1)
   })
 
   it('has no save of the person’s own where the server shows their draft merged', async () => {
@@ -741,7 +928,7 @@ describe('what is told of a merge', () => {
       page({ rev: 'rev2', draft: serverDraft({ version: 'v2', baseRev: 'rev2', merged: true, textRev: 'x' }) }),
     )
     await t.settle()
-    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev2' })
+    expect(t.onMerge).toHaveBeenCalledExactlyOnceWith({ from: 'rev1', upTo: 'rev2', own: [] })
   })
 })
 

@@ -15,7 +15,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
 import { toast } from 'sonner'
-import { isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
+import { api, isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
 import { isAsking, onMayLeave } from '@/lib/leaving'
@@ -61,6 +61,7 @@ import {
   sameData,
   waitForSaves,
   type ConflictInfo,
+  notSafe,
   type Fields,
   type Merge,
 } from '@/editor/saveController'
@@ -138,7 +139,7 @@ import { anchorOfHash } from '@/lib/anchors'
 import { PageLinkPicker } from '@/components/editor/PageLinkPicker'
 import { SaveIndicator, SaveNews } from '@/components/editor/SaveIndicator'
 import { useAskedRetry } from '@/components/editor/useCalmSave'
-import { MERGE_VERSIONS, useMergeNews } from '@/components/editor/mergeNews'
+import { useMergeNews } from '@/components/editor/mergeNews'
 import { TagsEditor } from '@/components/editor/TagsEditor'
 import { PageHeaderIcon } from '@/components/icons/PageHeaderIcon'
 import { SystemFields } from '@/components/editor/SystemFields'
@@ -223,13 +224,6 @@ const subscribeBeside = (cb: () => void) => {
   return () => mq.removeEventListener('change', cb)
 }
 const isBeside = () => window.matchMedia(BESIDE).matches
-
-// A conflict is open, or text never reached the server: leaving asks first. (Signed out: the sign-in page takes over, and
-// the browser keeps the text.)
-function unsent(c: SaveController): boolean {
-  const s = c.getSnapshot()
-  return s.state === 'conflict' || (s.state === 'error' && !isUnauthenticated(s.error))
-}
 
 // What that question says. `lost`: source text that does not read and could not be stored.
 function leaveMessage(c: SaveController, lost: boolean): string {
@@ -444,6 +438,7 @@ export function EditorSession({
   // nothing unsaved.
   const [reload] = useState(() => new LateBound<[Page]>())
   const [mergeShown] = useState(() => new LateBound<[Merge]>())
+  const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
   // What the person's listings name the page by now: the draft's label while there is one, else the file's. A listing
   // is read again only when what is stored or dropped changes it.
   const listedAs = useRef<string | null>(null)
@@ -468,6 +463,7 @@ export function EditorSession({
             : undefined,
         onExternalChange: reload.call,
         onMerge: mergeShown.call,
+        onSavedOn: savedOnMerge.call,
         reachable: () => connection.state() !== 'away',
         read: live.read,
         api: {
@@ -769,7 +765,7 @@ export function EditorSession({
         () => {
           const text = brokenNow.current()
           const lost = text !== null && !setAsideSource(ref, text).stored
-          if (!lost && !unsent(controller)) return true
+          if (!lost && !notSafe(controller.getSnapshot())) return true
           return (agreed.current = window.confirm(leaveMessage(controller, lost)))
         },
         () => (agreed.current = false),
@@ -793,7 +789,7 @@ export function EditorSession({
     // leaving ask first: it would be gone.
     const text = brokenNow.current()
     lostOnLeave.current = text !== null && !setAsideSource(ref, text).stored
-    return lostOnLeave.current || unsent(controller)
+    return lostOnLeave.current || notSafe(controller.getSnapshot())
   })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
@@ -1327,18 +1323,25 @@ export function EditorSession({
     trying,
     ask,
   } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
-  const [readHistory] = useState(
-    () => () => client.history(initial.id, { limit: MERGE_VERSIONS }).then((list) => list.items),
-  )
+  const [mergeReads] = useState(() => ({
+    history: (limit: number) => client.history(initial.id, { limit }),
+    spaces: () => api.spaces(),
+    session: () => api.session(),
+  }))
   // Not over the text while the top bar is away: it is said when the bar is back.
-  const { show: showMerge, ...merged } = useMergeNews(
-    low || shownSave.state === 'error' || shownSave.state === 'conflict',
-    readHistory,
-  )
+  const {
+    show: showMerge,
+    savedOn,
+    ...merged
+  } = useMergeNews(low || sv.broken || shownSave.state === 'error' || shownSave.state === 'conflict', space, mergeReads)
   useEffect(() => {
     mergeShown.bind(showMerge)
-    return () => mergeShown.bind(null)
-  }, [mergeShown, showMerge])
+    savedOnMerge.bind(savedOn)
+    return () => {
+      mergeShown.bind(null)
+      savedOnMerge.bind(null)
+    }
+  }, [mergeShown, showMerge, savedOnMerge, savedOn])
   const saveState = {
     snapshot: shownSave,
     draftSafe: !controller.hasUnsaved(),

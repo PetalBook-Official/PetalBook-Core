@@ -69,6 +69,7 @@
 //    person did not change is sent back exactly as the server served it, and
 //    the server alone decides key order.
 
+import { clock as steady } from '@/lib/clock'
 import { ApiError, isConflict, isUnauthenticated } from '@/api/client'
 import type { DraftInput, DraftReceipt, Page, PageDraft, PageMeta, SavePageInput } from '@/api/types'
 import type { DocJSON } from '@/markdown'
@@ -114,14 +115,21 @@ export interface SaveSnapshot {
   // With `error`: the controller tries again by itself. `soon`: so shortly after the first failure that it is no news
   // yet. `offline`: once the server can be reached.
   again?: 'soon' | 'later' | 'offline'
+  // Without `error`: the last try failed, and this is on the way to the next one, or is it.
+  failing?: true
 }
 
-// What the text got from others: the versions of the page after `from`, up to `upTo`. `own`: the one among them that is
-// the person's own save.
+// Text may not have reached the server, or a conflict is open: leaving asks first. The one answer for all who ask, also
+// while a try is out. (Signed out: the sign-in page takes over, and the browser keeps the text.)
+export const notSafe = (s: SaveSnapshot): boolean =>
+  s.state === 'conflict' || s.failing === true || (s.state === 'error' && !isUnauthenticated(s.error))
+
+// What the text got from others: it was on the version `from`, and is `upTo` now. `own`: the versions after `from` that
+// are known to be the person's own saves.
 export interface Merge {
   from: string
   upTo: string
-  own?: string
+  own: string[]
 }
 
 // What the server holds as the caller's draft, as far as this controller knows.
@@ -220,6 +228,8 @@ export interface SaveControllerOptions {
   onExternalChange?: (page: Page) => void
   // What was just shown (onExternalChange) is the person's text merged with what others saved.
   onMerge?: (merge: Merge) => void
+  // A save of the person's own, `rev`, that merged nothing and was made on the version `from`.
+  onSavedOn?: (from: string, rev: string) => void
   // Whether the server can be reached, as far as is known: nothing is tried again while it cannot (see noticeAway).
   reachable?: () => boolean
   random?: () => number
@@ -595,11 +605,12 @@ export class SaveController {
   private failures = 0
   private backoffUntil = 0
   private notBefore = 0
-  // The last of them, and when the first was. Set until something is stored.
-  private trouble: { error: Error; since: number } | null = null
+  // The last of them, and when the first was. Set until something is stored. `version`: it was "save version" that
+  // failed, with nothing else owed: the next typing is stored as ever.
+  private trouble: { error: ApiError; since: number; version: boolean } | null = null
   private hiddenAt: number | undefined
-  // What the text was on when others' changes were first merged with it and could not be shown, for the typing.
-  private mergedFrom: string | undefined
+  // Others' changes that were merged with the text and could not be shown yet, for the typing.
+  private unshown: Merge | undefined
   // Bumped by anything that changes what this controller knows or is about to
   // tell the server; a slow answer to an older question is not applied.
   private activity = 0
@@ -703,8 +714,9 @@ export class SaveController {
   }
   private set(state: SaveState, error?: Error, again?: SaveSnapshot['again']) {
     const now = this.snapshot
-    if (now.state === state && now.error === error && now.again === again) return
-    this.snapshot = { state, error, ...(again ? { again } : {}) }
+    const failing = this.trouble !== null && (state === 'dirty' || state === 'storing' || state === 'committing')
+    if (now.state === state && now.error === error && now.again === again && !now.failing === !failing) return
+    this.snapshot = { state, error, ...(again ? { again } : {}), ...(failing ? { failing } : {}) }
     this.listeners.forEach((l) => l())
   }
   private notify() {
@@ -720,10 +732,10 @@ export class SaveController {
   }
 
   private clock(): number {
-    return (this.opts.now ?? Date.now)()
+    return (this.opts.now ?? steady.now)()
   }
 
-  private fail(e: unknown) {
+  private fail(e: unknown, version = false) {
     const err = e instanceof Error ? e : new Error(String(e))
     if (isUnauthenticated(err)) this.authLost = true
     // A failed "save version" is repeated by retry, not by the next autosave.
@@ -735,13 +747,19 @@ export class SaveController {
       this.recovered()
       return this.set('error', err)
     }
+    // Typed while "save version" was out: that is stored by another route, at the pace of the typing.
+    if (version && this.owes() && !this.closed) {
+      this.recovered()
+      this.timer ??= setTimeout(() => this.due(), this.opts.debounceMs ?? DEFAULT_DEBOUNCE_MS)
+      return this.set('error', err, 'soon')
+    }
     const now = this.clock()
     const random = this.opts.random ?? Math.random
     const pause = Math.min(RETRY_FIRST_MS * 2 ** this.failures++, RETRY_LONGEST_MS) * (1 + random() / 2)
     const asked = Math.min(err.waits ?? err.retryAfter ?? 0, RETRY_AFTER_MOST) * 1000 * (1 + random() / 4)
     this.notBefore = now + asked
     this.backoffUntil = now + Math.max(pause, asked)
-    this.trouble = { error: err, since: this.trouble?.since ?? now }
+    this.trouble = { error: err, since: this.trouble?.since ?? now, version }
     this.waitAgain()
   }
 
@@ -829,8 +847,9 @@ export class SaveController {
     this.scheduleLocal()
     // Keep the text, stop talking to the server until the person decides.
     if (this.conflict) return
-    // Typing after a failed "save version" does not turn the next autosave into one.
+    // Typing after a failed "save version" does not turn the next autosave into one, nor wait for it.
     this.retryCommit = false
+    if (this.trouble?.version) this.recovered()
     if (this.state !== 'storing' && this.state !== 'committing') this.set('dirty')
     this.clearTimer()
     const now = this.clock()
@@ -1024,8 +1043,9 @@ export class SaveController {
   // still to store: that goes through the loop, which finds out by itself.
   noticeVisible() {
     this.hiddenAt = undefined
-    // A request that got no answer is made again at once; after a fault of the server's the wait goes on.
-    if (this.trouble?.error instanceof ApiError && this.trouble.error.code === 'network') this.noticeOnline()
+    // A request that got no answer is made again at once; after a fault of the server's, or of what stands before it,
+    // the wait goes on.
+    if (this.trouble?.error.code === 'network' && this.trouble.error.answered === undefined) this.noticeOnline()
     else this.goOn()
     if (this.closed || this.running || this.conflict || this.hasUnsaved() || this.uncertain || this.state === 'error')
       return
@@ -1066,11 +1086,17 @@ export class SaveController {
     // caller raises that as the conflict it is.
     if (!this.hasUnsaved() && !this.uncertain) {
       // The editor is replaced with the server's page, so what is adopted is what is shown.
-      const from = this.mergedFrom ?? this.lineage
+      const { unshown, lineage } = this
+      // Our last draft, that the server saved by itself. (It goes on saying so of one that is known long since.)
+      const saved = page.committed && page.committed.version === this.serverDraft?.version ? page.committed : undefined
       this.resetTo(page)
       this.opts.onExternalChange?.(page)
-      const own = page.committed?.merged && page.committed.rev
-      if (own || page.draft?.merged) this.opts.onMerge?.({ from, upTo: page.rev, ...(own ? { own } : {}) })
+      if (unshown || saved?.merged || page.draft?.merged)
+        this.opts.onMerge?.({
+          from: unshown?.from ?? lineage,
+          upTo: page.rev,
+          own: [...(unshown?.own ?? []), ...(saved ? [saved.rev] : [])],
+        })
       return
     }
     // Otherwise the one decision. (A `proceed` is then carried out by the loop.)
@@ -1539,7 +1565,7 @@ export class SaveController {
     this.uncertain = false
     this.clearTimer()
     this.recovered()
-    this.mergedFrom = undefined
+    this.unshown = undefined
     this.unsentSince = undefined
     this.frozen = undefined
     // Replaces the editor's text with this page, so what is adopted is what is shown.
@@ -1822,7 +1848,11 @@ export class SaveController {
       case 'committed':
         // The server applied our last stored draft on its own. Treated as the
         // answer to a commit of ours: text typed since goes out on `textRev`.
-        this.committed({ ...file, textRev: d.textRev, ...(swept?.merged ? { merged: true } : {}) })
+        // (Others may have saved the page since: the file is then not what we saved.)
+        this.committed(
+          { ...file, textRev: d.textRev, ...(swept?.merged ? { merged: true } : {}) },
+          swept ? [swept.rev] : [],
+        )
         return 'ok'
       case 'holds':
         if (d.adoptFile) this.adoptFile(file)
@@ -2024,7 +2054,7 @@ export class SaveController {
     } catch (e) {
       if (isConflict(e) && e.current && e.draft !== undefined)
         return this.diverged({ file: e.current, draft: e.draft }, this.editSeq)
-      this.fail(e)
+      this.fail(e, true)
       return 'stop'
     }
     this.committed(page)
@@ -2032,8 +2062,8 @@ export class SaveController {
   }
 
   // The file now has our draft's content, as `page`: the server committed the
-  // version we named.
-  private committed(page: Page) {
+  // version we named. `own`: the versions that are known to be this save.
+  private committed(page: Page, own = [page.rev]) {
     // 200 to a commit that named the version: the server checked it was that draft.
     const { textRev: sent, merged, ...file } = page
     const from = this.wentOnFrom()
@@ -2042,9 +2072,12 @@ export class SaveController {
     // what others saved: the file is not the text in the editor plus nothing.
     const rewritten = textRev !== page.rev
     const typing = this.hasUnsaved()
-    const news = merged || this.mergedFrom !== undefined
-    const mergedFrom = this.mergedFrom ?? this.lineage
-    this.mergedFrom = typing && news ? mergedFrom : undefined
+    const { unshown, lineage } = this
+    const merge: Merge | undefined =
+      merged || unshown
+        ? { from: unshown?.from ?? lineage, upTo: page.rev, own: [...(unshown?.own ?? []), ...own] }
+        : undefined
+    this.unshown = typing ? merge : undefined
     this.file = file
     this.textBase = undefined
     this.lineage = page.rev
@@ -2080,8 +2113,9 @@ export class SaveController {
     // link is not sent back by the next edit.
     if (rewritten && !typing && !this.detached) {
       this.opts.onExternalChange?.(merged ? { ...file, merged } : file)
-      if (news) this.opts.onMerge?.({ from: mergedFrom, upTo: page.rev, own: page.rev })
+      if (merge) this.opts.onMerge?.(merge)
     }
+    if (!merge && own.includes(page.rev)) this.opts.onSavedOn?.(lineage, page.rev)
   }
 }
 
