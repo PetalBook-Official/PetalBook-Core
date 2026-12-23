@@ -200,7 +200,7 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
       })
       void invalidateListings(qc, space)
       toast.success(t.editor.recovered)
-      if (frame.kind === 'peek') frame.onOpenPage(page.id)
+      if (frame.kind === 'peek') (frame.onPutBack ?? frame.onOpenPage)(page.id)
       else navigate(urls.page(page.id), { replace: true })
     } catch (e) {
       setBusy(false)
