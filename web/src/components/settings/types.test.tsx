@@ -266,6 +266,22 @@ describe('the types section: someone who manages the space', () => {
     expect(title()?.value).toBe('my long typed text')
   })
 
+  it('leaves what is being typed on another type when a new one is made meanwhile', async () => {
+    await openSingle()
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    const title = () => dialog().querySelector<HTMLInputElement>('#type-title')
+    await click(button(tp.types.newType))
+    await type(dialog().querySelector<HTMLInputElement>('#type-name')!, 'fresh')
+    hold = (method) => (method === 'PUT' ? held : 0)
+    await click(button(tp.types.create))
+    await click(typeRow('task')!.querySelector('button'))
+    await type(title()!, 'my long typed text')
+    await act(async () => letGo())
+    await settle(() => typeRow('fresh') !== null, 'the new type')
+    expect(title()?.value).toBe('my long typed text')
+  })
+
   it('does not save over a change someone else made meanwhile: it says so, and the type is read again', async () => {
     await openSingle()
     await click(typeRow('task')!.querySelector('button'))

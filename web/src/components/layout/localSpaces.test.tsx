@@ -398,6 +398,22 @@ describe('removing, with the answer still on its way', () => {
     expect(where()).toBe('/s/default/recent')
   })
 
+  it('leaves the settings of another space open, though the page behind them is of the removed one', async () => {
+    const { fx, answer } = await confirm()
+    await go('/settings/general?space=default')
+    await answer()
+    await settle(() => fx.data.spaces.length === 1, 'the space is gone')
+    await later()
+    expect(where()).toMatch(/^\/settings\/general/)
+  })
+
+  it('leaves the settings of the removed space', async () => {
+    const { fx, answer } = await confirm()
+    await go('/settings/general?space=01FSRESEAR')
+    await answer()
+    await left(fx)
+  })
+
   it('leaves the space removed from "Me" when the person has opened it since', async () => {
     setWidth(375)
     localStorage.setItem('pb.space', '01FSRESEAR')

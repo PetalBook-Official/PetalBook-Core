@@ -114,7 +114,7 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
                 others={names}
                 defaults={defaults}
                 onClose={() => setOpen(null)}
-                onCreated={(name) => setOpen(name)}
+                onCreated={(name) => setOpen((now) => (now === 'new' ? name : now))}
               />
             </li>
           )}

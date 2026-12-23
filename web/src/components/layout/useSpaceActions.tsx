@@ -98,8 +98,11 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
           // The space in use is gone: `/` goes to the one left, or to the page that asks for a first one. A person who
           // has gone to another space meanwhile stays there.
           // The address is read at the time of the answer: what offered the actions may be gone by then ("Me").
-          const at = matchPath({ path: '/s/:space', end: false }, parseAddress(window.location.pathname).path)
-          if (gone.id === (at?.params.space ?? shown.current)) navigate('/', { replace: true })
+          // Settings opened over a page are of the space their own address names.
+          const { path } = parseAddress(window.location.pathname)
+          const at = matchPath({ path: '/s/:space', end: false }, path)?.params.space
+          const of = path.startsWith('/settings/') ? new URLSearchParams(window.location.search).get('space') : null
+          if (gone.id === (at ?? of ?? shown.current)) navigate('/', { replace: true })
         }}
       />
       <NameDialog

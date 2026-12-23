@@ -430,6 +430,22 @@ describe('the templates section: someone who manages the space', () => {
     expect(field('template-title')?.value).toBe('my long typed text')
   })
 
+  it('leaves what is being typed on another template when a new one is made meanwhile', async () => {
+    await openSingle()
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    await click(button(tt.settings.newTemplate))
+    await type(field('template-name'), '周报')
+    hold = (method) => (method === 'PUT' ? held : 0)
+    await click(button(tt.settings.create))
+    await click(row('会议')!.querySelector('button'))
+    await settle(() => field('template-title')?.value === '会议', 'the other editor')
+    await type(field('template-title'), 'my long typed text')
+    await act(async () => letGo())
+    await settle(() => row('周报') !== null, 'the new template')
+    expect(field('template-title')?.value).toBe('my long typed text')
+  })
+
   it('does not delete what someone else changed meanwhile, and says so', async () => {
     await openSingle()
     await click(row('会议')!.querySelector('button'))

@@ -106,7 +106,7 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
                 canManage={canManage}
                 onClose={() => setOpen(null)}
                 onGone={() => setOpen(null)}
-                onCreated={(name) => setOpen(name)}
+                onCreated={(name) => setOpen((now) => (now === 'new' ? name : now))}
               />
             </li>
           )}
