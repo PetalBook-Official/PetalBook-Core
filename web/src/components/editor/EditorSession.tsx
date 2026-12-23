@@ -1536,7 +1536,7 @@ export function EditorSession({
                     className={`${editorStrip} sticky z-20 bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
-                      <EditorToolbar editor={editor} />
+                      <EditorToolbar editor={editor} held={keyboardBar} />
                     </div>
                   </BarStrip>
                 )}

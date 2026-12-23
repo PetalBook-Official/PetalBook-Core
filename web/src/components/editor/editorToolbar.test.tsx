@@ -529,3 +529,42 @@ describe('tools that leave and come back move', () => {
     expect(plays).toEqual([])
   })
 })
+
+describe('a menu of the bar with a keyboard on the screen', () => {
+  // A press as a pointer makes it, with its count: a click without one is a key's, which focuses a line of the menu.
+  const tap = (el: Element) =>
+    act(async () => {
+      const at = { bubbles: true, button: 0, detail: 1 }
+      el.dispatchEvent(new PointerEvent('pointerdown', { ...at, pointerType: 'mouse', isPrimary: true }))
+      el.dispatchEvent(new MouseEvent('mousedown', at))
+      el.dispatchEvent(new PointerEvent('pointerup', { ...at, pointerType: 'mouse', isPrimary: true }))
+      el.dispatchEvent(new MouseEvent('mouseup', at))
+    })
+
+  async function held(markdown: string, up: boolean) {
+    rowWidth = 1000
+    const editor = pageEditor(markdown)
+    document.body.appendChild(editor.view.dom.parentElement!)
+    await mount(editor, <EditorToolbar editor={editor} held={up} />)
+    editor.view.focus()
+    await settle()
+    return editor
+  }
+
+  it.each(['更多', '段落样式: 正文'])('%s leaves the focus, and so the keyboard, in the text', async (name) => {
+    const editor = await held('正文\n', true)
+    expect(document.activeElement).toBe(editor.view.dom)
+    await tap(byLabel(name))
+    await settle()
+    await expect.poll(() => all('[role^="menuitem"]').length).toBeGreaterThan(3)
+    await act(() => new Promise<void>((r) => setTimeout(r, 100)))
+    expect(document.activeElement).toBe(editor.view.dom)
+    expect(q('[role="menu"]')!.closest('[data-editor-bar]')).not.toBeNull()
+  })
+
+  it('takes the focus as ever without one', async () => {
+    const editor = await held('正文\n', false)
+    await tap(byLabel('更多'))
+    await expect.poll(() => document.activeElement).not.toBe(editor.view.dom)
+  })
+})

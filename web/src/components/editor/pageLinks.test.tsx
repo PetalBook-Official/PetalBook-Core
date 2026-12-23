@@ -992,3 +992,30 @@ describe('links to a heading', () => {
     })
   })
 })
+
+// A keyboard over a window 800 high leaves 400, and the cursor is near the bottom of that.
+function keyboardUp() {
+  Object.defineProperty(window, 'visualViewport', {
+    value: { offsetTop: 0, height: 400, width: 375, scale: 1, addEventListener() {}, removeEventListener() {} },
+    configurable: true,
+  })
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true })
+  editorOf().view.coordsAtPos = () => ({ top: 360, bottom: 380, left: 10, right: 10 })
+}
+function keyboardAway() {
+  Reflect.deleteProperty(window, 'visualViewport')
+  Reflect.deleteProperty(document.documentElement, 'clientHeight')
+}
+
+describe('with a keyboard on the screen', () => {
+  afterEach(keyboardAway)
+
+  it('the list of pages stays above the keyboard', async () => {
+    await openPage('editor', ({ make }) => void make('暮雪', 'Tang'))
+    keyboardUp()
+    await typeAtEnd('[[')
+    await settle(() => picker() !== null, 'the picker')
+    expect(picker()!.style.bottom).toBe('446px')
+    expect(parseFloat(picker()!.style.maxHeight)).toBeLessThanOrEqual(354)
+  })
+})

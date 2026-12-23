@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import {
@@ -25,7 +25,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
-import { rowId, useEditorListbox } from '../editorListbox'
+import { rowId, useEditorListbox, useCaretPlace } from '../editorListbox'
 import {
   availableCommands,
   labelOf,
@@ -254,7 +254,7 @@ function Open({
         ref={list}
         role="listbox"
         aria-label={t.slash.label}
-        className={cn('overflow-y-auto overscroll-contain p-1', dock ? 'min-h-0 px-2 pt-0 pb-2' : 'max-h-72')}
+        className={cn('min-h-0 overflow-y-auto overscroll-contain p-1', dock ? 'px-2 pt-0 pb-2' : 'max-h-72')}
       >
         {body}
       </div>
@@ -281,36 +281,12 @@ function Open({
   )
 }
 
-// At the cursor: below the line it is on, or above it when there is no room below; drawn again when the page
-// scrolls or resizes.
+// At the cursor (useCaretPlace).
 function Floating({ editor, to, children }: { editor: Editor; to: number; children: ReactNode }) {
-  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null)
-  useLayoutEffect(() => {
-    const place = () => {
-      try {
-        const c = editor.view.coordsAtPos(to)
-        const width = 352
-        const left = Math.max(8, Math.min(c.left, window.innerWidth - width - 8))
-        // The list is at most 18rem tall and has a line of hint below it.
-        const room = window.innerHeight - c.bottom - 6 - 8
-        setPos(
-          room >= 330 || c.top < 330 ? { left, top: c.bottom + 6 } : { left, bottom: window.innerHeight - c.top + 6 },
-        )
-      } catch {
-        setPos(null)
-      }
-    }
-    place()
-    window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
-    return () => {
-      window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
-    }
-  }, [editor, to])
+  const pos = useCaretPlace(editor, to)
   return createPortal(
     <div
-      className="fixed z-50 w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
+      className="fixed z-50 flex w-[min(22rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
       style={pos ?? { left: 8, top: 56 }}
       // Pressing on the list must not take the focus from the text.
       onMouseDown={(e) => e.preventDefault()}

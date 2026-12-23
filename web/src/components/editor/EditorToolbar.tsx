@@ -22,6 +22,7 @@ import { actOnBlock, type BlockAction } from './block/BlockHandle'
 import { selectedBlock } from './block/blockOps'
 import { GROUPS, useEditTools, wordOf, type ToolId, type ToolItem } from './editTools'
 import { shortcutText } from './shortcuts'
+import { keepFocus } from './keepFocus'
 import { useExclusiveMenu } from './table/exclusiveMenu'
 import { ColumnItems, RowItems, TableItems } from './table/TableMenus'
 import { cellAtSelection, type CellRef } from './table/tableOps'
@@ -56,10 +57,32 @@ function HeadingLines({ editor, level, disabled }: { editor: Editor; level: numb
   )
 }
 
-function HeadingMenu({ editor, level, disabled }: { editor: Editor; level: number; disabled: boolean }) {
+// What a menu of the bar is given while the keyboard is on the screen (`held`): it takes no focus, neither as it
+// opens nor at a press, so the keyboard stays up and the text keeps the cursor. With a mouse or keys a menu takes the
+// focus as ever. (`initialFocus` is read by Base UI's menu but is not in its types.)
+function menuProps(editor: Editor, held: boolean): { root: object; content: object } {
+  if (!held) return { root: {}, content: {} }
+  return {
+    root: { modal: false, highlightItemOnHover: false },
+    content: { ...keepFocus(editor), initialFocus: false, finalFocus: false, 'data-editor-bar': '' },
+  }
+}
+
+function HeadingMenu({
+  editor,
+  level,
+  disabled,
+  held,
+}: {
+  editor: Editor
+  level: number
+  disabled: boolean
+  held: boolean
+}) {
+  const props = menuProps(editor, held)
   const label = level ? t.toolbar.heading(level) : t.toolbar.paragraph
   return (
-    <DropdownMenu>
+    <DropdownMenu {...props.root}>
       <DropdownMenuTrigger
         data-tool="style"
         disabled={disabled}
@@ -78,7 +101,7 @@ function HeadingMenu({ editor, level, disabled }: { editor: Editor; level: numbe
         <span className="truncate">{label}</span>
         <ChevronDown className="size-3 shrink-0" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-40">
+      <DropdownMenuContent {...props.content} align="start" className="min-w-40">
         <HeadingLines editor={editor} level={level} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -106,15 +129,18 @@ function TableMenu({
   cell,
   disabled,
   word,
+  held,
 }: {
   editor: Editor
   cell: CellRef
   disabled: boolean
   word?: string
+  held: boolean
 }) {
   const menu = useExclusiveMenu()
+  const props = menuProps(editor, held)
   return (
-    <DropdownMenu {...menu}>
+    <DropdownMenu {...props.root} {...menu}>
       <DropdownMenuTrigger
         data-tool="table"
         render={
@@ -137,7 +163,12 @@ function TableMenu({
         <Table2 />
         {word && <span>{word}</span>}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" collisionPadding={8} className="min-w-64 max-w-[calc(100vw-1rem)]">
+      <DropdownMenuContent
+        {...props.content}
+        align="start"
+        collisionPadding={8}
+        className="min-w-64 max-w-[calc(100vw-1rem)]"
+      >
         <CellItems editor={editor} cell={cell} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -151,7 +182,7 @@ const ROWS_WITHOUT_PAGES = ROWS.map((ids) => ids.filter((id) => id !== 'page'))
 // Formatting. Shown above the page body and kept in view while scrolling. The row holds what its own width allows
 // (useToolFit); what has left it is in the "…" menu at its end, with the same names, shortcuts and on/off state, above
 // what is done to the block with the cursor.
-export function EditorToolbar({ editor }: { editor: Editor }) {
+export function EditorToolbar({ editor, held = false }: { editor: Editor; held?: boolean }) {
   // A link to a page is written only where the editor has the picker for it.
   const [rowRef, measureRef, fit] = useToolFit('pageLinkPicker' in editor.storage ? ROWS : ROWS_WITHOUT_PAGES)
   useRovingToolbar(rowRef)
@@ -167,10 +198,10 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
       return measure ? (
         <span data-tool="style" className="inline-block h-8 w-[6.5rem] shrink-0" />
       ) : (
-        <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} />
+        <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} held={held} />
       )
     if (id === 'table' && cell && !measure)
-      return <TableMenu editor={editor} cell={cell} disabled={s.codeBlock} word={words} />
+      return <TableMenu editor={editor} cell={cell} disabled={s.codeBlock} word={words} held={held} />
     return <ToolButton editor={editor} item={tools.items[id]} word={words} />
   }
 
@@ -181,6 +212,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
     if (id === 'table' && cell) return <CellItems key={id} editor={editor} cell={cell} />
     return <MoreLine key={id} item={tools.items[id]} />
   }
+  const moreMenu = menuProps(editor, held)
   const act = (action: BlockAction) => () => {
     const block = selectedBlock(editor.state)
     if (block) actOnBlock(editor, block, action)
@@ -212,7 +244,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
         />
         {/* (With the tools, not before them: the first button of the bar is its stop in the Tab order.) */}
         {fit.measured && (
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenu {...moreMenu.root} open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger
               data-more
               title={t.toolbar.more}
@@ -222,7 +254,12 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
             >
               <MoreHorizontal />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-64 max-w-[calc(100vw-1rem)]" collisionPadding={8}>
+            <DropdownMenuContent
+              {...moreMenu.content}
+              align="end"
+              className="min-w-64 max-w-[calc(100vw-1rem)]"
+              collisionPadding={8}
+            >
               {gone.map((ids) => (
                 <div key={ids[0]} className="contents">
                   {ids.map(line)}
