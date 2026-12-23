@@ -163,6 +163,7 @@ function covered(): boolean {
   const main = mainOf()
   const across = main.getBoundingClientRect()
   const { top, bottom } = viewOf(null)
+  if (bottom <= top) return false
   const at = document.elementFromPoint(across.left + across.width / 2, (top + bottom) / 2)
   return !!at && !main.contains(at) && !at.contains(main)
 }
