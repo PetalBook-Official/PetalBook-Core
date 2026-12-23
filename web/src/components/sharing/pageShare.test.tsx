@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { act, useState } from 'react'
+import { useState } from 'react'
 import { Route, Routes } from 'react-router'
 import { useSpaces } from '@/api/hooks'
 import { addPerson } from '@/api/fixtures/data/scenes'
@@ -99,11 +99,11 @@ describe('the Share dialog of a page', () => {
   it('says that a link has ended, and asks before it opens again', async () => {
     await open('anyone', Date.parse('2026-01-02T12:00:00Z'))
     await says(tps.endedOn('|').split('|')[0])
-    const select = document.querySelector<HTMLSelectElement>('select')!
-    await act(async () => {
-      select.value = 'never'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    // The same kind of field as the access above it: nothing native.
+    expect(document.querySelector('[role="dialog"] select')).toBeNull()
+    await click(document.querySelector('[data-slot="page-ends"]'))
+    await settle(() => !!document.querySelector('[role="menuitemradio"]'), 'the choices')
+    await click([...document.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent === tps.endsNever))
     await says(tps.ask.revive.title)
     expect(changes()).toHaveLength(0)
     await click(button(tps.ask.revive.confirm))

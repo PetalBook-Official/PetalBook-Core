@@ -25,7 +25,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Reveal, Rows, Steps, Swap } from '@/components/ui/motion'
-import { NativeSelect } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { failureText } from '@/lib/failure'
@@ -542,30 +541,31 @@ function LinkRows({
       </h3>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {change ? (
-          <NativeSelect
-            data-return="page-ends"
-            aria-label={tps.ends}
-            wrapperClassName="min-w-0 flex-1 basis-48"
-            className={ended(ends) ? 'text-destructive' : ''}
-            disabled={busy}
-            value="now"
-            onChange={(e) => {
-              const c = e.target.value
-              setPicking(c === 'pick')
-              if (c === 'never') onEnds(null)
-              else if (c === '7') onEnds(inDays(7))
-              else if (c === '30') onEnds(inDays(30))
-            }}
-          >
-            <option value="now" hidden>
-              {words}
-            </option>
-            {/* An administrator who is not a member can only bring the end forward. */}
-            {v.can.link && <option value="never">{tps.endsNever}</option>}
-            <option value="7">{tps.ends7}</option>
-            <option value="30">{tps.ends30}</option>
-            <option value="pick">{tps.endsPick}</option>
-          </NativeSelect>
+          <div className="min-w-0 flex-1 basis-48">
+            <ChoiceMenu
+              slot="page-ends"
+              label={tps.ends}
+              value={ends === null ? 'never' : ''}
+              text={words}
+              textClass={ended(ends) ? 'text-destructive' : ''}
+              choices={[
+                // An administrator who is not a member can only bring the end forward.
+                ...(v.can.link ? [{ value: 'never', name: tps.endsNever }] : []),
+                { value: '7', name: tps.ends7 },
+                { value: '30', name: tps.ends30 },
+                { value: 'pick', name: tps.endsPick },
+              ]}
+              busy={busy}
+              spin={false}
+              align="start"
+              onChange={(c) => {
+                setPicking(c === 'pick')
+                if (c === 'never') onEnds(null)
+                else if (c === '7') onEnds(inDays(7))
+                else if (c === '30') onEnds(inDays(30))
+              }}
+            />
+          </div>
         ) : (
           <p className="min-w-0 flex-1 text-sm break-words">{words}</p>
         )}
