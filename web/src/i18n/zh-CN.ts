@@ -241,6 +241,7 @@ export const zhCN = {
   manage: {
     open: '打开',
     openNewTab: '在新标签页打开',
+    openNewTabInApp: '在新窗口中打开',
     rename: '重命名',
     move: '移动到…',
     setType: '设置类型…',
@@ -346,7 +347,7 @@ export const zhCN = {
     leaveConflict:
       '此页面有尚未解决的冲突。你的文字不会丢失：它们将保留为草稿，下次打开此页面时可选择保留哪一份。现在离开吗？',
     leaveNotKept:
-      '最新的修改未能保存，也无法保留在此设备上（存储空间已满或不可用）。离开后，这些文字将显示出来供你复制，关闭或刷新后即丢失。现在离开吗？',
+      '最新的修改未能保存，也无法保留在此设备上（存储空间已满或不可用）。离开后，这些文字将显示出来供你复制，关闭或重新打开此页面后即丢失。现在离开吗？',
     leaveUnsaved:
       '最新的修改尚未发送到服务器。它们保留在此设备上，在这台设备上再次打开此页面时可继续使用。现在离开吗？',
     leftInConflict: '此页面仍有未解决的冲突。你的文字已保留为草稿，下次打开此页面时可选择保留哪一份。',
@@ -484,7 +485,7 @@ export const zhCN = {
     folderMarkdown: 'Markdown 文件（zip）',
     folderMarkdownHint: '页面的文本文件，连同图片和附件，保留文件夹结构',
     folderSite: 'HTML 网站（zip）',
-    folderSiteHint: '一个小型网站，可用浏览器打开，也可发布到任意位置',
+    folderSiteHint: '一个小型网站，可离线查看，也可发布到任意位置',
     spaceTitle: '导出空间',
     spaceHelp: '将此空间的所有页面及其用到的附件导出为 zip。',
     spaceOpen: '导出空间…',
@@ -504,7 +505,8 @@ export const zhCN = {
     back: '返回',
     preparing: '正在准备页面…',
     unavailable: '此窗口无法打印。请在 Safari 中打开此页，然后打印或存为 PDF。',
-    unavailableInApp: 'App 暂时无法打印。请在浏览器中打开此页，然后打印或存为 PDF。',
+    unavailableInAppNoExport: 'App 中暂时无法打印。',
+    unavailableInApp: 'App 中暂时无法打印。可在页面菜单中选择「导出…」，将此页保存为 Markdown 或 HTML。',
     loadFailed: '无法加载要打印的页面',
     savedVersion: '正在打印已保存的版本',
     copyLink: '复制链接',
@@ -725,12 +727,12 @@ export const zhCN = {
   errors: {
     timeout: '服务器响应超时',
     unknown: '发生错误',
-    updated: '页面已更新，请刷新',
-    reloadPage: '刷新页面',
+    updated: 'PetalBook 已更新，请重新载入。',
+    reloadPage: '重新载入',
     signedOut: '登录已失效，请重新登录',
     requestFailed: (status: number) => `请求失败（${status}）`,
     forbidden: (origin: string) =>
-      `服务器拒绝了此页面的地址（${origin}）：它不在服务器允许的来源中。请将 ${origin} 加入服务器允许的来源（启动时添加 --allow-origin ${origin}），然后刷新本页。`,
+      `服务器拒绝了此页面的地址（${origin}）：它不在服务器允许的来源中。请将 ${origin} 加入服务器允许的来源（启动时添加 --allow-origin ${origin}），然后重新打开此页。`,
   },
   // Why a folder path is refused (src/lib/folderRules.ts).
   folderRules: {
@@ -938,6 +940,7 @@ export const zhCN = {
     disabledTitle: (org: string) => `${org} 已停用`,
     unaffected: '你的个人空间和其他组织不受影响。',
     disabledHelp: '重新启用之前，任何人都无法使用它。你的个人空间不受影响。',
+    emergencyInApp: '应急进入需要通行密钥，App 中暂时无法使用。',
     signInAgain: '要继续使用这个组织，请退出后重新登录。你的个人空间不受影响。',
     continueWith: (provider: string) => `用 ${provider} 继续`,
     continueSSO: '用单点登录继续',
@@ -947,6 +950,7 @@ export const zhCN = {
     noPasskey: '你还没有通行密钥。请先在安全设置中添加一个，再返回此处。',
     openSecurity: '打开安全设置',
     passkeyUnsupported: '此浏览器不支持通行密钥。',
+    passkeyUnsupportedInApp: 'App 中暂时无法使用通行密钥。',
     failed: '验证未完成，请重试。',
     emergencyTitle: '应急进入',
     emergencyHelp:
@@ -1096,14 +1100,15 @@ export const zhCN = {
     languageHelp: '切换后页面将重新载入。',
     editorTitle: '编辑器',
     uploadOriginal: '上传原图',
-    uploadOriginalHelp: '插入图片时不压缩，按原文件上传。仅在此浏览器中生效。',
+    uploadOriginalHelp: '插入图片时不压缩，按原文件上传。仅在此设备的 PetalBook 中生效。',
     editMode: '默认编辑模式',
     editModeHelp: '打开页面时默认使用的编辑方式；在编辑器中切换模式时也会同步更新。',
     pageWidth: '默认页面宽度',
     pageWidthHelp: '页面正文的宽度，除非页面自己另有设置。单个页面可以在它的 ⋯ 菜单里改。',
     homeTitle: '首页',
     variety: '多样问候',
-    varietyHelp: '首页的问候语会随时间、节日和使用情况变化；关闭后只显示 早上好、下午好、晚上好。仅在此浏览器中生效。',
+    varietyHelp:
+      '首页的问候语会随时间、节日和使用情况变化；关闭后只显示 早上好、下午好、晚上好。仅在此设备的 PetalBook 中生效。',
   },
   general: {
     nameTitle: '名称',
@@ -1190,6 +1195,7 @@ export const zhCN = {
     hintMove: '移动',
     hintOpen: '打开',
     hintNewTab: '在新标签页打开',
+    hintNewTabInApp: '在新窗口中打开',
     hintClose: '关闭',
     preview: '预览',
     previewNone: '选择一个结果后，可在此预览。',
@@ -1326,7 +1332,7 @@ export const zhCN = {
   },
   roles: { admin: '管理员', member: '成员', owner: '所有者', editor: '可编辑', viewer: '只读' },
   auth: {
-    otherPerson: (name: string) => `已在另一个标签页中登录其他账号。此标签页现在显示「${name}」的内容。`,
+    otherPerson: (name: string) => `此设备上已登录其他账号，现在显示「${name}」的内容。`,
     username: '用户名',
     usernameHelp: '2 到 32 个字符：小写字母、数字和 . _ -，以字母或数字开头',
     name: '显示名称',
@@ -1779,7 +1785,7 @@ export const zhCN = {
     cannotSetAside: '此设备的存储空间已满，无法另行保留这份未完成的原文。请先修正或放弃它，再继续编辑另一份。',
     rescued: {
       title: '未能保存的文字',
-      help: '这些文字未能保存，也无法保留在此设备上。它们只临时保留在这里，关闭或刷新本页后将丢失。请先复制，再粘贴回原来的页面；如果需要重新登录，本页不会刷新。',
+      help: '这些文字未能保存，也无法保留在此设备上。它们只临时保留在这里，关闭或重新打开此页面后将丢失。请先复制，再粘贴回原来的页面；如果需要重新登录，这些文字仍会留在这里。',
       keptTitle: '保留在此设备上的文字',
       keptHelp: (when: string) =>
         `这些文字写于 ${when}，未能保存到页面。原来的页面或空间已不存在，或你已不能编辑，或当前版本无法读取其格式。在你丢弃之前，它们会一直保留在此设备上。`,

@@ -14,6 +14,8 @@ import { addressFor } from '@/lib/orgAddress'
 import { activeTenantClient } from '@/lib/tenantClient'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
+import { inShell } from '@/lib/shell'
+import { leadsElsewhere } from '@/lib/publicAddress'
 
 const LINK =
   'inline-flex min-h-6 items-center text-sm text-primary underline underline-offset-4 hover:no-underline touch-hit-y [overflow-wrap:anywhere] pb-press active:opacity-60'
@@ -25,7 +27,11 @@ function TermsLink({ href, label }: { href: string; label: string }) {
   return (
     <a className={LINK} href={href} target="_blank" rel="noopener noreferrer">
       {label}
-      <span className="sr-only"> {ts.terms.opensNew}</span>
+      {inShell() ? (
+        leadsElsewhere(href) && <span className="sr-only"> {ts.terms.opensNewInApp}</span>
+      ) : (
+        <span className="sr-only"> {ts.terms.opensNew}</span>
+      )}
     </a>
   )
 }

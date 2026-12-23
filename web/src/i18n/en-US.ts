@@ -241,6 +241,7 @@ export const en: Messages = {
   manage: {
     open: 'Open',
     openNewTab: 'Open in new tab',
+    openNewTabInApp: 'Open in new window',
     rename: 'Rename',
     move: 'Move to…',
     setType: 'Set type…',
@@ -352,7 +353,7 @@ export const en: Messages = {
     leaveConflict:
       'This page has an unresolved conflict. Your text is not lost: it is kept as a draft, and you choose which copy to keep the next time you open the page. Leave now?',
     leaveNotKept:
-      'The latest changes could not be saved, and could not be kept on this device (its storage is full or not available). If you leave, the text is shown for you to copy and is lost when you close or reload. Leave now?',
+      'The latest changes could not be saved, and could not be kept on this device (its storage is full or not available). If you leave, the text is shown for you to copy and is lost when this page is closed or opened again. Leave now?',
     leaveUnsaved:
       'The latest changes have not reached the server. They are kept on this device and will be used the next time you open this page here. Leave now?',
     leftInConflict:
@@ -491,7 +492,7 @@ export const en: Messages = {
     folderMarkdown: 'Markdown files (zip)',
     folderMarkdownHint: 'The pages as text files, with their pictures and attachments, keeping the folders',
     folderSite: 'HTML site (zip)',
-    folderSiteHint: 'A small website you can open in a browser or publish anywhere',
+    folderSiteHint: 'A small website you can view offline or publish anywhere',
     spaceTitle: 'Export space',
     spaceHelp: 'Export every page of this space, with the attachments they use, as a zip.',
     spaceOpen: 'Export space…',
@@ -511,7 +512,9 @@ export const en: Messages = {
     back: 'Back',
     preparing: 'Preparing the page…',
     unavailable: 'Printing is not available in this window. Open this page in Safari to print it or save it as a PDF.',
-    unavailableInApp: 'The app cannot print yet. Open this page in a browser to print it or save it as a PDF.',
+    unavailableInAppNoExport: 'Printing is not available in the app yet.',
+    unavailableInApp:
+      'Printing is not available in the app yet. Choose “Export…” in the page menu to save this page as Markdown or HTML.',
     loadFailed: 'The page could not be loaded for printing',
     savedVersion: 'Printing the saved version',
     copyLink: 'Copy link',
@@ -726,12 +729,12 @@ export const en: Messages = {
   errors: {
     timeout: 'The server did not answer in time',
     unknown: 'An error occurred',
-    updated: 'PetalBook was updated — reload',
-    reloadPage: 'Reload',
+    updated: 'PetalBook was updated. Load it again.',
+    reloadPage: 'Load again',
     signedOut: 'You have been signed out. Sign in again.',
     requestFailed: (status) => `Request failed (${status})`,
     forbidden: (origin) =>
-      `The server refused this page’s address (${origin}): it is not among the origins the server allows. Ask for ${origin} to be allowed (start the server with --allow-origin ${origin}), then reload this page.`,
+      `The server refused this page’s address (${origin}): it is not among the origins the server allows. Ask for ${origin} to be allowed (start the server with --allow-origin ${origin}), then open this page again.`,
   },
   folderRules: {
     empty: 'The path cannot be empty',
@@ -948,6 +951,7 @@ export const en: Messages = {
     disabledTitle: (org) => `${org} is disabled`,
     unaffected: 'Your personal space and your other organizations are not affected.',
     disabledHelp: 'Nobody can use it until it is enabled again. Your personal space is not affected.',
+    emergencyInApp: 'Emergency access needs a passkey, which cannot be used in the app yet.',
     signInAgain: 'To continue here, sign out and sign in again. Your personal space is not affected.',
     continueWith: (provider) => `Continue with ${provider}`,
     continueSSO: 'Continue with single sign-on',
@@ -957,6 +961,7 @@ export const en: Messages = {
     noPasskey: 'You have no passkey yet. Add one in your security settings, then come back.',
     openSecurity: 'Open security settings',
     passkeyUnsupported: 'This browser cannot use passkeys.',
+    passkeyUnsupportedInApp: 'Passkeys cannot be used in the app yet.',
     failed: 'The verification did not go through. Try again.',
     emergencyTitle: 'Emergency access',
     emergencyHelp:
@@ -1110,7 +1115,8 @@ export const en: Messages = {
     languageHelp: 'The page reloads after you switch.',
     editorTitle: 'Editor',
     uploadOriginal: 'Upload original pictures',
-    uploadOriginalHelp: 'Upload pictures as they are, without compressing them. Remembered in this browser only.',
+    uploadOriginalHelp:
+      'Upload pictures as they are, without compressing them. Remembered in PetalBook on this device only.',
     editMode: 'Default edit mode',
     editModeHelp: 'How a page opens for editing; changing the mode in the editor is remembered too.',
     pageWidth: 'Default page width',
@@ -1119,7 +1125,7 @@ export const en: Messages = {
     homeTitle: 'Home',
     variety: 'Varied greetings',
     varietyHelp:
-      'The greeting on the home page changes with the time, the festivals and how you have been using it; switched off, it only says good morning, good afternoon or good evening. Kept in this browser only.',
+      'The greeting on the home page changes with the time, the festivals and how you have been using it; switched off, it only says good morning, good afternoon or good evening. Kept in PetalBook on this device only.',
   },
   general: {
     nameTitle: 'Name',
@@ -1208,6 +1214,7 @@ export const en: Messages = {
     hintMove: 'move',
     hintOpen: 'open',
     hintNewTab: 'open in a new tab',
+    hintNewTabInApp: 'open in a new window',
     hintClose: 'close',
     preview: 'Preview',
     previewNone: 'Highlight a result to preview it here.',
@@ -1350,7 +1357,7 @@ export const en: Messages = {
   },
   roles: { admin: 'Administrator', member: 'Member', owner: 'Owner', editor: 'Editor', viewer: 'Viewer' },
   auth: {
-    otherPerson: (name) => `Another account has signed in on another tab. This tab now shows the content of “${name}”.`,
+    otherPerson: (name) => `Another account has signed in on this device. You now see the content of “${name}”.`,
     username: 'Username',
     usernameHelp: '2 to 32 characters: lowercase letters, digits and . _ -, starting with a letter or digit',
     name: 'Display name',
@@ -1830,7 +1837,7 @@ export const en: Messages = {
       'The storage on this device is full, so this unfinished source cannot be set aside now. Fix it or discard it first, then continue with the other one.',
     rescued: {
       title: 'Text that could not be saved',
-      help: 'This text could not be saved, and could not be kept on this device. It is held here only until you close or reload this page. Copy it, then paste it back into its page. If you have to sign in again, this page does not reload.',
+      help: 'This text could not be saved, and could not be kept on this device. It is held here only until this page is closed or opened again. Copy it, then paste it back into its page. If you have to sign in again, the text stays here.',
       keptTitle: 'Text kept on this device',
       keptHelp: (when) =>
         `This was written on ${when} and could not be saved to its page. The page or its space no longer exists, you can no longer edit it, or this version cannot read its format. The text stays on this device until you discard it.`,

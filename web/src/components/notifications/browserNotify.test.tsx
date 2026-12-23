@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { installFakeShell } from '@/testing/fakeShell'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
@@ -108,6 +109,18 @@ describe('the opt-in in the preferences', () => {
     await settle(() => !document.body.textContent!.includes(tn.browser.pre.title), 'closed')
     expect(f.requests).toHaveLength(0)
     expect(stateText()).toBe(tn.browser.off)
+  })
+
+  it('is not there in an app, where no notice can be shown', async () => {
+    fakeNotification('denied')
+    const shell = installFakeShell()
+    try {
+      m = await mount(routes, { fixtures: { mode: 'single' } })
+      expect(document.body.textContent).not.toContain(tn.browser.heading)
+      expect(document.body.textContent).not.toContain(tn.browser.denied)
+    } finally {
+      shell.remove()
+    }
   })
 
   it('explains a refusal and a browser that has none, and cannot be switched on', async () => {
