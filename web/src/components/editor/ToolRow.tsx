@@ -64,6 +64,10 @@ export function BarButton({
   )
 }
 
+// A button of the swiped row on a touch screen: 44 by 44 to touch, drawn 36 by 36 inside a clear border. (The row
+// cuts what overflows it, so a box laid around a smaller button, as `touch-hit` does, would be cut with it.)
+export const touchPlace = 'pointer-coarse:size-11 pointer-coarse:border-4'
+
 // "Mod-k" as ARIA writes it.
 const keysOf = (shortcut: string) =>
   shortcut
@@ -100,6 +104,7 @@ export function ToolButton({
         data-words={word ? '' : undefined}
         {...opens}
         className={cn(
+          keyboard === 'swiped' && touchPlace,
           keyboard === 'fitted' && 'w-10 pointer-coarse:h-11 pointer-coarse:w-10',
           word && 'w-auto gap-1.5 px-2.25 text-[0.8125rem] font-normal pointer-coarse:w-auto',
         )}

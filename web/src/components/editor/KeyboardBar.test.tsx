@@ -850,6 +850,15 @@ describe('a wide bar above the keyboard', () => {
       )
   })
 
+  it('gives each button of the swiped row 44 by 44 to touch, drawn as before', async () => {
+    wide = 0
+    await up('甲\n')
+    for (const button of bar()!.querySelectorAll('button'))
+      expect(button.className.split(' ')).toEqual(
+        expect.arrayContaining(['pointer-coarse:size-11', 'pointer-coarse:border-4']),
+      )
+  })
+
   it('has its text style menu closed when the row that had it is swiped, and after', async () => {
     const tell: (() => void)[] = []
     vi.stubGlobal(
