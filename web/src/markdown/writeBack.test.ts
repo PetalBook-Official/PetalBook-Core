@@ -150,3 +150,59 @@ describe('a display formula with line breaks at the start of a line', () => {
       expect(saved(fromMarkdown(text))).toBe(`${text}\n`)
   })
 })
+
+describe('an HTML block without its end mark', () => {
+  const raw = (value: string): DocJSON => ({ type: 'rawBlock', attrs: { value } })
+  const kinds: [string, string][] = [
+    ['<!-- todo', '<!-- todo -->'],
+    ['<!--\ntodo\n', '<!--\ntodo\n-->'],
+    ['<pre>\n\n  a', '<pre>\n\n  a</pre>'],
+    ['<PRE class="x"', '<PRE class="x"></PRE>'],
+    ['<script>\nlet a // b', '<script>\nlet a // b</script>'],
+    ['<style>\na {}', '<style>\na {}</style>'],
+    ['<textarea>a', '<textarea>a</textarea>'],
+    ['<?php a', '<?php a ?>'],
+    ['<!x', '<!x>'],
+    ['<![CDATA[a', '<![CDATA[a]]>'],
+  ]
+  const places: Record<string, (...blocks: DocJSON[]) => DocJSON> = {
+    'at the top level': (...b) => doc(...b),
+    'in a list item': (...b) => doc(ul(li(p('i'), ...b), li(p('j')))),
+    'in a list item with an empty first line': (...b) => doc(ul(li(p(), ...b), li(p('j')))),
+    'in a task': (...b) => doc(task(p('i'), ...b)),
+    'in a quote': (...b) => doc(quote(...b), p('j')),
+    'in a note': (...b) => doc(p('x', noteRef), note(...b)),
+  }
+  const after: DocJSON[][] = [
+    [p('z'), p('more')],
+    [p(), p('z')],
+    [ul(li(p('z')))],
+    [{ type: 'codeBlock', attrs: { language: null }, content: [{ type: 'text', text: 'z' }] }, p('z')],
+    [raw('<!-- b -->'), p('z')],
+  ]
+
+  for (const [place, at] of Object.entries(places)) {
+    it(`gets its end mark when something follows it ${place}`, () => {
+      for (const [open, closed] of kinds)
+        for (const rest of after) {
+          const written = toMarkdown(at(raw(open), ...rest))
+          expect(fromMarkdown(written)).toEqual(normalize(at(raw(closed), ...rest)))
+          expect(toMarkdown(fromMarkdown(written))).toBe(written)
+        }
+    })
+  }
+
+  it('adds only the end mark to the text', () => {
+    expect(toMarkdown(doc(raw('<!-- todo'), p('z'), p('more')))).toBe('<!-- todo -->\n\nz\n\nmore\n')
+  })
+
+  it('is left as it is when nothing follows it, or when it has its end', () => {
+    for (const [open, closed] of kinds) {
+      const last = open.replace(/\n$/, '')
+      expect(toMarkdown(doc(p('a'), raw(last)))).toBe(`a\n\n${last}\n`)
+      expect(saved(doc(raw(closed), p('z')))).toBe(`${closed}\n\nz\n`)
+    }
+    for (const html of ['<div>\na', '<details>', '<b>', '<pre>a</pre> b', '<!-->', '<?>', '<pre-x>'])
+      expect(saved(doc(raw(html), p('z')))).toBe(`${html}\n\nz\n`)
+  })
+})

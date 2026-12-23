@@ -217,6 +217,30 @@ function keepReferences(children: MdNode[]): MdNode[] {
   })
 }
 
+// The HTML blocks that a blank line does not end: how each starts, what ends it, and what is added for that. (The
+// tags end each other, as Markdown has it.)
+const OPEN_ENDED: [start: RegExp, end: RegExp, mark: (value: string, start: RegExpMatchArray) => string][] = [
+  [
+    /^ {0,3}<(script|pre|style|textarea)(?=[\s>]|$)/i,
+    /<\/(?:script|pre|style|textarea)>/i,
+    (value, [, tag]) => `${value.includes('>') ? '' : '>'}</${tag}>`,
+  ],
+  [/^ {0,3}<!--/, /-->/, (value) => (/\s$/.test(value) ? '-->' : ' -->')],
+  [/^ {0,3}<\?/, /\?>/, (value) => (/\s$/.test(value) ? '?>' : ' ?>')],
+  [/^ {0,3}<![A-Za-z]/, />/, () => '>'],
+  [/^ {0,3}<!\[CDATA\[/, /\]\]>/, () => ']]>'],
+]
+
+// An HTML block with its end mark. Without one it goes on to the end of what it stands in, and would take the blocks
+// after it into itself. Nothing but the mark could part them; all that the person wrote stays as it is.
+function ended(html: string): string {
+  for (const [start, end, mark] of OPEN_ENDED) {
+    const match = html.match(start)
+    if (match) return end.test(html) ? html : html + mark(html, match)
+  }
+  return html
+}
+
 export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = false } = {}): MdNode[] {
   const out: MdNode[] = []
   for (const [index, node] of nodes.entries()) {
@@ -302,7 +326,10 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
         throw new Error(`no Markdown form for block node "${node.type}"`)
     }
   }
-  return out
+  // The last block may stay open: nothing follows it.
+  return out.map((node, i) =>
+    node.type === 'html' && i < out.length - 1 ? { ...node, value: ended(node.value) } : node,
+  )
 }
 
 // A node of a cell as one line of a row can hold it, at any depth (inside a link or bold too).
