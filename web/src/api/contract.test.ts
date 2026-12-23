@@ -150,6 +150,9 @@ const failure = async (p: Promise<unknown>): Promise<ApiError> => {
   throw new Error('expected the request to fail')
 }
 
+// An answer without the request's number, which no two answers share, to compare refusals that must not differ.
+const unnumbered = (body: Record<string, unknown>) => ({ ...body, request: undefined })
+
 describe(target.name, () => suite(target))
 
 function suite(target: Target) {
@@ -949,7 +952,7 @@ function suite(target: Target) {
             await putSite(admin, 'accounts.disabledData', false)
             expect((await call(open, 'GET', '/api/exports')).status).toBe(401)
             const off = await call(browser(), 'POST', '/api/login', login)
-            expect([off.status, off.json]).toEqual([wrong.status, wrong.json])
+            expect([off.status, unnumbered(off.json)]).toEqual([wrong.status, unnumbered(wrong.json)])
           } finally {
             await putSite(admin, 'accounts.disabledData', before)
           }
@@ -1060,10 +1063,11 @@ function suite(target: Target) {
             expect(s).toHaveProperty('client')
             expect(Date.parse(s.created)).not.toBeNaN()
           }
-          const unknownId = await call(second, 'DELETE', '/api/account/sessions/no-such-session')
+          const unknownId = await call(second, 'DELETE', `/api/account/sessions/${'0'.repeat(64)}`)
           expect([unknownId.status, unknownId.json.error]).toEqual([404, 'not_found'])
           // A refusal carries the request's number, in the header and in the body.
-          expect(unknownId.headers.get('petalbook-request-number')).toBeTruthy()
+          expect(unknownId.headers.get('petalbook-request-number')).toMatch(/^[0-9A-HJKMNP-TV-Z]{10}$/)
+          expect(unknownId.json.request).toBe(unknownId.headers.get('petalbook-request-number'))
           // End one: the browser that held it is told it signed out elsewhere; the other still works.
           const gone = sessions.find((s) => s.method === 'password')!
           await as(admin, () => adminApi.endUserSession(m.user.id, gone.id))
@@ -1410,7 +1414,7 @@ function suite(target: Target) {
           const other = await newMember(uniq('tn2'))
           const unseen = await call(other.browser, 'GET', `/api/spaces/${sp.json.id}/tenant`)
           const none = await call(other.browser, 'GET', '/api/spaces/0000000ZZZ/tenant')
-          expect([unseen.status, unseen.json]).toEqual([404, none.json])
+          expect([unseen.status, unnumbered(unseen.json)]).toEqual([404, unnumbered(none.json)])
         })
 
         it('the inbox is only a name: no folder until a page is made in it, and changing it moves nothing', async () => {
@@ -7976,7 +7980,7 @@ function suite(target: Target) {
         // The usage overview: counts, of every period, and nothing else.
         for (const period of ['today', 'days7', 'days30'] as const) {
           const usage = await as(admin, () => adminApi.usageClients(period))
-          if (!usage.enabled) continue
+          if (!usage.enabled) throw new Error('the overview is on unless the site turns it off')
           expect([usage.period, usage.series.length]).toEqual([period, 30])
           for (const c of [...usage.clients, ...usage.versions]) expect(c.days).toHaveLength(30)
         }

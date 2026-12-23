@@ -206,7 +206,9 @@ and requests that match no route) or took longer than 2 seconds gets one line of
 the server's log with its number, the client (`platform.os`), the version, the
 route's pattern, the status and the duration, and nothing else: no path, query,
 person, address, title, search words, token or `User-Agent`. Streams, uploads,
-imports, downloads, exports and MCP are not slow for taking long.
+imports, downloads, exports and MCP are not slow for taking long. A request the
+client gave up (it went away before the answer) gets no line; one that a
+deadline or the shutdown of the server ended does.
 
 **With a session** the server keeps the client: when the session starts, or with
 the first request that says it; a version that was not known is filled in at
@@ -1847,7 +1849,7 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
 | `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`) |
 | `sessions_ended` | a site administrator ended a person's session or all of them, or a person ended their own | `by` (`admin`, `self`), `count` |
-| `sessions_viewed` | a site administrator looked at another person's sessions; at most once an hour for the two; shown to the site's administrators only | |
+| `sessions_viewed` | a site administrator looked at another person's sessions; at most once an hour for the two; the audit log shows it to the site's administrators only, and the person's own account data has it too, saying only that an administrator looked | |
 | `passkey_added`, `passkey_removed` | a passkey was registered or deleted | `passkey`, `by` (`user`, `admin`) |
 | `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`) |
 | `secret_changed` | a secret of the site or of a tenant was set or cleared (see "Secrets") | `name`, `scope` (`site`, `tenant`), `change` (`set`, `cleared`); never the value. The captcha's secret and the mail password also write it, through their own forms, as `setting_changed` with `key` `captcha.secret` and `to` `"changed"`, and `mail_changed` |
@@ -2314,7 +2316,9 @@ ask before it is ended. The server does not know where a sign-in came from, so t
 place. `client` is what the client said it is (see "What a client says it is, and
 request numbers"), `null` when it said nothing. Looking at another person's list is
 written to the audit log as `sessions_viewed`, at most once an hour for each
-administrator and person.
+administrator and person. The log shows these rows to the site's administrators;
+the person finds them in their own account data (see "Download my account data"),
+which says that an administrator looked and not who.
 
 #### `DELETE /api/users/{id}/sessions/{session}`
 
@@ -11430,16 +11434,18 @@ not in the request that saved it. The publish store holds HTML only.
 How many people and devices used which platform and version of the client.
 **Counts only, for the site's administrators** (`site.status.read`); an
 organization's console has nothing of it, as in a small organization a count
-names somebody. A device is a sign-in; there is no device id. API tokens, MCP
-and the sessions of disabled accounts are not counted.
+names somebody. A device is a sign-in; there is no device id. An app or a
+browser that also opened an organization's own address has a sign-in there too:
+it is one device on the day it went there, and one for each address on the days
+after. API tokens, MCP and the sessions of disabled accounts are not counted.
 
 A session is counted on its first use of a UTC day, and again under a new
-version it says that day. A person is counted once a day under each client,
-however many sessions they use. A platform or version that was counted as
+version it says that day, once under each version however often it changes. A
+person is counted once a day under each client, however many sessions they use. A platform or version that was counted as
 unknown and is said later the same day is moved. At most 200 versions a day are
 kept apart, more are counted as `other`. The counts are kept 13 months. The site
 setting `usage.overview` (default on) turns counting off; what was counted goes
-by its age.
+by its age, and a session used only while it was off is in no figure.
 
 `GET /api/admin/usage/clients?period=today|days7|days30` (default `today`;
 `400 invalid` otherwise). With the setting off: `{"enabled": false}`. Else:
@@ -11459,14 +11465,15 @@ by its age.
 - A `client` is `desktop.windows|macos|linux|other`, `ios`, `android`,
   `web.chrome|edge|firefox|safari|opera|other` or `unknown`. Only apps have
   `versions`; `unknown` is the version of an app that did not say it.
-- For 7 and 30 days, people are those with a session of the client last used in
+- For 7 and 30 days, people are those with a session of the client counted in
   the period and devices those sessions, never less than the highest single day.
   A session that changed its version is under the version it has now.
 - `before` is yesterday, the 7 days before or the 30 days before; `null` when
-  there is no count of it.
+  there is no count of it (nobody was counted yesterday, say, as the setting was
+  off).
 - `clients` and `versions` are those used in the last 30 days, the most people
   first. `new`: first counted within the last 7 days, while the counts are older
-  than that. `leaving`: used in the last 30 days by nobody in the last 7.
+  than that. `leaving`: used in the last 30 days, and with no people in the last 7.
 
 ## Preferences
 
