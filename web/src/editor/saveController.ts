@@ -135,6 +135,8 @@ export interface ConflictInfo {
   // the server as a draft, which is gone since (committed and superseded, or discarded by
   // another device's save), and the page has moved on. `savedAt` is when it was written.
   older?: { savedAt: number }
+  // When the text on the left was written, if it comes from a copy in this browser.
+  writtenAt?: number
   // For kind `file`: the text on the left comes from a copy in this browser of which nothing says whether it is newer
   // than the file. (For kind `draft` that is always so.)
   unsure?: true
@@ -542,6 +544,9 @@ export class SaveController {
   private discarded = false
   private authLost = false
   private draftToken: string | undefined
+  // The copy that is still stored from before, when the browser refused the last ones: this tab's to remove too.
+  private olderToken: string | undefined
+  private refused = false
   private tokenSeq = 0
   private normalized = new Map<string, string>()
   private listeners = new Set<() => void>()
@@ -585,6 +590,16 @@ export class SaveController {
   // Typed text the server has not confirmed.
   hasUnsaved(): boolean {
     return this.editSeq > this.storedSeq
+  }
+  // Whether the browser's copy has what was typed, as of the last time it was written: not when the browser refused it.
+  // (Text dropped with its page is nobody's to keep.)
+  get keptHere(): boolean {
+    return !this.refused || this.discarded
+  }
+  private noteKept(kept: boolean) {
+    if (this.refused !== kept) return
+    this.refused = !kept
+    this.notify()
   }
   private set(state: SaveState, error?: Error) {
     if (this.snapshot.state === state && this.snapshot.error === error) return
@@ -716,16 +731,21 @@ export class SaveController {
         header: othersOf(this.file.meta),
         bodyJson,
         ...(bodyText === undefined ? {} : { bodyText }),
-        savedAt: at,
+        // An old copy that is only being asked about is as old as it was.
+        savedAt: (this.edits === 0 && this.conflict?.writtenAt) || at,
         token,
         sent: this.knownOurs(),
         mark: formatMark(this.mark()),
         ...confirmed,
       } satisfies DraftContent)
+      if (stored) this.olderToken = undefined
+      else this.olderToken ??= this.draftToken
       this.draftToken = token
+      this.noteKept(stored)
       return stored
     } catch {
       // The draft is a safety net; failing to take it must not break typing.
+      this.noteKept(false)
       return false
     }
   }
@@ -736,6 +756,7 @@ export class SaveController {
     if (this.draftToken === undefined) return
     try {
       this.opts.drafts?.clearIf(this.draftToken)
+      if (this.olderToken !== undefined) this.opts.drafts?.clearIf(this.olderToken)
     } catch {
       // see persistNow
     }
@@ -749,6 +770,7 @@ export class SaveController {
     if (this.draftToken === undefined) return
     try {
       this.opts.drafts?.clearIf(this.draftToken)
+      if (this.olderToken !== undefined) this.opts.drafts?.clearIf(this.olderToken)
     } catch {
       // see persistNow
     }
@@ -1093,7 +1115,7 @@ export class SaveController {
         // The file the dialog showed.
         this.file = info.after
         this.stale = true
-        this.raise({ kind: 'file', theirs: info.after, mine: info.mine })
+        this.raise({ kind: 'file', theirs: info.after, mine: info.mine, writtenAt: info.writtenAt })
         return Promise.resolve()
       }
     } else if (info?.kind === 'file') {
@@ -1440,7 +1462,7 @@ export class SaveController {
       else {
         // Unless another tab has written a copy of its own under the same key.
         const stored = this.opts.drafts?.tokenOf()
-        if (stored == null || stored === this.draftToken) this.persistNow(true)
+        if (stored == null || stored === this.draftToken || stored === this.olderToken) this.persistNow(true)
       }
     } else if (!this.detached) {
       // More was typed meanwhile: the local draft is rewritten on top of what

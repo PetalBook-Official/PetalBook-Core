@@ -24,6 +24,7 @@ import {
   type DraftContent,
   type KeyValueStorage,
   type StoredDraft,
+  unsentDrafts,
 } from './draftStore'
 import { draftToCreateInput, recoverDraft } from './recoverDraft'
 import { LiveDraft } from './liveDraft'
@@ -58,6 +59,7 @@ class FakeStorage implements KeyValueStorage {
 }
 
 const ID = '01JD3K8Q7Z'
+const DAY = 24 * 60 * 60 * 1000
 const page = (over: Partial<Page> = {}): Page => ({
   id: ID,
   path: 'a.md',
@@ -850,16 +852,53 @@ describe('storage that misbehaves', () => {
     expect(() => clearDraft(ID, null)).not.toThrow()
   })
 
-  it('when storage is full, the oldest drafts of other pages make room', () => {
+  it('when storage is full, the oldest copies the server confirmed make room, whoever wrote them', () => {
     const storage = new FakeStorage()
-    saveDraft('OLD0000001', { ...content, savedAt: Date.now() - 2000, bodyJson: doc('a'.repeat(100)) }, storage)
-    saveDraft('NEW0000002', { ...content, savedAt: Date.now() - 1000, bodyJson: doc('b'.repeat(100)) }, storage)
+    const other = (id: string, age: number, confirmed?: string) =>
+      saveDraft(id, { ...content, savedAt: Date.now() - age, bodyJson: doc('a'.repeat(100)), confirmed }, storage)
+    other('UNSENT0001', 9000)
+    other('OLD0000001', 2000, 'v1')
+    other('NEW0000002', 1000, 'v2')
     storage.setItem('unrelated', 'z'.repeat(50))
-    storage.quota = 600
-    expect(saveDraft(ID, { ...content, bodyJson: doc('c'.repeat(300)) }, storage)).toBe(true)
+    storage.quota = [...storage.data.values()].join('').length + 100
+    expect(saveDraft(ID, content, storage)).toBe(true)
     expect(loadDraft('OLD0000001', storage)).toBeNull()
-    expect(loadDraft(ID, storage)).not.toBeNull()
+    expect(loadDraft('NEW0000002', storage)).not.toBeNull()
+    expect(loadDraft('UNSENT0001', storage)).not.toBeNull()
     expect(storage.getItem('unrelated')).not.toBeNull()
+  })
+
+  it('storage full of texts that were never sent refuses the save and keeps them all', () => {
+    const storage = new FakeStorage()
+    for (const [i, id] of ['A', 'B', 'C'].entries())
+      saveDraft(id, { ...content, savedAt: i, bodyJson: doc(id.repeat(100)) }, storage)
+    const before = new Map(storage.data)
+    storage.quota = [...storage.data.values()].join('').length + 10
+    expect(saveDraft(ID, content, storage)).toBe(false)
+    expect(storage.data).toEqual(before)
+  })
+
+  it('a refused save says so until one is stored, and the copy stored before goes with the text', async () => {
+    const storage = new FakeStorage()
+    const s = session({ storage })
+    s.type({ title: '原标题', body: '存下的' })
+    await vi.advanceTimersByTimeAsync(800)
+    expect(s.controller.keptHere).toBe(true)
+    storage.failSet = true
+    s.type({ title: '原标题', body: '存不下的' })
+    const told = vi.fn()
+    s.controller.subscribe(told)
+    expect(s.controller.persistNow()).toBe(false)
+    expect(s.controller.keptHere).toBe(false)
+    expect(told).toHaveBeenCalled()
+    expect(loadDraft(ID, storage)?.bodyJson).toEqual(doc('存下的'))
+    s.controller.discard()
+    expect(loadDraft(ID, storage)).toBeNull()
+    storage.failSet = false
+    const again = session({ storage })
+    again.type({ title: '原标题', body: '又能存了' })
+    expect(again.controller.persistNow()).toBe(true)
+    expect(again.controller.keptHere).toBe(true)
   })
 
   it('when even that is not enough, it gives up quietly', () => {
@@ -893,26 +932,68 @@ describe('old drafts', () => {
     bodyJson: doc('x'),
   })
 
-  it('a draft older than 30 days is not offered and is removed', () => {
+  const YEAR = 365 * 24 * 60 * 60 * 1000
+
+  it('a copy the server confirmed goes after 30 days', () => {
     const storage = new FakeStorage()
     const now = Date.now()
-    saveDraft(ID, content(now - DRAFT_MAX_AGE_MS - 1000), storage)
+    saveDraft(ID, { ...content(now - DRAFT_MAX_AGE_MS - 1000), confirmed: 'v1' }, storage)
     expect(loadDraft(ID, storage, now)).toBeNull()
     expect(storage.data.size).toBe(0)
-    saveDraft(ID, content(now - DRAFT_MAX_AGE_MS + 60_000), storage)
+    saveDraft(ID, { ...content(now - DRAFT_MAX_AGE_MS + 60_000), confirmed: 'v1' }, storage)
     expect(loadDraft(ID, storage, now)).not.toBeNull()
   })
 
-  it('opening the store drops expired drafts and saved markers of any page, and nothing else', () => {
+  it.each([-YEAR, YEAR])('a text that was never sent stays, whatever the clock says (%s)', (off) => {
     const storage = new FakeStorage()
     const now = Date.now()
-    saveDraft('OLD0000001', content(now - DRAFT_MAX_AGE_MS - 5), storage)
-    saveDraft('NEW0000002', content(now - 1000), storage)
-    storage.setItem(savedMarkerKey('OLD0000001'), JSON.stringify({ rev: 'x', at: now - DRAFT_MAX_AGE_MS - 5 }))
+    saveDraft(ID, content(now + off), storage)
+    draftStoreFor('another', storage)
+    expect(loadDraft(ID, storage, now)?.bodyJson).toEqual(doc('x'))
+  })
+
+  it('a year-old one is shown beside a page that others changed since, with when it was written', () => {
+    const storage = new FakeStorage()
+    const savedAt = Date.now() - YEAR
+    saveDraft(ID, { ...content(savedAt), baseRev: 'rev1' }, storage)
+    const changed = page({ rev: 'rev9', body: '别人的\n' })
+    const p = plan(changed, loadDraft(ID, storage))
+    expect(p).toMatchObject({ kind: 'conflict', unsaved: true, info: { kind: 'file', writtenAt: savedAt } })
+    const theirs = plan({ ...changed, draft: serverDraft({ baseRev: 'rev9' }) }, loadDraft(ID, storage))
+    expect(theirs).toMatchObject({ kind: 'conflict', unsaved: true, info: { kind: 'draft', writtenAt: savedAt } })
+    // Asked about and not answered: as old the next time.
+    const s = session({ page: changed, storage })
+    if (p.kind === 'conflict') s.controller.enterConflict(p.info, p.unsaved)
+    expect(loadDraft(ID, storage)?.savedAt).toBe(savedAt)
+  })
+
+  it('opening the store drops old confirmed copies and saved markers of any page, and nothing else', () => {
+    const storage = new FakeStorage()
+    const now = Date.now()
+    const old = now - DRAFT_MAX_AGE_MS - 5
+    saveDraft('OLD0000001', { ...content(old), confirmed: 'v1' }, storage)
+    saveDraft('AHEAD00001', { ...content(now + YEAR), confirmed: 'v1' }, storage)
+    saveDraft('NEW0000002', { ...content(now - 1000), confirmed: 'v1' }, storage)
+    saveDraft('UNSENT0003', content(old), storage)
+    storage.setItem(savedMarkerKey('OLD0000001'), JSON.stringify({ rev: 'x', at: old }))
     storage.setItem('theme', 'dark')
     draftStoreFor(ID, storage)
-    expect([...storage.data.keys()].sort()).toEqual(['pb.draft.NEW0000002', 'theme'])
+    expect([...storage.data.keys()].sort()).toEqual(['pb.draft.NEW0000002', 'pb.draft.UNSENT0003', 'theme'])
     expect(() => pruneExpired(null)).not.toThrow()
+  })
+
+  it('lists the unsent ones of one person that are a day old, oldest first', () => {
+    const storage = new FakeStorage()
+    const now = Date.now()
+    const put = (user: string, id: string, over: Partial<DraftContent>) =>
+      saveDraft(draftRef(user, 's', id), { ...content(now - YEAR), ...over }, storage)
+    put('a', 'second', { savedAt: now - 2 * DAY })
+    put('a', 'first', {})
+    put('a', 'sent', { confirmed: 'v1' })
+    put('a', 'today', { savedAt: now - 1000 })
+    put('ab', 'other', {})
+    expect(unsentDrafts('a', storage, now).map((d) => d.id)).toEqual(['a/s/first', 'a/s/second'])
+    expect(unsentDrafts('a', null, now)).toEqual([])
   })
 })
 
@@ -950,26 +1031,11 @@ describe('a draft of a format this interface does not know', () => {
     expect(loadDraft(ID, storage)?.token).toBe('mine')
   })
 
-  it('goes 30 days after it was written', () => {
+  it('stays however old it is: nothing says that it was sent', () => {
     const storage = holding(newer)
-    pruneExpired(storage, now - 1000 + DRAFT_MAX_AGE_MS)
-    expect(storage.getItem(main)).toBe(newer)
-    pruneExpired(storage, now - 999 + DRAFT_MAX_AGE_MS)
-    expect(storage.data.size).toBe(0)
+    pruneExpired(storage, now + 400 * DAY)
+    expect([...storage.data]).toEqual([[main, newer]])
   })
-
-  it.each([undefined, 'yesterday', now + 400 * 24 * 3600 * 1000])(
-    'whose time is no use (%s) goes 30 days after it was first met',
-    (savedAt) => {
-      const storage = holding(JSON.stringify({ v: 2, savedAt, text: 'x' }))
-      pruneExpired(storage, now)
-      expect(JSON.parse(storage.getItem(main)!)).toEqual({ v: 2, savedAt, text: 'x', keptAt: now })
-      pruneExpired(storage, now + DRAFT_MAX_AGE_MS)
-      expect(storage.data.size).toBe(1)
-      pruneExpired(storage, now + DRAFT_MAX_AGE_MS + 1)
-      expect(storage.data.size).toBe(0)
-    },
-  )
 
   it('is looked for without reading the own draft again at every save', () => {
     const storage = new FakeStorage()
@@ -996,14 +1062,11 @@ describe('a draft of a format this interface does not know', () => {
     }
   })
 
-  it('makes room after a readable draft of the same age, and after older ones', () => {
-    const storage = new FakeStorage()
-    const unknown = JSON.stringify({ v: 2, savedAt: now - 5000, text: 'x'.repeat(300) })
-    storage.setItem('pb.draft.UNKNOWN001', unknown)
-    saveDraft('READABLE02', { ...mine, savedAt: now - 5000, bodyText: 'y'.repeat(300) }, storage)
-    storage.quota = [...storage.data.values()].join('').length + 100
-    expect(saveDraft(ID, mine, storage)).toBe(true)
-    expect([...storage.data.keys()].sort()).toEqual([main, 'pb.draft.UNKNOWN001'])
+  it('does not make room for another', () => {
+    const storage = holding(newer)
+    storage.quota = newer.length + 10
+    expect(saveDraft('ANOTHER001', mine, storage)).toBe(false)
+    expect([...storage.data]).toEqual([[main, newer]])
   })
 })
 
@@ -1063,6 +1126,17 @@ describe('a page that is gone', () => {
       body: '没存上的话\n',
     })
     expect(loadDraft(ID, storage)).toBeNull()
+  })
+
+  it('recovering leaves what another tab wrote meanwhile', async () => {
+    const storage = new FakeStorage()
+    saveDraft(ID, draft, storage)
+    const create = async () => {
+      saveDraft(ID, { ...draft, token: 'other tab', bodyJson: doc('另一个窗口的') }, storage)
+      return page({ id: '01NEW00000' })
+    }
+    await recoverDraft(ID, draft, { create, toMarkdown: toMd, storage })
+    expect(loadDraft(ID, storage)?.token).toBe('other tab')
   })
 })
 

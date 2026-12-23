@@ -90,7 +90,9 @@ describe('an opened space that the list does not have', () => {
   it('is said to be unread, with a way to ask again, when that read fails', async () => {
     await open()
     const shared = shareSpace(m!.fx, 'editor', '团队')
-    m!.fx.fail('GET', '/api/spaces', 500, { code: 'internal', message: 'it broke' }, { times: 1 })
+    // Neither the list nor the space's own address.
+    for (const url of ['/api/spaces', `/api/spaces/${shared.space}`])
+      m!.fx.fail('GET', url, 500, { code: 'internal', message: 'it broke' }, { times: 1 })
     said = []
     await act(async () => void nav(`/s/${shared.space}`))
     await settle(() => text() === 'failed', 'the failure')
@@ -98,6 +100,18 @@ describe('an opened space that the list does not have', () => {
     await click(document.querySelector('button'))
     await settle(() => text() === 'in 团队', 'the space')
     expect(said).not.toContain(t.editor.spaceMissing)
+  })
+
+  it('is opened by its address though the list could not be read', async () => {
+    await open()
+    const shared = shareSpace(m!.fx, 'editor', '团队')
+    m!.fx.fail('GET', '/api/spaces', 500, { code: 'internal', message: 'it broke' }, { times: 1 })
+    said = []
+    await act(async () => void nav(`/s/${shared.space}`))
+    await settle(() => text() === 'in 团队', 'the space')
+    await later()
+    expect(said).not.toContain(t.editor.spaceMissing)
+    expect(said).not.toContain('failed')
   })
 
   it('is not opened by the way of an administrator while the read of the list has failed', async () => {
@@ -109,13 +123,15 @@ describe('an opened space that the list does not have', () => {
       { entries: ['/s/01FXNOTHERE'], signIn: true, fixtures: { mode: 'accounts' } },
     )
     await settle(() => text() === t.editor.spaceMissing, 'the note')
-    const shared = shareSpace(m.fx, 'editor', '团队')
+    // Not a member's: the space's own address refuses, and only the administration knows it.
+    const other = foreignSpace(m.fx).info.id
+    m.fx.fail('GET', `/api/spaces/${other}`, 403, { code: 'no_permission', message: 'no' })
     m.fx.fail('GET', '/api/spaces', 500, { code: 'internal', message: 'it broke' }, { times: 1 })
     said = []
-    await act(async () => void nav(`/s/${shared.space}`))
+    await act(async () => void nav(`/s/${other}`))
     await later()
     expect(text()).toBe('failed')
-    expect(said).not.toContain('in 团队')
+    expect(said).not.toContain('in 别人的')
   })
 
   it('stays open once a later read of the list answered for one that failed', async () => {

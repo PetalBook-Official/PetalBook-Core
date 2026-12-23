@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Flag, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError } from '@/api/client'
 import { useAddGroup, useEffectiveMembers, useRemoveGroup, useSetGroupRole } from '@/api/hooks'
 import type { EffectiveMember, GroupMember, RoleRef, SpaceInfo } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
@@ -29,9 +28,9 @@ import { t } from '@/i18n'
 import { tmo } from '@/i18n/moderation'
 import { tp } from '@/i18n/people'
 import { tg } from '@/i18n/groups'
+import { groupMemberError } from './memberErrors'
 import { SettingsSection } from './SettingsParts'
 import { spaceRoleName } from '@/lib/roleNames'
-import { tr } from '@/i18n/roles'
 import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import type { RoleOption } from '@/components/people/csvImport'
 import { useNotSaved, useRefusal } from '@/components/layout/useSpaceState'
@@ -39,31 +38,6 @@ import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
 
 const tgs = tg.space
-
-// What a refusal of a group call means, in plain words.
-export function groupMemberError(e: unknown): string {
-  if (!(e instanceof ApiError)) return t.members.failed
-  switch (e.code) {
-    case 'group_not_found':
-    case 'not_found':
-      return tgs.errors.notFound
-    case 'exists':
-      return tgs.errors.exists
-    case 'group_limit':
-      return tgs.errors.limit
-    case 'personal_space':
-      return tgs.errors.personalSpace
-    case 'no_permission':
-      return t.members.noManage
-    // A role the caller may not give in this space, or a group that holds more than they do.
-    case 'forbidden':
-      return (e.body as { reason?: unknown } | undefined)?.reason === 'outranked' ? tr.space.outranked : e.message
-    case 'takeover_required':
-      return tr.space.takeover
-    default:
-      return e.message || t.members.failed
-  }
-}
 
 // The groups that are members of a space, with their roles; whoever may change members
 // also changes them here and adds more (shared spaces only).

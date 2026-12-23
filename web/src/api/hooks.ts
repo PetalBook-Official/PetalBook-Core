@@ -16,6 +16,7 @@ import {
 } from '@tanstack/react-query'
 import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
+import { currentTenantId } from '@/lib/currentTenant'
 import { forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
 import { browserNotifyOn } from '@/lib/browserNotify'
 import { waitForSaves } from '@/editor/saveController'
@@ -69,6 +70,8 @@ import type {
   Remote,
   SessionInfo,
   SignInAnswer,
+  GeneralAccess,
+  SpaceSharing,
   SpaceInfo,
   RoleRef,
   SyncState,
@@ -151,6 +154,10 @@ export const keys = {
   // A space an administrator opens without being a member of it.
   soughtSpace: (space: string) => ['spaceSought', space] as const,
   viewedSpace: (space: string) => ['admin', 'spaces', 'view', space] as const,
+  // A space open to its organization that is not in the list, and the list of those that are open.
+  openedSpace: (space: string) => ['openedSpace', space] as const,
+  openSpaces: ['openSpaces'] as const,
+  sharing: (space: string) => ['space', space, 'sharing'] as const,
   space: (space: string) => ['space', space] as const,
   tree: (space: string) => ['space', space, 'tree'] as const,
   tags: (space: string) => ['space', space, 'tags'] as const,
@@ -305,6 +312,10 @@ function recheck(qc: QueryClient, key: readonly unknown[], notFound: boolean) {
 export function refreshSpaceAccess(qc: QueryClient, space: string | null, notFound: boolean) {
   // The viewed space is only ever asked for by an administrator, and is one request.
   if (space) recheck(qc, keys.viewedSpace(space), notFound)
+  // Only where it was asked: most spaces are in the list and never were. Not while it is being asked: the refusal may be
+  // that request's own answer, and asking again would cancel it and start over without end.
+  if (space && qc.getQueryState(keys.openedSpace(space))?.fetchStatus === 'idle')
+    recheck(qc, keys.openedSpace(space), notFound)
   recheck(qc, keys.spaces, notFound)
 }
 
@@ -351,7 +362,8 @@ export function useRouteSpace(): string | null {
 export const HeldSpace = createContext<string | null>(null)
 
 // A space that is named and is not in the list this tab has may have been shared with the person since the list was
-// read: the list is read once more for that id, and until that read ends nothing says the space is missing. A query, so
+// read: the list is read once more for that id, so that it is in it, and until that read ends nothing says the space is
+// missing. (Its address may answer first, useOpenedSpace; single-user mode and the engine have no such address.) A query, so
 // that all who ask share the read and it is made once for each id; an id the list has had is marked as read, for one
 // that leaves a list was just looked for.
 function useSoughtSpace(id: string | null, list: ReturnType<typeof useSpaces>) {
@@ -435,29 +447,47 @@ export function useActiveSpace(of: string | null = null): {
   // the person's own may still be one an administrator can open.
   const listed = mine.some((s) => s.id === wanted)
   const { seeking, unread } = useSoughtSpace(named, list)
-  const viewed = useViewedSpace(wanted, !!list.data && !!wanted && !listed)
-  const other = useContext(SpaceElsewhere)
-  const elsewhere = !listed && other?.space === wanted ? other : null
+  const outside = !!list.data && !!wanted && !listed
+  // A space open to the person's organization is opened by its address without being in the list. Whether an
+  // administrator may manage it is asked only once it is known not to be one.
+  const byOrganization = useOpenedSpace(wanted, outside)
+  const opened = byOrganization.isEnabled ? byOrganization.data : null
+  const viewed = useViewedSpace(wanted, outside && opened === null)
+  const place = useContext(SpaceElsewhere)
+  const elsewhere = !listed && place?.space === wanted ? place : null
   const away = useSyncExternalStore(onSpaceAway, () => spaceAway)
   const gone = !listed && !elsewhere && !!wanted && away === wanted
   // A view the server says is open adds the permission to read, and nothing else.
   const open = !!openView(viewed.data?.view)
   // It is not used for a space that is in the list after all, nor while the list could not be read: that may yet show
   // the space to be the person's own, and the administrator's way in is not a member's.
-  const way = listed || unread || elsewhere?.failed ? undefined : viewed.data
+  const way = listed || unread ? undefined : viewed.data
   const seen =
     way && open && !way.permissions.includes('read')
       ? { ...way, permissions: [...way.permissions, 'read' as const] }
       : way
-  const spaces = seen ? [...mine, seen] : mine
+  // Its address answers for a space of another organization too. While the settings are still looking for where it is,
+  // or could not go there, it is not opened here (components/spaces/SettingsSpacePlace).
+  const notHere = !!elsewhere && (elsewhere.pending || !!elsewhere.failed)
+  const other = listed || notHere ? null : (opened ?? seen)
+  const spaces = other ? [...mine, other] : mine
   const id = named ?? (wanted && spaces.some((s) => s.id === wanted) ? wanted : (spaces[0]?.id ?? null))
   // What is already there is not lost by a later read of it that fails. (A query that is not asked any more keeps its
-  // old error: hence `listed`.)
-  const asked = list.data === undefined ? list : !listed && viewed.data === undefined ? viewed : null
+  // old error: hence `listed` and `opened`.)
+  const asked =
+    list.data === undefined
+      ? list
+      : listed || opened
+        ? null
+        : opened === undefined
+          ? byOrganization
+          : viewed.data === undefined
+            ? viewed
+            : null
   // That the space could not be gone to says more than what asking for it here said.
   const broken = elsewhere?.failed
     ? { error: elsewhere.failed, refetch: elsewhere.retry }
-    : asked?.error || listed
+    : asked?.error || listed || opened
       ? asked
       : unread
   const failed = broken?.error
@@ -466,9 +496,40 @@ export function useActiveSpace(of: string | null = null): {
   return {
     id,
     spaces,
-    resolving: list.isPending || seeking || viewed.isLoading || !!elsewhere?.pending || gone,
+    resolving:
+      list.isPending ||
+      (seeking && !opened) ||
+      byOrganization.isLoading ||
+      viewed.isLoading ||
+      !!elsewhere?.pending ||
+      gone,
     failed,
   }
+}
+
+// A space the person can open and does not have in their list: one that is open to their organization. Kept in its own
+// query, never put into the list. null: it is not such a space (or not any longer).
+function useOpenedSpace(space: string | null, wanted: boolean) {
+  const session = useSession().data
+  const accounts = session?.mode === 'accounts'
+  // Held by an emergency proof, the organization's administration is open and nothing of its spaces is.
+  const tenant = tenantOfClient(useQueryClient()) ?? currentTenantId()
+  const emergency = session?.user?.tenants?.find((x) => x.id === tenant)?.verify?.code === 'emergency_scope'
+  return useQuery({
+    queryKey: keys.openedSpace(space ?? ''),
+    enabled: wanted && accounts && !emergency && !!space,
+    staleTime: Infinity,
+    refetchOnWindowFocus: 'always',
+    retryOnMount: useUnwatched(keys.openedSpace(space ?? '')),
+    queryFn: async ({ signal }): Promise<SpaceInfo | null> => {
+      try {
+        return (await api.openedSpace(space ?? '', signal)).space
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null
+        throw e
+      }
+    },
+  })
 }
 
 // An administrator may do everything in every space, but a space they are not a
@@ -1202,7 +1263,7 @@ export function useCreateSpace() {
     mutationFn: (input: string | CreateSpaceInput) =>
       typeof input === 'string'
         ? api.createSpace(input)
-        : api.createSpace(input.name, input.inbox, input.sync, input.mode),
+        : api.createSpace(input.name, input.inbox, input.sync, input.mode, input.general),
     // Another space, in the same list order the server gives: personal first, then by name.
     onSuccess: (space, input) => {
       qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
@@ -1318,6 +1379,7 @@ function applySpaceIcon(qc: QueryClient, id: string, icon: SpaceIcon | null) {
     spaces: (prev?.spaces ?? []).map((s) => (s.id === id ? { ...s, icon } : s)),
   }))
   qc.setQueryData<SpaceInfo | null | undefined>(keys.viewedSpace(id), (prev) => (prev ? { ...prev, icon } : prev))
+  qc.setQueryData<SpaceInfo | null | undefined>(keys.openedSpace(id), (prev) => (prev ? { ...prev, icon } : prev))
 }
 
 // A space that changed (name, inbox) in the list, and in the cache of the one an
@@ -1327,6 +1389,7 @@ function spaceChanged(qc: QueryClient, space: SpaceInfo) {
     spaces: (prev?.spaces ?? []).map((s) => (s.id === space.id ? space : s)),
   }))
   qc.setQueryData<SpaceInfo | null | undefined>(keys.viewedSpace(space.id), (prev) => (prev ? space : prev))
+  qc.setQueryData<SpaceInfo | null | undefined>(keys.openedSpace(space.id), (prev) => (prev ? space : prev))
 }
 
 export function useAccount(enabled = true) {
@@ -2593,3 +2656,72 @@ function useNotificationMarks<V>(call: (v: V) => Promise<{ unread: number }>) {
 export const useMarkNotificationsRead = () => useNotificationMarks((ids: string[]) => api.markNotificationsRead(ids))
 export const useMarkAllNotificationsRead = () =>
   useNotificationMarks((kind: string | undefined) => api.markAllNotificationsRead(kind))
+
+// --- sharing (docs/api.md, "Sharing: a space open to its organization") ----------------------------------------------
+
+export function useSharing(space: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.sharing(space),
+    queryFn: ({ signal }) => api.sharing(space, signal),
+    enabled: enabled && space !== '',
+    staleTime: 10_000,
+  })
+}
+
+export function useSetSharing(space: string) {
+  const qc = useQueryClient()
+  // What a change of the access changes elsewhere: the marks of the lists, the members' line, the list of open spaces.
+  const changed = () => {
+    void qc.invalidateQueries({ queryKey: keys.spaces })
+    void qc.invalidateQueries({ queryKey: keys.openSpaces })
+    void qc.invalidateQueries({ queryKey: keys.openedSpace(space) })
+    void qc.invalidateQueries({ queryKey: keys.members(space) })
+  }
+  return useMutation({
+    mutationFn: (general: GeneralAccess) => api.setSharing(space, general),
+    onSuccess: (v) => {
+      qc.setQueryData(keys.sharing(space), v)
+      changed()
+    },
+    // A limit that came in between is in the refusal; anything else is read again.
+    onError: (e) => {
+      const current = e instanceof ApiError ? (e.body as { current?: SpaceSharing } | undefined)?.current : undefined
+      if (current) qc.setQueryData(keys.sharing(space), current)
+      else void qc.invalidateQueries({ queryKey: keys.sharing(space) })
+    },
+  })
+}
+
+export function useOpenSpaces(q: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: [...keys.openSpaces, q],
+    initialPageParam: '',
+    queryFn: ({ pageParam, signal }) => api.openSpaces({ q: q || undefined, cursor: pageParam || undefined }, signal),
+    getNextPageParam: (last) => last.next || undefined,
+    // The words typed change the list in place.
+    placeholderData: keepPreviousData,
+    enabled,
+    staleTime: 10_000,
+  })
+}
+
+// Adds an open space to the person's list, or takes it out.
+export function useAddSpace() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, add }: { id: string; add: boolean }) => (add ? api.addSpace(id) : api.unaddSpace(id)),
+    // A space being looked at keeps what is known of it while the list is read again: the page stays where it is.
+    onMutate: ({ id, add }) => {
+      const listed = qc.getQueryData<{ spaces: SpaceInfo[] }>(keys.spaces)?.spaces.find((s) => s.id === id)
+      if (!add && listed) qc.setQueryData(keys.openedSpace(id), { ...listed, added: false, pinned: false })
+    },
+    // Both lists are read before it is done: a row of the open ones draws from the two.
+    onSettled: async (_none, _error, { id }) => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: keys.spaces }),
+        qc.invalidateQueries({ queryKey: keys.openSpaces }),
+      ])
+      void qc.invalidateQueries({ queryKey: keys.openedSpace(id) })
+    },
+  })
+}

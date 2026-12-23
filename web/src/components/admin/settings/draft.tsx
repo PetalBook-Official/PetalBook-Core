@@ -16,6 +16,18 @@ import { ApiError } from '@/api/client'
 import { isAsking, onMayLeave } from '@/lib/leaving'
 import { addressSlug } from '@/lib/orgAddress'
 import { UnsendableValueError, usePutSetting } from '@/api/admin'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import type { Question } from '@/components/sharing/widening'
+import { tsh } from '@/i18n/sharing'
 import { needsCapabilityConfirm, useCapabilityConfirm } from '../CapabilityConfirm'
 import { tt } from '@/i18n/tenants'
 import { SaveBar } from './SaveBar'
@@ -49,6 +61,8 @@ export interface DraftRow {
   // The id of an entry of the page this one depends on: if that one was refused or canceled in the same Save, this one
   // is not sent and stays changed (turning off the borrowing of the site's mail, when the own mail server was refused).
   after?: () => string | undefined
+  // What is asked before the change is sent (it opens something); not sent, and kept, where the answer is no.
+  ask?: () => Question | null
 }
 
 // What a form that is not a row of settings (its own request, or several) gives the page: `prepare` takes what is typed
@@ -204,6 +218,27 @@ export function SettingsDraft({
     send.current = put.mutateAsync
   })
 
+  // A change that opens something is asked about before it is sent, one question at a time.
+  const [asking, setAsking] = useState<{ q: Question; open: boolean } | null>(null)
+  const reply = useRef<((ok: boolean) => void) | null>(null)
+  const answered = useCallback((ok: boolean) => {
+    const r = reply.current
+    reply.current = null
+    setAsking((a) => a && { ...a, open: false })
+    r?.(ok)
+  }, [])
+  const askFirst = useCallback(
+    (q: Question) =>
+      new Promise<boolean>((resolve) => {
+        reply.current?.(false)
+        reply.current = resolve
+        setAsking({ q, open: true })
+      }),
+    [],
+  )
+  // A page that goes, or turns to another organization, answers no.
+  useEffect(() => () => answered(false), [organization, answered])
+
   // A feature in use is switched off only after its preview and a second confirmation. The question is the page's, not
   // the row's, so a row drawn anew while it is open changes nothing; it is answered by the dialog (done or canceled),
   // or as canceled when the page goes.
@@ -281,13 +316,19 @@ export function SettingsDraft({
       // What every changed row comes to, taken before the first request: a request moves what the others show (a row
       // may be drawn anew with the server's new values), and what is sent is what was there when Save was pressed. A
       // form that is changed in several parts is one job under all their ids.
-      type Job = { ids: string[]; change?: RowChange; run?: () => Promise<boolean>; after?: string }
+      type Job = {
+        ids: string[]
+        change?: RowChange
+        run?: () => Promise<boolean>
+        after?: string
+        question?: Question | null
+      }
       const jobs: Job[] = []
       const ofBlock = new Map<Registered, Job>()
       for (const id of inPageOrder(now.current)) {
         const row = rows.current.get(id)
         if (!row) continue
-        if ('change' in row) jobs.push({ ids: [id], change: row.change(), after: row.after?.() })
+        if ('change' in row) jobs.push({ ids: [id], change: row.change(), after: row.after?.(), question: row.ask?.() })
         else {
           const known = ofBlock.get(row)
           if (known) known.ids.push(id)
@@ -333,6 +374,7 @@ export function SettingsDraft({
           failed.push(id)
           continue
         }
+        if (job.question && !((await askFirst(job.question)) && turn.current === at)) continue
         try {
           const r = await send.current(change)
           saved(id, r.affected)
@@ -375,7 +417,7 @@ export function SettingsDraft({
       busy.current = false
       setSaving(false)
     }
-  }, [store, confirmChange])
+  }, [store, confirmChange, askFirst])
 
   const reset = useCallback((id: string) => store.clear((x) => x === id), [store])
   const discard = useCallback(() => {
@@ -394,6 +436,20 @@ export function SettingsDraft({
       <div className={className} data-slot={slot}>
         {children}
         {capability.dialog}
+        <AlertDialog open={asking?.open ?? false} onOpenChange={(open) => !open && answered(false)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{asking?.q.title}</AlertDialogTitle>
+              <AlertDialogDescription>{asking?.q.text}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{tsh.cancel}</AlertDialogCancel>
+              <Button type="button" onClick={() => answered(true)}>
+                {asking?.q.confirm}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         <SaveBar count={changed.size} saving={saving} onSave={() => void save()} onDiscard={discard} />
       </div>
       <LeaveGuard count={changed.size} />
@@ -436,18 +492,33 @@ export function useRowEdit<E extends object>(id: string) {
 // A row's side of the draft: it reports whether it is changed, and gives the page the request its change comes to.
 // Returns whether the page owns the saving (otherwise the row shows a Save button of its own), and whether it is being
 // saved.
-export function useDraftRow(id: string, changed: boolean, change: () => RowChange, after?: string) {
+export function useDraftRow(
+  id: string,
+  changed: boolean,
+  change: () => RowChange,
+  after?: string,
+  ask?: () => Question | null,
+) {
   const draft = useSettingsDraft()
   const latest = useRef(change)
   const latestAfter = useRef(after)
+  const latestAsk = useRef(ask)
   useEffect(() => {
     latest.current = change
     latestAfter.current = after
+    latestAsk.current = ask
   })
   const register = draft?.register
   const setChanged = draft?.setChanged
   // The page asks whatever the row is now, not what it was when it registered.
-  const stable = useMemo<DraftRow>(() => ({ change: () => latest.current(), after: () => latestAfter.current }), [])
+  const stable = useMemo<DraftRow>(
+    () => ({
+      change: () => latest.current(),
+      after: () => latestAfter.current,
+      ask: () => latestAsk.current?.() ?? null,
+    }),
+    [],
+  )
   useEffect(() => register?.(id, stable), [register, id, stable])
   useEffect(() => {
     setChanged?.(id, changed)

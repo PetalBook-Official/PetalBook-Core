@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { click, installDomShims, mount, type FxMounted } from '@/testing/harness'
 import type { ConflictInfo } from '@/editor/saveController'
 import { t } from '@/i18n'
-import { compareFields, compareText, LONG_LINE, rowsOf, type Row } from './conflictCompare'
+import { blocksOf, compareFields, compareText, LONG_LINE, rowsOf, type Row } from './conflictCompare'
 import { ConflictDialog } from './ConflictDialog'
 
 // Only what differs is shown, with how much is left out, until the full text is asked for.
@@ -127,6 +127,47 @@ describe('the conflict dialog, folded', () => {
     expect(d.toggle()!.hasAttribute('aria-expanded')).toBe(false)
     expect(d.dialog.querySelectorAll('[data-body] > div')).toHaveLength(80)
     expect(d.dialog.querySelector('[data-gap]')).toBeNull()
+  })
+
+  // The rows of the text of this side as they are drawn: `[..]` is one colored block, `|` a break in it, `_` a blank row.
+  const drawn = async (mine: string, theirs: string, all = false) => {
+    const d = await open(info({ body: mine }, theirs))
+    if (all) await click(d.toggle()!)
+    const rows = [...d.dialog.querySelector('[data-body]')!.children] as HTMLElement[]
+    const line = (e: Element) => e.textContent!.trim() || '_'
+    return rows.map((r) => {
+      if (r.hasAttribute('data-gap')) return '...'
+      return r.hasAttribute('data-differs')
+        ? `[${[...r.querySelectorAll('[data-line]')].map(line).join('|')}]`
+        : line(r)
+    })
+  }
+
+  it.each([
+    ['a blank line before a new paragraph is not colored', 'a\n\nnew\nz', 'a\nz', ['a', '_', '[new]', 'z']],
+    ['nor one after it', 'a\nnew\n\nz', 'a\nz', ['a', '[new]', '_', 'z']],
+    ['one between two new lines is', 'a\n\nnew\n\nmore\n\nz', 'a\nz', ['a', '_', '[new|_|more]', '_', 'z']],
+    ['lines of spaces are blank', 'a\n  \nnew\nz', 'a\nz', ['a', '_', '[new]', 'z']],
+    ['blank lines alone still show', 'a\n\n\nz', 'a\nz', ['a', '[_|_]', 'z']],
+    ['at the start of the box there is no blank row', '\nnew\nz', 'z', ['[new]', 'z']],
+    ['nor at its end', 'a\n\nnew\n\n', 'a', ['a', '_', '[new]']],
+  ])('%s', async (_, mine, theirs, rows) => {
+    expect(await drawn(mine, theirs)).toEqual(rows)
+  })
+
+  it('draws a changed run beside what is left out, and all of it in the full text', async () => {
+    const theirs = numbered(12)
+    const mine = [...theirs.slice(0, 6), '', 'new', '', ...theirs.slice(6)]
+    const rows = ['line 5', 'line 6', '_', '[new]', '_', 'line 7', 'line 8']
+    expect(await drawn(mine.join('\n'), theirs.join('\n'))).toEqual(['...', ...rows, '...'])
+    await m!.unmount()
+    expect(await drawn(mine.join('\n'), theirs.join('\n'), true)).toHaveLength(15)
+  })
+
+  it('leaves no blank row between a changed run and what is left out', () => {
+    const line = (text: string, differs = true): Row => ({ kind: 'line', text, differs })
+    const gap: Row = { kind: 'gap', count: 3 }
+    expect(blocksOf([gap, line(''), line('x'), line(''), gap])).toEqual([gap, { kind: 'run', lines: ['x'] }, gap])
   })
 
   it('shows no text when only the title differs, and says so', async () => {
