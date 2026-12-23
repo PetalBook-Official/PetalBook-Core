@@ -162,6 +162,59 @@ describe('the name in the bar of a document on a phone', () => {
   })
 })
 
+describe('the name in the bar, in the real editor', () => {
+  class Seeing {
+    static all: Seeing[] = []
+    done = false
+    seen: Element[] = []
+    say: IntersectionObserverCallback
+    options: IntersectionObserverInit
+    constructor(say: IntersectionObserverCallback, options: IntersectionObserverInit) {
+      this.say = say
+      this.options = options
+      Seeing.all.push(this)
+    }
+    observe(el: Element) {
+      this.seen.push(el)
+    }
+    unobserve() {}
+    disconnect() {
+      this.done = true
+    }
+  }
+
+  it('watches the big title under the bar and the tools', async () => {
+    const real = globalThis.IntersectionObserver
+    globalThis.IntersectionObserver = Seeing as unknown as typeof IntersectionObserver
+    const before = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.tagName === 'HEADER') return 56
+        return this.classList.contains('sticky') ? 40 : 0
+      },
+    })
+    try {
+      app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
+      await editor()
+      const mine = () => Seeing.all.filter((o) => !o.done && o.seen.some((e) => e.matches('textarea.pb-title'))).at(-1)
+      await settle(() => mine()?.options.rootMargin?.startsWith('-96px ') === true, 'the title watched')
+      const o = mine()!
+      await act(async () =>
+        o.say(
+          [{ isIntersecting: false, boundingClientRect: { bottom: 0 } } as IntersectionObserverEntry],
+          o as unknown as IntersectionObserver,
+        ),
+      )
+      expect(document.querySelector('header [data-slot="bar-page-title"]')!.className).not.toContain('invisible')
+    } finally {
+      globalThis.IntersectionObserver = real
+      if (before) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', before)
+      else delete (HTMLElement.prototype as { offsetHeight?: unknown }).offsetHeight
+    }
+  })
+})
+
 describe('a wide screen that is mainly touched', () => {
   const wide = { width: 1024, coarse: true }
   const after = () => [

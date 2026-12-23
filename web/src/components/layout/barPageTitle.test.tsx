@@ -62,7 +62,8 @@ afterEach(async () => {
 })
 
 let type: (s: string) => void
-function Page({ tool }: { tool?: boolean }) {
+function Page({ tool, inScroller }: { tool?: boolean; inScroller?: boolean }) {
+  const scroller = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLDivElement>(null)
   const [under, setUnder] = useState<HTMLElement | null>(null)
   const [text, setText] = useState('Old name')
@@ -70,14 +71,16 @@ function Page({ tool }: { tool?: boolean }) {
   return (
     <>
       <header>
-        <BarPageTitle of={title} under={under} text={text} />
+        <BarPageTitle of={title} under={under} within={inScroller ? scroller : null} text={text} />
       </header>
       {tool && <div data-tool ref={setUnder} />}
-      <div ref={title}>title</div>
+      <div data-scroller ref={scroller}>
+        <div ref={title}>title</div>
+      </div>
     </>
   )
 }
-async function mount(tool?: boolean) {
+async function mount(tool?: boolean, inScroller?: boolean) {
   host = document.createElement('div')
   document.body.append(host)
   Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
@@ -87,7 +90,7 @@ async function mount(tool?: boolean) {
     },
   })
   root = createRoot(host)
-  await act(async () => root.render(<Page tool={tool} />))
+  await act(async () => root.render(<Page tool={tool} inScroller={inScroller} />))
 }
 const name = () => host.querySelector('[data-slot="bar-page-title"]')!
 const shown = () => !name().className.split(' ').includes('invisible')
@@ -120,14 +123,28 @@ describe('the page’s name beside Back', () => {
 
   it('counts what lies under the bar, and looks again when the heights change', async () => {
     await mount(true)
-    expect(Seeing.all.at(-1)!.options.rootMargin).toBe('-96px 0px 0px 0px')
+    expect(Seeing.all.at(-1)!.options.rootMargin).toBe('-96px 0px 1000000px 0px')
     tall = 64
     await act(async () => Sizing.all.at(-1)!.say())
-    expect(Seeing.all.at(-1)!.options.rootMargin).toBe('-104px 0px 0px 0px')
+    expect(Seeing.all.at(-1)!.options.rootMargin).toBe('-104px 0px 1000000px 0px')
     expect(Seeing.all.slice(0, -1).every((o) => o.done)).toBe(true)
     // The big title is not drawn in the source view: a box of nothing, above the bar.
     await see(false, 0)
     expect(shown()).toBe(true)
+  })
+
+  // With the keyboard's shell open the page scrolls in a scroller of its own, which clips the title.
+  it('watches inside the page’s own scroller while the page scrolls in one', async () => {
+    await mount(false, true)
+    const o = Seeing.all.at(-1)!
+    const scroller = host.querySelector<HTMLElement>('[data-scroller]')!
+    expect(o.options.root).toBe(scroller)
+    expect(o.options.rootMargin).toBe('0px 0px 1000000px 0px')
+    scroller.getBoundingClientRect = () => new DOMRect(0, 56, 0, 200)
+    await see(false, 40)
+    expect(shown()).toBe(true)
+    await see(true, 90)
+    expect(shown()).toBe(false)
   })
 
   it('is what is typed', async () => {
@@ -141,6 +158,7 @@ describe('the page’s name beside Back', () => {
     await mount()
     const classes = name().className.split(' ')
     for (const c of [
+      'transition-[opacity,translate,visibility]',
       'duration-base',
       'motion-reduce:transition-none',
       'truncate',

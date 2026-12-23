@@ -3,14 +3,16 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 // A page's name in the top bar of a phone, beside Back: there while the big title has scrolled out of view, gone while it
 // can be seen. It is always in place, unseen, and cut with an ellipsis, so that its coming and going changes nothing of
 // the bar's fit. `of` is the big title; `under` is what is stuck under the bar and covers the page too (the editor's
-// tools), if there is such a thing now.
+// tools), if there is such a thing now; `within` is the scroller the page scrolls in, while it is not the window.
 export function BarPageTitle({
   of,
   under,
+  within,
   text,
 }: {
   of: RefObject<HTMLElement | null>
   under?: HTMLElement | null
+  within?: RefObject<HTMLElement | null> | null
   text: string
 }) {
   const [away, setAway] = useState(false)
@@ -21,7 +23,9 @@ export function BarPageTitle({
     const bar = self.current?.closest('header')
     if (!title || !bar || typeof IntersectionObserver === 'undefined') return
     let seen: IntersectionObserver | null = null
-    // How far down the page is covered, and the title watched against what is left of the screen.
+    // How far down the page is covered, and the title watched against what is left of the screen. A scroller clips
+    // the title itself, and a margin does not reach past that: then it is watched against the scroller.
+    const scroller = within?.current ?? null
     const look = () => {
       seen?.disconnect()
       const cover = bar.offsetHeight + (under?.offsetHeight ?? 0)
@@ -29,9 +33,12 @@ export function BarPageTitle({
         (entries) => {
           const e = entries[entries.length - 1]
           // Above the cover, and not merely further down the page than the screen reaches.
-          setAway(!e.isIntersecting && e.boundingClientRect.bottom <= cover)
+          const top = scroller ? scroller.getBoundingClientRect().top : cover
+          setAway(!e.isIntersecting && e.boundingClientRect.bottom <= top)
         },
-        { rootMargin: `-${cover}px 0px 0px 0px` },
+        // The area watched reaches far below the screen: a jump from below it to above the cover, or back, is then a
+        // change that is reported.
+        { root: scroller, rootMargin: `${scroller ? '0px' : `-${cover}px`} 0px 1000000px 0px` },
       )
       seen.observe(title)
     }
@@ -44,7 +51,7 @@ export function BarPageTitle({
       sizes?.disconnect()
       seen?.disconnect()
     }
-  }, [of, under])
+  }, [of, under, within])
 
   return (
     <span
