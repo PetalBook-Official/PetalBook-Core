@@ -34,7 +34,7 @@ describe('SaveIndicator when the remote cannot be reached', () => {
     expect(html).toContain('远端仓库现在连不上')
     expect(html).not.toContain('保存失败')
   })
-  it('says the text is still in this browser when the server has not got it', () => {
+  it('says the text is still on this device when the server has not got it', () => {
     const html = renderToStaticMarkup(
       <SaveIndicator
         snapshot={failed(new ApiError(503, 'unavailable', 'x'))}
@@ -44,7 +44,7 @@ describe('SaveIndicator when the remote cannot be reached', () => {
         onOpenConflict={noop}
       />,
     )
-    expect(html).toContain('无法连接远端，内容仍在本机')
+    expect(html).toContain('无法连接远端，内容仍在此设备上')
   })
   it.each(['unavailable', 'network', 'quota_exceeded', 'file_too_large'] as const)(
     'text the browser refused to keep is said to be on this page alone (%s)',

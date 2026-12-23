@@ -25,8 +25,8 @@ export type Row = { kind: 'line'; text: string; differs: boolean } | { kind: 'ga
 // The rows as they are drawn: lines that differ and follow one another are one block.
 export type Block = { kind: 'gap'; count: number } | { kind: 'line'; text: string } | { kind: 'run'; lines: string[] }
 
-// A block begins and ends with words, so that its colour lies evenly around them: a blank line that came with them is
-// drawn plain, and not at all at an edge of the box or beside lines left out. Of blank lines alone all are coloured.
+// A block begins and ends with words, so that its color lies evenly around them: a blank line that came with them is
+// drawn plain, and not at all at an edge of the box or beside lines left out. Of blank lines alone all are colored.
 export function blocksOf(rows: Row[]): Block[] {
   const blocks: Block[] = []
   const plain = (lines: string[]) => blocks.push(...lines.map((text) => ({ kind: 'line' as const, text })))

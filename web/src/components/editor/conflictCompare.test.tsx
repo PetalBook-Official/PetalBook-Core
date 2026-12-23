@@ -129,7 +129,7 @@ describe('the conflict dialog, folded', () => {
     expect(d.dialog.querySelector('[data-gap]')).toBeNull()
   })
 
-  // The rows of the text of this side as they are drawn: `[..]` is one coloured block, `|` a break in it, `_` a blank row.
+  // The rows of the text of this side as they are drawn: `[..]` is one colored block, `|` a break in it, `_` a blank row.
   const drawn = async (mine: string, theirs: string, all = false) => {
     const d = await open(info({ body: mine }, theirs))
     if (all) await click(d.toggle()!)
@@ -144,7 +144,7 @@ describe('the conflict dialog, folded', () => {
   }
 
   it.each([
-    ['a blank line before a new paragraph is not coloured', 'a\n\nnew\nz', 'a\nz', ['a', '_', '[new]', 'z']],
+    ['a blank line before a new paragraph is not colored', 'a\n\nnew\nz', 'a\nz', ['a', '_', '[new]', 'z']],
     ['nor one after it', 'a\nnew\n\nz', 'a\nz', ['a', '[new]', '_', 'z']],
     ['one between two new lines is', 'a\n\nnew\n\nmore\n\nz', 'a\nz', ['a', '_', '[new|_|more]', '_', 'z']],
     ['lines of spaces are blank', 'a\n  \nnew\nz', 'a\nz', ['a', '_', '[new]', 'z']],
