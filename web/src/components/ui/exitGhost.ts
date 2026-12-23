@@ -88,10 +88,16 @@ export function showSpinner(ghost: Element, opacity: string) {
 }
 
 // How far everything in an element is scrolled, by its place in it: a copy starts at the top.
-function scrolls(el: HTMLElement): [number, number, number][] {
+export function scrolls(el: HTMLElement): [number, number, number][] {
   return [el, ...el.querySelectorAll('*')].flatMap((x, i) =>
     x.scrollTop || x.scrollLeft ? [[i, x.scrollTop, x.scrollLeft] as [number, number, number]] : [],
   )
+}
+
+export function scrollTo(copy: HTMLElement, scrolled: [number, number, number][]) {
+  if (scrolled.length === 0) return
+  const all = [copy, ...copy.querySelectorAll('*')]
+  for (const [i, top, left] of scrolled) Object.assign(all[i]!, { scrollTop: top, scrollLeft: left })
 }
 
 // The component a sheet's popup and backdrop are drawn by. It stays through an ordinary exit; when it goes itself, it
@@ -168,8 +174,7 @@ export function useExitGhost(owner?: ExitOwner, popup = false) {
         ghost.dataset.exitGhost = ''
         if (begun !== null) ghost.style.transitionDelay = ghost.style.animationDelay = `${-Math.round(begun)}ms`
         document.body.appendChild(ghost)
-        const copies = [ghost, ...ghost.querySelectorAll('*')]
-        for (const [i, top, left] of scrolled) Object.assign(copies[i]!, { scrollTop: top, scrollLeft: left })
+        scrollTo(ghost, scrolled)
         // One frame in the open look, so that a transition has something to start from; then the closed one.
         void ghost.offsetWidth
         ghost.setAttribute('data-closed', '')

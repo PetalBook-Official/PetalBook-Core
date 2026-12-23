@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogTitle } from '@/components/
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { exitGhostSwitch } from '@/components/ui/exitGhost'
+import { exitGhostSwitch, useExitGhost } from '@/components/ui/exitGhost'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
@@ -130,10 +130,12 @@ function Page() {
       <Dialog open={open === name} onOpenChange={to(name)} asks={asks} busy={busy}>
         <DialogContent {...more} aria-label={name}>
           <DialogTitle>{name}</DialogTitle>
+          <div data-list />
         </DialogContent>
       </Dialog>
     )
   const byHand = useLayer(open === 'hand', () => setOpen(''))
+  const ghost = useExitGhost()
   return (
     <main>
       {['dialog', 'low', 'full', 'left', 'right', 'bottom', 'top', 'hand'].map((n) => (
@@ -150,7 +152,19 @@ function Page() {
           </SheetContent>
         </Sheet>
       ))}
-      {open === 'hand' && <div data-by-hand data-back-way="down" ref={(el) => byHand.take('popup', el)} />}
+      {open === 'hand' && (
+        <div
+          data-by-hand
+          data-open
+          data-back-way="down"
+          ref={(el) => {
+            byHand.take('popup', el)
+            ghost(el)
+          }}
+        >
+          <div data-list />
+        </div>
+      )}
       <AlertDialog open={b} onOpenChange={set}>
         <AlertDialogContent>
           <AlertDialogTitle>b</AlertDialogTitle>
@@ -326,6 +340,28 @@ describe('a layer under the finger', () => {
   })
 })
 
+describe('what is in a layer that is unmounted at once', () => {
+  it('stays scrolled as it was in the copy', async () => {
+    unmounts = true
+    await boot()
+    await press('open dialog')
+    document.querySelector('[data-list]')!.scrollTop = 300
+    await backing('begin', 0.5)
+    await navBack()
+    expect(document.querySelector('[data-exit-ghost] [data-list]')!.scrollTop).toBe(300)
+  })
+
+  it('also where its owner stays: it is off the page before the layer is told, and scrolled no longer', async () => {
+    await boot()
+    await press('open hand')
+    const list = document.querySelector('[data-list]')!
+    Object.defineProperty(list, 'scrollTop', { get: () => (list.isConnected ? 300 : 0) })
+    await backing('begin', 0.5)
+    await navBack()
+    expect(document.querySelector('[data-exit-ghost] [data-list]')!.scrollTop).toBe(300)
+  })
+})
+
 describe('a gesture that is given up', () => {
   it('springs back from where it is, and leaves nothing', async () => {
     await boot()
@@ -383,6 +419,50 @@ describe('a gesture that is given up', () => {
     expect(on(el)).toHaveLength(1)
     await backing('move', 1)
     expect(at(on(el)[0]).y).toBe(200)
+  })
+})
+
+describe('a layer taken hold of again', () => {
+  // Where it is on its way back, by the frames it moves between.
+  const half = async (name: string) => {
+    await boot()
+    await press(`open ${name}`)
+    await backing('begin', 0.5)
+    await backing('cancel')
+    on(popup())[0]!.progress = 0.2
+    return at(on(popup())[0], 0.2)
+  }
+
+  it('from the other edge does not jump, and goes with the finger from there', async () => {
+    const was = await half('full')
+    expect(was.x).toBe(156)
+    await backing('begin', 0, 'right')
+    expect(at(on(popup())[0])).toEqual(was)
+    await backing('move', 1, 'right')
+    expect(at(on(popup())[0]).x).toBe(-300)
+    // Given up before it has moved: back from there too.
+    await backing('cancel', 1, 'right')
+    expect(at(on(popup())[0], 1)).toEqual(STILL)
+  })
+
+  it('and given up before it has moved goes back from there', async () => {
+    const was = await half('full')
+    await backing('begin', 0, 'right')
+    await backing('cancel', 0, 'right')
+    expect(at(on(popup())[0], 0)).toEqual(was)
+    expect(at(on(popup())[0], 1)).toEqual(STILL)
+  })
+
+  it('does not jump when it has something to lose by now', async () => {
+    let dirty = false
+    asks = () => dirty
+    const was = await half('low')
+    expect(was.y).toBe(80)
+    dirty = true
+    await backing('begin', 0)
+    expect(at(on(popup())[0])).toEqual(was)
+    await backing('move', 1)
+    expect(at(on(popup())[0]).y).toBe(16)
   })
 })
 
@@ -602,6 +682,70 @@ describe('what back would do, told to a shell that goes back from page to page',
     await navBack()
     await wait(40)
     expect(window.location.pathname).toBe('/one')
+  })
+
+  it('goes back one page for two that come at once, and never out of the app', async () => {
+    await boot({ calls })
+    await goTo('/two')
+    const go = vi.spyOn(window.history, 'go')
+    await act(async () => {
+      shell!.emit('nav.back', {})
+      shell!.emit('nav.back', {})
+    })
+    await wait(80)
+    expect(go.mock.calls).toEqual([[-1]])
+    expect(window.location.pathname).toBe('/one')
+    // It has arrived: the next page is gone back from as before.
+    await goTo('/two')
+    await navBack()
+    await wait(60)
+    expect(window.location.pathname).toBe('/one')
+  })
+
+  it('goes back one page for one that comes while the page’s own back is under way', async () => {
+    width = 1024
+    await boot({ calls })
+    await goTo('/two')
+    const go = vi.spyOn(window.history, 'go')
+    await act(async () => {
+      away(-1)
+      shell!.emit('nav.back', {})
+    })
+    await wait(80)
+    expect(go.mock.calls).toEqual([[-1]])
+  })
+
+  it('counts a layer opened with a mouse on a wide screen: such a shell gets every back', async () => {
+    width = 1100
+    await boot({ calls })
+    await goTo('/two')
+    await goTo(-1)
+    await press('open dialog')
+    expect(last()).toEqual({ does: 'web', asks: false })
+    expect(shell!.calls.filter((c) => c.name === 'nav.layers').at(-1)!.payload).toEqual({ open: true })
+    await navBack()
+    expect(popup()).toBeNull()
+  })
+
+  it('is the page’s again once a touch from the edge that scrolled, and closed a menu, has ended', async () => {
+    await boot({ calls })
+    await act(async () => setB(true))
+    await wait(5)
+    const touch = (type: string) =>
+      act(
+        async () =>
+          void window.dispatchEvent(
+            Object.assign(new Event(type), { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 5 }),
+          ),
+      )
+    await touch('pointerdown')
+    await act(async () => setB(false))
+    await touch('pointercancel')
+    await wait(5)
+    expect(last()).toEqual({ does: 'web', asks: false })
+    await touch('touchend')
+    await wait(5)
+    expect(last()).toEqual({ does: 'none', asks: false })
   })
 
   it('says that a layer asks, as it is when the finger comes down', async () => {

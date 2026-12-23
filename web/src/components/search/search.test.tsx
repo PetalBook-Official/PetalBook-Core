@@ -148,6 +148,12 @@ describe('the search dialog', () => {
     await settle(() => TIME_GROUPS.some((g) => dialog()!.textContent!.includes(t.search.groups[g])), 'groups')
   })
 
+  // The copy that is seen while it closes empties every other field.
+  it('keeps what was typed while it closes', async () => {
+    await openSearch()
+    expect(input().hasAttribute('data-ghost-text')).toBe(true)
+  })
+
   it('says so when nothing matches, and offers the full results page', async () => {
     await openSearch()
     await search('这个词不会出现xyz')

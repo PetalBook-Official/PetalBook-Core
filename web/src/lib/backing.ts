@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, type Ref } from 'react'
-import { exits } from '@/components/ui/exitGhost'
+import { exits, scrolls, scrollTo } from '@/components/ui/exitGhost'
 import { EASE, motionOk, MS } from './motion'
 import { onNavBacking, type NavBacking } from './shell'
 
@@ -87,7 +87,8 @@ const SILENCE = 1000
 // The length of the held animation: its moment is how far the layer has gone, in thousandths.
 const SPAN = 1000
 
-// A layer on its way: at `at` (0: in its place, 1: at `full`), held there, springing back, or leaving for `end`.
+// A layer on its way between two looks: under the finger, `at` of the way from where it was taken hold of to `full`;
+// springing back; or leaving for `end`.
 interface Moved {
   popup: HTMLElement
   scrim: HTMLElement | null
@@ -95,10 +96,12 @@ interface Moved {
   end: Look
   // How far the finger's progress goes to reach `full`: a panel narrower than the window is out before the finger is.
   reach: number
-  // Where it was when the finger took hold of it (it was still springing back).
-  base: number
+  from: Look
+  to: Look
   at: number
   running: Animation[]
+  // How what is in it was scrolled as it closed: a copy starts at the top.
+  scrolled: ReturnType<typeof scrolls>
   now: 'held' | 'back' | 'leaving'
 }
 
@@ -148,6 +151,8 @@ function looks(popup: HTMLElement, edge: NavBacking['edge'], stays: boolean) {
 
 function play(m: Moved, from: Look, to: Look, timing: KeyframeAnimationOptions) {
   const before = m.running
+  m.from = from
+  m.to = to
   m.running = [m.popup.animate([popupFrame(from), popupFrame(to)], { fill: 'both', ...timing })]
   if (m.scrim) m.running.push(m.scrim.animate([scrimFrame(from), scrimFrame(to)], { fill: 'both', ...timing }))
   for (const a of before) a.cancel()
@@ -157,34 +162,37 @@ function stop(m: Moved) {
   m.running = []
 }
 
-// How far it is now, also on its way back.
-function where(m: Moved): number {
-  if (m.now !== 'back') return m.at
-  return m.at * (1 - (m.running[0]?.effect?.getComputedTiming().progress ?? 1))
-}
+// Where it is now, also on its way back.
+const where = (m: Moved): Look =>
+  mix(m.from, m.to, m.now === 'held' ? m.at : (m.running[0]?.effect?.getComputedTiming().progress ?? 1))
+const inPlace = (l: Look) => (Object.keys(REST) as (keyof Look)[]).every((k) => l[k] === REST[k])
 
 function takeHold(layer: BackingLayer, edge: NavBacking['edge']): Moved | null {
   const { popup, scrim } = layer.parts
   if (!popup?.isConnected || !motionOk()) return null
   const before = moving.get(layer)
-  const base = before ? where(before) : 0
+  // Still springing back: from where it is, whichever way it goes now.
+  const from = before ? where(before) : REST
+  const look = looks(popup, edge, layer.stays())
   const m: Moved = {
     popup,
     scrim,
-    ...looks(popup, edge, layer.stays()),
-    base,
-    at: base,
+    ...look,
+    from,
+    to: look.full,
+    at: 0,
     running: before?.running ?? [],
+    scrolled: scrolls(popup),
     now: 'held',
   }
-  play(m, REST, m.full, { duration: SPAN })
+  play(m, from, m.full, { duration: SPAN })
   for (const a of m.running) a.pause()
   moving.set(layer, m)
   return m
 }
 
 function moveTo(m: Moved, progress: number) {
-  m.at = Math.min(1, progress / m.reach + m.base * (1 - progress))
+  m.at = Math.min(1, progress / m.reach)
   for (const a of m.running) a.currentTime = m.at * SPAN
 }
 
@@ -195,12 +203,13 @@ function springBack(layer: BackingLayer, m: Moved, ms: number = MS.base): () => 
     stop(m)
     if (moving.get(layer) === m) moving.delete(layer)
   }
+  const from = where(m)
   m.now = 'back'
-  if (m.at === 0) {
+  if (inPlace(from)) {
     done()
     return done
   }
-  play(m, mix(REST, m.full, m.at), REST, { duration: ms, easing: EASE.enter })
+  play(m, from, REST, { duration: ms, easing: EASE.enter })
   const mine = m.running[0]!
   mine.onfinish = () => m.running[0] === mine && done()
   return done
@@ -209,9 +218,11 @@ function springBack(layer: BackingLayer, m: Moved, ms: number = MS.base): () => 
 const leavesIn = () => ({ duration: MS.base, easing: EASE.enter, fill: 'both' }) as const
 
 function leave(m: Moved) {
-  m.at = where(m)
+  const from = where(m)
   m.now = 'leaving'
-  play(m, mix(REST, m.full, m.at), m.end, leavesIn())
+  // Once it is off the page, as where its owner stays, nothing of it is scrolled: then as the finger found it.
+  if (m.popup.isConnected) m.scrolled = scrolls(m.popup)
+  play(m, from, m.end, leavesIn())
   const parts = [m.popup, m.scrim] as const
   parts.forEach((el, part) => {
     if (!el) return
@@ -234,9 +245,10 @@ function forget(m: Moved) {
 function goesOn(m: Moved, part: 0 | 1, copy: HTMLElement) {
   const frame = part ? scrimFrame : popupFrame
   const real = m.running[part]
-  const a = copy.animate([frame(mix(REST, m.full, m.at)), frame(m.end)], leavesIn())
+  const a = copy.animate([frame(m.from), frame(m.to)], leavesIn())
   if (real?.currentTime != null) a.currentTime = real.currentTime
   real?.cancel()
+  if (!part) scrollTo(copy, m.scrolled)
   // What is in it has been seen long since: in a copy its own fades would begin again.
   for (const inner of copy.getAnimations?.({ subtree: true }) ?? [])
     if (
@@ -262,6 +274,12 @@ export function layerGone(layer: BackingLayer) {
   if (m) leave(m)
 }
 
+/** What was a layer has not closed, but stands in the page from now on (the window became wide): nothing of it moves. */
+export function standsNow({ popup }: LayerParts) {
+  const m = popup && leaving.get(popup)
+  if (m) forget(m)
+}
+
 /** What the gesture under way is for: a layer; null, one that is gone; undefined, there is none, or it is not a layer's. */
 export const aimedAt = (): BackingLayer | null | undefined => gesture?.layer
 
@@ -284,21 +302,21 @@ export function closeBy(layer: BackingLayer, act: () => void) {
     asking = undefined
   }
   const moved = gesture?.layer === layer ? gesture.moved : null
-  if (!moved || moved.at === 0 || !layer.stays()) {
+  if (!moved || inPlace(where(moved)) || !layer.stays()) {
     act()
     // It is still there after all.
     return letGo()
   }
   clearTimeout(gesture!.silence)
   gesture = undefined
-  const inPlace = springBack(layer, moved, MS.fast)
+  const settleNow = springBack(layer, moved, MS.fast)
   whenOver?.()
   // Seen in its place, that is: a browser may be late with the motion, and the question stops the page as it was painted
   // last.
   const mine = { timer: setTimeout(settled, MS.fast) }
   asking = mine
   function settled() {
-    inPlace()
+    settleNow()
     const ask = () => {
       if (asking !== mine) return
       clearTimeout(mine.timer)

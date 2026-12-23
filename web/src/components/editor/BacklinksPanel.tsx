@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { FileText, Loader2, X } from 'lucide-react'
 import { useBacklinks, useUrls } from '@/api/hooks'
@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Arrive, Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
+import { standsNow } from '@/lib/backing'
 import { useLayer } from '@/lib/layers'
 import { ExcerptText } from '@/components/files/ExcerptText'
 
@@ -36,6 +37,10 @@ export default function BacklinksPanel({
   })
   // It goes with the finger of a phone's back.
   const parts = useLayer(overlay && !leaving, onClose)
+  // Beside the page now, also when that came about under the finger (a tablet that is turned).
+  useLayoutEffect(() => {
+    if (!overlay) standsNow(parts)
+  }, [overlay, parts])
   const ref = useRef<HTMLElement>(null)
   const panel = useCallback(
     (el: HTMLElement | null) => {
@@ -68,7 +73,7 @@ export default function BacklinksPanel({
           data-testid="backlinks-backdrop"
           aria-hidden="true"
           onClick={onClose}
-          className={`fixed inset-0 top-(--topbar-h) z-30 bg-black/30 duration-fast animate-in fade-in-0 ${leaving ? 'animate-out fill-mode-forwards fade-out-0' : ''}`}
+          className={`fixed inset-0 top-(--topbar-h) z-30 bg-black/30 duration-fast animate-in fade-in-0 ${leaving ? 'pointer-events-none animate-out fill-mode-forwards fade-out-0' : ''}`}
         />
       )}
       <aside
