@@ -259,6 +259,22 @@ describe('putting a scroll back', () => {
     expect(y).toBe(10)
   })
 
+  it('ends when the window gets another width, where that scroll is another place', () => {
+    const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(411)
+    restoreScroll(800)
+    // Only a scrollbar.
+    width.mockReturnValue(396)
+    y = 10
+    resized()
+    expect(y).toBe(800)
+    vi.stubGlobal('innerWidth', 914)
+    y = 10
+    resized()
+    expect(y).toBe(10)
+    width.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
   it('ends at once when the person does something', () => {
     restoreScroll(800)
     window.dispatchEvent(new Event('touchstart'))
