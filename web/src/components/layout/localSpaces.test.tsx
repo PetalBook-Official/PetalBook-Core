@@ -373,7 +373,7 @@ describe('removing, with the answer still on its way', () => {
     await left(fx)
   })
 
-  it('goes to the space left when the dialog was cancelled', async () => {
+  it('goes to the space left when the dialog was canceled', async () => {
     const { fx, answer } = await confirm()
     await click(button(t.spaces.cancel))
     await settle(closed, 'the dialog closed')
