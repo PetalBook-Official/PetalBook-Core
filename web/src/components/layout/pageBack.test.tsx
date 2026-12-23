@@ -239,6 +239,22 @@ describe('the bar’s title on a phone’s page without Back', () => {
   })
 })
 
+describe('the least widths on the bar’s last step', () => {
+  it('gives the middle column less on the step the bar itself is on', async () => {
+    app = await openApp((fx) => `${base(fx)}/recent`)
+    await settle(() => document.querySelector('header[data-centered]') !== null, 'the bar')
+    // (`fold-4:` reaches what is in the bar, not the bar.)
+    expect(document.querySelector('header[data-fold]')!.className).toContain('data-[fold=4]:grid-cols-')
+  })
+
+  it('does not let the room for a name beside Back grow with large text past what the screen has', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
+    await editor()
+    const slot = document.querySelector('header [data-slot="bar-title"]')!.className
+    expect(slot).toContain('fold-4:min-w-[min(7rem,max(4rem,33vw))]')
+  })
+})
+
 describe('whether there is a page before', () => {
   let said = false
   function Probe() {

@@ -40,4 +40,4 @@ export const topBarBack =
  *  takes the free room, moves off the middle and is then cut. Columns cannot overlap: it is never over a button. (The
  *  least widths still overflow a bar that is too narrow, which is what folds it: TopBar.) */
 export const topBarCentered =
-  'grid! grid-rows-1 grid-cols-[minmax(max-content,1fr)_minmax(7rem,auto)_minmax(max-content,1fr)] fold-4:grid-cols-[minmax(max-content,1fr)_minmax(4rem,auto)_minmax(max-content,1fr)]'
+  'grid! grid-rows-1 grid-cols-[minmax(max-content,1fr)_minmax(7rem,auto)_minmax(max-content,1fr)] data-[fold=4]:grid-cols-[minmax(max-content,1fr)_minmax(4rem,auto)_minmax(max-content,1fr)]'
