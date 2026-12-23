@@ -302,7 +302,60 @@ export const mathToMarkdown = {
   handlers: { math: mathBlock, inlineMath, escapedDollar: escapedDollarHandler },
 }
 
+// Commands whose braced argument is an address: a `%` in it is only a character.
+const ADDRESS = /\\(?:href|url|includegraphics)(?![A-Za-z])[ \t\n]*/y
+const VERB = /\\verb(?:\*(?=[^\n])|(?![A-Za-z*\n]))/y
+
+// The index after the group that opens at `s[from]`, or the length of `s` when it is not closed.
+function groupEnd(s: string, from: number, open: string, close: string): number {
+  let depth = 0
+  for (let i = from; i < s.length; i++) {
+    if (s[i] === '\\') i++
+    else if (s[i] === open) depth++
+    else if (s[i] === close && --depth === 0) return i + 1
+  }
+  return s.length
+}
+
+// For each place, where its character comes next on the same line.
+function nextSame(s: string): number[] {
+  const next = new Array<number>(s.length).fill(-1)
+  const seen = new Map<string, number>()
+  for (let i = s.length - 1; i >= 0; i--) {
+    if (s[i] === '\n') seen.clear()
+    next[i] = seen.get(s[i]) ?? -1
+    seen.set(s[i], i)
+  }
+  return next
+}
+
 // A formula on one line, for a table cell. A TeX comment runs to the end of its line: it is left out, or it would
-// take what followed it along.
-export const texOnOneLine = (value: string) =>
-  value.replace(/(?<!\\)((?:\\\\)*)%.*(?:\r\n?|\n)/g, '$1 ').replace(/\r\n?|\n/g, ' ')
+// take what followed it along. One pass, so that no formula takes longer than it is long.
+export function texOnOneLine(value: string): string {
+  const s = value.replace(/\r\n?/g, '\n')
+  if (!s.includes('\n')) return s
+  const next = s.includes('\\verb') ? nextSame(s) : []
+  let out = ''
+  let from = 0 // what is before it is in `out`
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '%') {
+      const end = s.indexOf('\n', i)
+      if (end < 0) break
+      out += `${s.slice(from, i)} `
+      from = end + 1
+      i = end
+    } else if (s[i] === '\\') {
+      VERB.lastIndex = ADDRESS.lastIndex = i
+      if (VERB.test(s)) {
+        const close = next[VERB.lastIndex]
+        i = close > 0 ? close : VERB.lastIndex - 1
+      } else if (ADDRESS.test(s)) {
+        let at = ADDRESS.lastIndex
+        if (s[at] === '[') at = groupEnd(s, at, '[', ']')
+        while (/[ \t\n]/.test(s[at] ?? '')) at++
+        i = (s[at] === '{' ? groupEnd(s, at, '{', '}') : at) - 1
+      } else i++
+    }
+  }
+  return (out + s.slice(from)).replace(/\n/g, ' ')
+}

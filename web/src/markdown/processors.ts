@@ -35,8 +35,8 @@ export const parser = unified()
   .use(remarkCjkFriendlyStrike, { singleTilde: false })
   .use(remarkMath)
 
-// Reads which blocks a text is, and nothing inside them: for text of unknown origin, which the constructs within a
-// line can make very slow to read.
+// Reads which blocks a text is, and nothing inside them: for the first line of pasted text, which the constructs
+// within a line can make very slow to read.
 export const blockParser = unified()
   .use(remarkParse)
   .use(function blocksOnly(this: Processor) {
@@ -84,6 +84,8 @@ export const printer = unified()
     toMarkdownExtensions(this).push({
       handlers: {
         footnoteReference,
+        // See `keepReferences` in toMdast.ts.
+        escapedColon: () => '\\:',
         footnoteDefinition: (node: any, parent: any, state: any, info: any) =>
           `[^${node.identifier}]` +
           base({ ...node, identifier: 'x', label: 'x' }, parent, state, info).slice('[^x]'.length),

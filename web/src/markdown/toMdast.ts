@@ -14,6 +14,8 @@ interface Item {
   marks: Mark[]
   // The text starts a line, where two dollar signs would open a block formula.
   lineStart?: boolean
+  // What is written after the text, where a formula that opens in it could close.
+  rest?: string
 }
 
 const sameMark = (a: Mark, b: Mark) =>
@@ -26,8 +28,27 @@ function inlineToMdast(nodes: DocJSON[] = []): MdNode[] {
     node: n,
     marks: (n.marks ?? []).filter((m) => m.type !== 'code' && m.type !== 'escapedDollar'),
     lineStart: i === 0 || nodes[i - 1].type === 'hardBreak',
+    rest: n.text?.includes('$')
+      ? nodes
+          .slice(i + 1)
+          .map(roughly)
+          .join('')
+      : '',
   }))
   return nest(items)
+}
+
+// About what a node is written as, as far as dollar signs go.
+function roughly(node: DocJSON): string {
+  if (node.marks?.some((m) => m.type === 'escapedDollar')) return 'x'
+  if (node.type === 'text') return node.marks?.some((m) => m.type === 'code') ? `\`${node.text}\`` : node.text!
+  if (node.type === 'mathInline') {
+    const fence = node.attrs!.display ? '$$' : '$'
+    return fence + node.attrs!.value + fence
+  }
+  if (node.type === 'footnoteRef') return `[^${node.attrs!.id}]`
+  if (node.type === 'rawInline') return node.attrs!.value
+  return node.type === 'hardBreak' ? '\n' : 'x'
 }
 
 function nest(items: Item[]): MdNode[] {
@@ -36,7 +57,7 @@ function nest(items: Item[]): MdNode[] {
   while (i < items.length) {
     const item = items[i]
     if (item.marks.length === 0) {
-      out.push(...[leaf(item.node, item.lineStart)].flat())
+      out.push(...[leaf(item.node, item.lineStart, item.rest)].flat())
       i++
       continue
     }
@@ -121,7 +142,7 @@ function startsMath(value: string, escaped: Set<number>): number {
   return -1
 }
 
-function textNodes(value: string, escapedAll: boolean, lineStart: boolean): MdNode[] {
+function textNodes(value: string, escapedAll: boolean, lineStart: boolean, rest = ''): MdNode[] {
   if (!value.includes('$')) return [{ type: 'text', value }]
   const escaped = new Set<number>()
   if (escapedAll) for (let i = 0; i < value.length; i++) if (value[i] === '$') escaped.add(i)
@@ -132,7 +153,9 @@ function textNodes(value: string, escapedAll: boolean, lineStart: boolean): MdNo
       escaped.add(i + 1)
     }
   }
-  for (let at = startsMath(value, escaped); at >= 0; at = startsMath(value, escaped)) {
+  for (;;) {
+    const at = startsMath(value + rest, escaped)
+    if (at < 0 || at >= value.length) break
     escaped.add(at)
     if (value[at + 1] === '$') escaped.add(at + 1)
   }
@@ -148,7 +171,7 @@ function textNodes(value: string, escapedAll: boolean, lineStart: boolean): MdNo
   return out
 }
 
-function leaf(node: DocJSON, lineStart = false): MdNode | MdNode[] {
+function leaf(node: DocJSON, lineStart = false, rest = ''): MdNode | MdNode[] {
   switch (node.type) {
     case 'text': {
       const marks = node.marks ?? []
@@ -157,6 +180,7 @@ function leaf(node: DocJSON, lineStart = false): MdNode | MdNode[] {
         node.text ?? '',
         marks.some((m) => m.type === 'escapedDollar'),
         lineStart,
+        rest,
       )
     }
     case 'mathInline':
@@ -182,12 +206,22 @@ function trimTrailingBreaks(children: MdNode[]): MdNode[] {
   return children
 }
 
+// A reference that starts a line, with a colon after it, would be read as the start of a note: the colon is escaped.
+function keepReferences(children: MdNode[]): MdNode[] {
+  return children.flatMap((node, i) => {
+    const before = children[i - 2]
+    const starts = children[i - 1]?.type === 'footnoteReference' && (!before || before.type === 'break')
+    if (!starts || node.type !== 'text' || !node.value.startsWith(':')) return [node]
+    return [{ type: 'escapedColon' }, { ...node, value: node.value.slice(1) }]
+  })
+}
+
 export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false } = {}): MdNode[] {
   const out: MdNode[] = []
   for (const [index, node] of nodes.entries()) {
     switch (node.type) {
       case 'paragraph': {
-        const children = trimTrailingBreaks(inlineToMdast(node.content))
+        const children = keepReferences(trimTrailingBreaks(inlineToMdast(node.content)))
         if (children.length) out.push({ type: 'paragraph', children })
         // The editor requires a list item to start with a paragraph. When
         // that paragraph is empty and a non-paragraph follows, the item really

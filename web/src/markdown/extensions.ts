@@ -11,29 +11,59 @@ import { CjkBold, CjkCode, CjkItalic, CjkStrike } from './inputRules'
 import { blockParser } from './processors'
 import type { MdNode } from './types'
 
-// One piece of HTML inside a line, as CommonMark has it: a tag, a comment, an instruction, a declaration or CDATA.
-// A pattern and not the parser, whose time on pasted text has no useful bound.
-const INLINE_HTML = new RegExp(
+// One tag or declaration inside a line, as CommonMark has it. A pattern and not the parser, whose time on pasted text
+// has no useful bound.
+const INLINE_TAG = new RegExp(
   '^<(?:' +
     [
       `[A-Za-z][A-Za-z0-9-]*(?:[ \\t\\r\\n]+[A-Za-z_:][\\w.:-]*(?:[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:[^ \\t\\r\\n"'=<>\`]+|'[^']*'|"[^"]*"))?)*[ \\t\\r\\n]*/?>`,
       '/[A-Za-z][A-Za-z0-9-]*[ \\t\\r\\n]*>',
-      '!--(?:-?>|(?:(?!-->)[\\s\\S])*-->)',
-      '\\?(?:(?!\\?>)[\\s\\S])*\\?>',
       '![A-Za-z][^>]*>',
-      '!\\[CDATA\\[(?:(?!\\]\\]>)[\\s\\S])*\\]\\]>',
     ].join('|') +
     ')$',
 )
+// Comments, instructions and CDATA end at the first end mark. Found by search: a pattern runs out of stack on a long one.
+const MARKED = [
+  ['<!--', '-->'],
+  ['<![CDATA[', ']]>'],
+  ['<?', '?>'],
+]
+function isInlineHtml(value: string): boolean {
+  const marked = MARKED.find(([open]) => value.startsWith(open))
+  if (!marked) return INLINE_TAG.test(value)
+  if (value.startsWith('<!-->') || value.startsWith('<!--->')) return value === '<!-->' || value === '<!--->'
+  const [open, end] = marked
+  const at = value.indexOf(end, open.length)
+  return at >= 0 && at === value.length - end.length
+}
+
+// Where the HTML block that `text` starts can end before a blank line does: after this mark.
+function endMark(text: string): RegExp | null {
+  if (/^ {0,3}<(?:script|pre|style|textarea)(?=[ \t\n>]|$)/i.test(text)) return /<\/(?:script|pre|style|textarea)>/gi
+  if (/^ {0,3}<!--/.test(text)) return /-->/g
+  if (/^ {0,3}<\?/.test(text)) return /\?>/g
+  if (/^ {0,3}<!\[CDATA\[/.test(text)) return /\]\]>/g
+  return /^ {0,3}<![A-Za-z]/.test(text) ? />/g : null
+}
 
 // Whether `value` is one piece of HTML: a chip inside a line, or a block of its own.
-function isHtml(value: string, inline: boolean): boolean {
+export function isHtml(value: string, inline: boolean): boolean {
   // A blank line would end the paragraph a chip is in.
-  if (inline) return INLINE_HTML.test(value) && !/\n[ \t]*\r?\n/.test(value)
+  if (inline) return isInlineHtml(value) && !/\n[ \t]*\r?\n/.test(value)
   // Cheap first, for large pastes.
   if (!/^ {0,3}</.test(value)) return false
-  const { children } = blockParser.parse(value) as MdNode
-  return children?.length === 1 && children[0].type === 'html'
+  const text = value.replace(/\r\n?/g, '\n')
+  // The parser is asked about the first line only, whether it starts a block of HTML. Where that block ends is
+  // searched for here: what came after it would be other blocks, which can be very slow to read.
+  const { children } = blockParser.parse(text.split('\n', 1)[0]) as MdNode
+  if (children?.[0]?.type !== 'html') return false
+  const mark = endMark(text)
+  // `<!-->` ends with the dashes it starts with.
+  if (mark) mark.lastIndex = text.indexOf('<') + 2
+  const end = mark ? (mark.exec(text) ? mark.lastIndex : -1) : text.search(/\n[ \t]*\n/)
+  if (end < 0) return true
+  const rest = mark ? text.indexOf('\n', end) : end
+  return rest < 0 || !/[^ \t\n]/.test(text.slice(rest))
 }
 
 // Raw HTML is kept verbatim and shown as an opaque chip/block.
@@ -131,9 +161,11 @@ export const EscapedDollar = Mark.create({
   parseHTML: () => [{ tag: 'span[data-escaped-dollar]' }],
   renderHTML: () => ['span', { 'data-escaped-dollar': '' }, 0],
 })
-// A footnote label that survives being written: no spaces, brackets, backslashes, pipes or `&`.
+// A footnote label as the reader takes it: up to 999 characters, no spaces, and a bracket only after a backslash.
+const LABEL = /^(?:\\[\\[\]]|[^ \t\r\n[\]\\]|\\(?![\\[\]]|$))+$/
+const isLabel = (id: string) => id.length <= 999 && LABEL.test(id)
 const footnoteTag = (tag: string, attribute: string) => () => [
-  { tag, getAttrs: (el: HTMLElement) => (/^[^\s[\]\\|&]+$/.test(el.getAttribute(attribute) ?? '') ? null : false) },
+  { tag, getAttrs: (el: HTMLElement) => (isLabel(el.getAttribute(attribute) ?? '') ? null : false) },
 ]
 const FootnoteRef = Node.create({
   name: 'footnoteRef',

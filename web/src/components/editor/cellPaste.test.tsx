@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import { paste } from '@/markdown/testTyping'
-import { parser } from '@/markdown/processors'
+import { blockParser, parser } from '@/markdown/processors'
+import { isHtml } from '@/markdown/extensions'
+import { texOnOneLine } from '@/markdown/math'
 import { destroyEditors } from '@/testing/editors'
 import { cursorIn, markdownOf, pageEditor } from './pageTestKit'
 
@@ -140,7 +142,7 @@ describe('copied HTML that is not what it says', () => {
     expect(editor.state.doc.textContent).not.toBe('')
   })
 
-  it.each(['', ' ', 'a b', 'a]b', '[a', 'a\\', 'a|b', 'a&b'])('a footnote id %j is refused', (id) => {
+  it.each(['', ' ', 'a b', 'a]b', '[a', 'a\\', 'a\\\\[', 'x'.repeat(1000)])('a footnote id %j is refused', (id) => {
     const editor = into(`<p>t<sup data-footnote-ref="${id}">n</sup></p><aside data-footnote-def="${id}">d</aside>`)
     expect(values(editor, 'footnoteRef')).toEqual([])
     expect(values(editor, 'footnoteDef')).toEqual([])
@@ -184,7 +186,65 @@ describe('crafted text claiming to be raw', () => {
   })
 })
 
+describe('pasted HTML blocks', () => {
+  it.each([
+    `<div>\n\n${'>'.repeat(50)}`,
+    `<x\n${'>'.repeat(50)}`,
+    `<!-- a -->\n${'>'.repeat(50)}`,
+    `<pre></pre>\n${'>'.repeat(50)}`,
+  ])('%j is refused, and no more than its first line is parsed', (value) => {
+    const parse = vi.spyOn(blockParser, 'parse')
+    expect(isHtml(value, false)).toBe(false)
+    for (const [text] of parse.mock.calls) expect(String(text)).not.toContain('\n')
+    parse.mockRestore()
+  })
+
+  it.each([
+    '<div>\nx\n</div>\n',
+    '<!-- a\n\n-->',
+    '<!-->',
+    '<?a\n\nb?>',
+    '<!X\n\n>',
+    '<![CDATA[\n\n]]>',
+    '<PRE>\n\n</Pre> x',
+    '<a href="x">\ny',
+  ])('%j is one block', (value) => {
+    expect(isHtml(value, false)).toBe(true)
+    expect(parser.parse(value)).toMatchObject({ children: [{ type: 'html' }] })
+  })
+
+  it('a very large comment inside a line is read without failing', () => {
+    const long = 'a'.repeat(20_000_000)
+    for (const [open, end] of [
+      ['<!--', '-->'],
+      ['<?', '?>'],
+      ['<![CDATA[', ']]>'],
+    ]) {
+      expect(isHtml(open + long + end, true)).toBe(true)
+      expect(isHtml(open + end + long + end, true)).toBe(false)
+    }
+  })
+})
+
 describe('a formula put on one line', () => {
+  it.each([
+    ['\\href{http://a/b%20c}{x}\n+y', '\\href{http://a/b%20c}{x} +y'],
+    ['\\url{a%b}\nz', '\\url{a%b} z'],
+    ['\\verb|%|\nz', '\\verb|%| z'],
+    ['\\verb*+%+ % c\nz', '\\verb*+%+  z'],
+    ['\\includegraphics[height=1em]{a%20b}\nz % c', '\\includegraphics[height=1em]{a%20b} z % c'],
+    ['\\url{a\\}%}\r\n% c\r\nz', '\\url{a\\}%}  z'],
+  ])('%j keeps a percent sign that is no comment', (value, line) => {
+    expect(texOnOneLine(value)).toBe(line)
+  })
+
+  it('takes no longer than the formula is long', () => {
+    for (const unit of ['%', '\\url{', '\\verb|', '\\includegraphics[']) {
+      const value = `a\n${unit.repeat(100_000)}`
+      expect(texOnOneLine(value)).toBe(`a ${unit.repeat(100_000)}`)
+    }
+  })
+
   it.each([
     ['a % c\nb', 'a  b'],
     ['a % c\n% d\nb', 'a   b'],
@@ -209,6 +269,63 @@ describe('a footnote label typed with a backslash', () => {
     expect(once.length).toBeLessThanOrEqual(md.length)
     expect(docToMarkdown(markdownToDoc(once))).toBe(once)
   })
+})
+
+describe('a footnote label the reader accepts', () => {
+  const page = (label: string) => `See[^${label}] this.\n\n[^${label}]: The note.\n`
+
+  it.each(['r&d', 'a|b', 'a\\*b', 'c\\\\', 'a\\]b', '&amp;', 'a\u00a0b'])('%j is copied and pasted', (label) => {
+    const editor = pageEditor()
+    paste(editor, copyOf(page(label)))
+    expect(markdownOf(editor)).toBe(markdownOf(pageEditor(page(label))))
+    expect(values(editor, 'footnoteRef')).toHaveLength(1)
+    expect(values(editor, 'footnoteDef')).toHaveLength(1)
+  })
+
+  it('is copied and pasted in a table cell', () => {
+    const md = '| a |\n| --- |\n| x[^r&d] y[^p\\|q] |\n\n[^r&d]: One.\n\n[^p\\|q]: Two.\n'
+    const editor = pageEditor()
+    paste(editor, copyOf(md))
+    expect(markdownOf(editor)).toBe(md)
+  })
+
+  it('is pasted into a cell', () => {
+    const editor = inCell()
+    paste(editor, { html: '<sup data-footnote-ref="r&amp;d">r&amp;d</sup>', text: 'x' })
+    expect(values(editor, 'footnoteRef')).toEqual(['r&d'])
+  })
+})
+
+describe('a footnote reference that could be read as something else', () => {
+  it.each(['[^1]\\: x\n\n[^1]: n\n', 'a\\\n[^1]\\: x\n\n[^1]: n\n', '> [^1]\\:x\n\n[^1]: n\n'])(
+    '%j keeps its colon and its note',
+    (md) => {
+      expect(markdownOf(pageEditor(md))).toBe(md)
+    },
+  )
+
+  it.each([
+    ['$5', 'a$b', ''],
+    ['$5', '1', ' z$'],
+  ])('%j before a reference %j and %j is not a formula', (before, id, after) => {
+    const editor = pageEditor(`[^${id}]: n\n`)
+    const content = [
+      { type: 'text', text: before },
+      { type: 'footnoteRef', attrs: { id } },
+      ...(after ? [{ type: 'text', text: after }] : []),
+    ]
+    editor.commands.insertContentAt(0, { type: 'paragraph', content })
+    const again = pageEditor(markdownOf(editor))
+    expect(values(again, 'footnoteRef')).toEqual([id])
+    expect(values(again, 'mathInline')).toEqual([])
+  })
+
+  it.each(['$5 and $x$, see [^1]: y\n\n[^1]: n\n', '*$5* for $$y$$.\n', '$5 **now** $$y$$, then `$`.\n'])(
+    'leaves a price before a formula as it was: %j',
+    (md) => {
+      expect(markdownOf(pageEditor(md))).toBe(md)
+    },
+  )
 })
 
 describe('marks round a footnote or a line break', () => {
