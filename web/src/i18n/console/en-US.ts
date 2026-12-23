@@ -56,6 +56,8 @@ export const consoleEn: ConsoleMessages = {
       help: 'Critical: something is broken now. Warning: it will break soon or needs a decision. Notice: waiting for a person. Open a row to see examples.',
       moreRows: (n: string) => `${n} more`,
       in: (name) => `in ${name}`,
+      other: 'Something else needs attention',
+      otherItems: 'other items',
       kinds: {
         syncFailed: 'Sync failed',
         remoteOffline: 'Remote unreachable',

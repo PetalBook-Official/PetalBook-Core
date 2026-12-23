@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import { favoriteKey, useFavorites, useOrderFavorites, useRemoveFavorite } from '@/api/hooks'
 import type { Favorite } from '@/api/types'
-import { moved } from '@/lib/favorites'
+import { moved, shownFavorite } from '@/lib/favorites'
 import { useOrderedList } from '@/lib/useOrderedList'
 import { t } from '@/i18n'
 
@@ -12,7 +12,8 @@ export function useFavoriteList(enabled = true) {
   const list = useFavorites(enabled)
   const order = useOrderFavorites()
   const remove = useRemoveFavorite()
-  const items: Favorite[] = useMemo(() => list.data?.items ?? [], [list.data])
+  const all: Favorite[] = useMemo(() => list.data?.items ?? [], [list.data])
+  const items = useMemo(() => all.filter(shownFavorite), [all])
   const keys = useMemo(() => items.map(favoriteKey), [items])
 
   const reorder = useCallback(
@@ -20,9 +21,12 @@ export function useFavoriteList(enabled = true) {
       const next = moved(items, from, to)
       if (!next) return
       // Not by the call's own `onError`: that is not called once another space is shown.
-      order.mutateAsync(next).catch(() => toast.error(t.fav.reorderFailed))
+      // Those that are not shown are sent too, each in its place.
+      let i = 0
+      const whole = all.map((f) => (shownFavorite(f) ? next[i++] : { kind: f.kind, target: f.target }))
+      order.mutateAsync(whole).catch(() => toast.error(t.fav.reorderFailed))
     },
-    [items, order],
+    [all, items, order],
   )
   const { moveBy, dragProps, keyProps } = useOrderedList(keys, reorder, 'application/x-petalbook-favorite')
   const clear = (f: Favorite) => void remove.mutateAsync(f).catch(() => toast.error(t.fav.failed))

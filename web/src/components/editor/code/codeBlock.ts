@@ -2,8 +2,8 @@
 // (same name, same attributes, so the Markdown is exactly what it was) drawn
 // with a language picker, a copy button, diagrams and syntax colors.
 
-import { CodeBlock } from '@tiptap/extension-code-block'
 import { ReactNodeViewRenderer } from '@tiptap/react'
+import { CodeBlockInfo } from '@/markdown/extensions'
 import { CodeBlockView } from './CodeBlockView'
 import { codeHighlightPlugin } from './highlightPlugin'
 import { withLanguage } from './languages'
@@ -17,7 +17,7 @@ declare module '@tiptap/core' {
   }
 }
 
-export const CodeBlockWithView = CodeBlock.extend({
+export const CodeBlockWithView = CodeBlockInfo.extend({
   addCommands() {
     return {
       ...this.parent?.(),
