@@ -69,7 +69,9 @@ account folder on a device (§4.1).
    It merges under the space lock, so the apply never loses a race. On both
    sides the server's version is "ours" (§2).
 
-D is kept as a reserved route for phones without Git (§8). It is not built.
+D is built for phones, which have no Git (§8), without what spoke against it: the
+cursor is a commit, so the server keeps no table; the merge base is the commit each
+page came from; and the write is the same `apply`. A phone has no local history.
 
 ### 1.2 Read: Git smart HTTP, fetch only
 
@@ -136,11 +138,16 @@ text:
 2. **`POST /api/app/spaces/{space}/apply`**:
 
 ```json
-{"change": "01JG…", "base": "9c41…40 hex", "files": [
-  {"path": "Tang/暮雪.md", "id": "01JD3K8Q7Z", "baseBlob": "3b18…", "data": "---\nid: 01JD3K8Q7Z\n…"},
+{"form": 1, "change": "01JG…", "files": [
+  {"page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "content": "---\nid: 01JD3K8Q7Z\n…",
+   "base": {"commit": "9c41…40 hex", "path": "Tang/暮雪.md", "blob": "3b18…"}},
   {"path": "assets/01JD3K8Q7Z/photo.jpg", "sha256": "…"},
-  {"path": "Old/note.md", "delete": true, "baseBlob": "77aa…"}]}
+  {"page": "01JD3K8Q80", "path": "Old/note.md", "deleted": true,
+   "base": {"commit": "9c41…", "path": "Old/note.md", "blob": "77aa…"}}]}
 ```
+
+The exact form, the answer and the refusals are in docs/api.md, "Offline copies: the
+routes of a device". Here is why.
 
 - `change` is an id the device makes per apply. The server records
   `(space, person, change) → answer` for 7 days (table `app_applies`). The
@@ -148,29 +155,37 @@ text:
   with the answer. A repeated `change` gets the recorded answer and writes
   nothing, so a lost response never applies twice. Two identical requests at
   once give one write. The same id with other contents is `409 conflict`.
+  **A recorded answer holds only while its commit is in the space's history.** After
+  a restore from an older backup the record may be there and the text not; the
+  change is then made again.
 - **When the record is missing.** The commit carries the change id
   (`Offline-change`, below). A reservation that a crash left incomplete is
-  resolved by looking for that commit. So is a `change` that has no row at all
-  while its `base` is not the tip: `FindApplied(change, since base)` runs before
-  any merge, because the row may have been swept while the device was away for
-  more than 7 days. Finding the commit answers as the first time and writes
-  nothing, also when the page was edited, reverted or deleted since.
-- `base` is the tip the device merged with: a commit the server served. It
-  must be an ancestor of the current tip (`IsAncestor`), or the answer is
-  `409 base_unknown`. The device then fetches and merges as §1.4 says for
-  rewritten history.
-- Pages are sent whole, as text, so the server never reads the device's
-  objects. `baseBlob` is the Git blob id the file had at `base`. The server
-  checks it against `BlobIDAt(base, path)`, which costs no contents, so a
-  device cannot claim a base it did not have.
-- **Fast path:** when the tip is still `base`, the files are written as they
-  are.
-- **Merge path:** when the tip moved, the server does a three-way merge of the
-  pages in the request with `engine/merge`. The base is the file at `base`,
-  ours is the tip and theirs is the device's version. Base contents that the
-  server's partial clone lacks are fetched in one `EnsureBlobs` call. If that
-  fetch fails, the answer is `503 unavailable` and nothing is written.
-  Conflict copies are made as in §2.
+  resolved by looking for that commit. So is a `change` that has no row at
+  all: the engine looks for the commit before any merge, because the row may have been
+  swept while the device was away for more than 7 days. Finding the commit answers
+  as the first time and writes nothing, also when the page was edited, reverted or
+  deleted since. For this every change is a commit, an empty one when there was
+  nothing to write.
+- **Every file says where it comes from** (`base`): the commit, the path there and
+  the blob. The files of one change may be from different commits: a phone takes a
+  space in page by page, and an answer moves single pages ahead. The commit must be
+  an ancestor of the current tip (`IsAncestor`), and the server checks the blob
+  against that commit, which costs no contents, so a device cannot claim a base it
+  did not have. Otherwise the answer is `409 base_unknown` with **all** files whose
+  base cannot be used, and nothing is written. A desktop then fetches and merges as
+  §1.4 says for rewritten history.
+- **Or the base is a change that was not answered yet**, with the text it was sent
+  with. The server finds its commit and merges on that text. With the older commit
+  as the base, a line another person took back in between would return.
+- **The path is a wish.** A page is known by its id. A taken name becomes the next
+  free one, and nobody's page is replaced because of its name.
+- Pages are sent whole, as text, so the server never reads the device's objects.
+- **Where a file was not changed since its base**, it is written as it is.
+- **Where it was**, the server does a three-way merge of the pages in the request
+  with `engine/merge`. The base is the file's own, ours is the tip and theirs is the
+  device's version. Base contents that the server's partial clone lacks are fetched
+  in one `EnsureBlobs` call. If that fetch fails, the answer is `503 unavailable`
+  and nothing is written. Conflict copies are made as in §2.
 - **One commit per apply**, made before the answer: author the person,
   committer the service, as every write. The subject is `Offline changes`
   with the usual list of changed pages, plus two trailers: the existing
@@ -186,9 +201,8 @@ text:
   - only regular files (mode `100644`): no symlinks, submodules, executables,
     `.git*` or `..`;
   - no path under `.petalbook/` (§2.4);
-  - pages are valid UTF-8 and have an `id` that matches `id`;
-  - no two paths differ only by case, and every new name is one that all three
-    systems can store (§6.4);
+  - pages are valid UTF-8 and have an `id` that matches `page`;
+  - every new name is one that all three systems can store (§6.4);
   - every file is within the per-file limit;
   - the whole apply is within the space, person and organization quotas
     (`internal/quota`);
@@ -197,7 +211,9 @@ text:
 
   This checking, the hashing and the fetching of missing base contents happen
   before the space's write lock is taken.
-- **Answer:** `200 {"tip": "…", "conflicts": [Conflict…], "written": n}`. A
+- **Answer:** `200 {"commit": "…", "files": […], "conflicts": [Conflict…],
+  "written": n}`. `files` names every file that was sent as it is in `commit`, with
+  its text where that is not the one sent. A
   conflict has the shape of the engine's sync `result` (docs/api.md, "Your
   own repository"), so the web app shows one notice for both kinds of sync.
 - **Drafts on the server are never touched.** A server draft of a page that
@@ -235,12 +251,13 @@ text:
    found has the files looked at and put right, also when the branch is at `L`
    already: after a power cut, files that did not come to the disk are not taken for
    the person's edits and deletions.
-6. **Apply** the difference between the trees of `T` and `L`, with `base = T`.
+6. **Apply** the difference between the trees of `T` and `L`, each file with `T` as
+   its base.
    Before the first byte is sent, the device saves
    `{change, base, cut commit}`, where the cut commit is `L`. Blobs go first,
    then the apply. A crash at any later point finds this record and repeats the
    same request (step 1).
-7. **Settle.** Fetch the answer's tip `T'`. If nothing was written locally
+7. **Settle.** Fetch the answer's commit `T'`. If nothing was written locally
    since the cut, the tree of `T'` equals the tree of `L` (on the fast path)
    or extends it (merge path). The branch moves to `T'`. Edits made after the
    cut are carried over with a merge whose base is `L`, ours `T'`, theirs the
@@ -261,7 +278,7 @@ after a rewind the counts say nothing about the person's work.
 
 - **Commits.** Applies are ordinary writes. The journal, the background
   committer, group commits and packing (`Maintain`) are unchanged.
-- **`baseRev`.** A page's `rev` is its blob id. `baseBlob` is the same value,
+- **`baseRev`.** A page's `rev` is its blob id. The `blob` of a `base` is the same value,
   so the apply is the multi-page form of the `baseRev` rule. Where the web
   answers `409 conflict` and lets the person choose, the apply merges and
   keeps both versions, because nobody is at the screen.
@@ -464,6 +481,10 @@ side is a new implementation of the space's attachment interface
 its own, written for the engine (the server's cache is not in Core). No
 provider or bucket credential ever reaches a device.
 
+**On a phone** pages and attachments are always apart: `changes` (§8) only lists
+attachments, also those in the space's repository, and they come through `files`
+into the cache.
+
 New attachments made offline are kept in the copy and sent with the next
 apply (§1.3), which stores them where the space keeps attachments.
 
@@ -504,13 +525,24 @@ apply (§1.3), which stores them where the space keeps attachments.
   - the device sends what is unsent, then removes the copy and says why. If
     the send fails, the copy stays read-only with "Send" and "Export unsent
     changes" until it succeeds or the person exports and removes it.
-- **Losing access** (removed from the space or its organization): fetch and
-  apply answer `404`, and heads reports `unshared`. The copy is
-  **released**: with no unsent changes the device removes it at once. Otherwise
-  it becomes read-only and is marked "No longer shared with you". "Export
-  unsent changes" writes the pages and files the device changed (and nothing
-  else) to a folder the person chooses, as Markdown. The person then removes
-  the copy.
+- **Losing access**: fetch, `changes` and apply answer `404`, and heads reports
+  `unshared` with a `reason`:
+  - **`membership`: the organization ended the membership.** The copy is
+    **released**: with no unsent changes the device removes it at once. Otherwise it
+    becomes read-only and is marked "No longer shared with you". "Export unsent
+    changes" writes the pages and files the device changed (and nothing else) to a
+    folder the person chooses, as Markdown. The person then removes the copy.
+  - **`space`: this space alone was lost** (removed from it, or no longer shared).
+    The copy is readable for 30 days, marked with the date, and takes no more
+    writing. Then it is removed; with unsent changes it stays until they are exported
+    or it is removed by hand. The 30 days are counted as for `gone` below.
+  - **No reason, or an unknown one, is `space`**, the milder rule.
+  - What an organization removes is therefore: a copy it asked to be removed (§3.7),
+    those of a membership it ended, and all of them when it turns offline use off.
+    While a copy is held no new text of others arrives. The settings of the
+    organization say so.
+  - *State:* the reason is in the contract and in heads. The device side still
+    releases every `unshared` copy; holding it comes with the store for phones.
 - **A space the server does not know** (deleted, or the server was restored from
   a backup older than it): fetch and apply answer `404` too, and heads reports
   `gone`. The copy may be the last one, so it is not removed at once. It is
@@ -631,8 +663,9 @@ in every refusal of a credential it knows:
 Rules for all rows:
 
 - **An app's sign-in that goes on** has no ending to report. Its copies of the
-  spaces that were lost are released through `unshared` in heads, so the outcome is
-  the one in the last column. Spaces that were deleted are `gone`, and their
+  spaces that were lost are released through `unshared` in heads with the reason
+  `membership`, so the outcome is the one in the last column. A single space that was
+  lost ends no credential; its copy is held for 30 days (§3.4). Spaces that were deleted are `gone`, and their
   copies are held first (§3.4).
 - **A merge is not a removal.** The server takes each person out of the merged
   organization with the same call as an ordinary removal. The merge passes its own
@@ -862,13 +895,14 @@ All under `/api/app/`, all needing a credential (§5.1):
 | Route | Purpose |
 |---|---|
 | `GET /api/app/copies` | What this credential may copy: id, name, whether it is the personal space, role, permissions, organization, sizes (§3.1), attachment backend, state |
-| `POST /api/app/copies/heads` | Body `{"spaces": [{"id", "unsent"}]}`, at most 100. Answer `{"spaces": [{"id", "tip", "role", "state"}]}`. `tip` may be `null`. The states are below |
+| `POST /api/app/copies/heads` | Body `{"spaces": [{"id", "unsent"}]}`, at most 100. Answer `{"spaces": [{"id", "tip", "role", "state", "reason"}]}`. `tip` may be `null`; `reason` comes with `unshared` (§3.4). The states are below |
 | `GET /api/app/copies/{space}` | What opting in needs: name, branch, sizes, the attachment backend, the per-file limit, the role and permissions, the organization |
 | `PUT` / `DELETE /api/app/copies/{space}` | The device says it now keeps, or no longer keeps, a copy. `PUT` takes `{"install", "deviceName"}` (§5.3) and answers `403 copy_removed` while a removal holds |
 | `POST /api/app/copies/removed` | `{"install", "spaces": […]}`, or `{"install", "all": true}` after `copies: remove`. The device confirms a removal. It is the only route a known credential that has ended or is refused still reaches. Repeating it answers the same. An app whose sign-in has ended confirms with its receipt instead (native-sign-in.md §9.6) |
 | `GET …/git/{space}/info/refs`, `POST …/git/{space}/git-upload-pack` | Fetch (§1.2) |
 | `PUT` / `HEAD /api/app/blobs/{sha256}` | Stage an attachment (§1.3) |
 | `POST /api/app/spaces/{space}/apply` | Write (§1.3) |
+| `GET /api/app/spaces/{space}/changes` | What changed since a commit, for a device without Git (§8) |
 | `POST /api/app/spaces/{space}/files` | Attachments by path or id, batched (§3.2) |
 
 | State in heads | Meaning | The copy |
@@ -878,7 +912,7 @@ All under `/api/app/`, all needing a credential (§5.1):
 | `off` | `features.offline` is off | Sent, then removed (§3.4) |
 | `disabled` | The space or its organization is disabled, or the person's membership is suspended | Read-only until that is lifted |
 | `restoring` | Evicted or archived | Stays; fetches when it is back |
-| `unshared` | Access lost; the space is there. Only to a person with a row in `offline_copies` | Released (§3.4) |
+| `unshared` | Access lost; the space is there. Only to a person with a row in `offline_copies` | By the reason: released, or held for 30 days (§3.4) |
 | `gone` | The server does not know the space: deleted, or missing after a restore | Held for 30 days, then removed (§3.4) |
 | `remove` | An administrator asked for its removal | Deleted and confirmed (§3.7) |
 
@@ -897,7 +931,8 @@ For the person and for administrators, by session:
 | `POST /api/admin/offline-copies/remove` | `{"user", "install", "spaces"}` |
 | `POST /api/admin/offline-copies/allow` | The same body: "Allow again" |
 
-Reserved, not built (§8): `GET /api/app/spaces/{space}/changes?since=<commit>`.
+The exact forms of heads, `changes` and `apply` are in docs/api.md, "Offline copies:
+the routes of a device".
 
 ### 5.3 State, in the baseline schema
 
@@ -1095,20 +1130,21 @@ so no call hands a page over.
   the person allows mobile data. Later syncs send only what changed.
 - **Until phones have an engine** they keep no copies and do not show the switch.
   Pages opened before stay readable (apps.md §9.5).
-- **The one Git-bound part is the read.** Every Git process on the device sits
-  behind `gitstore.Store` (and `PartialStore`). The read goes through a
-  `copies.Upstream` interface, `{Heads, Fetch(since) → tip + changed files,
-  Apply}`. Desktop implements `Fetch` with `upload-pack`. If the pure-Go Git
-  measured on a real phone (apps.md §9.4) is good enough, phones use it behind
-  the same interfaces, and the same tests run against both. If it is not:
-  - the reserved `GET …/changes?since=<commit>` answers the files that
-    differ between that commit and the tip (paths, blob ids, contents in one
-    stream, at most 32 MiB a page). The server computes it with `DiffRaw` and
-    `ReadBlobsByID`;
-  - the phone's store keeps the tip's files and the last shared commit id as
-    an opaque string, and computes blob ids itself (`sha1("blob <n>\0" +
-    bytes)`), so the apply works without Git;
-  - a phone without Git has no local history; online it shows the server's.
+- **The read is `GET …/changes`**, because a phone has no Git (decided 2026-12-23).
+  The desktop goes on fetching with `upload-pack`.
+  - The device says which commit it has and gets the files that differ, with the text
+    of pages, in parts of at most 32 MiB. The engine computes it
+    (`space.Space.Changes`) from the same commit a fetch is shown: never one the
+    provider may still refuse.
+  - Every part ends with a line that says so. Without it nothing is taken for
+    complete.
+  - After the server went back to an older state, `follows` is false, and the device
+    compares ids (`contents=none`).
+  - The phone keeps for each page the commit, path and blob the server had it at, and
+    computes blob ids itself (`sha1("blob <n>\0" + bytes)`). That is the `base` of
+    each file in `apply` (§1.3), so writing works without Git, and without having all
+    of the space from one commit.
+  - A phone has no local history; online it shows the server's.
 - So the desktop paints phones into no corner. The protocol never asks a
   device for a Git object, and the merge lives in `engine/merge`, which knows
   no Git.
@@ -1133,6 +1169,8 @@ slices of the sign-in and of the window (A1, A4, A6b, N1, DS4) are in
 | **S2** | Server | Staging, apply and `app_applies` | S1 |
 | **W1** | Core (web) | The conflict interface of §2.3 and the Offline page of the local place | C1; final check after E2b |
 | **W2** | Core (web) | Copies per token, and the organization's Offline copies page | S1, W1, A6b |
+| **P2** | Core | The contract for phones: `changes`, a base for every file of `apply` and an answer that names every file, the reason in heads, the number of the form | E1b, E2a |
+| **P3** | Server | `changes` beside the reading routes of S1. S2 takes `apply` in the form of P2 | S1, P2 |
 | **X1** | both | End to end with real engines, and the measurements that set the caps and decide on bitmaps | S2, E2b, W1, W2 |
 
 - **The device side is built on personal tokens and does not wait for sign-in.** On
@@ -1148,7 +1186,7 @@ slices of the sign-in and of the window (A1, A4, A6b, N1, DS4) are in
   change paired with each server slice and merged just before it.
 
 The tests that decide whether this is safe to ship: two devices with crossed
-edits; a kill at every stage of §1.4; a device back after nine days with its
+edits, one of them without Git; a kill at every stage of §1.4; a device back after nine days with its
 apply row swept; a rewound server; every row of §3.6 with and without unsent
 changes, asked while the token's row exists and again after it is gone; a
 suspension that is lifted; a merge, before and after the recycle bin is purged;
@@ -1176,8 +1214,8 @@ were read on that day. The others are cited from their documentation and are
 | **macOS** | `~/Library/Application Support/PetalBook`. If shipped through the Mac App Store, App Sandbox is required (guideline 2.4.5(i), *read 2026-12-21*), and the same API path resolves inside the app's container `~/Library/Containers/<bundle id>/Data/…`. The bundled `git` must then be a signed helper that inherits the sandbox (**to verify**). The first release is Developer ID and notarized (apps.md S3), with no sandbox required | Time Machine backs it up like the person's other files; not excluded | Only while the app runs (no launch agent) | Not removed by dragging to the Trash. "Remove all offline data" in the app |
 | **Windows** | `%LOCALAPPDATA%\PetalBook` (§4.1), never Roaming. In an MSIX package (Microsoft Store), new files under AppData are written to a private per-package location and **removed on uninstall** (Microsoft, "Understanding how packaged desktop apps run on Windows", *read 2026-12-21*) | File History as the system has it | Only while the app runs | NSIS: the uninstaller offers to delete the data; MSIX: removed by the system |
 | **Linux** | Data `$XDG_DATA_HOME/petalbook` (`~/.local/share`), the attachment cache `$XDG_CACHE_HOME/petalbook` (`~/.cache`), per the XDG Base Directory specification. Flatpak or Snap later map these into their sandboxes | The person's own | Only while the app runs | `.deb` and AppImage never touch home folders. "Remove all offline data" in the app |
-| **iOS / iPadOS** (later) | The app's container, `Library/Application Support` | Copies are re-downloadable, so they are marked `isExcludedFromBackup` per Apple's guidance on iCloud backup (**to verify**). The cost, said plainly: unsent changes are not in a device backup | `BGAppRefreshTask` for heads and small applies, `BGProcessingTask` for larger work; the system decides when, and gives about 30 seconds to the first (**to verify**). App Store guideline 2.5.4 limits background services to their purposes (*read 2026-12-21*). Sync mostly at launch and in the foreground | Removed with the app |
-| **Android** (later) | `getNoBackupFilesDir()` for copies, `getCacheDir()` for attachments | Excluded from Auto Backup by those folders, which also avoids its 25 MB per-app limit (Android, "Back up user data with Auto Backup", *read 2026-12-21*) | `WorkManager` with a network constraint. Doze defers it to maintenance windows and suspends network access. No request for a battery-optimization exemption, which Google Play forbids unless the app's core function needs it (Android, "Optimize for Doze and App Standby", *read 2026-12-21*) | Removed with the app |
+| **iOS / iPadOS** (later) | The app's container, `Library/Application Support` | Copies and unsent changes are marked `isExcludedFromBackup`, again at every start (decided 2026-12-23: no backup of either). The cost, said plainly: a phone lost before it was online takes its unsent changes along, so their number stays visible | `BGAppRefreshTask` for heads and small applies, `BGProcessingTask` for larger work; the system decides when, and gives about 30 seconds to the first (**to verify**). App Store guideline 2.5.4 limits background services to their purposes (*read 2026-12-21*). Sync mostly at launch and in the foreground | Removed with the app |
+| **Android** (later) | `getNoBackupFilesDir()` for copies and unsent changes, `getCacheDir()` for attachments | Excluded from Auto Backup by those folders, which also avoids its 25 MB per-app limit (Android, "Back up user data with Auto Backup", *read 2026-12-21*) | `WorkManager` with a network constraint. Doze defers it to maintenance windows and suspends network access. No request for a battery-optimization exemption, which Google Play forbids unless the app's core function needs it (Android, "Optimize for Doze and App Standby", *read 2026-12-21*) | Removed with the app |
 
 **Storage disclosure.** The offline settings page shows each copy's size, the
 attachment cache, and the total, with "Remove" per copy and "Remove all

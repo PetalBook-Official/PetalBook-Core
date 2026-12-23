@@ -184,6 +184,8 @@ every request:
   says that it is not known yet.
 - The whole header is at most 200 bytes. The parts in the parentheses come in
   any order, each at most once; a part the server does not know is ignored.
+- The engine of an app says `engine <version>` in place of `web <build>`, with
+  every request it makes itself.
 
 A header that is missing, given twice, too long or malformed reads as unknown:
 it is never an error and never written down as it was sent. **It is used for
@@ -11814,6 +11816,185 @@ Counting only: nothing is limited or refused because of it.
 A reader's request is one file read (plus one attachment read). Rendering
 happens once per commit of a public page, in the background after the commit,
 not in the request that saved it. The publish store holds HTML only.
+
+## Offline copies: the routes of a device
+
+What an app that keeps a copy of a space asks a server for. The credential is an
+API token or an app's sign-in; the routes that list, register and remove copies,
+and what a refused credential means for them, are in
+[server-spaces-offline.md §5.2](design/milestones/server-spaces-offline.md#52-routes).
+Core's test server (`client/copies/copiestest`) answers them as written here, and
+the contract tests (`client/copies/contract_test.go`) hold for both.
+
+**Who.** All of them need `read` on the space, `apply` also `write`, checked with
+every request.
+
+| Refusal | When |
+|---|---|
+| `404 not_found` | The space is not there, or the person may not know of it |
+| `403 no_permission` | `apply` without `write` |
+| `403 feature_off` | `features.offline` is off. `apply` is still taken |
+| `403 space_disabled` | The space, its organization or the membership is suspended |
+| `403 copy_removed` | An administrator asked for the removal of the copy |
+| `503 restoring` | The space is being brought back; with `Retry-After` |
+| `503 unavailable` | It cannot be read or written now (the provider does not answer, for example). Nothing was written |
+| `426 client_too_old` | The app is below the lowest version that is supported. Nothing on the device is touched, and what is unsent goes after the update |
+
+### `POST /api/app/copies/heads`
+
+`{"spaces": [{"id", "unsent"}]}`, at most 100, answers
+`{"spaces": [{"id", "tip", "role", "state", "reason"}]}`. `tip` is the commit
+`changes` would answer with, or `null` when it is not known, which is no change.
+The states are in the design; a client that does not know one deletes nothing and
+says that the app has to be updated.
+
+`reason` comes with `unshared` only, and says how the access was lost:
+
+| `reason` | Meaning | The copy |
+|---|---|---|
+| `membership` | The organization of the space ended the person's membership | Goes at this contact; unsent changes can be exported first |
+| `space` | This space alone was lost, whoever took it away | Readable for 30 days |
+| none, or another word | The server cannot say | As `space` |
+
+A server says `membership` only when it knows it: it is the word that deletes.
+
+### `GET /api/app/spaces/{space}/changes`
+
+What changed in a space, for a device without Git. The commit it has is the
+cursor; the server keeps nothing about the device.
+
+| Parameter | Meaning |
+|---|---|
+| `since` | The commit the device has. Without it, everything is listed |
+| `at` | Compare with this commit in place of the latest: the later parts of a long answer |
+| `after` | The last path of the part before |
+| `contents` | `all` (as without it) or `none`: paths and ids, no text |
+| `ask` | Commits, separated by commas, at most 1,000: which of them are in the history? |
+| `change` | The id of an `apply`: which commit holds it? |
+| `also` | Page ids, separated by commas, at most 1,000, that are listed whether they differ or not |
+
+The answer is `application/x-petalbook-changes`: lines of JSON, each ended by a
+line feed, with the bytes of a text right after the line that announces it.
+
+```
+{"tip":"9c41…","follows":true,"files":3,"bytes":812,"asked":["77aa…"],"change":"9c41…"}
+{"path":"Old.md","page":"01JD3K8Q7Y","deleted":true}
+{"path":"Tang/暮雪.md","mode":"100644","blob":"3b18…","size":812,"page":"01JD3K8Q7Z","text":true}
+…812 bytes…{"path":"assets/01JD3K8Q7Z/photo.jpg","mode":"100644","blob":"77aa…","size":48211}
+{"end":true,"files":3,"bytes":812}
+```
+
+- **The first line.** `follows` says whether `since` is in the history of `tip`.
+  When it is not, nothing is listed: the server went back to an older state, and
+  the device compares ids (`contents=none` without `since`). `files` and `bytes`
+  are what is listed after `after`, in this part and in those to come. `asked` are
+  those of `ask` that are in the history; `change` is left out when no commit
+  there holds the change.
+- **A file.** `mode` and `blob` are Git's: `blob` is the SHA-1 of
+  `blob <size>`, a zero byte and the content. `size` is left out for 0 and is -1
+  when the server does not hold the file at hand. `page` is the id of a page; a
+  page that is gone has the id it had. A move is two lines, a page gone from one
+  path and there at another. `mode` and `blob` are missing where `deleted`.
+- **`text: true`**: `size` bytes follow, and then the next line. It is said for
+  pages and for the settings under `.petalbook/`. Attachments, other files,
+  symbolic links (`120000`) and other repositories (`160000`) are only listed.
+- **A page of `also` that the space does not have** is
+  `{"path":"","page":"…","deleted":true}`, in the first part.
+- **A file whose name is not UTF-8** is left out.
+- **Parts.** The files come in the order of the bytes of their paths, and a part
+  holds at most 32 MiB of text; a larger file has a part of its own. When there is
+  more, the last line has `after`. The device asks again with that `after`, with
+  `at` = the `tip` of the first part, and the same `since` and `also`.
+- **The last line** says `end`, and what this part held. **An answer without it was
+  cut off**, whatever the status: the device takes nothing for complete that was
+  not.
+- **What is given out.** `tip` is a commit that stays: never one that waits for
+  the provider of the space to accept it, and never one made while the space is
+  being connected. `since`, `at`, `ask` and `change` are looked for only in the
+  history of that commit; about any other the answer is the same whether it exists
+  or not.
+
+Refusals: `400 invalid` (a parameter that cannot be one), `409 at_unknown` (`at`
+is not in the history any more: begin again without it).
+
+### `POST /api/app/spaces/{space}/apply`
+
+What a device wrote, as one change: one commit, or nothing.
+
+```json
+{"form": 1, "change": "01JG…", "files": [
+  {"page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "content": "---\nid: 01JD3K8Q7Z\n…",
+   "base": {"commit": "9c41…", "path": "Tang/暮雪.md", "blob": "3b18…"}},
+  {"page": "01JD3K8Q80", "path": "Moved/Page.md",
+   "base": {"commit": "77aa…", "path": "Page.md", "blob": "5e02…"}},
+  {"page": "01JD3K8Q81", "path": "Next.md", "content": "…",
+   "base": {"change": "01JF…", "path": "Next.md", "content": "…"}},
+  {"page": "01JD3K8Q82", "path": "New.md", "content": "…"},
+  {"path": "assets/01JD3K8Q82/photo.jpg", "sha256": "…"},
+  {"page": "01JD3K8Q83", "path": "Old.md", "deleted": true, "base": {"commit": "9c41…", "path": "Old.md", "blob": "0c5d…"}}]}
+```
+
+- `form` is the number of this form, 1. It goes up when the form changes, and a
+  server goes on reading every form a released app sends. One it does not know is
+  `400 form_unknown`.
+- `change` is an id the device makes: 1 to 64 of `A-Z a-z 0-9 _ -`.
+- **A file** is a page by its id, or another file, which has no `page`. It has its
+  text (`content`), or the staged bytes of an attachment (`sha256`, sent before
+  with `PUT /api/app/blobs/{sha256}`), or is `deleted`. With none of them its
+  content is what it was, and only its place changes.
+- **`base` is what the device had**, of each file by itself: `commit`, the `path`
+  there and its `blob`. The files of one change may be from different commits. When
+  the device wrote on what it had sent and was not answered yet, the base is that
+  change: `change`, the `path` it was sent with, and the `content`. A file without
+  a base is new. A page the server has already, sent without a base, is merged with
+  what is there, never put over it.
+- **`path` is a wish.** When something else has the name, also in other capitals,
+  the page gets the next free one ("Beta 2.md"). No page is ever replaced or
+  removed because of its name.
+- At most 10,000 files and 64 MiB of text.
+
+**What the server does.** Where nobody changed a file since its base, it is taken as
+it is. Where somebody did, the two are merged with the server's as ours; what
+cannot be combined stays as the server has it, and the device's version becomes a
+page of its own with `conflict_of`. `publish` and `slug` are not taken from a
+device, and leaving them out is no refusal. **Nor is a rule about content that became
+stricter**: old apps go on sending what they could write.
+
+The answer:
+
+```json
+{"commit": "b7c0…", "written": 3, "conflicts": [],
+ "files": [{"page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "blob": "91fe…", "deleted": false, "content": "…"}]}
+```
+
+- `files` has every file that was sent, in the same order, as it is in `commit`:
+  its path and blob, or `deleted`. `content` comes only where the text there is
+  not the one that was sent. A page is the device's base from then on, at `commit`.
+- `conflicts` are the versions kept beside the pages, `written` how many files the
+  commit changed.
+- **The same change sent again gets the same answer and writes nothing**, also when
+  others changed, moved or deleted the pages since, and also when it wrote nothing
+  the first time. (`conflicts` then names only copies that commit made.) A server
+  that keeps its answers uses one only while its commit is in the history: put back
+  to an older state, it has to make the change again.
+
+Refusals, all with nothing written:
+
+| | |
+|---|---|
+| `409 base_unknown` | `files` names every file, as `{"page", "path"}`, whose base the server cannot use: the commit is not in the history any more, or did not have that blob at that path; the change is not there. The device compares ids and says what these come from now. The other files are not judged |
+| `400 invalid` | `path` says which file: a name no system can store, a path under `.petalbook/`, a page whose text has another id, two files that are one, a base that is not said in full, a folder where a file is |
+| `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path` |
+| `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
+| `409 conflict` | The id of the change was used for another one |
+
+### Reserved for later versions
+
+Not built, and kept free so that the first released app can meet them:
+`PetalBook-Page-Format`, the header with the newest page format the running
+interface can write, sent with every request that writes text; `petalbook_format`
+and `petalbook_kind` in the header of a page. `apply` never refuses because of
+them.
 
 ## Usage by platform and version
 

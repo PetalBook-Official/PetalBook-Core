@@ -65,7 +65,8 @@
    空间锁内合并，所以 apply 不会输掉竞争。两边都以服务器的版本为"ours"
    （§2）。
 
-D 作为保留路由，留给没有 Git 的手机（§8），现在不实现。
+D 为没有 Git 的手机实现（§8），并去掉了当初反对它的理由：游标就是一个提交，服务器不需要
+游标表；合并基点是每个页面各自来自的提交；写入仍是同一个 `apply`。手机没有本地历史。
 
 ### 1.2 读：Git smart HTTP，只抓取
 
@@ -116,33 +117,42 @@ D 作为保留路由，留给没有 Git 的手机（§8），现在不实现。
 2. **`POST /api/app/spaces/{space}/apply`**：
 
 ```json
-{"change": "01JG…", "base": "9c41…40 位十六进制", "files": [
-  {"path": "Tang/暮雪.md", "id": "01JD3K8Q7Z", "baseBlob": "3b18…", "data": "---\nid: 01JD3K8Q7Z\n…"},
+{"form": 1, "change": "01JG…", "files": [
+  {"page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "content": "---\nid: 01JD3K8Q7Z\n…",
+   "base": {"commit": "9c41…40 位十六进制", "path": "Tang/暮雪.md", "blob": "3b18…"}},
   {"path": "assets/01JD3K8Q7Z/photo.jpg", "sha256": "…"},
-  {"path": "Old/note.md", "delete": true, "baseBlob": "77aa…"}]}
+  {"page": "01JD3K8Q80", "path": "Old/note.md", "deleted": true,
+   "base": {"commit": "9c41…", "path": "Old/note.md", "blob": "77aa…"}}]}
 ```
+
+准确的形式、回答和拒绝见 docs/api.md 的"Offline copies: the routes of a device"。这里
+说明理由。
 
 - `change` 是设备为每次 apply 生成的 id。服务器把 `(space, person, change) →
   回答` 记录 7 天（表 `app_applies`）。顺序是：先**预留**该行，再**写入**提交，
   最后用回答**补全**该行。重复的 `change` 得到记录下的回答且不写任何东西，所以
   丢失的回答不会导致重复写入。同时到达的两个相同请求只写一次。相同 id 但内容不同
-  则回答 `409 conflict`。
+  则回答 `409 conflict`。**记录下的回答只在其提交仍属于空间历史时有效。** 从较早的
+  备份恢复后，可能记录还在而文字已经没有；这时重新执行该改动。
 - **记录缺失时。** 提交带有 change id（见下文的 `Offline-change`）。崩溃留下的
-  未补全的预留，通过查找这个提交来判定。完全没有对应行、且 `base` 不是 tip 的
-  `change` 也一样：合并之前先运行 `FindApplied(change, since base)`，因为设备离开
-  超过 7 天时，该行可能已被清理。找到提交就给出与第一次相同的回答，不写任何东西，
-  即使页面之后又被编辑、恢复或删除。
-- `base` 是设备合并时用的 tip，即服务器发出过的某个提交。它必须是当前 tip
-  的祖先（`IsAncestor`），否则回答 `409 base_unknown`。设备随后抓取，并按 §1.4
-  中历史被改写的情形合并。
-- 页面以完整文本发送，服务器从不读取设备的对象。`baseBlob` 是该文件在
-  `base` 时的 Git blob id。服务器用 `BlobIDAt(base, path)` 核对，这不需要读
-  内容，所以设备无法声称一个它没有过的基点。
-- **快速路径：** tip 仍是 `base` 时，文件原样写入。
-- **合并路径：** tip 已移动时，服务器用 `engine/merge` 对请求中的页面做三方
-  合并：基点是 `base` 时的文件，ours 是 tip，theirs 是设备的版本。服务器的
-  部分克隆缺少的基点内容用一次 `EnsureBlobs` 取回；取回失败则回答
-  `503 unavailable`，不写任何东西。冲突副本按 §2 生成。
+  未补全的预留，通过查找这个提交来判定。完全没有对应行的 `change` 也一样：引擎在任何
+  合并之前先查找这个提交，因为设备离开超过 7 天时，该行可能已被清理。找到提交就给出与
+  第一次相同的回答，不写任何东西，即使页面之后又被编辑、恢复或删除。为此每个改动都是一个
+  提交；没有东西可写时是一个空提交。
+- **每个文件都说明自己来自哪里**（`base`）：提交、在那里的路径和 blob。一次改动中的文件
+  可以来自不同的提交：手机逐页接收空间，而一次回答会让个别页面先行。该提交必须是当前 tip
+  的祖先（`IsAncestor`），服务器再用那个提交核对 blob，这不需要读内容，所以设备无法声称一个
+  它没有过的基点。否则回答 `409 base_unknown`，列出**所有**基点不可用的文件，不写任何
+  东西。桌面随后抓取，并按 §1.4 中历史被改写的情形合并。
+- **基点也可以是一个尚未得到回答的改动**，并附上当时发送的文本。服务器找到它的提交，以那份
+  文本为基点合并。如果用更早的提交作基点，别人在此期间撤掉的一行会重新出现。
+- **路径只是愿望。** 页面由 id 识别。名称被占用时使用下一个空闲的名称，不会因为名称而替换
+  任何人的页面。
+- 页面以完整文本发送，服务器从不读取设备的对象。
+- **文件自基点以来没有变化时**，原样写入。
+- **有变化时**，服务器用 `engine/merge` 对请求中的页面做三方合并：基点是该文件自己的
+  基点，ours 是 tip，theirs 是设备的版本。服务器的部分克隆缺少的基点内容用一次
+  `EnsureBlobs` 取回；取回失败则回答 `503 unavailable`，不写任何东西。冲突副本按 §2 生成。
 - **每次 apply 一个提交**，在回答之前提交：作者是该用户，提交者是服务，和
   所有写入一样。主题为 `Offline changes`，附通常的改动页面列表，并加两个
   trailer：现有的 `Changed-via: offline`（历史中已经会显示），以及
@@ -154,15 +164,16 @@ D 作为保留路由，留给没有 Git 的手机（§8），现在不实现。
   - 只允许普通文件（mode `100644`）：不允许符号链接、子模块、可执行文件、
     `.git*` 或 `..`；
   - 不允许 `.petalbook/` 下的路径（§2.4）；
-  - 页面必须是有效 UTF-8，`id` 与请求中的 `id` 一致；
-  - 不允许两个路径只差大小写，每个新名字都必须是三个系统都能保存的（§6.4）；
+  - 页面必须是有效 UTF-8，`id` 与请求中的 `page` 一致；
+  - 每个新名字都必须是三个系统都能保存的（§6.4）；
   - 每个文件不超过单文件上限；
   - 整个 apply 不超过空间、个人和组织的配额（`internal/quota`）；
   - 每次 apply 最多 10,000 个文件、64 MiB 页面文本（更大的改动集由设备拆成
     多次 apply，每次都是原子的）。
 
   这些检查、哈希计算和缺失基点内容的取回，都在获取空间写锁之前完成。
-- **回答：** `200 {"tip": "…", "conflicts": [Conflict…], "written": n}`。
+- **回答：** `200 {"commit": "…", "files": […], "conflicts": [Conflict…], "written": n}`。
+  `files` 按提交中的样子列出每个发送过的文件；文本与发送的不同时附上文本。
   conflict 的形状与引擎同步的 `result` 相同（docs/api.md "Your own
   repository"），所以网页对两种同步显示同一种提示。
 - **服务器上的草稿从不被碰。** apply 改动的页面若有服务器草稿，该草稿会像任何
@@ -191,10 +202,10 @@ D 作为保留路由，留给没有 Git 的手机（§8），现在不实现。
    记下这次移动；只有所有移动过的文件都已落盘，这条记录才会消失，同时写下新的共有
    提交。如果找到一条留下的记录，就逐个检查文件并修复，即使分支已经在 `L`：断电
    之后没有落盘的文件，不会被当成用户自己的编辑或删除。
-6. **Apply** `T` 与 `L` 两棵树之间的差异，`base = T`。在发送第一个字节之前，设备
+6. **Apply** `T` 与 `L` 两棵树之间的差异，每个文件以 `T` 为基点。在发送第一个字节之前，设备
    保存 `{change, base, 切出提交}`，切出提交就是 `L`。先传 blob，再 apply。之后
    任何时刻崩溃，都能找到这条记录并重复同一个请求（第 1 步）。
-7. **收尾。** 抓取回答中的 tip `T'`。如果切出之后本地没有新的写入，`T'` 的
+7. **收尾。** 抓取回答中的提交 `T'`。如果切出之后本地没有新的写入，`T'` 的
    树等于 `L` 的树（快速路径），或在其基础上有增加（合并路径）。分支移到
    `T'`。切出之后的编辑通过一次合并带过去：基点 `L`，ours `T'`，theirs 本地
    tip。`T'` 成为最后共有提交，保存的记录随之删除。已发送的本地提交变为不可达。
@@ -210,7 +221,7 @@ D 作为保留路由，留给没有 Git 的手机（§8），现在不实现。
 
 - **提交。** apply 是普通的写入。日志、后台提交器、合并提交（group commit）
   和打包（`Maintain`）都不变。
-- **`baseRev`。** 页面的 `rev` 就是它的 blob id，`baseBlob` 是同一个值，所以
+- **`baseRev`。** 页面的 `rev` 就是它的 blob id，`base` 中的 `blob` 是同一个值，所以
   apply 是 `baseRev` 规则的多页形式。网页在冲突时回答 `409 conflict` 并让用户
   选择；apply 则合并并保留两个版本，因为此时没有人在屏幕前。
 - **空间锁。** apply 在合并和提交期间持有空间的写锁；跟随远端的空间在推送期间也
@@ -370,6 +381,9 @@ apply 同样拒绝这些路径（§1.3）。
 的缓存，专为引擎编写（服务器的缓存不在 Core 中）。托管方或存储桶的凭据绝不到达
 设备。
 
+**在手机上**，页面和附件始终分开：`changes`（§8）只列出附件（包括存放在空间仓库里的），
+附件通过 `files` 进入缓存。
+
 离线时新加的附件保存在副本中，随下一次 apply 发送（§1.3），由 apply 存到
 空间存放附件的地方。
 
@@ -401,10 +415,19 @@ apply 同样拒绝这些路径（§1.3）。
     上做的普通写入，拒绝它会把用户的文字困在设备上；
   - 设备先发送未发送的改动，然后删除副本并说明原因。发送失败时，副本保持只读，
     提供"发送"和"导出未发送的改动"，直到发送成功，或用户导出后删除。
-- **失去访问权**（被移出空间或其组织）：抓取和 apply 回答 `404`，heads
-  报告 `unshared`。副本被**释放**：没有未发送的改动时，设备立即删除它。否则它变为只读，
-  标记"已不再与你共享"。"导出未发送的改动"会把设备改过的页面和文件（只有这些）以
-  Markdown 写到用户选择的文件夹，然后由用户删除副本。
+- **失去访问权**：抓取、`changes` 和 apply 回答 `404`，heads 报告 `unshared`，并带
+  `reason`：
+  - **`membership`：组织结束了成员关系。** 副本被**释放**：没有未发送的改动时，设备立即
+    删除它。否则它变为只读，标记"已不再与你共享"。"导出未发送的改动"会把设备改过的页面和
+    文件（只有这些）以 Markdown 写到用户选择的文件夹，然后由用户删除副本。
+  - **`space`：只失去了这一个空间**（被移出，或不再共享）。副本在 30 天内可读，标明日期，
+    不能再写入，之后删除；有未发送的改动时，保留到导出或手动删除为止。这 30 天的计算方式与
+    下面的 `gone` 相同。
+  - **没有原因或原因未知时按 `space` 处理**，即较温和的规则。
+  - 因此由组织删除的是：它要求删除的副本（§3.7）、它结束的成员关系所涉及的副本，以及它关闭
+    离线使用时的全部副本。副本留存期间不再收到他人的新内容。组织的设置会说明这一点。
+  - *现状：* 原因已在契约和 heads 中。设备一侧目前仍会释放每个 `unshared` 的副本；留存随
+    手机的存储一起实现。
 - **服务器不认识的空间**（已被删除，或服务器从早于该空间的备份恢复）：抓取和 apply 同样
   回答 `404`，heads 报告 `gone`。这份副本可能是最后一份，所以不会立即删除，而是被**留存**：
   只读，标记"服务器上已没有此空间"，并显示保留到哪一天。
@@ -496,7 +519,8 @@ apply 同样拒绝这些路径（§1.3）。
 适用于所有行的规则：
 
 - **继续有效的 App 登录**没有结束可言。它失去的那些空间的副本通过 heads 中的
-  `unshared` 释放，所以结果与最后一列相同。被删除的空间为 `gone`，其副本先留存（§3.4）。
+  `unshared`（原因为 `membership`）释放，所以结果与最后一列相同。只失去单个空间
+  不会结束任何凭据；其副本留存 30 天（§3.4）。被删除的空间为 `gone`，其副本先留存（§3.4）。
 - **合并不是移出。** 服务器把每个人移出被并入的组织时，用的是与普通移出相同的调用。
   合并会传入自己的值，所以不会写成 `release`。
 - **取最强的值**（`remove`，其次 `release`，再次 `keep`）。之后的结束也作用于已经结束的
@@ -677,13 +701,14 @@ apply 同样拒绝这些路径（§1.3）。
 | 路由 | 用途 |
 |---|---|
 | `GET /api/app/copies` | 此凭据可以复制的空间：id、名称、是否为个人空间、role、权限、组织、大小（§3.1）、附件后端、状态 |
-| `POST /api/app/copies/heads` | 正文 `{"spaces": [{"id", "unsent"}]}`，最多 100 个。回答 `{"spaces": [{"id", "tip", "role", "state"}]}`。`tip` 可以是 `null`。状态见下表 |
+| `POST /api/app/copies/heads` | 正文 `{"spaces": [{"id", "unsent"}]}`，最多 100 个。回答 `{"spaces": [{"id", "tip", "role", "state", "reason"}]}`。`tip` 可以是 `null`；`reason` 随 `unshared` 给出（§3.4）。状态见下表 |
 | `GET /api/app/copies/{space}` | 开启副本所需的信息：名称、分支、大小、附件后端、单文件上限、role 和权限、组织 |
 | `PUT` / `DELETE /api/app/copies/{space}` | 设备告知它现在保留或不再保留某个副本。`PUT` 接受 `{"install", "deviceName"}`（§5.3），删除要求仍然有效时回答 `403 copy_removed` |
 | `POST /api/app/copies/removed` | `{"install", "spaces": […]}`，或在 `copies: remove` 之后 `{"install", "all": true}`。设备确认删除。已结束或被拒绝的已知凭据，只剩这一条路由可以访问。重复调用得到相同的回答。登录已结束的 App 改用回执确认（native-sign-in.zh-CN.md §9.6） |
 | `GET …/git/{space}/info/refs`、`POST …/git/{space}/git-upload-pack` | 抓取（§1.2） |
 | `PUT` / `HEAD /api/app/blobs/{sha256}` | 暂存附件（§1.3） |
 | `POST /api/app/spaces/{space}/apply` | 写入（§1.3） |
+| `GET /api/app/spaces/{space}/changes` | 自某个提交以来的变化，供没有 Git 的设备使用（§8） |
 | `POST /api/app/spaces/{space}/files` | 按路径或 id 批量获取附件（§3.2） |
 
 | heads 中的状态 | 含义 | 副本 |
@@ -693,7 +718,7 @@ apply 同样拒绝这些路径（§1.3）。
 | `off` | `features.offline` 已关闭 | 先发送，再删除（§3.4） |
 | `disabled` | 空间或其组织被停用，或该人的成员关系被暂停 | 只读，直到解除 |
 | `restoring` | 被驱逐或已归档 | 保留；恢复之后再抓取 |
-| `unshared` | 失去访问权，空间仍在。只告诉在 `offline_copies` 中有一行的人 | 释放（§3.4） |
+| `unshared` | 失去访问权，空间仍在。只告诉在 `offline_copies` 中有一行的人 | 视原因：释放，或保留 30 天（§3.4） |
 | `gone` | 服务器不认识该空间：已被删除，或恢复备份后缺失 | 留存 30 天，然后删除（§3.4） |
 | `remove` | 管理员要求删除它 | 删除并确认（§3.7） |
 
@@ -711,7 +736,8 @@ apply 同样拒绝这些路径（§1.3）。
 | `POST /api/admin/offline-copies/remove` | `{"user", "install", "spaces"}` |
 | `POST /api/admin/offline-copies/allow` | 相同的正文："重新允许" |
 
-保留、不实现（§8）：`GET /api/app/spaces/{space}/changes?since=<commit>`。
+heads、`changes` 和 `apply` 的准确形式见 docs/api.md 的"Offline copies: the routes of a
+device"。
 
 ### 5.3 状态，写入基线 schema
 
@@ -871,17 +897,16 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
   同步只发送改动的内容。
 - **在手机有引擎之前**，手机不保留副本，也不显示开关。打开过的页面仍可阅读
   （apps.md §9.5）。
-- **唯一绑定 Git 的部分是读取。** 设备上的每个 Git 进程都在 `gitstore.Store`
-  （和 `PartialStore`）之后。读取经过 `copies.Upstream` 接口：`{Heads,
-  Fetch(since) → tip + 改动的文件, Apply}`。桌面用 `upload-pack` 实现
-  `Fetch`。如果在真实手机上测量的纯 Go Git（apps.md §9.4）足够好，手机就在
-  同样的接口之后使用它，同一套测试对两者都运行。如果不够好：
-  - 保留的 `GET …/changes?since=<commit>` 返回该提交与 tip 之间有差异的文件
-    （路径、blob id、内容，在一个流中，每页最多 32 MiB）。服务器用 `DiffRaw`
-    和 `ReadBlobsByID` 计算；
-  - 手机的存储保存 tip 的文件，以及作为不透明字符串的最后共有提交 id，并自己
-    计算 blob id（`sha1("blob <n>\0" + bytes)`），所以 apply 不需要 Git；
-  - 没有 Git 的手机没有本地历史；在线时显示服务器的历史。
+- **读取使用 `GET …/changes`**，因为手机没有 Git（2026-12-23 决定）。桌面继续用
+  `upload-pack` 抓取。
+  - 设备说明自己有哪个提交，得到有差异的文件和页面的文本，每部分最多 32 MiB。由引擎计算
+    （`space.Space.Changes`），所用的提交与抓取时看到的相同：绝不是托管方仍可能拒绝的提交。
+  - 每一部分都以一行结束标记收尾。没有它，设备不把任何内容当作完整。
+  - 服务器回到较早的状态后，`follows` 为 false，设备比较 id（`contents=none`）。
+  - 手机为每个页面保存服务器那里的提交、路径和 blob，并自己计算 blob id
+    （`sha1("blob <n>\0" + bytes)`）。这就是 `apply` 中每个文件的 `base`（§1.3），所以写入
+    不需要 Git，也不需要整个空间来自同一个提交。
+  - 手机没有本地历史；在线时显示服务器的历史。
 - 所以桌面的工作不会把手机逼进死角：协议从不要求设备提供 Git 对象，合并在
   `engine/merge` 中，它不认识 Git。
 
@@ -904,6 +929,8 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 | **S2** | Server | 暂存、apply 和 `app_applies` | S1 |
 | **W1** | Core（网页） | §2.3 的冲突界面，以及本地空间的"离线"页面 | C1；E2b 之后做最终检查 |
 | **W2** | Core（网页） | 每个令牌的副本，以及组织的"离线副本"页面 | S1、W1、A6b |
+| **P2** | Core | 手机的契约：`changes`、`apply` 中每个文件的基点和列出每个文件的回答、heads 中的原因、形式的编号 | E1b、E2a |
+| **P3** | Server | 在 S1 的读取路由旁加上 `changes`。S2 按 P2 的形式实现 `apply` | S1、P2 |
 | **X1** | 两者 | 用真实引擎做端到端测试，以及用于确定上限和是否启用位图的测量 | S2、E2b、W1、W2 |
 
 - **设备一侧建立在个人令牌上，不等待登录。** 在服务器上，S1 和 S2 排在 A4 之后。那里的
@@ -915,7 +942,7 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 - **两个仓库互相比对的列表。** C1 加入设置名称和通知类型。注册表、错误码及其文案则在一个
   小的 Core 改动中修改，与每个服务器切片配对，在它之前合并。
 
-决定这项功能能否安全发布的测试：两台设备交叉编辑；在 §1.4 的每个阶段被杀；离开九天、
+决定这项功能能否安全发布的测试：两台设备（其中一台没有 Git）交叉编辑；在 §1.4 的每个阶段被杀；离开九天、
 apply 行已被清理的设备；被回退的服务器；§3.6 的每一行，有和没有未发送改动各一次，并在
 令牌的行还在时和消失之后各问一次；暂停之后又解除；组织合并，在回收站清除之前和之后；对永不
 过期的令牌，等待了 14 个月的删除；服务器 30 天都不认识的空间（其间日期跳变），以及在此之前
@@ -937,8 +964,8 @@ apply 行已被清理的设备；被回退的服务器；§3.6 的每一行，�
 | **macOS** | `~/Library/Application Support/PetalBook`。若通过 Mac App Store 发布，必须启用 App Sandbox（准则 2.4.5(i)，*2026-12-21 已读*），同一个 API 路径会解析到 App 的容器 `~/Library/Containers/<bundle id>/Data/…` 内。届时随附的 `git` 必须是继承沙箱的已签名辅助程序（**待验证**）。首个发布用 Developer ID 并公证（apps.md S3），不要求沙箱 | Time Machine 像备份用户其他文件一样备份它；不排除 | 只在 App 运行时（不安装 launch agent） | 拖进废纸篓不会删除。App 内提供"删除所有离线数据" |
 | **Windows** | `%LOCALAPPDATA%\PetalBook`（§4.1），绝不用 Roaming。MSIX 打包（Microsoft Store）时，AppData 下新建的文件写到每个包私有的位置，**卸载时删除**（Microsoft，"Understanding how packaged desktop apps run on Windows"，*2026-12-21 已读*） | 按系统的文件历史记录 | 只在 App 运行时 | NSIS：卸载程序询问是否删除数据；MSIX：由系统删除 |
 | **Linux** | 数据在 `$XDG_DATA_HOME/petalbook`（`~/.local/share`），附件缓存在 `$XDG_CACHE_HOME/petalbook`（`~/.cache`），依照 XDG Base Directory 规范。以后的 Flatpak 或 Snap 会把这些映射进各自的沙箱 | 用户自己负责 | 只在 App 运行时 | `.deb` 和 AppImage 从不碰主目录。App 内提供"删除所有离线数据" |
-| **iOS / iPadOS**（以后） | App 容器的 `Library/Application Support` | 副本可以重新下载，因此按 Apple 关于 iCloud 备份的指引标记 `isExcludedFromBackup`（**待验证**）。代价直说：未发送的改动不在设备备份中 | heads 和小的 apply 用 `BGAppRefreshTask`，较大的工作用 `BGProcessingTask`；由系统决定何时运行，前者约 30 秒（**待验证**）。App Store 准则 2.5.4 规定后台服务只能用于其本来目的（*2026-12-21 已读*）。同步主要在启动时和前台进行 | 随 App 删除 |
-| **Android**（以后） | 副本放 `getNoBackupFilesDir()`，附件放 `getCacheDir()` | 这两个目录不参与 Auto Backup，也避开了它每个 App 25 MB 的上限（Android，"Back up user data with Auto Backup"，*2026-12-21 已读*） | 带网络约束的 `WorkManager`。Doze 会把它推迟到维护窗口并暂停网络访问。不申请电池优化豁免：除非 App 的核心功能需要，Google Play 禁止这样做（Android，"Optimize for Doze and App Standby"，*2026-12-21 已读*） | 随 App 删除 |
+| **iOS / iPadOS**（以后） | App 容器的 `Library/Application Support` | 副本和未发送的改动都标记 `isExcludedFromBackup`，每次启动时重新设置（2026-12-23 决定：两者都不备份）。代价直说：手机在联网之前丢失，未发送的改动也随之丢失，所以其数量始终可见 | heads 和小的 apply 用 `BGAppRefreshTask`，较大的工作用 `BGProcessingTask`；由系统决定何时运行，前者约 30 秒（**待验证**）。App Store 准则 2.5.4 规定后台服务只能用于其本来目的（*2026-12-21 已读*）。同步主要在启动时和前台进行 | 随 App 删除 |
+| **Android**（以后） | 副本和未发送的改动放 `getNoBackupFilesDir()`，附件放 `getCacheDir()` | 这两个目录不参与 Auto Backup，也避开了它每个 App 25 MB 的上限（Android，"Back up user data with Auto Backup"，*2026-12-21 已读*） | 带网络约束的 `WorkManager`。Doze 会把它推迟到维护窗口并暂停网络访问。不申请电池优化豁免：除非 App 的核心功能需要，Google Play 禁止这样做（Android，"Optimize for Doze and App Standby"，*2026-12-21 已读*） | 随 App 删除 |
 
 **存储用量披露。** 离线设置页面显示每个副本的大小、附件缓存和总量，每个副本
 有"删除"，另有"删除所有离线数据"。商店隐私标签（Apple 的隐私详情、Google Play
