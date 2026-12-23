@@ -31,6 +31,8 @@ export const en: Messages = {
     menu: 'Menu',
     back: 'Back',
     forward: 'Forward',
+    // The way back of a page, which may go up to its folder.
+    backTo: 'Back',
     downloads: {
       percent: (n: number) => `Downloads, ${n}%`,
       running: 'Downloads, in progress',
@@ -317,21 +319,29 @@ export const en: Messages = {
     tagsLabel: 'Tags',
     removeTag: (tag) => `Remove tag ${tag}`,
     save: {
-      saved: 'Version saved',
-      drafted: 'Draft saved',
-      dirty: 'Unsaved changes',
-      storing: 'Saving draft…',
-      committing: 'Saving version…',
-      error: 'Could not save',
-      offline: 'Offline, not saved',
+      label: 'Save state',
+      upToDate: (when) => `Saved to the server, ${when}.`,
+      upToDateName: 'Saved to the server',
+      draftKept: (when) => `Draft saved to the server, ${when}. It will be written to the page shortly.`,
+      draftKeptName: 'Draft saved to the server',
+      sending: 'Saving. The latest changes are only on this device so far.',
+      sendingUnkept: 'Saving. The latest changes are not saved yet.',
+      versioning: 'Saving version…',
+      noNetwork: 'Offline. The latest changes are only on this device and will be saved when the connection is back.',
+      noNetworkDrafted: 'Offline. The draft is on the server; the version is not saved yet.',
+      signInAgain: 'Sign in again. The latest changes are not saved.',
+      failed: 'Could not save. The latest changes are not saved.',
+      failedDrafted: 'Could not save the version. The draft is on the server.',
+      faultKept:
+        'Could not save. The latest changes are still on this device and are sent again when you type on, or with “Try again”.',
+      conflicted: 'There is a conflict. Your changes are not saved.',
+      resolve: 'Resolve…',
+      headerBroken: 'The header has a mistake and cannot be read. Until it is put right, some changes are not saved.',
       notKept: 'Not saved, and not kept on this device',
       notKeptHint:
         'The storage on this device is full (it may hold other people’s unsaved texts) or not available. Keep this page open, and copy what matters first.',
-      signedOut: 'Sign in again',
       retry: 'Try again',
-      conflict: 'Conflict, not saved',
-      draftedHint:
-        'The draft is on the server; the page file has not changed yet. The server writes it to the file when you leave this page, choose “Save version”, or after a short wait.',
+      retrying: 'Trying again…',
     },
     saveVersion: 'Save version',
     saveVersionHint: 'Write the draft to the page and update the list (⌘S / Ctrl+S)',
@@ -400,6 +410,7 @@ export const en: Messages = {
     heading: (level: number) => `Heading ${level}`,
     insert: 'Insert',
     insertHint: 'Insert (or type /)',
+    words: { page: 'Page', math: 'Formula', date: 'Date' },
     addRowBefore: 'Insert row above',
     alignLeft: 'Align left',
     alignCenter: 'Align center',
@@ -557,6 +568,7 @@ export const en: Messages = {
   pageMenu: {
     label: 'Page actions',
     search: 'Search actions',
+    goToFolder: 'Go to folder',
     placeholder: 'Search actions…',
     empty: 'No matching action',
     results: (n: number) => (n === 1 ? '1 action' : `${n} actions`),
@@ -572,9 +584,9 @@ export const en: Messages = {
     keywords: {
       openFull: 'expand maximize fullscreen full page',
       newTab: 'window tab external',
+      goToFolder: 'folder directory parent location path',
       history: 'versions revisions changes previous restore log',
       backlinks: 'links references mentions linked',
-      favorite: 'favorite star bookmark sidebar',
       saveVersion: 'commit snapshot write checkpoint',
       pin: 'top sticky fix',
       icon: 'emoji colour color symbol picture',
@@ -865,6 +877,7 @@ export const en: Messages = {
     fileCopy: (path, copy) => `${path} (the other side’s version is saved as ${copy})`,
   },
   spaces: {
+    discardNew: 'Discard what was entered for this space? It has not been saved.',
     switcherOrg: 'Switch organization or space',
     section: 'Spaces',
     switcher: 'Switch space',
@@ -1070,6 +1083,7 @@ export const en: Messages = {
     notImage: (name) => `“${name}” is not an image that can be shown. It was not added.`,
     uploadingImages: (done, total) => `Uploading images (${done} of ${total})…`,
     dropImages: 'Drop images to add them',
+    discardImages: 'The images picked for this note have not been saved. Discard them?',
     partialTitle: 'Saved to the inbox, without some images',
     partialHelp: 'The text and the other images are saved. These images could not be uploaded:',
     failedImage: (name, why) => `“${name}”${why ? `: ${why}` : ''}`,
@@ -1381,7 +1395,6 @@ export const en: Messages = {
     failed: 'That did not work',
     wait: (seconds) =>
       seconds < 60 ? plural(seconds, 'second', 'seconds') : plural(Math.ceil(seconds / 60), 'minute', 'minutes'),
-    loadFailed: 'Could not read the sign-in state',
   },
   login: {
     title: 'Sign in',
@@ -1813,12 +1826,9 @@ export const en: Messages = {
       write:
         'The remote repository is unreachable, or writing to this space is paused. This action was not carried out, and nothing existing was lost. Try again later; if it keeps happening, ask the owner of the space to check the sync status in “Space settings”.',
       commit: 'Remote unreachable, nothing lost',
-      commitDraft: 'Remote unreachable, draft kept on the server',
       commitDraftHint:
-        'Your content is on the server as a draft and is not lost. When the remote is back, the server writes it to the page. Until then “Save version” will not succeed. Click to try again.',
-      commitLocal: 'Remote unreachable, content kept on this device',
-      commitLocalHint:
-        'The latest content has not reached the server yet. It is kept on this device and is not lost. Click to try again.',
+        'Your content is on the server as a draft and is not lost. When the remote is back, the server writes it to the page. Until then “Save version” will not succeed.',
+      commitLocalHint: 'The latest content has not reached the server yet. It is kept on this device and is not lost.',
     },
   },
   modes: {
@@ -1909,8 +1919,21 @@ export const en: Messages = {
   },
   notFound: 'Page not found',
   local: {
-    draftedHint:
-      'The draft is saved on this computer; the page file has not changed yet. PetalBook writes it to the file when you leave this page, choose “Save version”, or after a short wait.',
+    save: {
+      upToDate: (when) => `Saved on this computer, ${when}.`,
+      upToDateName: 'Saved on this computer',
+      draftKept: (when) => `Draft saved on this computer, ${when}. It will be written to the page shortly.`,
+      draftKeptName: 'Draft saved on this computer',
+      sending: 'Saving…',
+      noNetwork: 'Could not save. The latest changes are not saved.',
+      noNetworkDrafted: 'Could not save the version. The draft is on this computer.',
+      failedDrafted: 'Could not save the version. The draft is on this computer.',
+      faultKept:
+        'Could not save. The latest changes are still on this computer and are saved again when you type on, or with “Try again”.',
+    },
+    commitDraftHint:
+      'Your content is kept as a draft on this computer and is not lost. When the remote is back, it is written to the page. Until then “Save version” will not succeed.',
+    commitLocalHint: 'The latest content has not been saved yet. It is kept on this computer and is not lost.',
     leaveFailed: 'Could not save. Your text is kept and will be used the next time you open this page.',
     leaveDrafted:
       'The page file has not been updated, but your draft is saved on this computer and will be written to the file shortly.',

@@ -38,6 +38,7 @@ import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
 import { AppShell } from '@/components/layout/AppShell'
 import { TitleStrip } from '@/components/layout/AppMenuButton'
+import { TopBar } from '@/components/layout/TopBar'
 import { BareShell } from '@/components/layout/BareShell'
 import { AppPages } from '@/components/layout/AppPages'
 import { ErrorState, PageFallback } from '@/components/common'
@@ -84,7 +85,6 @@ import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
 import { ScopedBanner } from '@/components/organizations/ScopedBanner'
 import { viewAsId } from '@/lib/viewAs'
 import { ToViewAs } from '@/components/viewas/ToViewAs'
-import { onInsets } from '@/lib/shell'
 import { ME_PATH } from '@/lib/navEntries'
 import { SsoEntry } from '@/pages/auth/SsoEntry'
 
@@ -179,7 +179,7 @@ const later = (
   kind?: RouteKind,
   title?: () => string,
   icon?: LucideIcon,
-  more?: { back?: boolean; above?: ReactNode },
+  more?: { back?: boolean; below?: boolean; counted?: boolean; above?: ReactNode },
 ) => <Page waiting={kind ? <RouteWaiting kind={kind} title={title} icon={icon} {...more} /> : <PageFallback />} />
 
 // A request refused with 403 feature_off means what is on screen is out of date: the features are read again, and what
@@ -239,7 +239,8 @@ function AuthGate() {
   if (session.isError && !session.data)
     return (
       <ErrorState
-        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
+        place="screen"
+        message={session.error.message}
         onRetry={() => void session.refetch()}
         error={session.error}
       />
@@ -283,7 +284,17 @@ function ToLastSpace() {
   // It leads to the home of a space: that is what stands here meanwhile.
   if (spaces.isPending) return <HomeWaiting />
   if (spaces.isError && !spaces.data)
-    return <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+    return (
+      <>
+        <TopBar />
+        <ErrorState
+          place="page"
+          error={spaces.error}
+          message={spaces.error.message}
+          onRetry={() => void spaces.refetch()}
+        />
+      </>
+    )
   const list = spaces.data.spaces
   const last = lastSpace()
   const space = list.find((s) => s.id === last) ?? list[0]
@@ -308,10 +319,11 @@ const pages: RouteObject[] = [
   {
     path: 'notifications',
     element: later(NotificationsPage, 'narrow', () => tn.title, PAGE_ICONS.notifications, {
+      below: true,
       above: <OverNotifications />,
     }),
   },
-  { path: ME_PATH.slice(1), element: later(MePage, 'narrow', () => navLabel('me'), PAGE_ICONS.me) },
+  { path: ME_PATH.slice(1), element: later(MePage, 'narrow', () => navLabel('me'), PAGE_ICONS.me, { below: true }) },
   // The exports made in the background were a page of their own: they are in the settings now (Import & export).
   { path: 'exports', element: <Navigate to={MY_EXPORTS_PATH} replace /> },
   // The person's drop area (中转站): theirs alone, in no space.
@@ -325,7 +337,10 @@ const pages: RouteObject[] = [
     element: later(TodosPage, 'narrow', () => ttd.title, PAGE_ICONS.todos, { back: true, above: <OverTodos /> }),
   },
   // Every space of the person, to find one and to pin it.
-  { path: 'spaces', element: later(AllSpacesPage, 'list', () => t.spaces.allSpaces, PAGE_ICONS.spaces) },
+  {
+    path: 'spaces',
+    element: later(AllSpacesPage, 'list', () => t.spaces.allSpaces, PAGE_ICONS.spaces, { counted: true }),
+  },
   { path: 'admin/*', element: <AdminGate /> },
   {
     path: 's/:space',
@@ -335,14 +350,20 @@ const pages: RouteObject[] = [
       { path: 'recent', element: <RecentList /> },
       { path: 'f/*', element: <FolderList /> },
       { path: 't/*', element: <TagList /> },
-      { path: 'tags', element: later(TagsPage, 'list', () => t.tags.title, PAGE_ICONS.tags) },
+      { path: 'tags', element: later(TagsPage, 'list', () => t.tags.title, PAGE_ICONS.tags, { counted: true }) },
       // Every folder of the space, searchable: the sidebar lists only the first few.
-      { path: 'folders', element: later(AllFoldersPage, 'list', () => t.allFolders.title, PAGE_ICONS.folders) },
+      {
+        path: 'folders',
+        element: later(AllFoldersPage, 'list', () => t.allFolders.title, PAGE_ICONS.folders, { counted: true }),
+      },
       { path: 'search', element: <SearchList /> },
       { path: 'import', element: later(ImportPage, 'import', () => t.import.title, PAGE_ICONS.import) },
       {
         path: 'check',
-        element: later(CheckPage, 'list', () => t.general.checkTitle, PAGE_ICONS.check, { above: <OverCheck /> }),
+        element: later(CheckPage, 'list', () => t.general.checkTitle, PAGE_ICONS.check, {
+          counted: true,
+          above: <OverCheck />,
+        }),
       },
       { path: 'p/:id', element: later(PageEditor, 'editor') },
       { path: '*', element: <NotFoundPage /> },
@@ -421,12 +442,6 @@ export default function App() {
   useEffect(() => onViewAsEnded(() => setViewEnded(true)), [])
   // Ctrl/⌘+P on any page prints it in its light colors, whatever the theme.
   useEffect(() => installPrintLight(), [])
-  // The room a shell takes at the bottom of the page, where the safe areas of the web view do not say it (index.css).
-  useEffect(
-    () =>
-      onInsets((bottom) => document.documentElement.style.setProperty('--shell-bottom', `${bottom}px`)) ?? undefined,
-    [],
-  )
   // A refused origin makes every request fail the same way; one notice that
   // stays until the page is reloaded says why.
   useEffect(() => onForbidden((message) => void toast.error(message, { id: 'forbidden', duration: Infinity })), [])

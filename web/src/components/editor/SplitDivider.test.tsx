@@ -286,7 +286,7 @@ describe('the stored ratio', () => {
 describe('the bars above the two panes', () => {
   it('both take their height from the one token', () => {
     expect(toolbarSource).toContain('editorBar')
-    expect(sessionSource).toMatch(/\$\{editorBar\} flex items-center gap-2 border-b/)
+    expect(sessionSource).toMatch(/\$\{editorBar\} flex items-center gap-2 px-3/)
     expect(skeletonSource).toContain('h-(--editor-bar-h)')
   })
 })

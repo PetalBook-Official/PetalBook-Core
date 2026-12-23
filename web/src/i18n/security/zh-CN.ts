@@ -100,6 +100,8 @@ export const securityZhCN = {
     title: '需要注意',
     secret_unreadable: '有一个已保存的密钥无法用本服务器的密钥解密，请重新填写。',
     passkey_host_changed: '公开地址的主机名已更改，之前登记的通行密钥均已不可用。',
+    passkeys_off_public_url:
+      '公开地址不是使用 https 的主机名，通行密钥已停用。目前无法用通行密钥登录，“必须使用通行密钥”的要求也不生效。',
   } as Record<string, string>,
   noticeFor: (message: string, slug?: string, field?: string) =>
     [message, slug ? `（${slug}${field ? ` · ${field}` : ''}）` : field ? `（${field}）` : ''].join(''),
@@ -181,6 +183,7 @@ export const securityZhCN = {
     classHelp: '社交登录是每个登录页上的一个按钮（用于个人账号）；单点登录是组织的企业登录。创建后不能修改。',
     classFixed: '用途创建后不能修改。',
     pickTitle: '添加登录方式',
+    discardEdits: '为这个登录方式填写的内容尚未保存，确定要放弃吗？',
     pickHelp: '模板会填好地址和范围，你只需填写客户端信息。',
     moreTemplates: '更多模板',
     regions: { global: '通用' } as Record<string, string>,

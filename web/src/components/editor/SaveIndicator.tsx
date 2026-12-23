@@ -1,157 +1,199 @@
-import { AlertTriangle, Check, CircleDashed, CircleDot, CloudOff, Loader2, Lock, LogIn, RotateCw } from 'lucide-react'
+import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import {
+  CloudAlert,
+  CloudCheck,
+  CloudOff,
+  CloudUpload,
+  LaptopMinimal,
+  LaptopMinimalCheck,
+  TriangleAlert,
+} from 'lucide-react'
 import { ApiError } from '@/api/client'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
-import { tu } from '@/i18n/usage'
-import { fileTooLargeShort, fileTooLargeText } from '@/lib/fileTooLarge'
 import { inPlace } from '@/lib/place'
+import { saveLook, textLost, type SaveIcon, type SaveLook } from './saveLook'
 
-const quiet = 'inline-flex items-center gap-1 text-xs text-muted-foreground'
+const ICONS: Record<SaveIcon, typeof CloudCheck> = {
+  'cloud-check': CloudCheck,
+  'cloud-upload': CloudUpload,
+  'cloud-off': CloudOff,
+  'cloud-alert': CloudAlert,
+  'laptop-minimal-check': LaptopMinimalCheck,
+  'laptop-minimal': LaptopMinimal,
+  'triangle-alert': TriangleAlert,
+}
 
-// Where the person's text is: typed and only in this browser (unsaved), on the
-// server as a draft, written to the page as a version, or not getting through
-// (offline or error, with a retry), or in conflict. Each state has its own
-// icon and words, so it does not depend on color.
-// `draftSafe`: the server holds everything that was typed (nothing is only in this browser).
-// `kept`: the browser's copy has it; not when its storage refused it, and then the open page alone does.
+const TONES: Record<SaveLook['tone'], string> = {
+  muted: 'text-muted-foreground',
+  warning: 'text-(--warning-text)',
+  destructive: 'text-destructive',
+}
+
+interface State {
+  snapshot: SaveSnapshot
+  // The server holds everything that was typed (nothing is only on this device).
+  draftSafe: boolean
+  // False when this device's storage refused the text: the open page alone has it.
+  kept: boolean
+  // When what the server has was written.
+  savedAt: string
+  // The source view has a header that cannot be read.
+  headerBroken?: boolean
+  // An attempt the person asked for is out (useAskedRetry).
+  retrying?: boolean
+}
+
+const look = (state: State) => saveLook({ ...state, local: inPlace(false, true) })
+
+// A press by finger or mouse leaves the focus where it is: in the text, so that a phone's keyboard stays up. Focus that
+// comes by the keyboard or from assistive technology is taken as usual.
+const PRESS_MS = 700
+function useKeptFocus() {
+  const held = useRef<{ at: number; on: Element | null }>({ at: 0, on: null })
+  const press = (e: PointerEvent | MouseEvent) => {
+    const on = document.activeElement
+    if (on && on !== document.body && !e.currentTarget.contains(on)) held.current = { at: Date.now(), on }
+    e.preventDefault()
+  }
+  return {
+    onPointerDown: press,
+    onMouseDown: press,
+    onFocus: () => {
+      const { at, on } = held.current
+      if (Date.now() - at < PRESS_MS && on instanceof HTMLElement && on.isConnected) on.focus()
+    },
+  }
+}
+
+// Where the person's text is, as one icon (saveLook has which); a press says it in a sentence, with the one thing that
+// can be done. `snapshot` is the calm one (useCalmSave).
 export function SaveIndicator({
-  snapshot,
-  draftSafe,
-  kept,
   onRetry,
   onOpenConflict,
-}: {
-  snapshot: SaveSnapshot
-  draftSafe: boolean
-  kept: boolean
+  className = '',
+  ...state
+}: State & {
   onRetry: () => void
   onOpenConflict: () => void
+  className?: string
 }) {
-  const s = t.editor.save
-  switch (snapshot.state) {
-    case 'saved':
-      return (
-        <span role="status" className={quiet}>
-          <Check className="size-3.5" />
-          {s.saved}
-        </span>
-      )
-    case 'drafted':
-      return (
-        <span role="status" className={quiet} title={inPlace(s.draftedHint, t.local.draftedHint)}>
-          <CircleDashed className="size-3.5" />
-          {s.drafted}
-        </span>
-      )
-    case 'storing':
-      return (
-        <span role="status" className={quiet}>
-          <Loader2 className="size-3.5 animate-spin" />
-          {s.storing}
-        </span>
-      )
-    case 'committing':
-      return (
-        <span role="status" className={quiet}>
-          <Loader2 className="size-3.5 animate-spin" />
-          {s.committing}
-        </span>
-      )
-    case 'dirty':
-      return (
-        <span role="status" className={quiet}>
-          <CircleDot className="size-3.5" />
-          {s.dirty}
-        </span>
-      )
-    case 'error': {
-      const e = snapshot.error
-      const signedOut = e instanceof ApiError && e.status === 401
-      const offline = e instanceof ApiError && e.code === 'network'
-      // What was typed is on this page alone: more urgent than why it was refused.
-      const lost = !kept && !draftSafe
-      // The space follows a remote that cannot be reached: the commit was refused,
-      // the draft is untouched. Said as what it is, not as a failed save.
-      if (!lost && e instanceof ApiError && e.code === 'unavailable') {
-        const u = t.remote.unavailable
-        return (
-          <button
-            type="button"
-            onClick={onRetry}
-            title={
-              e.serverMessage
-                ? t.fmt.note(draftSafe ? u.commitDraftHint : u.commitLocalHint, e.serverMessage)
-                : draftSafe
-                  ? u.commitDraftHint
-                  : u.commitLocalHint
-            }
-            role="alert"
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-warning hover:bg-warning/10"
-          >
-            <CloudOff className="size-3.5" />
-            {t.fmt.note(draftSafe ? u.commitDraft : u.commitLocal, s.retry)}
-          </button>
-        )
-      }
-      // The space is read only over a quota: a version is refused, the text stays as a draft. Said as what it is.
-      if (!lost && e instanceof ApiError && e.code === 'quota_exceeded') {
-        return (
-          <span
-            role="alert"
-            data-slot="read-only-draft"
-            title={tu.readOnly.draftTitle}
-            className="inline-flex max-w-[45vw] min-w-0 items-center gap-1 text-xs text-warning sm:max-w-none"
-          >
-            <Lock className="size-3.5 shrink-0" />
-            <span className="truncate">{draftSafe ? tu.readOnly.refused : tu.readOnly.draftKept}</span>
-          </span>
-        )
-      }
-      // A file over the limit: the text is not lost, it stays here; saying so is the message.
-      const big = lost ? null : fileTooLargeShort(e)
-      if (big) {
-        return (
-          <button
-            type="button"
-            onClick={onRetry}
-            title={fileTooLargeText(e)}
-            role="alert"
-            data-slot="file-too-large"
-            // On a phone the bar is narrow: the words are cut short there rather than pushing the page sideways, and
-            // the button is tall enough for a finger.
-            className="inline-flex max-w-[45vw] min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10 touch-hit-y sm:max-w-none"
-          >
-            <AlertTriangle className="size-3.5 shrink-0" />
-            <span className="truncate">{t.fmt.note(big, s.retry)}</span>
-          </button>
-        )
-      }
-      const Icon = signedOut ? LogIn : offline ? CloudOff : RotateCw
-      return (
-        <button
-          type="button"
-          onClick={onRetry}
-          title={lost ? s.notKeptHint : e?.message}
-          role="alert"
-          className="inline-flex max-w-[45vw] min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10 sm:max-w-none"
+  const [open, setOpen] = useState(false)
+  const keep = useKeptFocus()
+  const { icon, tone, text, name = text } = look(state)
+  const Icon = ICONS[icon]
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        data-slot="save-state"
+        data-icon={icon}
+        aria-label={t.fmt.labeled(t.editor.save.label, name)}
+        title={name}
+        {...keep}
+        className={`flex size-9 shrink-0 touch-hit items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${TONES[tone]} ${className}`}
+      >
+        <Icon aria-hidden="true" className="size-4 pointer-coarse:size-[min(1.25rem,6.5vw)]" />
+      </PopoverTrigger>
+      <PopoverContent
+        contain={false}
+        align="start"
+        data-editor-bar
+        initialFocus={(by) => by === 'keyboard'}
+        finalFocus={(by) => by === 'keyboard'}
+        {...keep}
+        className="w-auto max-w-72 gap-2"
+      >
+        <Sentence
+          {...state}
+          onAction={(action) => {
+            if (action === 'retry') return onRetry()
+            setOpen(false)
+            onOpenConflict()
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+// What the popover says, with the time as it is when it opens.
+function Sentence({ onAction, ...state }: State & { onAction: (action: 'retry' | 'resolve') => void }) {
+  const keep = useKeptFocus()
+  const { text, action } = look(state)
+  // The button goes when its work is done; the focus it had goes to the sentence, which says so.
+  const sentence = useRef<HTMLParagraphElement>(null)
+  const focused = useRef(false)
+  useLayoutEffect(() => {
+    if (action || !focused.current) return
+    focused.current = false
+    sentence.current?.focus()
+  }, [action])
+  return (
+    <>
+      <p ref={sentence} tabIndex={-1} className="break-words outline-none">
+        {text}
+      </p>
+      {action && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-start aria-disabled:opacity-50"
+          {...keep}
+          onFocus={(e) => {
+            keep.onFocus()
+            focused.current = document.activeElement === e.currentTarget
+          }}
+          onBlur={() => (focused.current = false)}
+          // Not `disabled`, which would take the focus away.
+          aria-disabled={state.retrying || undefined}
+          onClick={() => {
+            if (!state.retrying) onAction(action)
+          }}
         >
-          <Icon className="size-3.5 shrink-0" />
-          <span className="truncate">
-            {t.fmt.note(signedOut ? s.signedOut : lost ? s.notKept : offline ? s.offline : s.error, s.retry)}
-          </span>
-        </button>
-      )
+          {action === 'resolve' ? t.editor.save.resolve : state.retrying ? t.editor.save.retrying : t.editor.save.retry}
+        </Button>
+      )}
+    </>
+  )
+}
+
+// What a screen reader hears of saving, unasked: a failure or a conflict as it comes, once for each kind, and that the
+// page is saved after one of those or after "Save version". Autosaves say nothing. An attempt the person asked for says
+// that it runs, and how it ended, also with the failure of before. `snapshot` is the calm one too.
+export function SaveNews(state: State) {
+  const { snapshot } = state
+  const kind =
+    snapshot.state === 'conflict'
+      ? 'conflict'
+      : snapshot.state === 'error'
+        ? snapshot.error instanceof ApiError
+          ? snapshot.error.code
+          : 'other'
+        : ''
+  const [news, setNews] = useState({ seen: '', kind: '', alert: '', status: '', waiting: false })
+  const seen = snapshot.state + kind + (state.retrying ? ' again' : '')
+  if (news.seen !== seen) {
+    const next = { ...news, seen }
+    if (state.retrying) {
+      Object.assign(next, { kind: '', alert: '', status: t.editor.save.retrying, waiting: true })
+    } else if (kind !== '') {
+      // Text that nothing keeps has a notice of its own (EditorSession), which is announced.
+      const alert = textLost(snapshot, state.draftSafe, state.kept) ? '' : look(state).text
+      if (kind !== news.kind) Object.assign(next, { kind, alert, status: '', waiting: true })
+    } else if (snapshot.state === 'saved' || snapshot.state === 'drafted') {
+      if (news.waiting) Object.assign(next, { kind: '', alert: '', status: look(state).text, waiting: false })
+    } else {
+      next.status = ''
+      if (snapshot.state === 'committing') next.waiting = true
     }
-    case 'conflict':
-      return (
-        <button
-          type="button"
-          onClick={onOpenConflict}
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-warning hover:bg-warning/10"
-        >
-          <AlertTriangle className="size-3.5" />
-          {s.conflict}
-        </button>
-      )
+    setNews(next)
   }
+  return (
+    <div className="sr-only">
+      <span role="alert">{news.alert}</span>
+      <span role="status">{news.status}</span>
+    </div>
+  )
 }

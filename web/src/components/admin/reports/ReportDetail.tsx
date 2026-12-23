@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatBytes } from '@/lib/bytes'
 import { isIconName } from '@/lib/icons/useIcons'
+import { dropKept, useKept } from '@/lib/kept'
 import { absoluteTime } from '@/lib/time'
 import { tmo } from '@/i18n/moderation'
 import { tra } from '@/i18n/reportsAdmin'
@@ -362,25 +363,37 @@ function CopyData({ id, n, format }: { id: string; n: number; format: 'markdown'
 function Withdraw({ id, onClose }: { id: string; onClose: () => void }) {
   const d = tra.detail
   const change = useReportChange()
-  const [note, setNote] = useState('')
+  const form = `report-withdraw:${id}:`
+  const [note, setNote] = useKept(`${form}note`, '')
   const [error, setError] = useState('')
   const field = useId()
   const n = [...note].length
   const submit = () => {
     setError('')
-    change.mutate(
-      { id, change: { overturned: true, ...(note.trim() ? { note: note.trim() } : {}) } },
-      {
-        onSuccess: () => {
-          toast.success(d.withdrawn)
-          onClose()
+    change
+      .mutateAsync(
+        { id, change: { overturned: true, ...(note.trim() ? { note: note.trim() } : {}) } },
+        {
+          onSuccess: () => {
+            toast.success(d.withdrawn)
+            onClose()
+          },
+          onError: () => setError(d.changeFailed),
         },
-        onError: () => setError(d.changeFailed),
-      },
-    )
+      )
+      // Outside the callbacks, which are not run for a dialog that went away with its page while it was sending.
+      .then(
+        () => dropKept(form),
+        () => {},
+      )
   }
+  const cancel = () => {
+    dropKept(form)
+    onClose()
+  }
+  // Not while it is on its way: opened again it would offer the same note to be sent a second time.
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open asks onOpenChange={(o) => !o && !change.isPending && onClose()}>
       <DialogContent sheet className="sm:max-w-md" data-slot="report-withdraw">
         <DialogHeader className="pr-8">
           <DialogTitle>{d.withdrawTitle}</DialogTitle>
@@ -401,7 +414,7 @@ function Withdraw({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
         <FormNotice>{error}</FormNotice>
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button type="button" variant="ghost" disabled={change.isPending} onClick={cancel}>
             {tra.close.cancel}
           </Button>
           <Button type="button" disabled={change.isPending || n > REPORT_NOTE_MAX} onClick={submit}>

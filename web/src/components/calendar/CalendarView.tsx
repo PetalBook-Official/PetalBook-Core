@@ -150,7 +150,7 @@ export default function CalendarView({ scope, field, filters, compact, onCreate 
         )}
       </div>
       <Dialog open={openDay !== null} onOpenChange={(o) => !o && setOpenDay(null)}>
-        <DialogContent className="max-h-[80dvh] overflow-y-auto" data-slot="calendar-day">
+        <DialogContent className="[--layer-cap:80vh]" data-slot="calendar-day">
           {openDay && (
             <>
               <DialogHeader>

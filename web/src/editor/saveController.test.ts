@@ -208,6 +208,17 @@ describe('autosave stores a draft, never the file', () => {
   })
 })
 
+describe('when what the server has was written', () => {
+  it('is the draft’s time while it holds one, else the file’s', async () => {
+    const t = setup()
+    expect(t.c.savedAt).toBe('2026-11-21T08:30:00Z')
+    t.edit({ title: '新' })
+    await vi.advanceTimersByTimeAsync(1500)
+    await t.answerPut({ updated: '2026-11-22T00:00:00Z' })
+    expect(t.c.savedAt).toBe('2026-11-22T00:00:00Z')
+  })
+})
+
 describe('typing without a pause', () => {
   // One edit every 300 ms for `ms`: the pause of 1.5 s never comes.
   const typeFor = async (t: ReturnType<typeof setup>, ms: number, each?: () => Promise<void> | void) => {
@@ -385,6 +396,39 @@ describe('the work of a store', () => {
     t.edit({ body: '- 三\n', bodyTyped: undefined })
     await vi.advanceTimersByTimeAsync(1500)
     expect(t.puts()).toHaveLength(3)
+  })
+})
+
+describe('after a fault of the server', () => {
+  it('nothing goes out by itself, and the next typing sends the text again', async () => {
+    const t = setup()
+    t.edit({ source: ['新'] })
+    await vi.advanceTimersByTimeAsync(1500)
+    t.calls[0]!.reject(new ApiError(500, 'internal', ''))
+    await vi.advanceTimersByTimeAsync(120_000)
+    t.c.noticeOnline()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(t.calls).toHaveLength(1)
+    t.edit({ source: ['新的'] })
+    await vi.advanceTimersByTimeAsync(5000)
+    // First what became of the last one, as after any write without an answer of its own.
+    expect(t.calls[1]!.kind).toBe('get')
+  })
+})
+
+describe('“Try again” after typing on', () => {
+  it('sends at once, without waiting for a timer', async () => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    await vi.advanceTimersByTimeAsync(1500)
+    t.calls[0]!.reject(new ApiError(0, 'network', ''))
+    await vi.advanceTimersByTimeAsync(0)
+    t.edit({ title: 'AB' })
+    expect(t.c.state).toBe('dirty')
+    const before = t.calls.length
+    void t.c.retry()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(t.calls.length).toBe(before + 1)
   })
 })
 

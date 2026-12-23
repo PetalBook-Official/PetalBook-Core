@@ -3,13 +3,15 @@
 // and sorting are done here, and the rows are drawn 200 at a time.
 
 import { LIST_COLUMN } from '@/components/layout/frames'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useRef } from 'react'
 import { NavLink, useSearchParams } from 'react-router'
 import { MoreHorizontal } from 'lucide-react'
 import { useActiveSpace, useTags, useUrls } from '@/api/hooks'
 import type { TagInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
+import { isLost } from '@/lib/failure'
 import { ListSkeleton } from '@/components/skeletons'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
@@ -44,6 +46,7 @@ function sorted(tags: TagInfo[], sort: Sort): TagInfo[] {
 }
 
 export default function TagsPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
   const urls = useUrls()
   const { id: space, spaces } = useActiveSpace()
   const tags = useTags()
@@ -63,8 +66,10 @@ export default function TagsPage() {
 
   let body
   if (tags.isPending) body = <ListSkeleton />
-  else if (tags.isError)
-    body = <ErrorState error={tags.error} message={t.tags.loadFailed} onRetry={() => void tags.refetch()} />
+  else if (tags.isError && (!tags.data || !isLost(tags.error)))
+    body = (
+      <ErrorState place="list" error={tags.error} message={t.tags.loadFailed} onRetry={() => void tags.refetch()} />
+    )
   else if (all.length === 0) body = <p className="py-16 text-center text-sm text-muted-foreground">{t.tags.empty}</p>
   else
     body = (
@@ -122,12 +127,21 @@ export default function TagsPage() {
   return (
     <>
       <TopBar>
-        <BarTitle icon={PAGE_ICONS.tags}>{t.tags.title}</BarTitle>
+        <BarTitle icon={PAGE_ICONS.tags} of={heading}>
+          {t.tags.title}
+        </BarTitle>
         {tags.data && (
-          <span className="pb-fade shrink-0 text-xs text-muted-foreground">{t.tags.summary(all.length)}</span>
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground max-md:hidden">
+            {t.tags.summary(all.length)}
+          </span>
         )}
       </TopBar>
-      <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`}>{body}</div>
+      <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`}>
+        <PageHeading ref={heading} counted note={tags.data && t.tags.summary(all.length)}>
+          {t.tags.title}
+        </PageHeading>
+        {body}
+      </div>
     </>
   )
 }

@@ -26,6 +26,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
     p.wait ? `这个空间的内容还不在服务器上，请 ${p.wait}后再试。` : '这个空间的内容还不在服务器上，请稍后再试。',
   no_move: '这个空间自服务器启动以来尚未迁移过。',
   restoring: (p) => (p.eta ? `这个空间正在恢复，约 ${p.eta} 秒，请稍后再试。` : '这个空间正在恢复，请稍后再试。'),
+  history_incomplete:
+    '这个空间的部分历史版本不在服务器上，也无法从原仓库获取，因此没有连接新仓库。当前内容完整，未作任何更改。请先确认原仓库可以访问，然后重试。',
   archive_needs_remote: '没有远端仓库的空间中，页面只有这一份副本，不能归档。请先为它连接远端仓库。',
   temporarily_unavailable: (p) =>
     `${

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Ban, Copy, Plus, UserPlus } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Reveal } from '@/components/ui/motion'
+import { useTold } from '@/lib/kept'
 import { useServerOrigin } from '@/lib/publicAddress'
 import { absoluteTime } from '@/lib/time'
 import { adminPath } from '@/lib/urls'
@@ -140,6 +141,9 @@ export function InvitesPanel() {
 // Adding people to the organization: a file of addresses (existing people go into their groups, new addresses are
 // invited), or one invitation link made by hand.
 function AddMembersDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  // Set by the link's form: a link not copied yet is on screen, or one is being made.
+  const holdsLink = useRef(false)
+  const making = useRef(false)
   return (
     <AddPeopleDialog
       open={open}
@@ -155,19 +159,25 @@ function AddMembersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       csvRun={(rows, dryRun) => peopleApi.tenantBatch(rows, dryRun)}
       csvHelp={tp.csv.helpTenant}
       mailPage={adminPath('mail')}
-      extra={{ label: tp.tabLink, body: <InviteLinkForm /> }}
+      extra={{
+        label: tp.tabLink,
+        body: <InviteLinkForm holdsRef={holdsLink} makingRef={making} />,
+        holds: holdsLink,
+        busy: making,
+      }}
       startOn="extra"
     />
   )
 }
 
 // One invitation link, to hand over yourself.
-function InviteLinkForm() {
+function InviteLinkForm({ holdsRef, makingRef }: { holdsRef: RefObject<boolean>; makingRef: RefObject<boolean> }) {
   const qc = useQueryClient()
   const inScope = useInScope()
   const [role, setRole] = useState<Role>('member')
   const [days, setDays] = useState('7')
   const [busy, setBusy] = useState(false)
+  useTold(makingRef, busy)
   const [error, setError] = useState('')
   // Shown once, from the response of the request that made it; never stored.
   const [fresh, setFresh] = useState<CreatedInvite | null>(null)
@@ -226,18 +236,39 @@ function InviteLinkForm() {
         </p>
       </form>
       <FormNotice>{error}</FormNotice>
-      <Reveal open={!!fresh}>{fresh && <FreshInvite invite={fresh} onDismiss={() => setFresh(null)} />}</Reveal>
+      <Reveal open={!!fresh}>
+        {fresh && (
+          <FreshInvite
+            key={fresh.token}
+            holdsRef={holdsRef}
+            invite={fresh}
+            onDismiss={() => {
+              holdsRef.current = false
+              setFresh(null)
+            }}
+          />
+        )}
+      </Reveal>
     </div>
   )
 }
 
 // The link to send. The token is in the response of the creating request only.
-function FreshInvite({ invite, onDismiss }: { invite: CreatedInvite; onDismiss: () => void }) {
+function FreshInvite({
+  invite,
+  holdsRef,
+  onDismiss,
+}: {
+  invite: CreatedInvite
+  holdsRef: RefObject<boolean>
+  onDismiss: () => void
+}) {
   const origin = useServerOrigin()
   const link = !origin ? '' : `${origin}/invite#${invite.token}`
   const input = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
+  useTold(holdsRef, link !== '' && !copied)
 
   const copy = async () => {
     setFailed(false)

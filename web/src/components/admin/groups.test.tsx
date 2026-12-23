@@ -20,6 +20,9 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
+import groupsSource from './GroupsPanel.tsx?raw'
+import apiSource from './daily/ApiDrawer.tsx?raw'
+import linesSource from './daily/LinesDrawer.tsx?raw'
 import { addGroup, addPerson, addProvider } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -481,7 +484,7 @@ describe('the dialog of one group keeps its actions in the footer', () => {
     expect(dlg().querySelector('[data-slot="dialog-header"]')!.textContent).toContain('Design')
   })
 
-  it('puts Save in the footer, not in the body, with Delete on the left and Close after it', async () => {
+  it('puts Save in the footer, not in the body, with Delete on the left and Close before it', async () => {
     await open()
     const body = dlg().querySelector('[data-slot="dialog-body"]')!
     expect(button(ta.save, body)).toBeNull()
@@ -489,8 +492,8 @@ describe('the dialog of one group keeps its actions in the footer', () => {
     expect(button(ta.close, footer())).not.toBeNull()
     expect([...footer().querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
       ta.delete,
-      ta.save,
       ta.close,
+      ta.save,
     ])
   })
 
@@ -539,5 +542,14 @@ describe('the dialog of one group keeps its actions in the footer', () => {
     } finally {
       ask.mockRestore()
     }
+  })
+})
+
+// On a phone back is a step of the history: what may ask before it closes needs a second one (ui/dialog, `asks`).
+describe('what may ask before closing', () => {
+  it('says so to the layer it is', () => {
+    expect(groupsSource).toContain('<Dialog open asks onOpenChange={(o) => !o && close()}>')
+    expect(apiSource).toContain('<Sheet open asks onOpenChange={(o) => !o && close()}>')
+    expect(linesSource).toContain('<Sheet open asks onOpenChange={(o) => !o && close()}>')
   })
 })

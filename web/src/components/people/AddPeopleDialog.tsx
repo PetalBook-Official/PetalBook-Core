@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactNode, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { useBatchRunner, type BatchAnswer, type BatchRunner, type PeopleScope } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
@@ -41,7 +41,8 @@ interface AddPeopleProps {
   // What heads a refusal that comes after the dialog is gone (what was being done, without it).
   lost?: string
   // A tab of its own after the others (the invitation link of a tenant).
-  extra?: { label: string; body: ReactNode }
+  // `holds` is set while it shows something that cannot be shown again, `busy` while that is being made.
+  extra?: { label: string; body: ReactNode; holds?: RefObject<boolean>; busy?: RefObject<boolean> }
   // The tab it opens on (the first it has by default).
   startOn?: Tab
 }
@@ -100,8 +101,26 @@ function AddPeopleInner({
     setBusy(false)
   }
 
+  const applied = csv.answer !== null && !csv.answer.dryRun
+  const unapplied = !applied && csv.text.trim() !== ''
+  // Not while the rows are being applied or a link is being made: the answer holds what is shown only once.
+  const onTheWay = () => (csv.busy && csv.answer !== null) || !!extra?.busy?.current
+  // A CSV that was not applied, or a link that is shown only this once, is asked about before it goes.
+  const close = () => {
+    if (onTheWay()) return
+    const links = (applied && csv.answer!.results.some((r) => r.token)) || !!extra?.holds?.current
+    const question = links ? tp.discardLinks : unapplied ? tp.discardCsv : ''
+    if (question && !window.confirm(question)) return
+    onOpenChange(false)
+  }
+  // "Done" says the person is done with the links; a CSV left on another tab is still asked about.
+  const done = () => {
+    if (onTheWay() || (unapplied && !window.confirm(tp.discardCsv))) return
+    onOpenChange(false)
+  }
+
   const cancel = (
-    <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+    <Button type="button" variant="outline" onClick={close}>
       {tp.cancel}
     </Button>
   )
@@ -116,8 +135,7 @@ function AddPeopleInner({
       </>
     )
   else if (tab === 'csv') {
-    const done = csv.answer !== null && !csv.answer.dryRun
-    footer = done ? (
+    footer = applied ? (
       <Button type="button" onClick={() => onOpenChange(false)}>
         {tp.done}
       </Button>
@@ -140,13 +158,20 @@ function AddPeopleInner({
     )
   } else
     footer = (
-      <Button type="button" onClick={() => onOpenChange(false)}>
+      <Button type="button" onClick={done}>
         {tp.done}
       </Button>
     )
 
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title={title} description={description} footer={footer}>
+    <ResponsiveDialog
+      open={open}
+      asks
+      onOpenChange={(o) => !o && close()}
+      title={title}
+      description={description}
+      footer={footer}
+    >
       <div className="grid gap-4 py-1">
         {tabs.length > 1 && <DialogTabs tabs={tabs} value={tab} onChange={setTab} />}
         <div ref={tabBody} className="flex flex-col gap-4">

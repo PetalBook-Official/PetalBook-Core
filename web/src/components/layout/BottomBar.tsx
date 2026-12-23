@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useActiveSpace, useSession, useUnreadCount, useUrls } from '@/api/hooks'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useKeyboardOpen } from '@/hooks/use-keyboard-open'
+import { useKeyboardOpen as useScreenKeyboard } from '@/hooks/use-visual-viewport'
+import { useShellBarPlace } from '@/lib/windowEdges'
 import {
   activeEntry,
+  isDocumentPath,
   isNavId,
   ME_PATH,
   NAV_ENTRIES,
@@ -18,29 +21,55 @@ import {
 import { useNavPlaces } from '@/lib/navPlaces'
 import { has, onNavSelect, setNavBar } from '@/lib/shell'
 import { viewAsId } from '@/lib/viewAs'
-import { isSettingsPath } from '@/components/settings/useSettings'
+import { isSettingsPath, type SettingsState } from '@/components/settings/useSettings'
 import { tnav } from '@/i18n/nav'
 import { tn } from '@/i18n/notify'
 import { useQuickCapture } from './QuickCapture'
 import { useTenant } from './TenantProvider'
 
 // The bar at the bottom of a phone's screen, on every page of the app: the same five entries as in the apps
-// (lib/navEntries). It takes the room under 768 px that the sidebar has beside a wider page. In a shell that draws the
-// bar itself nothing is drawn here: the shell is told what to show, and its presses do what a press here does.
+// (lib/navEntries). It takes the room under 768 px that the sidebar has beside a wider page. A document page has none:
+// the bar is away there (Search and New are in the page's menu). In a shell that draws the bar itself nothing is drawn here: the shell is told what to show, and
+// its presses do what a press here does.
 export function BottomBar() {
   const mobile = useIsMobile()
   const byShell = has('nav.bar')
-  const { active, unread, canCreate, press, roots } = useBar(mobile)
+  const { active, searching, unread, canCreate, press, roots } = useBar(mobile)
   const keyboard = useKeyboardOpen()
+  const doc = useOnDocument()
   if (byShell)
-    return <ShellBar active={active} unread={unread} canCreate={canCreate} press={press} shown={mobile && !keyboard} />
+    return (
+      <ShellBar
+        active={active}
+        searching={searching}
+        unread={unread}
+        canCreate={canCreate}
+        press={press}
+        mobile={mobile}
+        editing={keyboard}
+        doc={doc}
+      />
+    )
   if (!mobile) return null
-  return <Bar active={active} unread={unread} press={press} roots={roots} away={keyboard} />
+  return <Bar active={active} unread={unread} press={press} roots={roots} keyboard={keyboard} doc={doc} />
+}
+
+// Whether the page is a document: with the settings open over it, still the page under them.
+function useOnDocument() {
+  const { pathname, state } = useLocation()
+  // Loaded again with the settings open, the page under them is the one their entry came from.
+  const [under, setUnder] = useState(() =>
+    isDocumentPath(((state as SettingsState | null)?.from ?? '').split(/[?#]/)[0]),
+  )
+  const here = isSettingsPath(pathname) ? under : isDocumentPath(pathname)
+  if (here !== under) setUnder(here)
+  return here
 }
 
 // What the bar shows and does, whoever draws it.
 function useBar(mobile: boolean) {
-  const { pathname } = useLocation()
+  const { pathname, state, key } = useLocation()
+  const navigate = useNavigate()
   const session = useSession().data
   const { id: space, spaces, resolving } = useActiveSpace()
   const { current: tenant } = useTenant()
@@ -55,18 +84,67 @@ function useBar(mobile: boolean) {
   const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '' })
   const roots = { home: space ? urls.home() : '/', notifications: NOTIFICATIONS_PATH, me: ME_PATH }
 
+  // Search and New open over the page: from the settings the page under them comes back first, and then this is pressed.
+  const later = useRef<{ id: NavId; at: number } | null>(null)
+  const leaveSettings = (id: NavId) => {
+    if (!isSettingsPath(pathname)) return false
+    later.current = { id, at: performance.now() }
+    const { from, list } = (state as SettingsState | null) ?? {}
+    if (from) void navigate(list ? -2 : -1)
+    else void navigate('/', { replace: true })
+    return true
+  }
+
   // An entry that cannot act now says why; none of them goes away.
   const say = (text: string) => void toast.info(text, { id: 'nav' })
   const press = (id: NavId) => {
-    if (id === 'search') search.open()
-    else if (id === 'new') {
-      if (capture.available) capture.open()
-      else if (!resolving) say(spaces.length === 0 ? tnav.noSpace : tnav.readOnly)
+    // Pressed again before the page is back: this is the one that counts. (A page that has not come by now does not.)
+    if (later.current && performance.now() - later.current.at < 1000) {
+      later.current.id = id
+      return
+    }
+    later.current = null
+    if (id === 'search') {
+      if (!search.isOpen && !leaveSettings(id)) search.open()
+    } else if (id === 'new') {
+      if (capture.available) {
+        if (leaveSettings(id)) return
+        search.close()
+        capture.open()
+      } else if (!resolving) say(spaces.length === 0 ? tnav.noSpace : tnav.readOnly)
     } else if (id === 'notifications' && viewing) say(tnav.notInView)
     else if (id === 'notifications' && !signedIn) say(tnav.needAccount)
-    else go(id, roots[id])
+    else {
+      // Over a page of the entry, the search only goes: the page under it is where the person was.
+      const under = search.isOpen && id === active
+      search.close()
+      if (!under) go(id, roots[id])
+    }
   }
-  return { active, unread: viewing || !signedIn ? 0 : unread, canCreate: capture.available, press, roots }
+  const latest = useRef(press)
+  useEffect(() => {
+    latest.current = press
+  })
+  useEffect(() => {
+    if (!later.current) return
+    // One step did not lead out of the settings.
+    if (isSettingsPath(pathname)) return void (later.current = null)
+    // Once the settings are gone from the page: as they go they give the focus back, which what opens now is to have.
+    const timer = setTimeout(() => {
+      const id = later.current?.id
+      later.current = null
+      if (id) latest.current(id)
+    })
+    return () => clearTimeout(timer)
+  }, [key, pathname])
+  return {
+    active,
+    searching: search.isOpen,
+    unread: viewing || !signedIn ? 0 : unread,
+    canCreate: capture.available,
+    press,
+    roots,
+  }
 }
 
 function Bar({
@@ -74,27 +152,33 @@ function Bar({
   unread,
   press,
   roots,
-  away,
+  keyboard,
+  doc,
 }: {
   active: NavId
   unread: number
   press: (id: NavId) => void
   roots: Record<'home' | 'notifications' | 'me', string>
-  away: boolean
+  keyboard: boolean
+  doc: boolean
 }) {
-  // The room it takes (index.css, --bottom-inset).
+  const away = keyboard || doc
+  // The room it takes (index.css, --bottom-inset). "away" is for the keyboard, which is over the safe area too; on a
+  // document the page keeps that free as it does where there is no bar.
+  const room = keyboard ? 'away' : doc ? undefined : 'shown'
   useLayoutEffect(() => {
     const root = document.documentElement
-    root.dataset.bottomBar = away ? 'away' : 'shown'
+    if (!room) return
+    root.dataset.bottomBar = room
     return () => void delete root.dataset.bottomBar
-  }, [away])
+  }, [room])
   return (
     <nav
       aria-label={tnav.label}
       data-slot="bottom-bar"
       data-state={away ? 'away' : 'shown'}
       inert={away}
-      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-[env(safe-area-inset-right)] pb-(--safe-bottom) pl-[env(safe-area-inset-left)] backdrop-blur transition-[translate,opacity] duration-fast ease-out data-[state=away]:translate-y-full data-[state=away]:opacity-0 print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) backdrop-blur transition-[translate,opacity] duration-fast ease-out data-[state=away]:translate-y-full data-[state=away]:opacity-0 print:hidden"
     >
       {NAV_ENTRIES.map(({ id, icon }) => {
         const Icon = NAV_ICONS[icon.web]
@@ -177,34 +261,60 @@ function Count({ n }: { n: number }) {
   )
 }
 
-// A dialog, a sheet or the settings has the screen: the web's own bar is under it, and a shell's is to go.
-const overlaid = () => document.querySelector('[data-slot$="-overlay"]') !== null
+// A dialog, a sheet or the settings has the screen: the web's own bar is under it, and a shell's is to go. One at the
+// side is beside the settings and the search of a phone, which are pages there, and goes for what else lies over them.
+const OVERLAY = ':is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])'
+const overlaid = () => document.querySelector(OVERLAY) !== null
+const overlaidBeside = () => document.querySelector(`${OVERLAY}:not([data-page])`) !== null
 function subscribeOverlaid(changed: () => void) {
-  // What lies over the page is put at the end of the body.
-  const seen = new MutationObserver(changed)
-  seen.observe(document.body, { childList: true })
+  // What lies over the page is put at the end of the body, and a dialog over the settings at the end of their box there.
+  const seen = new MutationObserver(() => {
+    watch()
+    changed()
+  })
+  const watch = () => {
+    seen.observe(document.body, { childList: true })
+    for (const box of document.querySelectorAll('body > :has(> [data-page])')) seen.observe(box, { childList: true })
+  }
+  watch()
   return () => seen.disconnect()
 }
 
 function ShellBar({
-  active,
+  active: of,
+  searching,
   unread,
   canCreate,
   press,
-  shown,
+  mobile,
+  editing,
+  doc,
 }: {
   active: NavId
+  searching: boolean
   unread: number
   canCreate: boolean
   press: (id: NavId) => void
-  shown: boolean
+  mobile: boolean
+  // The keyboard is up, or the editor's own bar is at the bottom without one.
+  editing: boolean
+  doc: boolean
 }) {
-  const settings = isSettingsPath(useLocation().pathname)
-  const under = useSyncExternalStore(subscribeOverlaid, overlaid, () => false)
-  const visible = shown && !settings && !under
-  useEffect(() => setNavBar({ active, visible, unread, canCreate }), [active, visible, unread, canCreate])
+  const { pathname } = useLocation()
+  // At the side the bar covers nothing of the page: it stays in a document and in the settings, and while a page is
+  // written in with no keyboard on the screen. At the bottom it makes room there.
+  const side = useShellBarPlace() === 'side'
+  const keyboard = useScreenKeyboard()
+  const makesRoom = side ? keyboard : editing || doc || isSettingsPath(pathname)
+  const under = useSyncExternalStore(subscribeOverlaid, side ? overlaidBeside : overlaid, () => false)
+  // Beside the search, that is the entry that is on.
+  const active = side && searching ? 'search' : of
+  const visible = mobile && !makesRoom && !under
+  // Whether the page keeps the bar's height free. A bar at the side has no height to keep, and stays in a document.
+  const room = mobile && (side || !doc)
+  useEffect(() => setNavBar({ active, visible, unread, canCreate, room }), [active, visible, unread, canCreate, room])
   // The pages around signing in have no bar.
-  useEffect(() => () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false }), [])
+  useEffect(() => () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false, room: false }), [])
   const latest = useRef(press)
   useEffect(() => {
     latest.current = press

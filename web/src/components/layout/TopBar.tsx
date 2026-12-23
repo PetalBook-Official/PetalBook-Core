@@ -1,21 +1,53 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { DownloadsButton } from '@/components/downloads/DownloadsButton'
 import { topBarFrame, topBarPanelFrame } from './topBarStyles'
+import { BackButton, useCanGoBack, type Up } from './BackButton'
+import { useBarMove } from './topBarMove'
+import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { isDocumentPath, isFolderPath, isHomePath } from '@/lib/navEntries'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { FOLD_MAX, pickFold } from './topBarFold'
 import { arrive, leaveName } from '@/components/ui/arrive'
+import { useScrolledUnder, type Under } from '@/lib/scrolledUnder'
+import { BarGroup } from './BarStrip'
 
 // The step the bar is on (topBarFold), for the menus that are drawn outside it: what the bar has folded away is in them.
 const FoldContext = createContext(0)
 export const useBarFold = () => useContext(FoldContext)
+
+// How many buttons each group of the bar shows at this step: one alone is a circle, and none is nothing (bars.css).
+function countGroups(bar: HTMLElement) {
+  for (const group of bar.querySelectorAll<HTMLElement>('[data-slot="bar-group"]')) {
+    const shown = [...group.children].filter((el) => {
+      const { display, position } = getComputedStyle(el)
+      // (A menu that is open puts guards for the focus beside its button, out of the flow.)
+      return display !== 'none' && position !== 'fixed' && position !== 'absolute'
+    })
+    // A choice counts as the buttons in it: two of them are no circle.
+    group.dataset.n = String(
+      shown.reduce((n, el) => n + (el.matches('.bar-choice') ? el.querySelectorAll(':scope > button').length : 1), 0),
+    )
+  }
+}
+
+// What goes under the bar of a page: the page in the window, or, while the keyboard is up and in a panel, in the
+// scroller after the bar.
+const beside = (bar: HTMLElement) => bar.parentElement?.querySelector(':scope > [data-keyboard-scroller]')
+const underPage: Under = (bar) => ({ box: beside(bar), window: true })
+const underPanel: Under = (bar) => ({ box: beside(bar), window: false })
 
 // The strip above every page: sidebar toggle on the left (only while the sidebar is hidden; in a window without a title
 // bar, the group it belongs to, see WindowButtons), the page's own
 // title and actions beside it, and at the end the downloads of a shell that keeps them and the bell of the notification
 // center. The bar never runs over: it measures itself and folds its controls step by step (see topBarFold) until they fit, whatever the width of the page
 // beside the sidebar and whatever the words in it.
+// Below 768 px a document or a folder has Back at the start in the place of the sidebar's button and of the path, and a wide
+// screen that is mainly touched shows the same Back after that button on a page that can go back, never on home. It is
+// the first thing in the title's place.
 // The `panel` variant heads a side panel (a peek): the same folding, without the sidebar toggle, the downloads or the
 // bell, and part of the panel rather than stuck to the top of the window.
 export function TopBar({
@@ -23,18 +55,31 @@ export function TopBar({
   actions,
   actionsKey = '',
   variant = 'page',
+  under,
+  up = '/',
+  onBack,
+  ownBack = false,
 }: {
   children?: ReactNode
   actions?: ReactNode
   // Which set of actions this is: when another takes its place, it fades in.
   actionsKey?: string
   variant?: 'page' | 'panel'
+  // What scrolls under the bar, where that is not the page itself: another bar under this one has the fade then.
+  under?: Under
+  // Where Back goes when the app has no page before this one.
+  up?: Up
+  // Closes what is open over the page, in the place of going back.
+  onBack?: () => void
+  // The page has Back on a phone though it is no document.
+  ownBack?: boolean
 }) {
   const panel = variant === 'panel'
   const bar = useRef<HTMLElement>(null)
   const end = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLDivElement>(null)
   const [fold, setFold] = useState(0)
+  useScrolledUnder(bar, under ?? (panel ? underPanel : underPage))
   // In a window without a title bar the bar is the window's top row, and leaves room for the controls at its end. The
   // room is a child of its own, so that the bar's fit counts it: padding at the end is not part of what overflows.
   const row = useTitleRow(!panel)
@@ -52,26 +97,52 @@ export function TopBar({
   }, [])
   const titleBar = useTitleBar()
   const controlsAtEnd = titleBar.end && !panel
+  const { pathname } = useLocation()
+  const phone = useIsMobile()
+  const coarse = useCoarsePointer()
+  const canGoBack = useCanGoBack()
+  const doc = isDocumentPath(pathname)
+  // What has a path on a wide screen has Back alone on a narrow one, whatever it is worked with.
+  const backOnly = doc || isFolderPath(pathname) || ownBack
+  // A window without a title bar has its own Back and Forward in the group of its buttons (WindowButtons).
+  const back = !panel && !titleBar.on && (phone ? backOnly : coarse && !isHomePath(pathname) && (doc || canGoBack))
   // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
   const grab = titleBar.on && !titleBar.banner && !panel
+
+  // What the fit tells where Back and the name stand (topBarMove).
+  const kept = useRef<() => void>(() => {})
 
   useLayoutEffect(() => {
     const el = bar.current
     if (!el) return
     let shown = -1
     const fit = () => {
+      // With less motion every change of size still takes a moment (index.css): not while it is measured.
+      el.dataset.measuring = ''
       const step = pickFold((s) => {
         el.dataset.fold = String(s)
+        countGroups(el)
         // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbors,
         // not off the bar's edge, so the bar alone would not see it.
         const head = title.current
-        return el.scrollWidth <= el.clientWidth && (!head || head.scrollWidth <= head.clientWidth + 1)
+        // And the bar's own end, which may keep clear of the system's status or a strip beside the page: what runs into
+        // that room does not count as running over.
+        const last = end.current?.getBoundingClientRect().right ?? 0
+        const edge = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight || '0')
+        return (
+          el.scrollWidth <= el.clientWidth &&
+          (panel || last <= edge + 1) &&
+          (!head || head.scrollWidth <= head.clientWidth + 1)
+        )
       }, FOLD_MAX)
       el.dataset.fold = String(step)
+      countGroups(el)
+      delete el.dataset.measuring
       if (step !== shown) {
         shown = step
         setFold(step)
       }
+      kept.current()
     }
     fit()
     if (typeof ResizeObserver === 'undefined') return
@@ -87,10 +158,13 @@ export function TopBar({
     if (end.current) watch.observe(end.current)
     if (room.current) watch.observe(room.current)
     const head = title.current
+    // The page's own parts stand in a box of their own beside Back (data-slot="bar-name"): watched as its children are.
+    const name = head?.querySelector(':scope > [data-slot="bar-name"]')
     const watchTitle = () => {
       if (!head) return
       watch.observe(head)
       for (const child of head.children) watch.observe(child)
+      for (const child of name?.children ?? []) watch.observe(child)
     }
     watchTitle()
     // A title whose parts come and go (a crumb, a status): what arrives is watched too, and the bar fits again.
@@ -102,12 +176,19 @@ export function TopBar({
           })
         : null
     if (head) parts?.observe(head, { childList: true })
+    // (Deep: a trail that gets more names keeps the size of its box where the names already fill it.)
+    if (name) parts?.observe(name, { childList: true, subtree: true })
     return () => {
       cancelAnimationFrame(frame)
       watch.disconnect()
       parts?.disconnect()
     }
-  }, [controlsAtEnd, grab])
+  }, [controlsAtEnd, grab, panel])
+
+  const keep = useBarMove(bar, `${back}`, phone || coarse)
+  useLayoutEffect(() => {
+    kept.current = keep
+  }, [keep])
 
   return (
     <header
@@ -124,21 +205,40 @@ export function TopBar({
         data-slot="bar-title"
         data-stands="name"
         className={
-          panel ? 'flex shrink-0 items-center gap-2' : 'flex min-w-28 flex-1 items-center gap-2 fold-4:min-w-16'
+          panel
+            ? 'flex shrink-0 items-center gap-2'
+            : // With Back in it on a phone, the least width is that much more, or no name would be left; on the last step no
+              // more than Back and the save state take (bars.css), so that large text does not run over the screen. A phone
+              // without Back asks for little: home has no "…" menu, so what folded away there would be gone.
+              `flex flex-1 items-center gap-2 ${phone && back ? 'min-w-48 fold-4:min-w-[min(7rem,max(calc(var(--bar-button,2.25rem)*2+0.75rem),30vw))]' : back ? 'min-w-28 fold-4:min-w-24' : phone ? 'min-w-16' : 'min-w-28 fold-4:min-w-16'}`
         }
       >
-        {children}
+        {panel ? (
+          children
+        ) : (
+          <>
+            {back && <BackButton up={up} onBack={onBack} />}
+            <div data-slot="bar-name" className="flex min-w-0 flex-1 items-center gap-2">
+              {children}
+            </div>
+          </>
+        )}
       </div>
       {/* The bar folds to keep it; on the last step, where nothing is left to fold, it gives way. */}
       {grab && <div aria-hidden="true" data-slot="grab-room" className="w-20 shrink-0 self-stretch fold-4:shrink" />}
       <div
         ref={end}
+        data-slot="bar-actions"
         data-stands="frame"
         className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}
       >
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
-        {!panel && <DownloadsButton />}
-        {!panel && <NotificationBell />}
+        {!panel && (
+          <BarGroup>
+            <DownloadsButton />
+            <NotificationBell />
+          </BarGroup>
+        )}
       </div>
       {controlsAtEnd && (
         <div

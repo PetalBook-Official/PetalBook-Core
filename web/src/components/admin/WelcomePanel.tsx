@@ -325,7 +325,7 @@ function Builtin({ status }: { status: WelcomeStatus }) {
   return (
     <div className="grid gap-2" data-slot="welcome-builtin">
       <p className="text-sm text-muted-foreground">{tw.builtin.lead}</p>
-      <Button variant="outline" className="w-full sm:w-fit" onClick={() => setAsking(true)}>
+      <Button variant="outline" className="w-fit" onClick={() => setAsking(true)}>
         {tw.builtin.button}
       </Button>
       {asking && (

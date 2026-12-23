@@ -369,3 +369,32 @@ describe('the hint of an empty line', () => {
     expect(hints.filter(Boolean)).toEqual([])
   })
 })
+
+// A keyboard over a window 800 high leaves 400, and the cursor is near the bottom of that.
+function keyboardUp() {
+  Object.defineProperty(window, 'visualViewport', {
+    value: { offsetTop: 0, height: 400, width: 375, scale: 1, addEventListener() {}, removeEventListener() {} },
+    configurable: true,
+  })
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true })
+  editorOf().view.coordsAtPos = () => ({ top: 360, bottom: 380, left: 10, right: 10 })
+}
+function keyboardAway() {
+  Reflect.deleteProperty(window, 'visualViewport')
+  Reflect.deleteProperty(document.documentElement, 'clientHeight')
+}
+
+describe('with a keyboard on the screen', () => {
+  afterEach(keyboardAway)
+
+  it('the floating list stays above the keyboard, and is never taller than the room there', async () => {
+    await openPage('')
+    keyboardUp()
+    await typeAtEnd('/')
+    const style = menu()!.style
+    // Above the line: its lower edge 6 px over the cursor, said from the top, which no toolbar of the browser moves.
+    expect(style.top).toBe('354px')
+    expect(style.transform).toBe('translateY(-100%)')
+    expect(parseFloat(style.maxHeight)).toBeLessThanOrEqual(354)
+  })
+})

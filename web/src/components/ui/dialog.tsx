@@ -7,9 +7,11 @@ import { XIcon } from 'lucide-react'
 import { t } from '@/i18n'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
+import { useLayerEdges } from '@/lib/windowEdges'
+import { useLayerRoot, type Asks } from '@/lib/layers'
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+function Dialog({ ...props }: DialogPrimitive.Root.Props & Asks) {
+  return <DialogPrimitive.Root data-slot="dialog" {...useLayerRoot(props)} />
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
@@ -24,11 +26,15 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
-function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) {
+// `page`: on a phone what it lies under takes the whole screen as a page does (the settings, the search), so a bar at
+// the side of the screen stays (layout/BottomBar).
+function DialogOverlay({ className, page, ...props }: DialogPrimitive.Backdrop.Props & { page?: boolean }) {
+  useLayerEdges()
   const ghost = useExitGhost()
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
+      data-page={page ? '' : undefined}
       ref={ghost}
       forceRender
       className={cn(
@@ -46,6 +52,7 @@ function DialogContent({
   showCloseButton = true,
   sheet = false,
   scroll = false,
+  full = false,
   onKeyDown,
   ...props
 }: DialogPrimitive.Popup.Props & {
@@ -56,6 +63,8 @@ function DialogContent({
   // A long dialog whose header and footer stay in view while only the `DialogBody` between them scrolls. It takes
   // the phone placement of a sheet too, so the footer sits at the bottom edge.
   scroll?: boolean
+  // The whole window on a phone.
+  full?: boolean
 }) {
   const ghost = useExitGhost()
   return (
@@ -65,15 +74,17 @@ function DialogContent({
         data-slot="dialog-content"
         ref={ghost}
         className={cn(
-          'group/depth @container/dialog fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-base ease-enter data-closed:duration-fast data-closed:ease-out outline-none data-nested-dialog-open:brightness-75 sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-closed:zoom-out-95',
+          'group/depth @container/dialog fixed z-50 grid grid-cols-[minmax(0,1fr)] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-base ease-enter data-closed:duration-fast data-closed:ease-out outline-none data-nested-dialog-open:brightness-75 sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-closed:zoom-out-95',
           (sheet || scroll) &&
-            'max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-h-[calc(100dvh-2rem)] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:data-open:slide-in-from-bottom-8 max-sm:data-open:zoom-in-100 max-sm:data-closed:slide-out-to-bottom-8 max-sm:data-closed:zoom-out-100 max-sm:**:data-[slot=dialog-footer]:pb-[calc(1rem+env(safe-area-inset-bottom))]',
+            'max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:data-open:slide-in-from-bottom-8 max-sm:data-open:zoom-in-100 max-sm:data-closed:slide-out-to-bottom-8 max-sm:data-closed:zoom-out-100',
+          full && 'max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none',
           scroll && 'flex flex-col overflow-hidden overflow-y-hidden',
           className,
         )}
         data-sheet={sheet || scroll ? '' : undefined}
+        data-full={full ? '' : undefined}
         {...props}
-        // What it is, whatever `data-slot` the caller gives it (titlebar.css).
+        // What it is, whatever `data-slot` the caller gives it: where it stands and what it keeps clear of (edges.css).
         data-layer="dialog"
         onKeyDown={(e) => {
           onKeyDown?.(e)
@@ -121,10 +132,7 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
-      className={cn(
-        '-mx-4 -mb-4 flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end phone:flex-row phone:flex-wrap phone:p-3 phone:*:flex-1',
-        className,
-      )}
+      className={cn('dialog-foot -mx-4 -mb-4 shrink-0 rounded-b-xl border-t bg-muted/50 p-4 phone:py-3', className)}
       {...props}
     >
       {children}

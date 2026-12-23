@@ -7,10 +7,7 @@ import { RepoSteps } from './RepoSteps'
 export function RepoGuideDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        data-slot="repo-guide"
-        className="max-h-svh overflow-y-auto max-sm:top-0 max-sm:left-0 max-sm:h-svh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none sm:max-w-lg"
-      >
+      <DialogContent full data-slot="repo-guide" className="sm:max-w-lg">
         <div className="space-y-4 max-sm:pt-8">
           <DialogTitle className="text-lg font-semibold">{to.repo.title}</DialogTitle>
           <DialogDescription className="sr-only">{to.repo.title}</DialogDescription>

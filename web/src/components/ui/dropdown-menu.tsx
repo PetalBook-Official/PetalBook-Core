@@ -1,10 +1,12 @@
 import * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { cn } from 'cn'
+import { useEdgePadding } from '@/lib/windowEdges'
 import { ChevronRightIcon, CheckIcon } from 'lucide-react'
+import { useLayerRoot } from '@/lib/layers'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  return <MenuPrimitive.Root data-slot="dropdown-menu" {...useLayerRoot(props)} />
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
@@ -25,6 +27,7 @@ function DropdownMenuContent({
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding'>) {
+  const edges = useEdgePadding()
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
@@ -33,7 +36,7 @@ function DropdownMenuContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
+        collisionPadding={collisionPadding ?? edges}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
@@ -93,7 +96,7 @@ function DropdownMenuItem({
 }
 
 function DropdownMenuSub({ ...props }: MenuPrimitive.SubmenuRoot.Props) {
-  return <MenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...props} />
+  return <MenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...useLayerRoot(props)} />
 }
 
 function DropdownMenuSubTrigger({

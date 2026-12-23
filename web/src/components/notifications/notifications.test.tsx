@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { api, ApiError } from '@/api/client'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { TopBar } from '@/components/layout/TopBar'
 import { tmo } from '@/i18n/moderation'
@@ -41,6 +42,18 @@ const routes = (
     </Routes>
   </SidebarProvider>
 )
+
+// A phone, which has the bar at the bottom.
+const onAPhone = () =>
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (q: string) =>
+      ({
+        matches: q.includes('max-width: 767px'),
+        media: q,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  )
 
 const bell = () => document.querySelector<HTMLElement>('[data-slot="bell"]')
 const dot = () => document.querySelector<HTMLElement>('[data-slot="bell-dot"]')
@@ -197,6 +210,15 @@ describe('the full page', () => {
     expect(locationText()).toContain('show=mention')
   })
 
+  it('says nothing about older notices under a list that could not be read', async () => {
+    await open(() => ['/notifications'])
+    await settle(() => text().includes(tn.historyHelp), 'the empty list')
+    vi.spyOn(api, 'notifications').mockRejectedValue(new ApiError(500, 'internal', 'Broken.'))
+    await click(filter('sync'))
+    await settle(() => text().includes(tn.loadFailed), 'the failure')
+    expect(text()).not.toContain(tn.historyHelp)
+  })
+
   it('shows the problems of a space the person writes in, and leads to the page that lists them', async () => {
     let space = ''
     await open((server) => {
@@ -257,5 +279,24 @@ describe('the notice of being added to a space', () => {
     await open((server) => (invited(server), ['/notifications']))
     await settle(() => rows().length === 1, 'the item')
     expect(text()).not.toContain(tmo.report.space)
+  })
+})
+
+describe('the page on a phone', () => {
+  it('has no top bar, a heading for a screen reader, and “mark all read” beside the filters', async () => {
+    onAPhone()
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      entries: (fx) => (invited(fx), ['/notifications']),
+    })
+    await settle(() => rows().length === 1, 'the row')
+    expect(document.querySelector('header[data-fold]')).toBeNull()
+    expect([...document.querySelectorAll('h1')].map((h) => [h.textContent, h.className])).toEqual([['通知', 'sr-only']])
+    const all = [...document.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.title === '全部标为已读')
+    expect(all).toHaveLength(1)
+    expect(all[0]!.parentElement!.contains(filter('all'))).toBe(true)
+    await click(all[0]!)
+    await settle(() => all[0]!.disabled, 'nothing is new')
   })
 })

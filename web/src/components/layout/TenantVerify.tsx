@@ -13,10 +13,10 @@ import { useLocation } from 'react-router'
 import { api, ApiError } from '@/api/client'
 import { addressFor } from '@/lib/orgAddress'
 import { keepMadeFor } from '@/lib/currentTenant'
+import { leaveBy } from '@/lib/layers'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
 import { t } from '@/i18n'
-import { cn } from 'cn'
 import type { Place } from './TenantProvider'
 import { Reveal } from '@/components/ui/motion'
 import { canUsePasskeys, inShell } from '@/lib/shell'
@@ -28,7 +28,7 @@ import { canUsePasskeys, inShell } from '@/lib/shell'
 // organization they are in asks (VerifyGate).
 
 // Leaving the app for the provider: a navigation, which a test replaces.
-export const leave = { to: (url: string) => window.location.assign(url) }
+export const leave = { to: (url: string) => leaveBy(() => window.location.assign(url)) }
 
 const titleOf = (place: Place): string => {
   switch (place.verify?.code) {
@@ -163,19 +163,13 @@ function Ways({ place, steps }: { place: Place; steps: Steps }) {
   return (
     <>
       {steps.passkey && (
-        <Button
-          type="button"
-          variant={steps.sso ? 'outline' : 'default'}
-          className="h-11 sm:h-10"
-          disabled={steps.busy}
-          onClick={steps.passkey}
-        >
+        <Button type="button" variant={steps.sso ? 'outline' : 'default'} disabled={steps.busy} onClick={steps.passkey}>
           <KeyRound className="size-4" />
           {t.tenantVerify.usePasskey}
         </Button>
       )}
       {steps.sso && (
-        <Button type="button" className="h-11 sm:h-10" disabled={steps.busy} onClick={steps.sso}>
+        <Button type="button" disabled={steps.busy} onClick={steps.sso}>
           {provider ? t.tenantVerify.continueWith(provider) : t.tenantVerify.continueSSO}
         </Button>
       )}
@@ -211,13 +205,7 @@ function Emergency({ place, steps }: { place: Place; steps: Steps }) {
         {t.tenantVerify.emergencyTitle}
       </h2>
       <p className="text-sm text-muted-foreground">{t.tenantVerify.emergencyHelp}</p>
-      <Button
-        type="button"
-        variant="outline"
-        className="h-11 sm:h-10 sm:self-start"
-        disabled={steps.busy}
-        onClick={steps.emergency}
-      >
+      <Button type="button" variant="outline" className="self-start" disabled={steps.busy} onClick={steps.emergency}>
         {t.tenantVerify.useEmergency}
       </Button>
     </section>
@@ -268,15 +256,9 @@ export function VerifyDialog({
         </DialogHeader>
         <Notes steps={steps} toSecurity={toSecurity} />
         <Emergency place={place} steps={steps} />
-        {/* Three ways to go on do not fit in a row of a dialog this wide: they stand one under another, the way on
-            first, Cancel last. Two stay side by side, Cancel on the left. */}
-        <DialogFooter className={cn(steps.passkey && steps.sso ? 'sm:flex-col-reverse' : 'sm:flex-wrap')}>
-          <Button
-            type="button"
-            variant="outline"
-            className={cn('h-11 sm:h-10', !(steps.passkey && steps.sso) && 'sm:mr-auto')}
-            onClick={onClose}
-          >
+        {/* The way on is last; what does not fit in the row wraps. */}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
             {t.tenantVerify.cancel}
           </Button>
           <Ways place={place} steps={steps} />
@@ -311,18 +293,8 @@ export function VerifyGate({
         <h1 className="text-lg font-semibold break-words">{titleOf(place)}</h1>
         <p className="text-sm text-muted-foreground">{helpOf(place, steps)}</p>
         <Notes steps={steps} toSecurity={toSecurity} />
-        <div
-          className={cn(
-            'flex flex-col-reverse gap-2',
-            steps.passkey && steps.sso ? '' : 'sm:flex-row sm:flex-wrap sm:justify-end',
-          )}
-        >
-          <Button
-            type="button"
-            variant="outline"
-            className={cn('h-11 sm:h-10', !(steps.passkey && steps.sso) && 'sm:mr-auto')}
-            onClick={onHome}
-          >
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onHome}>
             {t.tenantVerify.goHome}
           </Button>
           <Ways place={place} steps={steps} />

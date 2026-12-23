@@ -22,7 +22,7 @@ function Unread({ retry, error }: { retry: () => void; error: unknown }) {
   return (
     <>
       <TopBar />
-      <ErrorState message={tc.scopesFailed} onRetry={retry} error={error} />
+      <ErrorState place="page" message={tc.scopesFailed} onRetry={retry} error={error} />
     </>
   )
 }

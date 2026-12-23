@@ -88,6 +88,7 @@
   "header_missing",
   "header_reenter",
   "heir_required",
+  "history_incomplete",
   "host_code_expired",
   "host_exists",
   "host_limit",

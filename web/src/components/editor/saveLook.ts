@@ -1,0 +1,120 @@
+import { ApiError } from '@/api/client'
+import type { SaveSnapshot } from '@/editor/saveController'
+import { t } from '@/i18n'
+import { tu } from '@/i18n/usage'
+import { fileTooLargeText } from '@/lib/fileTooLarge'
+import { relativeTime } from '@/lib/time'
+
+// What stands for a state of saving: one icon, its tone, one sentence and at most one thing to do. A cloud is a server;
+// on the person's own computer (`local`) there is none, and the icons are this device's. The shape tells offline from a
+// failure and from the rest, not the color.
+
+export type SaveIcon =
+  | 'cloud-check'
+  | 'cloud-upload'
+  | 'cloud-off'
+  | 'cloud-alert'
+  | 'laptop-minimal-check'
+  | 'laptop-minimal'
+  | 'triangle-alert'
+
+export interface SaveLook {
+  icon: SaveIcon
+  tone: 'muted' | 'warning' | 'destructive'
+  text: string
+  // The state in short, without the time: a name that stands on the page for hours must not say "just now".
+  name?: string
+  action?: 'retry' | 'resolve'
+}
+
+// A save failed, and neither the server nor this device's storage has all of what was typed. Text that is only on its
+// way is no alarm: a server that answers has it after the next pause.
+export function textLost(snapshot: SaveSnapshot, draftSafe: boolean, kept: boolean): boolean {
+  return !kept && !draftSafe && snapshot.state === 'error'
+}
+
+export function saveLook({
+  snapshot,
+  draftSafe,
+  kept,
+  savedAt,
+  local,
+  headerBroken = false,
+  now = Date.now(),
+}: {
+  snapshot: SaveSnapshot
+  // The server (or the engine) holds everything that was typed.
+  draftSafe: boolean
+  // This device's storage has the text too.
+  kept: boolean
+  savedAt: string
+  local: boolean
+  // The source view has a header that cannot be read: what depends on it is not sent (source/useSourceView).
+  headerBroken?: boolean
+  now?: number
+}): SaveLook {
+  const s = local ? { ...t.editor.save, ...t.local.save } : t.editor.save
+  // A server's clock that runs ahead counts as now.
+  const when = () => relativeTime(Date.parse(savedAt) > now ? new Date(now).toISOString() : savedAt, now)
+  const look = (
+    server: SaveIcon,
+    here: SaveIcon,
+    tone: SaveLook['tone'],
+    text: string,
+    action?: SaveLook['action'],
+  ) => ({
+    icon: local ? here : server,
+    tone,
+    text,
+    ...(action ? { action } : {}),
+  })
+  const sending = (text: string) => look('cloud-upload', 'laptop-minimal', 'muted', text)
+  const failed = (tone: SaveLook['tone'], text: string, action?: SaveLook['action']) =>
+    look('cloud-alert', 'triangle-alert', tone, text, action)
+  // Only of a server that cannot be reached.
+  const off = (text: string) => look('cloud-off', 'triangle-alert', 'warning', text, 'retry')
+
+  // What was typed is on the open page alone: more urgent than why it was refused, and no sentence may say otherwise.
+  if (textLost(snapshot, draftSafe, kept))
+    return look('triangle-alert', 'triangle-alert', 'destructive', t.fmt.labeled(s.notKept, s.notKeptHint), 'retry')
+
+  // The controller knows nothing of this text, and may well say "saved".
+  if (headerBroken && snapshot.state !== 'error' && snapshot.state !== 'conflict')
+    return failed('warning', s.headerBroken)
+
+  switch (snapshot.state) {
+    case 'saved':
+      return { ...look('cloud-check', 'laptop-minimal-check', 'muted', s.upToDate(when())), name: s.upToDateName }
+    case 'drafted':
+      return { ...look('cloud-check', 'laptop-minimal-check', 'muted', s.draftKept(when())), name: s.draftKeptName }
+    case 'dirty':
+    case 'storing':
+      return sending(kept ? s.sending : s.sendingUnkept)
+    case 'committing':
+      return sending(s.versioning)
+    case 'conflict':
+      return failed('warning', s.conflicted, 'resolve')
+    case 'error': {
+      const e = snapshot.error
+      const code = e instanceof ApiError ? e.code : ''
+      // A 5xx is an answer: the network is there, whatever failed behind it.
+      const fault = e instanceof ApiError && (e.answered ?? e.status) >= 500
+      if (code === 'network' && !fault) return off(draftSafe ? s.noNetworkDrafted : s.noNetwork)
+      // The space follows a remote that cannot be reached: the commit was refused, the draft is untouched.
+      if (e instanceof ApiError && code === 'unavailable') {
+        const u = local ? { ...t.remote.unavailable, ...t.local } : t.remote.unavailable
+        const hint = draftSafe ? u.commitDraftHint : u.commitLocalHint
+        return failed('warning', e.serverMessage ? t.fmt.note(hint, e.serverMessage) : hint, 'retry')
+      }
+      if (e instanceof ApiError && e.status === 401) return failed('destructive', s.signInAgain, 'retry')
+      // The space is read only over a quota: a version is refused, the text stays as a draft.
+      if (code === 'quota_exceeded') return failed('warning', draftSafe ? tu.readOnly.refused : tu.readOnly.draftKept)
+      const big = fileTooLargeText(e)
+      if (big) return failed('destructive', big, 'retry')
+      // The controller does not send it again by itself (editor/saveController), and no sentence may say it does.
+      if (fault) return failed('warning', draftSafe ? s.failedDrafted : s.faultKept, 'retry')
+      const text = draftSafe ? s.failedDrafted : s.failed
+      return failed('destructive', e?.message ? t.fmt.note(text, e.message) : text, 'retry')
+    }
+  }
+}

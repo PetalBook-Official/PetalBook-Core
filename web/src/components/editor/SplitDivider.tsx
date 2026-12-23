@@ -3,8 +3,8 @@ import { t } from '@/i18n'
 import { SPLIT_DEFAULT, SPLIT_STEP, SPLIT_STEP_BIG, clampSplit, setSplitRatio, splitBounds } from '@/lib/editPrefs'
 
 // The one height of the bars above the two panes of the split view (the source side's header toggle, the editor side's
-// formatting toolbar): 36 px for a mouse, 44 for a touch screen (--editor-bar-h, index.css), the border added by the
-// bar itself. Both sides use this, so their bottom borders are on one line.
+// formatting toolbar): 36 px (--editor-bar-h, index.css), the border added around it; on a touch screen the strip it is in
+// adds 4 px above and below (editorStrip). Both sides use this, so they end on one line.
 export const editorBar = 'box-content min-h-(--editor-bar-h)'
 
 // The grid of the split view (`pb-split-grid`, index.css): the source column takes `--split` of the width, held between

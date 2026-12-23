@@ -6,7 +6,7 @@ import { exitGhostSwitch } from './exitGhost'
 // bar of a settings page). It is sticky inside its page, so it never covers what is below it, and keeps clear of the
 // home indicator of a phone and of the bar at the bottom of its screen (--bottom-inset).
 export const floatingBarClass =
-  'pb-bar sticky bottom-[calc(var(--bottom-inset)+0.5rem)] md:bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto flex w-max max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border bg-popover p-1.5 pl-3 text-popover-foreground shadow-lg ring-1 ring-foreground/5'
+  'pb-bar sticky bottom-[calc(var(--bottom-inset)+0.5rem)] md:bottom-[max(1rem,var(--safe-bottom))] z-30 mx-auto flex w-max max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border bg-popover p-1.5 pl-3 text-popover-foreground shadow-lg ring-1 ring-foreground/5'
 
 // How many bars are up: a toast is lifted above them (index.css), and only the last bar going away lets it down again.
 let up = 0

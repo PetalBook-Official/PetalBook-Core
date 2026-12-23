@@ -63,6 +63,27 @@ describe('the small theme toggle', () => {
 })
 
 describe('in a shell', () => {
+  // The shell keeps it, for what it draws before there is a page the next time.
+  it.each(['light', 'dark', null])('tells the shell at the start what was chosen before: %s', async (chosen) => {
+    if (chosen) localStorage.setItem('theme', chosen)
+    const { installFakeShell } = await import('@/testing/fakeShell')
+    const fake = installFakeShell({ calls: ['theme.set'] })
+    const m = await mount(<ThemeToggle />, { fixtures: true })
+    await settle(() => fake.calls.length > 0, 'told')
+    expect(fake.calls).toEqual([{ name: 'theme.set', payload: { mode: chosen ?? 'system' } }])
+    await m.unmount()
+    fake.remove()
+  })
+
+  it('says nothing to a shell that cannot take it', async () => {
+    const { installFakeShell } = await import('@/testing/fakeShell')
+    const fake = installFakeShell({ calls: [] })
+    const m = await mount(<ThemeToggle />, { fixtures: true })
+    expect(fake.calls).toEqual([])
+    await m.unmount()
+    fake.remove()
+  })
+
   it('tells the shell the chosen mode, at the start and on a change', async () => {
     const { installFakeShell } = await import('@/testing/fakeShell')
     const fake = installFakeShell({ calls: ['theme.set'] })
