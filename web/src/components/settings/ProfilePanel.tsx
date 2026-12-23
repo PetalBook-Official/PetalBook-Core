@@ -87,7 +87,7 @@ function MyGroups({ account }: { account: AccountInfo }) {
 }
 
 // The values, read-only: the avatar, name, username, email and language. One button edits name, username, email (the
-// new address is verified) and language in a dialog; the avatar is changed by pressing it; the password is in Security.
+// new address is verified) and language in a dialog; the avatar is changed by pressing it. The password is in Security only.
 function Profile({ account, multiple }: { account: AccountInfo; multiple: boolean }) {
   const [editing, setEditing] = useState(false)
   const user = account.user
@@ -121,8 +121,6 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
         </dd>
         <dt className="text-muted-foreground">{tp.profile.language}</dt>
         <dd>{language}</dd>
-        <dt className="text-muted-foreground">{tp.profile.password}</dt>
-        <dd className="text-xs text-muted-foreground">{tp.profile.passwordNote}</dd>
       </dl>
       {user.email && !multiple && <EmailVerification user={user} />}
       <EditProfileDialog user={user} open={editing} onOpenChange={setEditing} />

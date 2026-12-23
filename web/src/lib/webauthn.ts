@@ -102,9 +102,10 @@ export async function getCredential(options: Json): Promise<Json> {
   return credentialToJSON(cred as PublicKeyCredential)
 }
 
-export async function createCredential(options: Json): Promise<Json> {
+export async function createCredential(options: Json, signal?: AbortSignal): Promise<Json> {
   const cred = await navigator.credentials.create({
     publicKey: creationOptionsFromJSON((options.publicKey as Json | undefined) ?? options),
+    signal,
   })
   if (!cred) throw new DOMException('no credential', 'NotAllowedError')
   return credentialToJSON(cred as PublicKeyCredential)

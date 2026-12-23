@@ -72,6 +72,16 @@ async function open(path = '/settings/security', server: FixtureOptions = {}) {
   await settle(() => panelText().includes(ts.methods.title), 'the security page')
 }
 
+// Adding a passkey: the one button of the page, then the name and "Continue" in its dialog.
+const nameField = () => document.querySelector<HTMLInputElement>('#add-passkey-form input')
+const proceed = () => document.querySelector<HTMLElement>('button[form="add-passkey-form"]')
+async function addPasskey(name = '') {
+  await click(buttonWith(ts.passkeys.add))
+  await settle(() => nameField() !== null, 'the dialog for the name')
+  if (name) await type(nameField()!, name)
+  await click(proceed()!)
+}
+
 // The browser's side of creating a passkey.
 function stubCreate(json: Record<string, unknown> = { id: 'cred-1', type: 'public-key', response: {} }) {
   const create = vi.fn(async () => ({ toJSON: () => json }))
@@ -85,8 +95,9 @@ describe('the passkeys of the account', () => {
     await open()
     expect(rows()).toHaveLength(0)
     const create = stubCreate({ id: 'cred-1', type: 'public-key', response: {}, synced: true })
-    await type(dialog()!.querySelector<HTMLInputElement>('input[maxlength="64"]')!, 'MacBook')
-    await click(buttonWith(ts.passkeys.add))
+    // The page itself has no field for it, only the button.
+    expect(dialog()!.querySelector('input[maxlength="64"]')).toBeNull()
+    await addPasskey('MacBook')
     await settle(() => rows().length === 1, 'the passkey')
     expect(JSON.parse(calls('POST', '/api/account/passkeys/begin')[0].body!)).toEqual({ name: 'MacBook' })
     // The options were decoded for the browser: the user handle and the challenge are bytes.
@@ -104,7 +115,7 @@ describe('the passkeys of the account', () => {
   it('renames one', async () => {
     await open()
     stubCreate()
-    await click(buttonWith(ts.passkeys.add))
+    await addPasskey()
     await settle(() => rows().length === 1, 'the passkey')
     await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.rename)
     await settle(() => document.querySelector('[data-slot="dialog-content"] input') !== null, 'the dialog')
@@ -117,7 +128,7 @@ describe('the passkeys of the account', () => {
   it('renames from the footer of its dialog, not from a button in the middle of it', async () => {
     await open()
     stubCreate()
-    await click(buttonWith(ts.passkeys.add))
+    await addPasskey()
     await settle(() => rows().length === 1, 'the passkey')
     await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.rename)
     await settle(() => document.querySelector('[data-slot="dialog-content"] input') !== null, 'the dialog')
@@ -136,7 +147,7 @@ describe('the passkeys of the account', () => {
   it('deletes one after asking', async () => {
     await open()
     stubCreate()
-    await click(buttonWith(ts.passkeys.add))
+    await addPasskey()
     await settle(() => rows().length === 1, 'the passkey')
     await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
@@ -152,7 +163,7 @@ describe('the passkeys of the account', () => {
       },
     })
     stubCreate()
-    await click(buttonWith(ts.passkeys.add))
+    await addPasskey()
     await settle(() => rows().length === 1, 'the passkey')
     await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
@@ -166,7 +177,7 @@ describe('the passkeys of the account', () => {
   it('says nothing of emergency access when no organization depends on the person', async () => {
     await open()
     stubCreate()
-    await click(buttonWith(ts.passkeys.add))
+    await addPasskey()
     await settle(() => rows().length === 1, 'the passkey')
     await pickFromMenu(document.querySelector('tbody [data-method^="passkey:"]'), ts.passkeys.remove)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
@@ -176,20 +187,20 @@ describe('the passkeys of the account', () => {
   it('a session that is not fresh verifies again in the dialog, and the passkey goes on without a reload', async () => {
     await open('/settings/security', { data: (d) => void (d.auth.reverify = reverifyData({ methods: ['password'] })) })
     stubCreate()
-    await type(dialog()!.querySelector<HTMLInputElement>('input[maxlength="64"]')!, 'Laptop')
     await click(buttonWith(ts.passkeys.add))
     await settle(() => document.querySelector('[data-testid="reverify-dialog"]') !== null, 'the dialog')
-    // What was typed in the form is still there behind the dialog.
-    expect(dialog()!.querySelector<HTMLInputElement>('input[maxlength="64"]')!.value).toBe('Laptop')
-    expect(rows()).toHaveLength(0)
+    // First the person, then the name: the browser's prompt has to follow a click.
+    expect(nameField()).toBeNull()
     await type(
       document.querySelector<HTMLInputElement>('[data-testid="reverify-dialog"] input[type="password"]')!,
       'pw',
     )
     await click(buttonWith(tr.passwordSubmit, document.querySelector('[data-testid="reverify-dialog"]')!))
-    await settle(() => rows().length === 1, 'the passkey, added once the person verified')
+    await settle(() => nameField() !== null, 'the dialog for the name, once the person verified')
+    await type(nameField()!, 'Laptop')
+    await click(proceed()!)
+    await settle(() => rows().length === 1, 'the passkey')
     expect(calls('POST', '/api/session/reverify/password')).toHaveLength(1)
-    // The refused request was made again by itself, with the same name.
     expect(calls('POST', '/api/account/passkeys/begin').map((r) => JSON.parse(r.body!))).toEqual([{ name: 'Laptop' }])
   })
 
@@ -197,8 +208,8 @@ describe('the passkeys of the account', () => {
     await open()
     m!.fx.fail('POST', '/api/account/passkeys/begin', 409, { code: 'too_many_passkeys' })
     stubCreate({ id: 'cred-21', type: 'public-key', response: {} })
-    await click(buttonWith(ts.passkeys.add))
-    await settle(() => panelText().includes(ts.passkeys.tooMany), 'the limit')
+    await addPasskey()
+    await settle(() => document.body.textContent!.includes(ts.passkeys.tooMany), 'the limit')
     expect(rows()).toHaveLength(0)
   })
 
@@ -213,9 +224,35 @@ describe('the passkeys of the account', () => {
       languages: ['zh-CN'],
       language: 'zh-CN',
     })
-    await click(buttonWith(ts.passkeys.add))
-    await settle(() => panelText().includes(ts.passkeys.canceled), 'the message')
+    await addPasskey()
+    await settle(() => document.body.textContent!.includes(ts.passkeys.canceled), 'the message')
     expect(rows()).toHaveLength(0)
+  })
+
+  it('closing the dialog takes the prompt of the browser away, and nothing is added', async () => {
+    await open()
+    let signal: AbortSignal | undefined
+    const create = vi.fn(
+      (o: CredentialCreationOptions) =>
+        new Promise((_, no) => {
+          signal = o.signal
+          o.signal!.addEventListener('abort', () => no(new DOMException('x', 'AbortError')))
+        }),
+    )
+    vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {})
+    vi.stubGlobal('navigator', { ...navigator, credentials: { create }, languages: ['zh-CN'], language: 'zh-CN' })
+    await addPasskey('Phone')
+    await settle(() => create.mock.calls.length === 1, 'the prompt')
+    expect(document.body.textContent).toContain(ts.passkeys.confirmPrompt)
+    await click(buttonWith(ts.passkeys.cancel, proceed()!.parentElement!))
+    expect(signal!.aborted).toBe(true)
+    await settle(() => nameField() === null, 'the dialog closed')
+    expect(calls('POST', '/api/account/passkeys/finish')).toHaveLength(0)
+    expect(rows()).toHaveLength(0)
+    // Opened again it says nothing of the prompt that was taken away.
+    await click(buttonWith(ts.passkeys.add))
+    await settle(() => nameField() !== null, 'the dialog again')
+    expect(document.body.textContent).not.toContain(ts.passkeys.canceled)
   })
 
   it('says they cannot be used when the server has no address for them', async () => {

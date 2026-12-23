@@ -232,8 +232,8 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
             </li>
           ))}
         </Rows>
-        <div className="hidden @min-[560px]/methods:block" data-slot="methods-table">
-          <table className="w-full table-fixed border-collapse overflow-hidden rounded-lg border text-sm">
+        <div className="hidden overflow-hidden rounded-lg border @min-[560px]/methods:block" data-slot="methods-table">
+          <table className="w-full table-fixed border-collapse text-sm">
             <caption className="sr-only">{ts.methods.title}</caption>
             <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>
@@ -315,7 +315,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
             ))}
           </div>
         </Reveal>
-        <AddPasskey account={account} />
+        <AddPasskey account={account} className="w-full justify-start gap-2 @xl:max-w-sm" />
       </div>
       {passkeyActions.dialogs}
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
