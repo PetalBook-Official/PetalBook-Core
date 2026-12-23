@@ -1,0 +1,45 @@
+import { useState } from 'react'
+import type { Editor } from '@tiptap/core'
+import { useEditorState } from '@tiptap/react'
+import { Popover, PopoverContent } from '@/components/ui/popover'
+import { UrlInput } from './BubbleToolbar'
+import { useLinkKey } from './formatCommands'
+
+// What the box is drawn at: the link's button in whichever bar can be seen, else the button for what the bar has no
+// room for. Asked again each time the box is placed, so it follows a button that is made anew.
+function buttonFor(editor: Editor): HTMLElement | null {
+  const scope = editor.view.dom.closest('[data-editor-shell]') ?? document
+  for (const selector of ['[data-tool="link"]', '[data-more]']) {
+    for (const el of scope.querySelectorAll<HTMLElement>(selector))
+      if (!el.closest('[inert]') && getComputedStyle(el).visibility !== 'hidden') return el
+  }
+  return null
+}
+
+// The box for a link's address, asked for by the bars' buttons and by Ctrl+K. No bar owns it: what was typed in it
+// stays when a button leaves its bar, or the tools move from the top of the page to the keyboard.
+export function LinkBox({ editor }: { editor: Editor }) {
+  const [open, setOpen] = useState<{ above: boolean } | null>(null)
+  useLinkKey(editor, () => setOpen({ above: !!buttonFor(editor)?.closest('[data-editor-bar]') }))
+  const href = useEditorState({
+    editor,
+    selector: ({ editor: e }) => (e.getAttributes('link').href as string | undefined) ?? '',
+  })
+  return (
+    <Popover open={!!open} onOpenChange={(next) => !next && setOpen(null)}>
+      <PopoverContent
+        contain={false}
+        side={open?.above ? 'top' : 'bottom'}
+        align="start"
+        anchor={{
+          getBoundingClientRect: () => (buttonFor(editor) ?? editor.view.dom).getBoundingClientRect(),
+        }}
+        finalFocus={() => editor.view.dom}
+        data-editor-bar
+        className="w-auto max-w-[calc(100vw-1rem)] flex-row items-center gap-0.5 p-1"
+      >
+        <UrlInput key={href} editor={editor} initial={href} autoFocus onDone={() => setOpen(null)} />
+      </PopoverContent>
+    </Popover>
+  )
+}

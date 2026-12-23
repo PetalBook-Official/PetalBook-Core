@@ -18,8 +18,11 @@ export function indent(editor: Editor, by: 1 | -1) {
 export const clearFormat = (editor: Editor) =>
   void editor.chain().focus().unsetBold().unsetItalic().unsetStrike().unsetCode().run()
 
-// Ctrl/Cmd+K opens the link box, as in Docs and Notion. Of two bars in the page the one that came last answers.
-const askers = new WeakMap<Editor, (() => void)[]>()
+// The box for a link's address is one thing of the editor's (LinkBox), which the buttons of both bars and Ctrl/Cmd+K
+// (as in Docs and Notion) ask for.
+const askers = new WeakMap<Editor, () => void>()
+export const askForLink = (editor: Editor) => askers.get(editor)?.()
+
 export function useLinkKey(editor: Editor, open: () => void) {
   const latest = useRef(open)
   useEffect(() => {
@@ -28,11 +31,8 @@ export function useLinkKey(editor: Editor, open: () => void) {
   useEffect(() => {
     const dom = editor.view.dom
     const ask = () => latest.current()
-    const all = askers.get(editor) ?? []
-    askers.set(editor, all)
-    all.push(ask)
+    askers.set(editor, ask)
     const onKey = (e: KeyboardEvent) => {
-      if (all.at(-1) !== ask) return
       if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
       if (
         !editor.can().setLink({ href: 'https://example.com' }) ||
@@ -45,7 +45,7 @@ export function useLinkKey(editor: Editor, open: () => void) {
     dom.addEventListener('keydown', onKey)
     return () => {
       dom.removeEventListener('keydown', onKey)
-      all.splice(all.indexOf(ask), 1)
+      if (askers.get(editor) === ask) askers.delete(editor)
     }
   }, [editor])
 }

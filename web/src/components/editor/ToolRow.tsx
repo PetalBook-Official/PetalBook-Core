@@ -53,6 +53,14 @@ export function BarButton({
   )
 }
 
+// "Mod-k" as ARIA writes it.
+const keysOf = (shortcut: string) =>
+  shortcut
+    .replace('Mod', 'Control')
+    .split('-')
+    .map((k) => (k.length === 1 ? k.toUpperCase() : k))
+    .join('+')
+
 // The button of a tool, in the format bar at the top of the page or in the row above a phone's keyboard.
 export function ToolButton({ editor, item, swiped }: { editor: Editor; item: ToolItem; swiped?: boolean }) {
   const { id, label, hint, shortcut, active, disabled, icon, run } = item
@@ -70,7 +78,7 @@ export function ToolButton({ editor, item, swiped }: { editor: Editor; item: Too
       data-tool={id}
       title={shortcut ? withShortcut(label, shortcut) : (hint ?? label)}
       aria-label={label}
-      aria-keyshortcuts={shortcut?.replace('Mod', 'Control')}
+      aria-keyshortcuts={shortcut && keysOf(shortcut)}
       aria-pressed={active}
       disabled={disabled}
       // Keep the text selection and focus in the editor while clicking.

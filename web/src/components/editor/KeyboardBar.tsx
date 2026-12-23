@@ -3,8 +3,6 @@ import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import { useEditorState } from '@tiptap/react'
 import { Copy, MoreVertical, Trash2, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
@@ -12,10 +10,8 @@ import { makeGhost } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
-import { UrlInput } from './BubbleToolbar'
 import { keepFocus } from './keepFocus'
 import { SWIPED, useEditTools } from './editTools'
-import { useLinkKey } from './formatCommands'
 import { BarButton, ToolButton } from './ToolRow'
 import { useTableTiles, type Tile } from './table/tableTiles'
 import { BLOCK_ACTION_META, actOnBlock, blockHandleOf, outlineBlock, type BlockAction } from './block/BlockHandle'
@@ -418,56 +414,21 @@ function MainRow({
   useScrollFade(fade)
   // That the row goes on past the edge has to show (swipeHint.ts).
   useSwipeHint(fade)
-  const [linkOpen, setLinkOpen] = useState(false)
-  useLinkKey(editor, () => setLinkOpen(true))
-  const tools = useEditTools(editor, { seen: () => false, onLink: () => setLinkOpen(true), pickers })
+  const tools = useEditTools(editor, { seen: () => false, pickers })
   const s = tools.state
-  const link = tools.items.link
   return (
     <>
       {/* The row that is swiped sideways. Moving the block is in it, not in the sheet: it is pressed again and again,
           with the block in sight. */}
       <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0.5 px-1`}>
-        {SWIPED.map((id) =>
-          id === 'plus' ? (
-            <ToolButton key={id} editor={editor} item={{ ...tools.items.plus, run: onInsert }} swiped />
-          ) : id === 'link' ? (
-            <Popover key={id} open={linkOpen} onOpenChange={setLinkOpen}>
-              <PopoverTrigger
-                data-tool={id}
-                disabled={link.disabled}
-                aria-label={link.label}
-                aria-pressed={link.active}
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className={cn(
-                      'size-11 shrink-0 transition-all active:scale-90 active:bg-muted',
-                      link.active ? 'bg-muted text-foreground' : 'text-muted-foreground',
-                    )}
-                  />
-                }
-              >
-                {link.icon}
-              </PopoverTrigger>
-              <PopoverContent
-                contain={false}
-                side="top"
-                align="start"
-                data-editor-bar
-                className="w-auto max-w-[calc(100vw-1rem)] flex-row items-center gap-0.5 p-1"
-              >
-                <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkOpen(false)} />
-              </PopoverContent>
-            </Popover>
-          ) : (
-            <ToolButton key={id} editor={editor} item={tools.items[id]} swiped />
-          ),
-        )}
+        {SWIPED.map((id) => (
+          <ToolButton
+            key={id}
+            editor={editor}
+            item={id === 'plus' ? { ...tools.items.plus, run: onInsert } : tools.items[id]}
+            swiped
+          />
+        ))}
       </div>
       {/* Always in reach, at the end: more for this block, and the keyboard away. */}
       <div className="flex shrink-0 items-center border-l px-1">
@@ -475,6 +436,7 @@ function MainRow({
           editor={editor}
           label={t.keyboardBar.block}
           expanded={blockOpen}
+          data-more
           disabled={!s.hasBlock}
           onClick={onBlock}
         >

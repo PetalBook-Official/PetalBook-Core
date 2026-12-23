@@ -14,7 +14,7 @@ async function tools(markdown: string) {
   const editor = pageEditor(markdown)
   let got: EditTools | null = null
   function Probe({ editor }: { editor: Editor }) {
-    got = useEditTools(editor, { seen: () => true, onLink: () => {}, pickers })
+    got = useEditTools(editor, { seen: () => true, pickers })
     return null
   }
   await mount(editor, <Probe editor={editor} />)

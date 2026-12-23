@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { BlockHandleLayer } from './block/BlockHandleLayer'
 import { KeyboardBar } from './KeyboardBar'
+import { LinkBox } from './LinkBox'
 import { blockHandleOf } from './block/BlockHandle'
 import { SlashMenu } from './slash/SlashMenu'
 import { useFilePickers } from './useFilePickers'
@@ -36,6 +37,7 @@ export function EditorTools({ editor, bar }: { editor: Editor; bar: HTMLElement 
       {inputs}
       <SlashMenu editor={editor} env={{ pickImage, pickFile }} dock={bar ? dock : null} />
       {bar && createPortal(<KeyboardBar editor={editor} pickers={{ pickImage, pickFile }} onDock={setDock} />, bar)}
+      <LinkBox editor={editor} />
       <BlockHandleLayer editor={editor} bar={!!bar} />
       <Announcer editor={editor} />
     </>

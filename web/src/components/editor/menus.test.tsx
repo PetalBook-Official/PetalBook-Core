@@ -2,6 +2,7 @@ import { act } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { EditorToolbar } from './EditorToolbar'
+import { LinkBox } from './LinkBox'
 import { TableControls } from './table/TableControls'
 import { cellAtSelection } from './table/tableOps'
 import { cleanup, click, cursorIn, markdownOf, mount, pageEditor, settle } from './pageTestKit'
@@ -26,7 +27,13 @@ const closed = () => expect.poll(() => all('[role^="menuitem"]').length).toBe(0)
 async function toolbar(markdown: string, setup?: (e: Editor) => void) {
   const editor = pageEditor(markdown)
   setup?.(editor)
-  const view = await mount(editor, <EditorToolbar editor={editor} />)
+  const view = await mount(
+    editor,
+    <>
+      <EditorToolbar editor={editor} />
+      <LinkBox editor={editor} />
+    </>,
+  )
   return { editor, view }
 }
 

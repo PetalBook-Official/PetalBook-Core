@@ -2,6 +2,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { EditorToolbar } from './EditorToolbar'
+import { LinkBox } from './LinkBox'
 import { cleanup, click, cursorIn, markdownOf, mount, pageEditor, settle } from './pageTestKit'
 
 // The formatting toolbar when it has little room. jsdom has no layout, so the widths the toolbar measures (the
@@ -63,7 +64,13 @@ afterEach(async () => {
 async function toolbar(markdown: string, width: number) {
   rowWidth = width
   const editor = pageEditor(markdown)
-  const view = await mount(editor, <EditorToolbar editor={editor} />)
+  const view = await mount(
+    editor,
+    <>
+      <EditorToolbar editor={editor} />
+      <LinkBox editor={editor} />
+    </>,
+  )
   return { editor, view }
 }
 

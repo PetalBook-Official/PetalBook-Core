@@ -17,16 +17,13 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { t } from '@/i18n'
-import { UrlInput } from './BubbleToolbar'
-import { shortcutText, withShortcut } from './shortcuts'
+import { shortcutText } from './shortcuts'
 import { useExclusiveMenu } from './table/exclusiveMenu'
 import { ColumnItems, RowItems, TableItems } from './table/TableMenus'
 import { cellAtSelection } from './table/tableOps'
 import { useFilePickers } from './useFilePickers'
 import { useEditTools, type ToolId, type ToolItem } from './editTools'
-import { useLinkKey } from './formatCommands'
 import { ToolButton } from './ToolRow'
 import { fitGroups } from './toolbarFit'
 import { onToolbarKeyDown, useRovingToolbar } from './toolbarRoving'
@@ -146,7 +143,6 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
   const measureRef = useRef<HTMLDivElement>(null)
   useRovingToolbar(barRef)
   const files = useFilePickers(editor)
-  const [linkOpen, setLinkOpen] = useState(false)
   // `widths`: null while they are being measured (a hidden pass, before paint), 'none' where there is no layout to
   // measure (a hidden toolbar, a test environment): the whole row is drawn then.
   const [widths, setWidths] = useState<Widths | 'none' | null>(null)
@@ -156,10 +152,8 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
   // Whether the insert group can be seen, in the row or in the open menu: only then is it asked what can be inserted
   // where the cursor is.
   const insertSeen = fitKey === null || fitKey.split(',').includes('insert') || menuOpen
-  const tools = useEditTools(editor, { seen: () => insertSeen, onLink: () => setLinkOpen(true), pickers: files })
+  const tools = useEditTools(editor, { seen: () => insertSeen, pickers: files })
   const s = tools.state
-
-  useLinkKey(editor, () => setLinkOpen(true))
 
   const of = (...ids: ToolId[]) => ids.map((id) => tools.items[id])
   const items: Record<Exclude<GroupId, 'block'>, ToolItem[]> = {
@@ -247,7 +241,6 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
 
   const inRow = fitKey === null ? new Set<string>(GROUPS) : new Set(fitKey.split(','))
   const hidden = widths === null ? [] : GROUPS.filter((id) => !inRow.has(id))
-  const linkOut = hidden.includes('text')
 
   // `measure`: drawn only for its width (no popover, no menu, nothing to act on).
   const drawGroup = (id: GroupId, measure: boolean): ReactNode => {
@@ -257,32 +250,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
       ) : (
         <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} />
       )
-    return items[id].map((it) =>
-      it.id === 'link' && !measure ? (
-        <PopoverTrigger
-          key={it.id}
-          data-tool={it.id}
-          disabled={it.disabled}
-          title={withShortcut(it.label, it.shortcut!)}
-          aria-label={it.label}
-          aria-pressed={it.active}
-          aria-keyshortcuts="Control+K"
-          onMouseDown={(e) => e.preventDefault()}
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className={cn(touchDense, 'size-8', it.active ? 'bg-muted text-foreground' : 'text-muted-foreground')}
-            />
-          }
-        >
-          {it.icon}
-        </PopoverTrigger>
-      ) : (
-        <ToolButton key={it.id} editor={editor} item={it} />
-      ),
-    )
+    return items[id].map((it) => <ToolButton key={it.id} editor={editor} item={it} />)
   }
   const group = (id: GroupId, measure: boolean) => (
     <div key={id} data-group={id} className="flex shrink-0 items-center gap-0.5">
@@ -296,7 +264,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
   const shown = GROUPS.filter((id) => inRow.has(id))
 
   return (
-    <Popover open={linkOpen} onOpenChange={setLinkOpen}>
+    <>
       {files.inputs}
       {widths === null && (
         <div
@@ -330,17 +298,11 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
               </div>
             ))}
         </div>
-        <PopoverContent
-          contain={false}
-          align={linkOut ? 'end' : 'start'}
-          className="w-auto flex-row items-center gap-0.5 p-1"
-        >
-          <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkOpen(false)} />
-        </PopoverContent>
         {hidden.length > 0 && (
           <span className="relative shrink-0">
             <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
               <DropdownMenuTrigger
+                data-more
                 title={t.toolbar.more}
                 aria-label={t.toolbar.more}
                 onMouseDown={(e) => e.preventDefault()}
@@ -364,20 +326,10 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            {/* Where the link box opens from, now that the button for it is in the menu. */}
-            {linkOut && (
-              <PopoverTrigger
-                nativeButton={false}
-                tabIndex={-1}
-                aria-hidden
-                className="pointer-events-none absolute inset-0"
-                render={<span />}
-              />
-            )}
           </span>
         )}
       </div>
-    </Popover>
+    </>
   )
 }
 

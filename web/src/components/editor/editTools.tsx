@@ -24,7 +24,7 @@ import { t } from '@/i18n'
 import { actOnBlock, type BlockAction } from './block/BlockHandle'
 import { canMove, selectedBlock } from './block/blockOps'
 import { canInsertFootnote, insertFootnote } from './footnote'
-import { canIndent, clearFormat, indent } from './formatCommands'
+import { askForLink, canIndent, clearFormat, indent } from './formatCommands'
 import { canInsertMathInline, insertMathBlock, insertMathInline } from './math/mathCommands'
 import { COMMAND_ICONS } from './slash/SlashMenu'
 import { openSlashMenu } from './slash/slashTrigger'
@@ -99,13 +99,11 @@ export function useEditTools(
   editor: Editor,
   {
     seen,
-    onLink,
     pickers,
   }: {
     // Whether a tool can be seen. Only then is it asked whether it can be inserted where the cursor is (building a table
     // to ask is not free, and the cursor moves on every key).
     seen: (id: ToolId) => boolean
-    onLink: () => void
     // The file inputs that the picture and the attachment open. They are kept by what stays while a file is chosen.
     pickers: Pick<ReturnType<typeof useFilePickers>, 'pickImage' | 'pickFile'>
   },
@@ -203,7 +201,10 @@ export function useEditTools(
       shortcut: 'Mod-e',
       active: s.code,
     }),
-    item('link', t.toolbar.link, <Link2 />, !s.canLink, onLink, { shortcut: 'Mod-k', active: s.link }),
+    item('link', t.toolbar.link, <Link2 />, !s.canLink, () => askForLink(editor), {
+      shortcut: 'Mod-k',
+      active: s.link,
+    }),
     item('bullet', t.toolbar.bulletList, <List />, s.table, () => run().toggleBulletList().run(), {
       shortcut: 'Mod-Shift-8',
       active: s.bullet,
