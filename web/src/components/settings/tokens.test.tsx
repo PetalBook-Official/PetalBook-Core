@@ -71,7 +71,8 @@ describe('API tokens in the settings', () => {
 
   it('does not exist in single-user mode', async () => {
     await open({ mode: 'single' })
-    expect(text()).not.toContain(tk.title)
+    // Until the session is read the page has the name of its address.
+    await settle(() => !text().includes(tk.title), 'the section they have')
     expect(apiCalls('GET')).toEqual([])
   })
 
