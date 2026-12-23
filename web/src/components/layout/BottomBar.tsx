@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useActiveSpace, useSession, useUnreadCount, useUrls } from '@/api/hooks'
 import { useSearchDialog } from '@/components/search/SearchDialog'
@@ -34,13 +34,14 @@ import { useTenant } from './TenantProvider'
 export function BottomBar() {
   const mobile = useIsMobile()
   const byShell = has('nav.bar')
-  const { active, unread, canCreate, press, roots } = useBar(mobile)
+  const { active, searching, unread, canCreate, press, roots } = useBar(mobile)
   const keyboard = useKeyboardOpen()
   const doc = useOnDocument()
   if (byShell)
     return (
       <ShellBar
         active={active}
+        searching={searching}
         unread={unread}
         canCreate={canCreate}
         press={press}
@@ -67,7 +68,8 @@ function useOnDocument() {
 
 // What the bar shows and does, whoever draws it.
 function useBar(mobile: boolean) {
-  const { pathname } = useLocation()
+  const { pathname, state, key } = useLocation()
+  const navigate = useNavigate()
   const session = useSession().data
   const { id: space, spaces, resolving } = useActiveSpace()
   const { current: tenant } = useTenant()
@@ -82,18 +84,67 @@ function useBar(mobile: boolean) {
   const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '' })
   const roots = { home: space ? urls.home() : '/', notifications: NOTIFICATIONS_PATH, me: ME_PATH }
 
+  // Search and New open over the page: from the settings the page under them comes back first, and then this is pressed.
+  const later = useRef<{ id: NavId; at: number } | null>(null)
+  const leaveSettings = (id: NavId) => {
+    if (!isSettingsPath(pathname)) return false
+    later.current = { id, at: performance.now() }
+    const { from, list } = (state as SettingsState | null) ?? {}
+    if (from) void navigate(list ? -2 : -1)
+    else void navigate('/', { replace: true })
+    return true
+  }
+
   // An entry that cannot act now says why; none of them goes away.
   const say = (text: string) => void toast.info(text, { id: 'nav' })
   const press = (id: NavId) => {
-    if (id === 'search') search.open()
-    else if (id === 'new') {
-      if (capture.available) capture.open()
-      else if (!resolving) say(spaces.length === 0 ? tnav.noSpace : tnav.readOnly)
+    // Pressed again before the page is back: this is the one that counts. (A page that has not come by now does not.)
+    if (later.current && performance.now() - later.current.at < 1000) {
+      later.current.id = id
+      return
+    }
+    later.current = null
+    if (id === 'search') {
+      if (!search.isOpen && !leaveSettings(id)) search.open()
+    } else if (id === 'new') {
+      if (capture.available) {
+        if (leaveSettings(id)) return
+        search.close()
+        capture.open()
+      } else if (!resolving) say(spaces.length === 0 ? tnav.noSpace : tnav.readOnly)
     } else if (id === 'notifications' && viewing) say(tnav.notInView)
     else if (id === 'notifications' && !signedIn) say(tnav.needAccount)
-    else go(id, roots[id])
+    else {
+      // Over a page of the entry, the search only goes: the page under it is where the person was.
+      const under = search.isOpen && id === active
+      search.close()
+      if (!under) go(id, roots[id])
+    }
   }
-  return { active, unread: viewing || !signedIn ? 0 : unread, canCreate: capture.available, press, roots }
+  const latest = useRef(press)
+  useEffect(() => {
+    latest.current = press
+  })
+  useEffect(() => {
+    if (!later.current) return
+    // One step did not lead out of the settings.
+    if (isSettingsPath(pathname)) return void (later.current = null)
+    // Once the settings are gone from the page: as they go they give the focus back, which what opens now is to have.
+    const timer = setTimeout(() => {
+      const id = later.current?.id
+      later.current = null
+      if (id) latest.current(id)
+    })
+    return () => clearTimeout(timer)
+  }, [key, pathname])
+  return {
+    active,
+    searching: search.isOpen,
+    unread: viewing || !signedIn ? 0 : unread,
+    canCreate: capture.available,
+    press,
+    roots,
+  }
 }
 
 function Bar({
@@ -210,17 +261,28 @@ function Count({ n }: { n: number }) {
   )
 }
 
-// A dialog, a sheet or the settings has the screen: the web's own bar is under it, and a shell's is to go.
-const overlaid = () => document.querySelector('[data-slot$="-overlay"]') !== null
+// A dialog, a sheet or the settings has the screen: the web's own bar is under it, and a shell's is to go. One at the
+// side is beside the settings and the search of a phone, which are pages there, and goes for what else lies over them.
+const OVERLAY = ':is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])'
+const overlaid = () => document.querySelector(OVERLAY) !== null
+const overlaidBeside = () => document.querySelector(`${OVERLAY}:not([data-page])`) !== null
 function subscribeOverlaid(changed: () => void) {
-  // What lies over the page is put at the end of the body.
-  const seen = new MutationObserver(changed)
-  seen.observe(document.body, { childList: true })
+  // What lies over the page is put at the end of the body, and a dialog over the settings at the end of their box there.
+  const seen = new MutationObserver(() => {
+    watch()
+    changed()
+  })
+  const watch = () => {
+    seen.observe(document.body, { childList: true })
+    for (const box of document.querySelectorAll('body > :has(> [data-page])')) seen.observe(box, { childList: true })
+  }
+  watch()
   return () => seen.disconnect()
 }
 
 function ShellBar({
-  active,
+  active: of,
+  searching,
   unread,
   canCreate,
   press,
@@ -229,6 +291,7 @@ function ShellBar({
   doc,
 }: {
   active: NavId
+  searching: boolean
   unread: number
   canCreate: boolean
   press: (id: NavId) => void
@@ -243,7 +306,9 @@ function ShellBar({
   const side = useShellBarPlace() === 'side'
   const keyboard = useScreenKeyboard()
   const makesRoom = side ? keyboard : editing || doc || isSettingsPath(pathname)
-  const under = useSyncExternalStore(subscribeOverlaid, overlaid, () => false)
+  const under = useSyncExternalStore(subscribeOverlaid, side ? overlaidBeside : overlaid, () => false)
+  // Beside the search, that is the entry that is on.
+  const active = side && searching ? 'search' : of
   const visible = mobile && !makesRoom && !under
   // Whether the page keeps the bar's height free. A bar at the side has no height to keep, and stays in a document.
   const room = mobile && (side || !doc)

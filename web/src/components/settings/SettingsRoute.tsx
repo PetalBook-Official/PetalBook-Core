@@ -302,7 +302,7 @@ export default function SettingsRoute() {
       }}
     >
       <DialogPortal>
-        <DialogOverlay />
+        <DialogOverlay page />
         <DialogPrimitive.Popup
           data-slot="settings-dialog"
           data-layer="window"

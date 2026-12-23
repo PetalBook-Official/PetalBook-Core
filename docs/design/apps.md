@@ -1171,7 +1171,9 @@ In an app the shell draws it natively; in a browser the web draws it
   entries stand in a strip beside the page (a folded phone whose clock and camera
   take that strip anyway), else `bottom`, which is also what a shell that does not
   send it has. Hiding a bar at the side would give the page no room, so it stays
-  in a document and in the settings, however deep. The rule is the web's alone:
+  in a document, in the settings, however deep, and beside the search, which is
+  then `active`. A dialog, a sheet or a menu that covers the page still hides it,
+  also over the settings. The rule is the web's alone:
   when `bar` changes, the web works out `visible` again and sends it. The shell
   tells nothing else apart.
 - **A document page**, reading or editing, has no bar at the bottom: Search and New
@@ -1195,7 +1197,10 @@ In an app the shell draws it natively; in a browser the web draws it
 - **What a press does** is the web's part, the same in both: another entry comes back
   to where the person was in it, with its scroll; the entry that is on goes to its
   first page, and from there to the top. A document is not a place that is come
-  back to: an entry leads to the last page in it that had the bar.
+  back to: an entry leads to the last page in it that had the bar. Beside the
+  settings, New and Search bring back the page under them first. Beside the search,
+  Search does nothing, the entry of the page under it closes the search, and any
+  other leaves both.
 - **Shell without `nav.bar`**: the web draws its own bar.
 - **The sidebar on a phone** has only the space, its places and its folders, and
   the web has no button for it where the shell draws the bar, nor on a document or a folder. Everything in it is

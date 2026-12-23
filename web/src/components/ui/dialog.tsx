@@ -25,12 +25,15 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
-function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) {
+// `page`: on a phone what it lies under takes the whole screen as a page does (the settings, the search), so a bar at
+// the side of the screen stays (layout/BottomBar).
+function DialogOverlay({ className, page, ...props }: DialogPrimitive.Backdrop.Props & { page?: boolean }) {
   useLayerEdges()
   const ghost = useExitGhost()
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
+      data-page={page ? '' : undefined}
       ref={ghost}
       forceRender
       className={cn(
