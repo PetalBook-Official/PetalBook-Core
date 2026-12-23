@@ -45,8 +45,6 @@ let steps = 0
 let pageKey = 'default'
 // A `go` was asked for and has not arrived.
 let moving = false
-// The step it was asked to come to, when it was asked for here: nobody pressed back, and nothing is closed for it.
-let own: number | null = null
 let gaveUp: ReturnType<typeof setTimeout> | undefined
 let asked = false
 let waiting: (() => void)[] = []
@@ -55,6 +53,10 @@ const owed = new Map<string, { state: State; url: string }>()
 // Another document is being loaded (another host, a sign-in): a step back now would call that off, one more does not.
 let leaving = false
 let stayed: ReturnType<typeof setTimeout> | undefined
+// A finger is on the page. The swipe that goes back begins as a touch at the edge, which closes a menu as any press
+// beside it does; the back that follows is then for the step of that menu, and not for what is under it.
+let touched = false
+let lifted: ReturnType<typeof setTimeout> | undefined
 
 const stateNow = () => (win?.history.state ?? {}) as State
 const keyOf = (s: State) => s.key ?? 'default'
@@ -64,12 +66,10 @@ const count = (of: Layer[]) => of.reduce((n, l) => n + (l.page === pageKey && !l
 // Between the steps of a page. The entries are there, so it arrives; should the browser drop it all the same, what waits
 // is let go after a while, and it is not asked for again (it would count twice if it was only slow).
 function step(by: number) {
-  own = steps + by
   moving = true
   clearTimeout(gaveUp)
   gaveUp = setTimeout(() => {
     moving = false
-    own = null
     release()
   }, 5000)
   win?.history.go(by)
@@ -92,6 +92,26 @@ function isLeft() {
   }, 10_000)
 }
 
+function goneBy() {
+  clearTimeout(lifted)
+  lifted = undefined
+  touched = false
+}
+function onTouch(e: Event) {
+  if (e.type === 'pointerdown' && (e as PointerEvent).pointerType === 'mouse') return
+  goneBy()
+  if (e.type === 'touchend' && !(e as TouchEvent).touches?.length) return settle()
+  touched = true
+  // Taken over by the system: back comes when the finger is lifted, or never.
+  if (e.type === 'touchcancel')
+    lifted = setTimeout(() => {
+      goneBy()
+      settle()
+    }, 3000)
+}
+// A menu closes on `pointerdown`, which comes before `touchstart`. (`pointercancel` says less: a scroll has it too.)
+const TOUCH = ['pointerdown', 'touchstart', 'touchend', 'touchcancel']
+
 /** Goes to another document, once what closes with the same press has taken its steps back: they would call it off. */
 export function leaveBy(go: () => void) {
   const act = () => {
@@ -113,7 +133,7 @@ function settle() {
   for (const l of layers) l.page ??= pageKey
   const want = count(layers)
   if (steps > want) {
-    if (!leaving) step(want - steps)
+    if (!leaving && !touched) step(want - steps)
     return
   }
   // An entry the router did not make (a link to a place in the page) is marked, to be known when it is come back to.
@@ -165,10 +185,9 @@ function onPop(e: Event) {
   const depth = s.layer ?? 0
   // (Without `idx`, and without the mark `settle` gives, it is a link to a place in the page that was just followed.)
   const samePage = keyOf(s) === pageKey && (s.idx !== undefined || s.layer !== undefined) && (steps > 0 || depth > 0)
-  const byUs = own === depth
   steps = depth
   moving = false
-  own = null
+  if (lifted) goneBy()
   clearTimeout(gaveUp)
   if (!samePage) {
     pageKey = keyOf(s)
@@ -178,20 +197,18 @@ function onPop(e: Event) {
   }
   // Between steps of one page: not the router's.
   e.stopImmediatePropagation()
-  if (!byUs) {
-    // From the top down to the one whose step was left, with any above it that has none. Not what opens because of it
-    // (a question whether to close).
-    const were = [...layers]
-    for (const top of [...were].reverse()) {
-      if (count(were) <= depth) break
-      if (top.page !== pageKey) continue
-      top.closing = true
-      flushSync(top.close)
-      // It stayed: it gets its steps again.
-      if (open.has(top)) {
-        top.closing = false
-        break
-      }
+  // From the top down to the one whose step was left, with any above it that has none. Not what opens because of it
+  // (a question whether to close).
+  const were = [...layers]
+  for (const top of [...were].reverse()) {
+    if (count(were) <= depth) break
+    if (top.page !== pageKey) continue
+    top.closing = true
+    flushSync(top.close)
+    // It stayed: it gets its steps again.
+    if (open.has(top)) {
+      top.closing = false
+      break
     }
   }
   flush()
@@ -225,6 +242,7 @@ const onNavigate = (e: Event) => {
 export function throughLayers(w: Window) {
   win?.removeEventListener('popstate', onPop, true)
   win?.removeEventListener('beforeunload', isLeft)
+  for (const type of TOUCH) win?.removeEventListener(type, onTouch, true)
   navigationOf(win)?.removeEventListener('navigate', onNavigate)
   win = w
   layers = []
@@ -232,8 +250,8 @@ export function throughLayers(w: Window) {
   waiting = []
   owed.clear()
   moving = asked = leaving = false
+  goneBy()
   clearTimeout(stayed)
-  own = null
   clearTimeout(gaveUp)
   const s = stateNow()
   steps = s.layer ?? 0
@@ -241,6 +259,7 @@ export function throughLayers(w: Window) {
   if (steps > 0 && s.under) owe([])
   // Before the router's own, which is not to hear of every step.
   w.addEventListener('popstate', onPop, true)
+  for (const type of TOUCH) w.addEventListener(type, onTouch, { capture: true, passive: true })
   const navigation = navigationOf(w)
   if (navigation) navigation.addEventListener('navigate', onNavigate)
   else w.addEventListener('beforeunload', isLeft)

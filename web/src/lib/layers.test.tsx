@@ -105,6 +105,7 @@ function Layers() {
       <AlertDialog open={b} onOpenChange={setB}>
         <AlertDialogContent>
           <AlertDialogTitle>b</AlertDialogTitle>
+          <button onClick={() => setB(false)}>done b</button>
         </AlertDialogContent>
       </AlertDialog>
       <Sheet open={sheet} onOpenChange={setSheet}>
@@ -566,7 +567,16 @@ describe('what is on its way', () => {
       ;[...document.querySelectorAll('button')].find((b) => b.textContent === 'open a')!.click()
     }
     window.addEventListener('popstate', open)
+    const from: string[] = []
+    const push = window.history.pushState.bind(window.history)
+    vi.spyOn(window.history, 'pushState').mockImplementation((...a) => {
+      from.push(window.location.pathname)
+      push(...a)
+    })
     await back()
+    await still()
+    // Its step is made where it was opened, once the page is there again: made before, it would call the way there off.
+    expect(from).toEqual(['/two'])
     expect(at()).toBe('two')
     expect(shown()).toEqual(['a'])
     expect(step()).toBe(1)
@@ -606,6 +616,68 @@ describe('what is on its way', () => {
     expect(shown()).toEqual([])
     expect(window.location.hash).toBe('#part')
   })
+})
+
+// The swipe that goes back, as the page has it: a touch at the edge, which closes a menu, and is then taken away.
+describe('a finger on the page', () => {
+  const touch = (type: string) =>
+    act(async () => void window.dispatchEvent(Object.assign(new Event(type), { pointerType: 'touch' })))
+
+  it('that swipes back closes the menu it touched beside, and nothing more', async () => {
+    await boot()
+    await press('open a')
+    await press('open b')
+    await touch('pointerdown')
+    await press('done b')
+    await touch('touchstart')
+    await touch('touchcancel')
+    await still()
+    await back()
+    expect(shown()).toEqual(['a'])
+    expect(at()).toBe('two')
+    await back()
+    expect(shown()).toEqual([])
+    expect(at()).toBe('two')
+    await back()
+    expect(at()).toBe('one')
+  })
+
+  it('that swipes back beside the only one stays on the page', async () => {
+    await boot()
+    await press('open a')
+    await touch('pointerdown')
+    await press('done')
+    await touch('touchstart')
+    await touch('touchcancel')
+    await back()
+    expect(at()).toBe('two')
+    await back()
+    expect(at()).toBe('one')
+  })
+
+  it('that is lifted leaves no step behind', async () => {
+    await boot()
+    await press('open a')
+    await touch('pointerdown')
+    await press('done')
+    await touch('touchstart')
+    expect(step()).toBe(1)
+    await touch('touchend')
+    await still()
+    expect(step()).toBe(0)
+  })
+
+  it('whose swipe came to nothing leaves no step behind either', async () => {
+    await boot()
+    await press('open a')
+    await touch('pointerdown')
+    await press('done')
+    await touch('touchstart')
+    await touch('touchcancel')
+    await wait(3200)
+    expect(step()).toBe(0)
+    expect(at()).toBe('two')
+  }, 15_000)
 })
 
 describe('another document that is being loaded', () => {
