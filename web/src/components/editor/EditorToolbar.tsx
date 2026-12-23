@@ -22,7 +22,7 @@ import { actOnBlock, type BlockAction } from './block/BlockHandle'
 import { selectedBlock } from './block/blockOps'
 import { GROUPS, useEditTools, wordOf, type ToolId, type ToolItem } from './editTools'
 import { shortcutText } from './shortcuts'
-import { keepFocus } from './keepFocus'
+import { keepFocus, keepTextFocus } from './keepFocus'
 import { useExclusiveMenu } from './table/exclusiveMenu'
 import { ColumnItems, RowItems, TableItems } from './table/TableMenus'
 import { cellAtSelection, type CellRef } from './table/tableOps'
@@ -267,6 +267,7 @@ export function EditorToolbar({
         data-editor-toolbar
         aria-label={t.toolbar.label}
         onKeyDown={onToolbarKeyDown}
+        onMouseDown={keepTextFocus}
         className={`${editorBar} bar-capsule flex min-w-0 items-center gap-0.5 overflow-hidden px-1`}
       >
         <ToolRow

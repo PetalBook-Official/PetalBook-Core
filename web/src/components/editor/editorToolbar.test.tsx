@@ -270,6 +270,14 @@ describe('the toolbar as a toolbar', () => {
     expect(byLabel('链接').getAttribute('aria-keyshortcuts')).toBe('Control+K')
   })
 
+  it('keeps the focus in the text when a gray button is pressed, which lets the press through to the bar', async () => {
+    await toolbar('正文\n', WIDE)
+    expect((byLabel('撤销') as HTMLButtonElement).disabled).toBe(true)
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    byLabel('撤销').parentElement!.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(true)
+  })
+
   it('says on or off for what can be switched, and nothing for what cannot', async () => {
     const { editor } = await toolbar('**粗**字\n\n> 引\n', WIDE)
     cursorIn(editor, '粗')

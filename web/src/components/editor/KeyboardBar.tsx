@@ -10,7 +10,7 @@ import { makeGhost } from '@/components/ui/exitGhost'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
-import { keepFocus } from './keepFocus'
+import { keepFocus, keepTextFocus } from './keepFocus'
 import { revealCaret } from './keyboardShell'
 import { GROUPS, SWIPED, useEditTools, wordOf, type ToolId } from './editTools'
 import { HeadingMenu } from './EditorToolbar'
@@ -254,6 +254,7 @@ export function KeyboardBar({
       ref={root}
       data-editor-bar
       className="relative flex flex-col"
+      onMouseDown={keepTextFocus}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && blockOpen) {
           e.preventDefault()

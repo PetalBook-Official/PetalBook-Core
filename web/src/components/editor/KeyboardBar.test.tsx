@@ -333,12 +333,32 @@ describe('when the bar is up', () => {
     expect(byLabel('这一块的操作').parentElement).toBe(byLabel('收起键盘').parentElement)
     expect(byLabel('这一块的操作').parentElement!.contains(byLabel('插入'))).toBe(false)
     for (const b of buttons) expect(b.className, b.getAttribute('aria-label')!).toContain('size-11')
-    // (One that is off, the link with nothing selected, does not take the press at all.)
+    // (One that is off, the link with nothing selected, does not get the press: the row behind it does, below.)
     for (const b of buttons.filter((b) => !b.disabled)) {
       const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
       b.dispatchEvent(down)
       expect(down.defaultPrevented, b.getAttribute('aria-label')!).toBe(true)
     }
+  })
+
+  it('keeps the focus in the text when a gray button is pressed, in the bar and in its sheet', async () => {
+    await up('正文')
+    // A disabled button lets the press through (`pointer-events: none`), so it lands on what is behind the button.
+    const pressed = (el: Element) => {
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      el.dispatchEvent(down)
+      return down.defaultPrevented
+    }
+    expect(byLabel('链接').disabled).toBe(true)
+    expect(pressed(byLabel('链接').parentElement!)).toBe(true)
+    expect(pressed(bar()!)).toBe(true)
+    await click(byLabel('这一块的操作'))
+    expect(inBlockMode()).toBe(true)
+    expect(pressed(list()!)).toBe(true)
+    // A field that opens from the bar is a child of it only to React, and takes the focus.
+    const field = document.createElement('input')
+    list()!.append(field)
+    expect(pressed(field)).toBe(false)
   })
 
   it('strikes text through and sets it as code, which nothing else does with the keyboard up', async () => {
