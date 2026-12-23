@@ -24,7 +24,7 @@ import { t } from '@/i18n'
 import { actOnBlock, type BlockAction } from './block/BlockHandle'
 import { canMove, selectedBlock } from './block/blockOps'
 import { canInsertFootnote, insertFootnote } from './footnote'
-import { askForLink, canIndent, clearFormat, indent } from './formatCommands'
+import { askForLink, canIndent, clearFormat, indent, useLinkBoxShown } from './formatCommands'
 import { canInsertMathInline, insertMathBlock, insertMathInline } from './math/mathCommands'
 import { insertDate } from './slash/commands'
 import { COMMAND_ICONS } from './slash/SlashMenu'
@@ -69,6 +69,8 @@ export type ToolId =
 // One tool: what its button is, and what its line is in a menu when the bar has no room for it: the same command
 // either way (`run`).
 export interface ToolItem {
+  // For a tool that opens a box: whether the box is up.
+  opened?: boolean
   id: Exclude<ToolId, 'style'>
   label: string
   // Said when the pointer rests on the button, where the label alone is too little.
@@ -226,6 +228,7 @@ export function useEditTools(
       }
     },
   })
+  const linkBox = useLinkBoxShown(editor)
   const run = () => editor.chain().focus()
   const move = (action: BlockAction) => () => {
     const block = selectedBlock(editor.state)
@@ -237,7 +240,7 @@ export function useEditTools(
     icon: ReactNode,
     disabled: boolean,
     run: () => void,
-    more: Pick<ToolItem, 'shortcut' | 'active' | 'hint'> = {},
+    more: Pick<ToolItem, 'shortcut' | 'active' | 'hint' | 'opened'> = {},
   ): ToolItem => ({ id, label, icon, disabled, run, ...more })
   const slash = (id: keyof typeof COMMAND_ICONS) => {
     const Icon = COMMAND_ICONS[id]
@@ -268,6 +271,7 @@ export function useEditTools(
     item('link', t.toolbar.link, <Link2 />, !s.canLink, () => askForLink(editor), {
       shortcut: 'Mod-k',
       active: s.link,
+      opened: linkBox,
     }),
     item('bullet', t.toolbar.bulletList, <List />, s.table, () => run().toggleBulletList().run(), {
       shortcut: 'Mod-Shift-8',

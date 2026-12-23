@@ -606,3 +606,44 @@ describe('a menu of the bar with a keyboard on the screen', () => {
     expect(menus()).toBe(0)
   })
 })
+
+describe('the link button of the bar', () => {
+  const box = () => document.querySelector('input[aria-label="修改网址"]')
+
+  it('says that it opens a box and whether that is open, and closes it with a second press', async () => {
+    const { editor } = await toolbar('一二三\n', WIDE)
+    editor.commands.setTextSelection({ from: 1, to: 3 })
+    await settle()
+    const link = () => byLabel('链接')
+    expect(link().getAttribute('aria-haspopup')).toBe('dialog')
+    expect(link().getAttribute('aria-expanded')).toBe('false')
+    await click(link())
+    await expect.poll(box).not.toBeNull()
+    expect(link().getAttribute('aria-expanded')).toBe('true')
+    await click(link())
+    await expect.poll(box).toBeNull()
+    expect(link().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('has its box placed again when the button moves', async () => {
+    const { editor } = await toolbar('一二三\n', WIDE)
+    editor.commands.setTextSelection({ from: 1, to: 3 })
+    await settle()
+    await click(byLabel('链接'))
+    await expect.poll(box).not.toBeNull()
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)))
+    const button = byLabel('链接')
+    let at = 100
+    const asked: number[] = []
+    button.getBoundingClientRect = () => {
+      asked.push(at)
+      return new DOMRect(at, 0, 32, 32)
+    }
+    await act(() => new Promise<void>((r) => setTimeout(r, 100)))
+    at = 300
+    asked.length = 0
+    await act(() => new Promise<void>((r) => setTimeout(r, 100)))
+    // Once to see that it moved, and again by the placing of the box.
+    expect(asked.filter((x) => x === 300).length).toBeGreaterThan(1)
+  })
+})

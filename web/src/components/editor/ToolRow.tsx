@@ -86,7 +86,8 @@ export function ToolButton({
   // What it says beside its icon.
   word?: string
 }) {
-  const { id, label, hint, shortcut, active, disabled, icon, run } = item
+  const { id, label, hint, shortcut, active, disabled, icon, run, opened } = item
+  const opens = opened === undefined ? {} : ({ 'aria-haspopup': 'dialog', 'aria-expanded': opened } as const)
   if (keyboard)
     return (
       <BarButton
@@ -97,6 +98,7 @@ export function ToolButton({
         onClick={run}
         data-tool={id}
         data-words={word ? '' : undefined}
+        {...opens}
         className={cn(
           keyboard === 'fitted' && 'w-10 pointer-coarse:h-11 pointer-coarse:w-10',
           word && 'w-auto gap-1.5 px-2.25 text-[0.8125rem] font-normal pointer-coarse:w-auto',
@@ -118,6 +120,7 @@ export function ToolButton({
       aria-keyshortcuts={shortcut && keysOf(shortcut)}
       aria-pressed={active}
       disabled={disabled}
+      {...opens}
       // Keep the text selection and focus in the editor while clicking.
       onMouseDown={(e) => e.preventDefault()}
       onClick={run}
