@@ -41,7 +41,11 @@ afterEach(async () => {
 })
 
 // Until a `go` of the page or of the test has arrived, and what follows from it.
-const still = () => act(async () => void (await new Promise((r) => setTimeout(r, 60))))
+// (Many short waits: one step back may lead to the next, and on a busy machine one long wait ends before they do.)
+const still = () =>
+  act(async () => {
+    for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 5))
+  })
 const back = async (by = -1) => {
   window.history.go(by)
   await still()
@@ -138,6 +142,13 @@ const routes: RouteObject[] = [
     ),
   },
   { path: '/three', element: <Page name="three" /> },
+  {
+    path: '/slow',
+    lazy: async () => {
+      await new Promise((r) => setTimeout(r, 150))
+      return { element: <Page name="slow" /> }
+    },
+  },
 ]
 const at = () => document.querySelector('main')?.dataset.page
 
@@ -516,6 +527,29 @@ describe('a page gone to from open layers', () => {
     expect(step()).toBe(0)
   })
 
+  it('does not ask them to close first', async () => {
+    asks = true
+    await boot()
+    await press('open a')
+    ask = true
+    // (The question is `b`. The page stays on show until the next one is there.)
+    const seen: string[] = []
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('[role="alertdialog"]')) seen.push('asked')
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+    await act(async () => void away('/slow'))
+    await wait(400)
+    watch.disconnect()
+    expect(seen).toEqual([])
+    expect(at()).toBe('slow')
+    await still()
+    expect(step()).toBe(0)
+    await back()
+    expect(at()).toBe('two')
+    expect(step()).toBe(0)
+  })
+
   it('is left for the page the layer was on, also when it asked first', async () => {
     await boot()
     await press('open a')
@@ -667,6 +701,19 @@ describe('a finger on the page', () => {
     expect(step()).toBe(0)
   })
 
+  it.each(['pen', 'touch'])('and no more there, with no touchend (%s), leaves no step behind', async (pointerType) => {
+    await boot()
+    await press('open a')
+    const point = (type: string) =>
+      act(async () => void window.dispatchEvent(Object.assign(new Event(type), { pointerType })))
+    await point('pointerdown')
+    await press('done')
+    expect(step()).toBe(1)
+    await point('pointerup')
+    await still()
+    expect(step()).toBe(0)
+  })
+
   it('whose swipe came to nothing leaves no step behind either', async () => {
     await boot()
     await press('open a')
@@ -701,6 +748,45 @@ describe('another document that is being loaded', () => {
     await still()
     expect(shown()).toEqual([])
     expect(at).toEqual([0])
+  })
+
+  // The Navigation API, which jsdom has not.
+  const navigation = () => {
+    const target = new EventTarget()
+    vi.stubGlobal('navigation', target)
+    const go = (url: string, more = {}) =>
+      target.dispatchEvent(
+        Object.assign(new Event('navigate'), {
+          destination: { sameDocument: false, url },
+          downloadRequest: null,
+          ...more,
+        }),
+      )
+    return { target, go }
+  }
+
+  it.each([
+    ['a file that is saved', 'https://a.test/x.zip', { downloadRequest: '' }],
+    ['a mail address', 'mailto:a@example.com', {}],
+  ])('is not what %s is', async (_, url, more) => {
+    const { go } = navigation()
+    await boot()
+    await press('open a')
+    go(url, more)
+    await press('done')
+    expect(step()).toBe(0)
+  })
+
+  it('and is stayed away from after all leaves no step behind', async () => {
+    const { go, target } = navigation()
+    await boot()
+    await press('open a')
+    go('https://a.test/')
+    await press('done')
+    expect(step()).toBe(1)
+    target.dispatchEvent(new Event('navigateerror'))
+    await still()
+    expect(step()).toBe(0)
   })
 
   it('is gone to at once when nothing is open', async () => {

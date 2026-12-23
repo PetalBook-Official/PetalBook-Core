@@ -86,10 +86,13 @@ function release() {
 function isLeft() {
   leaving = true
   clearTimeout(stayed)
-  stayed = setTimeout(() => {
-    leaving = false
-    settle()
-  }, 10_000)
+  stayed = setTimeout(isStill, 10_000)
+}
+function isStill() {
+  if (!leaving) return
+  leaving = false
+  clearTimeout(stayed)
+  settle()
 }
 
 function goneBy() {
@@ -98,19 +101,20 @@ function goneBy() {
   touched = false
 }
 function onTouch(e: Event) {
-  if (e.type === 'pointerdown' && (e as PointerEvent).pointerType === 'mouse') return
+  if ((e as PointerEvent).pointerType === 'mouse') return
   goneBy()
-  if (e.type === 'touchend' && !(e as TouchEvent).touches?.length) return settle()
+  if ((e.type === 'touchend' && !(e as TouchEvent).touches?.length) || e.type === 'pointerup') return settle()
   touched = true
-  // Taken over by the system: back comes when the finger is lifted, or never.
-  if (e.type === 'touchcancel')
+  // Taken over by the system: back comes when the finger is lifted, or never. (Or it scrolls, and is lifted later.)
+  if (e.type === 'touchcancel' || e.type === 'pointercancel')
     lifted = setTimeout(() => {
       goneBy()
       settle()
     }, 3000)
 }
-// A menu closes on `pointerdown`, which comes before `touchstart`. (`pointercancel` says less: a scroll has it too.)
-const TOUCH = ['pointerdown', 'touchstart', 'touchend', 'touchcancel']
+// A menu closes on `pointerdown`, which comes before `touchstart`. A pen may have no touches at all, and what is
+// taken off the page under the finger has no `touchend`.
+const TOUCH = ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'pointercancel', 'touchcancel']
 
 /** Goes to another document, once what closes with the same press has taken its steps back: they would call it off. */
 export function leaveBy(go: () => void) {
@@ -235,15 +239,22 @@ export function addressRewritten() {
 // (Not in TypeScript's own description of the browser for every version the app runs in.)
 const navigationOf = (w: Window | null) => (w as { navigation?: EventTarget } | null)?.navigation
 const onNavigate = (e: Event) => {
-  if (!(e as Event & { destination: { sameDocument: boolean } }).destination.sameDocument) isLeft()
+  const { destination, downloadRequest } = e as Event & {
+    destination: { sameDocument: boolean; url: string }
+    downloadRequest?: string | null
+  }
+  // (A link that saves a file, or opens the mail, leaves nothing.)
+  if (!destination.sameDocument && downloadRequest == null && /^https?:/.test(destination.url)) isLeft()
 }
 
 // The history of the browser as the router is to use it. `push`, `replace` and `go` are the browser's own.
 export function throughLayers(w: Window) {
   win?.removeEventListener('popstate', onPop, true)
   win?.removeEventListener('beforeunload', isLeft)
+  win?.removeEventListener('pageshow', isStill)
   for (const type of TOUCH) win?.removeEventListener(type, onTouch, true)
   navigationOf(win)?.removeEventListener('navigate', onNavigate)
+  navigationOf(win)?.removeEventListener('navigateerror', isStill)
   win = w
   layers = []
   open.clear()
@@ -261,8 +272,13 @@ export function throughLayers(w: Window) {
   w.addEventListener('popstate', onPop, true)
   for (const type of TOUCH) w.addEventListener(type, onTouch, { capture: true, passive: true })
   const navigation = navigationOf(w)
-  if (navigation) navigation.addEventListener('navigate', onNavigate)
-  else w.addEventListener('beforeunload', isLeft)
+  if (navigation) {
+    navigation.addEventListener('navigate', onNavigate)
+    // The person chose to stay, or it failed.
+    navigation.addEventListener('navigateerror', isStill)
+  } else w.addEventListener('beforeunload', isLeft)
+  // Come back to as it was left.
+  w.addEventListener('pageshow', isStill)
   // Loaded again on a layer's step: the layer is gone.
   changed()
 
@@ -284,6 +300,8 @@ export function throughLayers(w: Window) {
         // lost when the tab is loaded again: then from that entry.
         if (steps < 2 && !stateNow().under) return act()
         waiting.unshift(act)
+        // What is open here goes with the page: it is not to be closed for this, nor to ask about it.
+        for (const l of layers) if (l.page === pageKey) l.page = null
         step(-steps)
       }),
     replace: (replace: () => void) =>
