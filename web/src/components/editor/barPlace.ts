@@ -1,0 +1,127 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Editor } from '@tiptap/core'
+import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
+import { useKeyboardOpen, useWindowTall } from '@/hooks/use-visual-viewport'
+
+// Where the editing bar is, which the size of the window says, not the kind of device. A window 768 px wide and
+// TOP_MIN_HEIGHT tall or more has it at the top of the page, keyboard or not: it stays where it is while the keyboard
+// comes and goes. A narrower or lower one has it above the on-screen keyboard while there is one. A narrow touch window
+// has none at the top, and keeps it at the bottom of the page where the keyboard stays away (a keyboard of its own).
+
+// The height, without the keyboard, from which five lines of text are left beside the bar at the top (keyboards up to
+// about 390 px).
+export const TOP_MIN_HEIGHT = 600
+
+export type Place = 'top' | 'keyboard' | 'none'
+
+export function barPlace({
+  narrow,
+  touch,
+  tall,
+  keyboard,
+  editing,
+  settled,
+}: {
+  // Narrower than 768 px.
+  narrow: boolean
+  // A touch screen that narrow.
+  touch: boolean
+  // TOP_MIN_HEIGHT or more without the keyboard.
+  tall: boolean
+  keyboard: boolean
+  // The editor is being written in.
+  editing: boolean
+  // The keyboard has come, or has had its time to.
+  settled: boolean
+}): Place {
+  if (editing && keyboard && (narrow || !tall)) return 'keyboard'
+  if (narrow && touch) return editing && settled ? 'keyboard' : 'none'
+  return 'top'
+}
+
+// Whether the editor is being written in: it has the focus (or something of the bar, a box for a link, does).
+function useEditing(editor: Editor | null): boolean {
+  const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    if (!editor) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const check = () => {
+      clearTimeout(timer)
+      // Focus is between two elements for a moment when it moves; what it settled on is what counts.
+      timer = setTimeout(() => {
+        setEditing(!editor.isDestroyed && (editor.isFocused || !!document.activeElement?.closest('[data-editor-bar]')))
+      }, 0)
+    }
+    editor.on('focus', check)
+    editor.on('blur', check)
+    document.addEventListener('focusin', check)
+    document.addEventListener('focusout', check)
+    return () => {
+      clearTimeout(timer)
+      editor.off('focus', check)
+      editor.off('blur', check)
+      document.removeEventListener('focusin', check)
+      document.removeEventListener('focusout', check)
+    }
+  }, [editor])
+  return editing
+}
+
+// How long the keyboard on the screen may take to come up. Not there by then, it stays away: a phone with a keyboard of
+// its own. (Shown at once, the bar would be seen at the bottom first, and then jump up with the keyboard.)
+const KEYBOARD_COMES_MS = 800
+
+// The bar's place for this editor, and whether the page is laid out inside what the keyboard leaves (keyboardShell.ts):
+// it is while the page is written in under a keyboard, wherever the bar is, and while the bar is at the bottom. The bar
+// comes with the keyboard, stays while the device is turned, and goes when the writing ends (at once) or the keyboard is
+// really gone (use-visual-viewport.ts).
+export function useBarPlace(editor: Editor | null, writable: boolean): { place: Place; shell: boolean } {
+  const narrow = useIsMobile()
+  const touch = useTouchPhone()
+  const tall = useWindowTall(TOP_MIN_HEIGHT)
+  const keyboard = useKeyboardOpen()
+  const editing = useEditing(editor)
+  const [settled, setSettled] = useState(false)
+  // Writing that ends is over at once; the next time waits for the keyboard again.
+  if (settled && !editing) setSettled(false)
+  if (!settled && editing && keyboard) setSettled(true)
+  useEffect(() => {
+    if (!touch || !editing || settled) return
+    const timer = setTimeout(() => setSettled(true), KEYBOARD_COMES_MS)
+    return () => clearTimeout(timer)
+  }, [touch, editing, settled])
+
+  const writing = !!editor && editing && writable && editor.isEditable
+  const place = barPlace({ narrow, touch, tall, keyboard, editing: writing, settled })
+
+  // Whether the focus was last in the format bar or a menu of the bar. Without a keyboard on the screen nothing is
+  // being written in then, and the focus is given back to the text all the same when that bar goes.
+  const inBar = useRef(false)
+  useEffect(() => {
+    const at = (e: Event) => {
+      const el = e.target instanceof Element ? e.target : null
+      inBar.current = !!el?.closest('[data-editor-toolbar], [data-editor-menu]')
+    }
+    // (A press elsewhere ends it too: what takes no focus says nothing of it.)
+    document.addEventListener('focusin', at)
+    document.addEventListener('pointerdown', at, true)
+    return () => {
+      document.removeEventListener('focusin', at)
+      document.removeEventListener('pointerdown', at, true)
+    }
+  }, [])
+
+  // The bar that goes may have had the focus (a button of it, an open menu): the text takes it, before the check above
+  // finds that nothing is being written in.
+  const was = useRef(place)
+  useLayoutEffect(() => {
+    if (was.current === place) return
+    was.current = place
+    if (!editor || !writable || !editor.isEditable || !(writing || inBar.current)) return
+    const at = document.activeElement
+    const bars = '[data-editor-toolbar], [data-editor-bar] [role="toolbar"], [data-slot="dropdown-menu-content"]'
+    if (!at || at === document.body || at.closest(bars)) editor.view.focus()
+  }, [place, writing, writable, editor])
+
+  return { place, shell: writing && (keyboard || place === 'keyboard') }
+}

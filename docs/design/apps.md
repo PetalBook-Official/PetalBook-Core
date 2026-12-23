@@ -201,7 +201,7 @@ The web's seams a shell meets:
 | Notifications | The bell polls `GET /api/notifications/unread` every 60 s; `BrowserNotifier` shows a browser notice when the count rises and the page is hidden | `web/src/api/hooks.ts` (`UNREAD_POLL_MS`), `web/src/components/notifications/BrowserNotifier.tsx` |
 | Theme | `theme-init.js` reads `localStorage.theme` and `prefers-color-scheme` before first paint | `web/public/theme-init.js` |
 | Per-device state | `localStorage`: theme, the quick-capture box's unsent text, home preferences, the last account | `web/src/lib/capture.ts`, `homePrefs.ts`, `lastAccount.ts` |
-| Keyboard on phones | While the keyboard is up the page is laid out inside what it leaves in view (`keyboardShell.ts`, sized from `visualViewport`), and the bar is the last row of that shell (`KeyboardBar.tsx`) | `web/src/components/editor/keyboardShell.ts`, `web/src/hooks/use-visual-viewport.ts`, `web/src/components/editor/KeyboardBar.tsx` |
+| Keyboard on phones | While the keyboard is up the page is laid out inside what it leaves in view (`keyboardShell.ts`, sized from `visualViewport`). The editing bar is the last row of that shell (`KeyboardBar.tsx`) in a window under 768 px wide or 600 px tall, and at the top of the page in a larger one (`barPlace.ts`), so a tablet, a split screen and a folding phone get the one that fits their window | `web/src/components/editor/barPlace.ts`, `web/src/components/editor/keyboardShell.ts`, `web/src/hooks/use-visual-viewport.ts`, `web/src/components/editor/KeyboardBar.tsx` |
 | Passkeys | `navigator.credentials` | `web/src/lib/webauthn.ts` |
 
 ## 4. The order of work

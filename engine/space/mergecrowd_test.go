@@ -12,8 +12,8 @@ import (
 // Eight people save one page at once, each their own paragraph, again and
 // again: each merge is made while the others save, and hardly any has to ask.
 // A save waits for its turn no longer than mergeTurn and then may ask, so how
-// many do is only counted where all of them take less than that together; no
-// text is lost in either case.
+// many do is only counted when none of them took that long; no text is lost in
+// either case.
 func TestEightPeopleSaveAtOnce(t *testing.T) {
 	s := open(t)
 	const people, saves = 8, 10
@@ -23,16 +23,20 @@ func TestEightPeopleSaveAtOnce(t *testing.T) {
 		start = append(start, line(i, 0))
 	}
 	p := mustCreate(t, s, "", meta("title", "N"), strings.Join(start, "\n\n")+"\n")
-	began := time.Now()
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	asked := 0
+	asked, longest := 0, time.Duration(0)
 	for i := range people {
 		wg.Go(func() {
 			cur := p
 			for n := 1; n <= saves; n++ {
 				body := strings.Replace(cur.Body, line(i, n-1), line(i, n), 1)
+				began := time.Now()
 				q, err := s.Save(Author{Name: fmt.Sprint("P", i), Email: fmt.Sprintf("p%d@example.test", i)}, p.ID, cur.Rev, cur.Meta, body)
+				took := time.Since(began)
+				mu.Lock()
+				longest = max(longest, took)
+				mu.Unlock()
 				var ce *ConflictError
 				if errors.As(err, &ce) {
 					mu.Lock()
@@ -51,8 +55,6 @@ func TestEightPeopleSaveAtOnce(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	// One round is what the last of eight waits for.
-	round := time.Since(began) / saves
 	got, err := s.Get(p.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +64,7 @@ func TestEightPeopleSaveAtOnce(t *testing.T) {
 			t.Errorf("the text of person %d is gone:\n%s", i, got.Body)
 		}
 	}
-	if asked > people*saves/10 && round < mergeTurn/2 {
-		t.Errorf("%d of %d saves asked, %v a round", asked, people*saves, round)
+	if asked > people*saves/10 && longest < mergeTurn {
+		t.Errorf("%d of %d saves asked, the longest took %v", asked, people*saves, longest)
 	}
 }

@@ -1,6 +1,6 @@
-// The ARIA wiring of a list that opens at the cursor while the editor keeps the focus (the `[[` picker, the `/`
-// menu): the editor says it controls a popup list and which row is chosen, as a combobox does. Without it a
-// screen reader hears nothing of the list.
+// The ARIA wiring of a list that opens at the cursor (the `[[` picker, the `/` menu) while the editor keeps the
+// focus. The editor says it controls a popup list and which row is chosen, as a combobox
+// does. Without it a screen reader hears nothing of the list.
 
 import { useEffect } from 'react'
 import type { Editor } from '@tiptap/core'
