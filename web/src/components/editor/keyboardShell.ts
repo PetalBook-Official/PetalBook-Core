@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
-import { toolbarOf } from './block/BlockHandleLayer'
+import { toolbarOf } from './toolbarOf'
 
 // While the page is written in with the keyboard on the screen, wherever the editing bar is (barPlace.ts), the
 // editor's page is laid out inside what the keyboard leaves in view, and nothing of it is placed by script while the

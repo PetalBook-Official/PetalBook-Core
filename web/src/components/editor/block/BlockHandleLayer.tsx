@@ -17,6 +17,7 @@ import { t } from '@/i18n'
 import { COMMANDS, canTurnInto, isCurrent, labelOf, turnInto } from '../slash/commands'
 import { openSlashMenu, slashOf } from '../slash/slashTrigger'
 import { shortcutText } from '../shortcuts'
+import { toolbarOf } from '../toolbarOf'
 import { addBlockAfter, blockAt, blockAtPoint, canMove, selectedBlock, stillThere, type Block } from './blockOps'
 import { BLOCK_MIME, actOnBlock, blockHandleOf, endBlockDrag, outlineBlock, startBlockDrag } from './BlockHandle'
 
@@ -51,16 +52,6 @@ function blockOfElement(editor: Editor, el: HTMLElement): Block | null {
   } catch {
     return null
   }
-}
-
-// This editor's own toolbar (another editor on the page, or the bar above a phone's keyboard, is not it): the
-// nearest one around the editor's text.
-export function toolbarOf(editor: Editor): HTMLElement | null {
-  for (let p = editor.view.dom.parentElement; p; p = p.parentElement) {
-    const found = p.querySelector<HTMLElement>('[data-editor-toolbar]')
-    if (found) return found
-  }
-  return null
 }
 
 // Where the handle goes for a block: level with its first line, in the margin. Null when that line is out of

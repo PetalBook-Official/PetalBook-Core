@@ -407,7 +407,7 @@ function MainRow({
         level={s.level}
         disabled={s.table || s.codeBlock}
         held
-        className="h-11 pointer-coarse:h-11"
+        className="h-11 pointer-coarse:h-(--bar-tool)"
       />
     )
   }
