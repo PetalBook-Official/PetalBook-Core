@@ -114,7 +114,7 @@ function EditProfileInner({
       }
       finish(madeFor)
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'exists') setUsernameError(tp.profile.usernameTaken)
+      if (err instanceof ApiError && err.code === 'exists' && body.username) setUsernameError(tp.profile.usernameTaken)
       else if (err instanceof ApiError && (err.code === 'username_reserved' || err.code === 'username_change_limit'))
         setUsernameError(err.message)
       else setError(err instanceof ApiError ? err.message : tp.failed)

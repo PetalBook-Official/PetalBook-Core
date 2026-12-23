@@ -61,7 +61,7 @@ describe('my profile', () => {
     // Somebody else has that username: the server refuses once.
     m!.fx.fail('PATCH', '/api/account', 409, { code: 'exists', message: 'that username is taken' }, { times: 1 })
     await click(button(tp.profile.save, lastDialog()))
-    await settle(() => form()?.querySelector('p[role="alert"]') != null, 'the refusal')
+    await settle(() => form()?.textContent!.includes(tp.profile.usernameTaken), 'the refusal')
     await type(form().querySelector<HTMLInputElement>('input[autocomplete="username"]')!, 'renamed')
     await click(button(tp.profile.save, lastDialog()))
     await settle(() => document.querySelector('#edit-profile-form') === null, 'saved')
@@ -85,10 +85,13 @@ describe('my profile', () => {
       await type(username(), to)
       await click(button(tp.profile.save, lastDialog()))
     }
-    await change('first-change')
-    await settle(() => document.querySelector('#edit-profile-form') === null, 'saved')
-    await change('second-change')
-    const shown = () => document.querySelector('#edit-profile-form p[role="alert"]')?.textContent ?? ''
+    // The first change, of the username the server made, is not counted.
+    for (const to of ['first-change', 'second-change']) {
+      await change(to)
+      await settle(() => document.querySelector('#edit-profile-form') === null, 'saved')
+    }
+    await change('third-change')
+    const shown = () => document.querySelector(`[id="${username().id}-error"]`)?.textContent ?? ''
     await settle(() => shown() !== '', 'the refusal')
     const next = m!.fx.data.auth.usernameChanged[m!.fx.data.auth.signedIn!] + 30 * 86_400_000
     expect(shown()).toBe(apiErrorText('username_change_limit', { date: shortDate(new Date(next)) }))

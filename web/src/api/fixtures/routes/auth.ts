@@ -86,6 +86,8 @@ function accountFrom(c: Ctx, role: keyof typeof BASE): UserRec {
     username,
     name: name || username,
     email,
+    // Only a link or a code that reached the address verifies it.
+    emailVerified: false,
     password,
     siteAdmin: false,
   }
@@ -353,7 +355,7 @@ export const authRoutes: Route[] = [
           throw new Refusal(404, 'not_found', 'That link is not valid.')
         return reply(202, { request: waiting })
       }
-      return signIn(c.data, add(a.users, accountFrom(c, 'member')), c.headers)
+      return signIn(c.data, add(a.users, { ...accountFrom(c, 'member'), emailVerified: true }), c.headers)
     },
   ],
   [

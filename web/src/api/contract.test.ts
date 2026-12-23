@@ -1283,17 +1283,18 @@ function suite(target: Target) {
           expect(bare.user.name).toBe(bare.user.username)
         })
 
-        it('a person changes their username once in 30 days, the first time at once; a reserved one is 400', async () => {
+        it('a person changes their username once in 30 days, the first change not counted; a reserved one is 400', async () => {
           const m = await newMember(uniq('ch'))
           const change = (username: string) => call(m.browser, 'PATCH', '/api/account', { username })
           const reserved = await change('support')
           expect([reserved.status, reserved.json.error]).toEqual([400, 'username_reserved'])
           expect((await change(uniq('cha'))).status).toBe(200)
+          expect((await change(uniq('chc'))).status).toBe(200)
           const again = await change(uniq('chb'))
           expect([again.status, again.json.error]).toEqual([409, 'username_change_limit'])
           expect(Date.parse(again.json.nextAt)).toBeGreaterThan(Date.now())
           // An administrator may at any time.
-          expect((await call(admin, 'PATCH', `/api/users/${m.user.id}`, { username: uniq('chc') })).status).toBe(200)
+          expect((await call(admin, 'PATCH', `/api/users/${m.user.id}`, { username: uniq('chd') })).status).toBe(200)
         })
 
         it('a taken username is 409 exists, an unknown role 400, and a member is 403', async () => {

@@ -137,7 +137,7 @@ describe('registration', () => {
 
   it('organization creation: the choice appears only when the site allows it, the slug follows the name, and the registration asks for the organization', async () => {
     await open('/register', { mail: true, registration: true })
-    await settle(() => input('input[autocomplete="username"]') !== null, 'the form')
+    await settle(() => input('input[autocomplete="name"]') !== null, 'the form')
     expect(document.querySelector('[role="radiogroup"]')).toBeNull()
     expect(text()).not.toContain(tm.register.createOrg)
     // The site now lets people make organizations.

@@ -31,11 +31,13 @@ export function chooseUsername(c: Ctx, u: { id: string; username: string }, aske
   if (a.users.some((o) => o.id !== u.id && o.username === username))
     throw new Refusal(409, 'exists', 'That username is taken.')
   if (byAdmin) return username
-  const next = (a.usernameChanged[u.id] ?? -DAYS_30) + DAYS_30
+  // The first change, of the username the server made, starts no wait.
+  const last = a.usernameChanged[u.id]
+  const next = (last ?? 0) + DAYS_30
   if (next > c.now())
     throw new Refusal(409, 'username_change_limit', 'You can change your username again later.', {
       nextAt: rfc3339(next),
     })
-  a.usernameChanged[u.id] = c.now()
+  a.usernameChanged[u.id] = last === undefined ? 0 : c.now()
   return username
 }
