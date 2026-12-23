@@ -15,7 +15,7 @@ afterEach(async () => {
 
 const entries = [
   { name: 'pkg-a', version: '1.0.0', license: 'MIT', text: 'Copyright A' },
-  { name: 'pkg-b', version: '2.0.0', license: null, text: null, within: 'pkg-a' },
+  { name: 'pkg-b', version: '2.0.0', license: 'ISC', text: 'Copyright B' },
 ]
 
 const button = (text: string) =>
@@ -36,7 +36,7 @@ describe('open source licenses', () => {
     expect(button('pkg-a')!.getAttribute('aria-expanded')).toBe('true')
     expect(dialog()!.textContent).toContain('Copyright A')
     await click(button('pkg-b')!)
-    expect(dialog()!.textContent).toContain(tl.missing)
+    expect(dialog()!.textContent).toContain('Copyright B')
   })
 
   it('says when the list cannot be read, and tries again', async () => {

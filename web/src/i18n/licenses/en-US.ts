@@ -6,7 +6,4 @@ export const licensesEn: LicensesMessages = {
   loading: 'Loading…',
   failed: 'The list of licenses could not be loaded.',
   retry: 'Try again',
-  unlisted: 'License not listed',
-  missing: 'The license text of this component is not yet included.',
-  within: (name) => `Distributed as part of ${name}.`,
 }

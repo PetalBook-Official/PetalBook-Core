@@ -12,9 +12,8 @@ import { tl } from '@/i18n/licenses'
 interface Entry {
   name: string
   version: string
-  license: string | null
-  text: string | null
-  within?: string
+  license: string
+  text: string
 }
 
 const FILE = `${import.meta.env.BASE_URL}third-party-licenses.json`
@@ -114,20 +113,14 @@ function Row({ entry }: { entry: Entry }) {
           {entry.name} <span className="text-muted-foreground tabular-nums">{entry.version}</span>
         </span>
         <span className="max-w-[40%] shrink-0 text-right text-xs break-words text-muted-foreground">
-          {entry.license ?? tl.unlisted}
+          {entry.license}
         </span>
       </button>
       <div id={id}>
         <Reveal open={open}>
-          {entry.text ? (
-            <pre className="mb-2 ml-6 rounded-md bg-muted/50 p-3 font-mono text-xs break-words whitespace-pre-wrap">
-              {entry.text}
-            </pre>
-          ) : (
-            <p className="mb-2 ml-6 text-xs text-muted-foreground">
-              {tl.missing} {entry.within && tl.within(entry.within)}
-            </p>
-          )}
+          <pre className="mb-2 ml-6 rounded-md bg-muted/50 p-3 font-mono text-xs break-words whitespace-pre-wrap">
+            {entry.text}
+          </pre>
         </Reveal>
       </div>
     </li>

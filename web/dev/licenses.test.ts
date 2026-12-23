@@ -15,8 +15,8 @@ const pkg = (dir: string, name: string, license: string | undefined, files: Reco
   for (const [f, text] of Object.entries(files)) put(`node_modules/${dir}/${f}`, text)
 }
 const id = (file: string) => path.join(root, file)
-const run = (moduleIds: string[], assets: string[] = [], missing: string[] = []) =>
-  collectLicenses({ root, moduleIds, assets, missing })
+const run = (moduleIds: string[], assets: string[] = [], embedded: Record<string, string> = {}) =>
+  collectLicenses({ root, moduleIds, assets, embedded })
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'licenses-'))
@@ -61,21 +61,29 @@ describe('the list of third-party licenses', () => {
     expect(() => run([id('node_modules/b/i.js')])).toThrow(/b@1\.0\.0: license unknown/)
   })
 
-  it('finds the packages built into the files of another one, and fails when their text is not installed', () => {
+  it('takes the text of a package built into another one from licenses/, for that version only', () => {
     pkg('a', 'a', 'MIT', { LICENSE: 'A' })
     put('node_modules/a/i.js', '// ../../node_modules/.pnpm/inner@2.0.0_x@1/node_modules/inner/i.js\n')
-    expect(() => run([id('node_modules/a/i.js')])).toThrow(/inner@2\.0\.0: no license text.*a/s)
-    const list = run([id('node_modules/a/i.js')], [], ['inner@2.0.0'])
-    expect(list.find((e) => e.name === 'inner')).toEqual({
+    const ids = [id('node_modules/a/i.js')]
+    expect(() => run(ids)).toThrow(/inner@2\.0\.0: no license text.*a/s)
+    put('licenses/inner@1.0.0.txt', 'Old')
+    expect(() => run(ids, [], { 'inner@2.0.0': 'MIT' })).toThrow(/inner@2\.0\.0: no license text/)
+    put('licenses/inner@2.0.0.txt', 'Inner\n')
+    expect(() => run(ids)).toThrow(/inner@2\.0\.0: license unknown/)
+    expect(run(ids, [], { 'inner@2.0.0': 'MIT' }).find((e) => e.name === 'inner')).toEqual({
       name: 'inner',
       version: '2.0.0',
-      license: null,
-      text: null,
-      within: 'a',
+      license: 'MIT',
+      text: 'Inner',
     })
-    pkg('inner', 'inner', 'ISC', { LICENSE: 'Inner' })
-    put('node_modules/inner/package.json', JSON.stringify({ name: 'inner', version: '2.0.0', license: 'ISC' }))
-    expect(run([id('node_modules/a/i.js')]).find((e) => e.name === 'inner')!.text).toBe('Inner')
+  })
+
+  it('puts the GPL text beside a package that is taken under the GPL', () => {
+    pkg('e', 'e', 'EPL-2.0 OR GPL-3.0-or-later', { LICENSE: 'EPL text', 'thirdpartynotices.txt': 'Notices' })
+    const ids = [id('node_modules/e/i.js')]
+    expect(() => run(ids)).toThrow(/e@1\.0\.0: licenses\/GPL-3\.0\.txt/)
+    put('licenses/GPL-3.0.txt', 'GNU GPL')
+    expect(run(ids)[0]!.text).toBe('EPL text\n\nNotices\n\nGNU GPL')
   })
 
   it('reads a license expression', () => {

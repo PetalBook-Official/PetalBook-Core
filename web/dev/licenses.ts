@@ -11,10 +11,8 @@ export const OUTPUT = 'third-party-licenses.json'
 export interface LicenseEntry {
   name: string
   version: string
-  license: string | null
-  text: string | null
-  // The package whose files carry this one, when it is built into them.
-  within?: string
+  license: string
+  text: string
 }
 
 // Each may be combined with AGPL-3.0. GPL-3.0-or-later is here for elkjs, which offers it beside EPL-2.0 (that one alone
@@ -35,19 +33,20 @@ const ALLOWED = new Set([
 // A package.json that names no license, read from its license file.
 const UNNAMED: Record<string, string> = { 'khroma@2.1.0': 'MIT' }
 
-// Packages that others have built into their published files and that are not installed, so their texts are not here.
-// Each is named with its version: any other one fails the build.
-export const MISSING_TEXTS = [
-  'chevrotain-allstar@0.5.0',
-  'fastdom@1.0.12',
-  'js-yaml@4.3.2',
-  'langium@4.4.0',
-  'vscode-jsonrpc@9.0.3',
-  'vscode-languageserver-protocol@3.18.4',
-  'vscode-languageserver-textdocument@1.0.15',
-  'vscode-languageserver-types@3.18.4',
-  'vscode-uri@3.1.0',
-]
+// Packages that others have built into their published files and that are not installed (mermaid's): their texts are in
+// licenses/<name>@<version>.txt, copied unchanged from the published package of that version, and their licenses are
+// those its package.json names. Any other one, or another version, fails the build until its text is added.
+const EMBEDDED: Record<string, string> = {
+  'chevrotain-allstar@0.5.0': 'MIT',
+  'fastdom@1.0.12': 'MIT',
+  'js-yaml@4.3.2': 'MIT',
+  'langium@4.4.0': 'MIT',
+  'vscode-jsonrpc@9.0.3': 'MIT',
+  'vscode-languageserver-protocol@3.18.4': 'MIT',
+  'vscode-languageserver-textdocument@1.0.15': 'MIT',
+  'vscode-languageserver-types@3.18.4': 'MIT',
+  'vscode-uri@3.1.0': 'MIT',
+}
 
 export function allowed(expression: string): boolean {
   const bare = expression.replace(/^\((.*)\)$/, '$1')
@@ -55,7 +54,7 @@ export function allowed(expression: string): boolean {
 }
 
 // The files of a package that hold its texts, by name; code of a similar name is not one.
-const TEXT_FILE = /^(licen[cs]e|copying|notice|third[-_]party)/i
+const TEXT_FILE = /^(licen[cs]e|copying|notice|third[-_]?party)/i
 const CODE_FILE = /\.([cm]?[jt]sx?|json)$/i
 
 // The package a path inside node_modules belongs to: its name, and its folder.
@@ -140,13 +139,13 @@ export function collectLicenses({
   root,
   moduleIds,
   assets,
-  missing = MISSING_TEXTS,
+  embedded = EMBEDDED,
 }: {
   root: string
   // The ids of the modules in the bundle, and the sources of the files it copies.
   moduleIds: string[]
   assets: string[]
-  missing?: string[]
+  embedded?: Record<string, string>
 }): LicenseEntry[] {
   const dirs = new Set<string>()
   const inside = new Map<string, string>()
@@ -171,6 +170,11 @@ export function collectLicenses({
 
   const entries = new Map<string, LicenseEntry>()
   const problems: string[] = []
+  // A text of the repository's own folder, or '' where it has none.
+  const kept = (name: string) => {
+    const file = path.join(root, 'licenses', name)
+    return existsSync(file) ? readFileSync(file, 'utf8').trim() : ''
+  }
   const add = (dir: string) => {
     const pkg = readJSON(path.join(dir, 'package.json'))
     const key = `${pkg.name}@${pkg.version}`
@@ -186,7 +190,14 @@ export function collectLicenses({
       .trim()
     if (!text) problems.push(`${key}: no license text in its package`)
     if (!license || !allowed(license)) problems.push(`${key}: license ${license ?? 'unknown'} is not on the list`)
-    entries.set(key, { name: pkg.name, version: pkg.version, license: license ?? null, text })
+    // elkjs ships the text of the other license it offers, not of the one it is taken under.
+    let gpl = ''
+    if (license?.includes('GPL-3.0-or-later')) {
+      gpl = kept('GPL-3.0.txt')
+      if (!gpl) problems.push(`${key}: licenses/GPL-3.0.txt is missing`)
+    }
+    const full = [text, gpl].filter(Boolean).join('\n\n')
+    entries.set(key, { name: pkg.name, version: pkg.version, license: license ?? '', text: full })
   }
   for (const dir of dirs) add(dir)
 
@@ -198,9 +209,15 @@ export function collectLicenses({
     const installed = existsSync(path.join(dir, 'package.json'))
       ? readJSON(path.join(dir, 'package.json')).version
       : null
-    if (installed && (!version || installed === version)) add(dir)
-    else if (missing.includes(spec)) entries.set(spec, { name, version: version!, license: null, text: null, within })
-    else problems.push(`${spec}: no license text, it is built into ${within} and not installed`)
+    if (installed && (!version || installed === version)) {
+      add(dir)
+      continue
+    }
+    const text = version ? kept(`${name.replace('/', '+')}@${version}.txt`) : ''
+    const license = embedded[spec]
+    if (!text) problems.push(`${spec}: no license text, it is built into ${within} and not installed`)
+    else if (!license || !allowed(license)) problems.push(`${spec}: license ${license ?? 'unknown'} is not on the list`)
+    else entries.set(spec, { name, version: version!, license, text })
   }
 
   // (The fonts are those of the app's own KaTeX; another package may carry a second one.)
@@ -230,10 +247,6 @@ export function thirdPartyLicenses(): Plugin {
         else assets.push(...out.originalFileNames)
       }
       const list = collectLicenses({ root, moduleIds, assets })
-      const without = list.filter((e) => e.text === null)
-      if (without.length > 0) {
-        this.warn(`no license text for ${without.map((e) => `${e.name}@${e.version}`).join(', ')}`)
-      }
       this.emitFile({ type: 'asset', fileName: OUTPUT, source: JSON.stringify(list) })
     },
   }

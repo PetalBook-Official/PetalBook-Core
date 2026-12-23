@@ -31,3 +31,8 @@ Fonts and libraries
 The web build writes the copyright lines and license texts of everything it ships
 to third-party-licenses.json (web/dev/licenses.ts); the app shows them under
 "Open source licenses".
+
+The engine (cmd/petalbook-engine) is built with Go and Go modules. Their
+copyright lines and license texts are in internal/thirdparty/go-licenses.txt,
+which the engine carries: "petalbook-engine licenses" prints it, and it is
+packed beside the released binaries.
