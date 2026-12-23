@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetPlaces } from '@/lib/navPlaces'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { installDomShims, settle } from '@/testing/harness'
-import { openApp, type PhoneApp } from '@/testing/phoneApp'
+import { openApp, setWidth, type PhoneApp } from '@/testing/phoneApp'
+import { PageHeading } from './PageHeading'
 
 // A list on a phone has its name over the list, and in the capsule of the bar once that has scrolled away
 // (docs/design/apps.md §7.6). Home's big title is its greeting, with the space's
@@ -103,5 +106,32 @@ describe('home on a phone', () => {
     await settle(() => document.querySelector('header h1') !== null, 'the title')
     expect(line()).toBeNull()
     expect(capsule()).toBeNull()
+  })
+})
+
+describe('the room of a count that is still to come', () => {
+  it('is there from the start, as tall as the line', async () => {
+    const media = window.matchMedia
+    setWidth(390)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    const show = (note?: string, counted?: boolean) =>
+      act(async () =>
+        root.render(
+          <PageHeading ref={null} note={note} counted={counted}>
+            Tags
+          </PageHeading>,
+        ),
+      )
+    await show(undefined, true)
+    expect(host.querySelector('h1')!.nextElementSibling!.className).toBe('h-4')
+    await show('3 tags', true)
+    expect(host.querySelector('h1')!.nextElementSibling!.textContent).toBe('3 tags')
+    await show()
+    expect(host.querySelector('h1')!.nextElementSibling).toBeNull()
+    await act(async () => root.unmount())
+    host.remove()
+    window.matchMedia = media
   })
 })

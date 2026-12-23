@@ -83,7 +83,7 @@ export default function AllFoldersPage() {
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-folders-page">
-        <PageHeading ref={heading} note={tree.data && t.allFolders.summary(all.length)}>
+        <PageHeading ref={heading} counted note={tree.data && t.allFolders.summary(all.length)}>
           {t.allFolders.title}
         </PageHeading>
         {body}
