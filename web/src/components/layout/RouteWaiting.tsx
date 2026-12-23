@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
-import { ArrowLeft, type LucideIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useSession, useSpacePermissions } from '@/api/hooks'
 import { NOTIFY_KINDS } from '@/api/types'
 import { RouteSkeleton, WordsSkeleton, type RouteKind } from '@/components/skeletons'
@@ -14,7 +13,6 @@ import { CARD_EDGE } from '@/lib/density'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { BarTitle } from './BarTitle'
 import { TopBar } from './TopBar'
-import { topBarButton } from './topBarStyles'
 
 // A page whose code is being read: its bar is there at once, with its name, the button of the sidebar and the bell, and
 // below it the shape of the page, with its list where the page will have it (docs/design/motion.md, "What stands").
@@ -34,12 +32,7 @@ export function RouteWaiting({
 }) {
   const name = title?.()
   const bar = (
-    <TopBar>
-      {back && (
-        <Link to="/" aria-label={name} className={`${topBarButton} md:hidden`}>
-          <ArrowLeft className="size-5" />
-        </Link>
-      )}
+    <TopBar ownBack={back}>
       {name && icon && (
         <BarTitle icon={icon} behindBack={back}>
           {name}

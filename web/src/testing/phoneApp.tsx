@@ -13,13 +13,17 @@ import { settle } from './harness'
 
 const listeners = new Map<(e: { matches: boolean; media: string }) => void, () => { matches: boolean; media: string }>()
 
-// The media queries the app asks answer for a window of this width; it can change while the app is on.
-export function setWidth(width: number) {
+// The media queries the app asks answer for a window of this width; it can change while the app is on. `coarse` is a
+// screen that is touched.
+let touched = false
+export function setWidth(width: number, coarse = touched) {
+  touched = coarse
   vi.stubGlobal('innerWidth', width)
   window.matchMedia = ((query: string) => {
     const matches = () => {
       const max = /max-width:\s*(\d+)px/.exec(query)
       const min = /min-width:\s*(\d+)px/.exec(query)
+      if (query === '(pointer: coarse)') return touched
       return (
         !/pointer|hover|motion|scheme/.test(query) &&
         (!max || window.innerWidth <= Number(max[1])) &&
@@ -51,12 +55,12 @@ export interface PhoneApp {
 
 export async function openApp(
   path: string | ((fx: FixtureServer) => string),
-  options: FixtureOptions & { width?: number; signedOut?: boolean } = {},
+  options: FixtureOptions & { width?: number; coarse?: boolean; signedOut?: boolean } = {},
 ): Promise<PhoneApp> {
-  const { width = 390, signedOut = false, ...fixtures } = options
+  const { width = 390, coarse = false, signedOut = false, ...fixtures } = options
   const realFetch = globalThis.fetch
   const realMedia = window.matchMedia
-  setWidth(width)
+  setWidth(width, coarse)
   const fx = createFixtureServer({ now: () => Date.now(), mode: 'accounts', ...fixtures })
   globalThis.fetch = fixtureFetch(fx)
   // The tour of a first sign-in would lie over everything.
@@ -81,6 +85,7 @@ export async function openApp(
       globalThis.fetch = realFetch
       window.matchMedia = realMedia
       listeners.clear()
+      touched = false
       vi.unstubAllGlobals()
       markSignedIn()
       vi.resetModules()

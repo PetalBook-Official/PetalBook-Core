@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { ArrowLeft, Bell, ChevronRight, X } from 'lucide-react'
+import { Bell, ChevronRight, X } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { useTodoChange, useTodoCreate, useTodoDelete, useTodoList } from '@/api/todos'
@@ -11,7 +11,6 @@ import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { NARROW_COLUMN } from '@/components/layout/frames'
-import { topBarButton } from '@/components/layout/topBarStyles'
 import { ListSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -161,10 +160,7 @@ export default function TodosPage() {
   const empty = open.isSuccess && items.length === 0
   return (
     <div className="flex min-h-svh flex-col" data-slot="todos-page">
-      <TopBar>
-        <Link to="/" aria-label={ttd.title} className={`${topBarButton} md:hidden`}>
-          <ArrowLeft className="size-5" />
-        </Link>
+      <TopBar ownBack>
         <BarTitle icon={PAGE_ICONS.todos} behindBack>
           {ttd.title}
         </BarTitle>

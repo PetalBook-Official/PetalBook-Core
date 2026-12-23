@@ -147,6 +147,55 @@ describe('the name in the bar of a document on a phone', () => {
   })
 })
 
+describe('a wide screen that is mainly touched', () => {
+  const wide = { width: 1024, coarse: true }
+  const after = () => [
+    ...document.querySelectorAll('header [data-slot="sidebar-trigger"], header [data-slot="bar-back"]'),
+  ]
+
+  it('has Back after the sidebar’s button on a page that can go back, and keeps the path', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`, wide)
+    await editor()
+    await click(document.querySelector('[data-slot="sidebar-header"] [data-slot="sidebar-trigger"]'))
+    await settle(() => toggle() !== null, 'the button in the bar')
+    expect(backs()).toHaveLength(1)
+    expect(after().map((e) => e.getAttribute('data-slot'))).toEqual(['sidebar-trigger', 'bar-back'])
+    expect(document.querySelector(`header nav[aria-label="${t.manage.trail}"]`)).not.toBeNull()
+  })
+
+  it('has it on a list that was come to, and never on home', async () => {
+    app = await openApp((fx) => `${base(fx)}/`, wide)
+    await settle(() => document.querySelector('[data-slot="home"]') !== null, 'home')
+    expect(backs()).toHaveLength(0)
+    await click(document.querySelector('a[href$="/recent"]'))
+    await settle(() => where().endsWith('/recent') && backs().length === 1, 'Back on the list')
+  })
+
+  it('has none on a list opened by its address', async () => {
+    app = await openApp((fx) => `${base(fx)}/recent`, wide)
+    await settle(() => document.querySelector('a[href*="/p/"]') !== null, 'the list')
+    expect(backs()).toHaveLength(0)
+  })
+
+  it('is not so with a mouse', async () => {
+    app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`, { width: 1024 })
+    await editor()
+    expect(backs()).toHaveLength(0)
+  })
+})
+
+describe('To-dos and Drop on a phone', () => {
+  it.each([['/todos'], ['/drop']])('have the same Back, and keep the sidebar’s button (%s)', async (path) => {
+    app = await openApp(path)
+    await settle(() => document.querySelector('header h1') !== null, 'the page')
+    expect(backs()).toHaveLength(1)
+    expect(document.querySelector('header a[href="/"]')).toBeNull()
+    expect(toggle()).not.toBeNull()
+    await click(backs()[0])
+    await settle(() => where() !== path, 'somewhere else')
+  })
+})
+
 describe('whether there is a page before', () => {
   let said = false
   function Probe() {

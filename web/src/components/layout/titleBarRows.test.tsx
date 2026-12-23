@@ -288,6 +288,25 @@ describe('the administration', () => {
   })
 })
 
+describe('a document in a narrow window without a title bar', () => {
+  it('has one Back, the group’s own, and keeps the sidebar’s button', async () => {
+    app = await bootApp({ shell: { controls: 'right' }, phone: true })
+    await settle(() => q('header[data-fold]') !== null, 'the bar')
+    const { spaceApi } = await import('@/api/client')
+    await settle(() => window.location.pathname.includes('/s/'), 'the space')
+    const space = window.location.pathname.match(/\/s\/([^/]+)/)![1]
+    const id = (await spaceApi(space).listPages()).items[0].id
+    await act(async () => {
+      window.history.pushState({}, '', `/s/${space}/p/${id}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await settle(() => q('.pb-title') !== null, 'the document')
+    expect(document.querySelectorAll('[data-slot="bar-back"]')).toHaveLength(0)
+    expect(group('header[data-fold]')).toContain('toggle')
+    expect(group('header[data-fold]').filter((n) => n === t.nav.back)).toHaveLength(1)
+  })
+})
+
 describe('the print bar and the bar’s loading shape', () => {
   async function draw(node: ReactNode, shell: boolean) {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null)
