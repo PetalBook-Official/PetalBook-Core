@@ -3045,6 +3045,8 @@ limit that came in between.
 - **`GET /api/admin/spaces`**, and every other answer with that object, gains `openTo`, as in the Space.
 - **The dry run of `POST /api/admin/spaces/{space}/move-tenant`** gains `general`: the stored choice that the move
   ends (members only: there is nothing to end).
+- **The dry run of `POST /api/admin/tenants/{id}/merge-into`** gains `spaces.open`: for how many of the spaces that
+  would move the merge ends a stored general access (0: there is nothing to end).
 
 ### The settings
 
@@ -11240,7 +11242,8 @@ whole organizations, and the safeguards of administrators' views.
   once never both pass. The dry run
   answers `200` with `source`, `target` (`{id, name}`), `members`
   (`{total, alsoInTarget, raised}`), `groups` (`{total, renamed}`), `spaces`
-  (`{total, bytes, pages}`), `invitations` and `requests` (what will end),
+  (`{total, bytes, pages, open}`: `bytes` and `pages` as last measured, `open` how many of them have a stored general
+  access that the merge ends, 0 for none), `invitations` and `requests` (what will end),
   `quota` (as above, against the target's totals) and `notCarried`
   (`{settings: [keys], providers: [{id, name}], domains, hosts, roles,
   storageTargets}`): the source's settings, sign-in providers, email domains,
@@ -11270,6 +11273,9 @@ whole organizations, and the safeguards of administrators' views.
   or put in a merge of its own meanwhile (two merges accepted before either ran:
   the one that runs first goes on), the job ends `failed` without changing more,
   and a source that an earlier run of it had switched off is switched on again.
+  The target's totals are looked at again too, before the merge changes anything: over one, the job ends `failed` with
+  the reason the request would have been refused with. A merge that has begun is not stopped by them when it is taken
+  up again.
 - **The recycle bin** holds the source as an item of kind `tenant` (see "Recycle
   item": `space` and `user` are null, `name` is the organization's name,
   `restorable` is false: its people and spaces are in the target now, so a restore

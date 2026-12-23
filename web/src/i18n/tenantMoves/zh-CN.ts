@@ -1,6 +1,8 @@
 // Moving a space to another organization, and merging an organization into another (docs/api.md, "Moving spaces and
 // organizations"): the two dialogs of the administration.
 
+import { withName } from '../spacing.ts'
+
 export const tenantMovesZhCN = {
   quotas: { people: '人数', spaces: '空间数', bytes: '存储空间', pages: '页面数' } as Record<string, string>,
   errors: {
@@ -68,6 +70,7 @@ export const tenantMovesZhCN = {
       renamed > 0 ? `${total} 个组将迁入，其中 ${renamed} 个重名，将加上后缀。` : `${total} 个组将迁入。`,
     spaces: (total: number, size: string, pages: number) =>
       `${total} 个空间将迁入（${size}，${pages} 页），连同其成员。`,
+    openEnds: (n: number, org: string) => withName(`${n} 个空间将不再对`, org, '开放。'),
     ended: (invitations: number, requests: number) => `${invitations} 个邀请和 ${requests} 个加入申请将结束。`,
     quotaOk: '目标组织的总配额足够。',
     quotaOver: (what: string, used: string, limit: string) =>

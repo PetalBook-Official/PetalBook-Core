@@ -71,6 +71,7 @@ export const tenantMovesEn: TenantMovesMessages = {
         : `${total} ${total === 1 ? 'group moves' : 'groups move'}.`,
     spaces: (total, size, pages) =>
       `${total} ${total === 1 ? 'space moves' : 'spaces move'} (${size}, ${pages} pages), with their people.`,
+    openEnds: (n, org) => `${n} ${n === 1 ? 'space' : 'spaces'} will no longer be open to ${org}.`,
     ended: (invitations, requests) =>
       `${invitations} ${invitations === 1 ? 'invitation' : 'invitations'} and ${requests} join ${requests === 1 ? 'request' : 'requests'} will end.`,
     quotaOk: "Within the target organization's totals.",

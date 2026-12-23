@@ -4720,7 +4720,8 @@ export interface TenantMergePlan {
   target: { id: string; name: string }
   members: { total: number; alsoInTarget: number; raised: number }
   groups: { total: number; renamed: number }
-  spaces: { total: number; bytes: number; pages: number }
+  // `open`: for how many of them the merge ends a stored general access. Absent from a server that does not say.
+  spaces: { total: number; bytes: number; pages: number; open?: number }
   invitations: number
   requests: number
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }

@@ -172,6 +172,7 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
         <li>{t.people(plan.members.total, plan.members.alsoInTarget, plan.members.raised)}</li>
         <li>{t.groups(plan.groups.total, plan.groups.renamed)}</li>
         <li>{t.spaces(plan.spaces.total, formatBytes(plan.spaces.bytes), plan.spaces.pages)}</li>
+        {!!plan.spaces.open && <li data-slot="merge-open-ends">{t.openEnds(plan.spaces.open, plan.source.name)}</li>}
         <li>{t.ended(plan.invitations, plan.requests)}</li>
       </ul>
       <QuotaLine quota={plan.quota} slot="merge-quota" />

@@ -7,8 +7,10 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tg } from '@/i18n/manage'
 import { tt } from '@/i18n/tenants'
 import { tmv } from '@/i18n/tenantMoves'
+import { tenantMovesEn } from '@/i18n/tenantMoves/en-US'
+import { tenantMovesZhCN } from '@/i18n/tenantMoves/zh-CN'
 import { click, installDomShims, mount, openTenantPage, settle, type, type FxMounted } from '@/testing/harness'
-import { addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
+import { addSpace, addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { expectCompactHit } from '@/testing/touch'
 
@@ -148,6 +150,55 @@ describe('Merge into…', () => {
     expect(t).toContain(tmv.merge.release)
     expect(bodies()).toEqual([{ target: globex, dryRun: true }])
     expect(proceed().disabled).toBe(false)
+  })
+
+  const ends = () => plan()!.querySelector<HTMLElement>('[data-slot="merge-open-ends"]')
+  it.each([1, 3])('says how many spaces stop being open to the organization (%i)', async (n) => {
+    await open()
+    m!.fx.reply(
+      'POST',
+      '/api/admin/tenants/:id/merge-into',
+      mergePlan({ spaces: { total: 5, bytes: 0, pages: 0, open: n } }),
+    )
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    expect(ends()?.textContent).toBe(tmv.merge.openEnds(n, 'Acme'))
+    expect(proceed().disabled).toBe(false)
+  })
+
+  // Left out by a server that does not say.
+  it.each([0, undefined])('says nothing of open spaces when none is (%s)', async (n) => {
+    await open()
+    m!.fx.reply(
+      'POST',
+      '/api/admin/tenants/:id/merge-into',
+      mergePlan({ spaces: { total: 5, bytes: 0, pages: 0, open: n } }),
+    )
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    expect(ends()).toBeNull()
+  })
+
+  it('words one open space and several', () => {
+    expect(tenantMovesEn.merge.openEnds(1, 'Acme')).toBe('1 space will no longer be open to Acme.')
+    expect(tenantMovesEn.merge.openEnds(3, 'Acme')).toBe('3 spaces will no longer be open to Acme.')
+    expect(tenantMovesZhCN.merge.openEnds(3, 'Acme')).toBe('3 个空间将不再对 Acme 开放。')
+    expect(tenantMovesZhCN.merge.openEnds(3, '示例公司')).toBe('3 个空间将不再对示例公司开放。')
+  })
+
+  it('counts the open spaces of the source with the mock server', async () => {
+    await open()
+    for (const access of ['read', 'edit', 'none'] as const) {
+      const s = addSpace(m!.fx.data, access)
+      s.tenant = acme
+      s.access = access
+    }
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    expect(ends()?.textContent).toBe(tmv.merge.openEnds(2, 'Acme'))
   })
 
   it('holds the confirmation back when the quota is not ok, with an error line', async () => {
