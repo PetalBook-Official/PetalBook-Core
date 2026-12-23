@@ -274,7 +274,7 @@ func TestReadersOfBindingsAgreeOnAFolderWrittenTwice(t *testing.T) {
 // --- a folder move and its bindings are one change -----------------------------
 
 func journalFile(root string) string {
-	return filepath.Join(DefaultStateDir(root), "pending.journal")
+	return filepath.Join(stateAt(root), "pending.journal")
 }
 
 func TestFolderMoveIsTakenBackWhenItsBindingsCannotBeWritten(t *testing.T) {

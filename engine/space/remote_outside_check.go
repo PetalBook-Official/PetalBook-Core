@@ -54,7 +54,7 @@ type changeContent struct {
 // Nothing is followed: any other link, or anything that is not a regular file,
 // is an outside change, and a file behind one is not looked at. The cost is
 // one hash per named file and a few lookups in git, at a recovery only.
-func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string, ours changeContent, files []string, byGit *gitWrites, log *slog.Logger) (restore, keep []string, err error) {
+func splitForRecovery(ctx context.Context, repo gitstore.Repository, root, to string, ours changeContent, files []string, byGit *gitWrites, log *slog.Logger) (restore, keep []string, err error) {
 	dirs := map[string]map[string]bool{} // the exact names of the folders listed so far
 	// Names found only under another spelling, and the files kept: a name
 	// put back must not write over a kept file it is a spelling of.

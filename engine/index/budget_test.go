@@ -3,7 +3,9 @@ package index
 import (
 	"database/sql"
 	"fmt"
+	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -25,6 +27,46 @@ func cacheOf(t *testing.T, q interface {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// countedReads notes how many files are read at the same time.
+type countedReads struct {
+	Source
+	now, most atomic.Int64
+}
+
+func (c *countedReads) Read(rel string) ([]byte, error) {
+	n := c.now.Add(1)
+	defer c.now.Add(-1)
+	for m := c.most.Load(); n > m && !c.most.CompareAndSwap(m, n); m = c.most.Load() {
+	}
+	time.Sleep(time.Millisecond)
+	return c.Source.Read(rel)
+}
+
+// The limits given at the opening hold for every big sync.
+func TestABigSyncKeepsToItsLimits(t *testing.T) {
+	x, err := OpenWith(filepath.Join(t.TempDir(), "index.db"), t.TempDir(), Limits{BulkCacheKiB: 3000, Readers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { x.Close() })
+	x.bigFiles = 3
+	var during []int64
+	x.bigSyncHook = func(tx *sql.Tx) { during = append(during, cacheOf(t, tx)) }
+	src := &countedReads{Source: bigSource(40)}
+	if _, err := x.Sync(src, false); err != nil {
+		t.Fatal(err)
+	}
+	if src.most.Load() != 1 {
+		t.Fatalf("%d files were read at the same time", src.most.Load())
+	}
+	if len(during) != 1 || during[0] != -3000 {
+		t.Fatalf("cache during the big sync %v", during)
+	}
+	if got := cacheOf(t, x.wdb); got != writeCacheKiB {
+		t.Fatalf("writer cache after %d", got)
+	}
 }
 
 // A sync that reads many files runs with the large writer cache, and the cache

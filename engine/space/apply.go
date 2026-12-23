@@ -188,7 +188,10 @@ func (s *Space) Apply(ctx context.Context, by Author, change, base string, files
 	if !changeRe.MatchString(change) {
 		return nil, refuseApply(ErrApplyChange, "")
 	}
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return nil, err
+	}
 	if err := needCommit(ctx, repo, base); err != nil {
 		return nil, err
 	}
@@ -277,13 +280,16 @@ func (s *Space) FindApplied(ctx context.Context, change, since string) (string, 
 	if !changeRe.MatchString(change) {
 		return "", refuseApply(ErrApplyChange, "")
 	}
-	repo := s.cm.git.r()
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return "", err
+	}
 	if since != "" {
 		if err := needCommit(ctx, repo, since); err != nil {
 			return "", err
 		}
 	}
-	tip, err := "", error(nil)
+	tip := ""
 	if r := s.rem.Load(); r != nil {
 		tip, err = repo.FindRemoteTip(ctx, r.branch)
 	} else {
@@ -305,7 +311,7 @@ type trailerFinder interface {
 	FindTrailer(ctx context.Context, key, value, since, tip string) (string, error)
 }
 
-func findApplied(ctx context.Context, repo gitstore.Store, change, since, tip string) (string, error) {
+func findApplied(ctx context.Context, repo gitstore.Repository, change, since, tip string) (string, error) {
 	f, ok := repo.(trailerFinder)
 	if !ok {
 		return "", errors.New("the repository backend cannot look for a trailer")
@@ -315,7 +321,7 @@ func findApplied(ctx context.Context, repo gitstore.Store, change, since, tip st
 
 // checkApply checks everything about the request that does not depend on what
 // the space has now.
-func (s *Space) checkApply(ctx context.Context, by Author, repo gitstore.Store, base string, files []ApplyFile) ([]*applyFile, error) {
+func (s *Space) checkApply(ctx context.Context, by Author, repo gitstore.Repository, base string, files []ApplyFile) ([]*applyFile, error) {
 	if len(files) > MaxApplyFiles {
 		return nil, refuseApply(ErrApplyTooLarge, "")
 	}
@@ -412,7 +418,7 @@ func blobOfFile(name string) (string, int64, error) {
 
 // checkBaseBlobs checks what the files are said to have been against the tree
 // of the base: a few by name, many with one listing of the tree.
-func checkBaseBlobs(ctx context.Context, repo gitstore.Store, base string, files []*applyFile) error {
+func checkBaseBlobs(ctx context.Context, repo gitstore.Repository, base string, files []*applyFile) error {
 	const few = 16
 	at := map[string]string{}
 	if len(files) > few {
@@ -447,7 +453,7 @@ type needBases struct{ ids []string }
 func (e *needBases) Error() string { return "the text of the base has to be read first" }
 
 // loadBases reads the text the base had of the pages that are not that now.
-func (s *Space) loadBases(ctx context.Context, repo gitstore.Store, files []*applyFile, into map[string][]byte) error {
+func (s *Space) loadBases(ctx context.Context, repo gitstore.Repository, files []*applyFile, into map[string][]byte) error {
 	var ids []string
 	for _, f := range files {
 		if f.page && f.BaseBlob != "" && f.blob != f.BaseBlob {
@@ -459,7 +465,7 @@ func (s *Space) loadBases(ctx context.Context, repo gitstore.Store, files []*app
 	return s.readBases(ctx, repo, ids, into)
 }
 
-func (s *Space) readBases(ctx context.Context, repo gitstore.Store, ids []string, into map[string][]byte) error {
+func (s *Space) readBases(ctx context.Context, repo gitstore.Repository, ids []string, into map[string][]byte) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -483,7 +489,11 @@ func (s *Space) readBases(ctx context.Context, repo gitstore.Store, ids []string
 
 // applyLocked is one attempt of an apply, under the space lock.
 func (s *Space) applyLocked(tx *txn, change, base string, files []*applyFile, bases map[string][]byte) (*ApplyResult, error) {
-	ctx, repo := s.ctx, s.cm.git.r()
+	ctx := s.ctx
+	repo, err := s.cm.git.git()
+	if err != nil {
+		return nil, err
+	}
 	if !tx.remote {
 		// What was pending is committed by itself: the commit of the apply
 		// holds nothing else, and is made on top of it.
@@ -538,7 +548,7 @@ func (s *Space) applyLocked(tx *txn, change, base string, files []*applyFile, ba
 // pushWaits reports whether head has commits that wait for their push, which
 // can still fail and be undone: an apply that finds its change there, and makes
 // no commit of its own, answers only once that is known.
-func (s *Space) pushWaits(ctx context.Context, tx *txn, repo gitstore.Store, head string) bool {
+func (s *Space) pushWaits(ctx context.Context, tx *txn, repo gitstore.Repository, head string) bool {
 	r := s.rem.Load()
 	return tx.remote && (len(r.pending) > 0 || r.busy) && repo.RemoteTip(ctx, r.branch) != head
 }
@@ -1200,7 +1210,7 @@ func stageApply(ws []applyWrite, targets []string) ([]staged, error) {
 
 // writeApply makes the plan. It returns the commit made ("" in a space that
 // follows a remote, whose change the caller commits).
-func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Store, pl *applyPlan, message string) (commit string, err error) {
+func (s *Space) writeApply(ctx context.Context, tx *txn, repo gitstore.Repository, pl *applyPlan, message string) (commit string, err error) {
 	var ready []staged
 	done := false
 	defer func() {
@@ -1431,7 +1441,11 @@ func (s *Space) indexApplied(pl *applyPlan, paths []string) error {
 func (c *committer) commitNow(by Author, paths []string, known map[string]gitstore.Blob, message func([]gitstore.Change) string) (made bool, commit string, err error) {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
-	ctx, repo := context.Background(), c.git.r()
+	ctx := context.Background()
+	repo, err := c.git.git()
+	if err != nil {
+		return false, "", err
+	}
 	before := repo.Head(ctx)
 	author, committer := c.git.identities(by)
 	made, err = repo.CommitPathsAs(ctx, paths, known, message, author, committer)

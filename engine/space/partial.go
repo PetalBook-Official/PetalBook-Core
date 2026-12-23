@@ -38,6 +38,9 @@ func (e *NotCachedError) Error() string {
 	if e.Fetching {
 		return "This version is not on the server yet; it is being fetched from the remote repository."
 	}
+	if errors.Is(e.Err, gitstore.ErrNoVersions) {
+		return "Older versions are not kept on this device; they need a connection to the server."
+	}
 	return "This version is not on the server and the remote repository cannot be reached."
 }
 func (e *NotCachedError) Unwrap() error { return e.Err }
@@ -50,7 +53,7 @@ type blobFlight struct {
 // partialState is what a partial clone needs beyond a full one: that of a space
 // that follows a remote, or that syncs with one.
 type partialState struct {
-	repo     gitstore.Store // reaches the remote
+	repo     gitstore.Repository // reaches the remote
 	failFast time.Duration
 	// done is told how each fetch ended (nil for nobody).
 	done func(error)

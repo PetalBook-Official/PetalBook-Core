@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/internal/osfile"
 )
 
 // Every read and write under .petalbook goes through the functions here. A
@@ -295,7 +296,7 @@ func writeIn(root, rel string, data []byte) error {
 	if _, err := f.Write(data); err != nil {
 		return fail(err)
 	}
-	if err := f.Sync(); err != nil {
+	if err := osfile.Sync(f); err != nil {
 		return fail(err)
 	}
 	if err := f.Chmod(mode); err != nil {

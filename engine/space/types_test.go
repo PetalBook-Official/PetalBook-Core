@@ -502,6 +502,9 @@ func TestEffectiveType(t *testing.T) {
 	if !strings.Contains(string(data), "name: My notes") || !strings.Contains(string(data), "folders:") {
 		t.Errorf("space.yml:\n%s", data)
 	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s2 := openAt(t, s.Root())
 	if got, _ := s2.Get(a.ID); got.EffectiveType != "文案" {
 		t.Errorf("after a restart: %q", got.EffectiveType)

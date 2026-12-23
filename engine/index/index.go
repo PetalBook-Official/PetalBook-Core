@@ -154,6 +154,8 @@ type Index struct {
 	root string
 	wmu  sync.Mutex
 
+	limits Limits
+
 	// plan holds the bounds that choose how a listing or a count is read.
 	plan planBounds
 
@@ -220,15 +222,29 @@ type Index struct {
 // Open opens or creates the index at dbPath for the space at root. An index
 // that is unreadable, has another schema version or belongs to another root
 // is deleted and created again empty; Sync then fills it.
-func Open(dbPath, root string) (*Index, error) {
+func Open(dbPath, root string) (*Index, error) { return OpenWith(dbPath, root, Limits{}) }
+
+// Limits bound what a big sync (a rebuild, or one that reads many files) takes of
+// the memory, for a device with little of it. The zero value is no bound but the
+// usual ones.
+type Limits struct {
+	// BulkCacheKiB is the writer's cache while a big sync runs; 0 is 64 MB.
+	BulkCacheKiB int
+	// Readers is how many files are read and parsed at the same time; 0 is one
+	// for each processor Go uses.
+	Readers int
+}
+
+// OpenWith is Open with limits.
+func OpenWith(dbPath, root string, l Limits) (*Index, error) {
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
 		return nil, err
 	}
-	x, err := open(dbPath, root)
+	x, err := open(dbPath, root, l)
 	if err != nil {
 		// Corrupt or foreign file: it is only a cache.
 		removeDB(dbPath)
-		if x, err = open(dbPath, root); err != nil {
+		if x, err = open(dbPath, root, l); err != nil {
 			return nil, err
 		}
 	}
@@ -249,7 +265,7 @@ func OpenExisting(dbPath, root string) (*Index, error) {
 	if err := usable(dbPath, root); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnusable, err)
 	}
-	x, err := open(dbPath, root)
+	x, err := open(dbPath, root, Limits{})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnusable, err)
 	}
@@ -326,8 +342,8 @@ const readConns = 4
 // reads holds its writer's connection only.
 const connIdle = 30 * time.Second
 
-func open(dbPath, root string) (*Index, error) {
-	x := &Index{path: dbPath, root: root, walMax: walCheckpointAt, plan: defaultPlan, bigFiles: bigSyncFiles, slots: bigSyncSlots.Load()}
+func open(dbPath, root string, l Limits) (*Index, error) {
+	x := &Index{path: dbPath, root: root, limits: l, walMax: walCheckpointAt, plan: defaultPlan, bigFiles: bigSyncFiles, slots: bigSyncSlots.Load()}
 	x.wcache.Store(writeCacheKiB)
 	x.template = root == templateRoot
 	x.copied = !x.template && copyTemplate(dbPath)

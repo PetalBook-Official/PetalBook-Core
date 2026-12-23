@@ -595,7 +595,11 @@ func (s *Space) committedAdds(ctx context.Context, rels []string) (adds map[stri
 			uncommitted[r] = true
 		}
 	}
-	adds, err = repo.AddedTimes(ctx, AssetsDir)
+	old, err := s.cm.git.versions()
+	if err != nil {
+		return nil, nil, &NotCachedError{Err: err}
+	}
+	adds, err = old.AddedTimes(ctx, AssetsDir)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1038,7 +1042,10 @@ func (s *Space) removals(ctx context.Context, withExisting bool) ([]RemovedAttac
 			out = append(out, RemovedAttachment{Path: path.Join(AssetsDir, r.Rel), Bytes: r.Bytes, RemovedAt: r.Time, RemovedBy: r.By, Commit: r.Commit})
 		}
 	} else if s.Assets() == nil {
-		repo := s.cm.git.r()
+		repo, err := s.cm.git.versions()
+		if err != nil {
+			return nil, &NotCachedError{Err: err} // there may be some, on the server
+		}
 		all, err := repo.Removals(ctx, AssetsDir, RemovedMarker+":")
 		if err != nil {
 			return nil, err

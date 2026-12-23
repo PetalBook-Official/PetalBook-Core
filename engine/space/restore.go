@@ -310,7 +310,11 @@ func (h *healer) versions(f settingsFile) ([]gitstore.Version, error) {
 	if repo.Head(ctx) == "" {
 		return nil, nil // no commit yet
 	}
-	versions, _, err := repo.FileHistory(ctx, gitstore.HistoryQuery{Start: "HEAD", Path: f.rel, Limit: maxRestoreLook})
+	old, ok := gitstore.AsVersions(repo)
+	if !ok {
+		return nil, nil
+	}
+	versions, _, err := old.FileHistory(ctx, gitstore.HistoryQuery{Start: "HEAD", Path: f.rel, Limit: maxRestoreLook})
 	return versions, err
 }
 

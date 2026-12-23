@@ -259,7 +259,15 @@ func commandLine(dir string, args []string) []string {
 	return append(full, args...)
 }
 
+// noPrograms: an app on a phone may start no other program. Spaces are kept
+// there without Git (engine/filestore); a command that is asked for all the same
+// is refused.
+var noPrograms = runtime.GOOS == "ios" || runtime.GOOS == "android"
+
 func (execRunner) Run(ctx context.Context, c Cmd) (string, string, error) {
+	if noPrograms {
+		return "", "", ErrNoRepository
+	}
 	if err := refuseDestructive(c.Args); err != nil {
 		return "", "", err
 	}
