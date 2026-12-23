@@ -363,8 +363,8 @@ the server's phase 3 milestone document.
   save is tried, finds that it needs the base, and is made again with it. The
   file must have the page's id, since any blob can be named. A partial clone
   does not fetch one.
-- **A base that is in no commit** is the text a merged save was sent, which the
-  person may have typed on. It is a file in `merge-bases/` of the space's state
+- **A base that is in no commit** is the text a merged save was sent, or a draft
+  that was shown merged: the person may have typed on either. Each is a file in `merge-bases/` of the space's state
   directory, beside the rebase log: a table of the state database would tie the
   space to it, and the engine on a phone has none for it. A day, 20 a page; the
   name is the content's hash, so a damaged file is no base. Lost, it costs a

@@ -143,8 +143,10 @@ type DraftResp struct {
 	Updated string    `json:"updated"`
 	Stale   bool      `json:"stale"`
 	// Merged: header and body are the draft's merged with what others saved
-	// since its base; baseRev is the file's rev.
-	Merged bool `json:"merged,omitempty"`
+	// since its base; baseRev is the file's rev, textRev the one that text
+	// stands for.
+	Merged  bool   `json:"merged,omitempty"`
+	TextRev string `json:"textRev,omitempty"`
 }
 
 // CommittedResp is a draft the server applied: its version, the rev of the

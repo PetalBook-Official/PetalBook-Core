@@ -5627,6 +5627,40 @@ function suite(target: Target) {
       expect((await S.getPage(p.id)).body).toBe('先到\n')
     })
 
+    it('a save, a draft and its commit are merged with what was saved meanwhile in another paragraph', async () => {
+      const p = await mk(`${root}/merge`, { title: `合并${run}` }, '一\n\n二\n\n三\n')
+      // The text everybody started from has to be in the history.
+      for (let i = 0; (await S.history(p.id)).items.length === 0; i++) {
+        expect(i).toBeLessThan(150)
+        await new Promise((r) => setTimeout(r, 200))
+      }
+      const theirs = await S.savePage(p.id, { baseRev: p.rev, meta: p.meta, body: '一，他\n\n二\n\n三\n' })
+      expect('merged' in theirs).toBe(false)
+      const saved = await S.savePage(p.id, { baseRev: p.rev, meta: p.meta, body: '一\n\n二\n\n三，我\n' })
+      expect(saved).toMatchObject({ body: '一，他\n\n二\n\n三，我\n', merged: true })
+      expect(saved.textRev).not.toBe(saved.rev)
+      // Typed on the text that was sent.
+      const d = await S.putDraft(p.id, {
+        prev: '',
+        baseRev: saved.textRev!,
+        meta: p.meta,
+        body: '一\n\n二，我\n\n三，我\n',
+      })
+      expect(d.stale).toBe(false)
+      const both = '一，他\n\n二，我\n\n三，我\n'
+      const shown = (await S.getPage(p.id)).draft
+      expect(shown).toMatchObject({ version: d.version, baseRev: saved.rev, body: both, stale: false, merged: true })
+      expect(shown?.textRev).toBeTruthy()
+      const done = await S.commitPage(p.id, d.version)
+      expect(done).toMatchObject({ body: both, merged: true })
+      expect((await S.getPage(p.id)).committed).toEqual({
+        version: d.version,
+        rev: done.rev,
+        textRev: done.textRev,
+        merged: true,
+      })
+    })
+
     it('a request without meta, body or baseRev is 400 invalid; an id mismatch too', async () => {
       const p = await mk(`${root}/partial`, { title: `残缺${run}` }, 'x\n')
       const url = `${SP_PAGES}/${p.id}`

@@ -19,7 +19,7 @@ import (
 
 // ToDraftResp is a draft as the API shows it.
 func ToDraftResp(d *drafts.Draft) *DraftResp {
-	return &DraftResp{Version: d.Version, BaseRev: d.BaseRev, Meta: d.Meta, Body: d.Body, Updated: RFC3339(d.Updated), Stale: d.Stale, Merged: d.Merged}
+	return &DraftResp{Version: d.Version, BaseRev: d.BaseRev, Meta: d.Meta, Body: d.Body, Updated: RFC3339(d.Updated), Stale: d.Stale, Merged: d.Merged, TextRev: d.TextRev}
 }
 
 // ToCommittedResp is a draft the server applied, as the API shows it.
@@ -73,7 +73,7 @@ func (h *Handlers) GetPage(c *Call) {
 	if d != nil {
 		out.Draft = ToDraftResp(d)
 	} else {
-		out.Committed = ToCommittedResp(h.drafts.Committed(c.Space.ID, id, c.UserID, p.Rev))
+		out.Committed = ToCommittedResp(h.drafts.Committed(c.Space.ID, id, c.UserID))
 	}
 	WriteJSON(c.W, http.StatusOK, out)
 }

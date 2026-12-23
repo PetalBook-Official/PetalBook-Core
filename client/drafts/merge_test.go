@@ -75,6 +75,32 @@ func TestADraftIsMergedWithWhatOthersSaved(t *testing.T) {
 	})
 }
 
+// Who was shown their draft merged types on that text, which no file has. When
+// the draft was applied meanwhile, and the page saved once more, what they do to
+// their own paragraph still counts, and what others took out stays out.
+func TestTypingOnADraftShownMerged(t *testing.T) {
+	eachState(t, func(t *testing.T, st DB) {
+		f := newFixture(t, st, Config{})
+		p := f.page("N", threeParagraphs)
+		f.stored(p, "", p.Rev, "One.\n\nTwo.\n\nThree.\n\nMine.\n")
+		b := f.other(p, "One, by Bo.\n\nTwo.\n\nThree.\n")
+		d, err := f.svc.Get(ctx, f.sp, userstate.LocalSpaceID, p.ID, userstate.LocalUserID, b.Rev)
+		if err != nil || d.Body != "One, by Bo.\n\nTwo.\n\nThree.\n\nMine.\n" {
+			t.Fatalf("%+v %v", d, err)
+		}
+		f.other(p, "Two.\n\nThree.\n")
+		f.clk.t = f.clk.t.Add(time.Hour)
+		if r := f.svc.Sweep(ctx); r.Applied != 1 {
+			t.Fatalf("%+v", r)
+		}
+		s := f.stored(p, "", d.TextRev, "One, by Bo.\n\nTwo.\n\nThree.\n")
+		c, err := f.svc.Commit(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, p.ID, s.Version)
+		if err != nil || c.Body != "Two.\n\nThree.\n" {
+			t.Fatalf("%+v %v", c, err)
+		}
+	})
+}
+
 // The same paragraph is for the person to see, as it always was.
 func TestADraftOfTheSameParagraphIsStale(t *testing.T) {
 	eachState(t, func(t *testing.T, st DB) {
@@ -109,7 +135,7 @@ func TestTheSweepMergesADraft(t *testing.T) {
 		if err != nil || q.Body != "One, by Bo.\n\nTwo.\n\nThree, by me.\n" {
 			t.Fatalf("%+v %v", q, err)
 		}
-		c := f.svc.Committed(userstate.LocalSpaceID, p.ID, userstate.LocalUserID, q.Rev)
+		c := f.svc.Committed(userstate.LocalSpaceID, p.ID, userstate.LocalUserID)
 		if c == nil || c.Version != s.Version || !c.Merged || c.TextRev == c.Rev {
 			t.Fatalf("%+v", c)
 		}

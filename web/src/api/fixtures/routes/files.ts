@@ -202,10 +202,10 @@ export function pageView(s: SpaceData, p: StoredPage): Page {
   }
 }
 
-// What the server did with the draft that is gone, while the file is still as that left it (null otherwise).
+// What the server did with the draft that is gone (null when it applied none).
 export const committedView = (s: SpaceData, p: StoredPage) => {
   const c = s.swept[p.id]
-  return c && c.rev === revOf(p) ? { version: c.version, rev: c.rev, textRev: c.rev } : null
+  return c ? { version: c.version, rev: c.rev, textRev: c.rev } : null
 }
 
 // The draft the signed-in person has on a page, as GET gives it.

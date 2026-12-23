@@ -81,7 +81,7 @@ func TestDraftsSurviveATagRename(t *testing.T) {
 		if tags := got.Meta.Tags(); !reflect.DeepEqual(tags, []string{"新", "留"}) || !strings.Contains(got.Body, "草稿里的新段，又改了。") {
 			t.Fatalf("%v %q", tags, got.Body)
 		}
-		c := f.svc.Committed(userstate.LocalSpaceID, p.ID, userstate.LocalUserID, got.Rev)
+		c := f.svc.Committed(userstate.LocalSpaceID, p.ID, userstate.LocalUserID)
 		if c == nil || c.Rev != got.Rev || c.TextRev == c.Rev || c.TextRev == "" {
 			t.Fatalf("%+v", c)
 		}

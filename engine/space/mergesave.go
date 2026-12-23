@@ -25,7 +25,8 @@ import (
 // blob, so a base that was committed is read from Git. One text a client goes
 // on from never was: what it sent in a save that was merged (Page.TextRev),
 // since the file got the merge. That text is kept in a file of the state
-// directory for a day, at most keptBases of a page. A base found in neither
+// directory for a day, at most keptBases of a page; so is a draft that was shown
+// merged (MergeDraft). A base found in neither
 // place is a conflict; nothing is guessed.
 
 const (
@@ -67,7 +68,12 @@ func (b *mergeBases) keep(id string, data []byte) error {
 	if err := os.MkdirAll(b.dir, 0o755); err != nil {
 		return err
 	}
-	if err := writeAtomic(b.file(id, page.Rev(data)), data); err != nil {
+	name := b.file(id, page.Rev(data))
+	// (A page that is opened again and again shows the same text.)
+	if fi, err := os.Stat(name); err == nil && time.Since(fi.ModTime()) < time.Hour {
+		return nil
+	}
+	if err := writeAtomic(name, data); err != nil {
 		return err
 	}
 	b.prune(id)
@@ -223,21 +229,47 @@ func (s *Space) mergeSave(id, rel, baseRev string, base, data []byte, reqMeta pa
 	return m, ok, nil
 }
 
+// MergedDraft is a draft merged with the page's file as it is at Rev. TextRev
+// is the rev of the file as Meta and Body make it: what a text typed on top of
+// them is based on, once the draft has been saved.
+type MergedDraft struct {
+	Rev, TextRev string
+	Meta         page.Meta
+	Body         string
+}
+
 // MergeDraft is Rebase for a draft whose base the file has left because someone
-// changed it: ok is true when saving the draft would merge it with the file, and
-// meta and body are then the draft's as they would be saved. Nothing is written.
-func (s *Space) MergeDraft(id, baseRev string, meta page.Meta, body string) (rev string, newMeta page.Meta, newBody string, ok bool) {
+// changed it: what saving the draft would make of it, or nil when a person has
+// to be asked. Nothing of the page is written. show says that somebody is given
+// the merged text to type on: the text is kept as a base, since the draft may be
+// saved behind their back, and on a file that has changed once more.
+func (s *Space) MergeDraft(id, baseRev string, meta page.Meta, body string, show bool) *MergedDraft {
 	rel, data, _, err := s.load(id, true)
 	if err != nil {
-		return "", nil, "", false
+		return nil
 	}
-	rev = page.Rev(data)
+	rev := page.Rev(data)
 	if rev == baseRev {
-		return "", nil, "", false
+		return nil
 	}
 	m, ok, err := s.mergeSave(id, rel, baseRev, s.mergeBase(id, baseRev), data, meta, body)
 	if err != nil || !ok {
-		return "", nil, "", false
+		return nil
 	}
-	return rev, m.meta, m.body, true
+	doc := page.Parse(data)
+	if !page.MetaEqual(m.meta, doc.Meta()) {
+		if err := doc.SetMeta(m.meta); err != nil {
+			return nil
+		}
+	}
+	doc.SetBody(m.body)
+	text := doc.Bytes()
+	d := &MergedDraft{Rev: rev, TextRev: page.Rev(text), Meta: m.meta, Body: m.body}
+	if show && d.TextRev != rev {
+		if err := s.mb.keep(id, text); err != nil {
+			s.log.Warn("could not keep the text of a merged draft; the person is asked", "page", id, "error", err)
+			return nil
+		}
+	}
+	return d
 }

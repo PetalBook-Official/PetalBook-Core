@@ -5799,8 +5799,8 @@ The page, or `404 not_found`. With the caller's draft, if any:
 `draft` and `committed` are for the person themselves: an API token and an
 administrator's view as a person get neither.
 
-When the caller has no draft because the server applied it (see "Drafts"), and
-the file is still as that left it, the page carries `committed` instead:
+When the caller has no draft because the server applied it (see "Drafts"), the
+page carries `committed` instead:
 `{"version": "k3f9…", "rev": "3b18e5…", "textRev": "57ad…"}`, the version of the
 draft that was applied, the rev of the file it made, and the rev the draft's
 text stands for ("Typing during a save"; equal to `rev` when no link was
@@ -5812,7 +5812,10 @@ save") is answered merged: `meta` and `body` have both, `baseRev` is the page's
 `rev`, `stale` is `false` and `"merged": true` says so. The stored draft, its
 `version` included, stays as it was, and committing it gives the same page. An
 editor whose own text it is goes on from the base it had; one that shows what it
-was answered goes on from the `baseRev` in the answer.
+was answered goes on from the `baseRev` in the answer. `textRev` is there too:
+the rev the merged text stands for. When the server has applied the draft by the
+next store (`committed` has its `version`), what was typed on the merged text is
+based on that `textRev`, not on the one in `committed`.
 
 `pinned` is `true` when the page is pinned in the folder it is in (see "Folder
 pins") and left out otherwise.
@@ -5900,8 +5903,8 @@ the `409` it would be without it, and nothing is written. It is a `409` when:
 
 A `baseRev` is known when that version of this page was committed: several saves
 by one person within a few seconds are one commit, so a version in between is
-not. The `textRev` of a merged save is known for a day, for the last 20 such
-saves of a page. The server never waits for a remote to find one.
+not. The `textRev` of a merged save, or of a draft shown merged, is known for a
+day, for the last 20 such texts of a page. The server never waits for a remote to find one.
 
 The rules of a save (sizes, header values) are applied to the merged page.
 A file that one person took out of the page stays out: the text of the other,
@@ -6187,13 +6190,12 @@ It is the last draft of the caller's on that page that the server applied (by
 itself after the idle time, or on a commit): its `version`, the `rev` of the
 file it made, and the `textRev` of the answer to a commit ("Typing during a
 save"; `rev` when nothing was rewritten or merged; `merged` is left out when it
-was no merge). It is there only while the file is
-still at that `rev`: once anyone saves the page, or it is moved, it is left out
-and the `409` is a plain one. A client whose last stored draft was that
-`version`, and whose `current.rev` equals `committed.rev`, knows the file is its
-own text: it takes the answer as that of its own commit, and text typed since
-goes out with `baseRev = textRev`. Any other case is a change made by someone
-else, as before. The server keeps this record in memory only, for at most 10 000
+was no merge). A client whose last stored draft was that
+`version` knows that its own text is in the file: it takes the answer as that of
+its own commit, and text typed since goes out with `baseRev = textRev`. When
+`current.rev` is no longer `committed.rev`, others have saved the page since,
+and that store is merged with it ("Merging on save"). Any other case is a change
+made by someone else. The server keeps this record in memory only, for at most 10 000
 drafts and one day each, and forgets it when it restarts or when the caller
 stores or deletes a draft of the page again; a client that gets no
 `committed` treats the page as changed elsewhere, which is safe and may show a

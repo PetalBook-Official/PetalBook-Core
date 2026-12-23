@@ -80,8 +80,11 @@ type Draft struct {
 	// with it. In a *Conflict it only says that the file has left the base.
 	Stale bool
 	// Merged: the header and body are the draft's merged with what others saved
-	// since its base, and BaseRev is the file's rev (Get, GetMany).
-	Merged bool
+	// since its base, and BaseRev is the file's rev (Get, GetMany). TextRev is
+	// then the rev that text stands for: what is typed on it goes out on it when
+	// the draft has been applied meanwhile.
+	Merged  bool
+	TextRev string
 }
 
 // Conflict is the answer when the draft on the server is not the one the
@@ -347,8 +350,7 @@ func (s *Service) PutMarked(ctx context.Context, sp *space.Space, spaceID, userI
 	// others have saved on since, when saving the draft would merge it.
 	stale := d.BaseRev != cur.Rev && !sp.Rebasable(pageID, d.BaseRev, cur.Rev)
 	if stale {
-		_, _, _, merges := sp.MergeDraft(pageID, d.BaseRev, meta, body)
-		stale = !merges
+		stale = sp.MergeDraft(pageID, d.BaseRev, meta, body, false) == nil
 	}
 	return &Stored{Version: d.Version, BaseRev: d.BaseRev, Updated: d.Updated, Stale: stale}, nil
 }
@@ -361,7 +363,7 @@ func (s *Service) conflict(spaceID, pageID, userID string, d *userstate.Draft, c
 			return err
 		}
 	} else {
-		c.Committed = s.Committed(spaceID, pageID, userID, cur.Rev)
+		c.Committed = s.Committed(spaceID, pageID, userID)
 	}
 	return c
 }
@@ -392,9 +394,9 @@ func current(sp *space.Space, d *userstate.Draft, rev string) (*Draft, error) {
 	}
 	if now, meta, body, ok := sp.Rebase(d.PageID, d.BaseRev, out.Meta, d.Body); ok && now == rev {
 		out.rebased(now, meta, body)
-	} else if now, meta, body, ok := sp.MergeDraft(d.PageID, d.BaseRev, out.Meta, d.Body); ok && now == rev {
-		out.rebased(now, meta, body)
-		out.Merged = true
+	} else if m := sp.MergeDraft(d.PageID, d.BaseRev, out.Meta, d.Body, true); m != nil && m.Rev == rev {
+		out.rebased(m.Rev, m.Meta, m.Body)
+		out.Merged, out.TextRev = true, m.TextRev
 	}
 	return out, nil
 }
