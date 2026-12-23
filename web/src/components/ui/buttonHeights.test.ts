@@ -25,11 +25,6 @@ const ALLOWED: { file: string; has: string; reason: string }[] = [
     reason: 'the bar above a phone keyboard exists on a touch screen only; its keys are 44 px on purpose',
   },
   {
-    file: '/src/components/settings/SettingsRoute.tsx',
-    has: 'size-11',
-    reason: 'the menu button of the phone layout (md:hidden); the file is being changed on another branch',
-  },
-  {
     file: '/src/pages/auth/MailPages.tsx',
     has: 'h-10',
     reason: 'the single sign-in link of the sign-up page: a button in a column with its 40 px fields',

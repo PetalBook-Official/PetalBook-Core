@@ -118,12 +118,7 @@ function Me() {
         <Organizations />
         <Spaces />
         <Group>
-          <MeRow
-            Icon={Settings}
-            label={t.userMenu.settings}
-            onClick={() => openSettings(user ? 'profile' : 'preferences')}
-            {...settingsPreload}
-          />
+          <MeRow Icon={Settings} label={t.userMenu.settings} onClick={() => openSettings()} {...settingsPreload} />
           {write && <MeRow Icon={Upload} label={t.nav.import} to={urls.import()} />}
           {user && consolePath && (
             <MeRow Icon={ShieldCheck} label={t.userMenu.admin} to={consolePath} {...adminPreload} />
