@@ -314,7 +314,8 @@ export const en: Messages = {
       error: 'Could not save',
       offline: 'Offline, not saved',
       notKept: 'Not saved, and not kept in this browser',
-      notKeptHint: 'The browser’s storage is full or not available. Keep this page open, and copy what matters first.',
+      notKeptHint:
+        'This browser’s storage is full (it may hold other people’s unsaved texts) or not available. Keep this page open, and copy what matters first.',
       signedOut: 'Sign in again',
       retry: 'Try again',
       conflict: 'Conflict, not saved',
@@ -1832,7 +1833,7 @@ export const en: Messages = {
       help: 'This text could not be saved, and the browser could not keep it. It is held here only until you close or reload this page. Copy it, then paste it back into its page. If you have to sign in again, this page does not reload.',
       keptTitle: 'Text kept in this browser',
       keptHelp: (when) =>
-        `This was written on ${when} and could not be saved to its page. The page or its space no longer exists, or you can no longer edit it. The text stays in this browser until you discard it.`,
+        `This was written on ${when} and could not be saved to its page. The page or its space no longer exists, you can no longer edit it, or this version cannot read its format. The text stays in this browser until you discard it.`,
       keptMore: (n) => `${plural(n, 'more text', 'more texts')} will be shown after this one.`,
       later: 'Not now',
       copy: 'Copy',

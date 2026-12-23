@@ -1,6 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
+import {
+  getTermsNeeded,
+  onForbidden,
+  onHold,
+  onSignedOut,
+  onSpaceAccess,
+  onTenantGate,
+  onUnavailable,
+  setTermsNeeded,
+} from '@/api/client'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { RescuedTexts } from '@/components/RescuedTexts'
@@ -98,6 +108,96 @@ describe('drafts left over in this browser', () => {
     })
     await settle(() => loadDraft(ref) === null, 'the draft gone')
     expect(texts()).toEqual([])
+  })
+
+  it.each([
+    [403, 'terms_required', { layer: 'site', version: '2' }],
+    [403, 'tenant_sso_required', { tenant: 'other' }],
+    [403, 'passkey_required', {}],
+    [403, 'forbidden', {}],
+    [403, 'no_permission', {}],
+    [401, 'unauthenticated', {}],
+    [503, 'unavailable', {}],
+  ])('a check in the background that is refused with %i %s changes nothing in the app', async (status, code, extra) => {
+    const heard: string[] = []
+    const off = [
+      onForbidden(() => heard.push('forbidden')),
+      onHold(() => heard.push('hold')),
+      onSignedOut(() => heard.push('signed out')),
+      onSpaceAccess(() => heard.push('access')),
+      onTenantGate(() => heard.push('gate')),
+      onUnavailable(() => heard.push('unavailable')),
+    ]
+    try {
+      let ref = ''
+      await show((fx, own) => {
+        fx.fail('GET', '/api/spaces/ELSEWHERE/tenant', status, { code, ...extra })
+        saveDraft((ref = draftRef(own, 'ELSEWHERE', 'P')), content('别处的'))
+      })
+      const asked = () => m!.fx.requests.some((r) => JSON.stringify(r).includes('/ELSEWHERE/tenant'))
+      await settle(asked, 'the check')
+      await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+      expect(heard).toEqual([])
+      expect(getTermsNeeded()).toBeNull()
+      expect(texts()).toEqual([])
+      expect(loadDraft(ref)).not.toBeNull()
+    } finally {
+      off.forEach((f) => f())
+      setTermsNeeded(null)
+    }
+  })
+
+  it('one that cannot be checked does not hide the later ones', async () => {
+    await show((fx, own) => {
+      const mine = sharedSpace(fx.data, 'owner').info.id
+      fx.fail('GET', '/api/spaces/SSO/tenant', 403, { code: 'tenant_sso_required', tenant: 'other' })
+      fx.fail('GET', `/api/spaces/${mine}/pages/BROKEN`, 500, { code: 'internal' })
+      saveDraft(draftRef(own, 'SSO', 'P'), content('一', { savedAt: Date.now() - 4 * YEAR }))
+      saveDraft(draftRef(own, mine, 'BROKEN'), content('二', { savedAt: Date.now() - 3 * YEAR }))
+      saveDraft(draftRef(own, mine, 'GONE'), content('三'))
+    })
+    await settle(() => rescuedTexts().length === 1, 'the later one')
+    expect(rescuedTexts()[0].title).toBe('三')
+  })
+
+  it.each([
+    [401, 'unauthenticated'],
+    [429, 'rate_limited'],
+  ])('after a %i nothing more is asked', async (status, code) => {
+    await show((fx, own) => {
+      fx.fail('GET', '/api/spaces/FIRST/tenant', status, { code })
+      saveDraft(draftRef(own, 'FIRST', 'P'), content('一', { savedAt: Date.now() - 2 * YEAR }))
+      saveDraft(draftRef(own, 'NOSPACE', 'P'), content('二'))
+    })
+    const asked = (x: string) => m!.fx.requests.some((r) => JSON.stringify(r).includes(`/${x}/tenant`))
+    await settle(() => asked('FIRST'), 'the check')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+    expect(asked('NOSPACE')).toBe(false)
+  })
+
+  it('a body this version cannot turn into Markdown is shown as plain text, and the next ones too', async () => {
+    const strange = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: '第一段' }] },
+        { type: 'fromTheFuture', content: [{ type: 'paragraph', content: [{ type: 'text', text: '第二段' }] }] },
+        { type: 'futureFormula', attrs: { latex: 'x^2', id: null } },
+      ],
+    }
+    await show((fx, own) => {
+      const mine = sharedSpace(fx.data, 'owner').info.id
+      const on = fx.on(mine) as (method: string, path: string, body?: unknown) => { body: { id: string } }
+      const there = on('POST', '/pages', { folder: '', meta: { title: 'x' }, body: '在\n' }).body.id
+      const odd = { bodyText: undefined, bodyJson: strange, savedAt: Date.now() - 2 * YEAR }
+      saveDraft(draftRef(own, 'NOSPACE', 'P'), content('读不懂的', odd as Partial<DraftContent>))
+      // Its page is there, but could not offer it either.
+      saveDraft(draftRef(own, mine, there), content('页面还在', odd as Partial<DraftContent>))
+      saveDraft(draftRef(own, 'NOSPACE', 'Q'), content('读得懂的'))
+    })
+    await settle(() => rescuedTexts().length === 3, 'all')
+    expect(rescuedTexts().map((x) => x.title)).toContain('页面还在')
+    expect(rescuedTexts()[0].text).toContain('title: 读不懂的')
+    expect(rescuedTexts()[0].text).toContain('第一段\n\n第二段\n\nx^2')
   })
 
   it('nothing is shown on the sign-in page', async () => {

@@ -366,6 +366,24 @@ describe('the templates section: someone who manages the space', () => {
     expect(text).toContain('我的正文')
   })
 
+  it('a conflict: that the browser cannot keep the text is said, until it can', async () => {
+    const setItem = Storage.prototype.setItem
+    let full = true
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k, v) {
+      if (full && k.startsWith('pb.template-draft.')) throw new DOMException('full', 'QuotaExceededError')
+      setItem.call(this, k, v)
+    })
+    try {
+      await openInConflict()
+      await settle(() => panelText().includes(tt.settings.conflict.notKept), 'the words')
+      full = false
+      await type(field('template-body'), '我的正文，又写')
+      await settle(() => !panelText().includes(tt.settings.conflict.notKept), 'the words gone')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('a conflict: the text is still there after the page is loaded again', async () => {
     await openInConflict()
     await m!.unmount()

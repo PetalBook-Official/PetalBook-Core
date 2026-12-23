@@ -174,11 +174,19 @@ another person's use of the same browser. When such texts alone fill the storage
 a new copy is refused; the editor then says that the text is on the open page
 only, and shows it to copy if the page is left before the server has it.
 
+This holds for one tab at a time. The browser keeps one copy per page, so when
+two tabs type on the same page the copy is that of the tab that wrote last. The
+other tab still has its own text, and the server gets it as a draft, or refuses
+it with the question which of the two to keep. It is lost only when that tab is
+closed before it has reached the server.
+
 A page that is still there offers an unsent text when it is opened. When the page
-or its space is gone, or the person may only read it now, nothing would offer it.
+or its space is gone, the person may only read it now, or this version cannot
+read the text's format, nothing would offer it.
 So at the start the app asks the server about the person's own unsent texts that
 are a day old, one request each, removes those the server has, and shows those
-left over to copy or to discard. They are never shown to anybody else. The texts
+left over to copy or to discard. A text that cannot be checked is left for the
+next start and does not hold up the others. They are never shown to anybody else. The texts
 of a person who does not come back to this browser stay in it.
 
 **Searching drafts.** A person's search also finds what only their own draft

@@ -13,6 +13,9 @@
 // or the person lets it go, and when nothing but such texts fill the storage, a
 // new one is refused (saveDraft) and the person is told. One whose page or space
 // is gone is shown to its owner (keptDrafts.ts).
+//
+// There is one copy per page: two tabs that type on the same page write it in turn, and the last one stays. The other
+// text is then in its tab and, once that reaches it, on the server.
 
 import type { DocJSON } from '@/markdown'
 import type { PageMeta } from '@/api/types'

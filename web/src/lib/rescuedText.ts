@@ -21,10 +21,17 @@ let items: readonly RescuedText[] = []
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
+type Words = Pick<RescuedText, 'title' | 'text'>
+const holds = (a: Words, b: Words) => a.title === b.title && a.text.includes(b.text.trim())
+
 export function rescueText(item: Pick<RescuedText, 'ref' | 'title' | 'text'>): void {
-  // One entry per page, the newest: the text of a page is its latest state, and an older one only hides it.
-  if (items.some((x) => !x.discard && x.ref === item.ref && x.text === item.text && x.title === item.title)) return
-  items = [...items.filter((x) => x.discard || x.ref !== item.ref), { ...item, at: Date.now() }]
+  // A page can be rescued more than once, with other words each time (left, opened again, left again): each text stays
+  // until the person lets it go, but one that another holds whole says nothing more.
+  const samePage = (x: RescuedText) => !x.discard && x.ref === item.ref
+  if (items.some((x) => samePage(x) && holds(x, item))) return
+  // (`at` tells the entries apart.)
+  const at = Math.max(Date.now(), ...items.map((x) => x.at + 1))
+  items = [...items.filter((x) => !(samePage(x) && holds(item, x))), { ...item, at }]
   emit()
 }
 
