@@ -67,7 +67,7 @@ export function SecretsSection({ tenant, name }: { tenant?: string; name?: strin
   const [clearing, setClearing] = useState<SecretMeta | null>(null)
 
   if (q.isPending) return <SectionSkeleton />
-  if (q.isError) return <ErrorState message={ts.loadFailed} onRetry={() => void q.refetch()} />
+  if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   return (
     <SettingsSection
       title={tenant ? ts.tenantTitle(name ?? '') : ts.title}

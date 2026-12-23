@@ -67,6 +67,7 @@ afterEach(async () => {
   vi.doUnmock('@/components/editor/EditorSession')
   vi.doUnmock('@/source/SourceEditor')
   vi.doUnmock('@/lib/time')
+  vi.doUnmock('@/api/client')
   vi.resetModules()
 })
 
@@ -258,6 +259,29 @@ describe('app.ready', () => {
     await painted()
     await step(500)
     await until(() => text().includes(t.errors.reloadPage), 'the error')
+    await step(20_000)
+    expect(reports()).toEqual([])
+  })
+
+  it('is not said where the list of a page shows a fault of the interface', async () => {
+    inApp()
+    server('single')
+    vi.doMock('@/api/client', async (original) => {
+      const real = await original<typeof import('@/api/client')>()
+      return {
+        ...real,
+        spaceApi: (space: string) => ({
+          ...real.spaceApi(space),
+          listPages: () => Promise.reject(new TypeError('x is undefined')),
+        }),
+      }
+    })
+    await start('/s/default/recent')
+    for (let i = 0; i < 200 && !has('main [data-slot="error-state"]'); i++) {
+      await act(turn)
+      await step(100)
+    }
+    expect(has('main [data-slot="error-state"]')).toBe(true)
     await step(20_000)
     expect(reports()).toEqual([])
   })

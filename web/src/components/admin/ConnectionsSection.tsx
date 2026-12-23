@@ -93,7 +93,11 @@ export function GitHubCard({ of }: { of: GitHubOf }) {
   if (app.isPending) return <SectionSkeleton />
   if (app.isError)
     return (
-      <ErrorState message={t.fmt.labeled(tg.admin.loadFailed, app.error.message)} onRetry={() => void app.refetch()} />
+      <ErrorState
+        error={app.error}
+        message={t.fmt.labeled(tg.admin.loadFailed, app.error.message)}
+        onRetry={() => void app.refetch()}
+      />
     )
   return (
     <div className={SECTION_STACK_Y}>

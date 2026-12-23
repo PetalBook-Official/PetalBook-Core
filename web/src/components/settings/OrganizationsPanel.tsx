@@ -28,6 +28,7 @@ export function OrganizationsPanel() {
   if (session.isError || joinable.isError)
     return (
       <ErrorState
+        error={session.error ?? joinable.error}
         message={t.fmt.labeled(t.settings.loadFailed, (session.error ?? joinable.error)?.message ?? '')}
         onRetry={() => {
           void session.refetch()

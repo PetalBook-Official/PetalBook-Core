@@ -62,7 +62,7 @@ export default function PublishingPanel() {
       {q.isPending ? (
         <PanelSkeleton />
       ) : q.isError ? (
-        <ErrorState message={errorMessage(q.error, a.loadFailed)} onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} message={errorMessage(q.error, a.loadFailed)} onRetry={() => void q.refetch()} />
       ) : (
         <Body v={q.data} />
       )}

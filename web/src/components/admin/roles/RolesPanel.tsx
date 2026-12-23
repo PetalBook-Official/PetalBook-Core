@@ -38,7 +38,13 @@ export function RolesPanel() {
   if (!available) return <SettingsNote>{tr.offHelp}</SettingsNote>
   if (list.isPending) return <RolesSkeleton />
   if (list.isError)
-    return <ErrorState message={t.fmt.labeled(tr.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
+    return (
+      <ErrorState
+        error={list.error}
+        message={t.fmt.labeled(tr.loadFailed, list.error.message)}
+        onRetry={() => void list.refetch()}
+      />
+    )
   const data = list.data
   const tab: Tab = params.get('tab') === 'space' ? 'space' : 'org'
   const level: RoleLevel = tab === 'space' ? 'space' : 'tenant'

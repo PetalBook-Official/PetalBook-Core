@@ -26,7 +26,13 @@ export function DailySettings() {
   const q = useAdminDaily()
   if (q.isPending) return <SectionSkeleton />
   if (q.isError)
-    return <ErrorState message={t.fmt.labeled(d.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
+    return (
+      <ErrorState
+        error={q.error}
+        message={t.fmt.labeled(d.loadFailed, q.error.message)}
+        onRetry={() => void q.refetch()}
+      />
+    )
   return (
     <SettingsDraft className="min-w-0 space-y-10" slot="admin-daily-settings">
       <Form data={q.data} />

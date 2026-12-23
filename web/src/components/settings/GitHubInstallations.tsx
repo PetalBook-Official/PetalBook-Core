@@ -276,7 +276,13 @@ function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack
   }, [justBack, waiting, refetch])
   if (list.isPending) return <BoxRowsSkeleton />
   if (list.isError)
-    return <ErrorState message={t.fmt.labeled(c.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
+    return (
+      <ErrorState
+        error={list.error}
+        message={t.fmt.labeled(c.loadFailed, list.error.message)}
+        onRetry={() => void list.refetch()}
+      />
+    )
   const pending = list.data.pending.filter(
     (p) => !list.data.items.some((i) => i.id === p.id && i.provider === p.provider),
   )
@@ -408,7 +414,13 @@ function Repos({ of, id, provider }: { of: GitHubInstallationsOf; id: number; pr
   const q = useGitHubInstallationRepos(of, id, provider, true)
   if (q.isPending) return <SectionSkeleton />
   if (q.isError)
-    return <ErrorState message={t.fmt.labeled(c.reposFailed, q.error.message)} onRetry={() => void q.refetch()} />
+    return (
+      <ErrorState
+        error={q.error}
+        message={t.fmt.labeled(c.reposFailed, q.error.message)}
+        onRetry={() => void q.refetch()}
+      />
+    )
   const items = q.data.pages.flatMap((p) => p.items)
   if (items.length === 0) return <p className="mt-2 text-sm text-muted-foreground">{c.noRepos}</p>
   return (

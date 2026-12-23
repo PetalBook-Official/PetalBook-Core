@@ -38,8 +38,8 @@ export function ErrorState({
 }: {
   message: string
   onRetry?: () => void
-  // What was thrown, where the error takes the whole screen: one that is not the server's or the network's answer is a
-  // fault of the interface (lib/appReady).
+  // What was thrown, which every caller passes on (errorState.test): one that is not the server's or the network's
+  // answer is a fault of the interface (lib/appReady).
   error?: unknown
 }) {
   // While PetalBook cannot be reached that is the reason, as the last look at the connection says it.

@@ -71,6 +71,7 @@ export function AssetsSection({ space }: { space: string }) {
             <PanelSkeleton />
           ) : assets.isError ? (
             <ErrorState
+              error={assets.error}
               message={t.fmt.labeled(a.connectFailed, assets.error.message)}
               onRetry={() => void assets.refetch()}
             />

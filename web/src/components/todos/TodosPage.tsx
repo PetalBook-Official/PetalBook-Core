@@ -242,7 +242,9 @@ export default function TodosPage() {
 
         <div className="mt-4 pointer-coarse:mt-3">
           {open.isPending && <ListSkeleton toolbar={false} />}
-          {open.isError && !open.data && <ErrorState message={ttd.list.failed} onRetry={() => void open.refetch()} />}
+          {open.isError && !open.data && (
+            <ErrorState error={open.error} message={ttd.list.failed} onRetry={() => void open.refetch()} />
+          )}
           {empty && <p className="pb-fade py-6 text-center text-sm text-muted-foreground">{ttd.list.empty}</p>}
           {/* A to-do that is ticked or given another time moves from group to group. */}
           <Rows as="div">
@@ -282,7 +284,7 @@ export default function TodosPage() {
                 <div className="mt-1">
                   {done.isPending && <ListSkeleton toolbar={false} rows={2} />}
                   {done.isError && !done.data && (
-                    <ErrorState message={ttd.list.failed} onRetry={() => void done.refetch()} />
+                    <ErrorState error={done.error} message={ttd.list.failed} onRetry={() => void done.refetch()} />
                   )}
                   {done.isSuccess && doneItems.length === 0 && (
                     <p className="pb-fade text-sm text-muted-foreground">{ttd.list.doneEmpty}</p>

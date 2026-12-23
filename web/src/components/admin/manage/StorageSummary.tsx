@@ -31,7 +31,7 @@ export function StorageSummary() {
       {q.isPending ? (
         <PanelSkeleton />
       ) : q.isError || !s ? (
-        <ErrorState message={tg.summary.loadFailed} onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} message={tg.summary.loadFailed} onRetry={() => void q.refetch()} />
       ) : (
         <>
           <dl className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @min-[44rem]:grid-cols-3" data-slot="storage-summary">

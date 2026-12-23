@@ -60,6 +60,7 @@ function RemoteSection({ space }: { space: string }) {
         <PanelSkeleton />
       ) : remote.isError ? (
         <ErrorState
+          error={remote.error}
           message={t.fmt.labeled(t.remote.loadFailed, remote.error.message)}
           onRetry={() => void remote.refetch()}
         />

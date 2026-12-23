@@ -92,6 +92,7 @@ export default function BacklinksPanel({
           >
             {q.isError && items.length === 0 ? (
               <ErrorState
+                error={q.error}
                 message={t.fmt.labeled(t.pageLinks.backlinksError, q.error.message)}
                 onRetry={() => void q.refetch()}
               />
@@ -120,6 +121,7 @@ export default function BacklinksPanel({
                 </Rows>
                 {q.isError && (
                   <ErrorState
+                    error={q.error}
                     message={t.fmt.labeled(t.pageLinks.backlinksError, q.error.message)}
                     onRetry={() => void q.fetchNextPage()}
                   />

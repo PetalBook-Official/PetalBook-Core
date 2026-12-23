@@ -57,6 +57,7 @@ export default function HomePanel({ canManage }: { canManage: boolean }) {
   if (settings.isError || prefs.isError)
     return (
       <ErrorState
+        error={settings.error ?? prefs.error}
         message={th.settings.loadFailed}
         onRetry={() => void (settings.isError ? settings.refetch() : prefs.refetch())}
       />
