@@ -995,7 +995,7 @@ them on desktop):
 | Name | Kind | Payload | Why |
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
-| `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed |
+| `nav.bar` | call | `{active, visible, unread, canCreate}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. `visible` is false on a document page too |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `insets` | event | `{top, right, bottom, left}`, in CSS pixels, again on every change | Safe areas where `env(safe-area-inset-*)` is not enough. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
@@ -1073,7 +1073,11 @@ button, Back and Forward, in this order and of one size. A desktop window has no
 Back and Forward of its own; each is off when the history has nothing on its side
 (the Navigation API), and its tooltip names the shortcut, which the shell's menu
 has: `⌘[` and `⌘]` on macOS, `Alt+←` and `Alt+→` elsewhere. A browser shows
-neither.
+neither: its own are enough. Under a finger there may be none in sight, so from
+768 px a browser or a shell without this row, on a screen that is mainly
+touched, has one Back after the sidebar's button on a page that can go back,
+never on home. A window with this row has its group and no second Back, also
+under 768 px, where its sidebar's button stays on every page.
 
 - With controls at the left all of them follow the controls as one group: in the
   sidebar's head while the sidebar is open, else at the start of the top bar, at
@@ -1148,8 +1152,8 @@ In an app the shell draws it natively; in a browser the web draws it
   change:
   - `active`: the id of the entry that the page belongs to.
   - `visible`: whether the bar is on the screen. False on the pages around the app
-    (sign-in, consent, print), in the settings, under a dialog or a sheet, while
-    the keyboard is up, and from 768 px. The shell keeps its bar hidden until the
+    (sign-in, consent, print), on a document page, in the settings, under a dialog
+    or a sheet, while the keyboard is up, and from 768 px. The shell keeps its bar hidden until the
     first `nav.bar`.
   - `unread`: the count on Notifications; 0 shows none, and from 100 it reads
     "99+".
@@ -1157,12 +1161,22 @@ In an app the shell draws it natively; in a browser the web draws it
     when it is false and still sends the press: the web then says why.
 - **What the shell tells the web**: `nav.select` for every press, and `insets` with
   the height of its bar in `bottom`. Pages, notices and floating bars end above it.
+- **A document page**, reading or editing, has no bar at the bottom. The shell
+  hides its own when `visible` is false there, and sends `insets` without its
+  height.
+- **The top left of a document** is one Back, in a browser as in the apps: to the
+  page before in the app, else to the page's folder, at the top level to the
+  space's home; an open dialog, search or history view closes first. There is no
+  sidebar button and no path: the path is at the head of the page's "…" menu, and
+  the page's name is beside Back once the big title has scrolled out of view.
+  To-dos and Drop have the same Back beside the sidebar's button. A phone's pages
+  without Back have their title in the middle of the bar.
 - **What a press does** is the web's part, the same in both: another entry comes back
   to where the person was in it, with its scroll; the entry that is on goes to its
   first page, and from there to the top.
 - **Shell without `nav.bar`**: the web draws its own bar.
 - **The sidebar on a phone** has only the space, its places and its folders, and
-  the web has no button for it where the shell draws the bar. Everything in it is
+  the web has no button for it where the shell draws the bar, nor on a document. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the
   administration, help and the appearance from Me (`/me`).
 
