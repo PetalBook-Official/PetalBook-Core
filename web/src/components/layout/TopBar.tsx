@@ -27,7 +27,10 @@ function countGroups(bar: HTMLElement) {
       // (A menu that is open puts guards for the focus beside its button, out of the flow.)
       return display !== 'none' && position !== 'fixed' && position !== 'absolute'
     })
-    group.dataset.n = String(shown.length)
+    // A choice counts as the buttons in it: two of them are no circle.
+    group.dataset.n = String(
+      shown.reduce((n, el) => n + (el.matches('.bar-choice') ? el.querySelectorAll(':scope > button').length : 1), 0),
+    )
   }
 }
 

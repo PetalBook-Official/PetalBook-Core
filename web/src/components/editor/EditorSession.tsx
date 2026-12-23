@@ -104,16 +104,11 @@ import { StarButton } from '@/components/favorites/StarButton'
 import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
 import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
 import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
+import { BarChoice } from '@/components/layout/BarChoice'
 import { TopBar } from '@/components/layout/TopBar'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
 import { FOLD, hideBefore, hideFrom, squareFrom } from '@/components/layout/topBarFold'
-import {
-  topBarButton,
-  topBarGroup,
-  topBarGroupItem,
-  topBarStatus,
-  topBarTextButton,
-} from '@/components/layout/topBarStyles'
+import { topBarButton, topBarStatus, topBarTextButton } from '@/components/layout/topBarStyles'
 import { AutoTextarea } from '@/components/editor/AutoTextarea'
 import { ImagePopover, LinkPopover, SelectionBubble } from '@/components/editor/BubbleToolbar'
 import { ConflictDialog } from '@/components/editor/ConflictDialog'
@@ -235,21 +230,13 @@ function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; o
     <>
       {/* Like the list's view switch: one button per mode where the top bar is wide enough, one button that opens the
           same choices where it is narrow. */}
-      <div role="group" aria-label={t.modes.label} className={`flex ${topBarGroup} ${hideFrom[FOLD.switches]}`}>
-        {modes.map(([m, label, Icon]) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={mode === m}
-            aria-label={label}
-            title={label}
-            onClick={() => onChange(m)}
-            className={topBarGroupItem(mode === m)}
-          >
-            <Icon className="size-4" />
-          </button>
-        ))}
-      </div>
+      <BarChoice
+        label={t.modes.label}
+        value={mode}
+        options={modes.map(([value, label, icon]) => ({ value, label, icon }))}
+        onChange={onChange}
+        className={hideFrom[FOLD.switches]}
+      />
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={t.modes.label}

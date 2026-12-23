@@ -107,6 +107,8 @@ On a phone, and on a wider screen that is mainly touched, Back and the page's na
 
 A folder's or a list's name in the bar comes when its big title has scrolled out of view and goes when it is back, in 200 ms, fading and rising 4 px; with less motion it is there or not. A document's name opens out of the capsule of its save state, sideways, in the same time; with less motion at once.
 
+The pill under a chosen one of several in a capsule slides to the next in 200 ms (the move curve, transform only); where it was nowhere, or the buttons moved, it is there at once, and so it is with less motion.
+
 The star of a page fills with its color, and empties, in 200 ms; with less motion at once.
 
 ### Steps

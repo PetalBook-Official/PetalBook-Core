@@ -47,9 +47,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PageEntriesSkeleton } from '@/components/skeletons'
 import { ErrorState, Spinner } from '@/components/common'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
-import { topBarButton, topBarGroup, topBarGroupItem } from '@/components/layout/topBarStyles'
+import { topBarButton } from '@/components/layout/topBarStyles'
 import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
 import { BarGroup } from '@/components/layout/BarStrip'
+import { BarChoice } from '@/components/layout/BarChoice'
 import { TopBar, useBarFold } from '@/components/layout/TopBar'
 import { ViewBar } from '@/components/views/ViewBar'
 import { ManualList } from '@/components/views/ManualList'
@@ -212,22 +213,8 @@ export function ViewSwitch({
   const [shown, show] = useListDetails()
   const fold = useBarFold()
   const phone = useIsMobile()
-  // A phone has one button for the views from the start, with the rest beside it; on the last step the two are one menu.
+  // A phone keeps one button per view until the last step, where they do not fit any more (large text, a narrow screen).
   const modesFrom = phone ? FOLD.secondary : FOLD.switches
-  const item = (m: ListViewMode, label: string, Icon: typeof ListIcon) => (
-    <button
-      key={m}
-      type="button"
-      aria-pressed={mode === m}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={() => onChange(m)}
-      className={topBarGroupItem(mode === m)}
-    >
-      <Icon className="size-4" />
-    </button>
-  )
   const modes = (
     [
       ['list', t.view.list, ListIcon, true],
@@ -267,33 +254,17 @@ export function ViewSwitch({
   )
   return (
     <>
-      {phone ? (
-        <DropdownMenu>
-          {/* It opens while the list is busy too: its lines wait. */}
-          <DropdownMenuTrigger
-            aria-label={t.view.label}
-            title={t.view.label}
-            aria-busy={disabled || undefined}
-            className={`${topBarButton} ${hideFrom[FOLD.secondary]}`}
-          >
-            <Current className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-40">
-            {choices}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
-        // While the bar has room, one button per view; as it folds, one button that opens the same choices (and the
-        // sort and the new folder), so the actions never run over the title.
-        <div
-          role="group"
-          aria-label={t.view.label}
-          aria-busy={disabled || undefined}
-          className={`flex ${topBarGroup} ${hideFrom[FOLD.switches]}`}
-        >
-          {modes.map(([m, label, Icon]) => item(m, label, Icon))}
-        </div>
-      )}
+      {/* While the bar has room, one button per view; as it folds, one button that opens the same choices (and the sort
+          and the new folder), so the actions never run over the title. */}
+      <BarChoice
+        label={t.view.label}
+        value={mode}
+        options={modes.map(([value, label, icon]) => ({ value, label, icon }))}
+        onChange={onChange}
+        disabled={disabled}
+        busy={disabled}
+        className={hideFrom[modesFrom]}
+      />
       {/* The menu itself always opens: what in it needs the list (the views, the sort) waits while the list is busy,
           and what does not (a new folder) is there as its own button was. */}
       <DropdownMenu>
