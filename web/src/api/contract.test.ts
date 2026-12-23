@@ -7957,7 +7957,7 @@ function suite(target: Target) {
         const one = await as(admin, () => adminApi.publishingSiteTraffic(spaceId))
         for (const n of [one.today, one.yesterday, one.days7, one.days30]) numbers(n)
         expect([one.space, one.series.length]).toEqual([spaceId, 30])
-        expect((await call(admin, 'GET', '/api/admin/publishing/traffic/nosuchspace')).status).toBe(404)
+        expect((await call(admin, 'GET', '/api/admin/publishing/traffic/01NOSUCHSPACE')).status).toBe(404)
         // Who took a site down is said as well.
         const down = `/api/admin/spaces/${spaceId}/publishing/takedown`
         expect((await call(admin, 'POST', down, { reason: 'a complaint' })).status).toBe(204)
