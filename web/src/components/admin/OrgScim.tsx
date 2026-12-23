@@ -1,12 +1,13 @@
-import { useId, useState, type FormEvent } from 'react'
-import { KeyRound, Plus, Trash2 } from 'lucide-react'
+import { useId, useState } from 'react'
+import { KeyRound, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { usePutSetting, useScim, useScimChange } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { keys, useSession } from '@/api/hooks'
 import type { CreatedScimToken, ScimToken } from '@/api/types'
-import { FormNotice } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
+import { AddButton, FormDialog } from '@/components/people/FormDialog'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
@@ -21,8 +22,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { ownTenantOf } from '@/lib/access'
@@ -74,8 +73,12 @@ export function ScimSection({ tenant }: { tenant: string }) {
         </div>
         <div className="grid min-w-0 gap-3">
           <div className="grid gap-0.5">
-            <h4 className="text-sm font-medium">{ts.tokens.title}</h4>
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <h4 className="min-w-0 text-sm font-medium">{ts.tokens.title}</h4>
+              <MakeToken tenant={tenant} full={tokens.length >= max} onMade={setFresh} />
+            </div>
             <p className="text-xs text-muted-foreground">{ts.tokens.help}</p>
+            {tokens.length >= max && <Full max={max} />}
           </div>
           <Reveal open={!!fresh}>{fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}</Reveal>
           {tokens.length === 0 && (
@@ -93,7 +96,6 @@ export function ScimSection({ tenant }: { tenant: string }) {
               />
             ))}
           </Rows>
-          <MakeForm tenant={tenant} full={tokens.length >= max} max={max} onMade={setFresh} />
         </div>
       </div>
     </SettingsSection>
@@ -117,7 +119,8 @@ export function ScimSection({ tenant }: { tenant: string }) {
       children: (
         <>
           <Reveal open={fresh !== null}>{fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}</Reveal>
-          <MakeForm tenant={tenant} full={tokens.length >= max} max={max} onMade={setFresh} />
+          <MakeToken tenant={tenant} full={tokens.length >= max} onMade={setFresh} className="justify-self-start" />
+          {tokens.length >= max && <Full max={max} />}
         </>
       ),
       ready: tokens.length > 0,
@@ -193,66 +196,84 @@ function EnableRow({ tenant, enabled }: { tenant: string; enabled: boolean }) {
   )
 }
 
-function MakeForm({
+function MakeToken({
   tenant,
   full,
-  max,
   onMade,
+  className,
 }: {
   tenant: string
   full: boolean
-  max: number
   onMade: (t: CreatedScimToken) => void
+  className?: string
 }) {
   const change = useScimChange(tenant)
+  const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
-  const id = useId()
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const submit = () => {
     setError('')
     change.mutate(
       { op: 'make', name: name.trim() },
       {
         onSuccess: (t) => {
           setName('')
-          if (t) onMade(t)
+          setOpen(false)
+          if (t) {
+            onMade(t)
+            toast.success(ts.make.made(t.name))
+          }
         },
         onError: (err) => setError(explain(err, ts.make.failed)),
       },
     )
   }
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-1.5" data-slot="scim-make">
-      <Label htmlFor={id}>{ts.make.label}</Label>
-      <div className="flex min-w-0 flex-col gap-2 @xl:flex-row">
-        <Input
-          id={id}
+    <>
+      <AddButton
+        data-add="scim"
+        className={className}
+        disabled={full}
+        onClick={() => {
+          setError('')
+          setOpen(true)
+        }}
+      >
+        {ts.make.submit}
+      </AddButton>
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={ts.make.submit}
+        description={ts.make.help}
+        cancel={ts.tokens.cancel}
+        submit={change.isPending ? ts.make.making : ts.make.submit}
+        busy={change.isPending}
+        disabled={name.trim() === ''}
+        onSubmit={submit}
+        error={error}
+        slot="scim-make"
+      >
+        <Field
+          label={ts.make.label}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={ts.make.placeholder}
           autoComplete="off"
           maxLength={80}
-          disabled={full}
-          className="min-w-0 text-base @xl:max-w-sm sm:text-sm"
           aria-invalid={error ? true : undefined}
         />
-        <Button
-          type="submit"
+      </FormDialog>
+    </>
+  )
+}
 
-          disabled={full || change.isPending || name.trim() === ''}
-        >
-          <Plus aria-hidden="true" />
-          {change.isPending ? ts.make.making : ts.make.submit}
-        </Button>
-      </div>
-      {full && (
-        <p className="text-xs text-muted-foreground" data-slot="scim-full">
-          {ts.tokens.full(max)}
-        </p>
-      )}
-      <FormNotice>{error}</FormNotice>
-    </form>
+// Why no more can be made.
+function Full({ max }: { max: number }) {
+  return (
+    <p className="pb-fade text-xs text-muted-foreground" data-slot="scim-full">
+      {ts.tokens.full(max)}
+    </p>
   )
 }
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ApiToken } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
+import { SpaceNames } from './SpaceNames'
 import { absoluteTime } from '@/lib/time'
 import { tk } from '@/i18n/tokens'
 import { CARD_EDGE } from '@/lib/density'
@@ -35,17 +36,7 @@ export function TokenItem({ token, owner, action }: { token: ApiToken; owner?: s
         {owner !== undefined && (
           <p className="min-w-0 text-xs break-words text-muted-foreground">{`${tk.admin.owner}: ${owner}`}</p>
         )}
-        <ul className="flex min-w-0 flex-wrap gap-1" aria-label={tk.spaces}>
-          {token.spaces.map((s) => (
-            <li
-              key={s.id}
-              className="max-w-full min-w-0 rounded-md bg-muted px-1.5 py-0.5 text-xs break-all"
-              title={s.name === '' ? tk.gone : undefined}
-            >
-              {s.name === '' ? `${s.id} ${tk.gone}` : s.name}
-            </li>
-          ))}
-        </ul>
+        <SpaceNames spaces={token.spaces} gone={tk.gone} />
         <p className="min-w-0 text-xs break-words text-muted-foreground">
           {[
             tk.createdOn(absoluteTime(token.created)),

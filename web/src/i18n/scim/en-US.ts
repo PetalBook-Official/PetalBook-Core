@@ -45,6 +45,8 @@ export const scimEn: ScimMessages = {
   make: {
     label: 'Name',
     placeholder: 'Entra ID',
+    help: 'The token is shown once, after it is created.',
+    made: (name: string) => `Created the token ${name}.`,
     submit: 'Create a token',
     making: 'Creating…',
     failed: 'Could not create the token.',

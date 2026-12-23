@@ -39,7 +39,7 @@ export default function BacklinksPanel({
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
     ref.current?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing) return
+      if (e.defaultPrevented || e.key !== 'Escape' || e.isComposing) return
       e.preventDefault()
       close.current()
     }

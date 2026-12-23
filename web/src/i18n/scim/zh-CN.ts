@@ -41,6 +41,8 @@ export const scimZhCN = {
   make: {
     label: '名称',
     placeholder: 'Entra ID',
+    help: '令牌只在创建后显示一次。',
+    made: (name: string) => `已创建令牌 ${name}。`,
     submit: '创建令牌',
     making: '正在创建……',
     failed: '无法创建令牌。',

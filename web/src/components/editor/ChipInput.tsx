@@ -92,7 +92,8 @@ export function ChipInput({
     }
   }
 
-  const chip = 'inline-flex h-6 items-center rounded-full bg-secondary text-xs text-secondary-foreground'
+  const chip =
+    'inline-flex h-6 max-w-full min-w-0 items-center rounded-full bg-secondary text-xs text-secondary-foreground'
 
   // Read only: the chips as they are, with nothing to add or take away.
   if (readOnly) {
@@ -101,8 +102,8 @@ export function ChipInput({
       <Rows as="div" className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
         {icon}
         {values.map((v) => (
-          <span key={v} className={`${chip} px-2.5`}>
-            {v}
+          <span key={v} title={v} className={`${chip} px-2.5`}>
+            <span className="truncate">{v}</span>
           </span>
         ))}
       </Rows>
@@ -115,14 +116,14 @@ export function ChipInput({
       <Rows as="div" className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
         {icon}
         {values.map((v) => (
-          <span key={v} className={`${chip} gap-1 pr-1 pl-2.5`}>
-            {v}
+          <span key={v} title={v} className={`${chip} gap-1 pr-1 pl-2.5`}>
+            <span className="truncate">{v}</span>
             <button
               type="button"
               aria-label={removeLabel(v)}
               onClick={() => onChange(values.filter((x) => x !== v))}
               // Drawn at 16px; on a touch screen the box of touch-hit makes 44px to hit.
-              className="flex size-4 touch-hit items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+              className="flex size-4 shrink-0 touch-hit items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
             >
               <X className="size-3" />
             </button>
