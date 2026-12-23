@@ -1,6 +1,7 @@
 package publish
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -172,6 +173,23 @@ func TestStatic(t *testing.T) {
 		if _, _, ok := Static(n); !ok {
 			t.Errorf("%s not served", n)
 		}
+	}
+}
+
+// The files a page with math carries go out with the license of KaTeX and of
+// its fonts, on a public site and in an export alike.
+func TestStaticCarriesTheLicense(t *testing.T) {
+	b, ct, ok := Static("katex-license.txt")
+	if !ok || !strings.HasPrefix(ct, "text/plain") {
+		t.Fatal("no license file")
+	}
+	for _, want := range []string{"Khan Academy and other contributors", "Design Science", "SIL OPEN FONT LICENSE Version 1.1"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	if !slices.Contains(StaticFiles(), "katex-license.txt") {
+		t.Error("not among the files a page needs")
 	}
 }
 

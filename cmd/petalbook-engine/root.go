@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"petalbook.app/core/client/cmdenv"
+	"petalbook.app/core/internal/thirdparty"
 )
 
 func newRoot() *cobra.Command {
@@ -21,7 +22,7 @@ func newRoot() *cobra.Command {
 		},
 	}
 	root.SetVersionTemplate("petalbook-engine {{.Version}}\n")
-	root.AddCommand(newServe(), newVersion())
+	root.AddCommand(newServe(), newVersion(), newLicenses())
 	return root
 }
 
@@ -32,6 +33,17 @@ func newVersion() *cobra.Command {
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, _ []string) {
 			fmt.Fprintf(cmd.OutOrStdout(), "petalbook-engine %s\n", version)
+		},
+	}
+}
+
+func newLicenses() *cobra.Command {
+	return &cobra.Command{
+		Use:   "licenses",
+		Short: "Print the licenses of the third-party software built in",
+		Args:  cobra.NoArgs,
+		Run: func(cmd *cobra.Command, _ []string) {
+			fmt.Fprint(cmd.OutOrStdout(), thirdparty.Text)
 		},
 	}
 }

@@ -120,13 +120,21 @@ describe("another organization's page in this one's place", () => {
   })
 
   it('does not keep the domain typed for the other one', async () => {
-    const inputs = () => [...document.querySelectorAll<HTMLInputElement>('[data-slot="tenant-signin"] form input')]
+    const add = () => document.querySelector<HTMLElement>('[data-slot="tenant-signin"] [data-add="domain"]')
+    const input = () => document.querySelector<HTMLInputElement>('[data-slot="domain-claim"] input')
+    const openAdd = async () => {
+      await settle(() => add() !== null, 'the button')
+      await click(add())
+      await settle(() => input() !== null, 'the dialog')
+    }
     await jump('signin', async () => {
-      await settle(() => inputs().length > 0, 'the form')
-      await type(inputs()[0], 'acme.example')
+      await openAdd()
+      await type(input()!, 'acme.example')
+      expect(input()!.value).toBe('acme.example')
     })
-    await settle(() => inputs().length > 0, 'the form')
-    expect(inputs().map((i) => i.value)).not.toContain('acme.example')
+    await settle(() => input() === null, "no dialog of A's")
+    await openAdd()
+    expect(input()!.value).toBe('')
   })
 
   it('shows and saves its own name on the danger tab', async () => {

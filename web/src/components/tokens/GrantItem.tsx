@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Grant } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
+import { SpaceNames } from './SpaceNames'
 import { absoluteTime } from '@/lib/time'
 import { tk } from '@/i18n/tokens'
 import { oa } from '@/i18n/oauth'
@@ -28,17 +29,7 @@ export function GrantItem({ grant, owner, action }: { grant: Grant; owner?: stri
         {owner !== undefined && (
           <p className="min-w-0 text-xs break-words text-muted-foreground">{`${oa.admin.owner}: ${owner}`}</p>
         )}
-        <ul className="flex min-w-0 flex-wrap gap-1" aria-label={tk.spaces}>
-          {grant.spaces.map((s) => (
-            <li
-              key={s.id}
-              className="max-w-full min-w-0 rounded-md bg-muted px-1.5 py-0.5 text-xs break-all"
-              title={s.name === '' ? oa.yours.gone : undefined}
-            >
-              {s.name === '' ? `${s.id} ${oa.yours.gone}` : s.name}
-            </li>
-          ))}
-        </ul>
+        <SpaceNames spaces={grant.spaces} gone={oa.yours.gone} />
         <p className="min-w-0 text-xs break-words text-muted-foreground">
           {[
             oa.yours.createdOn(absoluteTime(grant.created)),
