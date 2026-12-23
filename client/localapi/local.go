@@ -53,6 +53,7 @@ var localPermissions = []string{
 	"tenant.usage.read", "tenant.audit.read", "tenant.tokens.read", "tenant.tokens.revoke", "tenant.permissions.read",
 	"tenant.github.manage", "tenant.storage.manage", "tenant.domains.manage", "tenant.signin.manage", "tenant.mail.manage",
 	"tenant.daily.manage", "tenant.captcha.manage", "tenant.roles.manage", "tenant.feedback.read", "tenant.reports.manage",
+	"site.announcements.manage",
 }
 
 // localSpacePermissions are what the person may do in the space: everything,
