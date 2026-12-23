@@ -29,6 +29,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { tc } from '@/i18n/console'
 import {
@@ -238,7 +239,7 @@ const PRESS_MS = 350
 const PRESS_SLOP = 8
 // The soft shade at the sticky column's left edge while rows scroll under it (never a line).
 const STICKY_SHADE =
-  'before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-4 before:bg-linear-to-l before:from-foreground/[0.06] before:to-transparent before:opacity-(--sticky-shade,0) before:transition-opacity before:duration-150'
+  'before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-4 before:bg-linear-to-l before:from-foreground/[0.06] before:to-transparent before:opacity-(--sticky-shade,0) before:transition-opacity before:duration-fast'
 
 interface HeaderDrag {
   id: string
@@ -735,7 +736,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
       <div
         ref={box}
         hidden={cards}
-        className={`${scrollFadeTouchClass} [--fade-right:0px]! rounded-lg border transition-opacity duration-150 ${fetching ? 'opacity-60' : ''}`}
+        className={`${scrollFadeTouchClass} [--fade-right:0px]! rounded-lg border transition-opacity duration-fast ${fetching ? 'opacity-60' : ''}`}
         aria-busy={fetching || loading || undefined}
       >
         {!cards && (
@@ -837,7 +838,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       onKeyDown={(e) => nudge(i, e)}
                       className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:-right-0.5 pointer-coarse:w-8 pointer-coarse:justify-end ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4'}`}
                     >
-                      <span className="h-5 w-0.5 rounded-full bg-muted-foreground/30 opacity-0 transition-opacity duration-150 group-focus-within/head:opacity-100 group-hover/head:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
+                      <span className="h-5 w-0.5 rounded-full bg-muted-foreground/30 opacity-0 transition-opacity duration-fast group-focus-within/head:opacity-100 group-hover/head:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
                     </span>
                   </th>
                 ))}
@@ -852,7 +853,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
+            <Rows as="tbody" className="divide-y divide-border/60">
               {busy &&
                 Array.from({ length: 5 }, (_, i) => (
                   <tr key={i} className={ROW_HEIGHT[prefs.density]} aria-hidden="true">
@@ -940,7 +941,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     </tr>
                   )
                 })}
-            </tbody>
+            </Rows>
           </table>
         )}
       </div>
@@ -989,8 +990,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
               </label>
             )}
           </div>
-          <ul
-            className={`divide-y divide-border/60 overflow-hidden rounded-lg border transition-opacity duration-150 ${fetching ? 'opacity-60' : ''}`}
+          <Rows
+            className={`divide-y divide-border/60 overflow-hidden rounded-lg border transition-opacity duration-fast ${fetching ? 'opacity-60' : ''}`}
           >
             {busy &&
               Array.from({ length: 5 }, (_, i) => (
@@ -1062,7 +1063,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                   </li>
                 )
               })}
-          </ul>
+          </Rows>
         </div>
       )}
       <div role="status" className="sr-only">

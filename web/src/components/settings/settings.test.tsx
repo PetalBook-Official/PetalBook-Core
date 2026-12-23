@@ -116,10 +116,11 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('scrolls the current tab into view when it opens, and again when another is chosen', async () => {
     const seen: string[] = []
-    const real = Element.prototype.scrollIntoView
-    Element.prototype.scrollIntoView = function (this: Element) {
-      if (this.getAttribute('aria-current') === 'page' && this.closest('nav')) seen.push(this.textContent ?? '')
-    }
+    const real = Element.prototype.scrollTo
+    Element.prototype.scrollTo = function (this: Element) {
+      const current = this.closest('nav')?.querySelector('[aria-current="page"]')
+      if (current) seen.push(current.textContent)
+    } as typeof real
     try {
       await open('/settings/members')
       await settle(() => seen.length > 0, 'the first scroll')
@@ -128,7 +129,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
       await settle(() => seen.length === 2, 'the next scroll')
       expect(seen[1]).toBe(t.settingsUi.sections.import)
     } finally {
-      Element.prototype.scrollIntoView = real
+      Element.prototype.scrollTo = real
     }
   })
 

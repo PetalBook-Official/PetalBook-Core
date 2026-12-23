@@ -14,6 +14,7 @@ import { formatBytes } from '@/lib/bytes'
 import { t } from '@/i18n'
 import { tmx } from '@/i18n/myExports'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, Swap } from '@/components/ui/motion'
 
 export interface ExportOption {
   format: ExportFormat
@@ -127,7 +128,7 @@ export function ExportChoices({
 
   const picked = state.kind === 'idle' ? null : state.format
   return (
-    <div className="grid gap-3" data-slot="export-choices">
+    <div className="flex flex-col" data-slot="export-choices">
       <ul aria-label={label} className="flex flex-col gap-2">
         {options.map((o) => (
           <Choice
@@ -142,74 +143,83 @@ export function ExportChoices({
         ))}
         {children}
       </ul>
-      <div role="status" aria-live="polite" data-slot="export-status" className="min-w-0 text-sm empty:hidden">
-        {state.kind === 'planning' && <p className="text-muted-foreground">{t.exporting.planning}</p>}
-        {state.kind === 'problem' && (
-          <p
-            className={`rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive ${CARD_EDGE}`}
-            role="alert"
-          >
-            {state.text}
-            {state.mine && (
-              <>
-                {' '}
-                <Link to={MY_EXPORTS_PATH} {...toExports} onClick={onLeave} className="underline underline-offset-4">
-                  {tmx.job.manage}
-                </Link>
-              </>
+      <div role="status" aria-live="polite" data-slot="export-status" className="min-w-0 text-sm">
+        <Reveal open={state.kind !== 'idle'}>
+          <Swap on={state.kind === 'starting' ? 'job' : state.kind} className="pt-3">
+            {state.kind === 'planning' && <p className="pb-late text-muted-foreground">{t.exporting.planning}</p>}
+            {state.kind === 'problem' && (
+              <p
+                className={`rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive ${CARD_EDGE}`}
+                role="alert"
+              >
+                {state.text}
+                {state.mine && (
+                  <>
+                    {' '}
+                    <Link
+                      to={MY_EXPORTS_PATH}
+                      {...toExports}
+                      onClick={onLeave}
+                      className="underline underline-offset-4"
+                    >
+                      {tmx.job.manage}
+                    </Link>
+                  </>
+                )}
+              </p>
             )}
-          </p>
-        )}
-        {(state.kind === 'job' || state.kind === 'starting') && (
-          <div
-            className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 ${CARD_EDGE}`}
-            data-slot="export-job"
-          >
-            <p className="basis-full text-muted-foreground">
-              {tmx.job.intro(state.plan.files, formatBytes(state.plan.bytes))}
-            </p>
-            {/* What it says of itself before its button is the only question asked before it is made. */}
-            <p className="basis-full text-muted-foreground">{tmx.job.where(state.plan.days)}</p>
-            <Button
-              disabled={state.kind === 'starting'}
-              data-export-background
-              onClick={() => background(state.format, state.plan)}
-            >
-              {state.kind === 'starting' && <Loader2 className="animate-spin" aria-hidden="true" />}
-              {state.kind === 'starting' ? tmx.job.starting : tmx.job.button}
-            </Button>
-          </div>
-        )}
-        {state.kind === 'started' && (
-          <div
-            className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 ${CARD_EDGE}`}
-            data-slot="export-started"
-          >
-            <p className="min-w-0 flex-1 text-muted-foreground">{tmx.job.started}</p>
-            <Link
-              to={MY_EXPORTS_PATH}
-              {...toExports}
-              onClick={onLeave}
-              className="text-primary underline underline-offset-4 touch-hit-y"
-            >
-              {tmx.job.open}
-            </Link>
-          </div>
-        )}
-        {state.kind === 'ready' && (
-          <div
-            className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 ${CARD_EDGE}`}
-          >
-            <p className="min-w-0 flex-1 text-muted-foreground">
-              {t.exporting.ready(state.plan.files, formatBytes(state.plan.bytes))}
-            </p>
-            <Button render={<a href={state.href} download data-export-download />}>
-              <Download aria-hidden="true" />
-              {t.exporting.download}
-            </Button>
-            <p className="basis-full text-xs text-muted-foreground">{t.exporting.downloadHint}</p>
-          </div>
-        )}
+            {(state.kind === 'job' || state.kind === 'starting') && (
+              <div
+                className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 ${CARD_EDGE}`}
+                data-slot="export-job"
+              >
+                <p className="basis-full text-muted-foreground">
+                  {tmx.job.intro(state.plan.files, formatBytes(state.plan.bytes))}
+                </p>
+                {/* What it says of itself before its button is the only question asked before it is made. */}
+                <p className="basis-full text-muted-foreground">{tmx.job.where(state.plan.days)}</p>
+                <Button
+                  disabled={state.kind === 'starting'}
+                  data-export-background
+                  onClick={() => background(state.format, state.plan)}
+                >
+                  {state.kind === 'starting' && <Loader2 className="animate-spin" aria-hidden="true" />}
+                  {state.kind === 'starting' ? tmx.job.starting : tmx.job.button}
+                </Button>
+              </div>
+            )}
+            {state.kind === 'started' && (
+              <div
+                className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 ${CARD_EDGE}`}
+                data-slot="export-started"
+              >
+                <p className="min-w-0 flex-1 text-muted-foreground">{tmx.job.started}</p>
+                <Link
+                  to={MY_EXPORTS_PATH}
+                  {...toExports}
+                  onClick={onLeave}
+                  className="text-primary underline underline-offset-4 touch-hit-y"
+                >
+                  {tmx.job.open}
+                </Link>
+              </div>
+            )}
+            {state.kind === 'ready' && (
+              <div
+                className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 ${CARD_EDGE}`}
+              >
+                <p className="min-w-0 flex-1 text-muted-foreground">
+                  {t.exporting.ready(state.plan.files, formatBytes(state.plan.bytes))}
+                </p>
+                <Button render={<a href={state.href} download data-export-download />}>
+                  <Download aria-hidden="true" />
+                  {t.exporting.download}
+                </Button>
+                <p className="basis-full text-xs text-muted-foreground">{t.exporting.downloadHint}</p>
+              </div>
+            )}
+          </Swap>
+        </Reveal>
       </div>
     </div>
   )

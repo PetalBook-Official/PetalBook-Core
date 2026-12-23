@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { tg } from '@/i18n/github'
+import { Swap } from '@/components/ui/motion'
 
 // The address comes from the provider's answer: only an absolute https address is made a link.
 function isHttps(v: string): boolean {
@@ -127,71 +128,73 @@ function DeviceDialog({ phase, onAgain, onClose }: { phase: Phase; onAgain: () =
           <DialogTitle>{d.title}</DialogTitle>
           <DialogDescription>{d.help}</DialogDescription>
         </DialogHeader>
-        {phase.at === 'starting' && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-            <Spinner />
-            {d.starting}
-          </p>
-        )}
-        {phase.at === 'waiting' && (
-          <div className="grid gap-3">
-            <div className="grid gap-1">
-              <span className="text-xs text-muted-foreground">{d.code}</span>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <code
-                  className="min-w-0 rounded-md border bg-muted px-3 py-2 font-mono text-xl tracking-widest break-all select-all"
-                  data-testid="device-code"
-                >
-                  {phase.start.userCode}
-                </code>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-
-                  onClick={() => void copy(phase.start.userCode)}
-                >
-                  {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                  {copied ? d.copied : d.copy}
-                </Button>
-              </div>
-            </div>
-            {isHttps(phase.start.verificationUri) && (
-              <div>
-                <Button
-                  variant="default"
-
-                  render={<a href={phase.start.verificationUri} target="_blank" rel="noreferrer noopener" />}
-                >
-                  {d.openGitHub}
-                  <ExternalLink aria-hidden="true" />
-                </Button>
-              </div>
-            )}
-            <p
-              className="flex items-center gap-2 text-sm text-muted-foreground"
-              role="status"
-              data-testid="device-waiting"
-            >
+        <Swap on={phase.at}>
+          {phase.at === 'starting' && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
               <Spinner />
-              {d.waiting}
+              {d.starting}
             </p>
-          </div>
-        )}
-        {phase.at === 'ended' && (
-          <div className="grid gap-3">
-            <p role="alert" className="text-sm text-destructive">
-              {phase.message}
-            </p>
-            {phase.why !== 'off' && (
-              <div>
-                <Button type="button" variant="outline" onClick={onAgain}>
-                  {d.again}
-                </Button>
+          )}
+          {phase.at === 'waiting' && (
+            <div className="grid gap-3">
+              <div className="grid gap-1">
+                <span className="text-xs text-muted-foreground">{d.code}</span>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <code
+                    className="min-w-0 rounded-md border bg-muted px-3 py-2 font-mono text-xl tracking-widest break-all select-all"
+                    data-testid="device-code"
+                  >
+                    {phase.start.userCode}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+
+                    onClick={() => void copy(phase.start.userCode)}
+                  >
+                    {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                    {copied ? d.copied : d.copy}
+                  </Button>
+                </div>
               </div>
-            )}
-          </div>
-        )}
+              {isHttps(phase.start.verificationUri) && (
+                <div>
+                  <Button
+                    variant="default"
+
+                    render={<a href={phase.start.verificationUri} target="_blank" rel="noreferrer noopener" />}
+                  >
+                    {d.openGitHub}
+                    <ExternalLink aria-hidden="true" />
+                  </Button>
+                </div>
+              )}
+              <p
+                className="flex items-center gap-2 text-sm text-muted-foreground"
+                role="status"
+                data-testid="device-waiting"
+              >
+                <Spinner />
+                {d.waiting}
+              </p>
+            </div>
+          )}
+          {phase.at === 'ended' && (
+            <div className="grid gap-3">
+              <p role="alert" className="text-sm text-destructive">
+                {phase.message}
+              </p>
+              {phase.why !== 'off' && (
+                <div>
+                  <Button type="button" variant="outline" onClick={onAgain}>
+                    {d.again}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </Swap>
         <div className="flex justify-end">
           <Button type="button" variant="outline" onClick={onClose}>
             {phase.at === 'waiting' ? d.cancel : d.close}

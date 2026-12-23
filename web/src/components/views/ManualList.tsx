@@ -15,6 +15,7 @@ import { arrangeBy } from '@/lib/manualOrder'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import type { SpaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
+import { Rows } from '@/components/ui/motion'
 
 // The pages of a view that is sorted by hand, as rows or as cards, each with a handle to drag it by and a "move up" and
 // "move down" for the keyboard. A move shows at once; `commit` writes it (and says whether it was written), and what
@@ -52,7 +53,8 @@ export function ManualList({
   })
   return (
     <>
-      <ul
+      <Rows
+        still={sorting.dragging !== null}
         aria-label={t.list.manual.list}
         data-slot="manual-list"
         className={cards ? 'grid grid-cols-1 gap-3 @xl/main:grid-cols-2 @min-[62rem]/main:grid-cols-3' : ROW_LIST}
@@ -60,7 +62,7 @@ export function ManualList({
         {shown.map((p) => (
           <Item key={p.id} page={p} cards={cards} sorting={sorting} urls={urls} showFolder={showFolder} />
         ))}
-      </ul>
+      </Rows>
       <SortLive text={sorting.said} />
     </>
   )

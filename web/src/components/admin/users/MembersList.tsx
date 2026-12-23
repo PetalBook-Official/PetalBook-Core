@@ -18,7 +18,7 @@ import { adminApi, useJoinRequests, useOrgMembersPage } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { keys, useSession } from '@/api/hooks'
 import type { MemberState, OrgMember, OrgMembersParams, Role } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { TakeOutDialog } from '@/components/organizations/TakeOutDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -37,6 +37,7 @@ import {
 import { FilterChip } from '@/components/ui/filter-chip'
 import { HelpPopover, ListToolbar } from '@/components/ui/list-toolbar'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Reveal } from '@/components/ui/motion'
 import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
 import { can, isAdminAccount } from '@/lib/access'
 import { useCursorPages } from '@/lib/useCursorPages'
@@ -304,7 +305,7 @@ export function MembersList({ tenant }: { tenant: string }) {
     ) : null
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="flex min-w-0 flex-col gap-4">
       {canInvite && (
         <AdminPageActions>
           <Button render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
@@ -313,25 +314,27 @@ export function MembersList({ tenant }: { tenant: string }) {
           </Button>
         </AdminPageActions>
       )}
-      <FormMessage>{error}</FormMessage>
-      {waitingCount > 0 && (
-        <p
-          data-slot="members-waiting"
-          className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/40 p-3 text-sm ${CARD_EDGE}`}
-        >
-          <span className="min-w-0">{tm.waiting(waitingCount, waitingMore)}</span>
-          <Link
-            to={adminPath('settings', 'signin')}
-            className="inline-flex min-h-11 shrink-0 items-center underline underline-offset-4 sm:min-h-0"
+      <FormNotice>{error}</FormNotice>
+      <Reveal open={waitingCount > 0}>
+        {waitingCount > 0 && (
+          <p
+            data-slot="members-waiting"
+            className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/40 p-3 text-sm ${CARD_EDGE}`}
           >
-            {tm.waitingReview}
-          </Link>
-        </p>
-      )}
+            <span className="min-w-0">{tm.waiting(waitingCount, waitingMore)}</span>
+            <Link
+              to={adminPath('settings', 'signin')}
+              className="inline-flex min-h-11 shrink-0 items-center underline underline-offset-4 sm:min-h-0"
+            >
+              {tm.waitingReview}
+            </Link>
+          </p>
+        )}
+      </Reveal>
       <section
         aria-labelledby="emergency-accounts"
         data-slot="emergency-accounts"
-        className={`min-w-0 space-y-2 rounded-lg border p-3 ${CARD_EDGE}`}
+        className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${CARD_EDGE}`}
       >
         <div className="flex items-center justify-between gap-2">
           <h2 id="emergency-accounts" className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -344,18 +347,22 @@ export function MembersList({ tenant }: { tenant: string }) {
           </HelpPopover>
         </div>
         <p className="text-sm text-muted-foreground">{tm.emergencyHelp}</p>
-        {admins.data?.emergencyWarning && (
-          <p role="alert" className="flex items-start gap-2 text-sm font-medium text-danger-text">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            {tm.emergencyRequired}
-          </p>
-        )}
-        {emergencyRows.length === 0 && admins.isSuccess && !admins.data?.emergencyWarning && (
-          <p role="status" className="flex items-start gap-2 text-sm text-warning-text">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            {tm.emergencyNone}
-          </p>
-        )}
+        <Reveal open={!!admins.data?.emergencyWarning}>
+          {admins.data?.emergencyWarning && (
+            <p role="alert" className="flex items-start gap-2 text-sm font-medium text-danger-text">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {tm.emergencyRequired}
+            </p>
+          )}
+        </Reveal>
+        <Reveal open={emergencyRows.length === 0 && admins.isSuccess && !admins.data?.emergencyWarning}>
+          {emergencyRows.length === 0 && admins.isSuccess && !admins.data?.emergencyWarning && (
+            <p role="status" className="flex items-start gap-2 text-sm text-warning-text">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {tm.emergencyNone}
+            </p>
+          )}
+        </Reveal>
         {emergencyRows.length > 0 && (
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {emergencyRows.map((m) => (

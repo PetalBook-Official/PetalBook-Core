@@ -1,4 +1,5 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { chunk } from '@/lib/chunk'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
 import { useTenantOverview } from '@/api/admin'
@@ -30,7 +31,7 @@ import { TenantEditor, TenantPlanBlock, TenantUsageBlock } from './TenantsPanel'
 import { UsersList } from './users/UsersList'
 import { CARD_EDGE } from '@/lib/density'
 
-const AuditSection = lazy(() => import('./AuditSection').then((m) => ({ default: m.AuditSection })))
+const AuditSection = chunk<object>(() => import('./AuditSection').then((m) => ({ default: m.AuditSection })))
 
 const td = tt.detail
 const to = td.overview
@@ -88,11 +89,7 @@ export function TenantPage({ id, tab }: { id: string; tab?: string }) {
         <TenantUsageBlock tenant={tenant} />
       </div>
     ),
-    audit: () => (
-      <Suspense fallback={<SectionSkeleton />}>
-        <AuditSection />
-      </Suspense>
-    ),
+    audit: () => <AuditSection waiting={<SectionSkeleton />} />,
     // Sign-in: the tenant's own SSO (3.6 d3) and its email domains (d2); joining (d5) comes here too.
     signin: () => <TenantSignin tenant={tenant.id} />,
     // Its own mail server (3.6) and the switch that lends it the site's.

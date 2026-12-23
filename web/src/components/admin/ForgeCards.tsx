@@ -12,7 +12,7 @@ import {
 import { ApiError } from '@/api/client'
 import type { AdminForge, AdminProviderRow } from '@/api/types'
 import { BrandIcon } from '@/components/brand/BrandIcon'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -238,7 +238,7 @@ function ForgeDetails({ forge }: { forge: AdminForge }) {
             autoComplete="new-password"
             className="w-full min-w-0"
           />
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={patch.isPending}>
               {patch.isPending ? <Spinner /> : <Save aria-hidden="true" />}
@@ -420,7 +420,7 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
           {callback ? callback.replace('{id}', id || '<id>') : tf.admin.noPublicUrl}
         </code>
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={create.isPending}>
           {create.isPending ? <Spinner /> : <Save aria-hidden="true" />}
@@ -485,7 +485,7 @@ function AddForge({ callback, onDone }: { callback: string; onDone: () => void }
       body: (
         <>
           <p>{g.save.body}</p>
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
         </>
       ),
     },

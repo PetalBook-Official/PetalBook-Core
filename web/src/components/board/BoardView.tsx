@@ -38,6 +38,7 @@ import { tb } from '@/i18n/boards'
 import { ExcerptText } from '@/components/files/ExcerptText'
 import { RowCheck, usePublishRows, type BulkSelect } from '@/components/files/BulkSelection'
 import { peekClick, useEntryPeek, usePeekOrder } from '@/components/peek/PeekProvider'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // The board of a folder or a tag: a column per value of one property, the pages as cards in them. Every column is
 // asked for on its own, twenty cards at a time, by the filter that picks its pages (the value, "none of the options",
@@ -198,61 +199,66 @@ export default function BoardView({
     .map((c) => ({ column: c, title: label(c) }))
   return (
     <div data-slot="board-view" data-group={group} className="grid gap-2">
-      {groups.isError && <p className="text-xs text-destructive">{tb.board.groupsFailed}</p>}
+      <Reveal open={groups.isError}>
+        <p className="text-xs text-destructive">{tb.board.groupsFailed}</p>
+      </Reveal>
       <div
         ref={scroller}
-        className={`${scrollFadeTouchClass} flex items-start gap-3 pb-3`}
+        className={`${scrollFadeTouchClass} flex items-start pb-3`}
         role="group"
         aria-label={tb.board.label}
       >
-        {columns.map((c, i) => (
-          <Column
-            key={c.id}
-            order={i}
-            bulk={bulk}
-            column={c}
-            scroller={scroller}
-            title={label(c)}
-            // Asked for once the counts say there is something in it (or they could not be had).
-            enabled={groups.isError || (c.count !== undefined && c.count > 0)}
-            params={{
-              ...where,
-              ...(sort ? { sort: sort as ListParams['sort'] } : {}),
-              ...(manual && sort === MANUAL ? { view: manual.view } : {}),
-              filter: [...filters, columnFilter(c, group, options)],
-            }}
-            group={group}
-            shown={shown.map((f) => ({ key: f.key, label: f.title || f.key }))}
-            write={write}
-            busy={busy}
-            droppable={columnDroppable(c, options !== null)}
-            canDrop={(from) =>
-              drag.current !== null && (from === c.id ? !!manual?.enabled : columnDroppable(c, options !== null))
-            }
-            over={over === c.id}
-            onOver={(on) => setOver((prev) => (on ? c.id : prev === c.id ? null : prev))}
-            onDragStart={(row) => (drag.current = { row, column: c.id })}
-            onDragEnd={() => {
-              drag.current = null
-              setOver(null)
-            }}
-            onDrop={(before) => {
-              const d = drag.current
-              drag.current = null
-              setOver(null)
-              if (!d) return
-              if (manual?.enabled && before !== undefined) void place(d.row, d.column, c, before)
-              else void move(d.row, d.column, c)
-            }}
-            manual={manual}
-            pending={pending?.column === c.id ? pending.seq : null}
-            onReorder={(seq) => void commitColumn(c.id, seq)}
-            dragSource={() => drag.current}
-            targets={targets}
-            onMove={(row, to) => move(row, c.id, to, label(to))}
-            onRows={noteRows}
-          />
-        ))}
+        {/* The columns move among themselves; the box around them is what scrolls. */}
+        <Rows as="div" className="flex shrink-0 items-start gap-3">
+          {columns.map((c, i) => (
+            <Column
+              key={c.id}
+              order={i}
+              bulk={bulk}
+              column={c}
+              scroller={scroller}
+              title={label(c)}
+              // Asked for once the counts say there is something in it (or they could not be had).
+              enabled={groups.isError || (c.count !== undefined && c.count > 0)}
+              params={{
+                ...where,
+                ...(sort ? { sort: sort as ListParams['sort'] } : {}),
+                ...(manual && sort === MANUAL ? { view: manual.view } : {}),
+                filter: [...filters, columnFilter(c, group, options)],
+              }}
+              group={group}
+              shown={shown.map((f) => ({ key: f.key, label: f.title || f.key }))}
+              write={write}
+              busy={busy}
+              droppable={columnDroppable(c, options !== null)}
+              canDrop={(from) =>
+                drag.current !== null && (from === c.id ? !!manual?.enabled : columnDroppable(c, options !== null))
+              }
+              over={over === c.id}
+              onOver={(on) => setOver((prev) => (on ? c.id : prev === c.id ? null : prev))}
+              onDragStart={(row) => (drag.current = { row, column: c.id })}
+              onDragEnd={() => {
+                drag.current = null
+                setOver(null)
+              }}
+              onDrop={(before) => {
+                const d = drag.current
+                drag.current = null
+                setOver(null)
+                if (!d) return
+                if (manual?.enabled && before !== undefined) void place(d.row, d.column, c, before)
+                else void move(d.row, d.column, c)
+              }}
+              manual={manual}
+              pending={pending?.column === c.id ? pending.seq : null}
+              onReorder={(seq) => void commitColumn(c.id, seq)}
+              dragSource={() => drag.current}
+              targets={targets}
+              onMove={(row, to) => move(row, c.id, to, label(to))}
+              onRows={noteRows}
+            />
+          ))}
+        </Rows>
       </div>
       {columns.some((c) => c.kind === 'other') && write && <p className="sr-only">{tb.board.dropOther}</p>}
       {options === null && write && <p className="text-xs text-muted-foreground">{tb.board.valuesReadOnly}</p>}
@@ -354,7 +360,7 @@ function Column({
       ref={box}
       data-column={column.id}
       aria-label={tb.board.columnLabel(title, column.count ?? '…')}
-      className={`flex w-72 shrink-0 flex-col rounded-xl border bg-muted/30 transition-colors ${over ? 'border-ring bg-muted/60' : ''}`}
+      className={`flex w-72 shrink-0 flex-col rounded-xl border bg-muted/30 transition-colors pb-fade ${over ? 'border-ring bg-muted/60' : ''}`}
       onDragOver={(e: DragEvent) => {
         if (!droppable || !dragSource() || !canDrop(dragSource()!.column)) return
         e.preventDefault()
@@ -402,8 +408,11 @@ function Column({
           {column.count ?? '…'}
         </span>
       </header>
-      <div
-        className="max-h-[calc(100dvh-17rem-var(--bottom-inset))] min-h-16 space-y-2 overflow-y-auto px-2 pb-2"
+      <Rows
+        as="div"
+        // Under a hand that puts the cards in order they stay where they are.
+        still={sorting.dragging !== null}
+        className="flex max-h-[calc(100dvh-17rem-var(--bottom-inset))] min-h-16 flex-col gap-2 overflow-y-auto px-2 pb-2 *:shrink-0"
         onScroll={(e) => {
           const el = e.currentTarget
           if (
@@ -461,7 +470,7 @@ function Column({
           </Button>
         )}
         {isFetchNextPageError && <ErrorState message={query.error.message} onRetry={() => void fetchNextPage()} />}
-      </div>
+      </Rows>
     </section>
   )
 }

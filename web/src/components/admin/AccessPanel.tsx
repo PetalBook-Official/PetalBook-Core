@@ -23,6 +23,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Reveal, Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { oa } from '@/i18n/oauth'
 import { tk } from '@/i18n/tokens'
@@ -117,11 +118,10 @@ function AllTokens() {
           message={t.fmt.labeled(tk.admin.listFailed, list.error.message)}
           onRetry={() => void list.refetch()}
         />
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tk.admin.empty}</p>
       ) : (
         <>
-          <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
+          {items.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tk.admin.empty}</p>}
+          <Rows className="w-full min-w-0 divide-y divide-border/60 rounded-lg border empty:hidden">
             {items.map((token) => (
               <TokenItem
                 key={token.id}
@@ -148,7 +148,7 @@ function AllTokens() {
                 }
               />
             ))}
-          </ul>
+          </Rows>
           {list.hasNextPage && (
             <div>
               <Button
@@ -188,14 +188,15 @@ function AllTokens() {
 // MCP, and with it the authorization server for MCP clients (the connected apps below are listed when there is one).
 function McpSwitch() {
   const q = useSiteSettings()
-  if (q.isPending || q.isError) return null
   return (
-    <SettingsSection title={oa.admin.mcpTitle}>
-      <FeatureRow settingKey={K.mcp} title={oa.admin.mcpTitle} help={oa.admin.mcpHelp} label={oa.admin.mcpLabel} />
-      <p className="text-xs text-muted-foreground" data-slot="mcp-where">
-        {oa.admin.mcpWhere}
-      </p>
-    </SettingsSection>
+    <Reveal open={q.isSuccess}>
+      <SettingsSection title={oa.admin.mcpTitle}>
+        <FeatureRow settingKey={K.mcp} title={oa.admin.mcpTitle} help={oa.admin.mcpHelp} label={oa.admin.mcpLabel} />
+        <p className="text-xs text-muted-foreground" data-slot="mcp-where">
+          {oa.admin.mcpWhere}
+        </p>
+      </SettingsSection>
+    </Reveal>
   )
 }
 
@@ -227,76 +228,77 @@ function AllGrants() {
 
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   return (
-    <SettingsSection title={oa.admin.all} description={oa.admin.allHelp}>
-      {list.isPending ? (
-        <PanelSkeleton />
-      ) : list.isError ? (
-        <ErrorState
-          message={t.fmt.labeled(oa.admin.listFailed, list.error.message)}
-          onRetry={() => void list.refetch()}
-        />
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{oa.admin.empty}</p>
-      ) : (
-        <>
-          <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
-            {items.map((g) => (
-              <GrantItem
-                key={g.id}
-                grant={g}
-                owner={
-                  g.owner.name && g.owner.name !== g.owner.username
-                    ? `${g.owner.name} (${g.owner.username})`
-                    : g.owner.username
-                }
-                action={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="@max-xl:w-full"
-                    aria-label={oa.yours.revokeLabel(g.client.name)}
-                    onClick={() => setRevoking(g)}
-                  >
-                    <Ban aria-hidden="true" />
-                    {oa.yours.revoke}
-                  </Button>
-                }
-              />
-            ))}
-          </ul>
-          {list.hasNextPage && (
-            <div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={list.isFetchingNextPage}
-                onClick={() => void list.fetchNextPage()}
-              >
-                {list.isFetchingNextPage && <Spinner />}
-                {oa.admin.loadMore}
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-      <AlertDialog open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{oa.yours.revokeTitle}</AlertDialogTitle>
-            <AlertDialogDescription className="break-words">
-              {revoking ? oa.yours.revokeHelp(revoking.client.name) : ''}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{oa.yours.cancel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void revoke()}>
-              {oa.yours.revokeConfirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </SettingsSection>
+    <div className="pb-fade min-w-0">
+      <SettingsSection title={oa.admin.all} description={oa.admin.allHelp}>
+        {list.isPending ? (
+          <PanelSkeleton />
+        ) : list.isError ? (
+          <ErrorState
+            message={t.fmt.labeled(oa.admin.listFailed, list.error.message)}
+            onRetry={() => void list.refetch()}
+          />
+        ) : (
+          <>
+            {items.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{oa.admin.empty}</p>}
+            <Rows className="w-full min-w-0 divide-y divide-border/60 rounded-lg border empty:hidden">
+              {items.map((g) => (
+                <GrantItem
+                  key={g.id}
+                  grant={g}
+                  owner={
+                    g.owner.name && g.owner.name !== g.owner.username
+                      ? `${g.owner.name} (${g.owner.username})`
+                      : g.owner.username
+                  }
+                  action={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="@max-xl:w-full"
+                      aria-label={oa.yours.revokeLabel(g.client.name)}
+                      onClick={() => setRevoking(g)}
+                    >
+                      <Ban aria-hidden="true" />
+                      {oa.yours.revoke}
+                    </Button>
+                  }
+                />
+              ))}
+            </Rows>
+            {list.hasNextPage && (
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={list.isFetchingNextPage}
+                  onClick={() => void list.fetchNextPage()}
+                >
+                  {list.isFetchingNextPage && <Spinner />}
+                  {oa.admin.loadMore}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+        <AlertDialog open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{oa.yours.revokeTitle}</AlertDialogTitle>
+              <AlertDialogDescription className="break-words">
+                {revoking ? oa.yours.revokeHelp(revoking.client.name) : ''}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{oa.yours.cancel}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void revoke()}>
+                {oa.yours.revokeConfirm}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </SettingsSection>
+    </div>
   )
 }

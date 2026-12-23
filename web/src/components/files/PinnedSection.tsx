@@ -9,6 +9,7 @@ import { t } from '@/i18n'
 import { PageCard, pageItem, type EntryState } from './Entries'
 import { EntryRows } from './EntryRows'
 import { usePinList } from './usePinList'
+import { Rows } from '@/components/ui/motion'
 
 // A 32 px button that is 44 px on a phone and on a touch screen. It shows when its row is hovered or has the keyboard,
 // and always where there is no hover.
@@ -45,7 +46,7 @@ export function PinnedSection({
         <Pin className="size-3.5" aria-hidden="true" />
         {t.pins.heading}
       </h2>
-      <ul
+      <Rows
         aria-label={t.pins.section}
         className={
           cards
@@ -108,7 +109,7 @@ export function PinnedSection({
             </li>
           )
         })}
-      </ul>
+      </Rows>
     </section>
   )
 }

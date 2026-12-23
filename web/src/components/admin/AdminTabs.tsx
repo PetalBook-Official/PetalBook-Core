@@ -11,7 +11,7 @@ export function AdminTabs({
   label = tc.tabsLabel,
   replace,
 }: {
-  tabs: { key: string; label: string; to: string }[]
+  tabs: { key: string; label: string; to: string; preload?: () => void }[]
   active: string | undefined
   label?: string
   // The links replace the entry of the history instead of adding one (tabs inside a page, not pages of their own).
@@ -28,6 +28,9 @@ export function AdminTabs({
             <Link
               to={x.to}
               replace={replace}
+              onPointerEnter={x.preload}
+              onPointerDown={x.preload}
+              onFocus={x.preload}
               aria-current={x.key === active ? 'page' : undefined}
               className={`relative flex h-11 items-center px-3 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${x.key === active ? 'font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand' : 'text-muted-foreground hover:text-foreground'}`}
             >

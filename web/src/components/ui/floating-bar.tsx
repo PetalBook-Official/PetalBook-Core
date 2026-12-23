@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MS } from '@/lib/motion'
 import { exitGhostSwitch } from './exitGhost'
 
 // A bar that floats at the bottom of the screen while the page scrolls under it (the actions on ticked rows, the save
@@ -27,7 +28,7 @@ export function useFloatingBar(shown: boolean) {
 }
 
 // How long a bar takes to go (index.css, .pb-bar): it is out of the page after that.
-export const BAR_EXIT_MS = 180
+export const BAR_EXIT_MS = MS.fast
 
 // A bar that fades in with a slight rise and out again (the motion is CSS, `.pb-bar` by `data-state`). Wanted, it is
 // drawn open at once; no longer wanted, it stays `closed` for its exit and is then taken out of the page. While it goes

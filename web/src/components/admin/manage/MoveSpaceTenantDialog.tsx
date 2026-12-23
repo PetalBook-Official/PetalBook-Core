@@ -4,7 +4,7 @@ import { useStartSpaceMove, useSpaceMovePlan, useTenants } from '@/api/admin'
 import { keys, useSession } from '@/api/hooks'
 import { useJob } from '@/api/manage'
 import type { AdminSpace, SpaceMovePlan, User } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Reveal } from '@/components/ui/motion'
 import { administeredTenants } from '@/lib/access'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { formatBytes } from '@/lib/bytes'
@@ -115,43 +116,49 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
                   </option>
                 ))}
               </NativeSelect>
-              {tenants.isError && site && (
-                <p role="alert" className="text-xs text-destructive">
-                  {tmv.space.loadTargetsFailed}
-                </p>
-              )}
-              {!loading && !tenants.isError && home && options.length === 0 && (
-                <p className="text-xs text-muted-foreground">{tmv.space.noTargets}</p>
-              )}
-            </div>
-            {target && (
-              <>
-                <div className="grid gap-2" data-slot="move-owner">
-                  {data?.ownerRequired && <Badge className="w-fit">{tmv.space.ownerMark}</Badge>}
-                  <UserPicker
-                    label={tmv.space.owner}
-                    value={owner}
-                    onChange={setOwner}
-                    tenant={target === PERSONAL ? '' : target}
-                  />
-                  {!data?.ownerRequired && <p className="text-xs text-muted-foreground">{tmv.space.ownerOptional}</p>}
-                </div>
-                {plan.isError ? (
-                  <p role="alert" className="text-sm text-destructive" data-slot="move-plan-error">
-                    {tmv.space.checkFailed}: {manageError(plan.error, '')}
-                  </p>
-                ) : data && !plan.isFetching ? (
-                  <Plan plan={data} owner={owner} />
-                ) : (
-                  <p className="flex items-center gap-2 text-sm text-muted-foreground" data-slot="move-checking">
-                    <Spinner /> {tmv.space.checking}
+              <Reveal open={!!(tenants.isError && site)}>
+                {tenants.isError && site && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {tmv.space.loadTargetsFailed}
                   </p>
                 )}
-              </>
-            )}
+              </Reveal>
+              <Reveal open={!!(!loading && !tenants.isError && home && options.length === 0)}>
+                {!loading && !tenants.isError && home && options.length === 0 && (
+                  <p className="text-xs text-muted-foreground">{tmv.space.noTargets}</p>
+                )}
+              </Reveal>
+            </div>
+            <Reveal open={!!target}>
+              {target && (
+                <>
+                  <div className="grid gap-2" data-slot="move-owner">
+                    {data?.ownerRequired && <Badge className="w-fit">{tmv.space.ownerMark}</Badge>}
+                    <UserPicker
+                      label={tmv.space.owner}
+                      value={owner}
+                      onChange={setOwner}
+                      tenant={target === PERSONAL ? '' : target}
+                    />
+                    {!data?.ownerRequired && <p className="text-xs text-muted-foreground">{tmv.space.ownerOptional}</p>}
+                  </div>
+                  {plan.isError ? (
+                    <p role="alert" className="text-sm text-destructive" data-slot="move-plan-error">
+                      {tmv.space.checkFailed}: {manageError(plan.error, '')}
+                    </p>
+                  ) : data && !plan.isFetching ? (
+                    <Plan plan={data} owner={owner} />
+                  ) : (
+                    <p className="flex items-center gap-2 text-sm text-muted-foreground" data-slot="move-checking">
+                      <Spinner /> {tmv.space.checking}
+                    </p>
+                  )}
+                </>
+              )}
+            </Reveal>
           </div>
         )}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <DialogFooter>
           {running ? (
             <Button type="button" onClick={onClose} disabled={!finished}>

@@ -15,6 +15,8 @@ export const consoleZhCN = {
   collapse: '收起栏目',
   expand: '展开栏目',
   tabsLabel: '本栏目的页面',
+  // The list of the places the person administers cannot be read: in place of the page.
+  scopesFailed: '无法读取您的管理范围',
   // 侧栏「举报」项上的数字：超过处理时限的待处理举报；`max` 表示不少于该数。
   overdueReports: (n: number, max: number) => (n >= max ? `${max - 1} 条以上举报已超时` : `${n} 条举报已超时`),
   sections: {

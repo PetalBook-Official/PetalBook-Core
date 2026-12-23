@@ -31,6 +31,7 @@ import { spaceUrls } from '@/lib/urls'
 import { tp } from '@/i18n/publish'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, Rows, Swap } from '@/components/ui/motion'
 
 const a = tp.panel
 const SLUG = /^[a-z0-9-]{1,63}$/
@@ -72,23 +73,28 @@ export default function PublishingPanel() {
 function Body({ v }: { v: Publishing }) {
   const { manage } = useSpacePermissions()
   return (
-    <div className="grid gap-6">
-      {v.takenDown && (
-        <p role="alert" className={`rounded-lg border border-destructive/40 p-3 text-sm text-destructive ${CARD_EDGE}`}>
-          {(v.takenDown.by === 'site' ? a.takenDownBySite : a.takenDown)(v.takenDown.reason)}
-        </p>
-      )}
-      {v.notPublished > 0 && (
+    <div className="flex flex-col gap-6">
+      <Reveal open={!!v.takenDown}>
+        {v.takenDown && (
+          <p
+            role="alert"
+            className={`rounded-lg border border-destructive/40 p-3 text-sm text-destructive ${CARD_EDGE}`}
+          >
+            {(v.takenDown.by === 'site' ? a.takenDownBySite : a.takenDown)(v.takenDown.reason)}
+          </p>
+        )}
+      </Reveal>
+      <Reveal open={v.notPublished > 0}>
         <p role="alert" className={`rounded-lg border border-destructive/40 p-3 text-sm text-destructive ${CARD_EDGE}`}>
           {a.notPublished(v.notPublished)}
         </p>
-      )}
+      </Reveal>
       {!v.targets.site && !v.publish.site && !v.targets.githubPages && !v.publish.githubPages && (
         <SettingsNote>{a.targetOff}</SettingsNote>
       )}
       {!manage && <p className="text-xs text-muted-foreground">{a.noManage}</p>}
       <Form key={JSON.stringify(v.publish)} v={v} manage={manage} />
-      {v.githubPages && <GithubStatus g={v.githubPages} manage={manage} />}
+      <Reveal open={!!v.githubPages}>{v.githubPages && <GithubStatus g={v.githubPages} manage={manage} />}</Reveal>
       <PublicPages v={v} manage={manage} />
     </div>
   )
@@ -109,7 +115,11 @@ function Group({
   children: ReactNode
 }) {
   return (
-    <section aria-labelledby={id} className="grid gap-1" data-state={on === undefined ? undefined : on ? 'on' : 'off'}>
+    <section
+      aria-labelledby={id}
+      className="flex flex-col gap-1"
+      data-state={on === undefined ? undefined : on ? 'on' : 'off'}
+    >
       <div className="flex items-start justify-between gap-3 border-b pb-2">
         <div className="min-w-0">
           <h3 id={id} className="text-sm font-semibold">
@@ -235,13 +245,15 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
   }
   const anyOn = site || gh
   return (
-    <form onSubmit={submit} noValidate className="grid gap-6">
-      <p
-        role="status"
-        className={`rounded-lg border p-3 text-sm ${anyOn ? 'text-muted-foreground' : 'border-dashed bg-muted/40'} ${CARD_EDGE}`}
-      >
-        {anyOn ? a.stateOn : a.stateOff}
-      </p>
+    <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+      <Swap on={anyOn ? 'on' : 'off'}>
+        <p
+          role="status"
+          className={`rounded-lg border p-3 text-sm ${anyOn ? 'text-muted-foreground' : 'border-dashed bg-muted/40'} ${CARD_EDGE}`}
+        >
+          {anyOn ? a.stateOn : a.stateOff}
+        </p>
+      </Swap>
       <Group id="publishing-group-serving" title={a.groups.serving} help={a.groups.servingHelp} on={site}>
         <SettingsRows>
           <SettingsRow inline title={a.site} help={siteOff ? a.targetOff : a.siteHelp} controlId="publishing-site">
@@ -354,19 +366,21 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
             <Switch id="publishing-github" checked={gh} disabled={locked || ghOff} onCheckedChange={setGh} />
           </SettingsRow>
         </SettingsRows>
-        {gh && (
-          <GuideSwitch
-            initial={g0 === null ? 'guide' : 'form'}
-            guide={<GithubGuide f={github} manage={manage} saving={put.isPending} onSave={() => submit()} />}
-            form={<GithubForm f={github} />}
-          />
-        )}
+        <Reveal open={gh}>
+          {gh && (
+            <GuideSwitch
+              initial={g0 === null ? 'guide' : 'form'}
+              guide={<GithubGuide f={github} manage={manage} saving={put.isPending} onSave={() => submit()} />}
+              form={<GithubForm f={github} />}
+            />
+          )}
+        </Reveal>
       </Group>
-      {error && (
+      <Reveal open={!!error}>
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
-      )}
+      </Reveal>
       {manage && (
         <div>
           <Button
@@ -608,22 +622,29 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
   const now = usePublishGithubPages()
   const when = (iso: string) => new Date(iso).toLocaleString()
   return (
-    <section aria-labelledby="github-status" className="grid gap-2">
+    <section aria-labelledby="github-status" className="flex flex-col gap-2">
       <h3 id="github-status" className="border-b pb-2 text-sm font-semibold">
         {a.github.status}
       </h3>
-      <p className="text-sm" role="status">
-        {a.github.state[g.state]}
-      </p>
+      <Swap on={g.state}>
+        <p className="text-sm" role="status">
+          {a.github.state[g.state]}
+        </p>
+      </Swap>
       <p className="text-sm text-muted-foreground">
         {g.lastPush ? a.github.lastPush(when(g.lastPush.at), g.lastPush.files) : a.github.noPush}
       </p>
-      {g.lastError && (
-        <p role="alert" className={`rounded-lg border border-destructive/40 p-3 text-sm text-destructive ${CARD_EDGE}`}>
-          {a.github.lastError(g.lastError.message, g.lastError.attempts)}
-          {g.lastError.next && ` ${a.github.retryAt(when(g.lastError.next))}`}
-        </p>
-      )}
+      <Reveal open={!!g.lastError}>
+        {g.lastError && (
+          <p
+            role="alert"
+            className={`rounded-lg border border-destructive/40 p-3 text-sm text-destructive ${CARD_EDGE}`}
+          >
+            {a.github.lastError(g.lastError.message, g.lastError.attempts)}
+            {g.lastError.next && ` ${a.github.retryAt(when(g.lastError.next))}`}
+          </p>
+        )}
+      </Reveal>
       {g.pages.state === 'on' && g.pages.url && (
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">{a.github.site}</span>
@@ -639,15 +660,19 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
           </a>
         </p>
       )}
-      {g.pages.state === 'off' && <SettingsNote>{a.github.pagesOff}</SettingsNote>}
-      {g.pages.state === 'unknown' && <SettingsNote>{a.github.pagesUnknown}</SettingsNote>}
-      {g.pages.state === 'on' && g.pages.branch !== '' && g.pages.branch !== g.branch && (
+      <Reveal open={g.pages.state === 'off'}>
+        <SettingsNote>{a.github.pagesOff}</SettingsNote>
+      </Reveal>
+      <Reveal open={g.pages.state === 'unknown'}>
+        <SettingsNote>{a.github.pagesUnknown}</SettingsNote>
+      </Reveal>
+      <Reveal open={g.pages.state === 'on' && g.pages.branch !== '' && g.pages.branch !== g.branch}>
         <SettingsNote>{a.github.pagesBranch(g.pages.branch)}</SettingsNote>
-      )}
-      {g.notPublished.length > 0 && (
+      </Reveal>
+      <Reveal open={g.notPublished.length > 0}>
         <div className="grid gap-1" role="alert">
           <h4 className="text-sm font-medium">{a.github.notPublished}</h4>
-          <ul className="grid gap-1 text-sm">
+          <Rows className="grid gap-1 text-sm">
             {g.notPublished.map((n) => (
               <li key={n.path} className={`rounded-lg border p-2 ${CARD_EDGE}`}>
                 <span className="break-all font-mono text-xs">{n.path}</span>
@@ -655,9 +680,9 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
                 <span className="block text-muted-foreground">{a.github.leftOut[n.reason]}</span>
               </li>
             ))}
-          </ul>
+          </Rows>
         </div>
-      )}
+      </Reveal>
       <p className="text-xs text-muted-foreground">{a.github.removal}</p>
       {manage && (
         <div>
@@ -690,7 +715,7 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const pages = [...v.pages, ...extra].filter((p) => !gone.has(p.id))
   return (
-    <section aria-labelledby="published-pages" className="grid gap-2">
+    <section aria-labelledby="published-pages" className="flex flex-col gap-2">
       <h3 id="published-pages" className="border-b pb-2 text-sm font-semibold">
         {a.pages}
       </h3>
@@ -709,18 +734,15 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
           </a>
         </p>
       )}
-      {!v.serving && !v.githubPages && pages.length > 0 && !v.takenDown && (
+      <Reveal open={!v.serving && !v.githubPages && pages.length > 0 && !v.takenDown}>
         <p className="text-sm text-muted-foreground">{a.notServing}</p>
-      )}
-      {pages.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{a.pagesEmpty}</p>
-      ) : (
-        <ul className="divide-y divide-border/60">
-          {pages.map((p) => (
-            <Row key={p.id} space={space} p={p} manage={manage} onGone={() => setGone((g) => new Set(g).add(p.id))} />
-          ))}
-        </ul>
-      )}
+      </Reveal>
+      {pages.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{a.pagesEmpty}</p>}
+      <Rows className="divide-y divide-border/60 empty:hidden">
+        {pages.map((p) => (
+          <Row key={p.id} space={space} p={p} manage={manage} onGone={() => setGone((g) => new Set(g).add(p.id))} />
+        ))}
+      </Rows>
       {next && (
         <div>
           <Button

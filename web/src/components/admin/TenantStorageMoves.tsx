@@ -11,6 +11,7 @@ import { BulkDialog } from './manage/BulkDialog'
 import { JobBar } from './manage/JobProgress'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
+import { Reveal, Rows } from '@/components/ui/motion'
 import { tm } from '@/i18n/moves'
 import { ownTenantOf } from '@/lib/access'
 import { moveError } from '@/lib/moveError'
@@ -42,46 +43,53 @@ export function TenantStorageMoves() {
         <p className="text-sm" data-slot="moves-effective">
           {tm.effective((tm.where as Record<string, string>)[eff.mode] ?? eff.mode)}
         </p>
-        {!eff.usable && <Notice slot="moves-unusable">{tm.unusable}</Notice>}
+        <Reveal open={!eff.usable}>{!eff.usable && <Notice slot="moves-unusable">{tm.unusable}</Notice>}</Reveal>
         {eff.usable && items.length === 0 && (
-          <p className="text-sm text-muted-foreground" data-slot="moves-empty">
+          <p className="pb-fade text-sm text-muted-foreground" data-slot="moves-empty">
             {tm.empty}
           </p>
         )}
-        {eff.usable && movable.length > 0 && (
-          <div>
-            <Button
-              type="button"
-              data-slot="moves-all"
-              onClick={() =>
-                setBulk({ ids: movable.map((i) => i.space.id), mode: movable[0].to as 'tenant' | 'server' | 'site' })
-              }
-            >
-              <ArrowRightLeft aria-hidden="true" />
-              {more ? tm.moveShown(movable.length) : tm.moveAll}
-            </Button>
-          </div>
-        )}
-        {eff.usable && items.length > 0 && (
-          <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border" data-slot="moves-list">
+        <Reveal open={!!(eff.usable && movable.length > 0)}>
+          {eff.usable && movable.length > 0 && (
+            <div>
+              <Button
+                type="button"
+                data-slot="moves-all"
+                onClick={() =>
+                  setBulk({ ids: movable.map((i) => i.space.id), mode: movable[0].to as 'tenant' | 'server' | 'site' })
+                }
+              >
+                <ArrowRightLeft aria-hidden="true" />
+                {more ? tm.moveShown(movable.length) : tm.moveAll}
+              </Button>
+            </div>
+          )}
+        </Reveal>
+        {eff.usable && (
+          <Rows
+            className="divide-y divide-border/60 overflow-hidden rounded-lg border empty:hidden"
+            data-slot="moves-list"
+          >
             {items.map((i) => (
               <MoveRow key={i.space.id} item={i} />
             ))}
-          </ul>
+          </Rows>
         )}
-        {eff.usable && more && (
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={moves.isFetchingNextPage}
-              onClick={() => void moves.fetchNextPage()}
-            >
-              {moves.isFetchingNextPage ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-              {tm.loadMore}
-            </Button>
-          </div>
-        )}
+        <Reveal open={!!(eff.usable && more)}>
+          {eff.usable && more && (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={moves.isFetchingNextPage}
+                onClick={() => void moves.fetchNextPage()}
+              >
+                {moves.isFetchingNextPage ? <Spinner /> : <RefreshCw aria-hidden="true" />}
+                {tm.loadMore}
+              </Button>
+            </div>
+          )}
+        </Reveal>
       </SettingsSection>
       {bulk && (
         <BulkDialog

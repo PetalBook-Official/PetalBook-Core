@@ -6,6 +6,9 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
+  useLayoutEffect,
+  type RefObject,
 } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { Link, NavLink, useLocation } from 'react-router'
@@ -68,6 +71,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { Reveal, Rows, useOpening } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { boundedNodes, SIDEBAR_FOLDER_ENTRIES } from '@/lib/folderList'
 import { loadOpen, pruneOpen, saveOpen, setOpen, type OpenState } from '@/lib/sidebarOpen'
@@ -123,21 +127,22 @@ function SearchBox() {
 function QuickNoteButton() {
   const { open, available } = useQuickCapture()
   const { write } = useSpacePermissions()
-  // A note is a page: it needs `write`.
-  if (!write) return null
+  // A note is a page: it needs `write`, which is known a moment after the sidebar is there.
   return (
-    <button
-      type="button"
-      disabled={!available}
-      onClick={open}
-      className="flex h-8 w-full touch-hit-y items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm outline-none pointer-coarse:h-9 transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
-    >
-      <PenLine className="size-4 text-muted-foreground" />
-      <span className="flex-1 text-left">{t.nav.quickNote}</span>
-      <kbd className="pointer-events-none hidden rounded border bg-muted px-1 font-sans text-[10px] text-muted-foreground md:inline">
-        {isMac ? '⌥⇧N' : 'Alt+Shift+N'}
-      </kbd>
-    </button>
+    <Reveal open={write} className="shrink-0">
+      <button
+        type="button"
+        disabled={!available}
+        onClick={open}
+        className="flex h-8 w-full touch-hit-y items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm outline-none pointer-coarse:h-9 transition-colors hover:bg-sidebar-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+      >
+        <PenLine className="size-4 text-muted-foreground" />
+        <span className="flex-1 text-left">{t.nav.quickNote}</span>
+        <kbd className="pointer-events-none hidden rounded border bg-muted px-1 font-sans text-[10px] text-muted-foreground md:inline">
+          {isMac ? '⌥⇧N' : 'Alt+Shift+N'}
+        </kbd>
+      </button>
+    </Reveal>
   )
 }
 
@@ -369,9 +374,10 @@ function FolderBranch({
   const extra =
     !loading && cur && cur.folder === path && !shown.some((p) => p.id === cur.id) && pages > shown.length ? cur : null
   // Counted from the tree, so it holds while the pages are read; a failed read leaves them all to the folder's page.
-  const more = loading ? 0 : subfolders.length - kids.shown.length + Math.max(0, pages - shown.length - (extra ? 1 : 0))
+  const listed = loading ? Math.min(room, pages) : shown.length + (extra ? 1 : 0)
+  const more = subfolders.length - kids.shown.length + Math.max(0, pages - listed)
   return (
-    <ul role="group" className="flex min-w-0 flex-col gap-1 pt-1 pointer-coarse:gap-0 pointer-coarse:pt-0">
+    <Rows role="group" className="flex min-w-0 flex-col gap-1 pt-1 pointer-coarse:gap-0 pointer-coarse:pt-0">
       {kids.shown.map((c) => (
         <FolderRow key={c.path} node={c} depth={depth + 1} level={level + 1} ctx={ctx} />
       ))}
@@ -387,13 +393,15 @@ function FolderBranch({
           ctx={ctx}
         />
       )}
-      {loading && (
-        <li role="none" aria-hidden="true">
-          <Skeleton className="mx-2 h-6" />
-        </li>
-      )}
+      {/* As many as will come, each as tall as a row: the tree says how many pages the folder has. */}
+      {loading &&
+        Array.from({ length: Math.min(room, pages) }, (_, i) => (
+          <li key={`wait-${i}`} role="none" aria-hidden="true" className="flex h-8 items-center pointer-coarse:h-11">
+            <Skeleton className="mx-2 h-5 flex-1" />
+          </li>
+        ))}
       {more > 0 && <MoreRow path={path} depth={depth + 1} level={level + 1} count={more} ctx={ctx} />}
-    </ul>
+    </Rows>
   )
 }
 
@@ -474,7 +482,9 @@ function FolderItem({
             data-touch-free=""
             className="absolute top-1.5 left-(--cl) z-10 flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground pointer-coarse:top-0 pointer-coarse:left-(--clc) pointer-coarse:size-11 pointer-coarse:rounded-none"
           >
-            <ChevronRight className={`size-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
+            <ChevronRight
+              className={`size-3.5 transition-transform duration-base ease-move ${open ? 'rotate-90' : ''}`}
+            />
           </button>
         )}
         <SidebarMenuButton
@@ -512,7 +522,7 @@ function FolderItem({
         </SidebarMenuButton>
         <SidebarMenuBadge>{count}</SidebarMenuBadge>
       </div>
-      {open && (
+      <Reveal open={open}>
         <FolderBranch
           path={path}
           depth={depth}
@@ -521,7 +531,7 @@ function FolderItem({
           subfolders={isRoot ? [] : subfolders}
           ctx={ctx}
         />
-      )}
+      </Reveal>
     </li>
   )
 }
@@ -532,7 +542,10 @@ function onTreeKey(e: KeyboardEvent<HTMLElement>, ctx: TreeCtx) {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
   const row = (e.target as HTMLElement).closest<HTMLElement>('[data-tree-row]')
   if (!row) return
-  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-tree-row]')]
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-tree-row]')].filter(
+    // Not those of a folder that is closing.
+    (r) => !r.closest('[inert]'),
+  )
   const at = rows.indexOf(row)
   const path = row.dataset.treePath
   const expanded = row.getAttribute('aria-expanded')
@@ -554,7 +567,7 @@ function onTreeKey(e: KeyboardEvent<HTMLElement>, ctx: TreeCtx) {
       if (path === undefined || expanded === null) return
       e.preventDefault()
       if (expanded === 'false') ctx.expand(path)
-      else go(item?.querySelector<HTMLElement>(':scope > [role="group"] [data-tree-row]'))
+      else go(item?.querySelector<HTMLElement>('[role="group"] [data-tree-row]'))
       return
     case 'ArrowLeft':
       if (path !== undefined && expanded === 'true') {
@@ -719,7 +732,7 @@ function TagCloud({ activeTag }: { activeTag: string | null }) {
   }, [tags, activeTag])
   if (tags.length === 0) return null
   return (
-    <div className="grid gap-1.5 pointer-coarse:gap-2">
+    <div className="grid gap-1.5 pb-fade pointer-coarse:gap-2">
       <TagColorMenu colorOf={(tag) => colors.get(tag)} className="px-2">
         <div className={`flex flex-wrap gap-1.5 ${PILL_GROUP}`} role="list" aria-label={t.nav.tags}>
           {shown.map((tag) => (
@@ -802,7 +815,21 @@ export function ExitViewButton({ user, leave }: { user: string; leave?: (back: s
   )
 }
 
-export function AppSidebar() {
+// The sidebar's surface. It is the administration's too: there the app's own contents are gone, the administration puts
+// its sections in it (`children` is their place), and folded it keeps a rail of icons instead of leaving.
+export function AppSidebar({ app = true, children }: { app?: boolean; children?: ReactNode }) {
+  // How far down the app's contents were when the administration took their place: they come back there. Of one space.
+  const left = useRef({ space: '', y: 0 })
+  return (
+    // Below the banner of a view as a person, in its tab (0 otherwise).
+    <Sidebar collapsible={app ? 'offcanvas' : 'icon'} className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
+      {app && <AppSidebarContent left={left} />}
+      {children}
+    </Sidebar>
+  )
+}
+
+function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: number }> }) {
   const { pathname } = useLocation()
   const urls = useUrls()
   const session = useSession().data
@@ -817,6 +844,16 @@ export function AppSidebar() {
   const activeTag = pathAfter(pathname, `${urls.base}/t`)
   const current = spaces.find((s) => s.id === id)
   const spaceName = current?.name
+  // Another space's folders and tags fade in, also when they are at hand.
+  const content = useRef<HTMLDivElement>(null)
+  useOpening(id ?? '', content)
+  useLayoutEffect(() => {
+    const el = content.current
+    if (el && id && left.current.space === id) el.scrollTop = left.current.y
+    return () => {
+      if (el && id) left.current = { space: id, y: el.scrollTop }
+    }
+  }, [id, left, content])
   // On a phone the sidebar is a drawer with the space and its folders: the note, the search, the person and what is with
   // them are in the bar at the bottom of the screen (BottomBar) and on its page "Me".
   const { isMobile } = useSidebar()
@@ -844,8 +881,7 @@ export function AppSidebar() {
   )
 
   return (
-    // Below the banner of a view as a person, in its tab (0 otherwise).
-    <Sidebar className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
+    <>
       <SidebarHeader className={`gap-3 p-3 pb-1 ${tall ? 'pt-0' : ''}`}>
         <div
           data-slot="sidebar-head"
@@ -870,7 +906,7 @@ export function AppSidebar() {
           </>
         )}
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent ref={content}>
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
@@ -970,6 +1006,6 @@ export function AppSidebar() {
           </div>
         </SidebarFooter>
       )}
-    </Sidebar>
+    </>
   )
 }

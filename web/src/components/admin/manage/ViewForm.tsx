@@ -3,7 +3,7 @@ import { Eye } from 'lucide-react'
 import { manageApi } from '@/api/manage'
 import { useQueryClient } from '@tanstack/react-query'
 import { keys } from '@/api/hooks'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -67,7 +67,7 @@ export function ViewForm({
         />
         <p className="text-xs text-muted-foreground">{tg.view.reasonHelp}</p>
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <div className="flex justify-end gap-2">
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>

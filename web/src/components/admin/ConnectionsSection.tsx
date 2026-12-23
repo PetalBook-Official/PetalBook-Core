@@ -15,7 +15,7 @@ import {
 } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { AdminGitHub } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -168,7 +168,7 @@ export function AddGitHubProvider({ org = false, onDone }: { org?: boolean; onDo
         inputMode="url"
         className="w-full min-w-0"
       />
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={create.isPending}>
           {create.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
@@ -277,7 +277,7 @@ function MadeButNotSaved({ id, org, slug, pending }: { id: string; org: boolean;
           </Button>
         </div>
       )}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
     </div>
   )
 }
@@ -424,7 +424,7 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
   const form = (
     <form className="grid grid-cols-1 gap-4" onSubmit={(e) => void submit(e)} noValidate>
       {keyFields}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={save.isPending}>
           {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
@@ -470,7 +470,7 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
       body: (
         <>
           <p>{g.fill.body}</p>
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
         </>
       ),
       children: keyFields,
@@ -668,7 +668,7 @@ function CreateApp({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
         />
       </div>
       {inUse && <p className="text-xs text-muted-foreground">{tg.admin.createInUse}</p>}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" disabled={start.isPending || inUse} onClick={() => void go()}>
           {start.isPending ? <Spinner /> : <Plus aria-hidden="true" />}

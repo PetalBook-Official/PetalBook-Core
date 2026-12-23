@@ -1,3 +1,5 @@
+import { adminPreload } from '@/lib/preload'
+import { isAdminPath } from '@/lib/realm'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Download, Trash2 } from 'lucide-react'
@@ -15,7 +17,6 @@ import {
 import { applySession } from '@/api/hooks'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
 import { fitScreen } from '@/components/admin/manage/shared'
 import { Button } from '@/components/ui/button'
 import {
@@ -39,6 +40,7 @@ import { useSettingsLink } from './useSettings'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { CARD_EDGE } from '@/lib/density'
 import { Radio } from '@/components/ui/radio'
+import { Reveal } from '@/components/ui/motion'
 
 // Delete account (docs/api.md, "Deleting your own account"), at the bottom of the profile: what deleting does, what
 // keeps it from being done now (each with where to fix it), a way to export one's data first, and a dialog that shows
@@ -53,16 +55,27 @@ export function DeleteAccountSection({ username }: { username: string }) {
   const blocked = (p?.blockers.length ?? 0) > 0
   return (
     <SettingsSection title={tda.title} id="delete-account-heading">
-      <div className="grid gap-3 text-sm" data-slot="delete-account">
+      <div className="flex flex-col gap-3 text-sm" data-slot="delete-account">
         <p>{tda.intro}</p>
-        {p && <p className="text-muted-foreground">{tda.grace(p.graceDays)}</p>}
-        {plan.isPending ? (
-          <SectionSkeleton />
-        ) : plan.isError && !p ? (
-          <ErrorState message={t.fmt.labeled(tda.loadFailed, plan.error.message)} onRetry={() => void plan.refetch()} />
-        ) : (
-          blocked && <Blockers blockers={p!.blockers} />
-        )}
+        {/* The line has its room while the number of days is read. */}
+        <p
+          key={p ? 'grace' : 'wait'}
+          className={`text-muted-foreground ${p ? 'pb-fade' : 'invisible'}`}
+          aria-hidden={!p}
+        >
+          {tda.grace(p?.graceDays ?? 30)}
+        </p>
+        {/* Mostly nothing keeps the deletion from being done: what does opens its room. */}
+        <Reveal open={(plan.isError && !p) || blocked}>
+          {plan.isError && !p ? (
+            <ErrorState
+              message={t.fmt.labeled(tda.loadFailed, plan.error.message)}
+              onRetry={() => void plan.refetch()}
+            />
+          ) : (
+            blocked && <Blockers blockers={p!.blockers} />
+          )}
+        </Reveal>
         <p className="text-muted-foreground">{tda.exportHelp}</p>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -135,6 +148,7 @@ function BlockerLink({ to, children }: { to: string; children: string }) {
   return (
     <Link
       to={to}
+      {...(isAdminPath(to) ? adminPreload : null)}
       {...(to.startsWith('/settings/') ? link : null)}
       className="inline-flex min-h-6 items-center text-primary underline underline-offset-4 touch-hit"
     >
@@ -191,7 +205,7 @@ function DeleteAccountDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={`${fitScreen} sm:max-w-xl`} data-slot="delete-account-dialog">
         <form
-          className="grid gap-4"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault()
             void confirm()
@@ -208,7 +222,7 @@ function DeleteAccountDialog({
               {(['scheduled', 'now'] as const).map((m) => (
                 <label
                   key={m}
-                  className={`${CHECK_LABEL} cursor-pointer touch-hit-y gap-x-3 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${mode === m ? (m === 'now' ? 'border-destructive bg-destructive/5' : 'border-brand bg-brand/5') : ''} ${CARD_EDGE}`}
+                  className={`${CHECK_LABEL} cursor-pointer touch-hit-y gap-x-3 rounded-lg border px-3 py-2 text-sm transition-colors duration-fast has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${mode === m ? (m === 'now' ? 'border-destructive bg-destructive/5' : 'border-brand bg-brand/5') : ''} ${CARD_EDGE}`}
                 >
                   <Radio
                     name="delete-account-mode"
@@ -240,7 +254,9 @@ function DeleteAccountDialog({
             />
           </div>
           <p className="text-xs text-muted-foreground">{tda.verifyNote}</p>
-          <FormMessage>{error}</FormMessage>
+          <Reveal open={!!error}>
+            <FormMessage>{error}</FormMessage>
+          </Reveal>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {tda.cancel}

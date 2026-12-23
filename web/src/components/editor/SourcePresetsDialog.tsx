@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { DEFAULT_SOURCES } from '@/lib/sources'
 import { t } from '@/i18n'
+import { Reveal } from '@/components/ui/motion'
 
 // The presets the input suggests (after the sources pages already use): one to a line, kept in the space's space.yml.
 // Emptied, the space goes back to the defaults of the language.
@@ -39,7 +40,7 @@ export function SourcePresetsDialog({
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="flex flex-col">
         <DialogHeader>
           <DialogTitle>{t.sources.presetsTitle}</DialogTitle>
           <DialogDescription>{t.sources.presetsHelp}</DialogDescription>
@@ -51,11 +52,11 @@ export function SourcePresetsDialog({
           aria-label={t.sources.presetsTitle}
           className="rounded-lg border bg-transparent p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
-        {error && (
+        <Reveal open={!!error}>
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
-        )}
+        </Reveal>
         <DialogFooter className="gap-2 sm:justify-between">
           <Button
             type="button"

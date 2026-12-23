@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useJoinDecision, useJoinRequests } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { JoinRequest, JoinRequestState } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -126,14 +126,14 @@ export function JoinRequests({
       id={id}
       aria-labelledby={heading ? `${id}-title` : undefined}
       aria-label={heading ? undefined : tr.title}
-      className="min-w-0 space-y-3"
+      className="flex min-w-0 flex-col gap-3"
     >
       {heading && (
         <h2 id={`${id}-title`} className="text-base font-semibold">
           {tr.title}
         </h2>
       )}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <div data-slot="join-requests" className="min-w-0">
         <DataTable
           toolbar={

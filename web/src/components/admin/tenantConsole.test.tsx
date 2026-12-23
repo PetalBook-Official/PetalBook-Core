@@ -35,10 +35,15 @@ const routes = (
 
 let tenant = ''
 let person = ''
-async function open(path: (id: string) => string, scene?: (d: FixtureData, tenantId: string) => void) {
+async function open(
+  path: (id: string) => string,
+  scene?: (d: FixtureData, tenantId: string) => void,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+) {
   await m?.unmount()
   m = await mount(routes, {
     signIn: true,
+    delay,
     fixtures: {
       mode: 'accounts',
       empty: true,
@@ -60,6 +65,31 @@ const isPeople = (url: string) => url.startsWith('/api/users') || /^\/api\/admin
 const scoped = () => m!.requests.filter((r) => r.scope)
 
 describe("the console in a tenant's scope", () => {
+  it('draws its sections, the scope’s name, the title and the tabs while the organization is read', async () => {
+    let answer = () => {}
+    const held = new Promise<void>((r) => (answer = r))
+    await open(
+      (id) => `/admin/t/${id}/users/all`,
+      // Listed among the places the person may act in, so its name is known before it is read.
+      (d, id) => void d.admin.scopeTenants.push(id),
+      (_, url) => (/^\/api\/admin\/tenants\/[^/]+$/.test(url) ? held : 0),
+    )
+    await settle(() => document.querySelector('[data-slot="scope-current"]')?.textContent === 'Acme', 'the scope')
+    expect(sidebarLinks()).toContain(tc.sections.users)
+    expect(document.querySelector('h1')?.textContent).toBe(tc.sections.users)
+    expect(document.querySelector(`nav[aria-label="${tc.tabsLabel}"]`)).not.toBeNull()
+    expect(document.title).not.toContain(`${tc.title} · ${tc.title}`)
+    expect(document.querySelector('[data-skeleton="admin-frame"]')).toBeNull()
+    expect(document.querySelector('[data-skeleton="admin-content"]')).not.toBeNull()
+    // Nothing of the page is asked for until the organization is there.
+    expect(m!.requests.filter((r) => isPeople(r.url))).toEqual([])
+    const layout = document.querySelector('[data-slot="admin-layout"]')
+    await act(async () => answer())
+    await settle(() => m!.requests.some((r) => isPeople(r.url)), 'the people')
+    expect(document.querySelector('[data-slot="admin-layout"]')).toBe(layout)
+    expect(document.querySelector('[data-skeleton="admin-content"]')).toBeNull()
+  })
+
   it('sends the scope header on administration calls from /admin/t/<id> and nowhere else', async () => {
     await open((id) => `/admin/t/${id}/users/all`)
     await settle(() => m!.requests.some((r) => isPeople(r.url)), 'the people')

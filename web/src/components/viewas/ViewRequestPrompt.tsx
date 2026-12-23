@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { tsg } from '@/i18n/safeguards'
 import { absoluteTime } from '@/lib/time'
+import { Reveal } from '@/components/ui/motion'
 
 // The person's side of an administrator's view that asks first (docs/api.md, "Administrators' views of people"): while
 // a request waits for their answer a dialog offers Agree and Decline. It is read when the app loads and again when the
@@ -55,8 +56,14 @@ export function ViewRequestPrompt() {
             {next.reason}
           </p>
         )}
-        <p className="text-xs text-muted-foreground">{tsg.consent.deadline(absoluteTime(next.startsAt))}</p>
-        <FormMessage>{error}</FormMessage>
+        <div className="flex flex-col">
+          <p className="text-xs text-muted-foreground">{tsg.consent.deadline(absoluteTime(next.startsAt))}</p>
+          <Reveal open={!!error}>
+            <div className="pt-4">
+              <FormMessage>{error}</FormMessage>
+            </div>
+          </Reveal>
+        </div>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => setLater(new Set([...later, next.id]))}>
             {tsg.consent.later}

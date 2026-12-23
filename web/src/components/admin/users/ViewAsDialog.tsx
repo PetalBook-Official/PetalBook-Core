@@ -3,7 +3,7 @@ import { manageApi } from '@/api/manage'
 import { ApiError } from '@/api/client'
 import { approvalOf, safeguardsApi } from '@/api/safeguards'
 import type { ViewAsStart } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
@@ -177,7 +177,7 @@ export function ViewAsDialog({
               />
               <p className="text-xs text-muted-foreground">{tc.person.viewAsDialog.reasonHelp}</p>
             </div>
-            <FormMessage>{error}</FormMessage>
+            <FormNotice>{error}</FormNotice>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 {tc.person.viewAsDialog.cancel}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
@@ -10,6 +10,7 @@ import type { DailyAnswer, DailyQuote } from '@/api/types'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { Button } from '@/components/ui/button'
 import { touchHit } from '@/lib/touch'
+import { Reveal, useOpening } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { lang, t } from '@/i18n'
 import { th } from '@/i18n/home'
@@ -42,6 +43,12 @@ export function Attribution({ author, source }: { author?: string; source?: stri
 // the administrators gave, with where it is from. Nothing is drawn when there is nothing to show, and the only
 // request is the one for the text; "another" asks for the next one and only changes this browser.
 export function DailyBlock({ now }: { now: Date }) {
+  const text = useDailyText(now)
+  // Room is kept for it while it is read; when there is none, what is below comes up.
+  return <Reveal open={text !== null}>{text}</Reveal>
+}
+
+function useDailyText(now: Date): ReactNode {
   const { date, tz } = dayOf(now)
   const [skip, setSkip] = useState(0)
   const query = useDaily(date, tz, skip, lang)
@@ -49,6 +56,8 @@ export function DailyBlock({ now }: { now: Date }) {
   const urls = useUrls()
   const openSettings = useOpenSettings()
   const data: DailyAnswer | undefined = query.data
+
+  const words = useOpening<HTMLElement>(String(skip))
 
   // Another text is read first and only shown when it came: asked for too often, or with the interface down, the
   // one on screen stays and the person is told.
@@ -100,7 +109,7 @@ export function DailyBlock({ now }: { now: Date }) {
   const waiting = asking
 
   return (
-    <figure className="grid max-w-xl gap-2" data-slot="daily" aria-label={th.daily.label}>
+    <figure ref={words} className="grid max-w-xl gap-2" data-slot="daily" aria-label={th.daily.label}>
       {data.page ? (
         <Link
           to={urls.page(data.page.id)}
@@ -129,7 +138,7 @@ export function DailyBlock({ now }: { now: Date }) {
           }
         />
       )}
-      <figcaption className="flex items-center gap-2 text-xs text-muted-foreground">
+      <figcaption data-stands="all" className="flex items-center gap-2 text-xs text-muted-foreground">
         {more && (
           <Button
             variant="ghost"

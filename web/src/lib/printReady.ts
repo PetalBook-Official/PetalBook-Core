@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { inPhoneApp, printsHere } from '@/lib/shell'
 
 // What printing waits for, and the light colors it needs.
 //
@@ -64,10 +65,11 @@ export function printReady(root: ParentNode, timeoutMs = PRINT_WAIT_MS): Promise
   })
 }
 
-// Whether this window can print: `print` is there, and it is not an installed web app on an iPhone or iPad, where it
-// does nothing in some versions of the system.
+// Whether this window can print: not in a phone's app whose shell does not print (lib/shell), and not in an installed web
+// app on an iPhone or iPad, where `print` does nothing in some versions of the system.
 export function canPrint(): boolean {
-  if (typeof window.print !== 'function') return false
+  if (!printsHere()) return false
+  if (inPhoneApp()) return true
   const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
   return !standalone
 }

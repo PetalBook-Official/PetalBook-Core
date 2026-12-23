@@ -30,6 +30,7 @@ import { ts } from '@/i18n/storage'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { Radio } from '@/components/ui/radio'
+import { Arrive, Reveal } from '@/components/ui/motion'
 
 // A name for a repository from the name of a space: letters, digits and the few
 // marks GitHub keeps; everything else becomes a hyphen. Only a suggestion.
@@ -333,7 +334,7 @@ function NewSpaceForm({
 
   return (
     <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto">
-      <form className="grid min-w-0 grid-cols-1 gap-4" onSubmit={(e) => void submit(e)} noValidate>
+      <form className="flex min-w-0 flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <DialogHeader>
           <DialogTitle>{t.spaces.newTitle}</DialogTitle>
           <DialogDescription>{t.spaces.nameHelp}</DialogDescription>
@@ -352,7 +353,7 @@ function NewSpaceForm({
         />
 
         {(places.length > 1 || (!canServer && canOwn && places.length > 0)) && (
-          <fieldset className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border p-3">
+          <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 pb-fade">
             <legend className="px-1 text-xs text-muted-foreground">{tg.newSpace.legend}</legend>
             {canServer && (
               <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
@@ -433,8 +434,8 @@ function NewSpaceForm({
               </label>
             )}
 
-            {useRepo && (
-              <div className="grid min-w-0 grid-cols-1 gap-3">
+            <Reveal open={useRepo}>
+              <div className="flex min-w-0 flex-col gap-3">
                 {bucketChoice && rule && (
                   <fieldset className="grid min-w-0 gap-1" data-slot="assets-place">
                     <legend className="mb-1 text-sm font-medium">{ts.assets.newSpaceWhere}</legend>
@@ -490,86 +491,94 @@ function NewSpaceForm({
                     </span>
                   </label>
                 )}
-                {owners.isPending ? (
-                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Spinner />
-                    {tg.newSpace.loadingOwners}
-                  </p>
-                ) : owners.isError ? (
-                  <p role="alert" className="text-sm text-destructive break-words">
-                    {t.fmt.labeled(tg.newSpace.ownersFailed, owners.error.message)}
-                  </p>
-                ) : list.length === 0 ? (
-                  <div className="grid grid-cols-1 gap-2 text-sm">
-                    <p className="text-muted-foreground">{tg.newSpace.ownerNone}</p>
-                    {provider?.userAuthorization && !connected && (
-                      <div>
-                        <Button type="button" variant="outline" onClick={() => void connect()}>
-                          {tg.newSpace.connect}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="grid min-w-0 grid-cols-1 gap-1.5">
-                    <Label htmlFor="new-space-owner">{tg.newSpace.owner}</Label>
-                    <NativeSelect
-                      id="new-space-owner"
-                      value={chosen?.login ?? ''}
-                      onChange={(e) => setOwner(e.target.value)}
-                    >
-                      {list.map((o) => (
-                        <option key={o.login} value={o.login}>
-                          {o.login}
-                          {o.type === 'Organization' ? ` · ${tg.newSpace.organization}` : ''}
-                          {o.needsInstall ? ` · ${tg.newSpace.needsInstall}` : ''}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                    {owners.hasNextPage && (
-                      <div>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          disabled={owners.isFetchingNextPage}
-                          onClick={() => void owners.fetchNextPage()}
-                        >
-                          {owners.isFetchingNextPage ? <Spinner /> : null}
-                          {tg.newSpace.moreOwners}
-                        </Button>
-                      </div>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {chosen?.via === 'app' ? tg.newSpace.viaApp : tg.newSpace.viaUser}
+                <Arrive
+                  waiting={
+                    owners.isPending && (
+                      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Spinner />
+                        {tg.newSpace.loadingOwners}
+                      </p>
+                    )
+                  }
+                >
+                  {owners.isError ? (
+                    <p role="alert" className="text-sm text-destructive break-words">
+                      {t.fmt.labeled(tg.newSpace.ownersFailed, owners.error.message)}
                     </p>
-                    {chosen?.needsInstall && (
-                      <div className="grid grid-cols-1 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm">
-                        <p className="break-words">{tg.newSpace.needsInstallHelp(chosen.login)}</p>
+                  ) : list.length === 0 ? (
+                    <div className="grid grid-cols-1 gap-2 text-sm">
+                      <p className="text-muted-foreground">{tg.newSpace.ownerNone}</p>
+                      {provider?.userAuthorization && !connected && (
                         <div>
-                          <Button type="button" variant="outline" size="sm" onClick={() => void connect()}>
-                            {tg.newSpace.installOnMine}
-                          </Button>{' '}
+                          <Button type="button" variant="outline" onClick={() => void connect()}>
+                            {tg.newSpace.connect}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="grid min-w-0 grid-cols-1 gap-1.5">
+                      <Label htmlFor="new-space-owner">{tg.newSpace.owner}</Label>
+                      <NativeSelect
+                        id="new-space-owner"
+                        value={chosen?.login ?? ''}
+                        onChange={(e) => setOwner(e.target.value)}
+                      >
+                        {list.map((o) => (
+                          <option key={o.login} value={o.login}>
+                            {o.login}
+                            {o.type === 'Organization' ? ` · ${tg.newSpace.organization}` : ''}
+                            {o.needsInstall ? ` · ${tg.newSpace.needsInstall}` : ''}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                      {owners.hasNextPage && (
+                        <div>
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
-                            disabled={recheck.isPending}
-                            onClick={() => recheck.mutate()}
+                            disabled={owners.isFetchingNextPage}
+                            onClick={() => void owners.fetchNextPage()}
                           >
-                            {recheck.isPending ? <Spinner /> : null}
-                            {recheck.isPending ? tg.newSpace.checkingAgain : tg.newSpace.checkAgain}
+                            {owners.isFetchingNextPage ? <Spinner /> : null}
+                            {tg.newSpace.moreOwners}
                           </Button>
-                          {recheck.isError && (
-                            <span role="alert" className="ml-2 text-xs text-destructive">
-                              {tg.newSpace.checkFailed}
-                            </span>
-                          )}
                         </div>
-                      </div>
-                    )}
-                  </div>
-                )}
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        {chosen?.via === 'app' ? tg.newSpace.viaApp : tg.newSpace.viaUser}
+                      </p>
+                      <Reveal open={!!chosen?.needsInstall}>
+                        {chosen?.needsInstall && (
+                          <div className="grid grid-cols-1 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm">
+                            <p className="break-words">{tg.newSpace.needsInstallHelp(chosen.login)}</p>
+                            <div>
+                              <Button type="button" variant="outline" size="sm" onClick={() => void connect()}>
+                                {tg.newSpace.installOnMine}
+                              </Button>{' '}
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={recheck.isPending}
+                                onClick={() => recheck.mutate()}
+                              >
+                                {recheck.isPending ? <Spinner /> : null}
+                                {recheck.isPending ? tg.newSpace.checkingAgain : tg.newSpace.checkAgain}
+                              </Button>
+                              {recheck.isError && (
+                                <span role="alert" className="ml-2 text-xs text-destructive">
+                                  {tg.newSpace.checkFailed}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </Reveal>
+                    </div>
+                  )}
+                </Arrive>
 
                 <Field
                   label={tg.newSpace.repoName}
@@ -592,7 +601,7 @@ function NewSpaceForm({
                     <span className="block text-xs text-muted-foreground">{tg.newSpace.privateHelp}</span>
                   </span>
                 </label>
-                <div className="grid min-w-0 grid-cols-1 gap-1.5">
+                <div className="flex min-w-0 flex-col gap-1.5">
                   <Label htmlFor="new-space-description">{tg.newSpace.description}</Label>
                   <Textarea
                     id="new-space-description"
@@ -603,30 +612,34 @@ function NewSpaceForm({
                     className="w-full min-w-0"
                     aria-invalid={fieldError.description ? true : undefined}
                   />
-                  {fieldError.description && <p className="text-xs text-destructive">{fieldError.description}</p>}
+                  <Reveal open={!!fieldError.description}>
+                    <p className="text-xs text-destructive">{fieldError.description}</p>
+                  </Reveal>
                 </div>
-                {taken && chosen && (
-                  <div className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
-                    <p className="break-words">{tg.newSpace.takenAsk(`${chosen.login}/${repo.trim()}`)}</p>
-                    <div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        onClick={(e) => void submit(e, { owner: chosen.login, name: repo.trim() })}
-                      >
-                        {tg.newSpace.useExisting}
-                      </Button>
+                <Reveal open={taken && !!chosen}>
+                  {taken && chosen && (
+                    <div className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
+                      <p className="break-words">{tg.newSpace.takenAsk(`${chosen.login}/${repo.trim()}`)}</p>
+                      <div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={(e) => void submit(e, { owner: chosen.login, name: repo.trim() })}
+                        >
+                          {tg.newSpace.useExisting}
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </Reveal>
               </div>
-            )}
+            </Reveal>
           </fieldset>
         )}
 
-        {places.length === 0 && (
+        <Reveal open={places.length === 0}>
           <p role="alert" className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-sm break-words">
             {tenantMissing
               ? tg.newSpace.whereTenantMissing
@@ -634,54 +647,56 @@ function NewSpaceForm({
                 ? tg.newSpace.whereSiteMissing
                 : tg.newSpace.noPlace}
           </p>
-        )}
-        {left && (
-          <div
-            role="alert"
-            className="grid grid-cols-1 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
-          >
-            <p className="break-words">{tg.newSpace.leftBehind(left.fullName)}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy}
-                onClick={(e) => void submit(e, { owner: leftOwner, name: leftName })}
-              >
-                {busy && <Spinner />}
-                {tg.newSpace.useLeft}
-              </Button>
-              {left.htmlUrl && /^https?:\/\//.test(left.htmlUrl) && (
-                <a
-                  className="inline-flex items-center gap-1 text-xs break-all underline underline-offset-4"
-                  href={left.htmlUrl}
-                  target="_blank"
-                  rel="noreferrer noopener"
+        </Reveal>
+        <Reveal open={!!left}>
+          {left && (
+            <div
+              role="alert"
+              className="grid grid-cols-1 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm"
+            >
+              <p className="break-words">{tg.newSpace.leftBehind(left.fullName)}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={(e) => void submit(e, { owner: leftOwner, name: leftName })}
                 >
-                  {tg.newSpace.openOnGitHub}
-                  <ExternalLink className="size-3 shrink-0" />
-                </a>
-              )}
+                  {busy && <Spinner />}
+                  {tg.newSpace.useLeft}
+                </Button>
+                {left.htmlUrl && /^https?:\/\//.test(left.htmlUrl) && (
+                  <a
+                    className="inline-flex items-center gap-1 text-xs break-all underline underline-offset-4"
+                    href={left.htmlUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                  >
+                    {tg.newSpace.openOnGitHub}
+                    <ExternalLink className="size-3 shrink-0" />
+                  </a>
+                )}
+              </div>
             </div>
-          </div>
-        )}
-        {error && (
+          )}
+        </Reveal>
+        <Reveal open={!!error}>
           <p
             role="alert"
             className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm break-words text-destructive"
           >
             {error}
           </p>
-        )}
-        {storageFull && (
-          <Link
-            to={STORAGE_BUDGET_PATH}
-            onClick={onClose}
-            className="-mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
-          >
-            {tp.refused.storageLink}
-          </Link>
-        )}
+          {storageFull && (
+            <Link
+              to={STORAGE_BUDGET_PATH}
+              onClick={onClose}
+              className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {tp.refused.storageLink}
+            </Link>
+          )}
+        </Reveal>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {t.spaces.cancel}

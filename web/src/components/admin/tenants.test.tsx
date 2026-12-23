@@ -119,7 +119,7 @@ describe('the Tenants page', () => {
     const items = [...document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]')]
     expect(items[0].textContent).toContain(tt.list.default)
     await openTenantPage(`${tt.list.open}: Default`, tt.detail.tabs.danger)
-    await settle(() => document.querySelector('main form') !== null, "the default tenant's details")
+    await settle(() => document.querySelector('[data-slot="admin-main"] form') !== null, "the default tenant's details")
     expect(button(tt.list.disable)).toBeNull()
     expect(button(tt.list.delete)).toBeNull()
   })
@@ -138,7 +138,7 @@ describe('the Tenants page', () => {
     await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 3, 'the tenants')
     await openTenantPage(`${tt.list.open}: Acme`, tt.detail.tabs.danger)
     await settle(() => button(tt.list.disable) !== null, 'the details')
-    const li = document.querySelector<HTMLElement>('main')!
+    const li = document.querySelector<HTMLElement>('[data-slot="admin-main"]')!
     // A slug that is taken.
     const slug = li.querySelectorAll<HTMLInputElement>('form input')[1]
     await type(slug, 'zed')
@@ -173,7 +173,10 @@ describe('the Tenants page', () => {
       await click(button(tt.list.delete))
       await settle(() => dlg()?.textContent?.includes(tt.list.deleteTitle('Acme')) === true, 'asked')
       await click(button(tt.list.delete, dlg()))
-      await settle(() => document.querySelector('main')!.textContent!.includes(expected), `refused: ${expected}`)
+      await settle(
+        () => document.querySelector('[data-slot="admin-main"]')!.textContent!.includes(expected),
+        `refused: ${expected}`,
+      )
     }
 
     // Only the recycle bin holds it: the message says so and counts nothing that is not there.

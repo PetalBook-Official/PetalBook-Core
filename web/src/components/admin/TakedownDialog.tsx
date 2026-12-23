@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useSetPublishingTakedown } from '@/api/admin'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
@@ -63,7 +63,7 @@ export function TakedownDialog({ space, onClose }: { space: { id: string; name: 
               {a.reasonHelp}
             </p>
           </div>
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
               {a.cancel}

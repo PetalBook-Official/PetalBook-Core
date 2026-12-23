@@ -17,6 +17,8 @@ export const consoleEn: ConsoleMessages = {
   collapse: 'Collapse the sections',
   expand: 'Expand the sections',
   tabsLabel: 'Pages of this section',
+  // The list of the places the person administers cannot be read: in place of the page.
+  scopesFailed: 'Could not read what you administer',
   // At the sidebar's Reports item: open reports past their time. `max` stands for that many or more.
   overdueReports: (n: number, max: number) =>
     n >= max ? `${max - 1} or more overdue reports` : n === 1 ? '1 overdue report' : `${n} overdue reports`,
