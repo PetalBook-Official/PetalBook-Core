@@ -20,5 +20,5 @@
 *.gz    binary
 *.db    binary
 
-# License texts copied from published packages: byte for byte.
-web/licenses/* -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
+# License texts copied from published packages: word for word, with LF.
+web/licenses/* text eol=lf whitespace=-blank-at-eol,-blank-at-eof

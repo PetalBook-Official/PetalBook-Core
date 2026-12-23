@@ -34,7 +34,7 @@ const ALLOWED = new Set([
 const UNNAMED: Record<string, string> = { 'khroma@2.1.0': 'MIT' }
 
 // Packages that others have built into their published files and that are not installed (mermaid's): their texts are in
-// licenses/<name>@<version>.txt, copied unchanged from the published package of that version, and their licenses are
+// licenses/<name>@<version>.txt, copied from the published package of that version (with LF at the ends of lines), and their licenses are
 // those its package.json names. Any other one, or another version, fails the build until its text is added.
 const EMBEDDED: Record<string, string> = {
   'chevrotain-allstar@0.5.0': 'MIT',
