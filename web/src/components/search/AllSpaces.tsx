@@ -51,8 +51,9 @@ export function useAllSpacesSearch(text: string, enabled: boolean) {
 }
 export type AllSpacesSearch = ReturnType<typeof useAllSpacesSearch>
 
-// With the system's own colors the chosen one has the system's color for it: its ground would not be seen.
-const CHOSEN = 'forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]'
+// On a phone the chosen one has the dialog's ground, or the page's darker one. With the system's own colors it has the system's color for it: its ground would not be seen.
+const CHOSEN =
+  'bg-popover dark:bg-background forced-colors:focus-visible:-outline-offset-4 forced-colors:focus-visible:outline-[HighlightText] forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]'
 
 // "In this space" / "In all spaces".
 export function ScopeSwitch({
@@ -74,7 +75,7 @@ export function ScopeSwitch({
       onClick={() => onChange(v)}
       className={`${compact ? `min-h-7.5 min-w-0 rounded-full py-0.5 leading-tight ${FORCED_FOCUS}` : 'min-h-9 rounded-md whitespace-nowrap'} flex-1 px-3 text-[0.8rem] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${
         value === v
-          ? `bg-background text-foreground shadow-sm ${compact ? CHOSEN : ''}`
+          ? `text-foreground shadow-sm ${compact ? CHOSEN : 'bg-background'}`
           : `${compact ? QUIET : 'text-muted-foreground'} hover:text-foreground`
       }`}
     >
@@ -86,7 +87,7 @@ export function ScopeSwitch({
       role="group"
       aria-label={t.search.scope.label}
       data-slot="search-scope"
-      className={`inline-flex bg-muted p-0.5 ${compact ? `rounded-full ${FORCED_EDGE}` : 'rounded-lg'} ${className}`}
+      className={`inline-flex p-0.5 ${compact ? `rounded-full bg-(--dialog-capsule) ${FORCED_EDGE}` : 'rounded-lg bg-muted'} ${className}`}
     >
       {choice('here', t.search.scope.here)}
       {choice('all', t.search.scope.all)}

@@ -31,6 +31,7 @@ import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
 import { useLayer } from '@/lib/layers'
+import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import { inShell, inPhoneApp } from '@/lib/shell'
@@ -121,7 +122,7 @@ function Kbd({ children }: { children: ReactNode }) {
 
 // The search field of a phone, 44 px high and higher only with large text; and the circle beside it, which large text
 // makes no wider than a round button of the top bar (bars.css).
-const FIELD = `flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-full bg-muted px-[14px] ${FORCED_EDGE} forced-colors:has-[input:focus-visible]:outline-2`
+const FIELD = `flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-full bg-(--dialog-capsule) px-[14px] ${FORCED_EDGE} forced-colors:has-[input:focus-visible]:outline-2`
 const CLOSE = `size-[min(2.75rem,max(12vw,44px))] rounded-full bg-(--bar-ground) bg-clip-border shadow-(--bar-shadow) pointer-coarse:size-[min(2.75rem,max(12vw,44px))] ${FORCED_FOCUS}`
 
 const optionId = (id: string) => `search-option-${id}`
@@ -144,6 +145,9 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   // groups are worked out from it.
   const [now] = useState(() => new Date())
   const phone = useIsMobile()
+  // The keys are said where a keyboard and a mouse are what the person has first; a touch screen has none of that bar.
+  const touched = useCoarsePointer()
+  const keysBar = !phone && !touched
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
 
@@ -233,8 +237,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 
   const filtered = text.trim() !== '' || hasFilters(filters)
   const showSort = text.trim() !== '' && scope === 'here'
-  // On a phone, with no bar at the bottom, the way to the rest ends a list that has more than it shows.
-  // Only of the answer to what is typed now: while another is on screen, it is not known.
+  // With no bar at the bottom, the way to all the results ends the list: on a phone one that has more than it shows, only
+  // of the answer to what is typed now: while another is on screen, it is not known.
   const more = scope === 'here' && filtered && !typing && !query.isPlaceholderData && Boolean(query.data?.next)
 
   return (
@@ -395,7 +399,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                     </ul>
                   )}
                   {/* After the list, not in it: it is no option, and the arrows go round the options alone. */}
-                  {phone && more && (
+                  {!keysBar && (phone ? more : filtered) && (
                     <div className="px-1.5 pb-1.5">
                       <Button variant="ghost" className="w-full text-muted-foreground" onClick={seeAll}>
                         {t.search.seeAll}
@@ -408,8 +412,11 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
             </div>
             <Preview page={active} />
           </div>
-          {!phone && (
-            <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
+          {keysBar && (
+            <div
+              data-slot="search-keys"
+              className="flex items-center justify-between gap-3 border-t px-3 py-2 text-xs text-muted-foreground"
+            >
               <span className="flex items-center gap-1.5">
                 <Kbd>↑</Kbd>
                 <Kbd>↓</Kbd>
@@ -484,7 +491,7 @@ function SortChoice({
     <div
       className={
         phone
-          ? 'relative h-8 shrink-0 rounded-full border border-transparent bg-muted pb-fade has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring/50 forced-colors:has-[select:focus-visible]:outline-2 forced-colors:has-[select:focus-visible]:outline-solid'
+          ? 'relative h-8 shrink-0 rounded-full border border-transparent bg-(--dialog-capsule) pb-fade has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring/50 forced-colors:has-[select:focus-visible]:outline-2 forced-colors:has-[select:focus-visible]:outline-solid'
           : 'w-36 pb-fade'
       }
     >
