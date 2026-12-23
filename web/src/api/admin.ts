@@ -164,6 +164,7 @@ import type {
   TrafficSort,
   TrafficState,
   UsageOverview,
+  UsageVersions,
   UsagePeriod,
 } from './types'
 
@@ -402,6 +403,15 @@ export const adminApi = {
   },
   usageClients: (period: UsagePeriod, signal?: AbortSignal) =>
     request<UsageOverview>(`/admin/usage/clients?period=${period}`, { signal }),
+  usageVersions: ({ client, from, to }: UsageVersionsParams, signal?: AbortSignal) => {
+    const q = new URLSearchParams()
+    if (client) q.set('client', client)
+    if (from && to) {
+      q.set('from', from)
+      q.set('to', to)
+    }
+    return request<UsageVersions>(`/admin/usage/versions${q.size ? `?${q}` : ''}`, { signal })
+  },
   publishingSiteTraffic: (space: string, signal?: AbortSignal) =>
     request<PublishSiteTraffic>(`/admin/publishing/traffic/${enc(space)}`, { signal }),
   adminDisableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/disable`, { method: 'POST' }),
@@ -1899,6 +1909,21 @@ export function useUsageClients(period: UsagePeriod) {
   return useQuery({
     queryKey: ['admin', 'usage', period],
     queryFn: ({ signal }) => adminApi.usageClients(period, signal),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  })
+}
+export interface UsageVersionsParams {
+  // Left out: the platform with the most people now.
+  client?: string
+  // Both or neither: left out, the last 30 days.
+  from?: string
+  to?: string
+}
+export function useUsageVersions(params: UsageVersionsParams) {
+  return useQuery({
+    queryKey: ['admin', 'usage', 'versions', params],
+    queryFn: ({ signal }) => adminApi.usageVersions(params, signal),
     staleTime: 30_000,
     placeholderData: keepPreviousData,
   })

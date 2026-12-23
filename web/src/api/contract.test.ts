@@ -8159,6 +8159,30 @@ function suite(target: Target) {
         }
         const badPeriod = await call(admin, 'GET', '/api/admin/usage/clients?period=week')
         expect([badPeriod.status, badPeriod.json.error]).toEqual([400, 'invalid'])
+        // Who was on which version: the last 30 days, a range, numbers aligned with the versions, and what is refused.
+        const dayAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+        for (const params of [{}, { client: 'ios', from: dayAgo(3), to: dayAgo(1) }]) {
+          const spread = await as(admin, () => adminApi.usageVersions(params))
+          if (!spread.enabled) throw new Error('the distribution is on unless the site turns it off')
+          if (!('from' in params)) expect([spread.to, spread.days.length]).toEqual([spread.today, 30])
+          else expect([spread.client, spread.to]).toEqual(['ios', dayAgo(1)])
+          expect(spread.days.at(-1)!.day).toBe(spread.to)
+          for (const d of spread.days) {
+            const length = d.counted ? spread.versions.length : 0
+            expect([d.people.length, d.devices.length], d.day).toEqual([length, length])
+          }
+        }
+        for (const bad of [
+          'client=web.chrome',
+          `from=${dayAgo(1)}`,
+          `to=${dayAgo(1)}`,
+          `from=yesterday&to=${dayAgo(0)}`,
+          `from=${dayAgo(0)}&to=${dayAgo(1)}`,
+          `from=${dayAgo(0)}&to=${dayAgo(-2)}`,
+        ]) {
+          const r = await call(admin, 'GET', `/api/admin/usage/versions?${bad}`)
+          expect([r.status, r.json.error], bad).toEqual([400, 'invalid'])
+        }
         // Who took a site down is said as well.
         const down = `/api/admin/spaces/${spaceId}/publishing/takedown`
         expect((await call(admin, 'POST', down, { reason: 'a complaint' })).status).toBe(204)

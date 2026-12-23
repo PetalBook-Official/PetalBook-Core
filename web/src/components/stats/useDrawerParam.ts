@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 
-// The drawer of a row is in the address (`?<name>=<id>`), so that Back closes it and a link opens it.
-export function useDrawerParam(name: string) {
+// The drawer of a row is in the address (`?<name>=<id>`), so that Back closes it and a link opens it. What the drawer
+// itself says in the address has names starting with `own`, and leaves with it.
+export function useDrawerParam(name: string, own?: string) {
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -32,6 +33,7 @@ export function useDrawerParam(name: string) {
         (prev) => {
           const next = new URLSearchParams(prev)
           next.delete(name)
+          if (own) for (const key of [...next.keys()]) if (key.startsWith(own)) next.delete(key)
           return next
         },
         { replace: true },

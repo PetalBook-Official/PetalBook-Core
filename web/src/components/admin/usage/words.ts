@@ -12,7 +12,9 @@ export const isVersion = (e: Entry): e is UsageVersion => 'version' in e
 // A client the server could not tell ("unknown") is neither.
 export const isBrowser = (e: Entry) => e.client.startsWith('web')
 export const isApp = (e: Entry) => !isBrowser(e) && e.client !== 'unknown'
-export const versionName = (v: string) => (v === 'unknown' ? tov.unknownVersion : v)
+export const versionName = (v: string) => (v === 'unknown' ? tov.unknownVersion : v === 'other' ? tov.spread.others : v)
+// A version in the version distribution, where those who sent none are told apart from all that cannot be compared.
+export const spreadName = (v: string) => (v === 'unknown' ? tov.spread.notSent : versionName(v))
 export const entryName = (e: Entry) =>
   isVersion(e) ? `${clientIdName(e.client)} ${versionName(e.version)}` : clientIdName(e.client)
 // What the address of a drawer says.

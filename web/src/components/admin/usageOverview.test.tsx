@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes, useNavigate } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
-import { seedUsage, usageRow } from '@/api/fixtures/data/usage'
+import { seedUsage, stateRow, usageRow } from '@/api/fixtures/data/usage'
 import { createFixtureServer } from '@/api/fixtures/server'
 import type { UsageClient, UsageOverview } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -60,6 +60,10 @@ const small = (d: FixtureData) => {
     usageRow('web.firefox', '', 10, { weekend: 1 }),
     usageRow('desktop.windows', '1.2.0', 20, { first: 3, weekend: 1 }),
     usageRow('desktop.windows', '1.0.0', 5, { weekend: 1, shape: (a) => (a < 8 ? 0 : 1) }),
+  )
+  d.admin.usage.versions.push(
+    stateRow('desktop.windows', '1.2.0', [59, 20]),
+    stateRow('desktop.windows', '1.0.0', [59, 5]),
   )
 }
 
@@ -183,6 +187,7 @@ describe('the usage overview', () => {
     await click(byText('[data-row] button', 'PetalBook for Windows'))
     await settle(() => document.querySelector('[data-slot="usage-drawer"]') !== null, 'the drawer')
     const drawer = $('[data-slot="usage-drawer"]')
+    await settle(() => drawer.querySelector('[data-slot="usage-spread-list"]') !== null, 'its versions')
     expect(drawer.textContent).toContain('1.2.0')
     expect(drawer.textContent).toContain('1.0.0')
     await click($('[data-testid="back"]'))

@@ -458,6 +458,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', `${U}/memberships`],
     // the usage overview
     ['GET', '/api/admin/usage/clients'],
+    ['GET', '/api/admin/usage/versions'],
     ['GET', `${U}/sessions`],
     ['GET', `${U}/links`],
     ['GET', `${U}/passkeys`],

@@ -11721,6 +11721,52 @@ by its age, and a session used only while it was off is in no figure.
   first. `new`: first counted within the last 7 days, while the counts are older
   than that. `leaving`: used in the last 30 days, and with no people in the last 7.
 
+### Versions of a platform
+
+Who is, and was, on which version of an app. `GET /api/admin/usage/versions?client=&from=&to=`, with the same
+permission as `/api/admin/usage/clients`.
+
+**The state of a day** is every person who used an app within the 30 days that end with the day, once per client, at
+the version of the sign-in of that client they used last (used at the same moment: the higher version), and every
+such sign-in once, at its own version. Restricted sessions and sign-ins that are gone (signed out) are not in it.
+This is a different count from the periods above, which go by the days a session was counted.
+
+The server writes the state of a day after it has ended, once; a written day does not change. A sign-in used
+between midnight and the writing counts with what it says then, a small error. A day that was missed (the server
+was not running, or counting was off) is not made up later, and a day on which the hourly look found
+`usage.overview` off has no state. Until a first day has been written, a day with nobody on any app is not written
+(it may be one before the server); after that, such a day is written with nobody. The days are kept 13 months. At most 200 versions a day are kept apart, over all
+clients, those with the most people (then the newer); the rest are summed under `other` of their client.
+
+**The order of versions** is decided by the server alone: 1 to 4 numbers compared as numbers, missing ones 0 (`1.2`
+is `1.2.0`); a pre-release is older than its release, by the rules of semantic versioning; what follows `+` does not
+count. What is no version number, `unknown` and `other` cannot be compared.
+
+- `client`: `desktop.windows|macos|linux|other`, `ios` or `android`; left out, the one with the most people now
+  (then by name). A platform nobody uses is no error.
+- `from`, `to`: UTC days (`YYYY-MM-DD`), both included; both left out, the last 30 days. A given `from` before
+  `since` is moved up to it (with nothing kept yet, to today), and never past `to`.
+- `400 invalid`: a `client` that is no app platform, a malformed day, only one of `from` and `to`, `from` after
+  `to`, or `to` after today.
+
+With the setting off: `{"enabled": false}`. Else:
+
+```
+{"enabled": true, "client": "desktop.windows" | "", "today": "…", "from": "…", "to": "…",
+ "since": "…" | null,
+ "clients": [{"client", "people", "devices"}],
+ "versions": [{"version", "rank": 1 | null}],
+ "days": [{"day", "counted": true, "people": [], "devices": []}]}
+```
+
+- `client` is `""` when no app was ever used. `since` is the first day whose state is kept.
+- `clients`: the platforms with their people now, the most first; those only seen on kept days have 0.
+- `versions`: every version of this client on any kept day or now, whatever the range. `rank` 1 is the newest,
+  equal versions share a rank and no rank is left out; `null` cannot be compared. The ranked ones come first, then
+  by text. At most 200, those that had the most people, and the rest under `other`.
+- `days`: each day of the range, the oldest first, with numbers in the order of `versions`. A day that was not
+  counted has `counted: false` and empty arrays. Today is worked out from the sign-ins as they are.
+
 ## Preferences
 
 What a person sets for themselves in the interface (the columns, order and

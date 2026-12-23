@@ -353,7 +353,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     dailyLines: {},
     otherSpaces: [],
     traffic: [],
-    usage: { since: null, rows: [] },
+    usage: { since: null, rows: [], versions: [], missed: [] },
     home: emptyHome(),
     invites: [],
     spaceExtra: {},

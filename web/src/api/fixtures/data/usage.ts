@@ -16,6 +16,18 @@ export interface UsageStore {
   // Days ago of the first count; null while there is none.
   since: number | null
   rows: UsageRow[]
+  // Who was on which version of an app: apart from `rows`, because each person is once on each platform.
+  versions: UsageStateRow[]
+  // Days ago that were not counted.
+  missed: number[]
+}
+
+export interface UsageStateRow {
+  client: string
+  // The app's version, "unknown" where it did not send one.
+  version: string
+  // 60 days, the oldest first and the last one today.
+  people: number[]
 }
 
 export const USAGE_DAYS = 60
@@ -70,4 +82,50 @@ export function seedUsage(store: UsageStore, now = Date.now()) {
   row('android', 'unknown', 1)
   // A client that did not say what it is.
   row('unknown', '', 2)
+  seedSpread(store)
+}
+
+// A version's people from its points, [days ago, people] with the oldest first; straight between two of them.
+export function stateRow(client: string, version: string, ...points: [number, number][]): UsageStateRow {
+  const at = (ago: number) => {
+    if (ago > points[0][0]) return 0
+    const next = points.findIndex(([d]) => d <= ago)
+    if (next < 0) return points[points.length - 1][1]
+    const [d, n] = points[next]
+    const [before, m] = points[next - 1] ?? [d, n]
+    return before === d ? n : Math.round(n + ((m - n) * (ago - d)) / (before - d))
+  }
+  return { client, version, people: Array.from({ length: USAGE_DAYS }, (_, i) => at(USAGE_DAYS - 1 - i)) }
+}
+
+// Two upgrades of the Windows app spreading, and a few versions on the other platforms.
+function seedSpread(store: UsageStore) {
+  const row = (client: string, version: string, ...points: [number, number][]) =>
+    store.versions.push(stateRow(client, version, ...points))
+  const windows = 'desktop.windows'
+  row(windows, '1.0.0', [59, 4], [40, 3], [20, 2], [0, 1])
+  row(windows, '1.0.3', [59, 9], [40, 7], [25, 4], [15, 2], [0, 1])
+  row(windows, '1.1.0', [59, 19], [30, 22], [21, 20], [16, 13], [10, 7], [5, 5], [0, 3])
+  row(windows, '1.2.0-beta.2', [34, 1], [28, 3], [22, 5], [17, 2], [10, 1], [0, 1])
+  row(windows, '1.2.0', [20, 3], [16, 11], [10, 20], [7, 23], [5, 20], [2, 16], [0, 15])
+  row(windows, '1.2.1', [6, 3], [4, 8], [2, 11], [0, 12])
+  row('desktop.macos', '1.0.3', [59, 3], [20, 1], [0, 1])
+  row('desktop.macos', '1.1.0', [59, 14], [12, 12], [6, 6], [0, 3])
+  row('desktop.macos', '1.2.0', [13, 3], [6, 9], [0, 15])
+  row('desktop.linux', '1.2.0', [6, 1], [0, 3])
+  row('ios', '1.2.0', [59, 17], [25, 12], [12, 4], [0, 2])
+  row('ios', '1.3.0', [30, 2], [20, 10], [0, 16])
+  row('android', '1.2.0', [59, 8], [20, 5], [0, 2])
+  row('android', '1.3.0', [25, 1], [15, 6], [0, 8])
+  row('android', 'unknown', [59, 1], [0, 1])
+  store.missed = [17, 16, 9]
+}
+
+// Many versions of one app, a few people on each; every tenth name is a pre-release of 32 characters.
+export function seedUsageVersions(store: UsageStore, count = 100, client = 'desktop.windows') {
+  store.since ??= USAGE_DAYS - 1
+  for (let i = 0; i < count; i++) {
+    const version = i % 10 === 9 ? `0.9.${i}-nightly.20261201.`.padEnd(32, '7') : `0.9.${i}`
+    store.versions.push(stateRow(client, version, [USAGE_DAYS - 1, 1 + (i % 3)]))
+  }
 }

@@ -38,6 +38,8 @@ export interface ChartMetric<D> {
   format: (n: number) => string
   // The axis steps in binary units.
   bytes?: boolean
+  // Every day is a whole: its parts are drawn as shares of it, and the axis is in percent.
+  share?: boolean
 }
 
 export interface ChartWords {
@@ -63,6 +65,7 @@ export function DayChart<D extends { day: string }>({
   figures,
   slot,
   className = '',
+  missing,
 }: {
   series: D[]
   // How many of the last days are the chosen period.
@@ -74,6 +77,8 @@ export function DayChart<D extends { day: string }>({
   figures: (day: D) => ReactNode
   slot: string
   className?: string
+  // Days there is nothing for, shown as that and never as 0; `label` is what the legend calls them.
+  missing?: { is: (day: D) => boolean; label: string }
 }) {
   const [asTable, setAsTable] = useChartsAsTable()
   const [chosen, setChosen] = useState(metrics[0].id)
@@ -84,7 +89,7 @@ export function DayChart<D extends { day: string }>({
   const { format, name, parts } = metric
   const values = series.map((d) => parts.reduce((n, p) => n + p.value(d), 0))
   const max = Math.max(0, ...values)
-  const grid = gridOf(max || 1, metric.bytes === true)
+  const grid = metric.share ? [50, 100] : gridOf(max || 1, metric.bytes === true)
   const top = grid[grid.length - 1]
   const first = series.length - lit
   const peak = values.indexOf(max)
@@ -131,6 +136,7 @@ export function DayChart<D extends { day: string }>({
     const i = Math.floor(((e.clientX - box.left) / box.width) * series.length)
     setActive(Math.min(series.length - 1, Math.max(0, i)))
   }
+  const missed = missing !== undefined && series.some(missing.is)
   const at = active === null ? null : ((active + 0.5) / series.length) * 100
 
   return (
@@ -201,7 +207,7 @@ export function DayChart<D extends { day: string }>({
           </p>
         ) : (
           <>
-            {parts.length > 1 && (
+            {(parts.length > 1 || missed) && (
               <ul
                 data-slot="chart-legend"
                 className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
@@ -212,6 +218,12 @@ export function DayChart<D extends { day: string }>({
                     {p.name}
                   </li>
                 ))}
+                {missed && (
+                  <li className="flex items-center gap-1.5">
+                    <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-[3px] ${MISSING}`} />
+                    {missing?.label}
+                  </li>
+                )}
               </ul>
             )}
             <div className="mt-4 grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-1.5">
@@ -250,11 +262,12 @@ export function DayChart<D extends { day: string }>({
                   onBlur={() => setActive(null)}
                   onPointerMove={onMove}
                   onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
-                  className="relative flex h-full touch-pan-y items-stretch gap-px rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:gap-1"
+                  // More days than the plot has room for gaps between them stand side by side.
+                  className={`relative flex h-full touch-pan-y items-stretch rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-card ${series.length > 62 ? '' : 'gap-px sm:gap-1'}`}
                 >
                   {series.map((d, i) => {
                     const shown = parts.map((p) => ({ ...p, amount: p.value(d) }))
-                    const height = (values[i] / top) * 100
+                    const height = metric.share ? (values[i] > 0 ? 100 : 0) : (values[i] / top) * 100
                     return (
                       <div
                         key={d.day}
@@ -265,6 +278,7 @@ export function DayChart<D extends { day: string }>({
                         onClick={() => setActive(i)}
                         className={`flex min-w-0 flex-1 flex-col justify-end ${active === i ? 'bg-muted' : ''}`}
                       >
+                        {missing?.is(d) && <span data-slot="chart-missing" className={`h-full ${MISSING}`} />}
                         <div
                           className={`flex flex-col-reverse gap-0.5 overflow-hidden rounded-t-[4px] transition-opacity duration-fast motion-reduce:transition-none ${values[i] > 0 ? 'min-h-0.5' : ''} ${i < first ? 'opacity-35' : ''}`}
                           style={{ height: `${height}%` }}
@@ -314,6 +328,9 @@ export function DayChart<D extends { day: string }>({
     </section>
   )
 }
+
+// A day that was not counted: an outline, with no bar in it.
+const MISSING = 'border border-dashed border-muted-foreground/50'
 
 // The box of the days as a table. On a phone it is wider than the page: the fade says that more columns follow. (The
 // days stay at the left, so that edge has none.)

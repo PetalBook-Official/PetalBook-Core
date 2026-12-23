@@ -4282,6 +4282,33 @@ export type UsageOverview =
       clients: UsageClient[]
       versions: UsageVersion[]
     }
+// GET /api/admin/usage/versions (docs/api.md, "Usage overview"): who was on which version of one app platform, day by day.
+export type UsageVersions =
+  | { enabled: false }
+  | {
+      enabled: true
+      // "desktop.windows", "ios"; "" while no app was ever used.
+      client: string
+      today: string
+      from: string
+      to: string
+      // The first day that is kept, null while there is none.
+      since: string | null
+      // The app platforms and the people on each now, most first.
+      clients: { client: string; people: number; devices: number }[]
+      // Every version of the platform, newest first. `rank` 1 is the newest, equal versions share one; null where it
+      // cannot be compared.
+      versions: { version: string; rank: number | null }[]
+      // Each day of the range, the oldest first; the numbers are aligned with `versions`, and empty on a day that was not
+      // counted.
+      days: UsageVersionDay[]
+    }
+export interface UsageVersionDay {
+  day: string
+  counted: boolean
+  people: number[]
+  devices: number[]
+}
 // One sign-in of a person, for a site administrator. `method` is password, passkey, invite, registration, setup or sso:<slug>.
 export interface PersonSession {
   id: string

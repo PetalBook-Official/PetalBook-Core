@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AppWindow, ChartColumn, Globe, MonitorSmartphone, PanelRight, Users } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { useUsageClients } from '@/api/admin'
 import type { UsageOverview, UsagePeriod } from '@/api/types'
 import { ChangeCell } from '@/components/stats/ChangeCell'
@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button'
 import { DataTable, type Column, type DataTableSort } from '@/components/ui/data-table'
 import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
-import { Arrive } from '@/components/ui/motion'
+import { Arrive, Swap } from '@/components/ui/motion'
 import { Segmented } from '@/components/ui/segmented'
 import { Skeleton } from '@/components/ui/skeleton'
 import { lang, t } from '@/i18n'
@@ -32,6 +32,7 @@ import { groupOfKey } from './settings/categories'
 import { usageCsv } from './usage/csv'
 import { UsageChart } from './usage/UsageChart'
 import { UsageDrawer } from './usage/UsageDrawer'
+import { VersionSpread } from './usage/VersionSpread'
 import { changeWordsOf, entryId, entryName, isApp, isBrowser, isVersion, sparkSummary, type Entry } from './usage/words'
 
 type Counted = Extract<UsageOverview, { enabled: true }>
@@ -93,6 +94,20 @@ export function UsageOverviewPanel() {
   const query = useUsageClients(period)
   const { data, readAt: keptAt, stale, failed, dimmed } = useKeptAnswer(query)
   const retry = () => void query.refetch()
+  // The page on show is in the address, so that a link opens it.
+  const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const page = params.get('view') === 'spread' ? 'spread' : 'overview'
+  const setPage = (next: string) =>
+    setParams(
+      (prev) => {
+        const to = new URLSearchParams(prev)
+        if (next === 'overview') to.delete('view')
+        else to.set('view', next)
+        return to
+      },
+      { replace: true, state: location.state },
+    )
 
   if (data?.enabled === false)
     return (
@@ -107,39 +122,53 @@ export function UsageOverviewPanel() {
         </Button>
       </Notice>
     )
-  if (data && data.since === null) return <Notice title={tov.empty.title} help={tov.empty.help} />
+  const overview =
+    data && data.since === null ? (
+      <Notice title={tov.empty.title} help={tov.empty.help} />
+    ) : (
+      <div className="flex min-w-0 flex-col gap-4">
+        <PeriodSwitch label={tov.period} names={tov.periods} value={period} onChange={setPeriod} />
+        {!data && query.isError ? (
+          <ReadFailed slot="usage-error" message={t.fmt.labeled(tov.loadFailed, query.error.message)} onRetry={retry} />
+        ) : (
+          <>
+            <RefreshFailed
+              message={data && failed ? t.fmt.labeled(tov.refreshFailed, failed) : ''}
+              fetching={query.isFetching}
+              attempt={query.errorUpdateCount}
+              onRetry={retry}
+            />
+            <div aria-busy={(stale && query.isFetching) || undefined} className={dimmed}>
+              <Arrive waiting={!data && <StatTilesSkeleton slot="usage-skeleton" />}>
+                {data && <Summary data={data} />}
+              </Arrive>
+            </div>
+            <Arrive waiting={!data && <Skeleton className="h-72" />}>
+              {data && <UsageChart series={data.series} period={data.period} className={dimmed} />}
+            </Arrive>
+            <Clients
+              data={data}
+              period={period}
+              stale={stale}
+              fetching={query.isFetching}
+              readAt={keptAt === undefined ? '' : tov.readAt(clock.format(keptAt))}
+              onRefresh={retry}
+            />
+          </>
+        )}
+      </div>
+    )
 
   return (
     <div className="@container/stats flex min-w-0 flex-col gap-4">
-      <PeriodSwitch label={tov.period} names={tov.periods} value={period} onChange={setPeriod} />
-      {!data && query.isError ? (
-        <ReadFailed slot="usage-error" message={t.fmt.labeled(tov.loadFailed, query.error.message)} onRetry={retry} />
-      ) : (
-        <>
-          <RefreshFailed
-            message={data && failed ? t.fmt.labeled(tov.refreshFailed, failed) : ''}
-            fetching={query.isFetching}
-            attempt={query.errorUpdateCount}
-            onRetry={retry}
-          />
-          <div aria-busy={(stale && query.isFetching) || undefined} className={dimmed}>
-            <Arrive waiting={!data && <StatTilesSkeleton slot="usage-skeleton" />}>
-              {data && <Summary data={data} />}
-            </Arrive>
-          </div>
-          <Arrive waiting={!data && <Skeleton className="h-72" />}>
-            {data && <UsageChart series={data.series} period={data.period} className={dimmed} />}
-          </Arrive>
-          <Clients
-            data={data}
-            period={period}
-            stale={stale}
-            fetching={query.isFetching}
-            readAt={keptAt === undefined ? '' : tov.readAt(clock.format(keptAt))}
-            onRefresh={retry}
-          />
-        </>
-      )}
+      <Segmented
+        label={tov.page}
+        value={page}
+        onChange={setPage}
+        options={(['overview', 'spread'] as const).map((v) => ({ value: v, label: tov.pages[v] }))}
+        className="w-full sm:w-64"
+      />
+      <Swap on={page}>{page === 'spread' ? <VersionSpread /> : overview}</Swap>
     </div>
   )
 }
@@ -172,7 +201,7 @@ function Clients({
   const [sort, setSort] = useState<DataTableSort>({ key: 'people', order: 'desc' })
   const prefs = useTablePrefs('admin-usage')
   const phone = usePhone()
-  const { open, show, close } = useDrawerParam('client')
+  const { open, show, close } = useDrawerParam('client', 'd.')
 
   const all: Entry[] = (view === 'clients' ? data?.clients : data?.versions) ?? []
   const q = text.trim().toLowerCase()
@@ -388,14 +417,7 @@ function Clients({
         actions={actions}
       />
       {/* Mounted before it is asked for, so that it slides in. */}
-      <UsageDrawer
-        open={open !== ''}
-        entry={opened}
-        versions={opened && !isVersion(opened) ? data!.versions.filter((v) => v.client === opened.client) : []}
-        dates={dates}
-        period={shownPeriod}
-        onClose={close}
-      />
+      <UsageDrawer open={open !== ''} entry={opened} dates={dates} period={shownPeriod} onClose={close} />
     </section>
   )
 }

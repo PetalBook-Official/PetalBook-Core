@@ -9,7 +9,7 @@ import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
 import { seedTraffic } from '../src/api/fixtures/data/traffic.ts'
-import { seedUsage } from '../src/api/fixtures/data/usage.ts'
+import { seedUsage, seedUsageVersions } from '../src/api/fixtures/data/usage.ts'
 import { seedOrgFeedback } from '../src/api/fixtures/data/feedback.ts'
 import { seedOrgReports, seedSiteReports } from '../src/api/fixtures/data/reports.ts'
 import { homeClean } from '../src/api/fixtures/data/home.ts'
@@ -211,7 +211,7 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
 //                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved
 //   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Spaces, Public traffic); otherwise a few have
-//   MOCK_USAGE=empty|off  the usage overview (Administration, Users, Usage) has counted nothing yet, or is switched off;
+//   MOCK_USAGE=empty|off|many  the usage overview (Administration, Users, Usage) has counted nothing yet, or is switched off;
 //                    otherwise it has two months of made-up counts
 //   MOCK_DROP=empty  the drop area (中转站) has nothing in it; otherwise it has a few items of every kind. The live stream is
 //                    served too: a change in one tab shows in another
@@ -448,6 +448,7 @@ function seedAccounts(d: FixtureData) {
   }
   // Who used which client. MOCK_USAGE=empty: nothing counted yet; off: the setting usage.overview is off.
   if (process.env.MOCK_USAGE !== 'empty') seedUsage(d.admin.usage)
+  if (process.env.MOCK_USAGE === 'many') seedUsageVersions(d.admin.usage)
   if (process.env.MOCK_USAGE === 'off') d.admin.settings.find((s) => s.key === 'usage.overview')!.site.value = false
   seedAttachments(d)
   seedSchedule(d)

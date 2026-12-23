@@ -1,15 +1,15 @@
 import { AppWindow, CircleQuestionMark, Globe, MonitorSmartphone, Users } from 'lucide-react'
-import type { UsagePeriod, UsageVersion } from '@/api/types'
+import type { UsagePeriod } from '@/api/types'
 import { absoluteDay } from '@/components/admin/home/format'
 import { DayChart, type ChartMetric } from '@/components/stats/DayChart'
 import { DayFigures } from '@/components/stats/DayFigures'
 import { MARKS } from '@/components/stats/marks'
 import { StatTiles } from '@/components/stats/StatTiles'
-import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { tov } from '@/i18n/usageOverview'
-import { changeWordsOf, entryName, isApp, isBrowser, versionName, type Entry } from './words'
+import { VersionSpread } from './VersionSpread'
+import { changeWordsOf, entryName, isApp, isBrowser, isVersion, type Entry } from './words'
 
 const LIT: Record<UsagePeriod, number> = { today: 1, days7: 7, days30: 30 }
 
@@ -28,17 +28,7 @@ const METRICS: ChartMetric<Day>[] = [
   },
 ]
 
-function Body({
-  entry,
-  versions,
-  dates,
-  period,
-}: {
-  entry: Entry
-  versions: UsageVersion[]
-  dates: string[]
-  period: UsagePeriod
-}) {
+function Body({ entry, dates, period, open }: { entry: Entry; dates: string[]; period: UsagePeriod; open: boolean }) {
   const series = entry.days.map((people, i) => ({ day: dates[i], people }))
   return (
     <div className="@container/stats space-y-4 px-4 pb-6">
@@ -80,43 +70,27 @@ function Body({
           <DayFigures day={d.day} parts={[{ name: tov.chart.peopleName, value: d.people.toLocaleString() }]} />
         )}
       />
-      {versions.length > 0 && (
-        <section aria-label={tov.drawer.versions}>
-          <h3 className="mb-1 text-sm font-medium">{tov.drawer.versions}</h3>
-          <ul className="divide-y divide-border/60 rounded-lg border">
-            {versions.map((v) => (
-              <li key={v.version} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                <span className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="max-w-full min-w-0 truncate" title={versionName(v.version)}>
-                    {versionName(v.version)}
-                  </span>
-                  {v.state && <Badge variant="outline">{tov.states[v.state]}</Badge>}
-                </span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {tov.people} {v.now.people.toLocaleString()}
-                </span>
-              </li>
-            ))}
-          </ul>
+      {isApp(entry) && !isVersion(entry) && (
+        <section aria-label={tov.pages.spread} className="space-y-3 border-t pt-4">
+          <h3 className="text-sm font-medium">{tov.pages.spread}</h3>
+          <VersionSpread client={entry.client} prefix="d." still={!open} />
         </section>
       )}
     </div>
   )
 }
 
-// One platform or version: its figures, its days and, for a platform, its versions. `entry` is undefined while the
-// counts are read, null when they have nothing of that name.
+// One platform or version: its figures, its days and, for an app platform, how its versions are spread. `entry` is
+// undefined while the counts are read, null when they have nothing of that name.
 export function UsageDrawer({
   open,
   entry,
-  versions,
   dates,
   period,
   onClose,
 }: {
   open: boolean
   entry: Entry | null | undefined
-  versions: UsageVersion[]
   dates: string[]
   period: UsagePeriod
   onClose: () => void
@@ -134,7 +108,7 @@ export function UsageDrawer({
           <SheetDescription className="sr-only">{tov.drawer.title}</SheetDescription>
         </SheetHeader>
         {entry ? (
-          <Body entry={entry} versions={versions} dates={dates} period={period} />
+          <Body entry={entry} dates={dates} period={period} open={open} />
         ) : entry === null ? (
           <p className="px-4 text-sm text-muted-foreground">{tov.drawer.notFound}</p>
         ) : (
