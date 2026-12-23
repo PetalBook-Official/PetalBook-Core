@@ -490,6 +490,12 @@ every width and size of text.
   the muted ground with no border. No line lies under any of them. What is chosen has
   darker words, and its tick or its value. With large text the field grows and the
   choice takes a second line.
+- **The administration on a phone** has one button at the top left: on a page opened
+  from a list (a person, an organization, a plan) it is Back, to that list, and
+  everywhere else it opens the sections. Back is a step in the history where the list
+  is right before the page and its tabs, so the list is as far down as it was; else the
+  list takes the page's place. From 768 px on, and in a window with Back and Forward of
+  its own, the way back is a row over the page.
 
 - **With the system's own colors** (`forced-colors`) shadows and fades are gone: the
   capsules have an outline, the bars their lines, and what is on has the system's
