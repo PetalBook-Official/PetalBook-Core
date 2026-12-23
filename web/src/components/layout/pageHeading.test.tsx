@@ -6,7 +6,8 @@ import { installDomShims, settle } from '@/testing/harness'
 import { openApp, type PhoneApp } from '@/testing/phoneApp'
 
 // A list on a phone has its name over the list, and in the capsule of the bar once that has scrolled away
-// (docs/design/apps.md §7.6). Only home has its name in the middle of the bar.
+// (docs/design/apps.md §7.6). Home's big title is its greeting, with the space's
+// name over it; nothing stands in the middle of the bar.
 
 beforeAll(installDomShims)
 
@@ -53,13 +54,6 @@ describe('the name of a list on a phone', () => {
     expect(centered()).toBe(false)
   })
 
-  it('leaves home with its name in the middle of the bar, and nothing over the page', async () => {
-    app = await openApp((fx) => `${base(fx)}/`)
-    await settle(() => document.querySelector('header h1') !== null, 'the name')
-    expect(centered()).toBe(true)
-    expect(heading()).toBeNull()
-  })
-
   it.each([
     ['tags', (fx: FixtureServer) => `${base(fx)}/tags`],
     ['folders', (fx: FixtureServer) => `${base(fx)}/folders`],
@@ -78,5 +72,32 @@ describe('the name of a list on a phone', () => {
     expect(heading()).toBeNull()
     expect(capsule()).toBeNull()
     expect(document.querySelectorAll('h1')).toHaveLength(1)
+  })
+})
+
+describe('home on a phone', () => {
+  const line = () => document.querySelector<HTMLElement>('[data-slot="home"] [data-slot="space-name"]')
+
+  it('has the greeting for its title, the space’s name over it and in the capsule', async () => {
+    let name = ''
+    app = await openApp((fx) => {
+      name = fx.data.spaces[0].info.name
+      return `${base(fx)}/`
+    })
+    await settle(() => line() !== null && capsule() !== null, 'the name')
+    expect(line()!.textContent).toBe(name)
+    expect(capsule()!.textContent).toBe(name)
+    expect(centered()).toBe(false)
+    const titles = document.querySelectorAll('h1')
+    expect(titles).toHaveLength(1)
+    expect(titles[0]!.getAttribute('data-slot')).toBe('greeting')
+    expect(line()!.compareDocumentPosition(titles[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has neither from 768 px, where the sidebar says which space it is', async () => {
+    app = await openApp((fx) => `${base(fx)}/`, { width: 768 })
+    await settle(() => document.querySelector('header h1') !== null, 'the title')
+    expect(line()).toBeNull()
+    expect(capsule()).toBeNull()
   })
 })

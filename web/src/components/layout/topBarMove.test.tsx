@@ -21,13 +21,13 @@ let go: NavigateFunction
 let still = false
 const moved: { what: string; frames: Keyframe[] }[] = []
 const real = { media: window.matchMedia, rect: Element.prototype.getBoundingClientRect }
-// jsdom lays nothing out: home's name is in the middle, a document's beside Back.
+// jsdom lays nothing out: the name is told to stand further along in a bar that has no Back.
 const at = (el: Element) => {
   const bar = el.closest('header')
   if (el === bar) return 0
   const slot = (el as HTMLElement).dataset.slot
   if (slot === 'bar-back') return 12
-  if (slot === 'bar-name') return bar!.hasAttribute('data-centered') ? 150 : 56
+  if (slot === 'bar-name') return bar!.querySelector('[data-slot="bar-back"]') ? 56 : 150
   return 0
 }
 
@@ -91,7 +91,7 @@ describe('from one page’s bar to the next', () => {
     expect(of('bar-back')).toContainEqual({ opacity: 0, translate: '-8px 0' })
   })
 
-  it('takes it back to the middle', async () => {
+  it('takes it back again', async () => {
     await to('/s/a/p/1')
     moved.length = 0
     await to('/s/a')

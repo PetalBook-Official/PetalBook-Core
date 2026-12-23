@@ -368,25 +368,18 @@ describe('To-dos and Drop on a phone', () => {
   })
 })
 
-describe('the bar’s title on a phone’s page without Back', () => {
+describe('the bar’s title on a phone', () => {
   const centered = () => document.querySelector('header[data-fold]')!.hasAttribute('data-centered')
   const slot = () => document.querySelector('header [data-slot="bar-title"]')!.className.split(' ')
 
-  it('is in the middle of the whole bar on home', async () => {
-    app = await openApp((fx) => `${base(fx)}/`)
-    await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
-    expect(centered()).toBe(true)
-    expect(slot()).toContain('justify-center')
-    expect(document.querySelector('header[data-fold]')!.className).toContain('grid-cols-')
-  })
-
   it.each([
+    ['home', 390, (fx: FixtureServer) => `${base(fx)}/`],
     ['a document', 390, (fx: FixtureServer) => `${base(fx)}/p/${inFolder(fx).id}`],
     ['To-dos', 390, () => '/todos'],
     ['a folder', 390, (fx: FixtureServer) => `${base(fx)}/f`],
     ['a list', 390, (fx: FixtureServer) => `${base(fx)}/recent`],
     ['a list on a wide screen', 768, (fx: FixtureServer) => `${base(fx)}/recent`],
-  ])('is not so on %s', async (_, width, path) => {
+  ])('is never in the middle of the whole bar (%s)', async (_, width, path) => {
     app = await openApp(path, { width })
     await settle(() => document.querySelector('header [data-slot="bar-title"]') !== null, 'the bar')
     expect(centered()).toBe(false)
@@ -395,13 +388,6 @@ describe('the bar’s title on a phone’s page without Back', () => {
 })
 
 describe('the least widths on the bar’s last step', () => {
-  it('keeps the middle column’s least width small, so that a short title stays in the middle', async () => {
-    app = await openApp((fx) => `${base(fx)}/`)
-    await settle(() => document.querySelector('header[data-centered]') !== null, 'the bar')
-    expect(document.querySelector('header[data-fold]')!.className).toContain('_minmax(4rem,auto)_')
-    expect(document.querySelector('header[data-fold]')!.className).not.toContain('7rem')
-  })
-
   it('does not let the room for a name beside Back grow with large text past what the screen has', async () => {
     app = await openApp((fx) => `${base(fx)}/p/${inFolder(fx).id}`)
     await editor()
