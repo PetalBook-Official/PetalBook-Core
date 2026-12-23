@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, useRef, type RefObject } from 'react'
 import { api, ApiError } from '@/api/client'
 import {
   REPORT_CATEGORIES,
@@ -23,6 +23,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { dropKept, useKept, useTold } from '@/lib/kept'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { Checkbox } from '@/components/ui/checkbox'
 import { tmo } from '@/i18n/moderation'
@@ -40,10 +41,13 @@ export function ReportDialog({
   subject?: string
   onClose: () => void
 }) {
+  const { current } = useTenant()
+  // Closing is refused while it sends: opened again it would offer the same report to be sent a second time.
+  const sending = useRef(false)
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open asks onOpenChange={(o) => !o && !sending.current && onClose()}>
       <DialogContent sheet className="sm:max-w-md" data-slot="report-dialog">
-        <Form target={target} subject={subject} onClose={onClose} />
+        <Form key={current} target={target} subject={subject} sending={sending} onClose={onClose} />
       </DialogContent>
     </Dialog>
   )
@@ -57,13 +61,25 @@ function failure(e: unknown): string {
   return e.message || t.failed
 }
 
-function Form({ target, subject, onClose }: { target: ReportTarget; subject?: string; onClose: () => void }) {
+function Form({
+  target,
+  subject,
+  sending,
+  onClose,
+}: {
+  target: ReportTarget
+  subject?: string
+  sending: RefObject<boolean>
+  onClose: () => void
+}) {
   const w = tmo.report
   const { current } = useTenant()
-  const [category, setCategory] = useState<ReportCategory | ''>('')
-  const [text, setText] = useState('')
-  const [toSite, setToSite] = useState(false)
+  const form = `report:${current}:${JSON.stringify(target)}:`
+  const [category, setCategory] = useKept<ReportCategory | ''>(`${form}category`, '')
+  const [text, setText] = useKept(`${form}text`, '')
+  const [toSite, setToSite] = useKept(`${form}toSite`, false)
   const [busy, setBusy] = useState(false)
+  useTold(sending, busy)
   const [error, setError] = useState('')
   const [fields, setFields] = useState<{ category?: string; text?: string }>({})
   const [sent, setSent] = useState<ReportSent | null>(null)
@@ -87,14 +103,14 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
     if (!category || Object.keys(problems).length) return
     setBusy(true)
     try {
-      setSent(
-        await api.sendReport({
-          ...(organization && toSite ? { to: 'site' as const } : {}),
-          target,
-          category,
-          ...(text.trim() ? { text: text.trim() } : {}),
-        }),
-      )
+      const answer = await api.sendReport({
+        ...(organization && toSite ? { to: 'site' as const } : {}),
+        target,
+        category,
+        ...(text.trim() ? { text: text.trim() } : {}),
+      })
+      dropKept(form)
+      setSent(answer)
     } catch (err) {
       if (told(err, w.title[target.kind])) return
       setError(failure(err))
@@ -188,7 +204,15 @@ function Form({ target, subject, onClose }: { target: ReportTarget; subject?: st
         <FormMessage>{error}</FormMessage>
       </Reveal>
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={busy}
+          onClick={() => {
+            dropKept(form)
+            onClose()
+          }}
+        >
           {w.cancel}
         </Button>
         <Button type="submit" disabled={busy}>

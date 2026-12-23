@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, useRef, type RefObject } from 'react'
 import { ImageIcon, Reply } from 'lucide-react'
 import { toast } from 'sonner'
 import { feedbackScreenshotUrl, useCloseFeedback, useFeedbackItem, useFeedbackList } from '@/api/admin'
@@ -23,6 +23,7 @@ import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { dropKept, useKept, useTold } from '@/lib/kept'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { tfba } from '@/i18n/feedbackAdmin'
 import { tc } from '@/i18n/console'
@@ -51,6 +52,8 @@ function FeedbackPanel({ to }: { to: FeedbackTo }) {
   const [state, setState] = useState<FeedbackState>('open')
   const [opened, setOpened] = useState<string | null>(null)
   const q = useFeedbackList(to, state)
+  // Closing is refused while a reply is on its way: opened again it would offer the reply to be sent a second time.
+  const sending = useRef(false)
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
   const dot = (f: FeedbackItem) => (
     <StatusDot tone={f.state === 'open' ? 'warning' : 'neutral'}>{tfba.detail.state[f.state]}</StatusDot>
@@ -177,16 +180,16 @@ function FeedbackPanel({ to }: { to: FeedbackTo }) {
           }
         />
       </div>
-      <Dialog open={opened !== null} onOpenChange={(o) => !o && setOpened(null)}>
+      <Dialog open={opened !== null} asks onOpenChange={(o) => !o && !sending.current && setOpened(null)}>
         <DialogContent scroll className="sm:max-w-2xl" data-slot="feedback-detail">
-          {opened !== null && <Detail id={opened} />}
+          {opened !== null && <Detail id={opened} sending={sending} />}
         </DialogContent>
       </Dialog>
     </div>
   )
 }
 
-function Detail({ id }: { id: string }) {
+function Detail({ id, sending }: { id: string; sending: RefObject<boolean> }) {
   const q = useFeedbackItem(id)
   if (q.isPending)
     return (
@@ -196,7 +199,7 @@ function Detail({ id }: { id: string }) {
       </>
     )
   if (q.isError) return <ErrorState message={tfba.detail.loadFailed} onRetry={() => void q.refetch()} />
-  return <Body f={q.data} />
+  return <Body key={q.data.id} f={q.data} sending={sending} />
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -208,9 +211,9 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   )
 }
 
-function Body({ f }: { f: FeedbackDetail }) {
+function Body({ f, sending }: { f: FeedbackDetail; sending: RefObject<boolean> }) {
   const scope = useScope()
-  const closing = useClosing(f)
+  const closing = useClosing(f, sending)
   const d = tfba.detail
   return (
     <>
@@ -322,23 +325,31 @@ function Closed({ f }: { f: FeedbackDetail }) {
 // the item is in the dialog's footer, and submits that form.
 const CLOSE_FORM = 'feedback-close-form'
 
-function useClosing(f: FeedbackDetail) {
-  const [reply, setReply] = useState('')
+function useClosing(f: FeedbackDetail, sending: RefObject<boolean>) {
+  const form = `feedback-reply:${f.id}:`
+  const [reply, setReply] = useKept(`${form}reply`, '')
   const [error, setError] = useState('')
   const close = useCloseFeedback()
+  useTold(sending, close.isPending)
   const tooLong = [...reply].length > MAX_REPLY
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (tooLong || close.isPending) return
     setError('')
-    close.mutate(
-      { id: f.id, reply: reply.trim() },
-      {
-        onSuccess: () => toast.success(tfba.close.done),
-        onError: (err) =>
-          setError(err instanceof ApiError && err.status === 409 ? tfba.close.already : tfba.close.failed),
-      },
-    )
+    close
+      .mutateAsync(
+        { id: f.id, reply: reply.trim() },
+        {
+          onSuccess: () => toast.success(tfba.close.done),
+          onError: (err) =>
+            setError(err instanceof ApiError && err.status === 409 ? tfba.close.already : tfba.close.failed),
+        },
+      )
+      // Outside the callbacks, which are not run for a dialog that went away with its page while it was sending.
+      .then(
+        () => dropKept(form),
+        () => {},
+      )
   }
   return { reply, setReply, error, tooLong, pending: close.isPending, submit }
 }

@@ -1,5 +1,14 @@
 import { CardRowsSkeleton, PanelSkeleton } from '@/components/skeletons'
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type MutableRefObject,
+  type ReactNode,
+} from 'react'
 import {
   ArrowLeft,
   ChevronDown,
@@ -14,6 +23,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useTold } from '@/lib/kept'
 import { useServerOrigin } from '@/lib/publicAddress'
 import { toast } from 'sonner'
 import type { UseQueryResult } from '@tanstack/react-query'
@@ -214,6 +224,13 @@ function ProvidersBody({
   const [editing, setEditing] = useState<AuthProvider | 'new' | null>(null)
   const [deleting, setDeleting] = useState<AuthProvider | null>(null)
   const list = providers.data?.providers ?? []
+  // Set by the form in the dialog: something was entered and not saved, or it is being saved.
+  const dirtyRef = useRef(false)
+  const busyRef = useRef(false)
+  const mayDiscard = () => !busyRef.current && (!dirtyRef.current || window.confirm(tp.discardEdits))
+  const close = () => {
+    if (mayDiscard()) setEditing(null)
+  }
   if (off)
     return (
       <SettingsSection title={title} description={help} id={id}>
@@ -249,10 +266,16 @@ function ProvidersBody({
             </Rows>
           </>
         )}
-        <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <Dialog open={editing !== null} asks onOpenChange={(open) => !open && close()}>
           <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-1rem)] max-w-2xl gap-4 overflow-y-auto sm:max-w-2xl">
             {editing === 'new' ? (
-              <NewProvider onDone={() => setEditing(null)} />
+              <NewProvider
+                onDone={() => setEditing(null)}
+                onCancel={close}
+                mayDiscard={mayDiscard}
+                dirtyRef={dirtyRef}
+                busyRef={busyRef}
+              />
             ) : (
               <>
                 <DialogHeader>
@@ -262,7 +285,14 @@ function ProvidersBody({
                 {editing !== null && (
                   <>
                     <ProviderFacts p={editing} />
-                    <ProviderForm key={editing.id} initial={editing} onDone={() => setEditing(null)} />
+                    <ProviderForm
+                      key={editing.id}
+                      initial={editing}
+                      onDone={() => setEditing(null)}
+                      onCancel={close}
+                      dirtyRef={dirtyRef}
+                      busyRef={busyRef}
+                    />
                   </>
                 )}
               </>
@@ -890,7 +920,16 @@ function inputOf(f: F, was: AuthProvider | null): ProviderInput {
   return out
 }
 
-function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDone: () => void }) {
+// What a form in the dialog is given: `onDone` after a save, `onCancel` for its Cancel button, which asks first when
+// something was entered. The form keeps `dirtyRef` and `busyRef` for the dialog.
+interface FormProps {
+  onDone: () => void
+  onCancel: () => void
+  dirtyRef: MutableRefObject<boolean>
+  busyRef: MutableRefObject<boolean>
+}
+
+function ProviderForm({ initial, onDone, onCancel, dirtyRef, busyRef }: FormProps & { initial: AuthProvider | null }) {
   const api = useProviderApi()
   const org = api.tenant !== null
   const changed = useChanged()
@@ -904,6 +943,10 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
   // The site's trust switch is not an organization's: its provider vouches for its verified domains.
   if (org) delete input.mergeVerifiedEmail
   const dirty = Object.keys(input).length > 0
+  // A new provider has something to send before anything is entered, so it is compared with the blank form.
+  const [start] = useState(() => JSON.stringify(f))
+  useTold(dirtyRef, edit ? dirty : JSON.stringify(f) !== start)
+  useTold(busyRef, busy)
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
@@ -1041,7 +1084,7 @@ function ProviderForm({ initial, onDone }: { initial: AuthProvider | null; onDon
         <Button type="submit" disabled={busy || !dirty}>
           {edit ? (busy ? tp.saving : tp.save) : busy ? tp.creating : tp.create}
         </Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button type="button" variant="ghost" onClick={onCancel}>
           {tp.cancel}
         </Button>
       </div>
@@ -1920,7 +1963,7 @@ const templateName = (id: string) => TEMPLATE_NAMES[id] ?? id
 
 // "Add a sign-in method": first a template (the common ones, the rest under "More templates") or a custom provider,
 // then the few fields that one needs.
-function NewProvider({ onDone }: { onDone: () => void }) {
+function NewProvider({ onDone, onCancel, mayDiscard, dirtyRef, busyRef }: FormProps & { mayDiscard: () => boolean }) {
   const org = useProviderApi().tenant !== null
   // Templates are the site's social sign-in: an organization goes straight to its own provider.
   const [step, setStep] = useState<ProviderTemplate | 'pick' | 'custom'>(org ? 'custom' : 'pick')
@@ -1937,16 +1980,23 @@ function NewProvider({ onDone }: { onDone: () => void }) {
         <>
           {!org && (
             <div>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setStep('pick')}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => mayDiscard() && setStep('pick')}>
                 <ArrowLeft aria-hidden="true" />
                 {tp.back}
               </Button>
             </div>
           )}
           {step === 'custom' ? (
-            <ProviderForm initial={null} onDone={onDone} />
+            <ProviderForm initial={null} onDone={onDone} onCancel={onCancel} dirtyRef={dirtyRef} busyRef={busyRef} />
           ) : (
-            <TemplateForm key={step.id} tm={step} onDone={onDone} />
+            <TemplateForm
+              key={step.id}
+              tm={step}
+              onDone={onDone}
+              onCancel={onCancel}
+              dirtyRef={dirtyRef}
+              busyRef={busyRef}
+            />
           )}
         </>
       )}
@@ -2037,7 +2087,7 @@ function TemplatePicker({ onPick, onCustom }: { onPick: (t: ProviderTemplate) =>
 }
 
 // A provider from a template: its slug and name (the template's by default), and its client.
-function TemplateForm({ tm, onDone }: { tm: ProviderTemplate; onDone: () => void }) {
+function TemplateForm({ tm, onDone, onCancel, dirtyRef, busyRef }: FormProps & { tm: ProviderTemplate }) {
   const changed = useChanged()
   const apple = tm.secret === 'apple'
   const [slug, setSlug] = useState<string>(tm.id)
@@ -2054,6 +2104,11 @@ function TemplateForm({ tm, onDone }: { tm: ProviderTemplate; onDone: () => void
     name.trim() !== '' &&
     clientId.trim() !== '' &&
     (apple ? keys.teamId.trim() !== '' && keys.keyId.trim() !== '' && !!keys.privateKey : secret !== '')
+  useTold(busyRef, busy)
+  useTold(
+    dirtyRef,
+    slug !== tm.id || name !== tm.name || !!(clientId || secret || keys.teamId || keys.keyId || keys.privateKey),
+  )
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
@@ -2154,7 +2209,7 @@ function TemplateForm({ tm, onDone }: { tm: ProviderTemplate; onDone: () => void
         <Button type="submit" disabled={busy || !ready}>
           {busy ? tp.creating : tp.create}
         </Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button type="button" variant="ghost" onClick={onCancel}>
           {tp.cancel}
         </Button>
       </div>

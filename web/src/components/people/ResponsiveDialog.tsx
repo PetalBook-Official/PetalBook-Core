@@ -13,7 +13,10 @@ export function ResponsiveDialog({
   description,
   children,
   footer,
+  asks,
 }: {
+  // Closing it may ask first (ui/dialog).
+  asks?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
@@ -41,7 +44,7 @@ export function ResponsiveDialog({
   )
   if (mobile)
     return (
-      <Sheet open={open} onOpenChange={onOpenChange}>
+      <Sheet open={open} asks={asks} onOpenChange={onOpenChange}>
         <SheetContent side="bottom" className="max-h-[92dvh] gap-0 rounded-t-xl">
           <SheetHeader>
             <SheetTitle>{title}</SheetTitle>
@@ -53,7 +56,7 @@ export function ResponsiveDialog({
       </Sheet>
     )
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} asks={asks} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

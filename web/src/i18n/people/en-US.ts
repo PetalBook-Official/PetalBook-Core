@@ -10,6 +10,8 @@ export const peopleEn: PeopleMessages = {
   tabCsv: 'Import CSV',
   tabLink: 'Invite link',
   cancel: 'Cancel',
+  discardCsv: 'The CSV entered here has not been applied. Discard it?',
+  discardLinks: 'Invitation links are shown only once: after closing they cannot be shown again. Close anyway?',
   done: 'Done',
   role: 'Role',
   searchPeople: 'Search by name or username',

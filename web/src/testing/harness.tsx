@@ -1,6 +1,7 @@
 // Shared pieces for the rendering tests: a fixture server behind `fetch`, the
 // providers the app wraps its pages in, and a router whose location can be read.
 
+import { forgetKept } from '@/lib/kept'
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import {
@@ -185,7 +186,8 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
       globalThis.fetch = real
       restoreXhr()
       markSignedIn()
-      // The next mount is another tab: it has chosen no space.
+      // The next mount is another tab: it has chosen no space, and typed into no dialog.
+      forgetKept()
       forgetSpace(tabSpace())
     },
   }
