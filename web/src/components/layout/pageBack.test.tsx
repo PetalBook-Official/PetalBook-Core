@@ -240,11 +240,11 @@ describe('the bar’s title on a phone’s page without Back', () => {
 })
 
 describe('the least widths on the bar’s last step', () => {
-  it('gives the middle column less on the step the bar itself is on', async () => {
+  it('keeps the middle column’s least width small, so that a short title stays in the middle', async () => {
     app = await openApp((fx) => `${base(fx)}/recent`)
     await settle(() => document.querySelector('header[data-centered]') !== null, 'the bar')
-    // (`fold-4:` reaches what is in the bar, not the bar.)
-    expect(document.querySelector('header[data-fold]')!.className).toContain('data-[fold=4]:grid-cols-')
+    expect(document.querySelector('header[data-fold]')!.className).toContain('_minmax(4rem,auto)_')
+    expect(document.querySelector('header[data-fold]')!.className).not.toContain('7rem')
   })
 
   it('does not let the room for a name beside Back grow with large text past what the screen has', async () => {
