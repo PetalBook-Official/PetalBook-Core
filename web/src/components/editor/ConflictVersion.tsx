@@ -1,7 +1,9 @@
 import { t } from '@/i18n'
-import type { Field, Row } from './conflictCompare'
+import { blocksOf, type Field, type Row } from './conflictCompare'
 
 const none = () => <span className="text-muted-foreground">{t.conflict.none}</span>
+
+const line = 'border-l-4 pr-2.5 pl-1.5 whitespace-pre-wrap break-words'
 
 // One of the two copies: the header fields it is given, and its lines of the text.
 export function ConflictVersion({
@@ -34,23 +36,27 @@ export function ConflictVersion({
             className="max-h-40 overflow-auto rounded-md bg-muted py-2 font-mono text-xs leading-relaxed md:max-h-[45dvh]"
           >
             {rows.length === 0 && <div className="px-2.5">{none()}</div>}
-            {rows.map((row, i) =>
-              row.kind === 'gap' ? (
+            {blocksOf(rows).map((block, i) =>
+              block.kind === 'gap' ? (
                 <div
                   key={i}
                   data-gap
                   className="my-1 border-y border-dashed px-2.5 py-1 text-center font-sans text-muted-foreground"
                 >
-                  {t.conflict.skipped(row.count)}
+                  {t.conflict.skipped(block.count)}
+                </div>
+              ) : block.kind === 'line' ? (
+                <div key={i} className={`${line} border-transparent`}>
+                  {block.text || ' '}
                 </div>
               ) : (
-                <div
-                  key={i}
-                  data-differs={row.differs || undefined}
-                  className={`border-l-4 pr-2.5 pl-1.5 whitespace-pre-wrap break-words ${row.differs ? 'border-primary bg-primary/10' : 'border-transparent'}`}
-                >
-                  {row.differs && <span className="sr-only">{t.conflict.onlyHere}</span>}
-                  {row.text || ' '}
+                <div key={i} data-differs className={`${line} border-primary bg-primary/10 py-1`}>
+                  <span className="sr-only">{t.conflict.onlyHere}</span>
+                  {block.lines.map((text, k) => (
+                    <div key={k} data-line>
+                      {text || ' '}
+                    </div>
+                  ))}
                 </div>
               ),
             )}

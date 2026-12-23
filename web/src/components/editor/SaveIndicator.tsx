@@ -13,14 +13,17 @@ const quiet = 'inline-flex items-center gap-1 text-xs text-muted-foreground'
 // (offline or error, with a retry), or in conflict. Each state has its own
 // icon and words, so it does not depend on color.
 // `draftSafe`: the server holds everything that was typed (nothing is only in this browser).
+// `kept`: the browser's copy has it; not when its storage refused it, and then the open page alone does.
 export function SaveIndicator({
   snapshot,
   draftSafe,
+  kept,
   onRetry,
   onOpenConflict,
 }: {
   snapshot: SaveSnapshot
   draftSafe: boolean
+  kept: boolean
   onRetry: () => void
   onOpenConflict: () => void
 }) {
@@ -65,9 +68,11 @@ export function SaveIndicator({
       const e = snapshot.error
       const signedOut = e instanceof ApiError && e.status === 401
       const offline = e instanceof ApiError && e.code === 'network'
+      // What was typed is on this page alone: more urgent than why it was refused.
+      const lost = !kept && !draftSafe
       // The space follows a remote that cannot be reached: the commit was refused,
       // the draft is untouched. Said as what it is, not as a failed save.
-      if (e instanceof ApiError && e.code === 'unavailable') {
+      if (!lost && e instanceof ApiError && e.code === 'unavailable') {
         const u = t.remote.unavailable
         return (
           <button
@@ -89,7 +94,7 @@ export function SaveIndicator({
         )
       }
       // The space is read only over a quota: a version is refused, the text stays as a draft. Said as what it is.
-      if (e instanceof ApiError && e.code === 'quota_exceeded') {
+      if (!lost && e instanceof ApiError && e.code === 'quota_exceeded') {
         return (
           <span
             role="alert"
@@ -103,7 +108,7 @@ export function SaveIndicator({
         )
       }
       // A file over the limit: the text is not lost, it stays here; saying so is the message.
-      const big = fileTooLargeShort(e)
+      const big = lost ? null : fileTooLargeShort(e)
       if (big) {
         return (
           <button
@@ -126,12 +131,14 @@ export function SaveIndicator({
         <button
           type="button"
           onClick={onRetry}
-          title={e?.message}
+          title={lost ? s.notKeptHint : e?.message}
           role="alert"
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10"
+          className="inline-flex max-w-[45vw] min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10 sm:max-w-none"
         >
-          <Icon className="size-3.5" />
-          {t.fmt.note(signedOut ? s.signedOut : offline ? s.offline : s.error, s.retry)}
+          <Icon className="size-3.5 shrink-0" />
+          <span className="truncate">
+            {t.fmt.note(signedOut ? s.signedOut : lost ? s.notKept : offline ? s.offline : s.error, s.retry)}
+          </span>
         </button>
       )
     }

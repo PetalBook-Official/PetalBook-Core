@@ -42,7 +42,15 @@ import type { Page, PageMeta } from '@/api/types'
 import type { VersionContent } from '@/diff'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import { planRestore, type Content } from '@/editor/draftRestore'
-import { draftRefFor, draftStoreFor, loadDraft, parseSavedMarker, savedMarkerKey } from '@/editor/draftStore'
+import {
+  draftRefFor,
+  draftStoreFor,
+  loadDraft,
+  parseSavedMarker,
+  savedMarkerKey,
+  type StoredDraft,
+} from '@/editor/draftStore'
+import { offer } from '@/editor/keptDrafts'
 import { LateBound } from '@/editor/lateBound'
 import { LiveDraft } from '@/editor/liveDraft'
 import {
@@ -261,16 +269,21 @@ function ModeSwitch({ mode, wide, onChange }: { mode: EditMode; wide: boolean; o
 
 // Leaving the editor commits what was typed, which can take a moment. A slow
 // one gets a notice that does not block anything (the list refreshes by itself
-// when the file is written); one that fails says where the text is.
-function watchLeave(done: Promise<void>, c: SaveController, id: string) {
+// when the file is written); one that fails says where the text is. `rescue`, when the browser could not keep the
+// text, shows it to the person: the editor that had it is gone.
+function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: (() => void) | null) {
   // Nothing was typed, or nothing is out: nothing to watch. A leave held by a header-only save is out too.
-  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) return
+  if (c.state !== 'storing' && c.state !== 'committing' && !c.held) {
+    if (c.hasUnsaved()) rescue?.()
+    return
+  }
   const toastId = `leave-${id}`
   const slow = setTimeout(() => toast.loading(t.editor.leaving, { id: toastId }), 700)
   void done.finally(() => {
     clearTimeout(slow)
     toast.dismiss(toastId)
     const err = c.getSnapshot().error
+    if (rescue && c.hasUnsaved()) return rescue()
     if (c.state === 'error') {
       // Text that never reached the server is in this browser; a draft that did
       // is the server's to write to the file.
@@ -346,9 +359,17 @@ export function EditorSession({
   })
   // What this browser kept is the text of someone who could write; it is not offered back.
   const [local] = useState(() => (write ? loadDraft(ref) : null))
-  const [restore] = useState(() =>
-    planRestore(write ? initial : file, local, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md))),
-  )
+  const [{ restore, unreadable }] = useState(() => {
+    const plan = (draft: StoredDraft | null) =>
+      planRestore(write ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+    try {
+      return { restore: plan(local), unreadable: null }
+    } catch (e) {
+      if (!local) throw e
+      // A draft with a body this version cannot read: the page opens as if there were none.
+      return { restore: plan(null), unreadable: local }
+    }
+  })
   const content: Content | null = restore.kind === 'file' ? null : restore.content
   const [fields, setFields] = useState<Fields>(() => (content ? content.fields : fieldsOf(initial.meta)))
   // What has been typed, readable when a request runs (see LiveDraft).
@@ -450,6 +471,18 @@ export function EditorSession({
       }),
   )
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  // Said in full once: where the bar is narrow its status is an icon alone.
+  const nowhere = snapshot.state === 'error' && !controller.keptHere && controller.hasUnsaved()
+  const nowhereToast = `nowhere-${initial.id}`
+  useEffect(() => {
+    if (!nowhere) return
+    toast.error(t.editor.save.notKept, { id: nowhereToast, description: t.editor.save.notKeptHint, duration: 12_000 })
+    return () => void toast.dismiss(nowhereToast)
+  }, [nowhere, nowhereToast])
+  // Reads the whole page as a save would write it (the header with the values as edited, then the body as Markdown),
+  // while the editor is there; what it returns holds that in memory for the person to copy. Null: nothing to read, or
+  // text of the source view that does not read, which that view holds whole.
+  const rescueWhole = useRef<() => (() => void) | null>(() => null)
 
   // Declared before useEditor on purpose: React runs cleanups in declaration
   // order, so the unsaved content is captured while the editor still exists.
@@ -497,9 +530,17 @@ export function EditorSession({
       clearTimeout(late)
       offBack()
       window.removeEventListener('keydown', onKeyDown)
-      watchLeave(controller.detach(), controller, initial.id)
+      const done = controller.detach()
+      watchLeave(done, controller, initial.id, controller.keptHere ? null : rescueWhole.current())
     }
   }, [controller, initial.id])
+
+  // Before anything is stored: what this page cannot open stays, and its owner is shown the words of it.
+  useEffect(() => {
+    if (!unreadable) return
+    drafts.hold(unreadable.token)
+    offer(unreadable)
+  }, [unreadable, drafts])
 
   // Once, on open: show the draft that was found, or raise the conflict it implies.
   useEffect(() => {
@@ -710,9 +751,11 @@ export function EditorSession({
     if (blocker.state !== 'blocked') return
     const message = lostOnLeave.current
       ? t.modes.leaveBroken
-      : controller.state === 'conflict'
-        ? t.editor.leaveConflict
-        : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
+      : !controller.keptHere && controller.hasUnsaved()
+        ? t.editor.leaveNotKept
+        : controller.state === 'conflict'
+          ? t.editor.leaveConflict
+          : inPlace(t.editor.leaveUnsaved, t.local.leaveUnsaved)
     if (window.confirm(message)) blocker.proceed()
     else blocker.reset()
   }, [blocker, controller])
@@ -864,25 +907,32 @@ export function EditorSession({
     setNarrowTo(sv.broken ? 'source' : 'rich')
   const { noteRichChange, noteHeaderChange, settle, hasProblem, landed, brokenText } = sv
   // The session ends (the sign-in page then replaces the editor): what was typed and is not on the server must be in
-  // a local draft. It is written now; when the browser cannot store it, the whole page as a save would write it (the
-  // header with the values as edited, then the body as Markdown) is held in memory for the sign-in page to offer.
-  // Text of the source view that does not read is left to that view, which holds it whole.
+  // a local draft. It is written now; when the browser cannot store it, the whole page is held in memory for the
+  // sign-in page to offer.
   useEffect(
     () =>
       onSignedOut(() => {
-        if (controller.persistNow() !== false || hasProblem()) return
-        try {
-          const base = controller.page
-          const body = live.read().body ?? controller.shownBody
-          const save = buildSave(base, { ...live.fields, body: undefined }, () => base.body)
-          const header = save ? headerText(save.meta) : (base.header ?? headerText(base.meta))
-          rescueText({ ref, title: live.fields.title, text: composeFile(header, body) })
-        } catch {
-          // The editor is already gone: there is nothing left to read.
-        }
+        if (controller.persistNow() === false) rescueWhole.current()?.()
       }),
-    [controller, live, ref, hasProblem],
+    [controller],
   )
+  useEffect(() => {
+    rescueWhole.current = () => {
+      if (hasProblem()) return null
+      try {
+        const base = controller.page
+        const body = live.read().body ?? controller.shownBody
+        const save = buildSave(base, { ...live.fields, body: undefined }, () => base.body)
+        const header = save ? headerText(save.meta) : (base.header ?? headerText(base.meta))
+        const text = composeFile(header, body)
+        const title = live.fields.title
+        return () => rescueText({ ref, title, text })
+      } catch {
+        // The editor is already gone: there is nothing left to read.
+        return null
+      }
+    }
+  }, [controller, live, ref, hasProblem])
   useEffect(() => {
     brokenNow.current = brokenText
   }, [brokenText])
@@ -1253,6 +1303,7 @@ export function EditorSession({
                   <SaveIndicator
                     snapshot={snapshot}
                     draftSafe={!controller.hasUnsaved()}
+                    kept={controller.keptHere}
                     onRetry={() => void controller.retry()}
                     onOpenConflict={() => setConflictOpen(true)}
                   />
