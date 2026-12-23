@@ -63,7 +63,9 @@ export function markRead(c: Ctx, id: string) {
 const escape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g
-const okLink = (href: string) => /^(https:\/\/|mailto:|\/(?!\/))/.test(href)
+// As the server: no parameters in a mailto, no "." or ".." in a path of the app.
+const okLink = (href: string) =>
+  /^(https:\/\/|mailto:[^?]*$|\/(?!\/))/.test(href) && !(href.startsWith('/') && /\/\.\.?(\/|$|[?#])/.test(href))
 
 function inline(s: string): string {
   return escape(s)
