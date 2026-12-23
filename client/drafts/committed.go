@@ -6,15 +6,17 @@ import (
 )
 
 // Committed says that the server applied a person's draft to the page file
-// (the sweeper, or a commit): the version of the draft, the rev the file has
-// since, and the rev the draft's own text stands for (space.Page.TextRev,
-// which differs from Rev when the save rewrote links). An editor that finds
-// its draft gone and the file changed reads this as its own commit rather than
-// as someone else's change.
+// (the sweeper, or a commit): the version of the draft, the rev that gave the
+// file, and the rev the draft's own text stands for (space.Page.TextRev,
+// which differs from Rev when the save rewrote links or merged the text). An
+// editor that finds its draft gone and the file changed reads this as its own
+// commit, and goes on from TextRev, whatever others have saved since.
 type Committed struct {
 	Version string
 	Rev     string
 	TextRev string
+	// Merged: the file has what others saved since the draft's base as well.
+	Merged bool
 }
 
 const (
@@ -65,12 +67,12 @@ func (a *applied) set(key string, c Committed, now time.Time) {
 	a.m[key] = appliedRec{c, now}
 }
 
-// get is the record of key when it is fresh and the file is still at rev.
-func (a *applied) get(key, rev string, now time.Time) (Committed, bool) {
+// get is the record of key when it is fresh.
+func (a *applied) get(key string, now time.Time) (Committed, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	r, ok := a.m[key]
-	if !ok || r.Rev != rev || now.Sub(r.at) > a.ttl {
+	if !ok || now.Sub(r.at) > a.ttl {
 		return Committed{}, false
 	}
 	return r.Committed, true
@@ -93,9 +95,9 @@ func appliedKey(spaceID, pageID, userID string) string {
 }
 
 // Committed is the record of the user's draft of a page that the server
-// applied, when the file is still at rev; nil otherwise.
-func (s *Service) Committed(spaceID, pageID, userID, rev string) *Committed {
-	c, ok := s.applied.get(appliedKey(spaceID, pageID, userID), rev, s.now())
+// applied last, when they have stored none since; nil otherwise.
+func (s *Service) Committed(spaceID, pageID, userID string) *Committed {
+	c, ok := s.applied.get(appliedKey(spaceID, pageID, userID), s.now())
 	if !ok {
 		return nil
 	}

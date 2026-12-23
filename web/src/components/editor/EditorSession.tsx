@@ -63,6 +63,7 @@ import {
   type ConflictInfo,
   type Fields,
 } from '@/editor/saveController'
+import { showInPlace } from '@/editor/showInPlace'
 import type { SourceHandle } from '@/source/SourceEditor'
 import {
   dropOldSource,
@@ -1046,7 +1047,8 @@ export function EditorSession({
     if (!editor) return
     live.reset(f)
     setFields(f)
-    editor.commands.setContent(markdownToDoc(markdown), { emitUpdate: false })
+    if (chosen) editor.commands.setContent(markdownToDoc(markdown), { emitUpdate: false })
+    else showInPlace(editor, markdownToDoc(markdown))
     // After the caller has finished (it may still mark the body as edited).
     noteRich.current({ fields: true, force: chosen })
   }
@@ -1082,6 +1084,7 @@ export function EditorSession({
         live.bodyChanged()
         if (plan.kind === 'conflict') controller.enterConflict(plan.info, false)
       }
+      if (fresh.merged || fresh.draft?.merged || fresh.committed?.merged) toast(t.editor.merged, { id: 'merged' })
       // At once, not after a pause: a keystroke in between would be on the old text.
       if (parked) sv.noteRichChange({ fields: true, now: true })
     })

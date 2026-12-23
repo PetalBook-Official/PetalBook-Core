@@ -27,7 +27,7 @@ import (
 // Version is the schema this build writes and reads (PRAGMA user_version).
 // A file with another version is refused, never changed: a newer one was made
 // by a newer engine.
-const Version = 4
+const Version = 5
 
 // schema makes the tables. Text compares as bytes (SQLite's own default), as
 // the server's tables are made to.
@@ -73,11 +73,13 @@ CREATE TABLE drafts (
   updated  INTEGER NOT NULL,
   held     INTEGER NOT NULL DEFAULT 0,
   due      INTEGER NOT NULL,
+  applying INTEGER NOT NULL DEFAULT 0,
   meta     TEXT NOT NULL,
   body     TEXT NOT NULL,
   PRIMARY KEY (space_id, page_id, user_id)
 );
 CREATE INDEX drafts_due ON drafts(held, due);
+CREATE INDEX drafts_applying ON drafts(applying) WHERE applying = 1;
 CREATE INDEX drafts_user ON drafts(user_id);
 
 CREATE TABLE favorites (
@@ -278,8 +280,6 @@ func (s *State) prepare(ctx context.Context) error {
 		switch {
 		case v == Version:
 			return nil
-		case v == 2 || v == 3:
-			return upgrade(ctx, q, v)
 		case v != 0:
 			return fmt.Errorf("the file is of schema version %d; this engine reads version %d", v, Version)
 		}
@@ -296,25 +296,6 @@ func (s *State) prepare(ctx context.Context) error {
 		_, err := q.Exec(ctx, `PRAGMA user_version = `+strconv.Itoa(Version))
 		return err
 	})
-}
-
-// upgrade brings a file of version 2 or 3 to this one, in the caller's
-// transaction: a crash leaves the file as it was.
-func upgrade(ctx context.Context, q userstate.Q, from int) error {
-	var steps []string
-	if from < 3 {
-		// Version 3 adds the person's pins and visits to the spaces.
-		steps = append(steps, `ALTER TABLE spaces ADD COLUMN pinned_at INTEGER`, `ALTER TABLE spaces ADD COLUMN visited_at INTEGER`)
-	}
-	// Version 4 adds the copies of servers' spaces.
-	steps = append(steps, `ALTER TABLE spaces ADD COLUMN account TEXT NOT NULL DEFAULT ''`, copiesSchema,
-		`PRAGMA user_version = `+strconv.Itoa(Version))
-	for _, stmt := range steps {
-		if _, err := q.Exec(ctx, stmt); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // Close closes the file.
