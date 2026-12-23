@@ -1,12 +1,12 @@
 package filestore
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,6 +25,7 @@ import (
 //	         there the journal of the space has an open entry, which is noted
 //	         again at the next start. Without the record beside it, the stop came
 //	         between the two renames, and it is the record.
+//	*.sent   a change on its way to the server (way.go)
 //	*.bad-N  a record that cannot be read; its page is left as it is
 const (
 	newExt  = ".new"
@@ -80,6 +81,9 @@ func (s *Store) withTexts(k key) (*record, error) {
 // loadRecords reads what is not sent, as a stop left it. Hold mu.
 func (s *Store) loadRecords() error {
 	s.recs, s.at, s.held = map[key]*record{}, map[string]key{}, map[string]error{}
+	if err := s.loadWays(); err != nil {
+		return err
+	}
 	es, err := os.ReadDir(s.opt.Unsent)
 	if err != nil {
 		return err
@@ -210,6 +214,9 @@ func (s *Store) lookAtRecords() error {
 
 func (s *Store) lookOnce() error {
 	s.recs, s.at, s.held = map[key]*record{}, map[string]key{}, map[string]error{}
+	if err := s.loadWays(); err != nil {
+		return err
+	}
 	es, err := os.ReadDir(s.opt.Unsent)
 	if err != nil {
 		return err
@@ -252,6 +259,7 @@ func (s *Store) putAsideRecord(name string) error {
 
 // remember takes a record into what is known, without its texts. Hold mu.
 func (s *Store) remember(r *record) {
+	s.gen++
 	k := r.key()
 	s.forget(k)
 	c := *r
@@ -263,6 +271,7 @@ func (s *Store) remember(r *record) {
 }
 
 func (s *Store) forget(k key) {
+	s.gen++
 	if old := s.recs[k]; old != nil {
 		if s.at[old.To.Path] == k {
 			delete(s.at, old.To.Path)
@@ -650,7 +659,7 @@ func (n *noting) Done(context.Context) error {
 		if err := os.Remove(file + prevExt); err != nil && !gone(err) {
 			return err
 		}
-		if r := s.recs[k]; r != nil && r.finished() {
+		if r := s.recs[k]; r != nil && s.ended(k, r) {
 			// The edit was undone. If the name comes back after a power cut, the
 			// record says that it is finished.
 			if err := os.Remove(file); err != nil && !gone(err) {
@@ -685,6 +694,7 @@ func (s *Store) letGo(name string) error {
 		}
 	}
 	delete(s.held, name)
+	s.gen++
 	return nil
 }
 
@@ -739,12 +749,23 @@ func (s *Store) PutRight(ctx context.Context) (moved []string, err error) {
 		return err
 	})
 	if err == nil {
-		s.open = nil
+		s.open, s.righted = nil, true
+		s.halfway.Store(false)
 	}
 	return moved, err
 }
 
 func (s *Store) putRight(ctx context.Context) (moved []string, err error) {
+	s.placing = nil
+	// A batch that was placed in part: all its paths are looked at.
+	noted, err := noted(ctx, s.db)
+	if err != nil {
+		return moved, err
+	}
+	loose, err := getState(ctx, s.db, stateLoose)
+	if err != nil {
+		return moved, err
+	}
 	all, err := s.view(ctx, "")
 	if err != nil {
 		return moved, err
@@ -760,6 +781,18 @@ func (s *Store) putRight(ctx context.Context) (moved []string, err error) {
 		return moved, err
 	}
 	for _, p := range strays {
+		if blob, ok := noted[p]; ok && blob != "" && s.textAt(p, blob) != nil {
+			// The server took it away, or moved it.
+			if err := os.Remove(s.abs(p)); err != nil && !gone(err) {
+				return moved, err
+			}
+			s.dropEmpty(p)
+			moved = append(moved, p)
+			if err := s.step("file gone"); err != nil {
+				return moved, err
+			}
+			continue
+		}
 		s.opt.Log("a file of the space that nobody made was moved aside", "path", p)
 		if err := s.keepAside(s.abs(p), p); err != nil {
 			return moved, err
@@ -773,7 +806,8 @@ func (s *Store) putRight(ctx context.Context) (moved []string, err error) {
 		if !r.here || s.held[r.key.fileName()] != nil {
 			continue
 		}
-		ok, err := s.asNoted(r, s.recs[r.key] != nil)
+		_, inBatch := noted[r.side.Path]
+		ok, err := s.asNoted(r, s.recs[r.key] != nil || loose != "" || inBatch)
 		if err != nil {
 			return moved, err
 		}
@@ -802,22 +836,48 @@ func (s *Store) putRight(ctx context.Context) (moved []string, err error) {
 			return moved, err
 		}
 	}
-	// Not before the files are right: they are compared with their records.
-	ended := false
-	for k, r := range s.recs {
-		if !r.finished() {
-			continue
+	if len(noted) > 0 {
+		// Those that were right may not be on the disk.
+		if loose == "" {
+			if err := s.settled(slices.Collect(maps.Keys(noted))); err != nil {
+				return moved, err
+			}
 		}
-		if err := os.Remove(s.recordPath(k)); err != nil && !gone(err) {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM move`); err != nil {
 			return moved, err
 		}
-		s.forget(k)
-		ended = true
+		// All of them are others than before the batch.
+		for p := range noted {
+			if !slices.Contains(moved, p) {
+				moved = append(moved, p)
+			}
+		}
+		if err := s.step("batch over"); err != nil {
+			return moved, err
+		}
 	}
-	if ended {
-		return moved, osfile.SyncDir(s.opt.Unsent)
+	// Not before the files are right: they are compared with their records.
+	_, err = s.dropFinished()
+	return moved, err
+}
+
+// noted are the paths of the batch that is being placed, with the content each
+// had.
+func noted(ctx context.Context, q asker) (map[string]string, error) {
+	rs, err := q.QueryContext(ctx, `SELECT path, blob FROM move`)
+	if err != nil {
+		return nil, err
 	}
-	return moved, nil
+	defer rs.Close()
+	out := map[string]string{}
+	for rs.Next() {
+		var p, blob string
+		if err := rs.Scan(&p, &blob); err != nil {
+			return nil, scanned(err)
+		}
+		out[p] = blob
+	}
+	return out, rs.Err()
 }
 
 // settled has the names of files on the disk, and all that was given to it
@@ -872,29 +932,39 @@ func (s *Store) place(to side, data []byte) error {
 			return err
 		}
 	}
-	tmp := tempName(dir)
 	mode := os.FileMode(0o644)
 	if to.Mode == "100755" {
 		mode = 0o755
 	}
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	tmp, err := writeTempIn(dir, data, mode, true)
 	if err != nil {
 		return err
 	}
-	_, err = bytes.NewReader(data).WriteTo(f)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = osfile.WriteOut(tmp)
-	}
-	if err == nil {
-		err = osfile.Rename(tmp, file)
-	}
-	if err != nil {
+	if err = osfile.Rename(tmp, file); err != nil {
 		os.Remove(tmp)
 	}
 	return err
+}
+
+// writeTempIn writes a file of the space under a name of its own.
+func writeTempIn(dir string, data []byte, mode os.FileMode, flush bool) (tmp string, err error) {
+	tmp = tempName(dir)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && flush {
+		err = osfile.WriteOut(tmp)
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return "", err
+	}
+	return tmp, nil
 }
 
 // strays are the files of the folder that nothing here knows. Those of a page
@@ -918,7 +988,13 @@ func (s *Store) strays(want map[string]row) (out []string, err error) {
 			}
 			return nil
 		}
-		if _, ok := want[p]; ok || strings.Contains(e.Name(), tempMark) {
+		if strings.Contains(e.Name(), tempMark) {
+			if !s.righted {
+				os.Remove(file) // nobody writes yet: a stop left it
+			}
+			return nil
+		}
+		if _, ok := want[p]; ok {
 			return nil
 		}
 		if len(s.held) > 0 {

@@ -2,6 +2,7 @@ package filestore
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -36,7 +38,7 @@ func TestAKilledProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := seeded(t)
-	answers := 0
+	answers, took := 0, 0
 	for round := range 40 {
 		cmd := exec.Command(self, "-test.run", "^TestAKilledProcess$")
 		cmd.Env = append(cmd.Environ(), killedEnv+"="+d.dir)
@@ -59,6 +61,10 @@ func TestAKilledProcess(t *testing.T) {
 					answers++
 				} else if id, ok := strings.CutSuffix(sc.Text(), " goes."); ok {
 					going[id] = true
+				} else if strings.HasPrefix(sc.Text(), "TAKING IN") {
+					t.Error(sc.Text())
+				} else {
+					fmt.Sscanf(sc.Text(), "took %d", &took)
 				}
 			}
 			said <- last
@@ -92,6 +98,28 @@ func TestAKilledProcess(t *testing.T) {
 		if err := same(k.files(), k.listed()); err != nil {
 			t.Errorf("round %d: %v", round, err)
 		}
+		// What was coming is ended, and is all there, and nothing else is.
+		n, err := takeOne(k)
+		if err != nil {
+			t.Fatalf("round %d: taking in: %v", round, err)
+		} else if n < took {
+			t.Errorf("round %d: at commit %d, was at %d", round, n, took)
+		}
+		shelves := map[string]string{}
+		for p, text := range k.files() {
+			if strings.HasPrefix(p, "Shelf ") {
+				shelves[p] = text
+			}
+		}
+		if err := same(serverAt(n), shelves); err != nil {
+			t.Errorf("round %d: commit %d: %v", round, n, err)
+		}
+		if got := k.waiting(); strings.Contains(got, "Shelf") {
+			t.Errorf("round %d: waiting: %s", round, got)
+		}
+		if es, _ := os.ReadDir(filepath.Join(k.dir, "kept")); len(es) > 0 {
+			t.Errorf("round %d: moved aside: %v", round, es)
+		}
 		k.close()
 		if t.Failed() {
 			return
@@ -100,7 +128,73 @@ func TestAKilledProcess(t *testing.T) {
 	if answers < 40 {
 		t.Fatalf("only %d changes were answered", answers)
 	}
-	t.Logf("40 kills, %d changes answered (%s)", answers, runtime.GOOS)
+	t.Logf("40 kills, %d changes answered, %d sets taken in (%s)", answers, took, runtime.GOOS)
+}
+
+// serverAt is what the server has at its n-th commit, beside the first pages.
+func serverAt(n int) map[string]string {
+	out := map[string]string{}
+	for i := range 40 {
+		if (n+i)%7 == 0 {
+			continue
+		}
+		title := fmt.Sprint("Server ", i)
+		out[fmt.Sprintf("Shelf %d/%s.md", n/(i+1)%3, title)] = pageText(fmt.Sprintf("0S%08d", i), title, fmt.Sprintf("commit %d\n", n-n%(i+1)))
+	}
+	return out
+}
+
+// takeOne brings the copy to the server's next commit, or ends what has begun.
+func takeOne(d *device) (n int, err error) {
+	ctx := context.Background()
+	c, err := d.st.Coming(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if !c.Whole {
+		var set []File
+		since := ""
+		if fmt.Sscanf(c.Tip, "%x", &n); n > 0 && !c.Unsure {
+			since = c.Tip
+			was, is := serverAt(n), serverAt(n+1)
+			for p := range was {
+				if is[p] == "" {
+					set = append(set, goneFrom(p))
+				}
+			}
+			for _, f := range allOf(is) {
+				if was[f.Path] != string(f.Text) {
+					set = append(set, f)
+				}
+			}
+		} else {
+			set = allOf(serverAt(n + 1))
+			for p, text := range seeds {
+				set = append(set, has(p, text))
+			}
+			set = append(set, File{Path: "Wood/notes.txt", Mode: modeFile, Blob: gitstore.BlobID([]byte("of the server\n")), Size: 14})
+		}
+		if err := d.st.Receive(ctx, Part{Commit: commit(n + 1), Since: since, Read: reading(set, "")}); err != nil {
+			return 0, err
+		}
+	}
+	if _, _, err := d.s.TakeIn(ctx, nil); err != nil {
+		return 0, err
+	}
+	if c, err = d.st.Coming(ctx); err == nil {
+		fmt.Sscanf(c.Tip, "%x", &n)
+	}
+	return n, err
+}
+
+func keepTakingIn(d *device) error {
+	for {
+		n, err := takeOne(d)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("took %d\n", n)
+	}
 }
 
 // number is that of the change a body is of.
@@ -114,6 +208,12 @@ func untilKilled(d *device) {
 		fmt.Println(err)
 		os.Exit(1)
 	}
+	go func() {
+		if err := keepTakingIn(d); err != nil {
+			fmt.Println("TAKING IN:", err)
+			os.Exit(1)
+		}
+	}()
 	n := int(time.Now().UnixMicro() % 1e15)
 	var made []string
 	for {

@@ -66,6 +66,8 @@ type Options struct {
 	// step, a test's, is told each step a stop could come after. An error of it
 	// stops there.
 	step func(name string) error
+	// fold, a test's, is how the disk compares names (foldOf).
+	fold func(string) string
 }
 
 // Store keeps one space. It is safe for concurrent use; what changes the files
@@ -91,6 +93,20 @@ type Store struct {
 	// held are the names of records that cannot be read, with the reason: their
 	// pages are left as they are.
 	held map[string]error
+	// sent are the changes on their way (way.go); wayBad says that one of them
+	// cannot be read.
+	sent   map[string][]key
+	wayBad bool
+	// gen is another number whenever recs or held are others.
+	gen int
+
+	fold      func(string) string // what the disk takes for one name is equal
+	receiving atomic.Bool
+	placing   *placing // the plan of Place, nil when it is to be made anew
+	// halfway: a batch may be placed in part.
+	halfway atomic.Bool
+	// righted: PutRight has been through the folder once.
+	righted bool
 }
 
 // New is the store of a space. Nothing is opened yet: Begin does that, or the
@@ -106,7 +122,7 @@ func New(o Options) *Store {
 	return &Store{opt: o}
 }
 
-var _ gitstore.Keeper = (*Store)(nil)
+var _ gitstore.Taker = (*Store)(nil)
 
 // PhoneIndex are the limits for space.Options.Index on a phone. With 10,000
 // pages they take the peak of a rebuild from 105 MB to 45, and it from 1.8 s to
@@ -195,7 +211,7 @@ func (s *Store) Begin(ctx context.Context, open []gitstore.Noted) error {
 }
 
 // Unsound is gitstore.Keeper's.
-func (s *Store) Unsound() bool { return s.unsound.Load() }
+func (s *Store) Unsound() bool { return s.unsound.Load() || s.halfway.Load() }
 
 // makeDir makes a folder, with those above it, and has their names on the disk.
 func makeDir(dir string) error {
@@ -581,13 +597,9 @@ func (s *Store) Unsent(ctx context.Context) (out []string, err error) {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	for _, r := range s.recs {
-		switch {
-		case r.finished():
-		case r.To.none():
-			out = append(out, r.From.Path)
-		default:
-			out = append(out, r.To.Path)
+	for k, r := range s.recs {
+		if !s.ended(k, r) {
+			out = append(out, r.at())
 		}
 	}
 	for name := range s.held {

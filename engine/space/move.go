@@ -238,6 +238,9 @@ func (s *Space) mayChangeLocked() error {
 		changes := make([]gitstore.Change, len(moved))
 		for i, p := range moved {
 			changes[i] = gitstore.Change{Status: 'M', Old: p, New: p}
+			if _, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(p))); err != nil {
+				changes[i].Status = 'D'
+			}
 		}
 		s.applyChanges(s.ctx, changes, nil)
 	}

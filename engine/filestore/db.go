@@ -31,6 +31,13 @@ const layoutVersion = 1
 //	        is listed and not in the folder: attachments, links.
 //	text    contents by id, that the other tables refer to; packed says whether
 //	        they are compressed
+//	theirs  the server's newer version of what is left alone here; blocked is for
+//	        its name only
+//	move    the note of a batch (place.go): each path that changes, with the
+//	        content that was there, '' for none
+//	coming  a set that is being received (receive.go), and what of it is not
+//	        placed yet
+//	was     the pages' texts that were replaced, and when, in Unix seconds
 //	state   tip and flags, by name
 const schema = `
 CREATE TABLE file (
@@ -40,6 +47,16 @@ CREATE TABLE file (
 CREATE INDEX file_path ON file(path);
 CREATE INDEX file_blob ON file(blob);
 CREATE TABLE text (blob TEXT PRIMARY KEY, size INTEGER NOT NULL, packed INTEGER NOT NULL, data BLOB NOT NULL);
+CREATE TABLE theirs (
+	key TEXT PRIMARY KEY, path TEXT NOT NULL, mode TEXT NOT NULL, size INTEGER NOT NULL, blob TEXT NOT NULL, commit_id TEXT NOT NULL,
+	gone INTEGER NOT NULL, blocked INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE move (path TEXT PRIMARY KEY, blob TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE coming (
+	name TEXT PRIMARY KEY, page TEXT NOT NULL, mode TEXT NOT NULL, size INTEGER NOT NULL, blob TEXT NOT NULL, deleted INTEGER NOT NULL,
+	part INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE was (blob TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (blob, key)) WITHOUT ROWID;
 CREATE TABLE state (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 `
 
@@ -130,10 +147,10 @@ func checkLayout(ctx context.Context, q asker) error {
 	if err := q.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
 		return err
 	}
-	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('file', 'text', 'state')`).Scan(&tables); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('file', 'text', 'theirs', 'move', 'coming', 'was', 'state')`).Scan(&tables); err != nil {
 		return err
 	}
-	if v != layoutVersion || tables != 3 {
+	if v != layoutVersion || tables != 7 {
 		return errLayout
 	}
 	return nil

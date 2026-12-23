@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -28,12 +29,15 @@ type device struct {
 	step func(name string)
 	// fail, when set, has a step fail.
 	fail func(name string) error
+	// more changes the options, and now is the time.
+	more []func(*Options)
+	now  func() time.Time
 }
 
 func (d *device) root() string { return filepath.Join(d.dir, "pages") }
 
 func (d *device) options() Options {
-	return Options{Root: d.root(), State: filepath.Join(d.dir, "copy"), Unsent: filepath.Join(d.dir, "unsent"), Kept: filepath.Join(d.dir, "kept"),
+	o := Options{Root: d.root(), State: filepath.Join(d.dir, "copy"), Unsent: filepath.Join(d.dir, "unsent"), Kept: filepath.Join(d.dir, "kept"),
 		Space: "space", Owner: "ann", step: func(name string) error {
 			if d.step != nil {
 				d.step(name)
@@ -43,6 +47,11 @@ func (d *device) options() Options {
 			}
 			return nil
 		}}
+	o.Now = d.now
+	for _, f := range d.more {
+		f(&o)
+	}
+	return o
 }
 
 func newDevice(t testing.TB) *device { return &device{t: t, dir: t.TempDir()} }
@@ -124,7 +133,7 @@ func (d *device) listed() map[string]string {
 	}
 	for _, e := range ts {
 		data, _, err := d.st.ReadBlob(context.Background(), "HEAD", e.Path)
-		if err != nil {
+		if err != nil && !errors.Is(err, gitstore.ErrMissing) {
 			d.t.Fatalf("%s: %v", e.Path, err)
 		}
 		out[e.Path] = string(data)
