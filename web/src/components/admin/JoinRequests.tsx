@@ -70,7 +70,7 @@ export function JoinRequests({
     decide.mutate(
       { id: r.id, approve },
       {
-        onSuccess: () => toast.success(approve ? tr.approved(r.username) : tr.denied(r.username)),
+        onSuccess: () => toast.success(approve ? tr.approved(r.name) : tr.denied(r.name)),
         onError: (e) => setError(explain(e)),
       },
     )
@@ -90,6 +90,8 @@ export function JoinRequests({
         ]}
       />
     ) : null
+  // An account that asks, or that the approval made, has a username; a new person has none yet.
+  const who = (r: JoinRequest) => (r.username ? tr.line(r.username, r.email) : r.email)
   const state = (r: JoinRequest) => <StatusDot tone={TONE[r.state]}>{tr.states[r.state]}</StatusDot>
   const ends = (r: JoinRequest) =>
     r.state === 'pending'
@@ -106,7 +108,7 @@ export function JoinRequests({
       cell: (r) => (
         <div className="min-w-0">
           <div className="truncate font-medium">{r.name}</div>
-          <div className="truncate text-xs text-muted-foreground">{tr.line(r.username, r.email)}</div>
+          <div className="truncate text-xs text-muted-foreground">{who(r)}</div>
         </div>
       ),
     },
@@ -152,7 +154,7 @@ export function JoinRequests({
             render: (r) => (
               <>
                 <div className="truncate font-medium">{r.name}</div>
-                <div className="truncate text-xs text-muted-foreground">{tr.line(r.username, r.email)}</div>
+                <div className="truncate text-xs text-muted-foreground">{who(r)}</div>
                 <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                   {state(r)}
                   <span aria-hidden="true">·</span>
@@ -196,7 +198,7 @@ export function JoinRequests({
       <AlertDialog open={denying !== null} onOpenChange={(o) => !o && setDenying(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">{denying ? tr.denyTitle(denying.username) : ''}</AlertDialogTitle>
+            <AlertDialogTitle className="break-words">{denying ? tr.denyTitle(denying.name) : ''}</AlertDialogTitle>
             <AlertDialogDescription>{tr.denyBody}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

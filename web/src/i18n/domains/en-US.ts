@@ -140,14 +140,14 @@ export const domainsEn: DomainsMessages = {
   joinOff: {
     title: (domain: string) => `Cancel the requests waiting on ${domain}?`,
     body: (n: number) =>
-      `${n} ${n === 1 ? 'request to join is' : 'requests to join are'} waiting. If you continue, ${n === 1 ? 'it is' : 'they are'} canceled. No account is created, and the ${n === 1 ? 'username is' : 'usernames are'} released.`,
+      `${n} ${n === 1 ? 'request to join is' : 'requests to join are'} waiting. If you continue, ${n === 1 ? 'it is' : 'they are'} canceled. No account is created.`,
     loading: 'Counting the waiting requests…',
     confirm: 'Continue',
     cancel: 'Back',
   },
   requests: {
     title: 'Requests to join',
-    help: 'Users who asked to join: by an address on one of your verified domains, or on their own while new members need approval. Approving lets them in (a new account is created then) and notifies them by email; denying also notifies them by email and releases the username.',
+    help: 'Users who asked to join: by an address on one of your verified domains, or on their own while new members need approval. Approving lets them in (a new account is created then) and notifies them by email; denying also notifies them by email.',
     loadFailed: 'Could not load the requests to join',
     empty: 'No requests are waiting.',
     emptyAll: 'There are no requests yet.',
@@ -169,10 +169,10 @@ export const domainsEn: DomainsMessages = {
     deny: 'Deny',
     approveLabel: (username: string) => `Approve ${username}`,
     denyLabel: (username: string) => `Deny ${username}`,
-    approved: (username: string) => `Approved ${username}: the account was created`,
-    denied: (username: string) => `Denied ${username}`,
-    denyTitle: (username: string) => `Deny ${username}'s request?`,
-    denyBody: 'No account is created. The user is notified by email, and the username is released.',
+    approved: (name: string) => `Approved ${name}: the account was created`,
+    denied: (name: string) => `Denied ${name}`,
+    denyTitle: (name: string) => `Deny ${name}'s request?`,
+    denyBody: 'No account is created. The user is notified by email.',
     cancel: 'Cancel',
   },
   // Before a feature that is in use is switched off (change_capabilities).

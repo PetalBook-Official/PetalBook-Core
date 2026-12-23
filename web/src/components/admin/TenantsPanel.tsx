@@ -414,7 +414,7 @@ function CreateDialog({ onClose, onMade }: { onClose: () => void; onMade: (t: Cr
     const input = {
       name: name.trim(),
       slug: slug.trim(),
-      ...(admin.trim() ? { admin: { username: admin.trim() } } : {}),
+      ...(admin.trim() ? { admin: { name: admin.trim() } } : {}),
     }
     create.mutate(input, { onSuccess: onMade, onError: (err) => setError(tenantError(err)) })
   }
@@ -448,8 +448,7 @@ function CreateDialog({ onClose, onMade }: { onClose: () => void; onMade: (t: Cr
             label={tl.adminLabel}
             help={tl.adminHelp}
             value={admin}
-            autoCapitalize="none"
-            spellCheck={false}
+            maxLength={100}
             onChange={(e) => setAdmin(e.target.value)}
           />
           <DialogFooter>

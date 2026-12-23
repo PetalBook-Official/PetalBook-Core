@@ -22,6 +22,8 @@ function useStoreUser() {
       (prev) => prev && { ...prev, user, ...(pending === undefined ? {} : { emailPending: pending || undefined }) },
     )
     applyUser(qc, user)
+    // The addresses changed with it: the old primary may have stayed as another one.
+    if (pending !== undefined) void qc.invalidateQueries({ queryKey: keys.account })
   }
 }
 
@@ -75,6 +77,7 @@ function EditProfileInner({
   const [language, setLang] = useState<Content>(content)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [usernameError, setUsernameError] = useState('')
   const [result, setResult] = useState('')
 
   // The language is the browser's own choice; changing it reloads the page, so it is last.
@@ -97,6 +100,7 @@ function EditProfileInner({
     }
     setBusy(true)
     setError('')
+    setUsernameError('')
     // What follows the save (a mail, the language) is for the person who pressed it.
     const madeFor = keepMadeFor()
     try {
@@ -104,7 +108,8 @@ function EditProfileInner({
       if (Object.keys(body).length > 0) {
         const answer = await api.updateAccount(body)
         store(answer.user, emailChanged ? (answer.emailPending ?? '') : undefined)
-        if (emailChanged) {
+        // An address of the account that was verified before needs no link.
+        if (emailChanged && (answer.emailPending || !answer.user.emailVerified)) {
           setResult(await emailResult(answer, madeFor))
           setBusy(false)
           return
@@ -112,7 +117,10 @@ function EditProfileInner({
       }
       finish(madeFor)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : tp.failed)
+      if (err instanceof ApiError && err.code === 'exists' && body.username) setUsernameError(tp.profile.usernameTaken)
+      else if (err instanceof ApiError && (err.code === 'username_reserved' || err.code === 'username_change_limit'))
+        setUsernameError(err.message)
+      else setError(err instanceof ApiError ? err.message : tp.failed)
     }
     setBusy(false)
   }
@@ -159,6 +167,7 @@ function EditProfileInner({
         <Field
           label={tp.profile.username}
           help={tp.profile.usernameHelp}
+          error={usernameError}
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="username"

@@ -112,7 +112,7 @@ describe('the Tenants page', () => {
     await settle(() => document.querySelector('[data-slot="tenant-invite"]') !== null, 'the invite')
     expect(document.querySelector('[data-slot="tenant-invite"]')!.textContent).toContain(tt.list.created('Acme'))
     expect(m!.requests.find((r) => r.method === 'POST' && r.url === '/api/admin/tenants')!.body).toBe(
-      JSON.stringify({ name: 'Acme', slug: 'acme', admin: { username: 'wu' } }),
+      JSON.stringify({ name: 'Acme', slug: 'acme', admin: { name: 'wu' } }),
     )
     await settle(() => document.querySelectorAll('[data-slot="tenant-list"] [data-tenant]').length === 2, 'the list')
     // The default tenant is first and cannot be disabled or deleted.

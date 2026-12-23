@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { tm } from '@/i18n/mail'
+import { tp } from '@/i18n/people'
 import { t } from '@/i18n'
 import { byLabel, byText, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
@@ -29,7 +30,7 @@ const list = () => document.querySelector<HTMLElement>('[data-slot="email-list"]
 const row = (email: string) => list()?.querySelector<HTMLElement>(`[data-email="${email}"]`) ?? null
 
 const created = '2026-01-05T08:00:00Z'
-// Mail on and the primary address set; `multiple` turns the switch on, and `second` adds a confirmed second address.
+// Mail on and the primary address set; `off` turns the switch off, and `second` adds a confirmed second address.
 async function open(scene: (d: FixtureData) => void = () => undefined, wait = () => list() !== null) {
   m = await mount(routes, {
     entries: ['/settings/profile'],
@@ -46,25 +47,21 @@ async function open(scene: (d: FixtureData) => void = () => undefined, wait = ()
   })
   await settle(wait, 'the page')
 }
-const multiple = (d: FixtureData) => void (d.features['accounts.multipleEmails'] = true)
+const off = (d: FixtureData) => void (d.features['accounts.multipleEmails'] = false)
 const second = (d: FixtureData) => {
-  multiple(d)
   d.area.account.emails.push({ email: 'work@example.test', primary: false, verified: true, created })
 }
 
 describe('the email addresses of an account', () => {
   it('shows the one address as before while the switch is off', async () => {
-    await open(
-      () => undefined,
-      () => document.querySelector('[data-slot="email-verification"]') !== null,
-    )
+    await open(off, () => document.querySelector('[data-slot="email-verification"]') !== null)
     expect(list()).toBeNull()
     expect(byText('button', tm.emails.add)).toBeNull()
   })
 
   it('adds an address: it is sent the link, and shows unverified with nothing but Verify and Remove', async () => {
     // The button waits for what the server says about mail, which arrives after the list: wait for it too.
-    await open(multiple, () => list() !== null && byText('button', tm.emails.add) !== null)
+    await open(undefined, () => list() !== null && byText('button', tm.emails.add) !== null)
     expect(row('admin@example.test')!.textContent).toContain(tm.emails.primary)
     await click(byText('button', tm.emails.add))
     await settle(() => document.querySelector('#add-email-form input') !== null, 'the dialog')
@@ -95,10 +92,32 @@ describe('the email addresses of an account', () => {
     )
   })
 
+  it("suggests an address of one's own while the primary is a relay address of Apple", async () => {
+    await open((d) => {
+      second(d)
+      Object.assign(d.auth.users[0], { email: 'x7k2@privaterelay.appleid.com', emailVerified: true })
+    })
+    const hint = () => document.querySelector('[data-slot="relay-hint"]')
+    await settle(() => hint()?.textContent === tm.emails.relayHelp, 'the hint')
+    await click(byLabel(t.fmt.labeled(tm.emails.makePrimary, 'work@example.test')))
+    await settle(() => hint() === null, 'the hint to go')
+  })
+
+  it('lists the old address as another one after a new primary is typed in the profile', async () => {
+    await open((d) => void (d.auth.users[0].emailVerified = true))
+    await click(byText('button', tp.profile.editProfile))
+    await settle(() => document.querySelector('input[type="email"]') !== null, 'the dialog')
+    await type(document.querySelector<HTMLInputElement>('input[type="email"]')!, 'new@example.test')
+    await click(byText('button', tp.profile.save))
+    await settle(() => row('new@example.test') !== null, 'the new address')
+    expect(row('new@example.test')!.textContent).toContain(tm.emails.primary)
+    expect(row('admin@example.test')!.textContent).toContain(tm.emails.verified)
+    expect(byLabel(t.fmt.labeled(tm.emails.makePrimary, 'admin@example.test'))).not.toBeNull()
+  })
+
   it('lists a claim of an address another account holds as waiting for confirmation, and withdraws it', async () => {
     // Another account holds the address, not verified: the list says this claim is waiting.
     const claim = (d: FixtureData) => {
-      multiple(d)
       d.area.account.emails.push({
         email: 'held@example.test',
         primary: false,
