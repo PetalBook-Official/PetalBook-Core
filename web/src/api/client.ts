@@ -226,6 +226,9 @@ export class ApiError extends Error {
   // No answer of the server's came (code `network`, status 0): a `read`; a write that was `notSent`, so nothing was
   // changed; or one of which it is `unknown` whether it was made.
   lost?: 'read' | 'notSent' | 'unknown'
+  // With `lost`: a 5xx did come back, from something that is not the server or does not say it is, while PetalBook still
+  // answered. What is told of it is that something failed, not that there is no network.
+  answered?: number
   // The seconds of the answer's Retry-After, whatever its status.
   waits?: number
   // Where what a write made is (the Location of the answer).
@@ -872,10 +875,12 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
               continue
             }
           }
-          if (!id) throw noAnswer('read')
+          const fault = e.status !== undefined && e.status >= 500 && connection.state() !== 'away'
+          const told = (error: ApiError) => Object.assign(error, fault ? { answered: e.status } : {})
+          if (!id) throw told(noAnswer('read'))
           const kept = sentAgain(kind, barePath) && writeIds.keep(place, body, id, instance)
           // Which server comes back is not known while none answers.
-          throw unknown(kept && connection.instance() === instance && connection.state() !== 'away')
+          throw told(unknown(kept && connection.instance() === instance && connection.state() !== 'away'))
         }
         if (!(e instanceof ApiError)) throw e
         if (e.code === 'reverify_required' && !verified && reverifyHost) {

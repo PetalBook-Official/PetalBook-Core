@@ -27,7 +27,10 @@ function countGroups(bar: HTMLElement) {
       // (A menu that is open puts guards for the focus beside its button, out of the flow.)
       return display !== 'none' && position !== 'fixed' && position !== 'absolute'
     })
-    group.dataset.n = String(shown.length)
+    // A choice counts as the buttons in it: two of them are no circle.
+    group.dataset.n = String(
+      shown.reduce((n, el) => n + (el.matches('.bar-choice') ? el.querySelectorAll(':scope > button').length : 1), 0),
+    )
   }
 }
 
@@ -205,8 +208,9 @@ export function TopBar({
           panel
             ? 'flex shrink-0 items-center gap-2'
             : // With Back in it on a phone, the least width is that much more, or no name would be left; on the last step no
-              // more than Back and the save state take (bars.css), so that large text does not run over the screen.
-              `flex flex-1 items-center gap-2 ${phone && back ? 'min-w-48 fold-4:min-w-[min(7rem,max(calc(var(--bar-button,2.25rem)*2+0.5rem),30vw))]' : back ? 'min-w-28 fold-4:min-w-24' : 'min-w-28 fold-4:min-w-16'}`
+              // more than Back and the save state take (bars.css), so that large text does not run over the screen. A phone
+              // without Back asks for little: home has no "…" menu, so what folded away there would be gone.
+              `flex flex-1 items-center gap-2 ${phone && back ? 'min-w-48 fold-4:min-w-[min(7rem,max(calc(var(--bar-button,2.25rem)*2+0.75rem),30vw))]' : back ? 'min-w-28 fold-4:min-w-24' : phone ? 'min-w-16' : 'min-w-28 fold-4:min-w-16'}`
         }
       >
         {panel ? (

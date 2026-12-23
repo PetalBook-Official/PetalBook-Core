@@ -976,6 +976,8 @@ export class SaveController {
   retry(): Promise<void> {
     this.authLost = false
     this.backoffUntil = 0
+    // At once, also where text typed since the failure waits for its own time.
+    this.clearTimer()
     if (this.retryCommit) this.wantCommit = true
     return this.kick()
   }

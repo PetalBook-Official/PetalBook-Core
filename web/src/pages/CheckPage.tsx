@@ -242,7 +242,7 @@ export default function CheckPage() {
         {checks.data && <span className="pb-fade shrink-0 text-xs text-muted-foreground max-md:hidden">{summary}</span>}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-5`}>
-        <PageHeading ref={heading} note={summary}>
+        <PageHeading ref={heading} counted note={summary}>
           {ct.title}
         </PageHeading>
         {manage && (

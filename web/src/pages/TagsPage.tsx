@@ -134,7 +134,7 @@ export default function TagsPage() {
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`}>
-        <PageHeading ref={heading} note={tags.data && t.tags.summary(all.length)}>
+        <PageHeading ref={heading} counted note={tags.data && t.tags.summary(all.length)}>
           {t.tags.title}
         </PageHeading>
         {body}

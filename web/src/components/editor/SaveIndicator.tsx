@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import {
   CloudAlert,
   CloudCheck,
@@ -40,6 +40,10 @@ interface State {
   kept: boolean
   // When what the server has was written.
   savedAt: string
+  // The source view has a header that cannot be read.
+  headerBroken?: boolean
+  // An attempt the person asked for is out (useAskedRetry).
+  retrying?: boolean
 }
 
 const look = (state: State) => saveLook({ ...state, local: inPlace(false, true) })
@@ -78,15 +82,15 @@ export function SaveIndicator({
 }) {
   const [open, setOpen] = useState(false)
   const keep = useKeptFocus()
-  const { icon, tone, text } = look(state)
+  const { icon, tone, text, name = text } = look(state)
   const Icon = ICONS[icon]
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         data-slot="save-state"
         data-icon={icon}
-        aria-label={t.fmt.labeled(t.editor.save.label, text)}
-        title={text}
+        aria-label={t.fmt.labeled(t.editor.save.label, name)}
+        title={name}
         {...keep}
         className={`flex size-9 shrink-0 touch-hit items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${TONES[tone]} ${className}`}
       >
@@ -118,12 +122,37 @@ export function SaveIndicator({
 function Sentence({ onAction, ...state }: State & { onAction: (action: 'retry' | 'resolve') => void }) {
   const keep = useKeptFocus()
   const { text, action } = look(state)
+  // The button goes when its work is done; the focus it had goes to the sentence, which says so.
+  const sentence = useRef<HTMLParagraphElement>(null)
+  const focused = useRef(false)
+  useLayoutEffect(() => {
+    if (action || !focused.current) return
+    focused.current = false
+    sentence.current?.focus()
+  }, [action])
   return (
     <>
-      <p className="break-words">{text}</p>
+      <p ref={sentence} tabIndex={-1} className="break-words outline-none">
+        {text}
+      </p>
       {action && (
-        <Button size="sm" variant="outline" className="self-start" {...keep} onClick={() => onAction(action)}>
-          {action === 'retry' ? t.editor.save.retry : t.editor.save.resolve}
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-start aria-disabled:opacity-50"
+          {...keep}
+          onFocus={(e) => {
+            keep.onFocus()
+            focused.current = document.activeElement === e.currentTarget
+          }}
+          onBlur={() => (focused.current = false)}
+          // Not `disabled`, which would take the focus away.
+          aria-disabled={state.retrying || undefined}
+          onClick={() => {
+            if (!state.retrying) onAction(action)
+          }}
+        >
+          {action === 'resolve' ? t.editor.save.resolve : state.retrying ? t.editor.save.retrying : t.editor.save.retry}
         </Button>
       )}
     </>
@@ -131,7 +160,8 @@ function Sentence({ onAction, ...state }: State & { onAction: (action: 'retry' |
 }
 
 // What a screen reader hears of saving, unasked: a failure or a conflict as it comes, once for each kind, and that the
-// page is saved after one of those or after "Save version". Autosaves say nothing. `snapshot` is the calm one too.
+// page is saved after one of those or after "Save version". Autosaves say nothing. An attempt the person asked for says
+// that it runs, and how it ended, also with the failure of before. `snapshot` is the calm one too.
 export function SaveNews(state: State) {
   const { snapshot } = state
   const kind =
@@ -143,9 +173,12 @@ export function SaveNews(state: State) {
           : 'other'
         : ''
   const [news, setNews] = useState({ seen: '', kind: '', alert: '', status: '', waiting: false })
-  if (news.seen !== snapshot.state + kind) {
-    const next = { ...news, seen: snapshot.state + kind }
-    if (kind !== '') {
+  const seen = snapshot.state + kind + (state.retrying ? ' again' : '')
+  if (news.seen !== seen) {
+    const next = { ...news, seen }
+    if (state.retrying) {
+      Object.assign(next, { kind: '', alert: '', status: t.editor.save.retrying, waiting: true })
+    } else if (kind !== '') {
       // Text that nothing keeps has a notice of its own (EditorSession), which is announced.
       const alert = textLost(snapshot, state.draftSafe, state.kept) ? '' : look(state).text
       if (kind !== news.kind) Object.assign(next, { kind, alert, status: '', waiting: true })

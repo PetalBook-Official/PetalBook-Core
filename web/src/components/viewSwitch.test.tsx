@@ -136,48 +136,30 @@ const open = async (trigger: HTMLElement) => {
 const newPage = { label: 'New page', disabled: false, onSelect: () => {} }
 
 describe('the views of a list on a phone', () => {
-  it('are one button with the present view’s icon, and no segments', async () => {
-    const bar = await mountSwitch(390, 0, { mode: 'cards' })
-    expect(bar.querySelector('[role="group"]')).toBeNull()
-    expect(bar.querySelectorAll('button[aria-pressed]')).toHaveLength(0)
-    expect(named(t.view.label)).toHaveLength(1)
-    expect(named(t.view.label)[0]!.querySelector('svg')!.getAttribute('class')).toContain('lucide-layout-grid')
-  })
-
-  it('open two choices with a tick at the present one, and a pick calls and closes', async () => {
-    const changed = vi.fn()
-    await mountSwitch(390, 0, { onChange: changed })
-    await open(named(t.view.label)[0]!)
-    expect(radios().map((r) => r.textContent?.trim())).toEqual([t.view.list, t.view.cards])
-    expect(radios().map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false'])
-    expect(radios().every((r) => r.querySelector('svg'))).toBe(true)
-    await click(item(t.view.cards))
-    expect(changed).toHaveBeenCalledWith('cards')
-    await settle(() => document.querySelector('[role="menu"]') === null, 'the menu to close')
-  })
-
-  it('wait while the list is busy, the button still opening', async () => {
-    await mountSwitch(390, 0, { disabled: true })
-    await open(named(t.view.label)[0]!)
-    expect(radios().every((r) => r.getAttribute('aria-disabled') === 'true')).toBe(true)
-  })
-
-  it('have "…" beside them for the rest, without the views in it', async () => {
-    await mountSwitch(390, 0, { newPage })
-    expect(named(t.view.label)).toHaveLength(1)
+  it('are one button each, as on a wide screen, with "…" beside them for the rest', async () => {
+    const bar = await mountSwitch(390, 0, { mode: 'cards', newPage })
+    const pressed = [...bar.querySelectorAll('[role="group"] button')].map((b) => b.getAttribute('aria-pressed'))
+    expect(pressed).toEqual(['false', 'true'])
+    expect(bar.querySelector('[role="group"] [data-slot="bar-pill"]')).not.toBeNull()
     await open(named(t.editor.more)[0]!)
     expect(radios()).toHaveLength(0)
   })
 
-  it('are in the one menu on the bar’s last step', async () => {
-    await mountSwitch(320, FOLD.secondary, { newPage })
-    expect(triggers()).toHaveLength(2)
-    // (jsdom has no styles: the one that leaves the bar at this step says so in its classes.)
-    const shown = triggers().filter((b) => !b.className.split(' ').includes('fold-4:hidden'))
-    expect(shown).toHaveLength(1)
-    await open(shown[0]!)
-    expect(radios()).toHaveLength(2)
+  it('stay two until the bar’s last step, and are then in the one menu', async () => {
+    const bar = await mountSwitch(320, FOLD.secondary, { newPage, mode: 'cards' })
+    expect(bar.querySelector('[role="group"]')!.className.split(' ')).toContain('fold-4:hidden')
+    expect(triggers()).toHaveLength(1)
+    expect(triggers()[0]!.querySelector('svg')!.getAttribute('class')).toContain('lucide-layout-grid')
+    await open(named(t.view.label)[0]!)
+    expect(radios().map((r) => r.textContent?.trim())).toEqual([t.view.list, t.view.cards])
+    expect(radios().map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'true'])
     expect(document.querySelector('[role="menu"]')!.textContent).toContain('New page')
+  })
+
+  it('wait while the list is busy, the menu still opening', async () => {
+    await mountSwitch(320, FOLD.secondary, { disabled: true })
+    await open(named(t.view.label)[0]!)
+    expect(radios().every((r) => r.getAttribute('aria-disabled') === 'true')).toBe(true)
   })
 })
 
