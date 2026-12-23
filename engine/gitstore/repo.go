@@ -1508,8 +1508,10 @@ func (r *Repo) FastForward(ctx context.Context, branch string) error {
 	if err := validBranch(branch); err != nil {
 		return err
 	}
-	_, err := r.git(ctx, "merge", "--quiet", "--ff-only", remoteRef(branch))
-	return err
+	return r.withIndex(ctx, func() error {
+		_, err := r.git(ctx, "merge", "--quiet", "--ff-only", remoteRef(branch))
+		return err
+	})
 }
 
 // IsAncestor reports whether a is an ancestor of (or equal to) b.

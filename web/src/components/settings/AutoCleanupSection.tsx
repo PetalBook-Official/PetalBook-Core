@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { Save } from 'lucide-react'
-import { toast } from 'sonner'
 import { errorMessage, useAutoCleanup, usePutAutoCleanup, useSpacePermissions } from '@/api/hooks'
 import type { AutoCleanup, AutoCleanupInput } from '@/api/types'
 import { ErrorState, Spinner } from '@/components/common'
@@ -8,6 +7,8 @@ import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { useRefusal } from '@/components/layout/useSpaceState'
+import { useOwnToast } from '@/lib/ownToast'
 import { t } from '@/i18n'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { Reveal } from '@/components/ui/motion'
@@ -33,18 +34,19 @@ export function AutoCleanupSection() {
 }
 
 function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
+  const toast = useOwnToast()
   const put = usePutAutoCleanup()
   const [days, setDays] = useState(String(v.days ?? v.effective.days))
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
   const save = (input: AutoCleanupInput, done?: () => void) =>
-    put.mutate(input, {
-      onSuccess: () => {
+    void put.mutateAsync(input).then(
+      () => {
         setError('')
         toast.success(a.saved)
         done?.()
       },
-      onError: (e) => setError(errorMessage(e, a.failed)),
-    })
+      (e) => setError(errorMessage(e, a.failed)),
+    )
   const n = Number(days)
   const valid = Number.isInteger(n) && n >= v.daysMin && n <= v.daysMax
   const submit = (e: FormEvent) => {

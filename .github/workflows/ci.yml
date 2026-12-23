@@ -222,8 +222,9 @@ jobs:
   # the runner's Git settings (autocrlf on), as a user's would. No race
   # detector (it needs a C compiler) and no web tests (the same code as on
   # Linux, and three times as slow here): the build is what the file system can
-  # break. The Go tests in the go job's two groups, engine/space alone and every
-  # other package, each on a runner of its own; the web build with the rest.
+  # break. engine/space starts Git many thousands of times, and Windows is
+  # slow to start it: its tests are split in two, and every other package is the
+  # third group, each on a runner of its own; the web build with the rest.
   windows:
     name: windows (${{ matrix.group }})
     needs: changes
@@ -235,7 +236,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [space, rest]
+        group: [space-1, space-2, rest]
     defaults:
       run:
         shell: bash
@@ -250,7 +251,8 @@ jobs:
           if [ -n "$crlf" ]; then echo "$crlf" >&2; exit 1; fi
       - uses: ./.github/actions/go
         with:
-          cache-suffix: windows-${{ matrix.group }}
+          # The two space groups build the same, so they share a cache.
+          cache-suffix: windows-${{ matrix.group == 'rest' && 'rest' || 'space' }}
       - if: matrix.group == 'rest'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -266,12 +268,33 @@ jobs:
           GROUP: ${{ matrix.group }}
         run: |
           set -euo pipefail
+          run=.
           case "$GROUP" in
-            space) pkgs=./engine/space/... ;;
+            space-*)
+              pkgs=$(go list ./engine/space)
+              if [ "$(go list ./engine/space/...)" != "$pkgs" ]; then
+                echo "there is a package below engine/space that no group would test" >&2
+                exit 1
+              fi
+              # What go test would run, in its order: the first, third, fifth...
+              # in space-1, the others in space-2, so each is in exactly one. The
+              # list of names goes on a command line, which Windows ends at 32767
+              # characters (half of them took 15000 in December 2026).
+              list=$(go test -list . "$pkgs")
+              run=$(awk -v n="${GROUP#space-}" '
+                /^(Test|Example|Fuzz)/ { if (++i % 2 == n % 2) names = names "|" $1 }
+                END { print substr(names, 2) }' <<< "$list")
+              if [ -z "$run" ]; then
+                echo "go test lists no tests in engine/space" >&2
+                exit 1
+              fi
+              echo "$GROUP: $(tr '|' '\n' <<< "$run" | wc -l) of $(grep -cE '^(Test|Example|Fuzz)' <<< "$list") tests"
+              run="^($run)\$"
+              ;;
             rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | tr '\n' ' ') ;;
           esac
           # shellcheck disable=SC2086 # the package list is split on purpose
-          go test $pkgs -count=1 -timeout 25m
+          go test $pkgs -run "$run" -count=1 -timeout 25m
 
   # From here on the jobs need a running binary, a second toolchain, or a long
   # build. contract also runs on a pull request that changes Go or web/src/api;

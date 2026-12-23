@@ -40,6 +40,15 @@ func IndexLocked(err error) bool {
 	return errors.As(err, &ge) && strings.Contains(ge.Stderr, "index.lock': File exists")
 }
 
+// MoveRefused reports whether err is of a git that would not begin to move the
+// files, because it would have written over or removed one that somebody
+// changed or put there: it has changed nothing.
+func MoveRefused(err error) bool {
+	var ge *GitError
+	return errors.As(err, &ge) && (strings.Contains(ge.Stderr, "would be overwritten by merge") ||
+		strings.Contains(ge.Stderr, "would be removed by merge") || strings.Contains(ge.Stderr, "would lose untracked files"))
+}
+
 // withIndex runs a git command that takes the lock of the index. One that is
 // ended by its time and killed outright (on Windows always) leaves the lock.
 // That one is known to be ours, and is removed: it was not there before, and a

@@ -9,8 +9,10 @@ import { IconPicker } from '@/components/icons/IconPicker'
 import { ImagePicker } from '@/components/people/ImagePicker'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { Button } from '@/components/ui/button'
+import { useRefusal } from '@/components/layout/useSpaceState'
 import { isIconColor } from '@/lib/icons/colors'
 import { isIconName } from '@/lib/icons/useIcons'
+import { t } from '@/i18n'
 import { tp } from '@/i18n/people'
 import { SettingsSection } from './SettingsParts'
 import { Reveal, Swap } from '@/components/ui/motion'
@@ -24,7 +26,7 @@ const say = (e: unknown, fallback: string) => (e instanceof ApiError || e instan
 export function SpaceIconSection({ space, readOnly }: { space: SpaceInfo; readOnly: boolean }) {
   const icon = useSpaceIcon(space.id)
   const [picking, setPicking] = useState(false)
-  const [problem, setProblem] = useState('')
+  const [problem, setProblem] = useRefusal()
   const w = tp.spaceIcon
   const current = space.icon ?? null
   const kind = !current ? null : 'url' in current ? 'image' : 'emoji' in current ? 'emoji' : 'icon'
@@ -83,6 +85,7 @@ export function SpaceIconSection({ space, readOnly }: { space: SpaceInfo; readOn
             has={kind === 'image'}
             send={upload}
             disabled={busy}
+            lost={t.settingsUi.notSaved(space.name)}
             extra={
               <>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => setPicking(true)}>

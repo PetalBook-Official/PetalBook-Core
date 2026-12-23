@@ -28,7 +28,8 @@ type netRunner struct {
 	beforePush func() // runs before every push
 	afterPush  func() // runs after every push that went through
 	beforeNet  func(sub string)
-	onRepack   func(ctx context.Context) // runs before every repack, with the command's context
+	onRepack   func(ctx context.Context)                    // runs before every repack, with the command's context
+	around     func(c gitstore.Cmd, run func() error) error // runs the command
 	subs       []string
 	pushes     [][]string // the arguments of every push
 	all        [][]string // those of every command
@@ -74,10 +75,20 @@ func (n *netRunner) Run(ctx context.Context, c gitstore.Cmd) (string, string, er
 	if net && down {
 		return "", "fatal: unable to access 'https://example.test/x.git/': Could not resolve host: example.test", errors.New("exit status 128")
 	}
-	out, errOut, err := gitstore.RunReal(ctx, c)
+	var out, errOut string
+	run := func() (err error) {
+		out, errOut, err = gitstore.RunReal(ctx, c)
+		return err
+	}
 	n.mu.Lock()
-	ap := n.afterPush
+	ap, ar := n.afterPush, n.around
 	n.mu.Unlock()
+	var err error
+	if ar != nil {
+		err = ar(c, run)
+	} else {
+		err = run()
+	}
 	if sub == "push" && err == nil && ap != nil {
 		ap()
 	}

@@ -120,10 +120,21 @@ func (s *Space) SwitchAssets(ctx context.Context, ensure func(context.Context, [
 	if err := step("verified"); err != nil {
 		return err
 	}
+	// The resets below ask nobody.
+	if err := s.unchangedLocked(r); err != nil {
+		return err
+	}
 	parent := r.repo.Head(ctx)
 	author, committer := s.cm.git.identities(Author{})
-	commit, err := r.repo.CommitWithout(ctx, AssetsDir, "/"+AssetsDir+"/", SwitchMessage, author, committer)
+	commit, err := r.repo.CommitWithout(ctx, AssetsDir, "/"+AssetsDir+"/", SwitchMessage, author, committer, func(commit string) error {
+		return s.note(notedMove{From: parent, To: commit, Follows: true, Back: true})
+	})
 	if err != nil {
+		if s.moving != nil {
+			if ferr := s.finishNotedLocked(repairLimit); ferr != nil {
+				s.log.Error("the switch of the attachments was cut short, and could not be put right yet", "error", ferr)
+			}
+		}
 		return err
 	}
 	if commit == "" {
@@ -133,10 +144,10 @@ func (s *Space) SwitchAssets(ctx context.Context, ensure func(context.Context, [
 	undo := func() {
 		uctx, ucancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 		defer ucancel()
-		if err := r.repo.ResetHard(uctx, parent); err != nil {
+		if _, err := s.moveFiles(uctx, r.repo, commit, parent, false, func(ctx context.Context) error { return r.repo.ResetHard(ctx, parent) }); err != nil {
 			s.log.Error("could not take back the commit that moves the attachments", "error", err)
 			r.blocked = "a change could not be undone completely: " + gitstore.Scrub(err.Error())
-			r.set(func(st *RemoteStatus) { st.State, st.Kind, st.Error = RemoteError, KindClone, r.blocked })
+			s.refuse(r, r.blocked)
 		}
 	}
 	if err := step("committed"); err != nil {
@@ -144,7 +155,11 @@ func (s *Space) SwitchAssets(ctx context.Context, ensure func(context.Context, [
 	}
 	// The work tree follows the commit: the attachments leave the disk, and
 	// .gitignore is the one of the commit.
-	if err := r.repo.ResetHard(ctx, commit); err != nil {
+	changes, err := r.repo.DiffNames(ctx, parent, commit)
+	if err == nil {
+		err = s.makeMove(ctx, r.repo, changes, func(ctx context.Context) error { return r.repo.ResetHard(ctx, commit) })
+	}
+	if err != nil {
 		undo()
 		return err
 	}
@@ -240,7 +255,9 @@ func (s *Space) LocalAssets(limit int) int {
 }
 
 // RecoverSwitch finishes a switch the server was stopped in the middle of: the
-// commit was made but the work tree was not put in line with it. It does
+// commit was made but the work tree was not put in line with it. The note of the
+// move says so, and the open may have put it right already; what is left here are
+// the empty folders. It fails while that cannot be done. It does
 // nothing unless HEAD is exactly that commit (by its message and by assets/
 // being out of its tree). The commit is then pushed by the next pull.
 func (s *Space) RecoverSwitch(ctx context.Context) (bool, error) {
@@ -258,16 +275,10 @@ func (s *Space) RecoverSwitch(ctx context.Context) (bool, error) {
 	if es, err := r.repo.ListTreeUnder(ctx, head, AssetsDir); err != nil || len(es) > 0 {
 		return false, err
 	}
-	if err := r.repo.ResetHard(ctx, head); err != nil {
+	if err := s.mendLocked(r, true); err != nil {
 		return false, err
 	}
 	s.removeEmptyAssetDirs()
-	r.blocked = ""
-	r.set(func(st *RemoteStatus) {
-		if st.Kind == KindClone {
-			st.State, st.Kind, st.Error = RemoteOK, "", ""
-		}
-	})
 	return true, nil
 }
 

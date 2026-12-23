@@ -279,6 +279,46 @@ describe('an administrator opens a space they are not a member of', () => {
     await settle(() => text().includes(t.editor.spaceMissing), 'not found')
   })
 
+  it('is not said to be missing when asking for it failed, and stays the one used last', async () => {
+    let space = ''
+    localStorage.setItem('pb.space', 'kept')
+    const fx = createFixtureServer({
+      now: () => Date.now(),
+      mode: 'accounts',
+      data: (d) => void (space = addSpace(d, '另一个', { owner: addPerson(d, 'hal'), outside: true }).info.id),
+    })
+    globalThis.fetch = fixtureFetch(fx)
+    await globalThis.fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password }),
+    })
+    localStorage.setItem('pb.space', space)
+    // Said to wait: the client does not ask once more by itself.
+    fx.fail(
+      'GET',
+      `/api/admin/spaces/${space}`,
+      503,
+      { code: 'internal', message: 'it broke' },
+      { times: 1, headers: { 'Retry-After': '60' } },
+    )
+    window.history.pushState({}, '', `/s/${space}/recent`)
+    const { default: App } = await import('@/App')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => root!.render(<App />))
+    const retry = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[data-slot="error-state"] button')].find(
+        (b) => b.textContent === t.list.retry,
+      )
+    await settle(() => retry() !== undefined, 'the error')
+    expect(text()).not.toContain(t.editor.spaceMissing)
+    expect(localStorage.getItem('pb.space')).toBe(space)
+    await click(retry())
+    await settle(() => text().includes('另一个'), 'the space')
+  })
+
   it('goes back to a space of theirs from a space that is not, and forgets it as the last one', async () => {
     // A space that is gone (a demo whose data was reset): it was the last one used.
     localStorage.setItem('pb.space', 'GONE000000')
