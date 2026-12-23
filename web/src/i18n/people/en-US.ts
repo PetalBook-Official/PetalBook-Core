@@ -134,9 +134,6 @@ export const peopleEn: PeopleMessages = {
       `We sent a link to ${email}. The address changes when you follow it; until then your address stays as it is.`,
     emailNotSent:
       'The address was changed, but the verification email was not sent (mail is not set up, or sending is capped).',
-    password: 'Password',
-    passwordNote: 'The password is changed under Security, and asks for the current one.',
-    goSecurity: 'Go to Security',
   },
   picture: {
     menu: 'Picture options',

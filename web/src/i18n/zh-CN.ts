@@ -97,6 +97,15 @@ export const zhCN = {
     failed: '来源预设保存失败',
   },
   // Icons and colors of folders and pages (3.10).
+  longList: {
+    noMatch: '没有匹配的结果。',
+    showMore: (n: number) => `再显示 ${n} 个`,
+    showLess: '收起',
+    members: '搜索成员',
+    groups: '搜索用户组',
+    organizations: '搜索组织',
+    options: '搜索选项',
+  },
   icons: {
     menu: '图标和颜色',
     title: '图标和颜色',

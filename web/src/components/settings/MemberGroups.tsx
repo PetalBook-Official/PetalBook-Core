@@ -19,6 +19,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import { RowMenu } from '@/components/people/RowMenu'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
@@ -48,6 +49,7 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
   const [error, setError] = useRefusal()
   const [asking, setAsking] = useState<GroupMember | null>(null)
   const [adding, setAdding] = useState(false)
+  const list = useLongList(groups, (g) => g.name, { first: 10, step: 50 })
 
   const change = async (g: GroupMember, role: RoleRef) => {
     if (role === g.role) return
@@ -86,8 +88,9 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
         <FormMessage>{error}</FormMessage>
       </Reveal>
       {groups.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tgs.none}</p>}
+      {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={t.longList.groups} />}
       <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden" data-slot="space-groups">
-        {groups.map((g) => (
+        {list.shown.map((g) => (
           <li
             key={g.groupId}
             className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 ${CARD_EDGE}`}
@@ -132,6 +135,7 @@ export function GroupMembers({ space, groups, manage }: { space: SpaceInfo; grou
           </li>
         ))}
       </Rows>
+      <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
       {manage && !space.personal && (
         <AddGroupDialog
           space={space.id}

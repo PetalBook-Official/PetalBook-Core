@@ -23,6 +23,8 @@ export const domainsEn: DomainsMessages = {
   add: {
     label: 'Domain',
     placeholder: 'example.com',
+    title: 'Claim a domain',
+    help: 'Only the exact domain counts: claim subdomains one by one.',
     submit: 'Claim',
     adding: 'Claiming…',
     added: (domain: string) => `Claimed ${domain}. Publish one of the records below, then choose Check now.`,

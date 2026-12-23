@@ -19,3 +19,6 @@
 *.zip   binary
 *.gz    binary
 *.db    binary
+
+# License texts copied from published packages: word for word, with LF.
+web/licenses/* text eol=lf whitespace=-blank-at-eol,-blank-at-eof

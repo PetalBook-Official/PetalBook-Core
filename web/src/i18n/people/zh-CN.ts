@@ -127,9 +127,6 @@ export const peopleZhCN = {
     emailPending: (email: string) =>
       `已向 ${email} 发送一封含链接的邮件。点击链接后邮箱才会更改；在此之前，账号仍使用原来的邮箱。`,
     emailNotSent: '邮箱已更改，但验证邮件未发出（未配置邮件，或发信过于频繁）。',
-    password: '密码',
-    passwordNote: '密码在「安全」中修改，需先输入当前密码。',
-    goSecurity: '前往安全设置',
   },
   // The picture of the person (settings, Profile) and the logo of an organization (its settings).
   picture: {

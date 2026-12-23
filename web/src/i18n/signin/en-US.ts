@@ -178,6 +178,8 @@ export const signinEn: SigninMessages = {
     empty: 'No passkeys yet.',
     add: 'Add a passkey',
     adding: 'Adding…',
+    proceed: 'Continue',
+    confirmPrompt: 'Confirm in the prompt that appears.',
     nameLabel: 'Name of the passkey',
     nameHelp: 'Tells devices apart, such as “MacBook” or “Phone”.',
     defaultName: 'Passkey',

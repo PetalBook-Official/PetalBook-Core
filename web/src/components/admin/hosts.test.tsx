@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
@@ -9,7 +10,7 @@ import { apiErrorsEn } from '@/i18n/apiErrors/en-US'
 import { apiErrorsZhCN } from '@/i18n/apiErrors/zh-CN'
 import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -39,10 +40,14 @@ const at = '2026-11-20T08:00:00Z'
 const soon = '2099-01-01T00:00:00Z'
 let tenant = ''
 let other = ''
+// Set to keep the next adds on their way until it settles.
+let held: Promise<unknown> | null = null
 async function open(scene?: (d: FixtureData, tenantId: string) => void, base = 'notes.example.test') {
   await m?.unmount()
+  held = null
   m = await mount(routes, {
     signIn: true,
+    delay: (method, url) => (method === 'POST' && url === '/api/admin/tenant/hosts' && held) || 0,
     fixtures: {
       mode: 'accounts',
       empty: true,
@@ -65,9 +70,17 @@ const buttonIn = (root: ParentNode | null, label: string) =>
     (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
   ) ?? null) as HTMLButtonElement | null
 const form = () => document.querySelector<HTMLElement>('[data-slot="host-add"]')!
+const opener = () => document.querySelector<HTMLButtonElement>('[data-add="host"]')!
+const dialog = () => form().closest<HTMLElement>('[role="dialog"]')!
+const ask = async () => {
+  if (form()) return
+  await click(opener())
+  await settle(() => form() !== null, 'the dialog')
+}
 const add = async (host: string) => {
+  await ask()
   await type(form().querySelector('input')!, host)
-  await click(buttonIn(form(), thost.add.submit))
+  await click(buttonIn(dialog(), thost.add.submit))
 }
 const refusal = (code: string) => {
   const table = (content === 'en-US' ? apiErrorsEn : apiErrorsZhCN) as Record<string, unknown>
@@ -77,6 +90,35 @@ const adds = () => m!.requests.filter((r) => r.method === 'POST' && r.url === '/
 const alertText = (root: ParentNode | null) => root?.querySelector('[role="alert"]')?.textContent ?? ''
 
 describe("an organization's own addresses", () => {
+  it('has one button on the line of the list, and asks for the domain in a dialog', async () => {
+    await open()
+    expect(document.querySelector('[data-slot="tenant-hosts"] input')).toBeNull()
+    expect(opener().parentElement!.querySelector('h4')!.textContent).toBe(thost.own)
+    await ask()
+    await settle(() => document.activeElement === form().querySelector('input'), 'focus in the field')
+    await add('docs.acme.example')
+    await settle(() => form() === null, 'the dialog closes')
+    expect(card('docs.acme.example')).not.toBeNull()
+    await settle(() => document.activeElement === opener(), 'focus back on the button')
+  })
+
+  it('keeps what was typed when refused, and cannot be closed while the request is out', async () => {
+    await open()
+    m!.fx.fail('POST', '/api/admin/tenant/hosts', 500, { code: 'internal' }, { times: 1 })
+    await add('docs.acme.example')
+    await settle(() => alertText(form()) !== '', 'the failure')
+    expect(form().querySelector('input')!.value).toBe('docs.acme.example')
+    let release: () => void = () => {}
+    held = new Promise<void>((r) => (release = r))
+    await click(buttonIn(dialog(), thost.add.submit))
+    await press(form().querySelector('input')!, 'Escape')
+    expect(form()).not.toBeNull()
+    expect(buttonIn(dialog(), tdom.remove.cancel)!.disabled).toBe(true)
+    await act(async () => release())
+    await settle(() => form() === null, 'the dialog closes')
+    expect(card('docs.acme.example')).not.toBeNull()
+  })
+
   it("lists the site's address first and read only, then its own hosts with their state", async () => {
     await open((d, id) => {
       d.admin.hosts[id] = [
@@ -119,7 +161,7 @@ describe("an organization's own addresses", () => {
     await open(undefined, '')
     expect(document.querySelector('[data-slot="host-slug"]')).toBeNull()
     expect(document.querySelector('[data-slot="hosts-empty"]')).not.toBeNull()
-    expect(form()).not.toBeNull()
+    expect(opener()).not.toBeNull()
     // A host can be added all the same, and with no server host there is no CNAME value to show, only the words.
     await add('docs.acme.example')
     await settle(() => card('docs.acme.example') !== null, 'the host')
@@ -248,8 +290,9 @@ describe("an organization's own addresses", () => {
     await open((d, id) => {
       d.admin.hosts[id] = ['a', 'b', 'c', 'd', 'e'].map((n) => newHost(`${n}.acme.example`, at, soon))
     })
-    expect(form().querySelector('input')!.disabled).toBe(true)
-    expect(buttonIn(form(), thost.add.submit)!.disabled).toBe(true)
+    expect(opener().getAttribute('aria-disabled')).toBe('true')
+    await click(opener())
+    expect(form()).toBeNull()
     expect(document.querySelector('[data-slot="hosts-full"]')!.textContent).toBe(thost.add.full(5))
   })
 
