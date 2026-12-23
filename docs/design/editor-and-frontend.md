@@ -259,7 +259,9 @@ Single column. The left column becomes a drawer, with navigation and quick
 capture at the bottom.
 
 While editing with the on-screen keyboard up (the editor has the focus and the
-visible height is more than 120 px less than the window's), the editor's page is
+visible height is more than 120 px less than the window's, or the shell of an app
+says with `keyboard.frame` that the keyboard is that high, [apps.md](apps.md) §7.2),
+the editor's page is
 laid out inside what the keyboard leaves in view, and nothing of it is placed by
 script while the page scrolls. Its shell (the top bar, the page, and a last row
 for the tools) is fixed to the top of the layout viewport and is exactly as tall

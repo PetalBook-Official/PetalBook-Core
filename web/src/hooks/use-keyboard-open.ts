@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { SHELL_ATTR } from '@/components/editor/keyboardShell'
+import { onKeyboardFrame } from '@/lib/shell'
 
 // Less than this is a browser's own bar coming and going, not a keyboard.
 const KEYBOARD_MIN = 120
@@ -16,10 +17,14 @@ function typing(): boolean {
 // The greatest height seen at each width: a phone that turns has another width, and starts over.
 const tallest = new Map<number, number>()
 
-// Whether a phone's keyboard is on the screen: the editor says so (keyboardShell), or a field has the focus and the part
+// What the shell of an app said last (`keyboard.frame`, docs/design/apps.md §7.2), and how many listen to it here.
+let told = 0
+let asking = 0
+
+// Whether a phone's keyboard is on the screen: the editor says so (keyboardShell), or the app's shell, or a field has the focus and the part
 // in view is much shorter than it has been at this width. A pinch zoom makes it shorter too, and is not a keyboard.
 export function keyboardOpen(): boolean {
-  if (document.documentElement.hasAttribute(SHELL_ATTR)) return true
+  if (document.documentElement.hasAttribute(SHELL_ATTR) || told > KEYBOARD_MIN) return true
   const vv = window.visualViewport
   if (!vv || vv.scale > 1.01) return false
   const most = Math.max(tallest.get(window.innerWidth) ?? 0, vv.height)
@@ -36,7 +41,14 @@ function subscribe(changed: () => void) {
   document.addEventListener('focusin', later)
   document.addEventListener('focusout', later)
   vv?.addEventListener('resize', changed)
+  asking++
+  const stopTelling = onKeyboardFrame((bottom) => {
+    told = bottom
+    changed()
+  })
   return () => {
+    stopTelling?.()
+    if (--asking === 0) told = 0
     shell.disconnect()
     document.removeEventListener('focusin', later)
     document.removeEventListener('focusout', later)
