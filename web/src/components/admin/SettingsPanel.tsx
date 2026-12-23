@@ -19,7 +19,7 @@ import { ErrorState } from '@/components/common'
 import { SettingsTableSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './settings/rowLayout'
-import { Badge } from '@/components/ui/badge'
+import { Badge, badgeWraps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -611,7 +611,7 @@ function RowTitle({
         >
           {name}
         </span>
-        {children && <span className="inline-flex h-(--line) items-center gap-1">{children}</span>}
+        {children && <span className="inline-flex min-h-(--line) max-w-full items-center gap-1">{children}</span>}
         {long && (
           // The "?" is 40px to touch; it does not make the line taller than the controls.
           <span className="-ml-1 inline-flex h-(--line) items-center">
@@ -805,7 +805,11 @@ export function SiteRow({
           undoDisabled={saving}
           onUndo={() => clear()}
         >
-          {s.site.fromFlag && <Badge variant="secondary">{ts.fromFlag}</Badge>}
+          {s.site.fromFlag && (
+            <Badge variant="secondary" className={badgeWraps}>
+              {ts.fromFlag}
+            </Badge>
+          )}
         </RowTitle>
         <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
         {!managed && capability.dialog}
@@ -1041,7 +1045,11 @@ function TenantRow({
           undoDisabled={saving}
           onUndo={() => clear()}
         >
-          {forcedForTenant && <Badge variant="secondary">{ts.siteLockedByYou}</Badge>}
+          {forcedForTenant && (
+            <Badge variant="secondary" className={badgeWraps}>
+              {ts.siteLockedByYou}
+            </Badge>
+          )}
           <Reveal open={!!kept}>
             {kept && (
               <Badge variant="outline" data-slot="not-in-effect" title={ts.keptHint}>
@@ -1210,9 +1218,9 @@ function Grouped<T extends { key: string }>({
             aria-labelledby={`${idPrefix}-${id}-h`}
             data-slot="setting-group"
             data-group={id}
-            className="grid min-w-0 scroll-mt-24 gap-2"
+            className="grid min-w-0 scroll-mt-24 grid-cols-1 gap-2"
           >
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2">
               <h4 id={`${idPrefix}-${id}-h`} className="text-sm font-semibold">
                 {ts.groups[id] ?? id}
               </h4>

@@ -190,7 +190,7 @@ describe('the header component', () => {
       eager: true,
     }) as Record<string, string>
     const src = Object.values(sources)[0]
-    // The slot of the line is not conditional on its text, and the row's height is not a minimum.
+    // The slot of the line is not conditional on its text. The row grows only for an action of more than one line (large text).
     expect(src).not.toMatch(/\{\s*description\s*(&&|\?\s*[(<])/)
     expect(src).toMatch(/data-slot="page-description"/)
   })

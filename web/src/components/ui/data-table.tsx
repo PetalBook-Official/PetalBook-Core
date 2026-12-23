@@ -844,7 +844,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       }}
                       onDoubleClick={() => fitEdge(i)}
                       onKeyDown={(e) => nudge(i, e)}
-                      className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:-right-0.5 pointer-coarse:w-8 pointer-coarse:justify-end ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4'}`}
+                      className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:w-8 pointer-coarse:justify-end ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4 pointer-coarse:-right-0.5'}`}
                     >
                       <span className="h-5 w-0.5 rounded-full bg-muted-foreground/30 opacity-0 transition-opacity duration-fast group-focus-within/head:opacity-100 group-hover/head:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
                     </span>

@@ -65,7 +65,7 @@ export function AuthLayout({
           step={step}
           depth={depth}
           data-slot="auth-card"
-          className="flex w-full max-w-[26rem] flex-col gap-5 px-4 pt-2 sm:rounded-2xl sm:border sm:bg-card sm:px-8 sm:py-8 sm:shadow-sm [&_[data-slot=input]]:h-10 [&_[data-slot=input]]:pointer-coarse:h-11 [&_[data-slot=button]]:pointer-coarse:min-h-11"
+          className="flex w-full max-w-[26rem] flex-col gap-5 px-4 pt-2 sm:rounded-2xl sm:border sm:bg-card sm:px-8 sm:py-8 sm:shadow-sm [&_[data-slot=input]]:h-10 [&_[data-slot=input]]:pointer-coarse:h-11 [&_[data-slot=button]]:pointer-coarse:h-auto [&_[data-slot=button]]:pointer-coarse:min-h-11"
         >
           <div className="grid justify-items-center gap-3 text-center">
             {mark ?? (

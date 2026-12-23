@@ -236,7 +236,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
     </div>
   )
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-3" aria-label={tb.title} noValidate>
+    <form onSubmit={submit} className="grid min-w-0 grid-cols-1 gap-3" aria-label={tb.title} noValidate>
       {field('endpoint', tb.endpoint, endpoint, setEndpoint, {
         help: tb.endpointHelp,
         placeholder: 'https://s3.example.com',
@@ -253,7 +253,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
           checked={pathStyle}
           onCheckedChange={setPathStyle}
         />
-        <div className="grid gap-0.5">
+        <div className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 break-words">
           <Label htmlFor={`${id}-path`}>{tb.pathStyle}</Label>
           <p className="text-xs text-muted-foreground">{tb.pathStyleHelp}</p>
         </div>

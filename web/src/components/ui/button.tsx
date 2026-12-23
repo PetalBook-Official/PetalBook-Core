@@ -4,8 +4,14 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { Loader2 } from 'lucide-react'
 import { cn } from 'cn'
 
+// A button of words is one line at the height of its size. Only words wider than the place it stands in (large text on a
+// phone) go onto more lines, and the button grows with them. It does not shrink for a neighbor in its row (shrink-0). A
+// group of buttons beside a long text does, if it is let: such a group says shrink-0 itself. Where the words around it stay
+// on one line (whitespace-nowrap), so do its own; a cell of a table (data-fit) cuts what is too long, as it always did.
+const WORDS = 'min-h-fit max-w-full py-0.5 text-center [text-wrap-style:balance] in-[[data-fit]]:max-w-none'
+
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate,transform,opacity] duration-press active:duration-0 [-webkit-tap-highlight-color:transparent] outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:not-data-busy:opacity-50 data-[busy=beside]:px-7 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium transition-[color,background-color,border-color,box-shadow,translate,transform,opacity] duration-press active:duration-0 [-webkit-tap-highlight-color:transparent] outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:not-data-busy:opacity-50 data-[busy=beside]:px-7 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -22,17 +28,16 @@ const buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:underline active:opacity-60',
       },
       size: {
-        default:
-          'h-8 pointer-coarse:h-9 touch-hit gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
-        xs: "h-6 touch-hit gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-7 pointer-coarse:h-9 touch-hit gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: 'h-9 touch-hit gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
-        icon: 'size-8 pointer-coarse:size-9 touch-hit',
+        default: `${WORDS} h-8 pointer-coarse:h-9 touch-hit gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2`,
+        xs: `${WORDS} h-6 touch-hit gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3`,
+        sm: `${WORDS} h-7 pointer-coarse:h-9 touch-hit gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5`,
+        lg: `${WORDS} h-9 touch-hit gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2`,
+        icon: 'whitespace-nowrap size-8 pointer-coarse:size-9 touch-hit',
         'icon-xs':
-          "size-6 touch-hit rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
+          "whitespace-nowrap size-6 touch-hit rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
         'icon-sm':
-          'size-7 pointer-coarse:size-9 touch-hit rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg',
-        'icon-lg': 'size-9 touch-hit',
+          'whitespace-nowrap size-7 pointer-coarse:size-9 touch-hit rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg',
+        'icon-lg': 'whitespace-nowrap size-9 touch-hit',
       },
     },
     defaultVariants: {

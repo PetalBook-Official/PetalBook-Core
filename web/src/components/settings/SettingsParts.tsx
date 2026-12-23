@@ -62,11 +62,14 @@ export function SettingsSection({
       className={`grid grid-cols-1 gap-3 ${SECTION_BODY}`}
     >
       {(line || description) && (
-        <div className={`grid gap-0.5 ${said ? '' : 'border-b pb-2'}`}>
+        <div className={`grid grid-cols-1 gap-0.5 ${said ? '' : 'border-b pb-2'}`}>
           {line && (
             <div className="flex items-center justify-between gap-2">
               {!said && (
-                <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold">
+                <h3
+                  id={headingId}
+                  className="flex min-w-0 items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]"
+                >
                   {icon}
                   {title}
                 </h3>

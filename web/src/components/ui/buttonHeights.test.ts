@@ -1,5 +1,6 @@
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { buttonVariants } from './button'
 
 // On a desktop every button is its own size (default 32, sm 28, icon 32): a page does not make one taller to match its
 // neighbors. A touch screen has its own heights inside the Button itself (36 with a 44 px tap area). So a Button, or a
@@ -162,6 +163,48 @@ describe('the height of a button', () => {
        const ok = <Button className="pointer-coarse:h-9 h-8" />; const fine = <label className={FINGER} />`,
     )
     expect(bad).toHaveLength(6)
+  })
+})
+
+// In large text the words of a button can be wider than a phone: they go onto more lines and the button grows. (jsdom has no
+// layout, so this holds the classes that do it.)
+describe('the words of a button in large text', () => {
+  const classes = (size: 'default' | 'xs' | 'sm' | 'lg' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg', className = '') =>
+    buttonVariants({ size, className }).split(/\s+/)
+
+  it('wrap inside the place the button stands in, and its height is the least it has', () => {
+    for (const size of ['default', 'xs', 'sm', 'lg'] as const) {
+      const c = classes(size)
+      expect(c, size).toEqual(expect.arrayContaining(['min-h-fit', 'max-w-full', 'shrink-0']))
+      // text-balance would say text-wrap: balance, which wraps in a cell that keeps to one line.
+      for (const own of ['whitespace-nowrap', 'whitespace-normal', 'text-balance', 'text-wrap'])
+        expect(c, size).not.toContain(own)
+      expect(
+        c.some((x) => /^h-\d+$/.test(x)),
+        size,
+      ).toBe(true)
+    }
+  })
+
+  it('leave an icon button as it is', () => {
+    for (const size of ['icon', 'icon-xs', 'icon-sm', 'icon-lg'] as const) {
+      const c = classes(size)
+      expect(c, size).toContain('whitespace-nowrap')
+      expect(c, size).not.toContain('min-h-fit')
+      expect(c, size).not.toContain('max-w-full')
+    }
+  })
+
+  it('grow a button that is given a least height of its own too: it says h-auto with it', () => {
+    const bad = Object.entries(sources)
+      .filter(([file]) => !/\.test\./.test(file))
+      .flatMap(([file, text]) =>
+        [...text.matchAll(/<Button\b(?:[^>]|=>)*?className="([^"]*)"/g)]
+          .map((m) => m[1].split(/\s+/))
+          .filter((c) => c.some((x) => /^(?:[\w-]+:)*min-h-/.test(x)) && !c.includes('h-auto'))
+          .map((c) => `${file}: ${c.join(' ')}`),
+      )
+    expect(bad).toEqual([])
   })
 })
 

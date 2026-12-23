@@ -155,8 +155,8 @@ function StepBody({
 }) {
   const ready = s.ready !== false
   return (
-    <div className="mt-1 grid gap-3">
-      <div className="grid gap-2 text-sm text-muted-foreground">{s.body}</div>
+    <div className="mt-1 grid grid-cols-1 gap-3">
+      <div className="grid grid-cols-1 gap-2 text-sm break-words text-muted-foreground">{s.body}</div>
       {s.outside !== undefined && (
         <p className="text-xs text-muted-foreground">{s.outside ? tgd.outside : tgd.inside}</p>
       )}
