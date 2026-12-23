@@ -455,7 +455,9 @@ func (w *joined) answer(p *phone, c sentChange, pages []OnItsWay, res *space.App
 					sent = side{}
 					_, err = tx.ExecContext(ctx, `DELETE FROM file WHERE key = ?`, k)
 				} else {
-					if n := now[k]; n == nil || !n.side.same(sent) {
+					if n := now[k]; n != nil && n.side.same(sent) {
+						sent.Commit = n.side.Commit // which may be a later one's
+					} else {
 						p.based[k] = basedOn{change: c.id, commit: res.Commit, path: o.Path, text: text}
 					}
 					if err = putText(ctx, tx, sent.Blob, text); err == nil {
