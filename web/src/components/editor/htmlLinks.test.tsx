@@ -22,8 +22,8 @@ const editElsewhere = (editor: Editor) => {
 const PAGES: Record<string, string> = {
   alone: A,
   'with text beside it': `See ${A} here.`,
-  'in a centred paragraph': `<p align="center">\n  ${A}\n</p>`,
-  'between the tags of a centred paragraph': `<p align="center">\n\n${A}\n\n</p>`,
+  'in a centered paragraph': `<p align="center">\n  ${A}\n</p>`,
+  'between the tags of a centered paragraph': `<p align="center">\n\n${A}\n\n</p>`,
   badges: `${A} <a href="https://b.example"><img src="b.svg"></a>\n<a href="https://c.example"><img src="c.svg"></a>`,
   'round a Markdown image': '<a href="https://example.com">![x](y.png)</a>',
   'round a picture': '<a href="https://example.com"><picture><source srcset="d.png"><img src="l.png"></picture></a>',
