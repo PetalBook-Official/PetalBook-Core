@@ -33,7 +33,15 @@ import type { Page, PageMeta } from '@/api/types'
 import type { VersionContent } from '@/diff'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import { planRestore, type Content } from '@/editor/draftRestore'
-import { draftRefFor, draftStoreFor, loadDraft, parseSavedMarker, savedMarkerKey } from '@/editor/draftStore'
+import {
+  draftRefFor,
+  draftStoreFor,
+  loadDraft,
+  parseSavedMarker,
+  savedMarkerKey,
+  type StoredDraft,
+} from '@/editor/draftStore'
+import { offer } from '@/editor/keptDrafts'
 import { LateBound } from '@/editor/lateBound'
 import { LiveDraft } from '@/editor/liveDraft'
 import {
@@ -338,9 +346,17 @@ export function EditorSession({
   })
   // What this browser kept is the text of someone who could write; it is not offered back.
   const [local] = useState(() => (write ? loadDraft(ref) : null))
-  const [restore] = useState(() =>
-    planRestore(write ? initial : file, local, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md))),
-  )
+  const [{ restore, unreadable }] = useState(() => {
+    const plan = (draft: StoredDraft | null) =>
+      planRestore(write ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+    try {
+      return { restore: plan(local), unreadable: null }
+    } catch (e) {
+      if (!local) throw e
+      // A draft with a body this version cannot read: the page opens as if there were none.
+      return { restore: plan(null), unreadable: local }
+    }
+  })
   const content: Content | null = restore.kind === 'file' ? null : restore.content
   const [fields, setFields] = useState<Fields>(() => (content ? content.fields : fieldsOf(initial.meta)))
   // What has been typed, readable when a request runs (see LiveDraft).
@@ -500,6 +516,13 @@ export function EditorSession({
       watchLeave(done, controller, initial.id, controller.keptHere ? null : rescueWhole.current())
     }
   }, [controller, initial.id])
+
+  // Before anything is stored: what this page cannot open stays, and its owner is shown the words of it.
+  useEffect(() => {
+    if (!unreadable) return
+    drafts.hold(unreadable.token)
+    offer(unreadable)
+  }, [unreadable, drafts])
 
   // Once, on open: show the draft that was found, or raise the conflict it implies.
   useEffect(() => {

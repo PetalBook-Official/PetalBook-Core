@@ -36,7 +36,9 @@ export function rescueText(item: Pick<RescuedText, 'ref' | 'title' | 'text'>): v
 }
 
 export function offerKept(item: Required<RescuedText>): void {
-  items = [...items.filter((x) => !x.discard || x.ref !== item.ref), item]
+  // (The same one can have been put under another key meanwhile: editor/draftStore.)
+  const same = (x: RescuedText) => x.ref === item.ref || (x.at === item.at && x.text === item.text)
+  items = [...items.filter((x) => !x.discard || !same(x)), item]
   emit()
 }
 

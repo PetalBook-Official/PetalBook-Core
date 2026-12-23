@@ -186,7 +186,9 @@ read the text's format, nothing would offer it.
 So at the start the app asks the server about the person's own unsent texts that
 are a day old, one request each, removes those the server has, and shows those
 left over to copy or to discard. A text that cannot be checked is left for the
-next start and does not hold up the others. They are never shown to anybody else. The texts
+next start and does not hold up the others. A page opens without a draft whose
+format it cannot read and offers its words at once; typing there puts that draft
+under a key of its own first, and without room for it the new copy is refused. They are never shown to anybody else. The texts
 of a person who does not come back to this browser stay in it.
 
 **Searching drafts.** A person's search also finds what only their own draft

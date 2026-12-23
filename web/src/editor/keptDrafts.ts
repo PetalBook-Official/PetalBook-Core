@@ -9,7 +9,7 @@ import { permissionsOf } from '@/lib/permissions'
 import { offerKept } from '@/lib/rescuedText'
 import { docToMarkdown, markdownToDoc, type DocJSON } from '@/markdown'
 import { composeFile, headerText } from '@/source/fileText'
-import { clearDraftIf, type StoredDraft } from './draftStore'
+import { clearDraftIf, clearHeld, isAside, type StoredDraft } from './draftStore'
 import { planRestore } from './draftRestore'
 import { draftToCreateInput } from './recoverDraft'
 
@@ -41,21 +41,24 @@ async function isLeftOver(draft: StoredDraft, spaces: SpaceInfo[]): Promise<bool
   if (space.disabled) return false
   // (Over a quota a space is read only for a while: `erase` is the role's own.)
   if (!permissionsOf(space).erase) return true
-  let unreadable = false
+  // Its page offers only the draft under its own key, and only one it can read.
+  let left = isAside(draft.id)
   const gone = await missing(
     spaceApi(spaceId)
       .getPage(pageId, undefined, true)
       .then((page) => {
         try {
           const plan = planRestore(page, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
-          if ('dropLocal' in plan && plan.dropLocal) clearDraftIf(draft.id, draft.token)
+          if ('dropLocal' in plan && plan.dropLocal) {
+            clearDraftIf(draft.id, draft.token)
+            left = false
+          }
         } catch {
-          // The page cannot offer it either.
-          unreadable = true
+          left = true
         }
       }),
   )
-  return gone || unreadable
+  return gone || left
 }
 
 const missing = (asked: Promise<unknown>): Promise<boolean> =>
@@ -88,13 +91,13 @@ function wordsOf(node: DocJSON): string {
   return inside.map(wordsOf).join(inline ? '' : '\n\n')
 }
 
-function offer(draft: StoredDraft) {
+export function offer(draft: StoredDraft) {
   const { meta = {}, body } = draftToCreateInput(draft, readable)
   offerKept({
     ref: draft.id,
     title: draft.fields.title,
     text: composeFile(headerText(meta), body ?? ''),
     at: draft.savedAt,
-    discard: () => clearDraftIf(draft.id, draft.token),
+    discard: () => clearHeld(draft.id, draft.token),
   })
 }

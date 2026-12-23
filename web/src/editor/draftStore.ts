@@ -235,8 +235,29 @@ function spareCopies(id: string, storage: KeyValueStorage): StoredDraft[] {
   }
 }
 
+// A draft whose body this version cannot read cannot be opened with its page. When something else is typed there, it is
+// put beside the page's own draft, under a key of its own, for its owner to decide about (keptDrafts.ts). Returns whether
+// it is no longer in the way; when there is no room for it, it stays where it is.
+const asideRef = (id: string, token: string) => `${id}/${encodeURIComponent(token)}`
+export const isAside = (id: string) => id.split('/').length > 3
+function putAside(id: string, token: string, storage: KeyValueStorage | null): boolean {
+  try {
+    const raw = storage?.getItem(keyOf(id))
+    const d = raw == null ? null : parseDraft(id, raw)
+    if (d?.token !== token) return true
+    return saveDraft(asideRef(id, token), d, storage)
+  } catch {
+    return false
+  }
+}
+// Lets such a draft go, wherever it is by now.
+export function clearHeld(id: string, token: string, storage: KeyValueStorage | null = browserStorage()): void {
+  clearDraftIf(id, token, storage)
+  clearDraftIf(asideRef(id, token), token, storage)
+}
+
 // What this person typed a day ago or earlier that no server confirmed, oldest first. (Younger ones may be of a page
-// that is open, or on their way.)
+// that is open, or on their way; not those put aside.)
 export function unsentDrafts(
   userId: string,
   storage: KeyValueStorage | null = browserStorage(),
@@ -244,7 +265,7 @@ export function unsentDrafts(
 ): StoredDraft[] {
   try {
     return [...(storage ? storedDrafts(storage, `${PREFIX}${encodeURIComponent(userId)}/`) : [])]
-      .filter((d) => d.confirmed === undefined && Math.abs(now - d.savedAt) >= 24 * 60 * 60 * 1000)
+      .filter((d) => d.confirmed === undefined && (isAside(d.id) || Math.abs(now - d.savedAt) >= 24 * 60 * 60 * 1000))
       .sort((a, b) => a.savedAt - b.savedAt)
   } catch {
     return []
@@ -261,7 +282,7 @@ export function saveDraft(
   if (!storage) return false
   let payload: string
   try {
-    payload = JSON.stringify({ v: 1, id, ...content } satisfies StoredDraft)
+    payload = JSON.stringify({ ...content, v: 1, id } satisfies StoredDraft)
   } catch {
     return false
   }
@@ -419,10 +440,21 @@ export interface DraftStore {
   announce(rev: string, draft: string | null): void
 }
 
-export function draftStoreFor(id: string, storage: KeyValueStorage | null = browserStorage()): DraftStore {
+// `hold`: the stored draft with this token is not to be written over; a write puts it aside first, or is refused.
+export function draftStoreFor(
+  id: string,
+  storage: KeyValueStorage | null = browserStorage(),
+): DraftStore & { hold(token: string): void } {
   pruneExpired(storage)
+  let held: string | undefined
   return {
-    write: (content) => saveDraft(id, content, storage),
+    hold: (token) => void (held = token),
+    write: (content) => {
+      if (held !== undefined && !putAside(id, held, storage)) return false
+      const stored = saveDraft(id, content, storage)
+      if (stored) held = undefined
+      return stored
+    },
     clear: () => clearDraft(id, storage),
     clearIf: (token) => clearDraftIf(id, token, storage),
     tokenOf: () => draftTokenOf(id, storage),

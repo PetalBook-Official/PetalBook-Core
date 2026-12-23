@@ -9,10 +9,12 @@ import { toast } from 'sonner'
 import { spaceApi } from '@/api/client'
 import { keys } from '@/api/hooks'
 import { sharedSpace } from '@/api/fixtures/data/model'
+import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { RescuedTexts } from '@/components/RescuedTexts'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { draftRef, loadDraft, saveDraft, unsentDrafts, type DraftContent } from '@/editor/draftStore'
 import { dismissRescued, rescuedTexts } from '@/lib/rescuedText'
 import PageEditor from '@/pages/PageEditor'
 import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
@@ -59,7 +61,7 @@ afterEach(async () => {
 })
 
 let space = ''
-async function openPage() {
+async function openPage(before?: (ref: string) => void) {
   localStorage.setItem('pb.editor.mode', 'rich')
   m = await mount(null, {
     signIn: true,
@@ -68,6 +70,8 @@ async function openPage() {
       space = sharedSpace(fx.data, 'owner').info.id
       const owner = fx.on(space) as (method: string, path: string, body?: unknown) => { body: { id: string } }
       const id = owner('POST', '/pages', { folder: 'Notes', meta: { title: '救援' }, body: '开头\n' }).body.id
+      const own = fx.data.auth.users.find((u) => u.username === MOCK_ADMIN.username)!.id
+      before?.(draftRef(own, space, id))
       return [`/s/${space}/p/${id}`]
     },
     routes: [
@@ -185,5 +189,52 @@ describe('the session ends with unsaved text in the rich editor', () => {
     m = undefined
     await settle(() => rescuedTexts().length === 1, 'the text')
     expect(rescuedTexts()[0].text).toContain('没处放的内容')
+  })
+})
+
+describe('a stored draft whose body this version cannot read', () => {
+  const odd = {
+    baseRev: 'r',
+    fields: { title: '救援', subtitle: '', source: [], tags: [] },
+    bodyJson: { type: 'doc', content: [{ type: 'fromTheFuture', content: [{ type: 'text', text: '以后的文字' }] }] },
+    savedAt: Date.now() - 1000,
+    token: 'odd',
+  } satisfies DraftContent
+  let ref = ''
+  const open = () => openPage((r) => void saveDraft((ref = r), odd))
+  const stored = () => unsentDrafts(decodeURIComponent(ref.split('/')[0])).filter((d) => d.token === 'odd')
+
+  it('the page opens with the text of the server, and the draft stays as it was and is offered', async () => {
+    await open()
+    expect(editorOf().getText()).toBe('开头')
+    expect(loadDraft(ref)).toMatchObject(odd)
+    expect(rescuedTexts()).toHaveLength(1)
+    expect(rescuedTexts()[0].text).toContain('以后的文字')
+    await m!.unmount()
+    m = undefined
+    expect(loadDraft(ref)).toMatchObject(odd)
+  })
+
+  it('typing keeps both: the draft is put beside, until it is discarded', async () => {
+    await open()
+    await typeInEditor('，新的')
+    await settle(() => loadDraft(ref)?.token !== 'odd', 'the new text stored')
+    expect(stored()).toHaveLength(1)
+    expect(stored()[0].bodyJson).toEqual(odd.bodyJson)
+    await act(async () => rescuedTexts()[0].discard!())
+    expect(stored()).toHaveLength(0)
+    expect(loadDraft(ref)).not.toBeNull()
+  })
+
+  it('with no room to put it beside, it is not written over, and the new text is said not to be kept', async () => {
+    await open()
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k.startsWith('pb.draft.') && k.split('/').length > 3) throw new DOMException('full', 'QuotaExceededError')
+      realSetItem.call(this, k, v)
+    }
+    globalThis.fetch = () => Promise.reject(new TypeError('offline'))
+    await typeInEditor('，新的')
+    await settle(() => document.body.textContent!.includes(t.editor.save.notKept), 'the status')
+    expect(loadDraft(ref)).toMatchObject(odd)
   })
 })

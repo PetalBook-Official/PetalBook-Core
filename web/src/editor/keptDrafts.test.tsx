@@ -200,6 +200,18 @@ describe('drafts left over in this browser', () => {
     expect(rescuedTexts()[0].text).toContain('第一段\n\n第二段\n\nx^2')
   })
 
+  it('one put beside the draft of its page is shown though the page is there, at any age', async () => {
+    let ref = ''
+    await show((fx, own) => {
+      const mine = sharedSpace(fx.data, 'owner').info.id
+      const on = fx.on(mine) as (method: string, path: string, body?: unknown) => { body: { id: string } }
+      const id = on('POST', '/pages', { folder: '', meta: { title: 'x' }, body: '在\n' }).body.id
+      saveDraft((ref = `${draftRef(own, mine, id)}/tok`), content('放在一旁', { savedAt: Date.now() }))
+    })
+    await settle(() => rescuedTexts().length === 1, 'the text')
+    expect(loadDraft(ref)).not.toBeNull()
+  })
+
   it('nothing is shown on the sign-in page', async () => {
     m = await mount(<RescuedTexts />, {
       fixtures: { mode: 'accounts' },
