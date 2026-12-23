@@ -297,15 +297,19 @@ describe('the print bar and the bar’s loading shape', () => {
     const uninstall = installTitleBar()
     const { TopBarSkeleton } = await import('@/components/skeletons')
     const { SidebarProvider } = await import('@/components/ui/sidebar')
+    // The router of the same load of the modules as the bar.
+    const { MemoryRouter } = await import('react-router')
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
     await act(async () =>
       root.render(
-        <SidebarProvider open={false}>
-          <TopBarSkeleton />
-          {node}
-        </SidebarProvider>,
+        <MemoryRouter>
+          <SidebarProvider open={false}>
+            <TopBarSkeleton />
+            {node}
+          </SidebarProvider>
+        </MemoryRouter>,
       ),
     )
     return async () => {

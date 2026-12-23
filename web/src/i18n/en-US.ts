@@ -31,6 +31,8 @@ export const en: Messages = {
     menu: 'Menu',
     back: 'Back',
     forward: 'Forward',
+    // The way back of a page, which may go up to its folder.
+    backTo: 'Back',
     downloads: {
       percent: (n: number) => `Downloads, ${n}%`,
       running: 'Downloads, in progress',

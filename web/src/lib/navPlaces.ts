@@ -143,6 +143,8 @@ export function useNavPlaces({
   const navigate = useNavigate()
   const { key, pathname } = location
   const addr = pathname + location.search + location.hash
+  // A move that takes a page's place and is to start at its top (Back with nothing before it, BackButton).
+  const top = type === 'REPLACE' && (location.state as { top?: boolean } | null)?.top === true
   const active = activeEntry(pathname)
 
   // The entry of the history on the screen; null while the settings lie over it, or before its page is.
@@ -192,11 +194,11 @@ export function useNavPlaces({
       ? want.y
       : type === 'POP'
         ? memory.scrolls.get(key)
-        : type === 'PUSH' && moved && !location.hash
+        : (type === 'PUSH' || top) && moved && !location.hash
           ? 0
           : undefined
     if (y !== undefined) stop.current = restoreScroll(y)
-  }, [places, person, tenant, space, addr, key, pathname, location.hash, active, type])
+  }, [places, person, tenant, space, addr, key, pathname, location.hash, top, active, type])
 
   useEffect(() => {
     // The browser would scroll the page that is still on the screen; it does so again for a reload.

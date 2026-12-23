@@ -32,6 +32,8 @@ export const zhCN = {
     menu: '菜单',
     back: '后退',
     forward: '前进',
+    // The way back of a page, which may go up to its folder.
+    backTo: '返回',
     downloads: {
       percent: (n: number) => `下载，${n}%`,
       running: '下载，进行中',

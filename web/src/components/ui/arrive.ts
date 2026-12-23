@@ -239,7 +239,9 @@ export function arrive(els: Element[], began?: number, moving = true) {
       if (moves && named.opacity < 1) flow(el, { opacity: named.opacity }, { ms: MS.base, ease: 'ease-out' })
       // What is new beside it (a count) comes in by itself.
       let rest = named.text
-      for (const c of el.children)
+      // (What the bar wraps the page's own parts in does not count as one: TopBar.)
+      const own = [...el.children].flatMap((c) => (c.getAttribute('data-slot') === 'bar-name' ? [...c.children] : [c]))
+      for (const c of own)
         if (rest.startsWith(c.textContent)) rest = rest.slice(c.textContent.length)
         else parts.push(c)
       return

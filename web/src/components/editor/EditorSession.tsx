@@ -87,6 +87,8 @@ import { StarButton } from '@/components/favorites/StarButton'
 import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
 import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
 import { TopBar } from '@/components/layout/TopBar'
+import { BarPageTitle } from '@/components/layout/BarPageTitle'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { FOLD, hideBefore, hideFrom, squareFrom } from '@/components/layout/topBarFold'
 import {
   topBarButton,
@@ -367,6 +369,10 @@ export function EditorSession({
   // In a peek the history is the full page's: there is no room for it in the panel.
   const openHistory = () => (peek ? peek.onExpand({ openHistory: true }) : setHistoryOpen(true))
   const subtitleRef = useRef<HTMLTextAreaElement>(null)
+  const phone = useIsMobile()
+  // What the bar of a phone watches to name the page (BarPageTitle): the big title, and the tools stuck under the bar.
+  const titleRef = useRef<HTMLTextAreaElement>(null)
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
 
   // Computed once: a brand-new blank page puts the cursor in the body.
   const [startInBody] = useState(
@@ -1217,6 +1223,8 @@ export function EditorSession({
       >
         <TopBar
           variant={peek ? 'panel' : 'page'}
+          up={page.folder ? urls.folder(page.folder) : urls.home()}
+          onBack={historyOpen ? () => setHistoryOpen(false) : undefined}
           actions={
             <>
               {/* Status, not buttons: plain text on the same 40 px line, and only the icon where the bar is narrow. */}
@@ -1323,6 +1331,14 @@ export function EditorSession({
         >
           {peek ? (
             <PeekControls frame={peek} id={initial.id} />
+          ) : phone ? (
+            // On a phone the path is in the page's menu, and the bar has the page's name once the big one is gone.
+            <BarPageTitle
+              of={titleRef}
+              // The tools are out of sight, and cover nothing, while the keyboard has a bar of its own.
+              under={keyboardBar ? null : toolbar}
+              text={fields.title.trim() || t.editor.untitled}
+            />
           ) : (
             <Breadcrumbs folder={page.folder} currentLast={false} />
           )}
@@ -1463,6 +1479,7 @@ export function EditorSession({
                     as the keyboard opens and down again as it closes. */}
                 {editor && !readOnly && (
                   <div
+                    ref={setToolbar}
                     className={`sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
@@ -1518,6 +1535,7 @@ export function EditorSession({
                     />
                     <div className="min-w-0 flex-1">
                       <AutoTextarea
+                        ref={titleRef}
                         value={fields.title}
                         readOnly={readOnly}
                         onChange={(v) => setField('title', v)}

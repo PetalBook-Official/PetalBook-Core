@@ -1,7 +1,9 @@
 import { useCallback } from 'react'
+import { useLocation } from 'react-router'
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { has } from '@/lib/shell'
 import { EASE, flow, motionOk } from '@/lib/motion'
+import { isDocumentPath } from '@/lib/navEntries'
 import { t } from '@/i18n'
 
 // The button that opens and closes the sidebar lives in two places: in the
@@ -49,10 +51,21 @@ function goOn(el: HTMLButtonElement, where: Where) {
   flow(el, { ...from.look, translate: `${by}px 0` }, { ease: EASE.move })
 }
 
-export function SidebarToggle({ where, className }: { where: Where; className?: string }) {
+export function SidebarToggle({
+  where,
+  className,
+  always,
+}: {
+  where: Where
+  className?: string
+  // In the group of a window's buttons it is there on every page.
+  always?: boolean
+}) {
   const { isMobile, state, openMobile } = useSidebar()
-  // A phone's shell that draws the bar has no drawer: what is in it is on Home and on "Me" too.
-  const drawer = isMobile && !has('nav.bar')
+  const { pathname } = useLocation()
+  // A phone's shell that draws the bar has no drawer: what is in it is on Home and on "Me" too. Nor has a document page,
+  // which has Back there (TopBar).
+  const drawer = isMobile && !has('nav.bar') && (!!always || !isDocumentPath(pathname))
   const visible =
     where === 'sidebar' ? !isMobile && state === 'expanded' : drawer || (!isMobile && state === 'collapsed')
   // Takes focus when it appears because the other one was just clicked.

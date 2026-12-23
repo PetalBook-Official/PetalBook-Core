@@ -31,3 +31,7 @@ export const topBarGroupItem = (on: boolean) =>
   `flex size-[30px] pointer-coarse:h-7.5 pointer-coarse:w-11 touch-hit-y items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 ${SEGMENT} ${on ? 'bg-muted text-foreground pointer-coarse:bg-transparent pointer-coarse:before:bg-muted' : 'text-muted-foreground hover:text-foreground'}`
 /** A status in the bar (not a button): the same line as the buttons, plain text, no border. */
 export const topBarStatus = 'inline-flex h-9 items-center gap-1 text-xs text-muted-foreground'
+/** The way back of a page: the arrow alone, 36 px (44 to touch), with a ground only under a pointer or a press. It stands
+ *  in the title's place, so its icon is 24 px and not the 20 of the bar's buttons (bar-icons). */
+export const topBarBack =
+  'relative inline-flex size-9 shrink-0 touch-hit items-center justify-center rounded-lg text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent'

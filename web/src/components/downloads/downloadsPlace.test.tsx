@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TopBar } from '@/components/layout/TopBar'
 import { FOLD_MAX } from '@/components/layout/topBarFold'
@@ -37,9 +38,11 @@ async function mount(open: boolean, width: number) {
   root = createRoot(host)
   await act(async () =>
     root!.render(
-      <SidebarProvider defaultOpen={open}>
-        <TopBar actions={<button type="button">action</button>}>title</TopBar>
-      </SidebarProvider>,
+      <MemoryRouter>
+        <SidebarProvider defaultOpen={open}>
+          <TopBar actions={<button type="button">action</button>}>title</TopBar>
+        </SidebarProvider>
+      </MemoryRouter>,
     ),
   )
   await act(async () => fake!.emit('downloads.changed', { state: 'idle', progress: null }))

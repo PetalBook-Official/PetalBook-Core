@@ -122,7 +122,9 @@ function useFreshPage(space: string, id: string, sessionKey: string) {
 
 // The bar above a page that is loading or cannot be shown: the page's own, or the peek's with its way out.
 function FrameBar({ frame, id }: { frame: EditorFrame; id: string }) {
-  if (frame.kind === 'page') return <TopBar />
+  const urls = useUrls()
+  // The page's folder is not known here.
+  if (frame.kind === 'page') return <TopBar up={urls.home()} />
   return (
     <TopBar variant="panel">
       <PeekControls frame={frame} id={id} />
