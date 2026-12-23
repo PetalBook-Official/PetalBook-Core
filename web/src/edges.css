@@ -79,7 +79,7 @@ html[data-corner]:not([data-status-row], [data-titlebar]) {
     --row-l: max(var(--corner), var(--safe-left));
 }
 /* A banner above the app is that row, and the rows under it share nothing. */
-html[data-status-row]:is([data-view-as], [data-scoped]) {
+html[data-status-row]:is([data-view-as], [data-scoped], [data-announcing]) {
     --banner-row: max(2.75rem, var(--status-h));
     --viewas-h: max(var(--safe-top), calc(var(--status-top) + var(--banner-row)));
     --app-top: var(--viewas-h);
@@ -102,7 +102,7 @@ html[data-status-row] .window-banner {
 html[data-status-row] .bar-line {
     transition: border-color var(--transition-duration-base) ease-out;
 }
-html[data-status-row]:not([data-scrolled], [data-view-as], [data-scoped])
+html[data-status-row]:not([data-scrolled], [data-view-as], [data-scoped], [data-announcing])
     [data-slot="sidebar-inset"]:not(:has([data-full-height]))
     .bar-line {
     border-bottom-color: transparent;

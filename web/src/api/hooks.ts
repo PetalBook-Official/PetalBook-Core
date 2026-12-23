@@ -13,6 +13,7 @@ import {
   type Query,
   type QueryClient,
   type QueryKey,
+  skipToken,
 } from '@tanstack/react-query'
 import { forgetKept } from '@/lib/kept'
 import { openView } from '@/lib/adminView'
@@ -85,6 +86,7 @@ import type {
   ViewScope,
   StorageMode,
 } from './types'
+import type { AnnouncementBar } from './announcementTypes'
 import { viewAsId } from '../lib/viewAs.ts'
 import { pageLabel } from './pageLabel.ts'
 
@@ -175,6 +177,8 @@ export const keys = {
   // The check page: one listing for each kind (or all of them), read a cursor page at a time.
   // The notification center: the unread count (the bell), and the list for a kind and a filter.
   unread: ['notifications', 'unread'] as const,
+  // The announcement bars, which come with the unread count.
+  bars: ['notifications', 'bars'] as const,
   notifications: (kind: string, unread: boolean) => ['notifications', 'list', kind, unread] as const,
   checks: (space: string, kind: ProblemKind | '') => ['space', space, 'checks', kind] as const,
   // The table view's listing: kept apart from the list and card listings, which
@@ -2648,7 +2652,11 @@ export const UNREAD_POLL_MS = 60_000
 export function useUnreadCount(enabled = true) {
   return useQuery({
     queryKey: keys.unread,
-    queryFn: async ({ signal }) => (await api.unreadNotifications(signal)).count,
+    queryFn: async ({ signal, client }) => {
+      const r = await api.unreadNotifications(signal)
+      client.setQueryData(keys.bars, r.bars ?? [])
+      return r.count
+    },
     enabled,
     staleTime: 30_000,
     refetchInterval: UNREAD_POLL_MS,
@@ -2659,6 +2667,12 @@ export function useUnreadCount(enabled = true) {
 }
 
 // The list, a cursor page at a time, newest first (the problems of the spaces on the first page). `kind` '' is all.
+// The announcement bars the server last answered with (the poll of useUnreadCount brings them).
+export function useBars(): AnnouncementBar[] {
+  return useQuery<AnnouncementBar[]>({ queryKey: keys.bars, queryFn: skipToken }).data ?? NO_BARS
+}
+const NO_BARS: AnnouncementBar[] = []
+
 export function useNotificationList(kind: string, unread: boolean, limit = 20, enabled = true) {
   return useInfiniteQuery({
     queryKey: [...keys.notifications(kind, unread), limit],

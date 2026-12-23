@@ -5,7 +5,7 @@ import { SHELL_ATTR } from '@/components/editor/keyboardShell'
 const KEYBOARD_MIN = 120
 const NOT_TYPED = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
 
-function typing(): boolean {
+export function typing(): boolean {
   const el = document.activeElement
   if (!(el instanceof HTMLElement)) return false
   if (el instanceof HTMLInputElement) return !NOT_TYPED.test(el.type) && !el.readOnly

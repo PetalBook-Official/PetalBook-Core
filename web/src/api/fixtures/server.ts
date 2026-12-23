@@ -54,6 +54,7 @@ import { pageSharingRoutes } from './routes/pageSharing.ts'
 import { safeguardRoutes } from './routes/safeguards.ts'
 import { sessionRoutes } from './routes/sessions.ts'
 import { usageRoutes } from './routes/usage.ts'
+import { announcementRoutes } from './routes/announcements.ts'
 import { settleSafeguards } from './data/safeguards.ts'
 
 export interface Sent {
@@ -135,6 +136,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...usageRoutes,
     ...sharingRoutes,
     ...pageSharingRoutes,
+    ...announcementRoutes,
   ]
 
   function answer(

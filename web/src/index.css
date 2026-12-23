@@ -1908,7 +1908,8 @@ html[data-view-as] {
 }
 
 /* A session for one organization only: its bar (organizations/ScopedBanner.tsx) takes the same room as the one above. */
-html[data-scoped] {
+html[data-scoped],
+html[data-announcing] {
     --viewas-h: calc(2.75rem + var(--safe-top));
     --app-top: var(--viewas-h);
 }
@@ -2459,5 +2460,13 @@ html[data-bottom-bar="away"] {
         background-image:
             repeating-linear-gradient(0deg, transparent 0 3px, var(--color-card) 3px 4px),
             repeating-linear-gradient(90deg, transparent 0 3px, var(--color-card) 3px 4px);
+    }
+}
+
+/* Paper has no announcement bar (components/announcements/AnnouncementBar.tsx), and keeps no room for one. */
+@media print {
+    html[data-announcing] {
+        --viewas-h: 0px;
+        --app-top: var(--safe-top);
     }
 }

@@ -3,6 +3,7 @@
 // records in data/admin.ts. None checks who asks, what a value may be, a quota or a name's form: a test that needs the
 // server's refusal says it with `fx.fail`.
 
+import { confirmAnnouncement } from './announcements.ts'
 import { canonicalTag } from '../../../lib/langTags.ts'
 import { resolveLanguage } from '../../../i18n/languages.ts'
 import { settleAvatars } from '../data/avatars.ts'
@@ -1755,7 +1756,11 @@ export const adminRoutes: Route[] = [
       return reply(202, { ...item, state: 'purging', job: newId(c.data, '01JB') })
     },
   ],
-  ['POST', '/api/admin/confirm', (c) => confirmPlan(c)],
+  [
+    'POST',
+    '/api/admin/confirm',
+    (c) => (c.body.action === 'send_announcement' ? confirmAnnouncement(c) : confirmPlan(c)),
+  ],
   [
     'POST',
     '/api/admin/bulk',
