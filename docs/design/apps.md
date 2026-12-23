@@ -1001,7 +1001,11 @@ them on desktop):
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
 | `insets` | event | `{top, right, bottom, left, row?, corner?, bar?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
 | `nav.layers` | call | `{open}`: a boolean; at load and on every change (§7.6) | While `open` is true the shell goes back itself, with its own gesture in place of the web view's |
-| `nav.back` | event | `{began?}`: milliseconds since 1970, a whole number; once for each completed gesture (§7.6) | The web closes the topmost layer |
+| `nav.back` | event | `{began?}`: milliseconds since 1970, a whole number; once for each completed gesture (§7.6) | The web closes the topmost layer. For a shell that lists `nav.back.state` it goes back a page when no layer is open |
+| `nav.backing` | event | `{phase: 'begin' \| 'move' \| 'cancel', progress, edge: 'left' \| 'right'}`; `progress` from 0 to 1 (§7.6) | The gesture itself: the topmost layer goes with the finger |
+| `nav.back.state` | call | `{does: 'none' \| 'web' \| 'shell', asks}`; at load and on every change (§7.6) | For a shell that goes back from page to page with its own gesture too: what back would do now, and whether a question comes first |
+| `nav.page` | call | `{key, scroll, scope}` (§7.6). **Decided, not sent yet**: it comes with the moving of whole pages | Which entry of the history is on the screen, how far it is scrolled, and whose it is, for a shell that keeps pictures of pages |
+| `nav.back.done` | call | `{result: 'arrived' \| 'stayed' \| 'asking'}` (§7.6). **Decided, not sent yet**, as `nav.page` | What became of a `nav.back` that was for a page |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
@@ -1236,6 +1240,58 @@ In an app the shell draws it natively; in a browser the web draws it
   - A layer that opens while the web view's own gesture is under way, or before
     the first `nav.layers` has arrived, may not stop that gesture from leaving the
     page.
+- **The layer goes with the finger.** A shell that lists `nav.layers`, `nav.back`
+  and `nav.backing` also says how far its gesture has come. How each kind of layer
+  moves is the web's ([motion.md](motion.md#back-that-follows-the-finger)). A shell
+  without it sends only `nav.back`, and the layer then closes as by its own button;
+  a web that does not know it ignores it.
+  - `begin` once, with the first progress above 0: a press of the system's back
+    button also reports the start of a gesture on Android 14 and 15, and never
+    goes further. Then `move`, and at the end either `nav.back` or `cancel`, never
+    both.
+  - `progress` is how far across the window the finger is, from 0 to 1, and `edge`
+    the side it came from. It is what the finger does now, not eased by the shell.
+  - **The shell repeats the last progress every 300 ms while the finger rests.**
+    After 1 s without news the web takes the gesture for ended and puts the layer
+    back. A `nav.back` that comes after all closes the topmost layer.
+  - On Android the system runs the progress back to 0 before it says that the
+    gesture was given up; `cancel` then finds the layer in its place. Elsewhere
+    the web takes it back, within 200 ms.
+  - It is sent only while `open` is true (with `nav.back.state`: while `does` is
+    `web`). iOS keeps the system's swipe for everything else.
+  - The layer is chosen at `begin` and stays chosen. If it closes meanwhile, or
+    another opens over it, `nav.back` closes nothing. If the touch that began the
+    gesture had closed a layer already, nothing moves, and `nav.back` closes nothing.
+  - A layer that would ask first, or refuse, moves a little; at `nav.back` it goes
+    back to its place and is then asked to close.
+- **From page to page** (for Android, whose system hands the app every back). A
+  shell that lists `nav.back.state` besides `nav.layers` and `nav.back` goes back
+  with its own gesture always, and the web view's stays off.
+  - `does` is `web` while a layer is open, and where back is a step inside the page
+    that the web draws: out of the settings, or out of a page beside its list. It is
+    `shell` where back leads to another page, and `none` where there is nothing in
+    the app to go back to; the shell then leaves back to the system. `asks` says
+    that the page or the layer would ask first, as far as is known without trying.
+  - **Where a shell lists both, `nav.back.state` counts** for what its gesture does,
+    and `nav.layers` is sent as well. They never contradict each other: while
+    `open` is true, `does` is `web`; `does` may be `web` with `open` false. A new
+    document counts as not told, as with `nav.layers`: the shell then goes by the
+    web view's history.
+  - The shell goes by the state **as it was when the finger came down**, for the
+    whole gesture: a press beside a menu closes it before the gesture is known to be
+    one. The web keeps `does` at `web` for as long as such a touch lasts.
+  - `nav.back` with no layer open is one step back in the web view's history. The
+    rule of `began` holds here too. The shell never goes back by itself.
+  - **Decided for whole pages, and made with them:** the web sends `nav.page` when
+    another entry of the history is on the screen and when its scroll has come to
+    rest. `key` names the entry, `scroll` is in CSS pixels, and `scope` is an opaque
+    text that changes with the person, the organization and whatever else makes a
+    picture wrong: the shell drops all pictures when it does. Without a first
+    `nav.page` no picture is kept.
+  - After a `nav.back` for a page the web answers with `nav.back.done`: `arrived`
+    when the page is there with its content and its scroll, `stayed` when it was not
+    left, `asking` before a question is shown. **Until the web sends it, a shell
+    waits for it no longer than 500 ms.**
 - **The sidebar on a phone** has only the space, its places and its folders, and
   the web has no button for it where the shell draws the bar, nor on a document or a folder. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the

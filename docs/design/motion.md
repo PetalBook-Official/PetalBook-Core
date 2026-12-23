@@ -99,6 +99,25 @@ A dialog whose code is read when it is asked for opens when it is there, with it
 
 The list of the settings stays under the page that covers it, so it is where it was when the page goes; the row of that page has the focus and is marked for a second. A step back or forward that the browser has drawn itself (a swipe, `lib/swiped`) has no motion of the app's, and neither has one of a browser that does not say whether it did.
 
+### Back that follows the finger
+
+In an app that sends its back gesture (`nav.backing`, [apps.md §7.6](apps.md#76-the-bar-at-the-bottom-of-a-phone)), the layer that back would close goes with it (`lib/backing`).
+
+| What | Under the finger | When it lets go |
+| --- | --- | --- |
+| Sheet and dialog at the bottom, the sheet of a block over the keyboard | down, at most half of its height | down and out |
+| Drawer and panel at a side | to its own side, as far as the finger has gone; a left drawer goes left also when the finger goes right | out at that side |
+| Dialog and search that fill a phone's window | with the finger, to either side | out at that side |
+| Dialog in the middle, menu, popover | shrinks to 90 %, fades to 85 % | on to 85 %, and gone |
+| The ground under any of them | fades along | gone |
+| A layer that would ask first or refuse, and one that is sending | 16 px, or to 98 %; its ground stays | back to its place in 150 ms, then the question |
+| Version history | nothing | the editor fades in, as with its own button |
+
+- Letting go starts at once from where the layer is and takes 200 ms, `ease-enter`. Giving up, or a layer that is still open afterwards, goes back the same way. A finger that takes hold of it again on its way back does so where it is.
+- What moves is a held animation of `transform` and `opacity` that lies over the element's own transitions, so nothing trails behind the finger and nothing is left in the element. The copy of a layer that is unmounted at once goes on from the same place (`exits`, `exitGhost.ts`).
+- With less motion nothing follows the finger, and the layer goes at once when it lets go.
+- A layer from `components/ui` takes part by itself. One drawn by hand gives `useLayer`'s parts its element (`take`) and says which way it goes (`data-back-way`). A dialog whose `asks` is a function follows the finger while there is nothing to lose; `busy` says that it is sending.
+
 ### The button of the sidebar
 
 It stands in the head of the open sidebar, or in the top bar while the sidebar is shut. On a touch screen the two look different: on, in the color of the theme, and off, floating like the bell. The one that comes takes over from the one that goes: it starts with its colors, its shadow and from its place, and both go over to its own in 200 ms, `ease-move`, along with the sidebar. With a mouse the two look alike, and only the sidebar moves.
