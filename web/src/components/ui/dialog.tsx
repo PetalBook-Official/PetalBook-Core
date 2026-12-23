@@ -8,9 +8,10 @@ import { t } from '@/i18n'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
 import { useLayerEdges } from '@/lib/windowEdges'
+import { useLayerRoot, type Asks } from '@/lib/layers'
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+function Dialog({ ...props }: DialogPrimitive.Root.Props & Asks) {
+  return <DialogPrimitive.Root data-slot="dialog" {...useLayerRoot(props)} />
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {

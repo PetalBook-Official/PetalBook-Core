@@ -8,6 +8,8 @@ export const peopleZhCN = {
   tabCsv: '导入 CSV',
   tabLink: '邀请链接',
   cancel: '取消',
+  discardCsv: '此处填入的 CSV 尚未应用，确定要放弃吗？',
+  discardLinks: '邀请链接只显示这一次，关闭后无法再次查看。仍要关闭吗？',
   done: '完成',
   role: '角色',
   searchPeople: '按姓名或用户名搜索',

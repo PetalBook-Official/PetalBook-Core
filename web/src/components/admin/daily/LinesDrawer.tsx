@@ -78,7 +78,7 @@ export function LinesDrawer({
     onClose()
   }
   return (
-    <Sheet open onOpenChange={(o) => !o && close()}>
+    <Sheet open asks onOpenChange={(o) => !o && close()}>
       <SheetContent
         side="right"
         data-slot="lines-drawer"

@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Arrive, Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
+import { useLayer } from '@/lib/layers'
 import { ExcerptText } from '@/components/files/ExcerptText'
 
 // The pages that link to this one, on the right of the page: the page's name, the paragraph the link is in, and
@@ -34,6 +35,7 @@ export default function BacklinksPanel({
   useEffect(() => {
     close.current = onClose
   })
+  useLayer(overlay && !leaving, onClose)
   useEffect(() => {
     if (!overlay) return
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null

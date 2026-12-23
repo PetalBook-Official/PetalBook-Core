@@ -14,6 +14,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
+import { forgetKept } from '@/lib/kept'
 import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
 import { currentTenantId } from '@/lib/currentTenant'
@@ -545,6 +546,8 @@ function startOver(qc: QueryClient) {
   void qc.cancelQueries(others)
   qc.removeQueries(others)
   qc.getMutationCache().clear()
+  // What was typed and not sent was the other person's too.
+  forgetKept()
 }
 
 // Nobody acts in an organization now: every organization's cache is dropped with the person's, and the tab has no

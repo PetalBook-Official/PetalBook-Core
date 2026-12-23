@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { ExternalLink } from 'lucide-react'
 import { Link } from 'react-router'
@@ -32,6 +32,7 @@ import { useToldByToast } from './useSpaceState'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { tg } from '@/i18n/github'
 import { tp } from '@/i18n/pressure'
+import { useTold } from '@/lib/kept'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
 import { ts } from '@/i18n/storage'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -84,17 +85,38 @@ export function NewSpaceDialog({
   onOpenChange: (open: boolean) => void
   onCreated: (space: SpaceInfo, then?: NewSpaceThen) => void
 }) {
+  // What the form holds that closing would lose, and whether the space is being made.
+  const entered = useRef(false)
+  const making = useRef(false)
+  const close = () => {
+    if (making.current || (entered.current && !window.confirm(t.spaces.discardNew))) return
+    onOpenChange(false)
+  }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && <NewSpaceForm onClose={() => onOpenChange(false)} onCreated={onCreated} />}
+    <Dialog open={open} asks onOpenChange={(o) => (o ? onOpenChange(true) : close())}>
+      {open && (
+        <NewSpaceForm
+          entered={entered}
+          making={making}
+          onCancel={close}
+          onClose={() => onOpenChange(false)}
+          onCreated={onCreated}
+        />
+      )}
     </Dialog>
   )
 }
 
 function NewSpaceForm({
+  entered,
+  making,
+  onCancel,
   onClose,
   onCreated,
 }: {
+  entered: RefObject<boolean>
+  making: RefObject<boolean>
+  onCancel: () => void
   onClose: () => void
   onCreated: (space: SpaceInfo, then?: NewSpaceThen) => void
 }) {
@@ -222,6 +244,9 @@ function NewSpaceForm({
   const [left, setLeft] = useState<Left | null>(null)
   const [taken, setTaken] = useState(false)
   const [busy, setBusy] = useState(false)
+  // A repository name the form suggested is not something typed.
+  useTold(entered, name !== '' || description !== '' || (repoTouched && repo !== ''))
+  useTold(making, busy)
   const { gone, told } = useToldByToast()
   const input = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
@@ -764,7 +789,7 @@ function NewSpaceForm({
           )}
         </Reveal>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
             {t.spaces.cancel}
           </Button>
           <Button type="submit" disabled={busy || places.length === 0}>

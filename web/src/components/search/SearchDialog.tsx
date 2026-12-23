@@ -30,7 +30,7 @@ import { ROW_FOUND, ROW_ICON, ROW_ONE } from '@/lib/listRow'
 import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
-import { useCloseWatcher } from '@/hooks/use-close-watcher'
+import { useLayer } from '@/lib/layers'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import { inShell, inPhoneApp } from '@/lib/shell'
@@ -85,9 +85,7 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
   // Its results are of the space it was opened in, and open there: it goes when another is shown.
   const [open, setOpen, close] = useSpaceState<true>()
   const show = useCallback(() => setOpen(true), [setOpen])
-  // Only on a phone: a watcher takes Escape too, which with a keyboard is first the open menu's.
-  const phone = useIsMobile()
-  useCloseWatcher(open !== null && phone, close)
+  useLayer(open !== null, close)
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return

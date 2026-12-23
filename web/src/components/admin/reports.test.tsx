@@ -1,10 +1,22 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { seedOrgReports, seedSiteReports } from '@/api/fixtures/data/reports'
 import { SidebarProvider } from '@/components/ui/sidebar'
-import { asPhone, chooseChip, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  asPhone,
+  chooseChip,
+  click,
+  installDomShims,
+  mount,
+  settle,
+  type,
+  type FxMounted,
+  press,
+} from '@/testing/harness'
+import { hold } from '@/testing/reopen'
 import { addPerson } from '@/api/fixtures/data/scenes'
 import { addTenant } from '@/testing/adminScene'
 import { tc } from '@/i18n/console'
@@ -39,9 +51,14 @@ const routes = (
 )
 
 let tenant = ''
-async function open(where: 'site' | 'org', scene?: (d: FixtureData) => void) {
+async function open(
+  where: 'site' | 'org',
+  scene?: (d: FixtureData) => void,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+) {
   m = await mount(routes, {
     signIn: true,
+    delay,
     fixtures: {
       mode: 'accounts',
       empty: true,
@@ -146,6 +163,104 @@ describe('the Reports page of the site’s console', () => {
       note: 'A false prize draw.',
     })
     await settle(() => closer() === null, 'the dialog gone')
+  })
+
+  const note = () => closer()!.querySelector('textarea')!
+  const escapeClose = async () => {
+    await press(note(), 'Escape')
+    await settle(() => closer() === null, 'the dialog gone')
+  }
+  const cancelClose = async () => {
+    await click([...closer()!.querySelectorAll('button')].find((b) => b.textContent === tra.close.cancel))
+    await settle(() => closer() === null, 'the dialog gone')
+  }
+
+  it('keeps the note and the actions of a close that was left, and drops them on Cancel', async () => {
+    await open('site')
+    await openItem('01RPSITE01')
+    await startClose()
+    await type(note(), 'Half a note')
+    await click(action('unpublish_space'))
+    await escapeClose()
+    await startClose()
+    expect(note().value).toBe('Half a note')
+    expect(action('unpublish_space')!.checked).toBe(false)
+    await cancelClose()
+    await startClose()
+    expect(note().value).toBe('')
+    expect(action('unpublish_space')!.checked).toBe(true)
+  })
+
+  it('keeps the note of a withdrawal that was left, and drops it on Cancel or once withdrawn', async () => {
+    await open('site')
+    await chooseChip('state', tra.filter.closed)
+    await settle(() => rowIds().includes('01RPSITE04'), 'the closed')
+    await openItem('01RPSITE04')
+    const box = () => q('[data-slot="report-withdraw"]')
+    const start = async () => {
+      await click(inDetail(tra.detail.withdraw))
+      await settle(() => box() !== null, 'the question')
+    }
+    const press1 = async (label: string) => {
+      await click([...box()!.querySelectorAll('button')].find((b) => b.textContent === label))
+      await settle(() => box() === null, 'the question gone')
+    }
+    const text = () => box()!.querySelector('textarea')!
+    await start()
+    await type(text(), 'Wrong call')
+    await press(text(), 'Escape')
+    await settle(() => box() === null, 'the question gone')
+    await start()
+    expect(text().value).toBe('Wrong call')
+    await press1(tra.close.cancel)
+    await start()
+    expect(text().value).toBe('')
+    await type(text(), 'Wrong call')
+    await press1(tra.detail.withdrawConfirm)
+    await settle(() => stored('01RPSITE04').outcome!.overturned !== null, 'withdrawn')
+  })
+
+  it('does not close while a close is on its way', async () => {
+    const held = hold('POST', /reports\/close/)
+    await open('site', undefined, held.delay)
+    await openItem('01RPSITE01')
+    await startClose()
+    await type(note(), 'A false prize draw.')
+    await submit()
+    const cancel = () => [...closer()!.querySelectorAll('button')].find((b) => b.textContent === tra.close.cancel)!
+    await settle(() => cancel().disabled, 'on its way')
+    await press(note(), 'Escape')
+    expect(closer()).not.toBeNull()
+    await held.release()
+    await settle(() => closer() === null, 'closed once done')
+  })
+
+  it('does not close while a withdrawal is on its way, and drops its note once withdrawn', async () => {
+    const held = hold('PATCH', /reports\//)
+    await open('site', undefined, held.delay)
+    await chooseChip('state', tra.filter.closed)
+    await settle(() => rowIds().includes('01RPSITE04'), 'the closed')
+    await openItem('01RPSITE04')
+    const outcome = structuredClone(stored('01RPSITE04').outcome!)
+    const box = () => q('[data-slot="report-withdraw"]')
+    const inBox = (label: string) => [...box()!.querySelectorAll('button')].find((b) => b.textContent === label)!
+    const text = () => box()!.querySelector('textarea')!
+    await click(inDetail(tra.detail.withdraw))
+    await settle(() => box() !== null, 'the question')
+    await type(text(), 'Wrong call')
+    await click(inBox(tra.detail.withdrawConfirm))
+    await settle(() => inBox(tra.close.cancel).disabled, 'on its way')
+    await press(text(), 'Escape')
+    expect(box()).not.toBeNull()
+    await held.release()
+    await settle(() => box() === null, 'withdrawn')
+    // The decision stands again, so that the question can be asked a second time.
+    stored('01RPSITE04').outcome = outcome
+    await act(async () => void (await m!.qc.invalidateQueries()))
+    await settle(() => inDetail(tra.detail.withdraw) !== undefined, 'the button again')
+    await click(inDetail(tra.detail.withdraw))
+    await settle(() => box() !== null, 'the question')
+    expect(text().value).toBe('')
   })
 
   it('chooses nothing for a person, and says the new username when the profile is cleared', async () => {
