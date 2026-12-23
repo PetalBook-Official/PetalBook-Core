@@ -38,6 +38,10 @@ func (h Hider) FileAddress(rel string) string {
 	return hiddenFiles + h.Code("file\x00"+rel) + "/" + path.Base(rel)
 }
 
+// FileLink is FileAddress as Targets writes it in the text: from the root, and
+// escaped.
+func (h Hider) FileLink(rel string) string { return "/" + escapePath(h.FileAddress(rel)) }
+
 // Targets rewrites the destinations of a body, of a page in folder ("" for the
 // root), so that none names a page, a folder or a file elsewhere in the space:
 //
