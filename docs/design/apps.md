@@ -958,6 +958,8 @@ Calls (web to shell):
 | `theme.set` | `{mode: 'light' \| 'dark' \| 'system'}` | none | Nothing (the page's own theme still applies) |
 | `titlebar.set` | `{height, color, symbolColor}`: CSS px, an integer from 24 to 120; `#rrggbb`, what is behind the controls; `#rrggbb` | none | Nothing: the window keeps a title bar of its own (§7.5) |
 | `menu.popup` | `{x, y}`: CSS px in the page | none, when the menu closes | No menu button is shown (§7.5) |
+| `downloads.state` | none | `{state, progress}`, as `downloads.changed` sends it (§7.7) | No icon until the first event |
+| `downloads.show` | `{x, y, width, height}`: the icon's rectangle, CSS px of the page | none | No icon is shown (§7.7) |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name}]` | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
 | `account.signIn` | `{tenant?}` | none (the shell shows the sign-in page in the account's window) | The web's sign-in page |
@@ -982,6 +984,7 @@ Events (shell to web):
 | `nav.open` | `{path}` | A deep link, a notice clicked, a menu item that opens a page |
 | `menu.command` | `{id}`: `newPage`, `search`, `quickCapture`, `preferences` | A menu item or its shortcut |
 | `app.quitting` | none | Before quit or update; the web saves what is pending, then calls `app.readyToQuit` |
+| `downloads.changed` | `{state: 'none' \| 'active' \| 'paused' \| 'attention' \| 'done', progress: 0..1 or null}` | What the download icon shows changed (§7.7) |
 | `app.focus` | `{focused}` | The window gained or lost focus (the web refetches as on `visibilitychange`) |
 | `account.changed` | `{signedIn}` | After sign-in, renewal failure, sign-out |
 | `net.changed` | `{online}` | The system's network changed: a hint, never proof (§9.6) |
@@ -1162,6 +1165,46 @@ In an app the shell draws it natively; in a browser the web draws it
   the web has no button for it where the shell draws the bar. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the
   administration, help and the appearance from Me (`/me`).
+
+### 7.7 Downloads
+
+The shell keeps the list of downloads and draws it itself. The web draws one
+icon in the top bar, before the bell, and learns two things only: a state and
+how far the downloads are. It never learns a file's name, a count or a path.
+
+The web shows the icon only where the shell lists both `downloads.show` and
+`downloads.changed`. With `downloads.state` listed it asks once, at the start;
+an event that comes before the answer wins over it.
+
+**The state** is one for the whole list; which wins where downloads differ is
+the shell's choice.
+
+| `state` | Meaning | The icon |
+|---|---|---|
+| `none` | Nothing to show | Not there, and no room is taken |
+| `active` | Something is coming | A ring as far as `progress`; with `progress` null, a part of a ring that turns (broken all the way round with less motion) |
+| `paused` | Stopped, can go on | Two bars in place of the arrow, the ring muted |
+| `attention` | The person has to do something | An exclamation mark on the arrow, the ring in the color of danger |
+| `done` | Finished, not yet looked at | A tick on the arrow, a full ring |
+
+`progress` is a number from 0 to 1, or null where the size is not known. The
+shell sends an event on every change of either, and no more often than a person
+can follow (a few times a second is enough). It sends `none` when the icon is
+to go.
+
+**The names** of the icon are "Downloads, 45%", "Downloads, in progress",
+"Downloads, paused", "Downloads, needs attention" and "Downloads, complete"
+("下载，45%", "下载，进行中", "下载，已暂停", "下载，需要处理", "下载，已完成").
+
+**A press** sends `downloads.show` with the rectangle of the icon, four numbers
+and nothing more; the shell multiplies them by the window's zoom factor and
+opens its list by them. The web does not know whether the list is open: a call
+while it is open closes it, also where the press itself has just closed it (a
+list that closes when it loses the focus must not open again at once). The
+shell answers `denied` to a window that is not in front; the web says nothing.
+
+The icon does not take part in the folding of the top bar. It comes and goes in
+200 ms, its ring moves in 250 ms, both at once with less motion.
 
 ## 8. Sign-in for native clients
 
