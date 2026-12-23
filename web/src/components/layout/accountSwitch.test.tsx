@@ -1381,3 +1381,34 @@ it.each([
     expect(at()).toBe('/login')
   }
 })
+
+it('a sign-out pressed on a page left so by the same person ends the session, with a setting still to be sent', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  const me = fx.data.auth.signedIn!
+  await signInAgainAndStay(fx)
+  await become(fx, me)
+  const { prefsStore } = await import('@/lib/prefsStore')
+  await act(async () => prefsStore().write('pb.table.x', { w: 1 }))
+  await signOut()
+  await settle(() => at() === '/login', 'the sign-in page')
+  expect(fx.data.auth.signedIn).toBeNull()
+})
+
+it('what was begun in a space on a page left so stays the shown person’s through all of its requests', async () => {
+  const fx = await boot(withOthers)
+  await settle(() => at().startsWith('/s/'), 'the app')
+  await wait(500)
+  await signInAgainAndStay(fx)
+  const { spaceApi } = await import('@/api/client')
+  const begun = spaceApi('default')
+  await become(fx, fx.data.auth.users.at(-1)!.id)
+  const n = fx.requests.length
+  const refused: unknown[] = []
+  // The first of them reads the session; the second is made when the other person is known.
+  for (const name of ['one', 'two'])
+    await act(async () => void (await begun.createFolder(name).catch((e: unknown) => refused.push(e))))
+  expect(refused).toHaveLength(2)
+  expect(fx.requests.slice(n).filter((r) => r.method === 'POST' && r.url.includes('/folders'))).toEqual([])
+})

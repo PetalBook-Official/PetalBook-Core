@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
-import { useRefusal } from '@/components/layout/useSpaceState'
+import { useRefusal, useToldByToast } from '@/components/layout/useSpaceState'
 import { useOwnToast } from '@/lib/ownToast'
 import { FIELD_KINDS, fieldKeyProblem, typeNameProblem } from '@/lib/pageTypes'
 import { absoluteTime } from '@/lib/time'
@@ -123,9 +123,8 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
                 canManage={canManage}
                 onClose={() => setOpen(null)}
                 onGone={() => setOpen(null)}
-                // Only its own form closes: an answer that is late leaves what has been opened since.
                 onCreated={(name) => {
-                  setOpen((now) => (now === 'new' ? null : now))
+                  setOpen(null)
                   setMade(name)
                 }}
               />
@@ -384,6 +383,7 @@ function TypeEditor({
   const [title, setTitle] = useState(type?.title ?? '')
   const [fields, setFields] = useState<FieldDraft[]>(() => draftsOf(type))
   const [error, setError] = useRefusal()
+  const { gone } = useToldByToast()
   const isNew = type === null
 
   const before = useMemo(() => JSON.stringify(inputOf(type?.title ?? '', draftsOf(type))), [type])
@@ -432,7 +432,8 @@ function TypeEditor({
     try {
       const saved = await save.mutateAsync({ name: isNew ? name.trim() : type.name, input: body })
       toast.success(tp.types.saved)
-      if (isNew) onCreated?.(saved.name)
+      // A form that was left opens and closes nothing: another new one may be open by now.
+      if (isNew && !gone.current) onCreated?.(saved.name)
     } catch (e) {
       // The type is read again by the hook, and the form is made again from it (it is keyed by the type),
       // so what was typed is not kept: the message says so, where it outlives the form.

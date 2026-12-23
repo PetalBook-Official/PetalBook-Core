@@ -266,6 +266,29 @@ describe('the types section: someone who manages the space', () => {
     expect(title()?.value).toBe('my long typed text')
   })
 
+  it.each([
+    ['nothing', false],
+    ['another new one', true],
+  ])('opens and closes nothing when the form that made a type was left: %s is open', async (_, again) => {
+    await openSingle()
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    const name = () => dialog().querySelector<HTMLInputElement>('#type-name')
+    await click(button(tp.types.newType))
+    await type(name()!, 'fresh')
+    hold = (method) => (method === 'PUT' ? held : 0)
+    await click(button(tp.types.create))
+    await click(button(tp.cancel))
+    if (again) {
+      await click(button(tp.types.newType))
+      await type(name()!, 'second')
+    }
+    await act(async () => letGo())
+    await settle(() => typeRow('fresh') !== null, 'the new type')
+    expect(typeRow('fresh')!.querySelector('button')!.getAttribute('aria-expanded')).toBe('false')
+    expect(name()?.value).toBe(again ? 'second' : undefined)
+  })
+
   it('leaves what is being typed on another type when a new one is made meanwhile', async () => {
     await openSingle()
     let letGo!: () => void

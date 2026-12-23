@@ -32,7 +32,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
-import { useRefusal } from '@/components/layout/useSpaceState'
+import { useRefusal, useToldByToast } from '@/components/layout/useSpaceState'
 import { useOwnToast } from '@/lib/ownToast'
 import {
   draftOf,
@@ -127,9 +127,8 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
                 others={names}
                 defaults={defaults}
                 onClose={() => setOpen(null)}
-                // Only its own form closes: an answer that is late leaves what has been opened since.
                 onCreated={(name) => {
-                  setOpen((now) => (now === 'new' ? null : now))
+                  setOpen(null)
                   setMade(name)
                 }}
               />
@@ -361,6 +360,7 @@ function TemplateEditor({
   const [header, setHeader] = useState<HeaderDraft>(() => kept?.header ?? draftOf(template?.meta))
   const [body, setBody] = useState(kept?.body ?? savedBody)
   const [error, setError, told] = useRefusal()
+  const { gone } = useToldByToast()
   // A save was refused because the template changed meanwhile (or the text comes back from such a refusal).
   const [conflict, setConflict] = useState(kept !== null && template !== null && template.rev !== kept.base.rev)
 
@@ -403,7 +403,8 @@ function TemplateEditor({
     try {
       const saved = await save.mutateAsync({ name: isNew ? name.trim() : template.name, input })
       toast.success(tt.settings.saved)
-      if (isNew) onCreated?.(saved.name)
+      // A form that was left opens and closes nothing: another new one may be open by now.
+      if (isNew && !gone.current) onCreated?.(saved.name)
       else adopt(saved)
     } catch (e) {
       // A conflict sets no words in the form, so it is told of here.

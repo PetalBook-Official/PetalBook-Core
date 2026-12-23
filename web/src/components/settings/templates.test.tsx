@@ -433,6 +433,28 @@ describe('the templates section: someone who manages the space', () => {
     expect(field('template-title')?.value).toBe('my long typed text')
   })
 
+  it.each([
+    ['nothing', false],
+    ['another new one', true],
+  ])('opens and closes nothing when the form that made a template was left: %s is open', async (_, again) => {
+    await openSingle()
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    await click(button(tt.settings.newTemplate))
+    await type(field('template-name'), '周报')
+    hold = (method) => (method === 'PUT' ? held : 0)
+    await click(button(tt.settings.create))
+    await click(button(tt.cancel))
+    if (again) {
+      await click(button(tt.settings.newTemplate))
+      await type(field('template-name'), '月报')
+    }
+    await act(async () => letGo())
+    await settle(() => row('周报') !== null, 'the new template')
+    expect(row('周报')!.querySelector('button')!.getAttribute('aria-expanded')).toBe('false')
+    expect(field('template-name')?.value).toBe(again ? '月报' : undefined)
+  })
+
   it('leaves what is being typed on another template when a new one is made meanwhile', async () => {
     await openSingle()
     let letGo!: () => void

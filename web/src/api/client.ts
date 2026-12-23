@@ -1139,10 +1139,10 @@ function requestFor(who: string | null, tenant: string | undefined) {
 
 // Everything under one space. A space id is a path segment of the URL, so each
 // caller says which space it means; there is no "current" space in this module.
-// What it sends is for the person signed in when it was made, and, with `tenant`, for that organization, also after
+// What it sends is for the person whose page it was made on, and, with `tenant`, for that organization, also after
 // the page that made it has gone (an editor's last commit, the next file of an import).
 export function spaceApi(space: string, tenant?: string) {
-  const request = requestFor(personOfRequest() ?? currentPersonId(), tenant)
+  const request = requestFor(personOfRequest() ?? actingPersonId(), tenant)
   const base = (rest = '') => `/spaces/${enc(space)}${rest}`
   const pageBase = (id: string, rest = '') => base(`/pages/${enc(id)}${rest}`)
   return {
