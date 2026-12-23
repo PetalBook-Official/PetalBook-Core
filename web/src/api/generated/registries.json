@@ -751,6 +751,11 @@
           "sensitive": false
         },
         {
+          "name": "announcement_bar_changed",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "announcement_sent",
           "site": true,
           "sensitive": true
