@@ -31,6 +31,13 @@ export const en: Messages = {
     menu: 'Menu',
     back: 'Back',
     forward: 'Forward',
+    downloads: {
+      percent: (n: number) => `Downloads, ${n}%`,
+      running: 'Downloads, in progress',
+      paused: 'Downloads, paused',
+      attention: 'Downloads, needs attention',
+      done: 'Downloads, complete',
+    },
     import: 'Import Markdown…',
     search: 'Search',
     searchPlaceholder: 'Search pages',

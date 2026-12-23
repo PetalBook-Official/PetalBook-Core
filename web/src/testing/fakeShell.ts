@@ -23,6 +23,8 @@ export function installFakeShell(
     controls?: Controls
     bridge?: number
     reject?: boolean
+    // What a call answers with, by its name (none: nothing).
+    answers?: Record<string, unknown>
   } = {},
 ): FakeShell {
   const calls: FakeShell['calls'] = []
@@ -59,7 +61,7 @@ export function installFakeShell(
       calls.push({ name, payload })
       if (options.reject) return Promise.reject({ code: 'failed', message: 'no' })
       if (name === 'menu.popup') return new Promise<void>((done) => menus.push(done))
-      return Promise.resolve()
+      return Promise.resolve(options.answers?.[name])
     },
     on: (name: string, handler: (p: unknown) => void) => {
       const set = listeners.get(name) ?? new Set()
