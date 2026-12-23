@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -137,8 +138,9 @@ func TestApplyOnAnUnchangedSpace(t *testing.T) {
 	if res.Commit != headOf(t, s) || countCommits(t, s) != before+1 {
 		t.Fatalf("not one commit: %+v", res)
 	}
-	want := "Bo <bo@example.test>|Service <svc@example.test>|Offline changes: add Gamma, edit Alpha, delete Beta, update data.csv\n\nChanged-via: offline\nOffline-change: chg-1"
-	if got := git(t, s.Root(), "log", "-1", "--format=%an <%ae>|%cn <%ce>|%B"); strings.TrimSpace(got) != want {
+	want := "Bo <bo@example.test>|Service <svc@example.test>|Offline changes: add Gamma, edit Alpha, delete Beta, update data.csv\n\nChanged-via: offline\nOffline-digest: ?\nOffline-change: chg-1"
+	got := regexp.MustCompile("[0-9a-f]{64}").ReplaceAllString(git(t, s.Root(), "log", "-1", "--format=%an <%ae>|%cn <%ce>|%B"), "?")
+	if strings.TrimSpace(got) != want {
 		t.Errorf("the commit is\n%s", got)
 	}
 	if got := bodyOf(t, s, a.ID); !strings.Contains(got, "zwei") {

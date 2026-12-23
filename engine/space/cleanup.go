@@ -303,7 +303,12 @@ func messageOf(m string) func([]gitstore.Change) string {
 // is empty, "." or "..", starts with a dot (the temporary files, the dot
 // folders), has a backslash or a control character, and no longer than a path
 // the space takes.
-func validAssetPath(rel string) bool {
+func validAssetPath(rel string) bool { return ValidAssetPath(rel) }
+
+// ValidAssetPath is validAssetPath for a server that stores the attachments of an
+// apply itself, because the space keeps them outside its repository: every path of
+// the request is checked with it before the first one is stored.
+func ValidAssetPath(rel string) bool {
 	if rel == "" || len(rel) > 4096 || !utf8.ValidString(rel) || path.Clean(rel) != rel || !strings.HasPrefix(rel, AssetsDir+"/") || rel == AssetsDir+"/" {
 		return false
 	}

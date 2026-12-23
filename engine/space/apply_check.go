@@ -5,9 +5,11 @@ package space
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -169,63 +171,156 @@ func blobOfFile(name string) (string, int64, error) {
 	return id, fi.Size(), err
 }
 
-// checkBases checks that every file was at its base what the change says, and
-// names all of those that were not. What is in the history is looked at here
-// for the head before the lock; applyLocked does it again when that moved.
-func (s *Space) checkBases(ctx context.Context, repo gitstore.Store, c *applyChange) error {
-	of := map[string][]*applyFile{}
-	for _, f := range c.files {
-		if f.Base != nil {
-			of[f.Base.Commit] = append(of[f.Base.Commit], f)
+// digestOf is what a change says, whatever the order and the words it says it
+// in: of each file the page, where it is and its content, or that it is gone, and
+// what it comes from.
+func digestOf(files []*applyFile) string {
+	of := make([]string, len(files))
+	for i, f := range files {
+		p := []string{f.Page, f.Path, f.blob}
+		if f.Delete {
+			p = []string{f.Page, "", ""} // the path is the base's
 		}
+		if b := f.Base; b != nil {
+			p = append(p, b.Commit, b.Path, f.was, b.Change)
+		}
+		var line strings.Builder
+		for _, v := range p {
+			fmt.Fprintf(&line, "%d:%s,", len(v), v)
+		}
+		of[i] = line.String()
 	}
-	bad := map[*applyFile]bool{}
-	aside := map[string]bool{}
-	for commit, files := range of {
-		if err := needCommit(ctx, repo, commit); errors.Is(err, ErrBaseUnknown) {
-			for _, f := range files {
-				bad[f] = true
-			}
-			continue
-		} else if err != nil {
-			return err
-		}
-		if in, err := repo.IsAncestor(ctx, commit, c.upTo); err != nil {
-			return err
-		} else if !in {
-			aside[commit] = true
-		}
-		var paths []string
-		made := map[string]bool{} // the changes said to have made the commit
-		for _, f := range files {
-			if f.Base.Change == "" {
-				paths = append(paths, f.from)
-			} else {
-				made[f.Base.Change] = true
-			}
-		}
-		for change := range made {
-			at, err := findApplied(ctx, repo, change, repo.CommitOf(ctx, commit+"^"), commit)
-			if err != nil {
-				return err
-			}
-			made[change] = at == commit
-		}
-		had, err := blobsAt(ctx, repo, commit, paths)
+	slices.Sort(of)
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(of, "\n"))))
+}
+
+// manyCommits is what an apply asks a repository about many commits at once,
+// beyond Store.
+type manyCommits interface {
+	InHistory(ctx context.Context, tip string, commits []string) (map[string]bool, error)
+	BlobsIn(ctx context.Context, tip string, want map[string][]string) (map[string]map[string]string, error)
+	Trailers(ctx context.Context, key string, commits []string) (map[string]string, error)
+}
+
+func many(repo gitstore.Store) (manyCommits, error) {
+	m, ok := repo.(manyCommits)
+	if !ok {
+		return nil, errors.New("the repository backend cannot be asked about many commits")
+	}
+	return m, nil
+}
+
+func inHistory(ctx context.Context, repo gitstore.Store, tip string, commits []string) (map[string]bool, error) {
+	if tip == "" || len(commits) == 0 {
+		return map[string]bool{}, nil
+	}
+	m, err := many(repo)
+	if err != nil {
+		return nil, err
+	}
+	return m.InHistory(ctx, tip, commits)
+}
+
+func trailers(ctx context.Context, repo gitstore.Store, key string, commits []string) (map[string]string, error) {
+	m, err := many(repo)
+	if err != nil {
+		return nil, err
+	}
+	return m.Trailers(ctx, key, commits)
+}
+
+// blobsOfCommits is blobsAt for the files of several commits, all of which are there.
+func blobsOfCommits(ctx context.Context, repo gitstore.Store, want map[string][]string) (map[string]map[string]string, error) {
+	const few = 3
+	if len(want) > few {
+		m, err := many(repo)
 		if err != nil {
+			return nil, err
+		}
+		tip, err := repo.FindCommit(ctx, "HEAD")
+		if err != nil {
+			return nil, err
+		}
+		return m.BlobsIn(ctx, tip, want)
+	}
+	out := make(map[string]map[string]string, len(want))
+	for c, paths := range want {
+		at, err := blobsAt(ctx, repo, c, paths)
+		if err != nil {
+			return nil, err
+		}
+		out[c] = at
+	}
+	return out, nil
+}
+
+// baseCommits are the commits the files come from, each once.
+func baseCommits(files []*applyFile) []string {
+	var out []string
+	for _, f := range files {
+		if f.Base != nil {
+			out = append(out, f.Base.Commit)
+		}
+	}
+	return uniq(out)
+}
+
+// basesOutside notes which commits of the bases are not in the history before the
+// lock, and one that is.
+func basesOutside(ctx context.Context, repo gitstore.Store, c *applyChange) error {
+	commits := baseCommits(c.files)
+	in, err := inHistory(ctx, repo, c.upTo, commits)
+	if err != nil {
+		return err
+	}
+	c.since, c.outside = "", map[string]bool{}
+	for _, commit := range commits {
+		if !in[commit] {
+			c.outside[commit] = true
+		} else if c.since == "" {
+			c.since = commit
+		}
+	}
+	return nil
+}
+
+// checkBases checks that every file was at its base what the change says, and
+// names all of those that were not. Of a base outside the history before the lock
+// applyLocked decides, once the head cannot move.
+func (s *Space) checkBases(ctx context.Context, repo gitstore.Store, c *applyChange) error {
+	paths := map[string][]string{}
+	var ofChanges []string
+	for _, f := range c.files {
+		switch {
+		case f.Base == nil || c.outside[f.Base.Commit]:
+		case f.Base.Change == "":
+			paths[f.Base.Commit] = append(paths[f.Base.Commit], f.from)
+		default:
+			ofChanges = append(ofChanges, f.Base.Commit)
+		}
+	}
+	had, err := blobsOfCommits(ctx, repo, paths)
+	if err != nil {
+		return err
+	}
+	made := map[string]string{} // the change that made a commit
+	if len(ofChanges) > 0 {
+		if made, err = trailers(ctx, repo, OfflineTrailer, uniq(ofChanges)); err != nil {
 			return err
 		}
-		for _, f := range files {
-			if ch := f.Base.Change; ch != "" && !made[ch] || ch == "" && had[f.from] != f.was {
-				bad[f] = true
+	}
+	c.bad = map[*applyFile]bool{}
+	for _, f := range c.files {
+		if b := f.Base; b != nil && !c.outside[b.Commit] {
+			if b.Change != "" && made[b.Commit] != b.Change || b.Change == "" && had[b.Commit][f.from] != f.was {
+				c.bad[f] = true
 			}
 		}
 	}
-	c.aside = len(aside) > 0
-	if len(bad) == 0 {
+	if len(c.bad) == 0 || len(c.outside) > 0 {
 		return nil
 	}
-	return basesError(c.files, func(f *applyFile) bool { return bad[f] || aside[f.Base.Commit] })
+	return basesError(c.files, func(f *applyFile) bool { return c.bad[f] })
 }
 
 func basesError(files []*applyFile, bad func(*applyFile) bool) error {
@@ -238,34 +333,24 @@ func basesError(files []*applyFile, bad func(*applyFile) bool) error {
 	return e
 }
 
-// basesInHistory names the files whose base is not in the history of head.
-func basesInHistory(ctx context.Context, repo gitstore.Store, files []*applyFile, head string) error {
-	in := map[string]bool{}
-	all := true
-	for _, f := range files {
-		if f.Base == nil {
-			continue
-		}
-		if _, asked := in[f.Base.Commit]; asked {
-			continue
-		}
-		is, err := repo.IsAncestor(ctx, f.Base.Commit, head)
-		if err != nil {
-			return err
-		}
-		in[f.Base.Commit] = is
-		all = all && is
+// basesInHistory names the files whose base cannot be used, when the commits of
+// some are not in the history of head.
+func basesInHistory(ctx context.Context, repo gitstore.Store, c *applyChange, head string) error {
+	commits := baseCommits(c.files)
+	in, err := inHistory(ctx, repo, head, commits)
+	if err != nil {
+		return err
 	}
-	if all {
+	if !slices.ContainsFunc(commits, func(commit string) bool { return !in[commit] }) {
 		return nil
 	}
-	return basesError(files, func(f *applyFile) bool { return !in[f.Base.Commit] })
+	return basesError(c.files, func(f *applyFile) bool { return c.bad[f] || !in[f.Base.Commit] })
 }
 
 // blobsAt is the blob id of each of these files in a commit, those it does not
 // have left out: a few by name, many with one listing of the tree.
 func blobsAt(ctx context.Context, repo gitstore.Store, commit string, paths []string) (map[string]string, error) {
-	const few = 16
+	const few = 8
 	at := make(map[string]string, len(paths))
 	paths = uniq(paths)
 	if len(paths) <= few {
@@ -367,6 +452,35 @@ func (s *Space) haveBlobs(ctx context.Context, repo gitstore.Store, ids []string
 		if ps, ok := gitstore.Partial(repo); ok {
 			return ps.EnsureBlobs(ctx, ids, s.blobFetcher(&r.pstate))
 		}
+	}
+	return nil
+}
+
+// checkMovedText holds the texts of a change to the limit with those of the pages
+// that are sent without one, because they were only moved: those are read too.
+func (s *Space) checkMovedText(ctx context.Context, repo gitstore.Store, files []*applyFile, limit int) error {
+	text := int64(0)
+	var ids []string
+	for _, f := range files {
+		if f.page {
+			text += int64(len(f.Data) + len(f.wasText))
+			if f.keeps() && f.wasText == nil {
+				ids = append(ids, f.was)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	sizes, err := repo.BlobSizes(ctx, uniq(slices.Clone(ids)))
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		text += sizes[id]
+	}
+	if text > int64(limit) {
+		return refuseApply(ErrApplyTooLarge, "")
 	}
 	return nil
 }

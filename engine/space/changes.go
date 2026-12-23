@@ -181,12 +181,12 @@ func (s *Space) changes(ctx context.Context, repo gitstore.Store, req ChangesReq
 			return err
 		}
 	}
+	in, err := inHistory(ctx, repo, tip, uniq(slices.Clone(req.Ask)))
+	if err != nil {
+		return err
+	}
 	for _, c := range req.Ask {
-		in, err := repo.IsAncestor(ctx, c, tip)
-		if err != nil {
-			return err
-		}
-		if in {
+		if in[c] {
 			start.Asked = append(start.Asked, c)
 		}
 	}

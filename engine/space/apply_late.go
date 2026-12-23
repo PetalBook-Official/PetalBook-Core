@@ -248,7 +248,7 @@ func (s *Space) finishApply(l lateApply) error {
 		if len(pl.writes)+len(pl.removes)+len(pl.goneInGit) == 0 {
 			return struct{}{}, nil
 		}
-		_, err := s.writeApply(ctx, tx, repo, pl, applyMessage(pl, ""))
+		_, err := s.writeApply(ctx, tx, repo, pl, applyMessage(pl, "", ""))
 		if err == nil && pl.unplaced {
 			err = errors.New("its files could not be written")
 		}

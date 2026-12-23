@@ -72,6 +72,10 @@ import (
 // applied.
 const OfflineTrailer = "Offline-change"
 
+// digestTrailer is the key of the one that says what the change was
+// (digestOf), so that its id cannot stand for another.
+const digestTrailer = "Offline-digest"
+
 // The bounds of one apply. A device splits a larger change.
 const (
 	MaxApplyFiles = 10_000
@@ -86,6 +90,9 @@ const (
 var (
 	// ErrApplyChange: the id of the change is not 1 to 64 letters, digits, - or _.
 	ErrApplyChange = errors.New("the id of the change cannot be used")
+	// ErrApplyReused: an earlier change had the id, and other files. The device
+	// makes a new id for what it wants to send now.
+	ErrApplyReused = errors.New("the id of the change was used for another one")
 	// ErrApplyPath: a path the space does not take, or one named twice.
 	ErrApplyPath = errors.New("the path cannot be used")
 	// ErrApplyMode: something other than an ordinary file.
@@ -219,18 +226,25 @@ func (f *applyFile) content() ([]byte, error) {
 
 // applyChange is a change on its way through Apply.
 type applyChange struct {
-	id    string
-	files []*applyFile
+	id, digest string
+	files      []*applyFile
 	// since is a commit the change came after, "" when none is known; upTo is
-	// the head that was looked at before the lock, found the commit that names
-	// the change there, and aside says that a base was not in its history.
+	// the head that was looked at before the lock, and found the commit that
+	// names the change there.
 	since, upTo, found string
-	aside              bool
+	// outside are the commits of bases that were not in the history of upTo, and
+	// bad the files whose base is in it and not what the change says.
+	outside map[string]bool
+	bad     map[*applyFile]bool
 }
+
+// errLookAgain: the head moved, and has now a base it did not have.
+var errLookAgain = errors.New("the bases have to be looked at again")
 
 // Apply makes the change named change, by by: see the top of this file.
 //
-// Cost: what the files of the change cost, and one listing of each folder that
+// Cost: a few git processes, however many commits and changes the files come
+// from; what the files of the change cost; one listing of each folder that
 // gets a new file and of those above it (and of each folder of the change where
 // the file system may know a name under another spelling: dirNames.spelled); a
 // listing of the tree of each commit that more than a few files come from; and
@@ -249,37 +263,10 @@ func (s *Space) Apply(ctx context.Context, by Author, change string, files []App
 	if err != nil {
 		return nil, err
 	}
-	c := &applyChange{id: change, files: fs}
-	if c.upTo, err = repo.FindCommit(ctx, "HEAD"); err != nil {
-		return nil, err
-	}
-	for _, f := range fs {
-		if f.Base == nil || c.since != "" {
-			continue
-		}
-		if err := needCommit(ctx, repo, f.Base.Commit); err == nil {
-			c.since = f.Base.Commit
-		} else if !errors.Is(err, ErrBaseUnknown) {
-			return nil, err
-		}
-	}
-	if c.upTo != "" && len(fs) > 0 {
-		if c.found, err = findApplied(ctx, repo, change, c.since, c.upTo); err != nil {
-			return nil, err
-		}
-	}
-	// The base's text of a file is needed only when the space has another now.
-	// It is read here, outside the lock; a file that changes in the meantime
-	// makes one more round.
+	c := &applyChange{id: change, files: fs, digest: digestOf(fs)}
 	bases := map[string][]byte{}
-	if c.found == "" {
-		if err := s.checkBases(ctx, repo, c); err != nil {
-			return nil, err
-		}
-		if err := s.loadBases(ctx, repo, fs, bases); err != nil {
-			return nil, err
-		}
-		s.refreshApplied(fs)
+	if err := s.beforeApply(ctx, repo, c, bases); err != nil {
+		return nil, err
 	}
 	for {
 		var made *txn
@@ -296,6 +283,12 @@ func (s *Space) Apply(ctx context.Context, by Author, change string, files []App
 			}
 			continue
 		}
+		if errors.Is(err, errLookAgain) {
+			if err := s.beforeApply(ctx, repo, c, bases); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -304,6 +297,41 @@ func (s *Space) Apply(ctx context.Context, by Author, change string, files []App
 		}
 		return res, s.answerApply(ctx, repo, c, pl, res)
 	}
+}
+
+// beforeApply looks at what a change comes from, outside the lock: which commit
+// holds it already, what its bases are, and the text of those that the space has
+// changed since, into bases. A file that changes in the meantime makes one more
+// round.
+func (s *Space) beforeApply(ctx context.Context, repo gitstore.Store, c *applyChange, bases map[string][]byte) (err error) {
+	if c.upTo, err = repo.FindCommit(ctx, "HEAD"); err != nil {
+		return err
+	}
+	if err := basesOutside(ctx, repo, c); err != nil {
+		return err
+	}
+	if c.found = ""; c.upTo != "" && len(c.files) > 0 {
+		if c.found, err = findApplied(ctx, repo, c.id, c.since, c.upTo); err != nil {
+			return err
+		}
+	}
+	if c.found != "" {
+		return nil
+	}
+	if err := s.checkBases(ctx, repo, c); err != nil {
+		return err
+	}
+	if len(c.outside) > 0 {
+		return nil // refused under the lock, unless the head has them by then
+	}
+	if err := s.checkMovedText(ctx, repo, c.files, MaxApplyText); err != nil {
+		return err
+	}
+	if err := s.loadBases(ctx, repo, c.files, bases); err != nil {
+		return err
+	}
+	s.refreshApplied(c.files)
+	return nil
 }
 
 // refreshApplied has the index find the pages of a change that were moved by
@@ -398,7 +426,7 @@ func (s *Space) applyLocked(tx *txn, c *applyChange, bases map[string][]byte) (*
 		}
 		return &ApplyResult{Commit: head}, nil, nil
 	}
-	if head != c.upTo || c.aside {
+	if head != c.upTo || len(c.outside) > 0 {
 		// The head from before the lock may be gone: a commit that waited for
 		// its push was taken back.
 		on, err := false, error(nil)
@@ -416,15 +444,23 @@ func (s *Space) applyLocked(tx *txn, c *applyChange, bases map[string][]byte) (*
 				return nil, nil, err
 			}
 		}
-		if found == "" && (!on || c.aside) {
-			if err := basesInHistory(ctx, repo, c.files, head); err != nil {
+		if found == "" && (!on || len(c.outside) > 0) {
+			if err := basesInHistory(ctx, repo, c, head); err != nil {
 				return nil, nil, err
+			}
+			if len(c.outside) > 0 {
+				return nil, nil, errLookAgain
 			}
 		}
 	}
 	if found != "" {
 		if s.pushWaits(ctx, tx, repo, head) {
 			return nil, nil, errPushPending
+		}
+		if was, err := trailers(ctx, repo, digestTrailer, []string{found}); err != nil {
+			return nil, nil, err
+		} else if was[found] != c.digest {
+			return nil, nil, refuseApply(ErrApplyReused, "")
 		}
 		res := &ApplyResult{Commit: found, Repeated: true}
 		if o, ok := s.lateOutcome(c.id); ok {
@@ -446,7 +482,7 @@ func (s *Space) applyLocked(tx *txn, c *applyChange, bases map[string][]byte) (*
 	}
 	res := &ApplyResult{Conflicts: pl.conflicts, FileConflicts: pl.fileConflicts}
 	var err error
-	res.Commit, err = s.writeApply(ctx, tx, repo, pl, applyMessage(pl, c.id))
+	res.Commit, err = s.writeApply(ctx, tx, repo, pl, applyMessage(pl, c.id, c.digest))
 	return res, pl, err
 }
 
@@ -459,7 +495,8 @@ func (s *Space) pushWaits(ctx context.Context, tx *txn, repo gitstore.Store, hea
 }
 
 // applyMessage is the message of the commit of an apply; change "" names none.
-func applyMessage(pl *applyPlan, change string) string {
+// The change comes last: the journal is read by it (lateApplies).
+func applyMessage(pl *applyPlan, change, digest string) string {
 	var cs []gitstore.Change
 	moves := map[string]string{}
 	for _, w := range pl.writes {
@@ -484,7 +521,7 @@ func applyMessage(pl *applyPlan, change string) string {
 	}
 	msg := "Offline changes: " + strings.ToLower(list[:1]) + list[1:] + "\n\nChanged-via: " + ViaOffline
 	if change != "" {
-		msg += "\n" + OfflineTrailer + ": " + change
+		msg += "\n" + digestTrailer + ": " + digest + "\n" + OfflineTrailer + ": " + change
 	}
 	return msg
 }
@@ -562,7 +599,7 @@ func (pl *applyPlan) make() error {
 	if err != nil {
 		return err
 	}
-	final := map[string]bool{}
+	final := map[string]bool{} // where the pages of the merge are
 	for _, p := range pages {
 		final[p.Path] = true
 	}
@@ -571,7 +608,10 @@ func (pl *applyPlan) make() error {
 			pl.leaving[p] = true
 		}
 	}
-	others := pl.mergeOthers()
+	// A page that stays where it is, stays: a deletion that does not say which
+	// page it means was of another file with its id, or the device names the page
+	// a second time.
+	others := pl.mergeOthers(func(p string) bool { return involved[p] && final[p] })
 	for p := range pl.leaving {
 		dir := folderOf(p)
 		pl.leavingIn[dir] = append(pl.leavingIn[dir], path.Base(p))
@@ -712,6 +752,8 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 	involved = map[string]bool{}
 	var bp, op, tp []merge.Page
 	var need []string
+	place := map[*applyFile]string{}
+	elsewhere := map[string][]string{} // paths by the commit of a change they come from
 	for _, f := range pl.files {
 		if !f.page {
 			continue
@@ -720,9 +762,22 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 		if err != nil {
 			return nil, nil, err
 		}
-		if at != "" {
+		if place[f] = at; at != "" {
 			involved[at] = true
+			if f.Base != nil && f.Base.Change != "" && at != f.from {
+				elsewhere[f.Base.Commit] = append(elsewhere[f.Base.Commit], at)
+			}
 		}
+	}
+	had, err := blobsOfCommits(s.ctx, s.cm.git.r(), elsewhere)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, f := range pl.files {
+		if !f.page {
+			continue
+		}
+		at := place[f]
 		from, to := f.from, f.Path
 		var was []byte
 		if from != "" {
@@ -739,11 +794,16 @@ func (pl *applyPlan) mergePages() (pages []merge.Page, involved map[string]bool,
 					return nil, nil, refuseApply(ErrApplyPage, f.Path)
 				}
 				if at != from {
-					data, _, err := s.cm.git.r().ReadBlob(s.ctx, f.Base.Commit, at)
-					if err != nil && !errors.Is(err, gitstore.ErrNoSuchFile) {
-						return nil, nil, err
+					id := had[f.Base.Commit][at]
+					data, ok := pl.bases[id]
+					if id == pl.now[at].blob {
+						data, ok = pl.now[at].data, true
 					}
-					if err == nil && page.Parse(data).Meta().ID() == f.Page {
+					if id != "" && !ok {
+						need = append(need, id)
+						continue
+					}
+					if id != "" && page.Parse(data).Meta().ID() == f.Page {
 						if to == from {
 							to = at
 						}
@@ -1046,8 +1106,9 @@ func (pl *applyPlan) takenIn(dir string) (map[string]bool, error) {
 // mergeOthers merges the files that are not pages, whole: one side's change is
 // taken, a change beats a deletion, and where both changed it the space's stays
 // and the device's becomes a copy. Files that go are noted here (leaving), and
-// what is returned is written by placeOthers, once all of those are known.
-func (pl *applyPlan) mergeOthers() []applyWrite {
+// what is returned is written by placeOthers, once all of those are known. kept
+// says where a page of the change stays.
+func (pl *applyPlan) mergeOthers(kept func(p string) bool) []applyWrite {
 	var out []applyWrite
 	put := func(f *applyFile, rel, old, blob string, from *applyFile) {
 		out = append(out, applyWrite{rel: rel, old: old, blob: blob, from: from, of: f})
@@ -1070,7 +1131,7 @@ func (pl *applyPlan) mergeOthers() []applyWrite {
 		}
 		switch {
 		case f.Delete:
-			if o == b {
+			if o == b && !kept(f.from) {
 				pl.leaving[f.from] = true
 			} // else gone already, or changed by the space: that stays
 		case f.from == "":
