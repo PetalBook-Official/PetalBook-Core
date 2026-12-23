@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { markSignedIn } from '@/api/client'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { MEMBER_PERMISSIONS, MOCK_ADMIN } from '@/api/fixtures/data/people'
+import { openedSpace } from '@/api/fixtures/data/scenes'
 import { sharedSpace, type FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import type { TenantVerify } from '@/api/types'
@@ -24,11 +25,15 @@ let host: HTMLElement | undefined
 let root: Root | undefined
 const realFetch = globalThis.fetch
 
-// The next requests asking where a space is that fail (the server answers 500).
+// The next requests asking where a space is that fail, and what the server answers them.
 let lookupFails = 0
+let lookupStatus = 500
+let lookupCode = 'internal'
 beforeEach(() => {
   localStorage.clear()
   lookupFails = 0
+  lookupStatus = 500
+  lookupCode = 'internal'
 })
 afterEach(async () => {
   if (root) await act(async () => root!.unmount())
@@ -86,7 +91,7 @@ async function boot(
     const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
     if (lookupFails > 0 && /^\/api\/spaces\/[^/]+\/tenant$/.test(url)) {
       lookupFails--
-      return ours(JSON.stringify({ error: 'internal', message: 'boom' }), { status: 500 })
+      return ours(JSON.stringify({ error: lookupCode, message: 'boom' }), { status: lookupStatus })
     }
     return served(input, init)
   }) as typeof fetch
@@ -261,6 +266,30 @@ describe('a link to a space', () => {
     expect(text()).not.toContain('Hidden')
     expect(switcher()!.textContent).toContain('Acme')
     expect(fx.requests.filter((r) => r.url.endsWith('/tenant'))).toHaveLength(1)
+  })
+
+  it('that is open to another organization of theirs opens it there, not in this one', async () => {
+    const fx = await boot((f) => `/o/acme/s/${openedSpace(f, tenantOf(f, 'globex'), 'read', 'Open notes').info.id}`)
+    const id = spaceOf(fx, 'Open notes')
+    await settle(() => path() === `/o/globex/s/${id}`, "the address names the space's organization")
+    await settle(inTab('Globex'), 'the tab in Globex')
+    await settle(() => text().includes('Open notes'), 'the space')
+    expect(text()).not.toContain('Acme 手册')
+  })
+
+  it.each([
+    [400, 'invalid'],
+    [429, 'rate_limited'],
+  ])('whose place cannot be told for now (%i) is a failure with a retry, not a missing space', async (status, code) => {
+    lookupFails = 1
+    lookupStatus = status
+    lookupCode = code
+    const fx = await boot((f) => `/s/${spaceOf(f, 'Globex 公告')}`, undefined, true)
+    const again = () => [...document.querySelectorAll('button')].find((b) => b.textContent === t.list.retry)
+    await settle(() => !!again(), 'the failure')
+    expect(text()).not.toContain(t.editor.spaceMissing)
+    await click(again())
+    await settle(() => path() === `/o/globex/s/${spaceOf(fx, 'Globex 公告')}`, 'the space in Globex')
   })
 
   it('of an organization that asks for a verification shows that step first, and comes back to the link', async () => {

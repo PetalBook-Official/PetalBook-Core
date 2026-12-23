@@ -86,11 +86,18 @@ function inlineFromMdast(
         push({ type: 'text', text: '$', marks: [{ type: 'escapedDollar' }] })
         break
       case 'html':
-        if (inCell && /^<br\s*\/?>$/i.test(node.value)) out.push({ type: 'hardBreak' })
-        else out.push({ type: 'rawInline', attrs: { value: node.value } })
+        // With its marks: a link or bold round a line break or HTML is part of the page.
+        if (inCell && /^<br\s*\/?>$/i.test(node.value)) push({ type: 'hardBreak' })
+        else {
+          // A pipe inside a table cell is written `\|`; the cell holds the pipe.
+          const value = inCell
+            ? node.value.replace(/\\([\\|])/g, (m: string, c: string) => (c === '|' ? c : m))
+            : node.value
+          push({ type: 'rawInline', attrs: { value } })
+        }
         break
       case 'footnoteReference':
-        out.push({ type: 'footnoteRef', attrs: { id: node.identifier } })
+        push({ type: 'footnoteRef', attrs: { id: node.identifier } })
         break
       default:
         throw new Error(`unhandled inline mdast node "${node.type}"`)
