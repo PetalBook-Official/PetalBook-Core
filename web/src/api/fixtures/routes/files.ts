@@ -2,6 +2,7 @@
 // space's collections. A page's revision is a hash of what it holds, so the same content is the same rev; a write
 // that names another rev than the page has is the one conflict the editor's save controller needs (see drafts.ts).
 
+import { withSharing } from '../data/sharing.ts'
 import { excerptOf } from '../../../lib/excerpt.ts'
 import { fits, folderTypeName, partialPropsOf, propsOfMeta } from '../../../lib/pageTypes.ts'
 import type {
@@ -851,7 +852,8 @@ export const fileRoutes: Route[] = [
       const who = c.data.auth.signedIn
       const tenant = tenantOfSpace(s)
       const active = who && membershipsOf(c.data, who).some((m) => m.id === tenant && m.state === 'active')
-      if (s.info.role === '' || (tenant !== HOME_ID && !active)) throw new Refusal(404, 'not_found', 'No such space.')
+      const readable = s.info.role !== '' || withSharing(c.data, s, s.info).permissions.includes('read')
+      if (!readable || (tenant !== HOME_ID && !active)) throw new Refusal(404, 'not_found', 'No such space.')
       return { tenant }
     },
   ],

@@ -1170,6 +1170,8 @@ export interface CreateSpaceInput {
   sync?: NewSync
   // Where the space is stored (`storage.mode`); left out, the default in effect (or "own" for a space with a remote).
   mode?: 'server' | 'own' | 'tenant' | 'site'
+  // What everyone in the organization may do there; left out: the organization's default.
+  access?: SharingAccess
 }
 
 // The settings of the server's one GitHub App as an administrator sees them: never a secret.

@@ -5,7 +5,7 @@ import type { OpenSpaceList, SharingAccess } from '../../types.ts'
 import { ACCESS, inList, isMember, openToOf, sharingOf, withSharing } from '../data/sharing.ts'
 import type { SpaceData } from '../data/model.ts'
 import { Refusal, reply, type Ctx, type Route } from '../kit.ts'
-import { actingTenant, HOME_ID, tenantOfSpace } from '../places.ts'
+import { actingTenant, HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
 import { spaceOf } from './files.ts'
 
 const MAX_ADDED = 1000
@@ -58,6 +58,15 @@ export const sharingRoutes: Route[] = [
     '/api/spaces/:space',
     (c) => {
       const s = readable(c)
+      // Neither a member nor let in by the organization: an administrator's way is the administration's routes. And
+      // nothing of an organization the person is not active in, whatever role they still have in the space.
+      const tenant = tenantOfSpace(s)
+      const who = c.data.auth.signedIn
+      const active =
+        tenant === HOME_ID || (!!who && membershipsOf(c.data, who).some((m) => m.id === tenant && m.state === 'active'))
+      // (The console's other spaces name their owner's role, not the person's.)
+      const member = isMember(s) && !c.data.admin.otherSpaces.includes(s)
+      if (!active || (!member && !openToOf(c.data, s))) throw new Refusal(404, 'not_found', 'No such space.')
       if (s.info.disabled) throw new Refusal(403, 'space_disabled', 'The space is disabled.')
       return { space: withSharing(c.data, s, s.info) }
     },
