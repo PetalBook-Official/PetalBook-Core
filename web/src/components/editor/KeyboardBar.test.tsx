@@ -8,6 +8,7 @@ import { closeEditorPage, editorOf, installPageShims, openEditorPage } from './e
 import { blockHandleOf } from './block/BlockHandle'
 import { SHELL_ATTR } from './keyboardShell'
 import { slashOf } from './slash/slashTrigger'
+import { SWIPED } from './editTools'
 
 // The bar above a phone's keyboard, the page's shell it is the last row of, and the list above it. jsdom has no
 // keyboard, no visual viewport and no layout: the viewport is stood in for by an object the tests change, and what
@@ -79,6 +80,23 @@ function viewport(height: number, window_ = 590) {
   }
 }
 
+// The names of the tools' tiles, in the shared order.
+const ORDER = [
+  '行内代码',
+  '链接',
+  '减少缩进',
+  '增加缩进',
+  '插入表格',
+  '图片',
+  '分割线',
+  '链接到页面',
+  '附件',
+  '行内公式',
+  '公式块',
+  '脚注',
+  '今天的日期',
+  '清除格式',
+]
 const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel)
 const bar = () => q('[role="toolbar"][aria-label="编辑工具"]')
 const topToolbar = () => q('[role="toolbar"][aria-label="格式"]')
@@ -472,7 +490,7 @@ describe('the bubble over a selection', () => {
 })
 
 describe("the block's actions", () => {
-  it('come up as a sheet over the bar from ⋮, with the block outlined; its close button and a tap outside put it away', async () => {
+  it('come up as a sheet over the bar from …, with the block outlined; its close button and a tap outside put it away', async () => {
     await up('甲\n\n乙\n\n丙\n')
     await selectIn(1)
     await tick()
@@ -765,6 +783,124 @@ describe('the cursor', () => {
     await act(async () => slashOf(editorOf()).dismiss())
     await frame()
     expect(top).toBe(138)
+  })
+})
+
+// A bar 480 px wide or more has the tools in the shared order, and what does not fit is in the sheet.
+describe('a wide bar above the keyboard', () => {
+  let wide = 0
+  const spies: { mockRestore: () => void }[] = []
+  beforeEach(() => {
+    spies.push(
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('aria-label') === '编辑工具' ? wide : 0
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        if (this.hasAttribute('data-end')) return 89
+        const id = this.dataset.tool
+        return !id ? 0 : id === 'style' ? 104 : this.hasAttribute('data-words') ? 80 : 40
+      }),
+    )
+  })
+  afterEach(() => spies.splice(0).forEach((s) => s.mockRestore()))
+
+  const tiles = () =>
+    [...list()!.querySelectorAll('[role="group"][aria-label="更多"] button')].map((b) => b.textContent)
+
+  it('has the tools in the shared order, without the ones it has no room for, and "…" and hide at its end', async () => {
+    wide = 600
+    await up('甲\n\n乙\n')
+    await selectIn(1)
+    await tick()
+    expect(labels()).toEqual([
+      '插入',
+      '撤销',
+      '重做',
+      '段落样式: 正文',
+      '粗体',
+      '斜体',
+      '删除线',
+      '上移',
+      '下移',
+      '这一块的操作',
+      '收起键盘',
+    ])
+  })
+
+  it('swipes under 480 px of its own width', async () => {
+    wide = 479
+    await up('甲\n')
+    expect(labels()).toHaveLength(SWIPED.length + 2)
+    expect(labels()[1]).toBe('粗体')
+    await closeEditorPage()
+    wide = 480
+    await up('甲\n')
+    expect(labels()[1]).toBe('撤销')
+  })
+
+  it('has in its sheet what left the row, but for what "Turn into" has already', async () => {
+    wide = 600
+    await up('甲\n')
+    await click(byLabel('这一块的操作'))
+    expect(tiles()).toEqual(ORDER)
+  })
+
+  it('has no such tiles in the swiped row’s sheet', async () => {
+    wide = 0
+    await up('甲\n')
+    await click(byLabel('这一块的操作'))
+    expect(list()!.querySelector('[role="group"][aria-label="更多"]')).toBeNull()
+  })
+
+  it('keeps "…" on where there is no block but there are tiles, and the sheet open', async () => {
+    wide = 600
+    await up('脚注[^1]\n\n[^1]: 说明\n')
+    await act(async () => void editorOf().commands.setTextSelection(editorOf().state.doc.content.size - 3))
+    await tick()
+    expect(byLabel('这一块的操作').disabled).toBe(false)
+    await click(byLabel('这一块的操作'))
+    expect(listShown()).toBe(true)
+    expect(sheetButton('删除').disabled).toBe(true)
+  })
+
+  it('opens the table’s tiles from the table tool', async () => {
+    wide = 1000
+    await up('| 甲 | 乙 |\n| --- | --- |\n| 丙 | 丁 |\n')
+    await act(async () => void editorOf().commands.setTextSelection(4))
+    await tick()
+    await click(byLabel('表格'))
+    expect(list()!.querySelector('[role="group"][aria-label="表格"]')).not.toBeNull()
+  })
+
+  it.each([0, 600])('is one stop in the Tab order with arrows, Home and End, %i px wide', async (width) => {
+    wide = width
+    await up('甲\n')
+    const live = () => [...bar()!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+    expect(live().filter((b) => b.tabIndex === 0)).toHaveLength(1)
+    const press = (k: string) =>
+      act(
+        async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })),
+      )
+    // Focus that comes soon after a press is sent back to the text (keepFocus): these come by the keys.
+    await act(() => new Promise<void>((r) => setTimeout(r, 750)))
+    live()[0].focus()
+    await press('ArrowRight')
+    expect(document.activeElement).toBe(live()[1])
+    await press('End')
+    expect(document.activeElement).toBe(live().at(-1))
+    await press('Home')
+    expect(document.activeElement).toBe(live()[0])
+  })
+
+  it('shows "…" lying down, in both rows', async () => {
+    for (const width of [0, 600]) {
+      wide = width
+      await up('甲\n')
+      const icon = byLabel('这一块的操作').querySelector('svg')!.getAttribute('class')!
+      expect(icon).toContain('lucide-ellipsis')
+      expect(icon).not.toContain('vertical')
+      await closeEditorPage()
+    }
   })
 })
 

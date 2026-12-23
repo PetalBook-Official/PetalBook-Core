@@ -68,13 +68,14 @@ function menuProps(editor: Editor, held: boolean): { root: object; content: obje
   }
 }
 
-function HeadingMenu({
+export function HeadingMenu({
   editor,
   level,
   disabled,
   held,
   open,
   onOpenChange,
+  className,
 }: {
   editor: Editor
   level: number
@@ -82,6 +83,7 @@ function HeadingMenu({
   held: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
+  className?: string
 }) {
   const props = menuProps(editor, held)
   const label = level ? t.toolbar.heading(level) : t.toolbar.paragraph
@@ -97,7 +99,10 @@ function HeadingMenu({
             size="sm"
             title={t.toolbar.headingMenu}
             aria-label={`${t.toolbar.headingMenu}: ${label}`}
-            className="h-8 w-[6.5rem] touch-hit-y justify-between gap-1 text-muted-foreground pointer-coarse:h-9"
+            className={cn(
+              'h-8 w-[6.5rem] touch-hit-y justify-between gap-1 text-muted-foreground pointer-coarse:h-9',
+              className,
+            )}
             onMouseDown={(e) => e.preventDefault()}
           />
         }

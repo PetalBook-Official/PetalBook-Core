@@ -72,24 +72,35 @@ const keysOf = (shortcut: string) =>
     .map((k) => (k.length === 1 ? k.toUpperCase() : k))
     .join('+')
 
-// The button of a tool, in the format bar at the top of the page or in the row above a phone's keyboard.
+// The button of a tool: in the format bar at the top of the page, or above the keyboard, where it is 44 px wide in the
+// row that is swiped and 40 in the row that holds what fits.
 export function ToolButton({
   editor,
   item,
-  swiped,
+  keyboard,
   word,
 }: {
   editor: Editor
   item: ToolItem
-  swiped?: boolean
+  keyboard?: 'swiped' | 'fitted'
   // What it says beside its icon.
   word?: string
 }) {
   const { id, label, hint, shortcut, active, disabled, icon, run } = item
-  if (swiped)
+  if (keyboard)
     return (
-      <BarButton editor={editor} label={label} active={active} disabled={disabled} onClick={run} data-tool={id}>
+      <BarButton
+        editor={editor}
+        label={label}
+        active={active}
+        disabled={disabled}
+        onClick={run}
+        data-tool={id}
+        data-words={word ? '' : undefined}
+        className={cn(keyboard === 'fitted' && 'w-10', word && 'w-auto gap-1.5 px-2.25 text-[0.8125rem] font-normal')}
+      >
         {icon}
+        {word && <span>{word}</span>}
       </BarButton>
     )
   return (
@@ -146,11 +157,17 @@ function innerWidth(row: HTMLElement): number {
 // the size of the buttons can have changed: another kind of pointer, fonts that arrived, a row of another height (the
 // size of the text). A new width only compares numbers, and draws again when a tool comes or goes. A row that cannot be
 // measured (hidden, a test environment) has everything.
-export function useToolFit(groups: Groups) {
+// With `from`, only a row that wide or wider is fitted (`roomy`); `pad` is room the row does not give its tools.
+export function useToolFit(groups: Groups, { from = 0, pad = 0 }: { from?: number; pad?: number } = {}) {
   const row = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const [sizes, setSizes] = useState<Sizes | 'none' | null>(null)
   const [stale, setStale] = useState(true)
+  const [roomy, setRoomy] = useState(from === 0)
+  // Before the first paint, so that the row is not seen as the other one first.
+  useLayoutEffect(() => {
+    if (from > 0 && row.current) setRoomy(innerWidth(row.current) >= from)
+  }, [from])
   // What has gone and what is worded, each joined; null while there is nothing to go by.
   const [key, setKey] = useState<string | null>(null)
   const latest = useRef({ groups, sizes, width: 0, height: 0 })
@@ -163,14 +180,15 @@ export function useToolFit(groups: Groups) {
       gap: GAP,
       leaves: LEAVES,
       words: WORDS,
-      available: width,
+      available: width - pad,
     })
     // The same answer: React keeps the state and does not render again.
     setKey(`${gone.join()}|${worded.join()}`)
   }
 
   useLayoutEffect(() => {
-    if (!stale) return
+    // (A row that is not fitted has no measuring pass; it is measured when it first is.)
+    if (!stale || !roomy) return
     const pass = measure.current
     const found: Sizes = { size: {}, worded: {}, between: BETWEEN, end: 0 }
     let total = 0
@@ -190,7 +208,7 @@ export function useToolFit(groups: Groups) {
     setSizes(total > 0 ? found : 'none')
     setStale(false)
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [stale])
+  }, [stale, roomy])
 
   const names = groups.map((g) => g.join()).join(';')
   useLayoutEffect(() => {
@@ -212,6 +230,7 @@ export function useToolFit(groups: Groups) {
       const height = Math.round(box?.height ?? 0)
       const was = latest.current.height
       latest.current.width = width
+      if (from > 0) setRoomy(width >= from)
       if (height > 0) latest.current.height = height
       // Buttons of another size, or a row that was hidden when it was measured and has a width now.
       if ((height > 0 && was > 0 && height !== was) || (width > 0 && latest.current.sizes === 'none')) setStale(true)
@@ -219,6 +238,8 @@ export function useToolFit(groups: Groups) {
     })
     ro.observe(el)
     return () => ro.disconnect()
+    // (`from` is a constant of the bar that asks.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -238,6 +259,7 @@ export function useToolFit(groups: Groups) {
     // Nothing is drawn before the first pass has measured.
     measured: sizes !== null,
     groups,
+    roomy,
     shown: (id: ToolId) => !gone.has(id),
     worded: (id: ToolId) => worded.has(id),
   }
@@ -251,7 +273,9 @@ export function ToolRow({
   measure,
   draw,
   end,
+  className,
 }: {
+  className?: string
   fit: ReturnType<typeof useToolFit>[2]
   measure: RefObject<HTMLDivElement | null>
   draw: (id: ToolId, how: { word: boolean; measure: boolean }) => ReactNode
@@ -285,7 +309,11 @@ export function ToolRow({
         </div>
       )}
       {/* What does not fit even after every tool that may has left is clipped here, never what is at the end. */}
-      <Rows as="div" data-slot="bar-clip" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
+      <Rows
+        as="div"
+        data-slot="bar-clip"
+        className={cn('flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden', className)}
+      >
         {fit.measured &&
           shown.flatMap((g, n) => [
             ...(n > 0 ? [<Sep key={`sep:${g.i}`} />] : []),
