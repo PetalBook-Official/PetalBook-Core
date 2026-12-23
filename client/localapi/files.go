@@ -45,6 +45,7 @@ func filenameStar(name string) string {
 	return b.String()
 }
 
+// GetFile is GET and HEAD /api/spaces/{space}/files/{path}.
 func (h *Handlers) GetFile(c *Call) {
 	rel := c.R.PathValue("path")
 	h.host.Opened(c, Read{Kind: ViewFile, Subject: rel})
@@ -52,30 +53,114 @@ func (h *Handlers) GetFile(c *Call) {
 	// so from the table, before anything is fetched: also when the repository
 	// cannot be reached.
 	if tag := c.Space.Space.AssetTag(rel); tag != "" && NoneMatch(c.R.Header.Get("If-None-Match"), tag) {
-		hdr := c.W.Header()
-		hdr.Set("ETag", `"`+tag+`"`)
-		hdr.Set("Cache-Control", "private, no-cache")
-		c.W.WriteHeader(http.StatusNotModified)
+		notModified(c.W, tag)
+		return
+	}
+	if h.getPassed(c, rel) {
 		return
 	}
 	f, st, etag, err := c.Space.Space.OpenFileTag(c.R.Context(), rel)
 	if err != nil {
-		if errors.Is(err, space.ErrNotFound) {
-			WriteError(c.W, http.StatusNotFound, "not_found", "No such file.")
-			return
-		}
-		h.fail(c.W, err)
+		h.fileFailed(c, err)
 		return
 	}
 	defer f.Close()
-	hdr := c.W.Header()
+	h.opened(c, rel)
+	fileHeaders(c.W.Header(), rel, etag)
+	modTime := st.ModTime()
+	if etag != "" {
+		// A file of the attachment repository has no modification time
+		// (finding one would walk the history).
+		modTime = time.Time{}
+	}
+	http.ServeContent(h.longWrite(c.W), c.R, "", modTime, f)
+}
+
+// getPassed answers GetFile from the backend's passing; false when the file is
+// not to be had that way, with nothing written.
+func (h *Handlers) getPassed(c *Call, rel string) bool {
+	from, below, err := c.Space.Space.Passer(rel)
+	if err != nil {
+		return false
+	}
+	err = ServePassed(h.longWrite(c.W), c.R, Passing{
+		From: from, Rel: below, ID: c.Space.Space.AssetTag(rel),
+		Headers: func(hdr http.Header, status int) {
+			switch status {
+			case http.StatusNotModified, http.StatusPreconditionFailed:
+				hdr.Set("Cache-Control", "private, no-cache")
+				return
+			case http.StatusRequestedRangeNotSatisfiable:
+				hdr.Set("Cache-Control", "no-store")
+			default:
+				fileHeaders(hdr, rel, "")
+			}
+			h.opened(c, rel)
+		},
+		Report: func(err error) {
+			args := []any{"path", rel, "error", err}
+			// The errors of attachments say their own text only.
+			if cause := errors.Unwrap(err); cause != nil {
+				args = append(args, "cause", cause)
+			}
+			h.log.Warn("could not pass a file through", args...)
+		},
+	})
+	switch {
+	case errors.Is(err, space.ErrNotPassed):
+		return false
+	case err != nil:
+		h.fileFailed(c, err)
+	}
+	return true
+}
+
+// fileFailed answers an error of GetFile that came before any of the file.
+func (h *Handlers) fileFailed(c *Call, err error) {
+	// The reader left: not a failure, and nobody to answer. Returning would
+	// count as an empty 200.
+	if c.R.Context().Err() != nil {
+		panic(http.ErrAbortHandler)
+	}
+	if errors.Is(err, space.ErrNotFound) {
+		WriteError(c.W, http.StatusNotFound, "not_found", "No such file.")
+		return
+	}
+	h.fail(c.W, err)
+}
+
+// longWrite is the writer a file is sent through (Options.LongWrite).
+func (h *Handlers) longWrite(w http.ResponseWriter) http.ResponseWriter {
+	if h.opt.LongWrite != nil {
+		return h.opt.LongWrite(w)
+	}
+	return w
+}
+
+// opened tells the host that the file at rel is read or downloaded.
+func (h *Handlers) opened(c *Call, rel string) {
+	kind := DownloadFile
+	if _, inline := inlineTypes[strings.ToLower(path.Ext(rel))]; inline {
+		kind = ReadFile
+	}
+	h.host.Opened(c, Read{Kind: kind, Subject: rel})
+}
+
+func notModified(w http.ResponseWriter, tag string) {
+	hdr := w.Header()
+	hdr.Set("ETag", `"`+tag+`"`)
+	hdr.Set("Cache-Control", "private, no-cache")
+	w.WriteHeader(http.StatusNotModified)
+}
+
+// fileHeaders are the headers of a file that is sent. All of them are made
+// here, from our own lists and the file's path: nothing of where the file came
+// from. etag is its content id, "" for a file of the space's own folder.
+func fileHeaders(hdr http.Header, rel, etag string) {
 	ct, inline := inlineTypes[strings.ToLower(path.Ext(rel))]
 	disposition := "inline"
-	if inline {
-		h.host.Opened(c, Read{Kind: ReadFile, Subject: rel})
-	} else {
+	if !inline {
 		ct, disposition = "application/octet-stream", "attachment"
-		h.host.Opened(c, Read{Kind: DownloadFile, Subject: rel})
 	}
 	hdr.Set("Content-Type", ct)
 	// filename* carries any name safely (RFC 6266); no quoted form to escape.
@@ -86,14 +171,9 @@ func (h *Handlers) GetFile(c *Call) {
 		hdr.Set("Content-Security-Policy", fileCSP)
 	}
 	hdr.Set("Cache-Control", "private, no-cache")
-	modTime := st.ModTime()
 	if etag != "" {
-		// A file of the attachment repository: its content id is the tag, and it
-		// has no modification time (finding one would walk the history).
 		hdr.Set("ETag", `"`+etag+`"`)
-		modTime = time.Time{}
 	}
-	http.ServeContent(c.W, c.R, "", modTime, f)
 }
 
 // NoneMatch reports whether an If-None-Match header names the tag (weakly, as

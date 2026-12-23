@@ -48,6 +48,10 @@ type Options struct {
 	// uploaded file and an import, in bytes; the defaults above when 0.
 	MaxBody, MaxUpload, MaxImport int64
 	Logger                        *slog.Logger
+	// LongWrite, when set, gives the writer a file is sent through, so that
+	// a host with a write timeout can allow a long download its time. The
+	// writer it returns must Unwrap to the one given. Nil: the writer as it is.
+	LongWrite func(http.ResponseWriter) http.ResponseWriter
 }
 
 // Handlers are the handlers of the routes single-user mode answers, and the

@@ -4574,7 +4574,7 @@ are the storage part of "存储与同步" (Storage & sync), above the connection
 | `cache.minIdleHours` | limit | 24 (1–720) |
 | `cache.clonesBytes` | limit or null | `null` (else at least 1 GiB) |
 | `cache.minFreeBytes` | limit or null | 10 GiB (at least 0) |
-| `cache.assetsBytes` | limit | 5 GiB (at least 64 MiB) |
+| `cache.assetsBytes` | replaced by `storage.advanced.attachmentCacheBytes` | see "Settings: `storage.siteBudget`, `storage.advanced`" |
 
 They apply to the next request, without a restart. `400 invalid` for a value
 outside its range. All are server-wide for now (the requirement is worked out
@@ -4926,14 +4926,50 @@ draft.
 
 ### The attachment cache
 
-The contents of attachments from an attachment repository live in
-`DATA/assetcache/<space>/<content id>`, one file each, named by the content id
-Git gave it, so the same file is stored once however many times it is
-referred to. All spaces share one budget, `cache.assetsBytes`; when it is
-exceeded, the least recently read files go first. A file's modification time
-is its last read (updated at most once an hour), so the order survives a
-restart without a database. The total is kept in memory and is exact: the
-server writes every file in the cache itself.
+The server keeps copies of small attachments from attachment repositories
+and buckets in `DATA/assetcache/<space>/<content id>`, one file each, named by
+the content id Git gave it, so the same file is stored once however many
+times it is referred to. Large files are not stored: they are passed through
+from where they are to whoever reads them. All spaces share one budget,
+`advanced.attachmentCacheBytes`; when it is exceeded, the least recently read
+files go first. A file's modification time is its last read (updated at most
+once an hour), so the order survives a restart without a database. The total
+is kept in memory and is exact: the server writes every file in the cache
+itself.
+
+The files of a pinned space are all kept, whatever the mode, the size and the
+days, and do not count against the limit.
+
+Four settings of the site, `storage.advanced` (see "Settings:
+`storage.siteBudget`, `storage.advanced`"):
+
+- `attachmentCacheMode`: `small` (the default) keeps the files up to the size
+  below and passes larger ones through; `all` keeps every file, whatever its
+  size, except one larger than the cache's whole limit, which is passed
+  through; `none` keeps nothing. With `none` a file may still be held for as
+  long as it is being read, and readers of one file at the same time cause one
+  fetch.
+- `attachmentCacheMaxFileBytes`: the largest file that `small` keeps, 5 MiB by
+  default. What counts is the smaller of this and an eighth of the cache's
+  limit, by the limit in force.
+- `attachmentCacheDays`: a file not read for this many days leaves the cache,
+  also while there is room (7 by default).
+- `attachmentCacheBytes`: the cache's limit, at least 16 MiB.
+
+Every file can be read whatever these are. A file that is being held or waited
+for is not trimmed until its readers are done with it, so for that time the
+cache can be over its limit; it counts against the disk's reserve, and when
+there is no room for it the answer is `503` with `Retry-After`. `Retry-After`
+is the host's time when it gave one.
+
+A repository at a plain Git address (no provider, so no way to ask for a part
+of a file) cannot be passed through: the server fetches the file into a
+temporary file, sends it from there and removes it ten minutes after the last
+read.
+
+A client is never told where a file came from: no answer carries the host's
+address, a credential or a header of the host's. The server does not redirect
+to the host.
 
 ### Attachment repository
 
@@ -4964,16 +5000,20 @@ attachment repository instead of the working tree: the path is looked up in
 a table of the repository's current files (path, content id, size) that the
 server keeps in memory, made when the space opens (20 000 files: about 2 MB,
 some 50 ms) and updated by each pull and upload; then the file is sent from
-the attachment cache. The size of a file is known to the table only once its
-contents have been in the cache (a partial clone cannot say how large a file
-it does not have); the answer's `Content-Length` is that of the cached file. A file that is not in the cache is fetched by its id
-first (as for an old version), and later readers share that fetch; files
+the attachment cache, or passed through from the host (see "The attachment
+cache"). The size of a file is known to the table only once its contents have
+been in the cache (a partial clone cannot say how large a file it does not
+have); for a file that is passed through, the server asks the host, and the
+answer's `Content-Length` is the size the host gave. A file the cache keeps
+that is not in it is fetched by its id first (as for an old version), and
+later readers share that fetch; files
 not in the cache that are asked for together (the images of a page) are
 fetched in one request. The answer
 is the same as now except that it carries `ETag` (the content id) instead of
 `Last-Modified`, so a browser revalidates with `If-None-Match` and gets `304`
-(finding a file's last commit would cost a walk of the history); `Range` and
-the other headers are as now. A path under `assets/` that the
+(finding a file's last commit would cost a walk of the history); the other
+headers are as now, and `Range` works on both (see "`GET
+/api/spaces/{space}/files/{path}`"). A path under `assets/` that the
 table does not have is `404 not_found`, without asking the remote.
 
 **Checks** ("attachment reference to a file that does not exist") use the same
@@ -4982,8 +5022,9 @@ cannot be reached, the table is the last one the server had: an unreachable
 repository does not make attachments look missing.
 
 **Unreachable.** The page text is read and written as usual. Attachments in the
-cache are served. Others answer `503 not_cached` with `Retry-After`, as an old
-version does; a client shows a placeholder where an image would be. Uploads
+cache are served. Others answer `503 not_cached` (with `Retry-After`, as an old
+version does) or `503 unavailable`; a client shows a placeholder where an image
+would be. Uploads
 answer `503 unavailable` and store nothing. The attachment repository has a
 state of its own (`ok`, `offline`, `error` with `errorCode`, as a Remote); it
 does not pause the space.
@@ -5149,7 +5190,7 @@ cache): a tenant administrator gets `403 forbidden`.
 Each optional. `pin` keeps everything of the space on the server: it is never
 evicted, its clone becomes a full one (all versions are fetched in the
 background, and from then on every pull brings every version) and its attachments are all kept in the cache, outside
-`assetsBytes`. A pinned local space is the same as an unpinned one.
+`storage.advanced.attachmentCacheBytes`. A pinned local space is the same as an unpinned one.
 `exempt` leaves the space out of the requirement of a remote. `200` with the
 item of `GET /api/admin/spaces`. Pinning while the remote cannot be reached is
 accepted; the full fetch waits for the remote, and an evicted space is
@@ -5196,7 +5237,7 @@ the sums of the stored measurements (one query) and of the cache in memory.
 |---|---|---|
 | Remote unreachable | reads as now; writes `503 unavailable`; old versions and attachments not on the server `503 not_cached` | lists and search from the index; anything needing a file `503 unavailable` |
 | Credential refused, a connection expired or missing (`connection_expired`, `connection_missing`) | the same, with the remote's `errorCode` | the same, with the remote's `errorCode` |
-| Attachment repository unreachable | text as usual; cached attachments served; others `503 not_cached`; uploads `503 unavailable` | as above once restored |
+| Attachment repository unreachable | text as usual; cached attachments served; others `503 not_cached` or `503 unavailable`; uploads `503 unavailable` | as above once restored |
 
 A space is never evicted in any of these states, so a space in use when its
 remote goes away keeps working from its clone. Drafts keep being saved in every
@@ -8077,10 +8118,39 @@ hexadecimal digits>.<extension>`) it is the name without those digits, so a
 saved file has the name it was uploaded with.
 
 From milestone 3.1 a space may keep its attachments in an attachment
-repository (see "Server storage", "Attachment repository"). The paths and
-links stay the same; `assets/…` is then read from the attachment cache, an
-attachment not in it is fetched first, and `503 not_cached` (with
-`Retry-After`) is the answer while that repository cannot be reached. Uploads
+repository (see "Server storage", "Attachment repository") or in a bucket.
+The paths and links stay the same; `assets/…` is then read from the
+attachment cache, fetched into it first, or, for a file the cache does not
+keep, passed through from where it is (see "The attachment cache").
+
+Such a file carries `ETag` (the content id) and `Accept-Ranges: bytes`, and
+the headers above; `If-None-Match` with that tag answers `304`, without
+anything being asked of the host. A file that is passed through answers `GET`
+and `HEAD` (for which the server asks the host only for the size) in the same
+way:
+
+- One byte range, `bytes=a-b`, `bytes=a-` or `bytes=-n` (the last `n` bytes),
+  answers `206` with `Content-Range` and the `Content-Length` of the part.
+- Several ranges, or a `Range` header that cannot be read, answer `200` with
+  the whole file.
+- `If-Match` is compared with the file's `ETag`, strongly; a mismatch answers
+  `412`.
+- `If-Range` is compared with the file's `ETag`; anything else, a date
+  included, answers `200` with the whole file.
+- A range that has no byte of the file answers `416` with
+  `Content-Range: bytes */<size>` and no body.
+
+`503 not_cached` (with `Retry-After`) is the answer while a file cannot be had
+now: it is still being fetched, there is no room to hold it, the host has
+limited the server's requests, or the repository cannot be reached. `503
+unavailable` is the answer when the repository or the bucket refuses the
+request or cannot be reached while a file is being passed through or read
+from a bucket. An error before the first byte is answered in this way. After
+the first byte there is no status left to give: when the host stops, or a
+whole file turns out not to have the contents its id names, the server cuts
+the connection (HTTP/2: resets the stream), so that a short or wrong file
+never looks complete. A download that takes long is not cut by the server's
+limit on writing an answer, as long as the reader keeps reading. Uploads
 are pushed to the attachment repository, and a local space over the
 administrator's limit answers `507 space_full`.
 
@@ -11071,8 +11141,12 @@ attachments by relative path).
   for quotas, at most 10,000 pages and 200 MiB a space: `409 publish_too_large`
   when making a page public would go over). A request reads one stored file.
   Attachments are read from the space's attachment storage as the app reads
-  them (a file on disk, or a stream from the bucket); a space with public pages
-  is never evicted, so its files stay on the server.
+  them (from the attachment cache, or passed through, see "The attachment
+  cache"), with ranges and `ETag` as for the app's files (see "`GET
+  /api/spaces/{space}/files/{path}`") and `Cache-Control: public, max-age=60`.
+  Any failure before the first byte answers `404`; after it the connection is
+  cut. A space with public pages is never evicted, so its files stay on the
+  server.
 - **Answers** are `text/html; charset=utf-8` with `ETag` (the commit),
   `Cache-Control: public, max-age=60`, a strict `Content-Security-Policy`
   (scripts only the KaTeX file from the same host; no inline script; no
@@ -15072,6 +15146,8 @@ fields left out keep their values, `null` restores a field's default.
              "advanced": {"preset": "balanced", "mode": "auto",
                           "bands": {"elevated": 70, "high": 85, "critical": 95}, "hysteresis": 10,
                           "reserveBytes": null, "attachmentCacheBytes": null,
+                          "attachmentCacheMode": "small", "attachmentCacheMaxFileBytes": 5242880,
+                          "attachmentCacheDays": 7,
                           "evictDays": 30, "evictDaysElevated": 14,
                           "archiveDays": 180, "archiveDaysHigh": 90,
                           "protectHours": 24, "minArchiveBytes": 1048576,
@@ -15086,7 +15162,10 @@ fields left out keep their values, `null` restores a field's default.
 | `advanced.bands` | 70 / 85 / 95 | increasing, 50–99 | site |
 | `advanced.hysteresis` | 10 | 1–30 points | site |
 | `advanced.reserveBytes` | `null` = max(5% of budget, 2 GiB) | ≥ 0 | site |
-| `advanced.attachmentCacheBytes` | `null` = 10% of budget | ≥ 64 MiB | site |
+| `advanced.attachmentCacheBytes` | `null` = 10% of budget | ≥ 16 MiB | site |
+| `advanced.attachmentCacheMode` | `small` | `small`, `all`, `none` | site |
+| `advanced.attachmentCacheMaxFileBytes` | 5 MiB | ≥ 0 | site |
+| `advanced.attachmentCacheDays` | 7 | 1–365 | site |
 | `advanced.evictDays`, `.evictDaysElevated` | 30, 14 | 1–365 | site, tenant (`tighten`: fewer days) |
 | `advanced.archiveDays`, `.archiveDaysHigh` | 180, 90 | 0 (never by time) or 1–3650 | site, tenant (`tighten`) |
 | `advanced.protectHours` | 24 | 1–720 | site |
@@ -16031,8 +16110,10 @@ repository): an S3-compatible bucket the site's administrators set up.
   (`Content-MD5` or the checksum header the endpoint supports) and read back
   by size.
 - **Reading** is always through the server, after the permission check, and
-  through the same size-limited attachment cache as an attachment repository;
-  no bucket address is ever handed out. A bucket that does not answer gives
+  as for an attachment repository (see "The attachment cache"): small files
+  are kept in the same cache, and large ones are passed through from the
+  bucket, a range of one by a ranged read, without being stored. No bucket
+  address is ever handed out. A bucket that does not answer gives
   `503 unavailable` for the attachments not in the cache; the space's pages
   are not affected.
 - **Measured** from what the server recorded when it wrote each object (one
@@ -16047,7 +16128,8 @@ repository): an S3-compatible bucket the site's administrators set up.
   their objects (a purge deletes the whole `<prefix><space id>/`); the recycle
   bin keeps them until the purge, as it keeps a repository. Deletes are
   retried until they succeed and recorded until then.
-- **Cost**: an upload is one PUT; a read not in the cache one GET; nothing
+- **Cost**: an upload is one PUT; a read not in the cache one GET (a ranged
+  one for a part of a large file); nothing
   lists the bucket except a purge (one LIST per 1000 objects of that space).
 
 #### Where attachments go (`storage.assets`)
