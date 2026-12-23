@@ -93,9 +93,10 @@ func New(o Options) *Store {
 
 var _ gitstore.Keeper = (*Store)(nil)
 
-// PhoneIndex are the limits for space.Options.Index on a phone
-// (BenchmarkMemoryOfTheFirstOpening).
-var PhoneIndex = index.Limits{BulkCacheKiB: 8 << 10, Readers: 2}
+// PhoneIndex are the limits for space.Options.Index on a phone. With 10,000
+// pages they take the peak of a rebuild from 105 MB to 45, and it from 1.8 s to
+// 2.8 (a Mac).
+var PhoneIndex = index.Limits{BulkCacheKiB: 16 << 10, Readers: 2}
 
 func (s *Store) step(name string) error {
 	if s.opt.step == nil {

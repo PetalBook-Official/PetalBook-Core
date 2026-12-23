@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -24,8 +23,7 @@ type device struct {
 	st  *Store
 	s   *space.Space
 	// step is told each step of the store.
-	step  func(name string)
-	index index.Limits
+	step func(name string)
 }
 
 func (d *device) root() string { return filepath.Join(d.dir, "pages") }
@@ -44,7 +42,7 @@ func newDevice(t testing.TB) *device { return &device{t: t, dir: t.TempDir()} }
 
 func (d *device) start() error {
 	d.st = New(d.options())
-	s, err := space.Open(space.Options{Root: d.root(), StateDir: filepath.Join(d.dir, "state"), Store: d.st, NoServiceWrites: true, Index: d.index,
+	s, err := space.Open(space.Options{Root: d.root(), StateDir: filepath.Join(d.dir, "state"), Store: d.st, NoServiceWrites: true, Index: PhoneIndex,
 		CommitIdle: time.Hour, CommitMax: time.Hour, ResyncInterval: time.Millisecond})
 	if err != nil {
 		d.st.Close()
