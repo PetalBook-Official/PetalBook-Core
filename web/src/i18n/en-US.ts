@@ -848,6 +848,7 @@ export const en: Messages = {
     fileCopy: (path, copy) => `${path} (the other side’s version is saved as ${copy})`,
   },
   spaces: {
+    discardNew: 'Discard what was entered for this space? It has not been saved.',
     switcherOrg: 'Switch organization or space',
     section: 'Spaces',
     switcher: 'Switch space',
@@ -1051,6 +1052,7 @@ export const en: Messages = {
     notImage: (name) => `“${name}” is not an image that can be shown. It was not added.`,
     uploadingImages: (done, total) => `Uploading images (${done} of ${total})…`,
     dropImages: 'Drop images to add them',
+    discardImages: 'The images picked for this note have not been saved. Discard them?',
     partialTitle: 'Saved to the inbox, without some images',
     partialHelp: 'The text and the other images are saved. These images could not be uploaded:',
     failedImage: (name, why) => `“${name}”${why ? `: ${why}` : ''}`,

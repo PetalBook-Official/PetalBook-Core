@@ -23,6 +23,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
+import { useLayer } from '@/lib/layers'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
 import { UrlInput } from './BubbleToolbar'
@@ -274,6 +275,8 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
   useSheetTouch(root, sheetOpen)
 
   const closeBlock = () => handle.set({ menu: null })
+  // The phone's back closes the block's sheet. Not the `/` menu's: it comes and goes with what is typed.
+  useLayer(blockOpen, closeBlock)
   const closeSheet = () => {
     if (slashOpen) slash.dismiss()
     if (blockOpen) closeBlock()

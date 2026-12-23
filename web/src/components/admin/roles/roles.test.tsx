@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes, useNavigate } from 'react-router'
 import { reverifyData } from '@/api/fixtures/routes/reverify'
 import type { FixtureData } from '@/api/fixtures/data/model'
@@ -10,7 +10,8 @@ import { tr } from '@/i18n/roles'
 import { tr as trv } from '@/i18n/reverify'
 import registries from '@/api/generated/registries.json' with { type: 'json' }
 import { SPACE_KEYS, featureLabel, grantableKeys } from '@/lib/roleKeys'
-import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, locationText, mount, settle, type, type FxMounted, press } from '@/testing/harness'
+import { hold } from '@/testing/reopen'
 import {
   addGroup,
   addPerson,
@@ -41,7 +42,11 @@ afterEach(async () => {
 })
 
 const ids = { tenant: '', bob: '', ann: '', team: '', space: '', auditors: '', moderator: '', helpers: '' }
-async function open(path = 'roles', more?: (d: FixtureData) => void) {
+async function open(
+  path = 'roles',
+  more?: (d: FixtureData) => void,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+) {
   m = await mount(
     <SidebarProvider>
       <Routes>
@@ -51,6 +56,7 @@ async function open(path = 'roles', more?: (d: FixtureData) => void) {
     </SidebarProvider>,
     {
       signIn: true,
+      delay,
       fixtures: {
         mode: 'accounts',
         empty: true,
@@ -334,6 +340,62 @@ describe('the role editor', () => {
     await click(top().querySelector('button[type="submit"]'))
     await settle(() => sent().includes(`PATCH ${base()}/${ids.auditors}`), 'the role changed')
     expect(JSON.parse(m!.requests.find((r) => r.method === 'PATCH')!.body!).keys).toEqual(['tenant.audit.read'])
+  })
+})
+
+describe('closing the role editor', () => {
+  it('asks over changes, to a new role or an existing one, and not when nothing was entered', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      await open()
+      await settle(() => row(ids.auditors) !== null, 'the roles')
+      for (const trigger of [tr.create, t.fmt.labeled(tr.edit, 'Auditors')]) {
+        const start = async () => {
+          await click(button(trigger))
+          await settle(() => dialogs().length > 0, 'the editor')
+        }
+        const name = () => top().querySelector<HTMLInputElement>('input')!
+        await start()
+        await press(name(), 'Escape')
+        await settle(() => dialogs().length === 0, 'closed with nothing to lose')
+        expect(ask).not.toHaveBeenCalled()
+        await start()
+        await type(name(), 'Changed')
+        await press(name(), 'Escape')
+        expect(ask).toHaveBeenLastCalledWith(tr.editor.discardEdits)
+        expect(name().value).toBe('Changed')
+        ask.mockReturnValue(true)
+        await click(button(tr.editor.cancel, top()))
+        await settle(() => dialogs().length === 0, 'closed after the yes')
+        ask.mockReset().mockReturnValue(false)
+      }
+    } finally {
+      ask.mockRestore()
+    }
+  })
+})
+
+describe('closing the role editor while it saves', () => {
+  it('is ignored', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const held = hold('PATCH', /roles/)
+    try {
+      await open('roles', undefined, held.delay)
+      await settle(() => row(ids.auditors) !== null, 'the roles')
+      await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+      await settle(() => dialogs().length > 0, 'the editor')
+      const name = top().querySelector<HTMLInputElement>('input')!
+      await type(name, 'Readers')
+      await click(top().querySelector('button[type="submit"]'))
+      await settle(() => top().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled, 'on its way')
+      await press(name, 'Escape')
+      expect(dialogs()).toHaveLength(1)
+      expect(ask).not.toHaveBeenCalled()
+      await held.release()
+      await settle(() => dialogs().length === 0, 'closed once saved')
+    } finally {
+      ask.mockRestore()
+    }
   })
 })
 

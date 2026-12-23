@@ -321,7 +321,7 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
     }
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && close()}>
+    <Dialog open asks onOpenChange={(o) => !o && close()}>
       <DialogContent scroll className="sm:max-w-2xl">
         <DialogHeader className="pr-8">
           <DialogTitle className="leading-snug break-words">{group.name}</DialogTitle>

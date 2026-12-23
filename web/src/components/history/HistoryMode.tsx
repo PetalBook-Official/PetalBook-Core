@@ -32,6 +32,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ErrorState, Spinner } from '@/components/common'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useLayer } from '@/lib/layers'
 import { useMainBelow } from '@/hooks/use-main-width'
 import { absoluteTime, clockTime, shortDate } from '@/lib/time'
 import { t } from '@/i18n'
@@ -258,6 +259,8 @@ export default function HistoryMode({
     onSpan(stops[next][0])
   }
 
+  // So does the phone's back.
+  useLayer(true, onClose)
   // Escape leaves history (a dialog or the list sheet handles its own first).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

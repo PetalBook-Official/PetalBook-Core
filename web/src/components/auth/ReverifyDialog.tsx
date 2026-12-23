@@ -15,6 +15,7 @@ import {
 import { Steps } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { keepMadeFor } from '@/lib/currentTenant'
+import { leaveBy } from '@/lib/layers'
 import { ts } from '@/i18n/signin'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
@@ -29,7 +30,7 @@ import { tr } from '@/i18n/reverify'
 // provider, signing in again.
 
 // Leaving the app to sign in again: a navigation, which a test replaces.
-export const reverifyLeave = { to: (url: string) => window.location.assign(url) }
+export const reverifyLeave = { to: (url: string) => leaveBy(() => window.location.assign(url)) }
 
 // The clock, once a second while a deadline is still ahead (a cool-down, the wait before a new code), else still.
 function useNow(...deadlines: number[]): number {
