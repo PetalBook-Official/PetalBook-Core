@@ -62,6 +62,7 @@ type Store interface {
 	RemoteURL(ctx context.Context) string
 	RemoveRemote(ctx context.Context) error
 	ResetHard(ctx context.Context, commit string) error
+	ResetIndex(ctx context.Context, commit string, paths []string) error
 	ServedTip(ctx context.Context) (ServedTip, error)
 	ServeFetch(ctx context.Context, req []byte, w io.Writer, tip func(context.Context) (ServedTip, error)) error
 	ServeRefs(ctx context.Context, protocol string, w io.Writer) error

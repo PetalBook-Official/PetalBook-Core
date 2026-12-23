@@ -188,6 +188,7 @@ func TestCheckerCatchesDestructiveCommands(t *testing.T) {
 		{"push", "--quiet", "origin", "HEAD:refs/heads/main"},
 		{"push", "--quiet", "origin", "HEAD:refs/heads/notes/2026"},
 		{"reset", "--quiet", "--hard", "refs/remotes/origin/main"},
+		{"reset", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul", strings.Repeat("a", 40)},
 		{"fetch", "--quiet", "--no-tags", "origin", "main"},
 		{"update-ref", "refs/petalbook/unpushed/20261121-120000", strings.Repeat("a", 40)},
 		{"update-ref", "HEAD", strings.Repeat("b", 40), strings.Repeat("a", 40)},

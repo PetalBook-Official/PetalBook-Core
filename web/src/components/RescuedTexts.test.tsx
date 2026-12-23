@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { keys } from '@/api/hooks'
 import { dismissRescued, rescuedTexts, rescueText } from '@/lib/rescuedText'
 import { t } from '@/i18n'
 import { RescuedTexts } from './RescuedTexts'
@@ -16,11 +18,21 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 const button = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === label)!
+// The card asks the session whose text it may show.
+function signedInAs(id: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
+  qc.setQueryData(keys.session, { mode: 'accounts', user: { id } })
+  return (
+    <QueryClientProvider client={qc}>
+      <RescuedTexts />
+    </QueryClientProvider>
+  )
+}
 async function show() {
   el = document.createElement('div')
   document.body.append(el)
   root = createRoot(el)
-  await act(async () => root!.render(<RescuedTexts />))
+  await act(async () => root!.render(signedInAs('u')))
 }
 
 describe('text kept in memory when the session ended', () => {

@@ -16,12 +16,12 @@ import {
 } from '@tanstack/react-query'
 import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
-import { forgetTenantClients, mainClientOf } from '@/lib/tenantClient'
+import { forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
 import { browserNotifyOn } from '@/lib/browserNotify'
 import { waitForSaves } from '@/editor/saveController'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { spaceUrls } from '@/lib/urls'
-import { api, ApiError, spaceApi } from './client'
+import { api, ApiError, setTermsNeeded, spaceApi } from './client'
 import { clearPendingMethod } from '@/lib/lastAccount'
 import { signOutTo } from '@/lib/auth'
 import { parseTagColor } from '../lib/tagColors.ts'
@@ -500,18 +500,37 @@ function startOverEverywhere(qc: QueryClient) {
   const main = mainClientOf(qc)
   startOver(qc)
   if (main !== qc) startOver(main)
+  // A read of the session still on its way was asked for the person before. It is called off before the new session is
+  // set, which its answer would else replace.
+  void main.cancelQueries({ queryKey: keys.session })
   forgetTenantClients()
   adoptCurrentTenantId(null)
+  setTermsNeeded(null)
   return main
+}
+
+// Another person signed in in another tab (api/client): the cache starts over, with their session.
+export function applyOtherPerson(qc: QueryClient, session: SessionInfo) {
+  startOverEverywhere(qc).setQueryData<SessionInfo>(keys.session, session)
+}
+
+// The person as an answer to one of their own writes says they are now. It may come after another person signed in: it
+// is then not the session's.
+export function applyUser(qc: QueryClient, user: User) {
+  mainClientOf(qc).setQueryData<SessionInfo>(keys.session, (prev) =>
+    prev?.user?.id === user.id ? { ...prev, user: { ...prev.user, ...user } } : prev,
+  )
 }
 
 // A new picture of the person (or the default again): every place that shows them takes it at once, the session's
 // user, their account, and the lists of people, which are read again.
-export function applyAvatar(qc: QueryClient, avatar: Avatar) {
+export function applyAvatar(qc: QueryClient, id: string, avatar: Avatar) {
   for (const c of new Set([qc, mainClientOf(qc)])) {
-    c.setQueryData<AccountInfo>(keys.account, (prev) => prev && { ...prev, user: { ...prev.user, avatar } })
+    c.setQueryData<AccountInfo>(keys.account, (prev) =>
+      prev?.user.id === id ? { ...prev, user: { ...prev.user, avatar } } : prev,
+    )
     c.setQueryData<SessionInfo>(keys.session, (prev) =>
-      prev?.user ? { ...prev, user: { ...prev.user, avatar } } : prev,
+      prev?.user?.id === id ? { ...prev, user: { ...prev.user, avatar } } : prev,
     )
     void c.invalidateQueries({ queryKey: keys.users })
   }
@@ -564,9 +583,15 @@ export function applySignIn(qc: QueryClient, answer: SignInAnswer) {
 // change of space, and without the key the next render gives a request still on its way the other space's callbacks:
 // its answer would go to that space's cache. With it, the request ends as it was sent (api/spaceWrites.test.ts).
 
+// The requests of a space for what may go on sending after its page has gone: they stay with the organization of the
+// page's client.
+export function useSpaceApiOf(space: string) {
+  const qc = useQueryClient()
+  return useMemo(() => spaceApi(space, tenantOfClient(qc)), [space, qc])
+}
+
 export function useSpaceApi() {
-  const space = useSpaceId()
-  return useMemo(() => spaceApi(space), [space])
+  return useSpaceApiOf(useSpaceId())
 }
 
 // A space that is switched off (or one the list does not show yet) is not asked

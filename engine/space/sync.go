@@ -24,6 +24,10 @@ package space
 //     stays, and theirs is saved next to it as "<name> (conflict copy
 //     <first seven characters of its blob id>)<extension>". One side deleted
 //     it and the other changed it: the changed file stays.
+//   - One side has a file where the other has a folder: the folder keeps the
+//     name and the file, ours or theirs, moves aside. A page goes to "<name>
+//     (conflict copy).md" and is still the same page, but not public; any other
+//     file gets the name a copy of it would have.
 //
 // Locking. Syncs run one at a time (syncer.mu). The fetch and the push run
 // without s.mu, so writes go on meanwhile, but under the committer's run lock
@@ -38,13 +42,17 @@ package space
 // s.mu, then the committer's run lock, as everywhere.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"iter"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -172,7 +180,8 @@ const (
 )
 
 // FileConflict is a file that is not a page that both sides changed
-// differently: Path keeps ours, CopyPath is theirs.
+// differently: Path keeps ours, CopyPath is theirs. Or it is one that made way
+// for a folder: Path is the folder now, CopyPath the file.
 type FileConflict struct {
 	Path     string
 	CopyPath string
@@ -1206,7 +1215,41 @@ func (s *Space) mergeLocked(ctx context.Context, y *syncer, o JoinOptions, base,
 	}
 	sort.Strings(remove)
 
-	s.fixCaseClashes(ctx, repo, head, put, remove, &mres, &res.Conflicts)
+	if len(put) > 0 {
+		tree, err := repo.ListTree(ctx, head)
+		if err != nil {
+			return nil, false, false, fmt.Errorf("could not list the space's files: %w", err)
+		}
+		fixCaseClashes(tree, put, remove, &mres, &res.Conflicts)
+		inBase := func(p string) bool { // of a path of paths or of tree
+			b, _, _ := states(p)
+			return b.id != "" || !affected[p]
+		}
+		has := make(map[string]bool, len(tree))
+		for _, e := range tree {
+			has[e.Path] = true
+		}
+		// The copy that made way on a device before, when the server's file was as
+		// in the base: nobody touched it and the server does not have it.
+		earlier := func(p string) string {
+			b, _, now := states(p)
+			if !o.RemoteIsOurs || !affected[p] || b.id == "" || now.id != "" {
+				return ""
+			}
+			for n := 1; ; n++ {
+				cp := numberedCopy(p, b.id, n)
+				if !has[cp] {
+					return ""
+				}
+				if cb, server, dev := states(cp); affected[cp] && cb.id == "" && server.id == "" && dev == b {
+					return cp
+				}
+			}
+		}
+		if remove, err = s.makeWayForFolders(ctx, repo, tree, paths, inBase, earlier, put, remove, &mres, &fileConflicts); err != nil {
+			return nil, false, false, err
+		}
+	}
 	in := make(map[string]incomingFile, len(put))
 	for p, f := range put {
 		in[p] = incomingFile{id: f.ID, data: f.Data, mode: f.Mode}
@@ -1325,6 +1368,14 @@ func numberedCopy(p, id string, n int) string {
 	return dir + stem + ext
 }
 
+// IsCopyOf reports whether cp is a name that a conflict copy of the file p, which
+// is not a page, gets when its content is the blob id.
+func IsCopyOf(cp, p, id string) bool {
+	one := numberedCopy(p, id, 1)
+	ext := path.Ext(one)
+	return strings.HasPrefix(cp, strings.TrimSuffix(one, ext)) && strings.HasSuffix(cp, ext) && path.Dir(cp) == path.Dir(p)
+}
+
 // conflictPages counts the pages and files that had a conflict.
 func conflictPages(r SyncResult) int {
 	seen := map[string]bool{}
@@ -1359,6 +1410,11 @@ func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head s
 			hit = append(hit, p)
 		}
 	}
+	for d := range foldersOf(maps.Keys(in)) { // a file where a folder comes
+		if fi, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(d))); err == nil && !fi.IsDir() {
+			hit = append(hit, d)
+		}
+	}
 	if len(hit) == 0 {
 		return nil
 	}
@@ -1384,7 +1440,7 @@ func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head s
 	}
 	var clash []string
 	for _, p := range hit {
-		f := in[p]
+		f, isFile := in[p]
 		abs := filepath.Join(s.root, filepath.FromSlash(p))
 		fi, err := os.Lstat(abs)
 		isDir := err == nil && fi.IsDir()
@@ -1413,7 +1469,7 @@ func (s *Space) refuseUntracked(ctx context.Context, repo gitstore.Store, head s
 			}
 			continue
 		}
-		if fi, err := os.Lstat(abs); err == nil && fi.Mode().IsRegular() && f.mode != "120000" {
+		if fi, err := os.Lstat(abs); isFile && err == nil && fi.Mode().IsRegular() && f.mode != "120000" {
 			if data, err := os.ReadFile(abs); err == nil {
 				id := f.id
 				if id == "" {
@@ -1519,7 +1575,23 @@ func (s *Space) refuseCaseClash(ctx context.Context, y *syncer, commit string) e
 		}
 		seen[k] = p
 	}
+	for d := range foldersOf(slices.Values(all)) {
+		if q, ok := seen[page.NameKey(d)]; ok {
+			return syncErr(SyncCase, nil, "the repository has the file %s and the folder %s, which differ only in case, and this computer's files cannot hold both", q, d)
+		}
+	}
 	return nil
+}
+
+// foldersOf is every folder that holds one of the paths, however deep.
+func foldersOf(paths iter.Seq[string]) map[string]bool {
+	dirs := map[string]bool{}
+	for p := range paths {
+		for d := path.Dir(p); d != "." && !dirs[d]; d = path.Dir(d) {
+			dirs[d] = true
+		}
+	}
+	return dirs
 }
 
 // fixCaseClashes renames a file the merge puts when its path differs only in
@@ -1527,23 +1599,16 @@ func (s *Space) refuseCaseClash(ctx context.Context, y *syncer, commit string) e
 // look at, or another file it puts): the later one gets a numbered name, as
 // the merge numbers two pages at one path, and a name conflict is noted. A
 // file system that ignores case would otherwise let one overwrite the other.
-func (s *Space) fixCaseClashes(ctx context.Context, repo gitstore.Store, head string, put map[string]gitstore.MergePut, remove []string, mres *merge.Result, conflicts *[]merge.Conflict) {
-	if len(put) == 0 {
-		return
-	}
-	ours, err := repo.TrackedFiles(ctx, head)
-	if err != nil {
-		s.log.Warn("could not list the files to look for names that differ only in case", "error", err)
-		return
-	}
+// ours is the tree the merge is made on.
+func fixCaseClashes(ours []gitstore.TreeEntry, put map[string]gitstore.MergePut, remove []string, mres *merge.Result, conflicts *[]merge.Conflict) {
 	gone := make(map[string]bool, len(remove))
 	for _, p := range remove {
 		gone[p] = true
 	}
 	fold := make(map[string]string, len(ours)+len(put))
-	for _, p := range ours {
-		if !gone[p] {
-			fold[page.NameKey(p)] = p
+	for _, e := range ours {
+		if !gone[e.Path] {
+			fold[page.NameKey(e.Path)] = e.Path
 		}
 	}
 	ids := map[string]string{}
@@ -1597,4 +1662,149 @@ func (s *Space) fixCaseClashes(ctx context.Context, repo gitstore.Store, head st
 			c.CopyPath = q
 		}
 	}
+}
+
+// makeWayForFolders moves each file aside that has the name of a folder of the
+// merged tree, which no tree can hold: one side has the file and the other the
+// folder. Names are compared as a file system that ignores case does, but a
+// file and a folder that the base had both, on one that does not, stay. ours is
+// the tree the merge is made on, paths what differs. earlier is the copy of such a
+// file that this one takes the place of, "" for none. It returns remove with what
+// else has to go.
+func (s *Space) makeWayForFolders(ctx context.Context, repo gitstore.Store, ours []gitstore.TreeEntry, paths []string, inBase func(p string) bool, earlier func(p string) string,
+	put map[string]gitstore.MergePut, remove []string, mres *merge.Result, files *[]FileConflict) ([]string, error) {
+	gone := make(map[string]bool, len(remove))
+	for _, p := range remove {
+		gone[p] = true
+	}
+	here := make(map[string]bool, len(ours))
+	merged := make(map[string]gitstore.MergePut, len(ours)+len(put))
+	for _, e := range ours {
+		here[e.Path] = true
+		if !gone[e.Path] {
+			merged[e.Path] = gitstore.MergePut{ID: e.ID, Mode: validMode(e.Mode)}
+		}
+	}
+	maps.Copy(merged, put)
+	exact := foldersOf(maps.Keys(merged))
+	folders := make(map[string]bool, len(exact)) // by NameKey
+	for d := range exact {
+		folders[page.NameKey(d)] = true
+	}
+	var clash []string
+	for p := range merged {
+		if folders[page.NameKey(p)] {
+			clash = append(clash, p)
+		}
+	}
+	if len(clash) == 0 {
+		return remove, nil
+	}
+	sort.Strings(clash)
+	was := map[string]bool{} // the folders of the base, by NameKey
+	for d := range foldersOf(func(yield func(string) bool) {
+		for _, e := range ours {
+			if inBase(e.Path) && !yield(e.Path) {
+				return
+			}
+		}
+		for _, p := range paths {
+			if inBase(p) && !yield(p) {
+				return
+			}
+		}
+	}) {
+		was[page.NameKey(d)] = true
+	}
+	taken := make(map[string]string, len(merged))
+	for p := range merged {
+		taken[page.NameKey(p)] = p
+	}
+	for _, p := range clash {
+		if !exact[p] && was[page.NameKey(p)] && (here[p] || slices.Contains(paths, p)) && inBase(p) {
+			continue
+		}
+		f := merged[p]
+		isPage := isPagePath(p) && f.Mode != "120000" && f.Mode != modeGitlink
+		var pageID string
+		if isPage {
+			data := f.Data
+			if f.ID != "" {
+				blobs, err := repo.ReadBlobsByID(ctx, []string{f.ID})
+				if err != nil {
+					return nil, fmt.Errorf("could not read %s: %w", p, err)
+				}
+				data = blobs[f.ID]
+			}
+			pageID = page.Parse(data).Meta().ID()
+			private, err := withPublishOf(data, nil)
+			if err != nil {
+				return nil, fmt.Errorf("could not write the header of %s: %w", p, err)
+			}
+			if !bytes.Equal(private, data) {
+				f.ID, f.Data = "", private
+			}
+		}
+		id := f.ID
+		if id == "" {
+			id = gitstore.BlobID(f.Data)
+		}
+		if !isPage {
+			if q := earlier(p); q != "" && !folders[page.NameKey(q)] {
+				remove = append(remove, q)
+				delete(merged, q)
+				delete(taken, page.NameKey(q))
+			}
+		}
+		// A name nothing has, or that has the very same file already.
+		var np string
+		for n := 1; ; n++ {
+			if np = numberedCopy(p, id, n); isPage {
+				dir, file := path.Split(p)
+				ext := path.Ext(file)
+				np = dir + page.NumberedStem(page.FileStem(strings.TrimSuffix(file, ext)+merge.CopySuffix), n) + ext
+			}
+			k := page.NameKey(np)
+			q, ok := taken[k]
+			if !folders[k] && (!ok || q == np && merged[np].ID == id && merged[np].Mode == f.Mode) {
+				taken[k] = np
+				break
+			}
+		}
+		delete(put, p)
+		if here[p] && !gone[p] {
+			remove = append(remove, p)
+		}
+		if _, ok := merged[np]; !ok {
+			put[np], merged[np] = f, f
+		}
+
+		for i := range mres.Conflicts {
+			c := &mres.Conflicts[i]
+			if c.Path == p {
+				c.Path = np
+			}
+			if c.CopyPath == p {
+				c.CopyPath = np
+			}
+		}
+		told := false
+		for i := range *files {
+			c := &(*files)[i]
+			if c.Path == p {
+				c.Path = np
+			}
+			if c.CopyPath == p {
+				c.CopyPath, told = np, true
+			}
+		}
+		switch {
+		case isPage:
+			mres.Conflicts = append(mres.Conflicts, merge.Conflict{Kind: merge.KindName, ID: pageID, Path: np, Ours: p, Theirs: np})
+		case !told:
+			*files = append(*files, FileConflict{Path: p, CopyPath: np})
+		}
+	}
+	sort.Strings(remove)
+	return remove, nil
 }

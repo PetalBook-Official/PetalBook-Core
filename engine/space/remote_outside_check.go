@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"petalbook.app/core/engine/gitstore"
@@ -46,7 +47,8 @@ type changeContent struct {
 // files, byGit (nil otherwise) knows them, and a file that is one of the
 // contents git may have been writing, whole or in part, as a checkout writes
 // it, is the change's own. So is a folder where the move has a file or a
-// submodule on one side only, unless it holds a file of somebody else's.
+// submodule on one side only, unless it holds a file of somebody else's or one
+// that is kept.
 // So is a link to where the move has one, and a file that differs from to only
 // in the mode that the move changes.
 // Nothing is followed: any other link, or anything that is not a regular file,
@@ -154,6 +156,22 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 		if fi != nil && !absent {
 			keptInfo = append(keptInfo, fi)
 		}
+	}
+	if byGit != nil && len(keep) > 0 {
+		// A folder comes before its files here, so only now it is known whether one
+		// of them is kept: git would take it away to put a file at the folder's place.
+		holds := map[string]bool{}
+		for _, p := range keep {
+			for d := path.Dir(p); d != "." && !holds[d]; d = path.Dir(d) {
+				holds[d] = true
+			}
+		}
+		restore = slices.DeleteFunc(restore, func(p string) bool {
+			if holds[p] {
+				log.Warn("a file is not put back: a folder with a file changed outside PetalBook is at its place", "path", p)
+			}
+			return holds[p]
+		})
 	}
 	if len(folded) > 0 && len(keptInfo) > 0 {
 		n := 0

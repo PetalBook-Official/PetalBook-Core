@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
   useState,
@@ -15,9 +16,18 @@ import { toast } from 'sonner'
 import { api, ApiError, onTenantGate } from '@/api/client'
 import { keys, useSession } from '@/api/hooks'
 import type { TenantVerify } from '@/api/types'
+import { randomId } from '@/api/writeIds'
 import { adoptCurrentTenantId, HOME_TENANT } from '@/lib/currentTenant'
 import { hostNav, moveTo, originOf, type Move } from '@/lib/orgHost'
-import { addressFor, addressSettled, addressSlug, parseAddress, settleAddress, writeAddressOrg } from '@/lib/orgAddress'
+import {
+  addressFor,
+  addressSettled,
+  addressSlug,
+  parseAddress,
+  rewriteAddress,
+  settleAddress,
+  writeAddressOrg,
+} from '@/lib/orgAddress'
 import { mainClientOf, tenantClient } from '@/lib/tenantClient'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
@@ -149,13 +159,14 @@ function Provider({ children }: { children: ReactNode }) {
   // Where the tab was, while it is still one of the person's places, else the one the server says (their last choice,
   // or the organization they administer).
   const fallback = known(kept) ? kept! : known(user.current) ? user.current! : HOME_TENANT
-  const slug = addressSlug()
+  const slug = addressSlug(location.key)
   const named = slug === null ? undefined : places.find((p) => !p.home && p.slug === slug)
   const notFound = slug !== null && !named
   const onSpace = location.pathname === '/s' || location.pathname.startsWith('/s/')
   const current = named ? named.id : slug !== null || onSpace || !addressSettled() ? fallback : HOME_TENANT
-  // Set before the children render: their requests carry it, and their addresses.
-  adoptCurrentTenantId(current)
+  // The requests carry it from the commit on, before any effect of the new organization's pages: not while rendering,
+  // where the pages of the one before may still be at work.
+  useInsertionEffect(() => adoptCurrentTenantId(current))
   const herePlace = places.find((p) => p.id === current)
   const wanted = herePlace && !herePlace.home ? herePlace.slug : null
   writeAddressOrg(wanted)
@@ -212,10 +223,20 @@ function Provider({ children }: { children: ReactNode }) {
     if (handing.current) return
     handing.current = true
     setSwitching(true)
-    if (m.kind === 'go') return hostNav.assign(m.url)
+    // The browser asks for a page that does not want to be left. If the person stays, the place can be chosen again.
+    const assign = (url: string) => {
+      const stayed = () =>
+        setTimeout(() => {
+          handing.current = false
+          setSwitching(false)
+        })
+      window.addEventListener('beforeunload', stayed, { once: true })
+      hostNav.assign(url)
+    }
+    if (m.kind === 'go') return assign(m.url)
     api
       .handoff(m.host)
-      .then(({ url }) => hostNav.assign(url))
+      .then(({ url }) => assign(url))
       .catch((e: unknown) => {
         handing.current = false
         setSwitching(false)
@@ -224,26 +245,48 @@ function Provider({ children }: { children: ReactNode }) {
   }, [])
   const hostOf = useCallback((place: Place) => moveTo(place, sessionHost), [sessionHost])
 
-  // Entering a place: the address of its own, and the server told for plain links.
+  // A change of organization is one navigation that carries the new address (the router's mask): a page that asks before
+  // it is left is asked first, and the tab changes only when the router arrives. A refusal changes nothing.
+  // The location it arrives at says which choice it is, so that another way there is not taken for it.
+  const entering = useRef<string | null>(null)
+  const go = useCallback(
+    (place: Place, path: string) => {
+      entering.current = randomId()
+      void navigate(path, {
+        mask: addressFor(place.home ? null : place.slug, path),
+        state: { entering: entering.current },
+      })
+    },
+    [navigate],
+  )
+  // Arrived: the server remembers the choice for plain links (a request without the header).
+  useEffect(() => {
+    const arrived = (location.state as { entering?: string } | null)?.entering
+    if (!arrived || arrived !== entering.current) return
+    entering.current = null
+    setSwitching(true)
+    api
+      .setSessionTenant(current)
+      .catch((e: unknown) => {
+        // The terms page says why.
+        if (e instanceof ApiError && e.code === 'terms_required') return
+        // A 404 says the person is no longer there, and so does the session; else only the choice was not kept.
+        const gone = e instanceof ApiError && e.status === 404
+        toast.error(gone ? t.tenantSwitcher.failed : t.tenantSwitcher.notRemembered)
+      })
+      .finally(() => setSwitching(false))
+  }, [location.key, location.state, current])
+
+  // Entering a place: the address of its own.
   const enter = useCallback(
     (id: string) => {
       const place = places.find((p) => p.id === id)
       if (!place) return
       const away = hostOf(place)
       if (away) return move(away)
-      setSwitching(true)
-      adoptCurrentTenantId(id)
-      writeAddressOrg(place.home ? null : place.slug)
-      setKept(id)
-      navigate('/')
-      // The server remembers the choice for plain links (a request without the header). A refusal means the person is
-      // no longer there: the session says so.
-      api
-        .setSessionTenant(id)
-        .catch(() => toast.error(t.tenantSwitcher.failed))
-        .finally(() => setSwitching(false))
+      go(place, '/')
     },
-    [places, navigate, hostOf, move],
+    [places, go, hostOf, move],
   )
 
   // The organization whose verification step is open as a dialog: the person chose it in the switcher, and it asks
@@ -286,14 +329,10 @@ function Provider({ children }: { children: ReactNode }) {
     setAsking(null)
     // On an organization's host the account is on the app's.
     if (sessionHost) return move({ kind: 'go', url: originOf(sessionHost.app, '/settings/security') })
-    if (current !== HOME_TENANT) {
-      adoptCurrentTenantId(HOME_TENANT)
-      writeAddressOrg(null)
-      setKept(HOME_TENANT)
-      void api.setSessionTenant(HOME_TENANT).catch(() => undefined)
-    }
-    navigate('/settings/security')
-  }, [current, navigate, sessionHost, move])
+    const home = places.find((p) => p.home)!
+    if (current !== HOME_TENANT) return go(home, '/settings/security')
+    void navigate('/settings/security')
+  }, [current, places, go, navigate, sessionHost, move])
 
   const asked = asking === null ? undefined : places.find((p) => p.id === asking)
 
@@ -315,20 +354,10 @@ function Provider({ children }: { children: ReactNode }) {
       if (id === current || !place) return
       const away = hostOf(place)
       if (away) return move(away)
-      if (addressSlug() !== null) {
-        const to = place.home ? null : place.slug
-        writeAddressOrg(to)
-        const { path } = parseAddress(window.location.pathname)
-        window.history.replaceState(
-          window.history.state,
-          '',
-          addressFor(to, path) + window.location.search + window.location.hash,
-        )
-      }
-      adoptCurrentTenantId(id)
+      if (addressSlug(location.key) !== null) rewriteAddress(location.key, place.home ? null : place.slug)
       setKept(id)
     },
-    [current, places, hostOf, move],
+    [current, places, hostOf, move, location.key],
   )
   // The address is the browser's, written outside React (adopt writes it, then moves the tab): an effect's work.
   useEffect(() => {
