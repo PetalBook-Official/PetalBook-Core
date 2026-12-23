@@ -13,6 +13,7 @@ import (
 func testHider(open map[string]string) Hider {
 	return Hider{
 		Page: func(p, _ string) string { return open[p] },
+		File: func(rel string) bool { return strings.HasSuffix(rel, ".png") },
 		Code: func(s string) string { f := fnv.New32a(); f.Write([]byte(s)); return fmt.Sprintf("c%08x", f.Sum32()) },
 	}
 }
@@ -35,6 +36,9 @@ func TestHiderReplacesEveryTargetInTheSpace(t *testing.T) {
 		"an attachment":       {`![a](../../assets/01JX/a%20b.png)`, `![a](/assets/01JX/a%20b.png)`},
 		"a rooted attachment": {`![a](/assets/01JX/a.pdf#page=3)`, `![a](/assets/01JX/a.pdf#page=3)`},
 		"a file elsewhere":    {`![a](pay.png)`, `![a](/_/` + code("file\x00HR/Plans/pay.png") + `/pay.png)`},
+		"a folder":            {`[a](../../HR/v1.Layoffs)`, `[a](hidden:` + code("other\x00../../HR/v1.Layoffs") + `)`},
+		"the app's address":   {`[a](/s/01JD3K8Q7Z/p/01JAAAAAAA)`, `[a](hidden:` + code("other\x00/s/01JD3K8Q7Z/p/01JAAAAAAA") + `)`},
+		"a file that is gone": {`[a](../Whom.docx)`, `[a](hidden:` + code("other\x00../Whom.docx") + `)`},
 		"outside":             {`[a](https://example.com/HR/x.md) <https://x.org> [b](mailto:a@b.c) [c](#here)`, `[a](https://example.com/HR/x.md) <https://x.org> [b](mailto:a@b.c) [c](#here)`},
 		"leaves the space":    {`[a](../../../../HR/x.md)`, `[a](hidden:` + code("other\x00../../../../HR/x.md") + `)`},
 		"a hidden file":       {`[a](../.git/config)`, `[a](hidden:` + code("other\x00../.git/config") + `)`},

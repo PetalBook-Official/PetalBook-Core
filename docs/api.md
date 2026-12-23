@@ -3212,7 +3212,8 @@ the switch `site` here, not a second access:
 - `PUT …/pages/{id}/publish` does the same change: `publish: true` also opens the page to `anyone` and makes the link;
   `publish: false` takes it off the site and leaves the access.
 - What is taken off the site another way (a pull, a restore from the bin, the space's own switch) stays open by its link.
-- The public site and GitHub Pages need `sharing.maxOpen: anyone` beside their own settings.
+- The public site and GitHub Pages need `sharing.maxOpen: anyone` beside their own settings. While it is stricter,
+  `publish: true` is `409 setting_restricted`.
 - An administrator's takedown stops the links of the space's pages too, and lifting it brings them back.
 
 ### The routes of the link
@@ -3260,13 +3261,15 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 
 - It is the last commit, with its title, text, cover (`""` for none) and date. Nothing else of the header, not who edited
   it, not its folder, and no draft. `rev` is the page's.
-- `space` is `{"id", "name"}` for a person who stands in its organization, and `null` for everybody else.
+- `space` is `{"id", "name"}` for a person who stands in its organization, with a session that has passed the
+  organization's own verification, and `null` for everybody else.
+- `title` is `""` for a page without one; a client shows its own words for that.
 - `body` is the page's Markdown with every destination that names something of the space replaced; the words stay:
   - **a link to a page** gets the destination `hidden:{code}`. When the reader can open that page, the link keeps the
     page's id as its title and the id is in `openLinks`; otherwise it has no id, and a client shows the words as text. At
     most 200 links are looked up; the others are hidden;
   - **a file** under `assets/` is `/assets/…`; any other file of the space is `/_/{code}/{name}`. Both are used as they
-    are under `files/`. `cover` has the same form, or is an `http(s)` address;
+    are under `files/`. Any other address (a folder, one of the app, a file that is gone) is `hidden:{code}` too. `cover` has the same form, or is an `http(s)` address;
   - an address outside the space stays.
   A `code` is the same for the same target in every answer of the space, and tells nothing of it.
 - A person who can read the space gets `{"redirect": "/s/{space}/p/{id}"}` and nothing else.
@@ -3289,7 +3292,8 @@ person opened by a link in that organization's spaces, but not a block. The addr
 at once; a link they still have works as for any outsider. The plan of a removal
 (`GET …/members/{id}/removal`) and of leaving (`GET /api/account/tenants/{tenant}/leave`) has `openedByLink`:
 `{"count": 3, "pages": [{"space", "spaceName", "page", "title"}]}`, at most 50 pages, the last opened first, so that the
-links can be replaced. `title` is `""` when the caller cannot read the space.
+links can be replaced. In the plan of a removal `title` is `""` when the caller cannot read the space; the plan of
+leaving has the titles, since the person leaving has read them.
 
 ### Cost
 

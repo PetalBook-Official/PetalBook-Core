@@ -22,6 +22,11 @@ type Hider struct {
 	// Code is a short text that stands for a target: the same for the same
 	// target, and saying nothing of it. Letters, digits, - and _ only.
 	Code func(target string) string
+	// File says whether there is a file at rel, outside assets/. A destination
+	// that is no file (a folder, an address of the app, a file that is gone) is
+	// hidden whole, for its last part names something else than a file of this
+	// page. Without it none is taken for a file.
+	File func(rel string) bool
 }
 
 // Where the files outside assets/ are, as the reader sees them.
@@ -155,7 +160,7 @@ func (h Hider) dest(dest, id, folder string, files map[string]string) (out, open
 		}
 		return out, open, true
 	}
-	if rel, ok := publish.ResolveFile(folder, d); ok {
+	if rel, ok := publish.ResolveFile(folder, d); ok && (strings.HasPrefix(rel, assetsDir) || h.File != nil && h.File(rel)) {
 		suffix := ""
 		if i := strings.IndexAny(d, "#?"); i >= 0 && plainSuffix.MatchString(d[i:]) {
 			suffix = d[i:]
