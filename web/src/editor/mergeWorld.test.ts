@@ -231,7 +231,14 @@ async function run(seed: number, apart: boolean): Promise<'done' | 'asked'> {
     body = plan.kind === 'file' ? p.body : (plan.content.markdown ?? p.body)
     edited = plan.kind !== 'file'
     log.push(`shown ${JSON.stringify(body)}`)
-    if (plan.kind === 'conflict') question()
+    if (plan.kind === 'conflict') {
+      // The icon set twice while the text is on an older rev: the draft says the first, the file the second. That is
+      // asked about, though it need not be; anything else in the draft has to merge.
+      const d = s.draft
+      const icon = s.file.meta.icon
+      allowed ||= !!d && d.meta.icon !== icon && !!s.merged(d.baseRev, { ...d, meta: { ...d.meta, icon } })
+      question()
+    }
   }
   const open = () => {
     const { draft, ...page } = s.get()
@@ -258,8 +265,6 @@ async function run(seed: number, apart: boolean): Promise<'done' | 'asked'> {
         // Nothing says what became of a store that was never answered and is no draft there: it may be in the
         // file, and since taken out of it.
         allowed ||= lost && !s.draft
-        // An icon set in an earlier visit is in the header kept with the text, and was changed again since.
-        allowed ||= plan.kind === 'local' && !!fields.others?.icon
         // Nor what the text was that an earlier visit stored, when the server applied it at once.
         allowed ||= plan.kind === 'local' && !!draft?.merged
         question()
@@ -449,6 +454,6 @@ describe('two people in one page', () => {
       // Not by asking all the time.
       expect(ends.done / seeds.length).toBeGreaterThan(apart ? 0.6 : 0.1)
     },
-    60_000,
+    Math.max(60_000, Number(process.env.MERGE_RUNS ?? 0) * 60),
   )
 })

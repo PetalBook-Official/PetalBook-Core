@@ -30,7 +30,8 @@
 //               the version known.draftVersion: the server applied our own last
 //               draft (others may have saved the file since)
 //   fileOurs    the server file's whole content is in known.ours
-//   draftOurs   the server draft's whole content and base rev are in known.ours
+//   draftOurs   the server draft's whole content and base rev are in known.ours, or
+//               it is the version known.draftVersion
 //   behind      the server shows its draft merged with what others saved since, so
 //               its content is nobody's, and that draft's edits are all in the
 //               editor's text: the text comes after it
@@ -162,9 +163,11 @@ export function reconcile(known: Known, server: ServerView, editor: EditorView):
   const fileOurs = known.ours.some((o) => o.digest === fileDigest)
   const d = server.draft
   const draftDigest = d ? contentDigest(d) : ''
-  const draftOurs = d !== null && known.ours.some((o) => o.baseRev === d.baseRev && o.digest === draftDigest)
+  const sameText = d !== null && known.ours.some((o) => o.baseRev === d.baseRev && o.digest === draftDigest)
 
-  if (d?.merged && !draftOurs && known.mark && contains(known.mark, markOfVersion(d.version))) return { kind: 'behind' }
+  if (d?.merged && !sameText && known.mark && contains(known.mark, markOfVersion(d.version))) return { kind: 'behind' }
+  // By its version as well: a draft shown merged has another content and base than the same draft as it is stored.
+  const draftOurs = sameText || (d !== null && d.version === known.draftVersion)
   // (A text that lacks what the file has is weighed against it whatever becomes of the other draft.)
   if (d && !draftOurs)
     return { kind: 'conflict-draft', afterFile: d.stale || (moved && !fileOurs) || known.textBase !== undefined }

@@ -201,6 +201,13 @@ describe('a page that others saved while the text is on an older file', () => {
     expect(reconcile(known(), server(true, false, 'none'), undone).kind).toBe('conflict-file')
     expect(reconcile(known(), server(true, false, 'foreign'), undone).kind).toBe('conflict-draft')
   })
+  it('a draft shown merged is still ours when a refused delete answers with it as it was stored', () => {
+    const v = server(true, false, 'foreign')
+    const mine = { ...known(), draftVersion: v.draft!.version }
+    expect(reconcile(mine, v, { ...noEdit, undone: true })).toEqual({ kind: 'behind' })
+    // Another version is another text, whatever went before it.
+    expect(reconcile({ ...known(), draftVersion: 'v0' }, v, { ...noEdit, undone: true }).kind).toBe('conflict-draft')
+  })
   it('a store on that rev that came back stale is a conflict, not stored again', () => {
     expect(reconcile({ ...known(), textBase: 'r1' }, server(false, false, 'ours-stale'), noEdit).kind).toBe(
       'conflict-file',
