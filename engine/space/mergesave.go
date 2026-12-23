@@ -1,0 +1,243 @@
+package space
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"petalbook.app/core/engine/merge"
+	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/osfile"
+)
+
+// --- merging a save with what others saved meanwhile -----------------------------
+//
+// A save whose base the file has left for another reason than the service's own
+// rewrites (rebase.go) is merged with the file: engine/merge.Save, which says no
+// wherever a person has to look, and then the save is the *ConflictError it
+// would be without this. Nothing here runs for a save whose base is current.
+//
+// The merge needs the text both sides started from. A rev is the id of a Git
+// blob, so a base that was committed is read from Git. One text a client goes
+// on from never was: what it sent in a save that was merged (Page.TextRev),
+// since the file got the merge. That text is kept in a file of the state
+// directory for a day, at most keptBases of a page. A base found in neither
+// place is a conflict; nothing is guessed.
+
+const (
+	keptBases    = 20
+	keptBasesFor = 24 * time.Hour
+	// A draft on an old base is merged at every store, so the last bases read
+	// stay in memory.
+	basesInMemory  = 4
+	baseMemoryText = 1 << 20
+	baseReadTime   = 10 * time.Second
+)
+
+type mergeBases struct {
+	dir string
+
+	mu  sync.Mutex
+	mem []baseText // the one used last at the end
+}
+
+type baseText struct {
+	id, rev string
+	data    []byte
+}
+
+func openMergeBases(stateDir string) *mergeBases {
+	b := &mergeBases{dir: filepath.Join(stateDir, "merge-bases")}
+	b.prune("")
+	return b
+}
+
+func (b *mergeBases) file(id, rev string) string { return filepath.Join(b.dir, id+"-"+rev) }
+
+// keep remembers data, a text of page id that is in no commit, as a base.
+// Without it a later save on it is a conflict, so a failure costs a question.
+func (b *mergeBases) keep(id string, data []byte) error {
+	if !page.ValidID(id) {
+		return nil
+	}
+	if err := os.MkdirAll(b.dir, 0o755); err != nil {
+		return err
+	}
+	if err := writeAtomic(b.file(id, page.Rev(data)), data); err != nil {
+		return err
+	}
+	b.prune(id)
+	return nil
+}
+
+// kept is a text keep has stored, nil when it is not there, too old or damaged.
+func (b *mergeBases) kept(id, rev string) []byte {
+	if !page.ValidID(id) {
+		return nil
+	}
+	name := b.file(id, rev)
+	fi, err := os.Stat(name)
+	if err != nil || time.Since(fi.ModTime()) > keptBasesFor {
+		return nil
+	}
+	data, err := osfile.ReadFile(name)
+	if err != nil || page.Rev(data) != rev {
+		return nil
+	}
+	return data
+}
+
+// prune removes the texts that are too old, and the oldest of page id beyond
+// keptBases.
+func (b *mergeBases) prune(id string) {
+	files, err := os.ReadDir(b.dir)
+	if err != nil {
+		return
+	}
+	type old struct {
+		name string
+		at   time.Time
+	}
+	var own []old
+	for _, f := range files {
+		fi, err := f.Info()
+		if err != nil {
+			continue
+		}
+		if time.Since(fi.ModTime()) > keptBasesFor {
+			os.Remove(filepath.Join(b.dir, f.Name()))
+		} else if id != "" && strings.HasPrefix(f.Name(), id+"-") {
+			own = append(own, old{f.Name(), fi.ModTime()})
+		}
+	}
+	sort.Slice(own, func(i, j int) bool { return own[i].at.After(own[j].at) })
+	for i := keptBases; i < len(own); i++ {
+		os.Remove(filepath.Join(b.dir, own[i].name))
+	}
+}
+
+func (b *mergeBases) recall(id, rev string) []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i, t := range b.mem {
+		if t.id == id && t.rev == rev {
+			b.mem = append(append(b.mem[:i:i], b.mem[i+1:]...), t)
+			return t.data
+		}
+	}
+	return nil
+}
+
+func (b *mergeBases) remember(id, rev string, data []byte) {
+	if len(data) > baseMemoryText {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.mem) >= basesInMemory {
+		b.mem = b.mem[1:]
+	}
+	b.mem = append(b.mem[:len(b.mem):len(b.mem)], baseText{id, rev, data})
+}
+
+// needBase is a save that found, under the lock, that it needs the text its
+// base had: it is read outside the lock, and the save made again.
+type needBase struct{}
+
+func (needBase) Error() string { return "the text of the base has to be read first" }
+
+// mergeBase is page id's file as it was at rev, nil when it is not known. It
+// never waits for the network: a text a partial clone does not have is not known.
+func (s *Space) mergeBase(id, rev string) []byte {
+	if len(rev) != 40 || !isCommitID(rev) || s.cm == nil {
+		return nil
+	}
+	if data := s.mb.recall(id, rev); data != nil {
+		return data
+	}
+	data := s.mb.kept(id, rev)
+	if data == nil {
+		ctx, cancel := context.WithTimeout(s.ctx, baseReadTime)
+		defer cancel()
+		repo := s.cm.git.r()
+		// Any blob of the repository can be named: its size is asked first.
+		sizes, err := repo.BlobSizes(ctx, []string{rev})
+		if err != nil {
+			s.log.Warn("could not look for the base of a save; the person is asked", "error", err)
+			return nil
+		}
+		if size, ok := sizes[rev]; !ok || size > merge.MaxText {
+			return nil
+		}
+		got, err := repo.ReadBlobsByID(ctx, []string{rev})
+		if err != nil {
+			s.log.Warn("could not read the base of a save; the person is asked", "error", err)
+			return nil
+		}
+		data = got[rev]
+	}
+	if page.Parse(data).Meta().ID() != id {
+		return nil // a file of another page
+	}
+	s.mb.remember(id, rev, data)
+	return data
+}
+
+// mergedSave is a save brought onto the file as it is now.
+type mergedSave struct {
+	meta page.Meta
+	body string
+	// sent is the page file as the caller's header and body make it on their
+	// base: what the caller goes on from.
+	sent []byte
+}
+
+// mergeSave merges the header and body of a save based on the text base (at
+// baseRev) with data, the page's file now, at rel. ok is false when the person
+// has to be asked. Nothing is written.
+func (s *Space) mergeSave(id, rel, baseRev string, base, data []byte, reqMeta page.Meta, body string) (m mergedSave, ok bool, err error) {
+	if base == nil {
+		return m, false, nil
+	}
+	theirs := page.Parse(base)
+	meta, err := saveMeta(id, theirs.Meta(), reqMeta)
+	if err != nil {
+		return m, false, err
+	}
+	if !page.MetaEqual(meta, theirs.Meta()) {
+		if err := theirs.SetMeta(meta); err != nil {
+			return m, false, invalidf("%v.", err)
+		}
+	}
+	theirs.SetBody(body)
+	m.sent = theirs.Bytes()
+	// What the service writes by itself (links rewritten since the base, the
+	// ids it gives links) is nobody's edit: both have it.
+	steps := s.rb.chain(id, baseRev)
+	own := func(data []byte) *page.Doc { return page.Parse(s.withIDs(rel, s.rebaseFile(steps, data))) }
+	m.meta, m.body, ok = merge.Save(own(base), page.Parse(data), own(m.sent))
+	return m, ok, nil
+}
+
+// MergeDraft is Rebase for a draft whose base the file has left because someone
+// changed it: ok is true when saving the draft would merge it with the file, and
+// meta and body are then the draft's as they would be saved. Nothing is written.
+func (s *Space) MergeDraft(id, baseRev string, meta page.Meta, body string) (rev string, newMeta page.Meta, newBody string, ok bool) {
+	rel, data, _, err := s.load(id, true)
+	if err != nil {
+		return "", nil, "", false
+	}
+	rev = page.Rev(data)
+	if rev == baseRev {
+		return "", nil, "", false
+	}
+	m, ok, err := s.mergeSave(id, rel, baseRev, s.mergeBase(id, baseRev), data, meta, body)
+	if err != nil || !ok {
+		return "", nil, "", false
+	}
+	return rev, m.meta, m.body, true
+}
