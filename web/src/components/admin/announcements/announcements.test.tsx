@@ -113,7 +113,10 @@ describe('the administration of announcements', () => {
       rev: 1,
     })
     expect(dialogOf()!.textContent).toContain(tan.send.title(2))
-    expect(dialogOf()!.querySelector('[data-slot="announcement-hosts"]')!.textContent).toContain('status.example.com')
+    // An address is words, not a box: only the number of people is a field.
+    const hosts = dialogOf()!.querySelector('[data-slot="announcement-hosts"]')!
+    expect(hosts.textContent).toContain('status.example.com')
+    expect([hosts, ...hosts.querySelectorAll('*')].some((el) => /(^|\s)border(\s|$)/.test(el.className))).toBe(false)
     expect(submit().disabled).toBe(true)
     await type(count(), '1')
     expect(submit().disabled).toBe(true)

@@ -1844,8 +1844,8 @@ decided by `auditlog.IsSensitive`, never when it is read). Always sensitive:
 `emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
 `provider_created`, `provider_changed`, `provider_deleted`,
 `tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted`,
-`provider_saml_key`, `tenant_provider_saml_key`
-and `password_set_by_admin`. By the row's detail: `member_changed` when the role
+`provider_saml_key`, `tenant_provider_saml_key`,
+`announcement_sent` and `password_set_by_admin`. By the row's detail: `member_changed` when the role
 goes to or from `admin`, `user_changed` when the change names `siteAdmin`,
 `user_created` as an administrator, `domain_changed` when the sign-in provider
 the domain routes to changes, and `setting_changed` for a key of `signin.`.

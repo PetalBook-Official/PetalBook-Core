@@ -109,13 +109,17 @@ export function SendDialog({
           {p.hosts.length > 0 && (
             <div className="grid gap-1" data-slot="announcement-hosts">
               <p>{tan.send.hosts}</p>
-              <ul className="max-h-24 overflow-y-auto rounded-lg border px-3 py-1.5">
-                {p.hosts.map((h) => (
-                  <li key={h} className="break-all">
-                    {h}
-                  </li>
-                ))}
-              </ul>
+              {p.hosts.length === 1 ? (
+                <p className="font-medium break-all">{p.hosts[0]}</p>
+              ) : (
+                <ul className="max-h-24 list-disc overflow-y-auto pl-5">
+                  {p.hosts.map((h) => (
+                    <li key={h} className="font-medium break-all">
+                      {h}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
           <p className="text-muted-foreground">{tan.send.final}</p>
