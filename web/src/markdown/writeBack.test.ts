@@ -9,6 +9,15 @@ type Child = string | DocJSON
 const inline = (c: Child[]) => c.map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x))
 const p = (...c: Child[]): DocJSON => ({ type: 'paragraph', ...(c.length ? { content: inline(c) } : {}) })
 const doc = (...content: DocJSON[]): DocJSON => ({ type: 'doc', content })
+const li = (...content: DocJSON[]): DocJSON => ({ type: 'listItem', content })
+const ul = (...content: DocJSON[]): DocJSON => ({ type: 'bulletList', content })
+const task = (...content: DocJSON[]): DocJSON => ({
+  type: 'taskList',
+  content: [{ type: 'taskItem', attrs: { checked: false }, content }],
+})
+const quote = (...content: DocJSON[]): DocJSON => ({ type: 'blockquote', content })
+const note = (...content: DocJSON[]): DocJSON => ({ type: 'footnoteDef', attrs: { id: '1' }, content })
+const noteRef: DocJSON = { type: 'footnoteRef', attrs: { id: '1' } }
 
 // Writes the document, and checks that nothing changes when it is read and written again.
 function saved(document: DocJSON): string {
@@ -76,5 +85,68 @@ describe('an email address that Markdown takes only without angle brackets', () 
   it('does not add to a file that already has brackets too many', () => {
     const once = saved(fromMarkdown('<<root@web_1.local>>'))
     expect(once.replaceAll('\\', '')).toBe('<<root@web_1.local>>\n')
+  })
+})
+
+describe('a display formula with line breaks at the start of a line', () => {
+  const tex = '\\begin{aligned}\n    a\n    \\end{aligned}'
+  const math = (value: string): DocJSON => ({ type: 'mathInline', attrs: { value, display: true } })
+  const within = (first: string, rest: string, text: string) =>
+    text
+      .split('\n')
+      .map((line, i) => (i === 0 ? first + line : line ? rest + line : rest.trimEnd()))
+      .join('\n')
+
+  it.each([
+    ['text', `so\n    $$${tex}$$\n\nafter`],
+    ['text, and an empty formula', 'n\n    $$\n    $$\n\nafter'],
+    ['a hard break', `so\\\n    $$${tex}$$ x\n\nafter`],
+  ])('keeps the indent that makes it part of the line before (%s)', (_, text) => {
+    for (const source of [
+      text,
+      within('- ', '  ', text),
+      within('- [ ] ', '  ', text),
+      within('> ', '> ', text),
+      `x[^1]\n\n${within('[^1]: ', '    ', text)}`,
+    ])
+      expect(saved(fromMarkdown(source))).toBe(`${source}\n`)
+  })
+
+  it('stays inside its paragraph where nothing stands before it', () => {
+    const first = [p(math(tex), ' x'), p('after')]
+    const written = `[]()$$${tex}$$ x\n\nafter`
+    expect(saved(doc(...first))).toBe(`${written}\n`)
+    expect(saved(doc(ul(li(...first), li(p('z')))))).toBe(`${within('- ', '  ', written)}\n\n- z\n`)
+    expect(saved(doc(quote(...first), p('z')))).toBe(`${within('> ', '> ', written)}\n\nz\n`)
+    expect(saved(doc(p('x', noteRef), note(...first)))).toBe(`x[^1]\n\n${within('[^1]: ', '    ', written)}\n`)
+    expect(saved(doc(p(math('\n    ')), p('after')))).toBe('[]()$$\n    $$\n\nafter\n')
+    const heading: DocJSON = { type: 'heading', attrs: { level: 1 }, content: first[0].content }
+    expect(saved(doc(heading, p('z')))).toMatch(/^\[\]\(\)\$\$\\begin/)
+  })
+
+  it('needs nothing in a task, whose box stands before it', () => {
+    expect(saved(doc(task(p(math('a\nb')), p('after'))))).toBe('- [ ] $$a\n  b$$\n\n  after\n')
+  })
+
+  it('stays on one line in a table cell', () => {
+    const cell = (type: string, ...c: Child[]): DocJSON => ({
+      type: 'tableRow',
+      content: [{ type, content: [p(...c)] }],
+    })
+    const table = doc({ type: 'table', content: [cell('tableHeader', 'h'), cell('tableCell', math('a\nb'))] }, p('z'))
+    expect(toMarkdown(table)).toBe('| h |\n| --- |\n| $$a b$$ |\n\nz\n')
+  })
+
+  it('does not open a block with its closing dollar signs', () => {
+    const written = toMarkdown(doc(p('x ', math('a\n')), p('after')))
+    expect(written).toBe('x $$a\n    $$\n\nafter\n')
+    expect(saved(fromMarkdown(written))).toBe(written)
+    // A dollar sign later in the line keeps it from being a block.
+    expect(saved(fromMarkdown('x $$a\n$$ costs 5$'))).toBe('x $$a\n$$ costs 5$\n')
+  })
+
+  it('is written as before where no block could open', () => {
+    for (const text of ['x $$a\nb$$ y', '$$a$b\nc$$ y', '$$a$$ y', '**$$a\nb$$** y'])
+      expect(saved(fromMarkdown(text))).toBe(`${text}\n`)
   })
 })

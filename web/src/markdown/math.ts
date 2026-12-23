@@ -250,6 +250,36 @@ const reads = (value: string, display: boolean, digitNext = false) => {
   return mathSpanEnd(digitNext ? text + '5' : text, 0) === text.length && !/\r?\n[ \t]*\r?\n/.test(value)
 }
 
+// Whether a dollar sign is written after `node` on its line. Two dollar signs at the start of a line open a block
+// formula only when no other follows on that line.
+function dollarFollows(node: MdNode, parent: MdNode): boolean {
+  const siblings = parent?.children ?? []
+  for (const next of siblings.slice(siblings.indexOf(node) + 1)) {
+    if (next.type === 'break') return false
+    if (next.type === 'inlineMath' || next.type === 'escapedDollar') return true
+    const text: string = next.type === 'text' ? next.value : JSON.stringify(next)
+    if (/^[^\r\n]*\$/.test(text)) return true
+    if (/[\r\n]/.test(text)) return false
+  }
+  return false
+}
+
+// A `$$` formula with line breaks, so written that neither its first nor its last line opens a block formula, which
+// would take all that follows into it.
+function severalLines(node: MdNode, parent: MdNode, info: any): string {
+  let value: string = node.value
+  // The end: four spaces keep the line part of the paragraph, and in TeX they are one space, as the line break is.
+  if (/[\r\n] {0,3}$/.test(value) && !dollarFollows(node, parent)) value = value.replace(/ *$/, '    ')
+  const out = `$$${value}$$`
+  const lineStart = !node.afterBox && (info.before === '' || /[\r\n]$/.test(info.before))
+  if (!lineStart || /^[^\r\n]*\$/.test(value)) return out
+  // The start: four spaces again after a line of the paragraph. As its first line that would be code, so there an
+  // empty link, which leaves nothing in the page, stands before the formula.
+  const previous = parent?.children?.[parent.children.indexOf(node) - 1]
+  const continues = previous?.type === 'break' || (previous?.type === 'text' && /[\r\n]$/.test(previous.value))
+  return (continues ? '    ' : '[]()') + out
+}
+
 function inlineMath(node: MdNode, parent: MdNode, state: any, info: any): string {
   const value: string = node.value ?? ''
   const display = Boolean(node.display)
@@ -260,7 +290,7 @@ function inlineMath(node: MdNode, parent: MdNode, state: any, info: any): string
   // follows is written with two dollar signs, which do not mind.
   const form = reads(value, display, digitNext) ? display : !display && reads(value, true) ? true : null
   if (form !== null) {
-    const out = form ? `$$${value}$$` : `$${value}$`
+    const out = !form ? `$${value}$` : /[\r\n]/.test(value) ? severalLines(node, parent, info) : `$$${value}$$`
     // A cell is one line of a row, which a bare pipe would end.
     return state.stack.includes('tableCell') ? out.replace(/\|/g, '\\|') : out
   }

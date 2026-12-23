@@ -217,12 +217,14 @@ function keepReferences(children: MdNode[]): MdNode[] {
   })
 }
 
-export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false } = {}): MdNode[] {
+export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = false } = {}): MdNode[] {
   const out: MdNode[] = []
   for (const [index, node] of nodes.entries()) {
     switch (node.type) {
       case 'paragraph': {
         const children = keepReferences(trimTrailingBreaks(inlineToMdast(node.content)))
+        // The box of a task is written before its first paragraph, which so does not start the line (see math.ts).
+        if (inTask && index === 0 && children[0]?.type === 'inlineMath') children[0].afterBox = true
         if (children.length) out.push({ type: 'paragraph', children })
         // The editor requires a list item to start with a paragraph. When
         // that paragraph is empty and a non-paragraph follows, the item really
@@ -243,7 +245,7 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false } = {}): M
       case 'orderedList':
       case 'taskList': {
         const items = (node.content ?? []).map((item) => {
-          const children = blocksToMdast(item.content, { inItem: true })
+          const children = blocksToMdast(item.content, { inItem: true, inTask: node.type === 'taskList' })
           return {
             type: 'listItem',
             checked: node.type === 'taskList' ? Boolean(item.attrs?.checked) : null,
