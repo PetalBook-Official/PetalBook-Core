@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { TopBar } from '@/components/layout/TopBar'
 import { t } from '@/i18n'
@@ -162,44 +162,146 @@ describe('the download icon', () => {
     errors.mockRestore()
   })
 
-  it('comes and goes in 200 ms, the room with it, and at once with less motion', async () => {
-    const animate = vi.fn<(frames: Keyframe[], how: KeyframeAnimationOptions) => Animation>(() => {
-      return { cancel() {}, finished: Promise.resolve(), onfinish: null } as unknown as Animation
-    })
-    Element.prototype.animate = animate as unknown as typeof Element.prototype.animate
+  describe('with motion', () => {
     let reduced = false
     const media = window.matchMedia
-    window.matchMedia = ((q: string) => ({
-      matches: reduced && q.includes('reduced-motion'),
-      addEventListener() {},
-      removeEventListener() {},
-    })) as unknown as typeof window.matchMedia
-    exitGhostSwitch.off = false
-    shell()
-    await mount()
-    await send('active', 0.1)
-    expect(animate).toHaveBeenCalledTimes(1)
-    expect(animate.mock.calls[0]![0][0]).toMatchObject({ width: '0px', opacity: '0' })
-    expect(animate.mock.calls[0]![1].duration).toBe(200)
-    await send('active', 0.2)
-    expect(animate).toHaveBeenCalledTimes(1)
-    await send('none')
-    expect(animate).toHaveBeenCalledTimes(2)
-    expect(animate.mock.calls[1]![1].duration).toBe(200)
-    // While it goes it is for the eye alone, and the end of the motion takes it out.
-    const leaving = host!.querySelector('[data-slot="downloads-room"]')!
-    expect(leaving.hasAttribute('inert')).toBe(true)
-    expect(leaving.getAttribute('aria-hidden')).toBe('true')
-    const m = animate.mock.results[1]!.value as Animation
-    await act(async () => m.onfinish!(new Event('finish') as AnimationPlaybackEvent))
-    expect(host!.innerHTML).toBe('')
-    reduced = true
-    await send('paused')
-    await send('none')
-    expect(animate).toHaveBeenCalledTimes(2)
-    expect(host!.innerHTML).toBe('')
-    window.matchMedia = media
-    delete (Element.prototype as { animate?: unknown }).animate
+    const animate = vi.fn<(frames: Keyframe[], how: KeyframeAnimationOptions) => Animation>()
+    // The motions of the room alone, not of what fades inside it.
+    const rooms = () => animate.mock.calls.filter(([frames]) => 'width' in frames[0]!)
+    beforeEach(() => {
+      reduced = false
+      animate.mockReset()
+      animate.mockImplementation(() => ({ cancel() {}, onfinish: null }) as unknown as Animation)
+      Element.prototype.animate = animate as unknown as typeof Element.prototype.animate
+      window.matchMedia = ((q: string) => ({
+        matches: reduced && q.includes('reduced-motion'),
+        addEventListener() {},
+        removeEventListener() {},
+      })) as unknown as typeof window.matchMedia
+      exitGhostSwitch.off = false
+    })
+    afterEach(() => {
+      window.matchMedia = media
+      delete (Element.prototype as { animate?: unknown }).animate
+      vi.restoreAllMocks()
+    })
+
+    it('comes and goes in 200 ms, the room with it, and at once with less motion', async () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(36)
+      shell()
+      await mount()
+      await send('active', 0.1)
+      expect(rooms()).toHaveLength(1)
+      // Both ends are lengths: a browser does not run a width to `auto`, it jumps.
+      expect(rooms()[0]![0]).toMatchObject([
+        { width: '0px', opacity: '0' },
+        { width: '36px', opacity: '1' },
+      ])
+      expect(rooms()[0]![1].duration).toBe(200)
+      const opened = animate.mock.results[0]!.value as Animation
+      await act(async () => opened.onfinish!(new Event('finish') as AnimationPlaybackEvent))
+      await send('active', 0.2)
+      expect(animate).toHaveBeenCalledTimes(1)
+      await send('none')
+      expect(rooms()).toHaveLength(2)
+      expect(rooms()[1]![0]).toMatchObject([{ width: '36px' }, { width: '0px' }])
+      expect(rooms()[1]![1].duration).toBe(200)
+      // While it goes it is for the eye alone, and the end of the motion takes it out.
+      const leaving = host!.querySelector('[data-slot="downloads-room"]')!
+      expect(leaving.hasAttribute('inert')).toBe(true)
+      expect(leaving.getAttribute('aria-hidden')).toBe('true')
+      const m = animate.mock.results.at(-1)!.value as Animation
+      await act(async () => m.onfinish!(new Event('finish') as AnimationPlaybackEvent))
+      expect(host!.innerHTML).toBe('')
+      reduced = true
+      await send('paused')
+      await send('none')
+      expect(rooms()).toHaveLength(2)
+      expect(host!.innerHTML).toBe('')
+    })
+
+    it('goes on from where it is when it is turned round halfway', async () => {
+      shell()
+      await mount()
+      await send('active', 0.1)
+      // Halfway, as the browser would say it, for as long as the motion is not canceled.
+      const el = host!.querySelector<HTMLElement>('[data-slot="downloads-room"]')!
+      Object.assign(el.style, { width: '20px', marginRight: '-3px', opacity: '0.5' })
+      const m = animate.mock.results[0]!.value as Animation
+      m.cancel = () => void Object.assign(el.style, { width: '', marginRight: '', opacity: '' })
+      await send('none')
+      expect(rooms()[1]![0][0]).toEqual({ width: '20px', marginRight: '-3px', opacity: '0.5' })
+      // The end of a motion that was cut short takes nothing out.
+      await send('paused')
+      const cut = animate.mock.results[1]!.value as Animation
+      await act(async () => cut.onfinish?.(new Event('finish') as AnimationPlaybackEvent))
+      expect(icon()).not.toBeNull()
+    })
+
+    it('closes no gap where nothing stands beside it', async () => {
+      shell()
+      await mount()
+      host!.style.columnGap = '6px'
+      await send('active', 0.1)
+      expect(rooms()[0]![0][0]).toMatchObject({ marginRight: '0px' })
+      act(() => root!.render(<></>))
+      act(() =>
+        root!.render(
+          <>
+            <DownloadsButton />
+            <i />
+          </>,
+        ),
+      )
+      await send('none')
+      expect(rooms()[1]![0][1]).toMatchObject({ marginRight: '-6px' })
+    })
+
+    it('fades from a ring that turns to one that fills, which starts as far as it is', async () => {
+      shell()
+      await mount()
+      await send('active')
+      const turning = ring()
+      animate.mockClear()
+      await send('active', 0.4)
+      expect(animate.mock.calls.map(([f, how]) => [f[0], how.duration])).toEqual([[{ opacity: 0 }, 150]])
+      // Another element: it neither stops short in its turn nor grows out of the piece that turned.
+      expect(ring()).not.toBe(turning)
+      const filling = ring()
+      await send('active', 0.5)
+      expect(ring()).toBe(filling)
+      expect(animate).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('listens once however many bars come and go, and lets go of a shell that was replaced', async () => {
+    const count = (f: FakeShell) => {
+      const s = (window as unknown as { petalbookShell: { on: (n: string, h: () => void) => () => void } })
+        .petalbookShell
+      const seen = { on: 0, off: 0 }
+      const { on } = s
+      s.on = (n, h) => {
+        seen.on++
+        const off = on(n, h)
+        return () => (seen.off++, off())
+      }
+      return Object.assign(seen, { fake: f })
+    }
+    const first = count(shell())
+    await mount(
+      <>
+        <DownloadsButton />
+        <DownloadsButton />
+      </>,
+    )
+    await act(async () => root!.render(<></>))
+    await act(async () => root!.render(<DownloadsButton />))
+    expect(first).toMatchObject({ on: 1, off: 0 })
+    await act(async () => root!.render(<></>))
+    const second = count(shell())
+    await act(async () => root!.render(<DownloadsButton />))
+    expect(first).toMatchObject({ on: 1, off: 1 })
+    expect(second).toMatchObject({ on: 1, off: 0 })
   })
 
   it('stands in the top bar just before the bell, outside the folding', async () => {

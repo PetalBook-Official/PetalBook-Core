@@ -1184,8 +1184,8 @@ the shell's choice.
 | `none` | Nothing to show | Not there, and no room is taken |
 | `active` | Something is coming | A ring as far as `progress`; with `progress` null, a part of a ring that turns (broken all the way round with less motion) |
 | `paused` | Stopped, can go on | Two bars in place of the arrow, the ring muted |
-| `attention` | The person has to do something | An exclamation mark on the arrow, the ring in the color of danger |
-| `done` | Finished, not yet looked at | A tick on the arrow, a full ring |
+| `attention` | The person has to do something | A badge with an exclamation mark, the ring in the color of danger |
+| `done` | Finished, not yet looked at | A badge with a tick, a full ring |
 
 `progress` is a number from 0 to 1, or null where the size is not known. The
 shell sends an event on every change of either, and no more often than a person

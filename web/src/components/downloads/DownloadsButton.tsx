@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Check, Download, Pause } from 'lucide-react'
+import { ArrowDown, Check, Download, Pause } from 'lucide-react'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { Swap } from '@/components/ui/motion'
 import { useDownloads, type Downloads } from '@/lib/downloads'
@@ -30,35 +30,54 @@ function name({ state, progress }: Downloads): string {
   return progress === null ? names.running : names.percent(percent(progress))
 }
 
+const RING = 'absolute inset-0 m-auto size-7!'
+const ring = { 'aria-hidden': true, viewBox: '0 0 28 28', fill: 'none', strokeWidth: 2.5 } as const
+const circle = {
+  cx: 14,
+  cy: 14,
+  r: 12,
+  transform: 'rotate(-90 14 14)',
+  pathLength: 100,
+  strokeLinecap: 'round',
+} as const
+
+// A part that turns while nobody knows how much there is to come, else a part as long as what is there. They are two
+// elements, and one fades in for the other: a part that turned could only jump to where the other starts.
 function Ring({ state, progress }: Downloads) {
-  const unknown = state === 'active' && progress === null
+  const turns = state === 'active' && progress === null
   const part = state === 'done' ? 1 : (progress ?? 0)
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 28 28"
-      fill="none"
-      strokeWidth="2.5"
-      className={`absolute inset-0 m-auto size-7! ${unknown ? 'animate-spin' : ''}`}
-    >
-      <circle cx="14" cy="14" r="12" className="stroke-border" />
-      <circle
-        data-slot="downloads-ring"
-        data-indeterminate={unknown || undefined}
-        cx="14"
-        cy="14"
-        r="12"
-        transform="rotate(-90 14 14)"
-        pathLength="100"
-        strokeDasharray={unknown ? '25 75' : '100 100'}
-        strokeDashoffset={unknown ? 0 : Math.round((1 - part) * 1000) / 10}
-        strokeLinecap="round"
-        // An arc of no length would still show its round end.
-        opacity={unknown || part > 0 ? 1 : 0}
-        // Standing still, a part of a ring would read as that much done: broken all the way round, it does not.
-        className={`transition-[stroke-dasharray,stroke-dashoffset,stroke,opacity] duration-slow ${COLOR[state]} ${unknown ? 'motion-reduce:[stroke-dasharray:6.25_6.25]' : ''}`}
-      />
-    </svg>
+    <>
+      <svg {...ring} className={RING}>
+        <circle cx="14" cy="14" r="12" className="stroke-border" />
+      </svg>
+      <Swap on={turns ? 'turns' : 'fills'} className="absolute inset-0">
+        {turns ? (
+          <svg key="turns" {...ring} className={`${RING} animate-spin`}>
+            <circle
+              {...circle}
+              data-slot="downloads-ring"
+              data-indeterminate
+              strokeDasharray="25 75"
+              // Standing still, a part of a ring would read as that much done: broken all the way round, it does not.
+              className={`${COLOR[state]} motion-reduce:[stroke-dasharray:6.25_6.25]`}
+            />
+          </svg>
+        ) : (
+          <svg key="fills" {...ring} className={RING}>
+            <circle
+              {...circle}
+              data-slot="downloads-ring"
+              strokeDasharray="100 100"
+              strokeDashoffset={Math.round((1 - part) * 1000) / 10}
+              // An arc of no length would still show its round end.
+              opacity={part > 0 ? 1 : 0}
+              className={`transition-[stroke-dashoffset,stroke,opacity] duration-slow ${COLOR[state]}`}
+            />
+          </svg>
+        )}
+      </Swap>
+    </>
   )
 }
 
@@ -68,9 +87,11 @@ const BADGE =
 // What tells the states apart without their colors: two bars, an exclamation mark, a tick.
 function Mark({ state }: { state: Downloads['state'] }) {
   if (state === 'paused') return <Pause data-mark="paused" className="size-3!" />
+  if (state === 'active') return <Download className="size-3.5!" />
   return (
     <>
-      <Download className="size-3.5!" />
+      {/* Without its tray: the badge would leave a crumb of it. */}
+      <ArrowDown className="size-3.5!" />
       {state === 'attention' && (
         <span data-mark="attention" className={`${BADGE} bg-destructive text-[0.625rem] leading-none font-bold`}>
           !
@@ -98,25 +119,43 @@ export function DownloadsButton() {
   // Drawn with the bar it is simply there: only a change that happens in front of the person moves.
   const was = useRef(shown)
 
+  const motion = useRef<Animation | null>(null)
+
   useLayoutEffect(() => {
     if (was.current === shown) return
     was.current = shown
     const el = room.current
-    if (!el || !motionOk()) return
-    // The room opens and closes with it, and the gap to what is beside it.
-    const gap = parseFloat(getComputedStyle(el.parentElement!).columnGap) || 0
+    // Turned round halfway, it goes on from where it is.
+    const { width, marginRight, opacity } = el && motion.current ? getComputedStyle(el) : ({} as CSSStyleDeclaration)
+    motion.current?.cancel()
+    motion.current = null
+    if (!el) return
+    el.style.overflow = ''
+    if (!motionOk()) return
+    // The room opens and closes with it, and the gap to what is beside it, if anything is. Both ends are lengths: a width
+    // does not run to `auto`.
+    const bar = el.parentElement!
+    const gap = bar.childElementCount > 1 ? parseFloat(getComputedStyle(bar).columnGap) || 0 : 0
+    const open = { width: `${el.offsetWidth}px`, marginRight: '0px', opacity: '1' }
     const closed = { width: '0px', marginRight: `${-gap}px`, opacity: '0' }
+    const from = width === undefined ? (shown ? closed : open) : { width, marginRight, opacity }
     el.style.overflow = 'clip'
-    const m = flow(el, shown ? [closed, {}] : [{}, closed], { ms: MS.base, ease: EASE.move, keep: !shown })
+    const m = flow(el, [from, shown ? open : closed], { ms: MS.base, ease: EASE.move, keep: !shown })
+    motion.current = m
     m.onfinish = () => {
+      if (motion.current !== m) return
+      motion.current = null
       el.style.overflow = ''
       if (!shown) setThere(false)
     }
-    return () => {
-      m.cancel()
-      el.style.overflow = ''
-    }
   }, [shown])
+  useLayoutEffect(
+    () => () => {
+      motion.current?.cancel()
+      motion.current = null
+    },
+    [],
+  )
 
   if (!there) return null
   const label = name(last)
