@@ -73,6 +73,8 @@ type Fault struct {
 type Access struct {
 	State string // as heads says it: "ok", "readonly", ...
 	Role  string
+	// Reason is how the access was lost, where State is "".
+	Reason string
 }
 
 // Credential is a token the server knows.
@@ -128,6 +130,7 @@ type Server struct {
 	// is beyond it is left out.
 	FilesLimit int64
 	confirms   []string
+	clients    []string // PetalBook-Client of each request
 	seen       []string
 	made       int
 }
@@ -214,6 +217,14 @@ func (s *Server) Grant(person, spaceID, state string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.access[[2]string{person, spaceID}] = Access{State: state, Role: "member"}
+}
+
+// Unshare takes a person's access away and says how it was lost ("" for a server
+// that does not say).
+func (s *Server) Unshare(person, spaceID, reason string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.access[[2]string{person, spaceID}] = Access{Reason: reason}
 }
 
 // Remove asks for the removal of the copies of a space. As the design has it, a
@@ -456,6 +467,7 @@ func (s *Server) route(name string, h func(http.ResponseWriter, *http.Request, *
 		s.mu.Lock()
 		s.count[name]++
 		s.seen = append(s.seen, r.Method+" "+r.URL.String())
+		s.clients = append(s.clients, r.Header.Get(copies.ClientHeader))
 		var f Fault
 		if q := s.faults[name]; len(q) > 0 {
 			f, s.faults[name] = q[0], q[1:]
@@ -592,7 +604,7 @@ func (s *Server) granted(id string, c *Credential) (*Space, Access) {
 	}
 	if a.State == "" || c.Spaces != nil && !slices.Contains(c.Spaces, id) {
 		if s.keptBy[[2]string{c.Person, id}] {
-			return nil, Access{State: "unshared"}
+			return nil, Access{State: "unshared", Reason: a.Reason}
 		}
 		return nil, Access{State: "gone"}
 	}
@@ -724,6 +736,9 @@ func (s *Server) heads(w http.ResponseWriter, r *http.Request, c *Credential) {
 	for _, q := range in.Spaces {
 		sp, a := s.reach(q.ID, c)
 		m := map[string]any{"id": q.ID, "tip": nil, "role": a.Role, "state": a.State}
+		if a.Reason != "" {
+			m["reason"] = a.Reason
+		}
 		if sp != nil && a.State != "restoring" {
 			sp.mu.RLock()
 			if err := sp.sp.Flush(); err == nil {
@@ -1060,6 +1075,13 @@ func (a *assetStore) Put(_ context.Context, files []space.AssetFile, _, _ gitsto
 		a.files[f.Rel] = space.AssetInfo{ID: id, Size: int64(len(data))}
 	}
 	return nil
+}
+
+// Clients are what the requests said of their app, in their order.
+func (s *Server) Clients() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.clients)
 }
 
 // Seen are the requests so far, "METHOD address".

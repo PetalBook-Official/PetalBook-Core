@@ -65,6 +65,8 @@ type Options struct {
 	// Device is the name the server shows for this device (the machine's when
 	// "").
 	Device string
+	// Client is what every request says of the app.
+	Client Client
 	// Interval is how often a credential asks where its copies are, Jitter how
 	// far, as a share of it, that moves either way (negative for none), and
 	// CommitDelay how long after a commit here it asks.
@@ -377,7 +379,9 @@ func (s *Service) credential(a *account, r credRow) *credential {
 }
 
 func (s *Service) dial(origin string, src Credential) Upstream {
-	return newHTTPUpstream(s.stop, origin, src, s.opt.Transport, s.now)
+	h := newHTTPUpstream(s.stop, origin, src, s.opt.Transport, s.now)
+	h.says = s.opt.Client.header()
+	return h
 }
 
 // Folders and files ----------------------------------------------------------

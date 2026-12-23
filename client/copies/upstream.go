@@ -94,8 +94,19 @@ type Ask struct {
 }
 
 // Head is what the server says of a space. Tip is "" when it does not know,
-// which is not a change.
-type Head struct{ Space, Tip, Role, State string }
+// which is not a change. Reason says more of a State: of HeadUnshared, how the
+// access was lost. It is "" when the server does not say, and one that is not
+// known here counts as that.
+type Head struct{ Space, Tip, Role, State, Reason string }
+
+// The reasons of HeadUnshared.
+const (
+	// UnsharedSpace: the person lost this space, and nothing else is said.
+	UnsharedSpace = "space"
+	// UnsharedMembership: the organization of the space ended the person's
+	// membership. Only this is a removal by the organization.
+	UnsharedMembership = "membership"
+)
 
 // The states of a Head.
 const (

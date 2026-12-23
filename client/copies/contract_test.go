@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/copies/copiestest"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
@@ -255,5 +256,57 @@ func TestContractChangesRefused(t *testing.T) {
 	}
 	if !slices.Contains(d.srv.Seen(), "GET /api/app/spaces/"+sp.ID+"/changes?") {
 		t.Error(d.srv.Seen())
+	}
+}
+
+// Heads says how the access was lost, where the server knows it, and nothing to
+// somebody who never had a copy.
+func TestContractHeadsSayWhy(t *testing.T) {
+	t.Parallel()
+	d, sp := newPhone(t)
+	ask := func() (obj, copies.Head) {
+		t.Helper()
+		code, b, _ := d.do("POST", "/api/app/copies/heads", obj{"spaces": []obj{{"id": sp.ID, "unsent": 0}}})
+		var out struct{ Spaces []obj }
+		if err := json.Unmarshal(b, &out); err != nil || code != 200 {
+			t.Fatalf("%d %s", code, b)
+		}
+		h, err := copies.NewUpstream(d.srv.URL, &secret{[]string{d.tok}}).Heads(t.Context(), []copies.Ask{{Space: sp.ID}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Spaces[0], h[0]
+	}
+	if o, h := ask(); o["state"] != "ok" || o["reason"] != nil || h.Reason != "" {
+		t.Errorf("%v %+v", o, h)
+	}
+	d.srv.Unshare("bo", sp.ID, copies.UnsharedMembership)
+	if o, h := ask(); o["state"] != "gone" || o["reason"] != nil || h.Reason != "" {
+		t.Errorf("a stranger: %v %+v", o, h)
+	}
+	d.srv.Grant("bo", sp.ID, "ok")
+	if code, b, _ := d.do("PUT", "/api/app/copies/"+sp.ID, obj{"install": "i1", "deviceName": "phone"}); code/100 != 2 {
+		t.Fatalf("%d %s", code, b)
+	}
+	for _, reason := range []string{copies.UnsharedMembership, copies.UnsharedSpace, ""} {
+		d.srv.Unshare("bo", sp.ID, reason)
+		o, h := ask()
+		if said, _ := o["reason"].(string); o["state"] != "unshared" || said != reason || h != (copies.Head{Space: sp.ID, State: copies.HeadUnshared, Reason: reason}) {
+			t.Errorf("%q: %v %+v", reason, o, h)
+		}
+	}
+}
+
+// The form of apply has a number, and one that a server does not know changes
+// nothing there.
+func TestContractTheFormOfApply(t *testing.T) {
+	t.Parallel()
+	d, sp := newPhone(t)
+	tip := sp.Tip()
+	for _, form := range []any{nil, 0, copies.ApplyForm + 1} {
+		code, b, _ := d.do("POST", "/api/app/spaces/"+sp.ID+"/apply", obj{"form": form, "change": "chg-1", "files": []obj{{"page": "AAAAAAAAA1", "path": "A.md", "content": pageOf("AAAAAAAAA1", "A", "a")}}})
+		if code != 400 || !strings.Contains(string(b), `"form_unknown"`) || sp.Tip() != tip {
+			t.Errorf("%v: %d %s", form, code, b)
+		}
 	}
 }

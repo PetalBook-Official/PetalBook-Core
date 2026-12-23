@@ -41,6 +41,7 @@ type httpUpstream struct {
 	cred   Credential
 	client *http.Client
 	now    func() time.Time
+	says   string // ClientHeader's value
 	// stop ends the requests when the service closes.
 	stop                context.Context
 	sendIdle, filesIdle time.Duration
@@ -106,6 +107,9 @@ func (h *httpUpstream) send(ctx context.Context, moved func(), method, path, cty
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 		req.Header.Set("Accept", "application/json")
+		if h.says != "" {
+			req.Header.Set(ClientHeader, h.says)
+		}
 		resp, err := h.client.Do(req)
 		if err != nil {
 			return nil, offline(scrubbed(err, tok))
@@ -344,10 +348,11 @@ func (h *httpUpstream) Heads(ctx context.Context, ask []Ask) ([]Head, error) {
 	}
 	var a struct {
 		Spaces []struct {
-			ID    string  `json:"id"`
-			Tip   *string `json:"tip"`
-			Role  string  `json:"role"`
-			State string  `json:"state"`
+			ID     string  `json:"id"`
+			Tip    *string `json:"tip"`
+			Role   string  `json:"role"`
+			State  string  `json:"state"`
+			Reason string  `json:"reason"`
 		} `json:"spaces"`
 	}
 	if err := h.call(ctx, answerTimeout, "POST", "/api/app/copies/heads", in, &a); err != nil {
@@ -355,7 +360,7 @@ func (h *httpUpstream) Heads(ctx context.Context, ask []Ask) ([]Head, error) {
 	}
 	var out []Head
 	for _, s := range a.Spaces {
-		hd := Head{Space: s.ID, Role: s.Role, State: s.State}
+		hd := Head{Space: s.ID, Role: s.Role, State: s.State, Reason: s.Reason}
 		if s.Tip != nil && isCommit(*s.Tip) {
 			hd.Tip = *s.Tip
 		}
