@@ -9,6 +9,8 @@ import {
   onInsets,
   onNavSelect,
   popupMenu,
+  printPage,
+  printsHere,
   setNavBar,
   setShellTheme,
   setTitleBar,
@@ -69,6 +71,38 @@ describe('in a shell', () => {
     fake.emit('app.focus', { focused: true })
     expect(seen.mock.calls).toEqual([[false]])
   })
+})
+
+describe('printing', () => {
+  it("is the browser's own in a browser, and in a desktop's window", async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    expect(printsHere()).toBe(true)
+    await printPage()
+    fake = installFakeShell()
+    expect(printsHere()).toBe(true)
+    await printPage()
+    expect(print).toHaveBeenCalledTimes(2)
+    expect(fake.calls).toEqual([])
+    print.mockRestore()
+  })
+
+  it.each(['ios', 'android'] as const)(
+    'is there on %s only where the shell lists page.print, and is asked of it',
+    async (platform) => {
+      const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+      fake = installFakeShell({ platform, calls: ['theme.set'] })
+      expect(printsHere()).toBe(false)
+      await printPage()
+      expect(fake.calls).toEqual([])
+      fake.remove()
+      fake = installFakeShell({ platform, calls: ['page.print'] })
+      expect(printsHere()).toBe(true)
+      await printPage()
+      expect(fake.calls).toEqual([{ name: 'page.print', payload: {} }])
+      expect(print).not.toHaveBeenCalled()
+      print.mockRestore()
+    },
+  )
 })
 
 describe('the bar at the bottom', () => {
