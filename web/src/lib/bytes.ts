@@ -4,8 +4,9 @@ export function formatBytes(n: number): string {
   const units = ['KB', 'MB', 'GB', 'TB']
   let v = n / 1024
   let i = 0
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
+  // What would be written as 1024 is one of the next unit.
+  while (Math.round(v) >= 1024 && i < units.length - 1) {
+    v = Math.max(1, v / 1024)
     i++
   }
   const text = v >= 100 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(1)

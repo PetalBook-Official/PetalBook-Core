@@ -12,10 +12,17 @@ import type {
   Publishing,
   PublishPageResult,
   PublishSection,
+  PublishSiteTraffic,
+  PublishTraffic,
+  TrafficDay,
+  TrafficNumbers,
+  TrafficSite,
+  TrafficSiteInfo,
 } from '../../types.ts'
+import registries from '../../generated/registries.json' with { type: 'json' }
 import type { SpaceData, StoredPage } from '../data/model.ts'
-import { find, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
-import { actsAsSite, refuseSites } from '../places.ts'
+import { find, paged, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { actsAsSite, HOME_ID, refuseSites, tenantOfSpace } from '../places.ts'
 import { pageOf, spaceOf } from './files.ts'
 
 const ORIGIN = 'https://notes.example.test'
@@ -211,6 +218,164 @@ function setSection(c: Ctx, s: SpaceData) {
   else if (changed) pushNow(c, s)
 }
 
+// The traffic of public sites (docs/api.md, "Traffic of public sites"). A site administrator sees every site, an
+// organization's its own; inside a scope the person holds what the scope lists for them. Answers the sites in the
+// caller's scope that are there now, each with its 35 days.
+interface Counted {
+  info: TrafficSiteInfo
+  days: TrafficNumbers[]
+}
+function counted(c: Ctx): Counted[] {
+  const d = c.data
+  const me = d.auth.users.find((u) => u.id === d.auth.signedIn) ?? d.auth.users[0]
+  const mine = me.permissions ?? []
+  const scope = /^tenant:(.+)$/.exec(c.headers?.get('petalbook-scope') ?? '')?.[1] ?? null
+  // As the list of scopes says: an organization's own roles give every tenant key unless the scene names fewer.
+  const inScope = (id: string): string[] =>
+    d.admin.scopeKeys[id] ??
+    (d.admin.scopeTenants.includes(id)
+      ? registries.permissions.filter((p) => p.scope === 'tenant').map((p) => p.name)
+      : mine.filter((k) => !k.startsWith('site.')))
+  const site = mine.some((k) => k.startsWith('site.'))
+  const theirs =
+    scope === null ||
+    site ||
+    scope === me.tenant?.id ||
+    d.admin.scopeTenants.includes(scope) ||
+    scope in d.admin.scopeKeys
+  const keys: string[] = !theirs ? [] : scope ? inScope(scope) : mine
+  if (!keys.includes('tenant.spaces.read')) throw new Refusal(403, 'forbidden', 'Only an administrator may do that.')
+  const only = scope ?? (actsAsSite(c) ? null : (me.tenant?.id ?? HOME_ID))
+  const spaces = [...d.spaces, ...d.admin.otherSpaces]
+  return d.admin.traffic.flatMap((t): Counted[] => {
+    const s = spaces.find((x) => x.info.id === t.space)
+    if (!s || (only !== null && tenantOfSpace(s) !== only)) return []
+    // A name is given for what is public under it now, and for what was taken down; one that is only kept is not.
+    const cache = d.admin.spaceExtra[t.space]?.storage?.cache
+    const off = !s.publishing.section.site || s.info.disabled || cache === 'archived' || cache === 'restoring'
+    const slug = off && !s.publishing.takenDown ? '' : s.publishing.section.slug
+    const info: TrafficSiteInfo = {
+      space: t.space,
+      name: s.info.name,
+      icon: s.info.icon ?? null,
+      tenant: tenantOfSpace(s),
+      slug,
+      url: slug ? `${ORIGIN}/p/${slug}/` : '',
+      down: s.publishing.takenDown !== null,
+      downBy: s.publishing.takenDown?.by ?? null,
+    }
+    return [{ info, days: t.days }]
+  })
+}
+
+const NOTHING: TrafficNumbers = { sent: 0, pictures: 0, downloads: 0, views: 0 }
+const sum = (all: TrafficNumbers[]): TrafficNumbers =>
+  all.reduce(
+    (a, b) => ({
+      sent: a.sent + b.sent,
+      pictures: a.pictures + b.pictures,
+      downloads: a.downloads + b.downloads,
+      views: a.views + b.views,
+    }),
+    NOTHING,
+  )
+// What `length` days brought, the last of them `ago` days ago.
+const over = (days: TrafficNumbers[], length: number, ago = 0): TrafficNumbers =>
+  sum(days.slice(Math.max(0, days.length - ago - length), Math.max(0, days.length - ago)))
+const something = (n: TrafficNumbers) => n.sent > 0 || n.views > 0
+
+// The last 30 days, the oldest first, a day with nothing as zeros.
+const seriesOf = (now: number, sites: Counted[]): TrafficDay[] =>
+  Array.from({ length: 30 }, (_, i) => ({
+    day: rfc3339(now - (29 - i) * 86_400_000).slice(0, 10),
+    ...sum(sites.map((s) => over(s.days, 1, 29 - i))),
+  }))
+
+const PERIOD_DAYS = { today: 1, days7: 7, days30: 30 }
+const SORTS = ['sent', 'views', 'pictures', 'downloads', 'name'] as const
+
+function oneOf<T extends string>(c: Ctx, name: string, all: readonly T[], otherwise: T): T {
+  const v = c.query.get(name) ?? otherwise
+  if (!(all as readonly string[]).includes(v)) throw new Refusal(400, 'invalid', `${name} is one of ${all.join(', ')}.`)
+  return v as T
+}
+
+function traffic(c: Ctx): PublishTraffic {
+  const all = counted(c)
+  const period = oneOf(c, 'period', ['today', 'days7', 'days30'], 'today')
+  const sort = oneOf(c, 'sort', SORTS, 'sent')
+  const order = oneOf(c, 'order', ['asc', 'desc'], sort === 'name' ? 'asc' : 'desc')
+  const state = oneOf(c, 'state', ['', 'up', 'down', 'none'], '')
+  const q = (c.query.get('q') ?? '').trim().toLowerCase()
+  const limit = Number(c.query.get('limit') ?? 50)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Refusal(400, 'invalid', 'limit is 1 to 200.')
+  const length = PERIOD_DAYS[period]
+  // 35 days are kept, so there is nothing to compare 30 days with.
+  const earlier = (days: TrafficNumbers[]) => (period === 'days30' ? null : over(days, length, length))
+  const sites = all.map((s) => ({
+    ...s,
+    now: over(s.days, length),
+    before: earlier(s.days),
+    month: over(s.days, 30),
+  }))
+  const rows = sites
+    .filter((s) => something(s.month))
+    .filter((s) => q === '' || [s.info.name, s.info.slug].some((v) => v.toLowerCase().includes(q)))
+    .filter((s) =>
+      state === 'up'
+        ? s.info.slug !== '' && !s.info.down
+        : state === 'down'
+          ? s.info.down
+          : state === 'none'
+            ? s.info.slug === ''
+            : true,
+    )
+    .sort((a, b) => {
+      const first =
+        sort === 'name'
+          ? a.info.name.toLowerCase().localeCompare(b.info.name.toLowerCase(), 'en')
+          : a.now[sort] - b.now[sort]
+      return (
+        (order === 'asc' ? first : -first) ||
+        b.month.sent - a.month.sent ||
+        a.info.space.localeCompare(b.info.space, 'en')
+      )
+    })
+  const page = paged(rows, c.query, 50)
+  const befores = sites.flatMap((s) => (s.before ? [s.before] : []))
+  return {
+    day: rfc3339(c.now()).slice(0, 10),
+    period,
+    total: {
+      now: sum(sites.map((s) => s.now)),
+      before: period === 'days30' ? null : sum(befores),
+      sites: sites.filter((s) => something(s.now)).length,
+    },
+    series: seriesOf(c.now(), all),
+    sites: page.items.map((s): TrafficSite => ({
+      ...s.info,
+      now: s.now,
+      before: s.before,
+      days: seriesOf(c.now(), [s]).map((d) => d.sent),
+    })),
+    count: rows.length,
+    next: page.next || null,
+  }
+}
+
+function siteTraffic(c: Ctx): PublishSiteTraffic {
+  const site = find(counted(c), (s) => s.info.space === c.params.space, 'the space')
+  return {
+    ...site.info,
+    day: rfc3339(c.now()).slice(0, 10),
+    today: over(site.days, 1),
+    yesterday: over(site.days, 1, 1),
+    days7: over(site.days, 7),
+    days30: over(site.days, 30),
+    series: seriesOf(c.now(), [site]),
+  }
+}
+
 export const publishRoutes: Route[] = [
   ['GET', '/api/spaces/:space/publishing', (c): Publishing => answer(spaceOf(c), c.query.get('after') ?? '')],
   [
@@ -272,6 +437,8 @@ export const publishRoutes: Route[] = [
       return reply(202, githubState(s))
     },
   ],
+  ['GET', '/api/admin/publishing/traffic', (c): PublishTraffic => traffic(c)],
+  ['GET', '/api/admin/publishing/traffic/:space', (c): PublishSiteTraffic => siteTraffic(c)],
   [
     'POST',
     '/api/admin/spaces/:id/publishing/takedown',

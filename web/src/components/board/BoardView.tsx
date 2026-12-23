@@ -428,6 +428,7 @@ function Column({
           <Skeleton className="h-20 w-full" aria-busy="true" />
         ) : query.isError && rows.length === 0 ? (
           <ErrorState
+            error={query.error}
             message={t.fmt.labeled(tb.board.loadFailed, query.error.message)}
             onRetry={() => void query.refetch()}
           />
@@ -469,7 +470,9 @@ function Column({
             {isFetchingNextPage ? tb.board.loadingMore : tb.board.loadMore}
           </Button>
         )}
-        {isFetchNextPageError && <ErrorState message={query.error.message} onRetry={() => void fetchNextPage()} />}
+        {isFetchNextPageError && (
+          <ErrorState error={query.error} message={query.error.message} onRetry={() => void fetchNextPage()} />
+        )}
       </Rows>
     </section>
   )

@@ -163,6 +163,7 @@ export default function TableView({
         </div>
       ) : query.isError && rows.length === 0 ? (
         <ErrorState
+          error={query.error}
           message={t.fmt.labeled(t.list.loadFailed, query.error.message)}
           onRetry={() => void query.refetch()}
         />
@@ -311,7 +312,11 @@ export default function TableView({
               <span>{t.list.allLoaded(rows.length)}</span>
             )}
             {query.isFetchNextPageError && (
-              <ErrorState message={query.error.message} onRetry={() => void query.fetchNextPage()} />
+              <ErrorState
+                error={query.error}
+                message={query.error.message}
+                onRetry={() => void query.fetchNextPage()}
+              />
             )}
           </div>
         </>

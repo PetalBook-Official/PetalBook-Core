@@ -4,7 +4,7 @@ import { act, lazy, StrictMode, Suspense, type ComponentType, type ReactNode } f
 import { createRoot, type Root } from 'react-dom/client'
 import { installDomShims } from '@/testing/harness'
 import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
-import { chunk } from '@/lib/chunk'
+import { chunk, CodeWait } from '@/lib/chunk'
 import { arrive } from './arrive'
 import { exitGhostSwitch } from './exitGhost'
 import { Arrive, Reveal, Rows, Swap, useOpening } from './motion'
@@ -186,6 +186,18 @@ describe('what was waited for', () => {
     // 60 of its 150 ms are over; what came with it fades in, and the bars are not faded twice.
     expect(late()).toBe('90ms')
     expect(names()).toEqual(['title'])
+  })
+
+  it('does not take what is hidden for what was waited for: the wait goes on', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+    await show(<SectionSkeleton key="page" />)
+    now.mockReturnValue(1060)
+    // The mark of code that has not arrived, with no shape of its own.
+    await show(<CodeWait key="code" />)
+    expect(names()).toEqual([])
+    now.mockReturnValue(1100)
+    await show(<SectionSkeleton key="section" />)
+    expect(late()).toBe('50ms')
   })
 
   it('fades the content of a bar that stands, and nothing that stands whole', async () => {

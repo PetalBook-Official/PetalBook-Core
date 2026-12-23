@@ -31,6 +31,14 @@ export const en: Messages = {
     menu: 'Menu',
     back: 'Back',
     forward: 'Forward',
+    downloads: {
+      percent: (n: number) => `Downloads, ${n}%`,
+      running: 'Downloads, in progress',
+      paused: 'Downloads, paused',
+      attention: 'Downloads, needs attention',
+      done: 'Downloads, complete',
+      idle: 'Downloads',
+    },
     import: 'Import Markdown…',
     search: 'Search',
     searchPlaceholder: 'Search pages',
@@ -1060,6 +1068,7 @@ export const en: Messages = {
   // be in the user menu, the sidebar footer and three separate pages.
   settingsUi: {
     title: 'Settings',
+    notSaved: (space: string) => `Changes to “${space}” were not saved`,
     close: 'Close settings',
     back: 'Back',
     nav: 'Settings sections',

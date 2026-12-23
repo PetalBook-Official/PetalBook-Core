@@ -12,6 +12,7 @@ import {
   type InfiniteData,
   type Query,
   type QueryClient,
+  type QueryKey,
 } from '@tanstack/react-query'
 import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
@@ -240,6 +241,13 @@ export function useSession() {
   )
 }
 
+// For `retryOnMount`: a failed read is made again by a part drawn when nothing else shows the query (the app is back from
+// a verification step), not by one drawn beside the failure. What is drawn once a read has failed asks for it too, and
+// more is drawn once it is known: a new read for each of those would hide it again, without end.
+function useUnwatched(queryKey: QueryKey): boolean {
+  return !useQueryClient().getQueryCache().find({ queryKey, exact: true })?.getObserversCount()
+}
+
 // Changes with create and rename, which update the cache themselves. While a
 // space follows a remote its sync state moves on the server (it fetches every
 // minute), so the list is read again about as often; with only local spaces
@@ -249,6 +257,7 @@ export function useSpaces() {
     queryKey: keys.spaces,
     queryFn: ({ signal }) => api.spaces(signal),
     staleTime: Infinity,
+    retryOnMount: useUnwatched(keys.spaces),
     // Someone else may have removed this person from a space, or deleted it: coming
     // back to the window asks once, however long it has been.
     refetchOnWindowFocus: 'always',
@@ -351,39 +360,57 @@ export function useRouteSpace(): string | null {
 // on, in place of the one used last.
 export const HeldSpace = createContext<string | null>(null)
 
-// The space whose pages are shown: the one in the address, else (on the
-// account pages, which have none) the one this tab used last if it still exists,
-// else the first. `of` is asked for in place of the one used last.
+// The space whose pages are shown: the one in the address, else the one `of` or a HeldSpace names, else (on the
+// account pages, which have none) the one this tab used last if it still exists, else the first. A space that is named
+// is the one, though the person cannot open it: nothing of another stands in for it. `failed` says that asking for it
+// (or for the list) failed, which is not knowing that it is missing.
 export function useActiveSpace(of: string | null = null): {
   id: string | null
   spaces: SpaceInfo[]
   resolving: boolean
+  failed: { message: string; error: unknown; retry: () => void } | null
 } {
   const route = useRouteSpace()
   const list = useSpaces()
   const mine = list.data?.spaces ?? []
   const around = useContext(HeldSpace)
-  const held = of ?? around
-  // Only asked when the address has no space.
-  const last = route ? null : (held ?? tabSpace())
-  // A space in the address (or, off the space pages, the one used last) that is not
+  const named = route ?? of ?? around
+  // The tab's choice is only asked when nothing names a space.
+  const wanted = named ?? tabSpace()
+  // A space that is named (or, without a name, the one used last) and is not
   // the person's own may still be one an administrator can open.
-  const wanted = route ?? last
-  const elsewhere = !list.isPending && !!wanted && !mine.some((s) => s.id === wanted)
-  // A space open to the person's organization is opened by its address without being in the list; only then is it asked
-  // whether an administrator may manage it.
-  const opened = useOpenedSpace(wanted, elsewhere)
-  const viewed = useViewedSpace(wanted, elsewhere && !opened.isLoading && !opened.data)
+  const listed = mine.some((s) => s.id === wanted)
+  const elsewhere = !!list.data && !!wanted && !listed
+  // A space open to the person's organization is opened by its address without being in the list. Whether an
+  // administrator may manage it is asked only once it is known not to be one.
+  const byOrganization = useOpenedSpace(wanted, elsewhere)
+  const opened = byOrganization.isEnabled ? byOrganization.data : null
+  const viewed = useViewedSpace(wanted, elsewhere && opened === null)
   // A view the server says is open adds the permission to read, and nothing else.
   const open = !!openView(viewed.data?.view)
   const seen =
     viewed.data && open && !viewed.data.permissions.includes('read')
       ? { ...viewed.data, permissions: [...viewed.data.permissions, 'read' as const] }
       : viewed.data
-  const other = elsewhere && opened.data ? opened.data : seen
-  const spaces = other && !mine.some((s) => s.id === other.id) ? [...mine, other] : mine
-  const id = route ?? (last && spaces.some((s) => s.id === last) ? last : (spaces[0]?.id ?? null))
-  return { id, spaces, resolving: list.isPending || opened.isLoading || viewed.isLoading }
+  const other = listed ? null : (opened ?? seen)
+  const spaces = other ? [...mine, other] : mine
+  const id = named ?? (wanted && spaces.some((s) => s.id === wanted) ? wanted : (spaces[0]?.id ?? null))
+  // What is already there is not lost by a later read of it that fails. (A query that is not asked any more keeps its
+  // old error: hence `listed` and `opened`.)
+  const asked =
+    list.data === undefined
+      ? list
+      : listed || opened
+        ? null
+        : opened === undefined
+          ? byOrganization
+          : viewed.data === undefined
+            ? viewed
+            : null
+  const failed = asked?.error
+    ? { message: asked.error.message, error: asked.error, retry: () => void asked.refetch() }
+    : null
+  return { id, spaces, resolving: list.isPending || byOrganization.isLoading || viewed.isLoading, failed }
 }
 
 // A space the person can open and does not have in their list: one that is open to their organization. Kept in its own
@@ -399,6 +426,7 @@ function useOpenedSpace(space: string | null, wanted: boolean) {
     enabled: wanted && accounts && !emergency && !!space,
     staleTime: Infinity,
     refetchOnWindowFocus: 'always',
+    retryOnMount: useUnwatched(keys.openedSpace(space ?? '')),
     queryFn: async ({ signal }): Promise<SpaceInfo | null> => {
       try {
         return (await api.openedSpace(space ?? '', signal)).space
@@ -424,6 +452,7 @@ function useViewedSpace(space: string | null, wanted: boolean) {
     queryKey: keys.viewedSpace(space ?? ''),
     enabled: wanted && admin,
     staleTime: Infinity,
+    retryOnMount: useUnwatched(keys.viewedSpace(space ?? '')),
     queryFn: async ({ signal }): Promise<SpaceInfo | null> => {
       try {
         const s = await api.adminSpace(space ?? '', signal)
@@ -440,7 +469,8 @@ function useViewedSpace(space: string | null, wanted: boolean) {
           view: s.view,
         }
       } catch (e) {
-        if (e instanceof ApiError && e.code === 'not_found') return null
+        // One they may not know of is as missing as one that is not there.
+        if (e instanceof ApiError && (e.code === 'not_found' || e.code === 'forbidden')) return null
         throw e
       }
     },
@@ -534,6 +564,9 @@ function startOverEverywhere(qc: QueryClient) {
 
 // Another person signed in in another tab (api/client): the cache starts over, with their session.
 export function applyOtherPerson(qc: QueryClient, session: SessionInfo) {
+  // As after a sign-in here (applySignIn): what the one before left for the next sign-in or sign-out is over.
+  clearPendingMethod()
+  signOutTo(null)
   startOverEverywhere(qc).setQueryData<SessionInfo>(keys.session, session)
 }
 

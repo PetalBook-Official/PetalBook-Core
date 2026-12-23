@@ -47,6 +47,7 @@ export function RoleHolders({ tenant, role, canManage }: { tenant: string; role:
         <PanelSkeleton />
       ) : detail.isError ? (
         <ErrorState
+          error={detail.error}
           message={t.fmt.labeled(tr.holders.loadFailed, detail.error.message)}
           onRetry={() => void detail.refetch()}
         />

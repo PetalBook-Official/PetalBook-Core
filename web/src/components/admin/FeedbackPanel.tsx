@@ -195,7 +195,7 @@ function Detail({ id }: { id: string }) {
         <PanelSkeleton />
       </>
     )
-  if (q.isError) return <ErrorState message={tfba.detail.loadFailed} onRetry={() => void q.refetch()} />
+  if (q.isError) return <ErrorState error={q.error} message={tfba.detail.loadFailed} onRetry={() => void q.refetch()} />
   return <Body f={q.data} />
 }
 

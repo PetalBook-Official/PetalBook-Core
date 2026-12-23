@@ -7,6 +7,8 @@ import { CheckCheck } from 'lucide-react'
 import { useMarkAllNotificationsRead, useNotificationList } from '@/api/hooks'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { hideFrom } from '@/components/layout/topBarFold'
 import { Button } from '@/components/ui/button'
@@ -66,7 +68,7 @@ export default function NotificationsPage() {
           </Button>
         }
       >
-        <h1 className="truncate text-base font-semibold">{tn.title}</h1>
+        <BarTitle icon={PAGE_ICONS.notifications}>{tn.title}</BarTitle>
       </TopBar>
       <main className={NARROW_COLUMN}>
         <div
@@ -91,7 +93,9 @@ export default function NotificationsPage() {
         {/* The rows of the filter before stay until the answer comes; then those that go, go, and the others move up. */}
         <div aria-busy={list.isPlaceholderData}>
           {list.isPending && <ListSkeleton toolbar={false} />}
-          {list.isError && !list.data && <ErrorState message={tn.loadFailed} onRetry={() => void list.refetch()} />}
+          {list.isError && !list.data && (
+            <ErrorState error={list.error} message={tn.loadFailed} onRetry={() => void list.refetch()} />
+          )}
           {list.isSuccess && items.length === 0 && (
             <div className="pb-fade px-4 py-16 text-center text-sm">
               <p className="font-medium">

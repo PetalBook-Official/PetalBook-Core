@@ -19,7 +19,10 @@ export function PersonSpaces({ u }: { u: User }) {
     staleTime: 10_000,
   })
   if (list.isPending) return <PersonCardsSkeleton />
-  if (list.isError) return <ErrorState message={tc.person.memberships.loadFailed} onRetry={() => void list.refetch()} />
+  if (list.isError)
+    return (
+      <ErrorState error={list.error} message={tc.person.memberships.loadFailed} onRetry={() => void list.refetch()} />
+    )
   const { spaces, groups } = list.data
   return (
     <div className="grid min-w-0 gap-6" data-slot="person-spaces">

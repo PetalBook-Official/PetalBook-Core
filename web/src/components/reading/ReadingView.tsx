@@ -82,6 +82,7 @@ export default function ReadingView({ params }: { params: Params }) {
   if (query.isError && items.length === 0)
     return (
       <ErrorState
+        error={query.error}
         message={t.fmt.labeled(tb.reading.loadFailed, query.error.message)}
         onRetry={() => void query.refetch()}
       />
@@ -107,7 +108,9 @@ export default function ReadingView({ params }: { params: Params }) {
         ) : (
           <span>{tb.reading.allLoaded(items.length)}</span>
         )}
-        {isFetchNextPageError && <ErrorState message={query.error.message} onRetry={() => void fetchNextPage()} />}
+        {isFetchNextPageError && (
+          <ErrorState error={query.error} message={query.error.message} onRetry={() => void fetchNextPage()} />
+        )}
       </div>
     </div>
   )

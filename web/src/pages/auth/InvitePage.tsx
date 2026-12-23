@@ -31,6 +31,7 @@ export default function InvitePage() {
       <ErrorState
         message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
         onRetry={() => void session.refetch()}
+        error={session.error}
       />
     )
   if (session.data.mode === 'single') return <Navigate to="/" replace />

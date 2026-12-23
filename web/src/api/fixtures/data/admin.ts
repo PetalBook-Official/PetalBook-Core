@@ -41,6 +41,7 @@ import type {
   TenantSetting,
 } from '../../types.ts'
 import type { SpaceData } from './model.ts'
+import type { TrafficCounter } from './traffic.ts'
 import { DAILY_LANGUAGES, DAILY_PROVIDERS } from './dailyRegistry.ts'
 import { SETTING_DEFS } from './settingDefs.ts'
 import { emptyHome, type HomeData } from './home.ts'
@@ -188,6 +189,8 @@ export interface AdminData {
   dailyLines: Record<string, { text: string; author: string; source: string }[]>
   // Spaces the signed-in person is not a member of: the console lists them, their own list of spaces does not.
   otherSpaces: SpaceData[]
+  // What each space sent for its public site.
+  traffic: TrafficCounter[]
   invites: (Invite & { tenant: string })[]
   // What a space has for the console beyond what a person's list of spaces says (its owner, its size, its storage).
   spaceExtra: Record<string, Partial<AdminSpace>>
@@ -346,6 +349,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     },
     dailyLines: {},
     otherSpaces: [],
+    traffic: [],
     home: emptyHome(),
     invites: [],
     spaceExtra: {},

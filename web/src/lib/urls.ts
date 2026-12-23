@@ -21,7 +21,6 @@ export function spaceUrls(space: string) {
     // With an anchor, the heading of the page the address scrolls to.
     page: (id: string, anchor = '') =>
       `${base}/p/${encodeURIComponent(id)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`,
-    settings: () => `${base}/settings`,
     // The check page: what is wrong with the files of the space.
     check: (kind = '') => (kind === '' ? `${base}/check` : `${base}/check?kind=${encodeURIComponent(kind)}`),
     import: (folder = '') => (folder === '' ? `${base}/import` : `${base}/import?folder=${encodeURIComponent(folder)}`),

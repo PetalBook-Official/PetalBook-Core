@@ -12,7 +12,6 @@ import {
   MoreHorizontal,
   PenLine,
   Table2,
-  Tag as TagIcon,
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -57,6 +56,8 @@ import { useManualOrder } from '@/components/views/useManualOrder'
 import { chunk } from '@/lib/chunk'
 import { MANUAL, MAX_ORDER } from '@/lib/manualOrder'
 import { useWorkingCopy } from '@/components/views/useWorkingCopy'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { FolderCard, PageCard, folderItem, pageItem, type EntryState } from '@/components/files/Entries'
 import { EntryRows } from '@/components/files/EntryRows'
@@ -733,7 +734,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
     write && scope && dateKey !== '' && dateKey !== CREATED && !creating
       ? (day: Day) => void newPage({ [dateKey]: day })
       : undefined
-  const Icon = source.kind === 'tag' ? TagIcon : null
+  const icon = PAGE_ICONS[source.kind === 'recent' ? 'recent' : source.kind === 'tag' ? 'tags' : 'search']
   const empty = emptyText(source, write)
   const treeReady = source.kind !== 'folder' || !ops || ops.ready
   const nothing =
@@ -851,10 +852,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             <Breadcrumbs folder={source.folder} />
           </div>
         ) : (
-          <>
-            {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
-            <h1 className="truncate text-sm font-medium">{title}</h1>
-          </>
+          <BarTitle icon={icon}>{title}</BarTitle>
         )}
       </TopBar>
 
@@ -1044,6 +1042,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               />
             ) : query.isError ? (
               <ErrorState
+                error={query.error}
                 message={t.fmt.labeled(t.list.loadFailed, query.error.message)}
                 onRetry={() => void query.refetch()}
               />
@@ -1118,7 +1117,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                     onLoadMore={() => void fetchNext()}
                   />
                 )}
-                {nextError && <ErrorState message={nextError.message} onRetry={() => void fetchNext()} />}
+                {nextError && (
+                  <ErrorState error={nextError} message={nextError.message} onRetry={() => void fetchNext()} />
+                )}
                 <p className="py-2 text-center text-xs text-muted-foreground">
                   {query.hasNextPage ? t.list.loaded(items.length) : t.list.allLoaded(items.length)}
                 </p>
@@ -1175,7 +1176,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                   <span className="text-xs text-muted-foreground">
                     {query.hasNextPage ? t.list.loaded(items.length) : t.list.allLoaded(items.length)}
                   </span>
-                  {nextError && <ErrorState message={nextError.message} onRetry={() => void fetchNext()} />}
+                  {nextError && (
+                    <ErrorState error={nextError} message={nextError.message} onRetry={() => void fetchNext()} />
+                  )}
                 </div>
               </>
             ) : null}

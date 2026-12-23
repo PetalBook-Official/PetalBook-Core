@@ -73,7 +73,11 @@ export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; i
       <>
         <FrameBar frame={frame} id={id} />
         <div className="py-24 text-center">
-          <ErrorState message={t.fmt.labeled(t.editor.loadFailed, error.message)} onRetry={() => void refetch()} />
+          <ErrorState
+            error={error}
+            message={t.fmt.labeled(t.editor.loadFailed, error.message)}
+            onRetry={() => void refetch()}
+          />
           <BackLink frame={frame} />
         </div>
       </>

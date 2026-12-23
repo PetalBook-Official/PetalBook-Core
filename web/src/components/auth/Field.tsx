@@ -82,6 +82,7 @@ export function FormNotice({
   children,
   attempt = 0,
   stale,
+  className = '',
   ...message
 }: ComponentProps<typeof FormMessage> & { attempt?: number; stale?: boolean }) {
   return (
@@ -89,7 +90,7 @@ export function FormNotice({
       <FormMessage
         key={attempt}
         {...message}
-        className={`${attempt > 0 ? 'pb-fade ' : ''}transition-opacity duration-fast ${stale ? 'opacity-60' : ''}`}
+        className={`${attempt > 0 ? 'pb-fade ' : ''}transition-opacity duration-fast ${stale ? 'opacity-60' : ''} ${className}`}
       >
         {children}
       </FormMessage>

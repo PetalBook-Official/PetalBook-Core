@@ -18,7 +18,10 @@ export function PersonUsage({ u }: { u: User }) {
   const person = usePerson(u.id)
   const site = useIsSite()
   if (person.isPending) return <CardRowsSkeleton rows={2} />
-  if (person.isError) return <ErrorState message={tc.person.usage.loadFailed} onRetry={() => void person.refetch()} />
+  if (person.isError)
+    return (
+      <ErrorState error={person.error} message={tc.person.usage.loadFailed} onRetry={() => void person.refetch()} />
+    )
   const p = person.data
   const numbers: [string, string][] = [
     [tc.person.usage.spaces, String(p.spaces)],

@@ -54,7 +54,13 @@ function Part() {
   const q = useSiteBucket()
   if (q.isPending) return <SectionSkeleton />
   if (q.isError)
-    return <ErrorState message={t.fmt.labeled(tb.loadFailed, errorText(q.error))} onRetry={() => void q.refetch()} />
+    return (
+      <ErrorState
+        error={q.error}
+        message={t.fmt.labeled(tb.loadFailed, errorText(q.error))}
+        onRetry={() => void q.refetch()}
+      />
+    )
   const bucket = q.data.bucket
   return (
     <div className={`grid w-full max-w-3xl min-w-0 grid-cols-1 ${SECTION_STACK}`} data-slot="site-bucket">

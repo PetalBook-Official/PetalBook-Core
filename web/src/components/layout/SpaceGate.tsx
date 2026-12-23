@@ -29,7 +29,7 @@ import { Reveal } from '@/components/ui/motion'
 export function SpaceGate({ bare = false }: { bare?: boolean }) {
   const { space = '' } = useParams()
   const spaces = useSpaces()
-  const { spaces: all, resolving } = useActiveSpace()
+  const { spaces: all, resolving, failed } = useActiveSpace()
   const current = all.find((s) => s.id === space)
   const { pathname } = useLocation()
   // A space open to the organization that is being looked at, kept: if its access goes while a page of it is open, the
@@ -39,8 +39,10 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   else if (current && !viaOrganizationOnly(current) && current.permissions.includes('read') && held?.id === space)
     setHeld(null)
   const kept = held?.id === space && /\/p\/[^/]+$/.test(pathname) ? held : null
+  // Not known yet, or not to be known now (the question failed): neither open nor gone, and the page stays meanwhile.
+  const unsure = !!kept && !current && (resolving || !!failed)
   // Gone, or left with an administrator's way alone, which reads nothing without a view.
-  const lost = !!kept && !current?.permissions.includes('read')
+  const lost = !!kept && !unsure && !current?.permissions.includes('read')
   // A space the current organization's list does not have may be one of another organization of the person's, or of
   // the personal home: the tab goes there (its verification step first, when it asks for one), and an address that
   // named another organization is written again for the place the space is in. Only then is it not found.
@@ -65,7 +67,7 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   // Where it is, before anything of it (an administrator's own way to a space, a view, is asked after).
   // Every way out ends in the space, its organization's verification step, not found, or an error with a retry: the
   // move to the other place (adopt) is made at once, and a question about where the space is that failed says so.
-  if (other.failed) return <ErrorState message={other.failed.message} onRetry={other.retry} />
+  if (other.failed) return <ErrorState error={other.failed} message={other.failed.message} onRetry={other.retry} />
   if (spaces.isPending || other.pending || other.tenant || (resolving && !current && !kept))
     return (
       <>
@@ -73,8 +75,7 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
         <PageFallback />
       </>
     )
-  if (spaces.isError && !spaces.data)
-    return <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+  if (failed && !kept) return <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
   const shown = lost ? kept : (current ?? kept)
   if (!shown) return <NotFoundPage message={t.editor.spaceMissing} />
   if (shown.disabled) return <SpaceDisabled space={shown} />
@@ -91,6 +92,9 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
       </Reveal>
       <Reveal key={`open:${space}`} edge open={viaOrganizationOnly(current)}>
         {current && viaOrganizationOnly(current) && <OpenSpaceNotice space={current} />}
+      </Reveal>
+      <Reveal key={`unsure:${space}`} edge open={!!kept && !!failed}>
+        {kept && failed && <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />}
       </Reveal>
       <ReadOnlyBar key={`readonly:${space}`} />
       <StorageNoticeBanner key={`storage:${space}`} />

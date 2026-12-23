@@ -41,6 +41,7 @@ import { tr } from '@/i18n/roles'
 import { SpaceRoleSelect, startRole, useSpaceRoleChoices } from './SpaceRolePicker'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
+import { useNotSaved, useRefusal } from '@/components/layout/useSpaceState'
 import { tmo } from '@/i18n/moderation'
 import { MembersAccess } from '@/components/sharing/MembersAccess'
 import { EffectiveMembers, GroupMembers } from './MemberGroups'
@@ -90,6 +91,7 @@ export function MembersPanel({ space }: { space: string }) {
   if (members.isError)
     return (
       <ErrorState
+        error={members.error}
         message={t.fmt.labeled(t.members.loadFailed, members.error.message)}
         onRetry={() => void members.refetch()}
       />
@@ -116,7 +118,7 @@ function DisabledSpace({ space }: { space: SpaceInfo }) {
   const userId = useSession().data?.user?.id
   const remove = useRemoveMember(space.id)
   const [asking, setAsking] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
   // An administrator who is not a member has nothing to leave; neither has the owner of a personal space.
   const canLeave = !space.personal && space.role !== '' && userId !== undefined
   const leave = async () => {
@@ -172,7 +174,7 @@ function MemberList({ space, members, manage }: { space: SpaceInfo; members: Mem
   const picker = useSpaceRoleChoices(space.id, manage && !space.personal)
   const setRole = useSetMemberRole(space.id)
   const remove = useRemoveMember(space.id)
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
   const [asking, setAsking] = useState<Member | null>(null)
   // An owner giving up their own ownership is asked first: they cannot take it back.
   const [demoting, setDemoting] = useState<{ member: Member; role: RoleRef } | null>(null)
@@ -358,11 +360,13 @@ function AddMemberDialog({
   const run = (rows: Parameters<typeof peopleApi.spaceBatch>[1], dryRun: boolean) =>
     peopleApi.spaceBatch(space, rows, dryRun)
   const pick = usePickRunner(run)
+  const lost = useNotSaved()
   return (
     <AddPeopleDialog
       open={open}
       onOpenChange={onOpenChange}
       title={t.members.addTitle}
+      lost={lost}
       description={tp.addHelp}
       kind="people"
       roles={options}

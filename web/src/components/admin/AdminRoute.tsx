@@ -52,10 +52,10 @@ function Arriving({ of, children }: { of: string; children: ReactNode }) {
 
 // The list of the places the person administers could not be read.
 function ScopesFailed() {
-  const { trying, retry } = useScopesState()
+  const { trying, retry, error } = useScopesState()
   return (
     <div className={`transition-opacity duration-fast ${trying ? 'opacity-60' : ''}`}>
-      <ErrorState message={tc.scopesFailed} onRetry={retry} />
+      <ErrorState message={tc.scopesFailed} onRetry={retry} error={error} />
     </div>
   )
 }

@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useRefusal } from '@/components/layout/useSpaceState'
 import { formatBytes } from '@/lib/bytes'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
@@ -71,6 +72,7 @@ export function AssetsSection({ space }: { space: string }) {
             <PanelSkeleton />
           ) : assets.isError ? (
             <ErrorState
+              error={assets.error}
               message={t.fmt.labeled(a.connectFailed, assets.error.message)}
               onRetry={() => void assets.refetch()}
             />
@@ -197,7 +199,7 @@ function ConnectAssets({ space }: { space: string }) {
   const a = ts.assets
   const [url, setUrl] = useState('')
   const [token, setToken] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (connect.isPending) return

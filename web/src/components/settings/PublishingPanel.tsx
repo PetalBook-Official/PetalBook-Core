@@ -25,6 +25,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { useRefusal } from '@/components/layout/useSpaceState'
+import { useOwnToast } from '@/lib/ownToast'
 import { useDebounced } from '@/lib/useDebounced'
 import { usePublicOrigin } from '@/lib/publicAddress'
 import { spaceUrls } from '@/lib/urls'
@@ -62,7 +64,7 @@ export default function PublishingPanel() {
       {q.isPending ? (
         <PanelSkeleton />
       ) : q.isError ? (
-        <ErrorState message={errorMessage(q.error, a.loadFailed)} onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} message={errorMessage(q.error, a.loadFailed)} onRetry={() => void q.refetch()} />
       ) : (
         <Body v={q.data} />
       )}
@@ -155,6 +157,7 @@ function useNameSay(name: string, saved: string, ask: boolean): NameSay {
 }
 
 function Form({ v, manage }: { v: Publishing; manage: boolean }) {
+  const toast = useOwnToast()
   const put = usePutPublishing()
   const s = v.publish
   const [site, setSite] = useState(s.site)
@@ -173,7 +176,7 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
   const repos = useConnectionRepos('github', gh && manage ? { mine: true } : null)
   const suggestions = (repos.data?.pages.flatMap((p) => p.items) ?? []).filter((r) => r.canPush)
   const ghOff = !v.targets.githubPages && !gh
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
   const locked = !manage || put.isPending
   // A target that is off for the layers above cannot be turned on; one that is on can always be turned off.
   const siteOff = !v.targets.site && !site
@@ -212,10 +215,10 @@ function Form({ v, manage }: { v: Publishing; manage: boolean }) {
       theme: 'default',
     }
     setError('')
-    put.mutate(input, {
-      onSuccess: () => toast.success(a.saved),
-      onError: (e) => setError(why(e, a.saveFailed)),
-    })
+    void put.mutateAsync(input).then(
+      () => toast.success(a.saved),
+      (e) => setError(why(e, a.saveFailed)),
+    )
   }
   const nameBad =
     say === 'taken' ||
@@ -619,6 +622,7 @@ function dnsRecords(domain: string, owner: string, w: { host: string; type: stri
 // What the pushes to GitHub Pages did: the last one, the last failure, the address of the site, and the note when
 // GitHub's own setting is not on. "Publish now" asks for a push at once.
 function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
+  const toast = useOwnToast()
   const now = usePublishGithubPages()
   const when = (iso: string) => new Date(iso).toLocaleString()
   return (
@@ -692,10 +696,10 @@ function GithubStatus({ g, manage }: { g: GithubPagesState; manage: boolean }) {
 
             disabled={now.isPending || g.state === 'pushing'}
             onClick={() =>
-              now.mutate(undefined, {
-                onSuccess: () => toast.success(a.github.publishStarted),
-                onError: (e) => toast.error(why(e, a.github.publishFailed)),
-              })
+              void now.mutateAsync(undefined).then(
+                () => toast.success(a.github.publishStarted),
+                (e) => toast.error(why(e, a.github.publishFailed)),
+              )
             }
           >
             {now.isPending ? <Spinner /> : <Upload aria-hidden="true" />}
@@ -770,6 +774,7 @@ function PublicPages({ v, manage }: { v: Publishing; manage: boolean }) {
 }
 
 function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; manage: boolean; onGone: () => void }) {
+  const toast = useOwnToast()
   const unpublish = usePublishPage()
   const copy = () =>
     navigator.clipboard.writeText(p.url).then(
@@ -813,15 +818,12 @@ function Row({ space, p, manage, onGone }: { space: string; p: PublishedPage; ma
 
             disabled={unpublish.isPending}
             onClick={() =>
-              unpublish.mutate(
-                { id: p.id, publish: false },
-                {
-                  onSuccess: () => {
-                    toast.success(a.unpublished)
-                    onGone()
-                  },
-                  onError: (e) => toast.error(why(e, tp.menu.unpublishFailed)),
+              void unpublish.mutateAsync({ id: p.id, publish: false }).then(
+                () => {
+                  toast.success(a.unpublished)
+                  onGone()
                 },
+                (e) => toast.error(why(e, tp.menu.unpublishFailed)),
               )
             }
           >

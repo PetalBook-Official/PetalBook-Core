@@ -28,6 +28,8 @@ import type { DropExpiryDays } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import {
@@ -289,7 +291,9 @@ export default function DropPage() {
         <Link to="/" aria-label={tdr.title} className={`${topBarButton} md:hidden`}>
           <ArrowLeft className="size-5" />
         </Link>
-        <h1 className="truncate text-base font-semibold">{tdr.title}</h1>
+        <BarTitle icon={PAGE_ICONS.drop} behindBack>
+          {tdr.title}
+        </BarTitle>
       </TopBar>
       <main className={NARROW_COLUMN}>
         <p className="mb-4 text-sm text-muted-foreground">{tdr.description}</p>
@@ -386,7 +390,9 @@ export default function DropPage() {
         </Reveal>
 
         {list.isPending && accounts && <ListSkeleton toolbar={false} />}
-        {list.isError && !list.data && <ErrorState message={tdr.list.failed} onRetry={() => void list.refetch()} />}
+        {list.isError && !list.data && (
+          <ErrorState error={list.error} message={tdr.list.failed} onRetry={() => void list.refetch()} />
+        )}
         <Rows className="space-y-2 empty:hidden" aria-label={tdr.list.label}>
           {sending.map((s) => (
             <li

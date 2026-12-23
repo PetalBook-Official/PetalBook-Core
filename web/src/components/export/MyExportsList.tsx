@@ -59,7 +59,9 @@ export function MyExportsList() {
           )}
         </Reveal>
         {list.isPending && <ListSkeleton toolbar={false} />}
-        {list.isError && !list.data && <ErrorState message={tmx.loadFailed} onRetry={() => void list.refetch()} />}
+        {list.isError && !list.data && (
+          <ErrorState error={list.error} message={tmx.loadFailed} onRetry={() => void list.refetch()} />
+        )}
         {empty && (
           <p className="pb-fade text-sm text-muted-foreground" data-slot="exports-empty">
             {tmx.empty}

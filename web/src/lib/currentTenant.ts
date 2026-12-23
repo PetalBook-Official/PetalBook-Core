@@ -8,7 +8,7 @@
 // TenantProvider, which sets it before it renders what makes the requests.
 
 import { runInScope, scopeOfRequest } from './adminScope'
-import { currentPersonId, personOfRequest, runAs } from './currentPerson'
+import { actingPersonId, personOfRequest, runAs } from './currentPerson'
 
 export const TENANT_HEADER = 'X-PetalBook-Tenant'
 // The personal home's id: the server's default tenant.
@@ -64,7 +64,7 @@ export function tenantOfRequest(signal?: AbortSignal | null): string | null {
 export function keepMadeFor(): <T>(step: () => T) => T {
   const tenant = tenantOfRequest()
   const scope = scopeOfRequest()
-  const who = personOfRequest() ?? currentPersonId()
+  const who = personOfRequest() ?? actingPersonId()
   return (step) => {
     const inTenant = () => (tenant ? runInTenant(tenant, step) : step())
     const inScope = () => (scope ? runInScope(scope, inTenant) : inTenant())

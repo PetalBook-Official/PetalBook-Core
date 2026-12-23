@@ -18,7 +18,13 @@ export function DailySources() {
   const q = useAdminDaily()
   if (q.isPending) return <TableSkeleton rows={8} columns={4} chips={2} />
   if (q.isError)
-    return <ErrorState message={t.fmt.labeled(d.loadFailed, q.error.message)} onRetry={() => void q.refetch()} />
+    return (
+      <ErrorState
+        error={q.error}
+        message={t.fmt.labeled(d.loadFailed, q.error.message)}
+        onRetry={() => void q.refetch()}
+      />
+    )
   const data = q.data
   return (
     <div className="min-w-0 space-y-4" data-slot="admin-daily-sources">

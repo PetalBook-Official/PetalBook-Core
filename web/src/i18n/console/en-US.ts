@@ -215,6 +215,7 @@ export const consoleEn: ConsoleMessages = {
     'roles/roles': "Manage the organization's built-in and custom roles.",
     'spaces/all': 'Every space, its state and who it belongs to.',
     'spaces/deleted': 'Deleted spaces can be restored until they are purged.',
+    'spaces/traffic': 'What public sites sent and how often their pages were opened, by UTC day.',
     'exports/exports':
       'Zip exports of spaces and of people’s data, available to download. Each export is kept for a limited time, then deleted.',
     'storage/manage': 'Where each space is kept, pinned or exported.',
@@ -268,7 +269,7 @@ export const consoleEn: ConsoleMessages = {
       requests: 'Requests to join',
       approvals: 'Approvals',
     },
-    spaces: { all: 'All spaces', deleted: 'Deleted' },
+    spaces: { all: 'All spaces', traffic: 'Public traffic', deleted: 'Deleted' },
     storage: {
       manage: 'Storage management',
       usage: 'Usage',

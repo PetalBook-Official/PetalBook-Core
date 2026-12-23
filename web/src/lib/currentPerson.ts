@@ -15,6 +15,17 @@ export function adoptCurrentPersonId(id: string | null): void {
   current = id
 }
 
+// While nobody is known here, a page may still show a person (api/client says when and whom): what is done on it is
+// theirs.
+let shownWhileUnknown: () => string | null = () => null
+export function setShownWhileUnknown(fn: () => string | null): void {
+  shownWhileUnknown = fn
+}
+
+// Whose an action made now is: the person signed in, else the one the page shows (null: nobody's). Decided when the
+// action is made, so that it stays theirs through every step and repeat, also once another is known to be signed in.
+export const actingPersonId = (): string | null => current ?? shownWhileUnknown()
+
 const bySignal = new WeakMap<AbortSignal, string>()
 let running: string | null = null
 

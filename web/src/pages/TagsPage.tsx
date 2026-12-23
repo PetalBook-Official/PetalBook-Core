@@ -10,6 +10,8 @@ import { useActiveSpace, useTags, useUrls } from '@/api/hooks'
 import type { TagInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { TagColorMenu, TAG_ATTR, useOpenTagColorMenu } from '@/components/TagColorMenu'
 import { Button } from '@/components/ui/button'
@@ -61,7 +63,8 @@ export default function TagsPage() {
 
   let body
   if (tags.isPending) body = <ListSkeleton />
-  else if (tags.isError) body = <ErrorState message={t.tags.loadFailed} onRetry={() => void tags.refetch()} />
+  else if (tags.isError)
+    body = <ErrorState error={tags.error} message={t.tags.loadFailed} onRetry={() => void tags.refetch()} />
   else if (all.length === 0) body = <p className="py-16 text-center text-sm text-muted-foreground">{t.tags.empty}</p>
   else
     body = (
@@ -119,7 +122,7 @@ export default function TagsPage() {
   return (
     <>
       <TopBar>
-        <h1 className="truncate text-sm font-medium">{t.tags.title}</h1>
+        <BarTitle icon={PAGE_ICONS.tags}>{t.tags.title}</BarTitle>
         {tags.data && (
           <span className="pb-fade shrink-0 text-xs text-muted-foreground">{t.tags.summary(all.length)}</span>
         )}

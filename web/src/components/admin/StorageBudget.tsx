@@ -64,7 +64,11 @@ function Budget() {
   if (pressure.isPending) return <SectionSkeleton />
   if (pressure.isError)
     return (
-      <ErrorState message={`${tp.loadFailed}: ${pressure.error.message}`} onRetry={() => void pressure.refetch()} />
+      <ErrorState
+        error={pressure.error}
+        message={`${tp.loadFailed}: ${pressure.error.message}`}
+        onRetry={() => void pressure.refetch()}
+      />
     )
   const p = pressure.data
   const adv = settings.data?.advanced

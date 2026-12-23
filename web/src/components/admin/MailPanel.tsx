@@ -30,6 +30,7 @@ export function MailPanel() {
   if (mail.isError)
     return (
       <ErrorState
+        error={mail.error}
         message={t.fmt.labeled(tm.admin.loadFailed, mail.error.message)}
         onRetry={() => void mail.refetch()}
       />

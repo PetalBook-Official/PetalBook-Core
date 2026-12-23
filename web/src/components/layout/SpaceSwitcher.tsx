@@ -59,7 +59,7 @@ export function SpaceSwitcher() {
       <div className="flex items-center gap-1">
         <NavLink
           to={id ? spaceUrls(id).home() : '/'}
-          className="flex shrink-0 items-center px-1 pt-0.5"
+          className="flex shrink-0 items-center px-1 max-md:pt-0.5"
           aria-label={t.nav.home}
         >
           <Logo />
@@ -82,7 +82,8 @@ export function SpaceSwitcher() {
                   {here.name}
                 </span>
               )}
-              <span className="truncate">{current?.name ?? t.appName}</span>
+              {/* Alone it has the line of the top bar's title, so the two stand level. */}
+              <span className={`truncate ${orgs ? '' : 'md:leading-5'}`}>{current?.name ?? t.appName}</span>
             </span>
             <ProblemDot />
             <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />

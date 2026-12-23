@@ -8,7 +8,13 @@ import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { noteRestoring } from '@/lib/restoring'
-import { adoptCurrentPersonId, currentPersonId, personOfRequest } from '@/lib/currentPerson'
+import {
+  actingPersonId,
+  adoptCurrentPersonId,
+  currentPersonId,
+  personOfRequest,
+  setShownWhileUnknown,
+} from '@/lib/currentPerson'
 import { currentTenantId, keepMadeFor, runInTenant, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 import { tcn } from '@/i18n/connection'
 
@@ -404,29 +410,30 @@ function personChanged(session: SessionInfo & { user: User }) {
 
 // Puts right a tab that shows one person while it knows of another, or of nobody: what it shows asks in the name of the
 // first, every such request is refused here, and no answer would ever tell. A page brought back by the browser's Back
-// after a sign-out that left it is one. `shown`: whom the app shows. The refusal asks the session, one read at a time.
+// after a sign-out that left it is one. `shown`: whom the app shows. A request made in that state waits for the session
+// to be read, one read for all of them.
 let shownPerson: () => string | null = () => null
 export function watchShownPerson(shown: () => string | null): () => void {
   shownPerson = shown
   return () => void (shownPerson = () => null)
 }
-let puttingRight = false
-async function putRight() {
-  const apart = () => !signedOut && viewAsId() === null && shownPerson() !== null && shownPerson() !== currentPersonId()
-  if (puttingRight || !apart()) return
-  puttingRight = true
-  try {
+const apart = () => !signedOut && viewAsId() === null && shownPerson() !== null && shownPerson() !== currentPersonId()
+setShownWhileUnknown(() => (apart() ? shownPerson() : null))
+let puttingRight: Promise<void> | null = null
+// Fails when the session cannot be read; the next request asks again.
+function putRight(): Promise<void> {
+  if (!apart()) return Promise.resolve()
+  puttingRight ??= (async () => {
     const before = learned
     const { user, ...s } = await api.session(undefined, { tenant: null })
     if (user) {
       if (shownPerson() !== null && shownPerson() !== user.id && currentPersonId() === user.id)
         personChanged({ ...s, user })
     } else if (learned === before && apart()) markSignedOut(undefined)
-  } catch {
-    // The next refused request asks again.
-  } finally {
-    puttingRight = false
-  }
+  })().finally(() => {
+    puttingRight = null
+  })
+  return puttingRight
 }
 
 // Looks for another person when another tab says one signed in, and when this tab is looked at again (a frozen or
@@ -692,6 +699,8 @@ interface RequestOptions {
   background?: boolean
   // The person it is made for, when that was decided before the request (spaceApi); else the one signed in now.
   who?: string | null
+  // Made in the name of whoever the browser is signed in as, whomever the app shows: the end of a view as a person.
+  anyone?: boolean
   // Made for no organization, whatever the one the tab is in.
   tenant?: null
 }
@@ -739,8 +748,9 @@ export async function ensureFresh(): Promise<boolean> {
   let state: ReverifyState
   try {
     state = await api.reverifyState()
-  } catch {
-    return true
+  } catch (e) {
+    // Refused as nobody's, or as no longer the one's who pressed: nothing that was to follow may.
+    return !isUnauthenticated(e)
   }
   if (state.fresh) return true
   return reverifyHost({ methods: state.methods, signin: state.signin })
@@ -784,10 +794,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const scope = scopeOfRequest(opts.signal)
   const method = opts.method ?? 'GET'
   const barePath = path.split('?')[0]
-  // Whom it is for: the person it is bound to (lib/currentPerson), else whoever is signed in now. A read of the session
-  // is bound to nobody: it is what says who that is.
+  // Whom it is for, however often it is sent: the person it is bound to (lib/currentPerson), else whose it is now. A
+  // read of the session is bound to nobody, as it is what says who is signed in, and so are a step of signing in and
+  // what is made in the browser's name (`anyone`): neither is the shown person's.
   const bound = barePath === '/session' ? null : personOfRequest(opts.signal, opts.who)
-  const who = bound ?? currentPersonId()
+  const who = bound ?? (opts.anyone || SIGN_IN_PATHS.test(barePath) ? currentPersonId() : actingPersonId())
   const kind = kindOf(method, barePath, opts.blob !== undefined, opts.body)
   const write = method !== 'GET'
   const body = opts.blob ?? (opts.body === undefined ? (write ? '{}' : undefined) : JSON.stringify(opts.body))
@@ -925,16 +936,18 @@ async function send<T>(s: Sending): Promise<T> {
   const { signal, contentType } = opts
   const isSignIn = SIGN_IN_PATHS.test(barePath)
   if (!isSignIn || s.bound) {
-    if (!signedOut && namesAnother())
-      await checkPerson().catch(() => {
-        const unsent = new ApiError(0, 'network', tcn.write.notSent)
-        unsent.lost = 'notSent'
-        throw unsent
-      })
+    const notSent = () => {
+      const unsent = new ApiError(0, 'network', tcn.write.notSent)
+      unsent.lost = 'notSent'
+      throw unsent
+    }
+    if (!signedOut && namesAnother()) await checkPerson().catch(notSent)
+    const who = s.who
+    // Whether that is the one signed in is asked before the request is refused or sent.
+    if (who !== null && who === shownPerson()) await putRight().catch(notSent)
     // What was made for a person who is not the one signed in now is not sent in the other's name.
     // A step of signing in (a sign-out above all) goes out also when the session is gone.
-    const another = s.who !== null && s.who !== currentPersonId()
-    if (another) void putRight()
+    const another = who !== null && who !== currentPersonId()
     if ((signedOut && !isSignIn) || another) throw new ApiError(401, 'unauthenticated', t.errors.signedOut)
   }
   // A file goes out as its bytes: every fetch implementation sends those the
@@ -1129,10 +1142,10 @@ function requestFor(who: string | null, tenant: string | undefined) {
 
 // Everything under one space. A space id is a path segment of the URL, so each
 // caller says which space it means; there is no "current" space in this module.
-// What it sends is for the person signed in when it was made, and, with `tenant`, for that organization, also after
+// What it sends is for the person whose page it was made on, and, with `tenant`, for that organization, also after
 // the page that made it has gone (an editor's last commit, the next file of an import).
 export function spaceApi(space: string, tenant?: string) {
-  const request = requestFor(personOfRequest() ?? currentPersonId(), tenant)
+  const request = requestFor(personOfRequest() ?? actingPersonId(), tenant)
   const base = (rest = '') => `/spaces/${enc(space)}${rest}`
   const pageBase = (id: string, rest = '') => base(`/pages/${enc(id)}${rest}`)
   return {

@@ -46,6 +46,7 @@ export function ForgeCards() {
   if (list.isError)
     return (
       <ErrorState
+        error={list.error}
         message={t.fmt.labeled(tf.admin.loadFailed, list.error.message)}
         onRetry={() => void list.refetch()}
       />
@@ -95,6 +96,7 @@ function ForgeCard({ row }: { row: AdminProviderRow }) {
   if (view.isError)
     return (
       <ErrorState
+        error={view.error}
         message={t.fmt.labeled(tf.admin.loadFailed, view.error.message)}
         onRetry={() => void view.refetch()}
       />

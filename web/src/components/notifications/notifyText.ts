@@ -188,13 +188,13 @@ export function describeNotification(n: NotificationItem): Described {
       return {
         title: tp.notify.takenDown.title(str(p.space)),
         body: tp.notify.takenDown.body(str(p.reason)),
-        to: n.ref ? `${spaceUrls(n.ref).settings()}/publishing` : '',
+        to: n.ref ? settingsPath('publishing', n.ref) : '',
       }
     case 'publishing_failed':
       return {
         title: tp.notify.failed.title(str(p.space)),
         body: tp.notify.failed.body(str(p.target), str(p.error)),
-        to: n.ref ? `${spaceUrls(n.ref).settings()}/publishing` : '',
+        to: n.ref ? settingsPath('publishing', n.ref) : '',
       }
     // The files of a deleted space could not be removed from GitHub: for the site's administrators.
     case 'pages_left_on_github':

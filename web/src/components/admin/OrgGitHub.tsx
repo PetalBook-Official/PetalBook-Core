@@ -32,6 +32,7 @@ function OrgGitHubProviders() {
   if (list.isError)
     return (
       <ErrorState
+        error={list.error}
         message={t.fmt.labeled(tg.providers.org.loadFailed, list.error.message)}
         onRetry={() => void list.refetch()}
       />

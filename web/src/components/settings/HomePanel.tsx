@@ -36,6 +36,7 @@ import { SourceFields, type SourceChoices } from './SourceFields'
 import { SourceList } from './SourceList'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { Radio } from '@/components/ui/radio'
+import { useRefusal } from '@/components/layout/useSpaceState'
 import { Reveal, Rows, Swap, useOpening } from '@/components/ui/motion'
 
 // The "Home" section: where the text of the day at the top of the space's home page comes from, one page per
@@ -57,6 +58,7 @@ export default function HomePanel({ canManage }: { canManage: boolean }) {
   if (settings.isError || prefs.isError)
     return (
       <ErrorState
+        error={settings.error ?? prefs.error}
         message={th.settings.loadFailed}
         onRetry={() => void (settings.isError ? settings.refetch() : prefs.refetch())}
       />
@@ -103,7 +105,7 @@ function Editor({
   })
   const [inherit, setInherit] = useState(prefs?.inherit ?? true)
   const [tab, setTab] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useRefusal()
   const busy = saveSettings.isPending || savePrefs.isPending
   // Another language's choice takes the place of the one before.
   const panel = useOpening<HTMLDivElement>(tab)

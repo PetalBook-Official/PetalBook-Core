@@ -97,6 +97,7 @@ export function DeleteSpaceDialog({
               <PanelSkeleton />
             ) : preview.isError ? (
               <ErrorState
+                error={preview.error}
                 message={manageError(preview.error, tg.del.space.loadFailed)}
                 onRetry={() => void preview.refetch()}
               />

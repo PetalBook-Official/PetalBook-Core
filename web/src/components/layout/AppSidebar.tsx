@@ -13,22 +13,18 @@ import {
 import { Logo } from '@/components/brand/Logo'
 import { Link, NavLink, useLocation } from 'react-router'
 import {
-  ArrowRightLeft,
   ChevronRight,
-  Clock,
   Folder,
   FolderOpen,
   FileText,
   FolderPlus,
   Home,
-  House,
   Inbox,
   LogOut,
   MoreHorizontal,
   PenLine,
   Search,
   Settings,
-  Tag,
   Upload,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -86,6 +82,7 @@ import { SidebarToggle } from './SidebarToggle'
 import { AppMenuButton } from './AppMenuButton'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar } from '@/lib/titleBar'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SpaceSwitcher } from './SpaceSwitcher'
@@ -858,20 +855,21 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   // them are in the bar at the bottom of the screen (BottomBar) and on its page "Me".
   const { isMobile } = useSidebar()
 
-  // In a window without a title bar the head's first line is the window's top row, as tall as the top bar. With
+  // Beside the page the head's first line is as tall as the top bar, so that what is in the two stands on one line. In a
+  // window without a title bar it is the window's top row. With
   // controls at the left, that line is them and the window's buttons, one group from the left (WindowButtons), and the
   // switcher takes the next line: too little would be left beside them for a space's name. A drawer starts under the top
   // row. A banner takes the row; the line is as tall under it, so that its buttons stand level with the top bar's.
   const bar = useTitleBar()
-  const tall = bar.on && !isMobile
-  const top = tall && !bar.banner
+  const tall = !isMobile
+  const top = bar.on && tall && !bar.banner
   const beside = !(top && bar.start)
   const space = (
     <div className="min-w-0 flex-1">
       {switcher ? (
         <SpaceSwitcher />
       ) : (
-        <NavLink to={urls.home()} className="flex items-center gap-2 px-1 pt-0.5">
+        <NavLink to={urls.home()} className="flex items-center gap-2 px-1 max-md:pt-0.5">
           <Logo />
           <SpaceMark icon={current?.icon} />
           <span className="truncate text-sm font-semibold">{spaceName ?? t.appName}</span>
@@ -915,14 +913,14 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                   isActive={pathname === urls.home() || pathname === urls.base}
                   render={<NavLink to={urls.home()} end />}
                 >
-                  <House />
+                  <PAGE_ICONS.home />
                   <span>{t.nav.home}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <InboxLink inbox={current?.inbox || undefined} activeFolder={activeFolder} />
               <SidebarMenuItem>
                 <SidebarMenuButton isActive={pathname === urls.recent()} render={<NavLink to={urls.recent()} />}>
-                  <Clock />
+                  <PAGE_ICONS.recent />
                   <span>{t.nav.recent}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -934,7 +932,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                     render={<NavLink to="/drop" />}
                     title={`${tdr.nav} (${tdr.shortcut})`}
                   >
-                    <ArrowRightLeft />
+                    <PAGE_ICONS.drop />
                     <span>{tdr.nav}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -972,7 +970,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
         </SidebarGroup>
         <SidebarGroup>
           <SidebarGroupLabel>
-            <Tag className="mr-1.5 size-3.5" />
+            <PAGE_ICONS.tags className="mr-1.5 size-3.5" />
             {t.nav.tags}
           </SidebarGroupLabel>
           <SidebarGroupContent>

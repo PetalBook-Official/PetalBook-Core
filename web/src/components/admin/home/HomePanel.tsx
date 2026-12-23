@@ -20,7 +20,8 @@ import { ServerState } from './ServerState'
 export function HomePanel() {
   const q = useAdminDashboard()
   if (q.isPending) return <CardsSkeleton />
-  if (q.isError || !q.data) return <ErrorState message={tc.dashboard.loadFailed} onRetry={() => void q.refetch()} />
+  if (q.isError || !q.data)
+    return <ErrorState error={q.error} message={tc.dashboard.loadFailed} onRetry={() => void q.refetch()} />
   const d = q.data
   return (
     <div className="grid min-w-0 gap-6" data-slot="home" data-scope={d.scope}>

@@ -32,6 +32,14 @@ export const zhCN = {
     menu: '菜单',
     back: '后退',
     forward: '前进',
+    downloads: {
+      percent: (n: number) => `下载，${n}%`,
+      running: '下载，进行中',
+      paused: '下载，已暂停',
+      attention: '下载，需要处理',
+      done: '下载，已完成',
+      idle: '下载',
+    },
     import: '导入 Markdown…',
     search: '搜索',
     searchPlaceholder: '搜索页面',
@@ -1046,6 +1054,7 @@ export const zhCN = {
   // be in the user menu, the sidebar footer and three separate pages.
   settingsUi: {
     title: '设置',
+    notSaved: (space: string) => `「${space}」的更改未保存`,
     close: '关闭设置',
     back: '返回',
     nav: '设置导航',

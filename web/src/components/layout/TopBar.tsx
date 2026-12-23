@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
+import { DownloadsButton } from '@/components/downloads/DownloadsButton'
 import { topBarFrame, topBarPanelFrame } from './topBarStyles'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
@@ -12,11 +13,11 @@ export const useBarFold = () => useContext(FoldContext)
 
 // The strip above every page: sidebar toggle on the left (only while the sidebar is hidden; in a window without a title
 // bar, the group it belongs to, see WindowButtons), the page's own
-// title and actions beside it, and the bell of the notification center at the end. The bar never runs over: it
-// measures itself and folds its controls step by step (see topBarFold) until they fit, whatever the width of the page
+// title and actions beside it, and at the end the downloads of a shell that keeps them and the bell of the notification
+// center. The bar never runs over: it measures itself and folds its controls step by step (see topBarFold) until they fit, whatever the width of the page
 // beside the sidebar and whatever the words in it.
-// The `panel` variant heads a side panel (a peek): the same folding, without the sidebar toggle or the bell, and
-// part of the panel rather than stuck to the top of the window.
+// The `panel` variant heads a side panel (a peek): the same folding, without the sidebar toggle, the downloads or the
+// bell, and part of the panel rather than stuck to the top of the window.
 export function TopBar({
   children,
   actions,
@@ -136,6 +137,7 @@ export function TopBar({
         className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}
       >
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
+        {!panel && <DownloadsButton />}
         {!panel && <NotificationBell />}
       </div>
       {controlsAtEnd && (

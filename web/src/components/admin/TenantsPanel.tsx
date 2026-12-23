@@ -98,7 +98,8 @@ export function TenantsPanel() {
         <SectionSkeleton table description={false} />
       </StackSkeleton>
     )
-  if (tenancy.isError) return <ErrorState message={tt.tenancy.loadFailed} onRetry={() => void tenancy.refetch()} />
+  if (tenancy.isError)
+    return <ErrorState error={tenancy.error} message={tt.tenancy.loadFailed} onRetry={() => void tenancy.refetch()} />
   const { enabled, tenants } = tenancy.data
   return (
     <SettingsDraft className={`grid ${SECTION_STACK}`}>
@@ -177,7 +178,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
   const [onlySelf, setOnlySelf] = useState(false)
   const [text, setText] = useState('')
   if (list.isPending) return <SectionSkeleton table description={false} />
-  if (list.isError) return <ErrorState message={tl.loadFailed} onRetry={() => void list.refetch()} />
+  if (list.isError) return <ErrorState error={list.error} message={tl.loadFailed} onRetry={() => void list.refetch()} />
   // Organizations people made themselves can be told apart: a filter appears once there is one.
   // The server filters (?origin=self); a failed or pending filter query shows nothing made rather than a guess.
   const selfMade = selfList.data?.length ?? 0

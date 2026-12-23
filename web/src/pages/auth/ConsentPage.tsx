@@ -58,6 +58,7 @@ export default function ConsentPage({ leave = leaveTo }: { leave?: (url: string)
       <AuthLayout title={oa.consent.title}>
         <ErrorState
           message={t.fmt.labeled(oa.consent.loadFailed, info.error.message)}
+          error={info.error}
           onRetry={() => void info.refetch()}
         />
       </AuthLayout>

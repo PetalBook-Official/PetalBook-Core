@@ -1541,6 +1541,9 @@ keeps them, read-only.
 5. The account's entry in `account.json` is deleted, except for a pending
    revocation (`revoking`).
 
+Signing out, or a change of person, cancels the unfinished downloads of that
+place and removes them from the list.
+
 ### 12.7 Unsent text after an ended sign-in
 
 When a sign-in ends elsewhere, the text that exists only in the account's storage

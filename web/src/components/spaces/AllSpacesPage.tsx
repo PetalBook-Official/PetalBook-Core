@@ -16,6 +16,8 @@ import { OpenSpaces } from './OpenSpaces'
 import type { SpaceInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ListSkeleton } from '@/components/skeletons'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
@@ -52,7 +54,8 @@ export default function AllSpacesPage() {
 
   let body
   if (spaces.isPending) body = <ListSkeleton toolbar="field" />
-  else if (spaces.isError) body = <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+  else if (spaces.isError)
+    body = <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
   else
     body = (
       <>
@@ -88,7 +91,7 @@ export default function AllSpacesPage() {
   return (
     <>
       <TopBar>
-        <h1 className="truncate text-sm font-medium">{t.spaces.allSpaces}</h1>
+        <BarTitle icon={PAGE_ICONS.spaces}>{t.spaces.allSpaces}</BarTitle>
         {spaces.data && tab === 'mine' && (
           <span className="pb-fade shrink-0 text-xs text-muted-foreground">
             {t.spaces.allSpacesSummary(all.length)}

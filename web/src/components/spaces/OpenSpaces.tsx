@@ -35,7 +35,7 @@ export function OpenSpaces({ org }: { org: string }) {
   else if (open.isError && !open.data)
     found = (
       <div className="pb-fade">
-        <ErrorState message={tsh.openLoadFailed} onRetry={() => void open.refetch()} />
+        <ErrorState error={open.error} message={tsh.openLoadFailed} onRetry={() => void open.refetch()} />
       </div>
     )
   else

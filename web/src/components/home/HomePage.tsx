@@ -7,6 +7,9 @@ import { ArrowRight, FileText, Inbox as InboxIcon } from 'lucide-react'
 import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, useUrls } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
+import { BarTitle } from '@/components/layout/BarTitle'
+import { PAGE_ICONS } from '@/lib/pageIcons'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { TopBar } from '@/components/layout/TopBar'
 import { Rows } from '@/components/ui/motion'
 import { PageLinesSkeleton } from '@/components/skeletons'
@@ -113,6 +116,7 @@ export default function HomePage() {
   const [now] = useState(() => new Date())
   const user = session?.user
   const accounts = session?.mode === 'accounts'
+  const phone = useIsMobile()
   const [variety] = useState(getVariety)
 
   const recent = useTopPages(RECENT, CONTINUE_COUNT)
@@ -134,8 +138,15 @@ export default function HomePage() {
     <>
       {canShare && <ShareDialog key={current.id} open={shareOpen} onOpenChange={setShareOpen} space={current} />}
       <TopBar actions={canShare && <ShareButton onClick={() => setShareOpen(true)} />}>
-        <h1 className="sr-only">{th.title}</h1>
-        <span className="truncate text-sm font-medium">{current.name}</span>
+        {phone ? (
+          // No sidebar beside it to say which space this is, so the bar does.
+          <>
+            <h1 className="sr-only">{th.title}</h1>
+            <span className="truncate text-sm font-medium">{current.name}</span>
+          </>
+        ) : (
+          <BarTitle icon={PAGE_ICONS.home}>{th.title}</BarTitle>
+        )}
       </TopBar>
       <div className={HOME_COLUMN} data-slot="home">
         <header className="flex flex-col gap-4">
@@ -174,7 +185,7 @@ export default function HomePage() {
           {recent.isPending ? (
             <PageLinesSkeleton rows={lines.recent} />
           ) : recent.isError ? (
-            <ErrorState message={th.loadFailed} onRetry={() => void recent.refetch()} />
+            <ErrorState error={recent.error} message={th.loadFailed} onRetry={() => void recent.refetch()} />
           ) : (
             <PageLines pages={recent.data.items} empty={th.cont.empty} />
           )}
@@ -198,7 +209,7 @@ export default function HomePage() {
             {inboxPages.isPending ? (
               <PageLinesSkeleton rows={lines.inbox} />
             ) : inboxPages.isError ? (
-              <ErrorState message={th.loadFailed} onRetry={() => void inboxPages.refetch()} />
+              <ErrorState error={inboxPages.error} message={th.loadFailed} onRetry={() => void inboxPages.refetch()} />
             ) : (
               <PageLines pages={inboxPages.data.items} empty={th.inbox.empty} />
             )}

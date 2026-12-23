@@ -7912,6 +7912,68 @@ function suite(target: Target) {
       await call(admin, 'PUT', `${SP_PAGES}/${r.id}/publish`, { publish: false })
     })
 
+    // The page an earlier case read is counted within a minute.
+    it(
+      'lists what public sites sent and how often they were opened, and refuses what is out of range',
+      { timeout: 120_000 },
+      async () => {
+        const list = (params: Parameters<typeof adminApi.publishingTraffic>[0] = {}) =>
+          as(admin, () => adminApi.publishingTraffic({ limit: 200, ...params }))
+        const month = () => list({ period: 'days30' })
+        const end = Date.now() + 90_000
+        while (!(await month()).sites.some((s) => s.space === spaceId) && Date.now() < end)
+          await new Promise((x) => setTimeout(x, 1000))
+        const numbers = (n: object | null) =>
+          expect(Object.keys(n!).sort()).toEqual(['downloads', 'pictures', 'sent', 'views'])
+        for (const period of ['today', 'days7', 'days30'] as const) {
+          const got = await list({ period })
+          expect([got.period, got.next]).toEqual([period, null])
+          expect(got.day).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+          expect([got.count, typeof got.total.sites]).toEqual([got.sites.length, 'number'])
+          numbers(got.total.now)
+          if (period === 'days30') expect(got.total.before).toBeNull()
+          else numbers(got.total.before)
+          expect(got.series).toHaveLength(30)
+          for (const d of got.series) expect(d.day).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+          for (const s of got.sites) {
+            for (const text of [s.space, s.name, s.tenant, s.slug, s.url]) expect(typeof text).toBe('string')
+            expect(typeof s.down).toBe('boolean')
+            expect(s.down ? ['organisation', 'site'] : [null]).toContain(s.downBy)
+            numbers(s.now)
+            if (period === 'days30') expect(s.before).toBeNull()
+            else numbers(s.before)
+            expect(s.days).toHaveLength(30)
+          }
+        }
+        for (const sort of ['sent', 'views', 'pictures', 'downloads', 'name'] as const)
+          for (const order of ['asc', 'desc'] as const)
+            expect((await list({ sort, order, period: 'days30' })).sites.map((s) => s.space)).toContain(spaceId)
+        const mine = (await month()).sites.find((s) => s.space === spaceId)!
+        expect(mine.now.views).toBeGreaterThan(0)
+        expect((await list({ period: 'days30', q: mine.slug.toUpperCase() })).sites.map((s) => s.space)).toContain(
+          spaceId,
+        )
+        expect((await list({ period: 'days30', state: 'down' })).sites.map((s) => s.space)).not.toContain(spaceId)
+        const one = await as(admin, () => adminApi.publishingSiteTraffic(spaceId))
+        for (const n of [one.today, one.yesterday, one.days7, one.days30]) numbers(n)
+        expect([one.space, one.series.length]).toEqual([spaceId, 30])
+        expect((await call(admin, 'GET', '/api/admin/publishing/traffic/01NOSUCHSPACE')).status).toBe(404)
+        // Who took a site down is said as well.
+        const down = `/api/admin/spaces/${spaceId}/publishing/takedown`
+        expect((await call(admin, 'POST', down, { reason: 'a complaint' })).status).toBe(204)
+        try {
+          const taken = (await list({ period: 'days30', state: 'down' })).sites.find((s) => s.space === spaceId)
+          expect(taken).toMatchObject({ down: true, downBy: 'site' })
+        } finally {
+          expect((await call(admin, 'DELETE', down)).status).toBe(204)
+        }
+        for (const bad of ['sort=today', 'period=week', 'order=up', 'state=on', 'limit=0', 'limit=201']) {
+          const r = await call(admin, 'GET', `/api/admin/publishing/traffic?${bad}`)
+          expect([r.status, r.json.error], bad).toEqual([400, 'invalid'])
+        }
+      },
+    )
+
     it('answers 409 publishing_off with no target on, and leaves the name free again', async () => {
       const r = await mk(root, { title: 'Off' }, 'x')
       const off = await call(admin, 'PUT', url(), section({ site: false }))
