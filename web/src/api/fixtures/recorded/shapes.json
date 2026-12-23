@@ -3867,6 +3867,54 @@
   "message": "string",
   "request": "string"
  },
+ "GET /api/admin/usage/versions 200": {
+  "client": "string",
+  "clients": [
+   {
+    "client": "string",
+    "devices": "number",
+    "people": "number"
+   }
+  ],
+  "days": [
+   {
+    "counted": "boolean",
+    "day": "string",
+    "devices": [
+     "number"
+    ],
+    "people": [
+     "number"
+    ]
+   }
+  ],
+  "enabled": "boolean",
+  "from": "string",
+  "since": {
+   "$or": [
+    "null",
+    "string"
+   ]
+  },
+  "to": "string",
+  "today": "string",
+  "versions": [
+   {
+    "rank": {
+     "$or": [
+      "null",
+      "number"
+     ]
+    },
+    "version": "string"
+   }
+  ]
+ },
+ "GET /api/admin/usage/versions 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "GET /api/admin/users/{}/deletion 200": {
   "blockers": [],
   "bytes": "number",
