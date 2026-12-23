@@ -11,6 +11,7 @@ package space
 // A fetch, which only adds objects and refs, runs outside s.mu under fetchMu.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -138,8 +140,10 @@ const (
 
 type remote struct {
 	// rollbackDue says the change the journal holds still has to be taken
-	// back (the start could not): changes are refused until it is (under s.mu).
+	// back (the start, or its undoing, could not): changes are refused until it
+	// is, which each pull tries (under s.mu).
 	rollbackDue bool
+	mendedAt    time.Time // when a move that was cut short was last tried to be put right (under s.mu)
 	repo        gitstore.Store
 	url, branch string
 	freshFor    time.Duration
@@ -289,7 +293,7 @@ func (s *Space) newRemote(o *RemoteOptions) *remote {
 	if o.FailFast <= 0 {
 		o.FailFast = 3 * time.Second
 	}
-	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx, OnPush: o.OnPush})
+	repo := gitstore.Open(gitstore.Options{Dir: s.root, Runner: o.Runner, Cred: o.Cred, NetTimeout: o.NetTimeout, AllowUnsafe: o.AllowUnsafe, Stop: s.ctx, OnPush: o.OnPush, Flush: true})
 	r := &remote{repo: repo, url: o.URL, branch: o.Branch, freshFor: o.FetchFresh, failFast: o.FailFast, onStatus: o.OnStatus, st: o.Status}
 	if r.st.State == "" {
 		r.st.State = RemoteOK
@@ -346,6 +350,15 @@ func (s *Space) initRemote(o *RemoteOptions, recovered map[string]Author, rollba
 			return err
 		}
 	}
+	if s.moving != nil {
+		// Nothing is looked at or committed until the files are right: the first
+		// pull or change tries again (mendLocked).
+		if r.blocked != "" || s.stuck {
+			s.refuse(r, cmp.Or(r.blocked, "the clone could not be put right yet after a move of its files that was cut short"))
+		}
+		s.startPusher(r)
+		return nil
+	}
 	if what, err := r.repo.Busy(ctx); err == nil && what != "" && r.blocked == "" {
 		r.blocked = "the clone is in the middle of a " + what
 	}
@@ -357,12 +370,7 @@ func (s *Space) initRemote(o *RemoteOptions, recovered map[string]Author, rollba
 	}
 	if r.blocked == "" {
 		// Anything still modified is something this server did not make.
-		if mod, err := r.repo.ModifiedTracked(ctx); err != nil {
-			r.blocked = "could not look at the clone: " + gitstore.Scrub(err.Error())
-		} else if len(mod) > 0 {
-			sort.Strings(mod)
-			r.blocked = "the clone has changes the server did not make (" + strings.Join(firstN(mod, 3), ", ") + "); an administrator must look at it"
-		}
+		r.blocked = s.notOurs(ctx, r)
 	}
 	if r.blocked != "" {
 		s.log.Error("changes are refused: the clone is not in the state the server left it in", "reason", r.blocked)
@@ -389,7 +397,12 @@ func (s *Space) initRemote(o *RemoteOptions, recovered map[string]Author, rollba
 // PetalBook meanwhile is kept and returned, for the caller to commit on top.
 // Nothing here reaches the network. A later sync brings back a commit whose
 // push did go through unseen.
-func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root string, recs []jrec, log *slog.Logger) (problem string, kept []string) {
+//
+// A file that git was putting back already when it was cut short ("g") is not
+// kept when it is not there or written in part: that was git, or the power that
+// went. Without a problem all of it is on the disk, and the journal j may be
+// cleared.
+func rollbackRemote(ctx context.Context, repo gitstore.Store, j *journal, branch, root string, recs []jrec, log *slog.Logger) (problem string, kept []string) {
 	if len(recs) == 0 {
 		return "", nil
 	}
@@ -443,9 +456,13 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root strin
 	} else if head != "" && head != parent {
 		ours.commits = []string{head}
 	}
+	writing := map[string]bool{}
 	for i := len(recs) - 1; i >= 0; i-- {
 		r := recs[i]
 		switch r.Op {
+		case "g":
+			writing[r.Path] = true
+			ours.written[r.Path] = append(ours.written[r.Path], "")
 		case "p":
 			ours.written[r.Path] = append(ours.written[r.Path], r.Rev, r.Old)
 			if r.From != "" && r.From != r.Path {
@@ -496,11 +513,14 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root strin
 		log.Warn("the journal has records an earlier build wrote; they are passed over", "records", old)
 	}
 	// Only files go to Discard: a name that is a folder on disk (a record
-	// that names one) is not one to put back.
-	files := paths[:0]
+	// that names one) is not one to put back, unless the change took a file from
+	// that name and made the folder there (clearWay).
+	files := make([]string, 0, len(paths))
 	for _, p := range paths {
 		if fi, err := os.Lstat(filepath.Join(root, filepath.FromSlash(p))); err == nil && fi.IsDir() {
-			continue
+			if id, err := repo.BlobIDAt(ctx, to, p); err != nil || !slices.Contains(ours.written[p], "") || !slices.Contains(ours.written[p], id) {
+				continue
+			}
 		}
 		files = append(files, p)
 	}
@@ -511,12 +531,26 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root strin
 	// (or, when it stays, what it started from); what was changed outside
 	// PetalBook meanwhile is kept, and committed by the start on top of the
 	// commit the files go to (splitForRecovery).
-	restore, keep, err := splitForRecovery(ctx, repo, root, to, ours, files, nil, log)
+	byGit, err := putBackByGit(ctx, repo, root, recs, files, writing, to, head)
+	var restore, keep []string
+	if err == nil {
+		restore, keep, err = splitForRecovery(ctx, repo, root, to, ours, files, byGit, log)
+	}
 	if err != nil {
 		return "could not look at the files of a change an earlier run did not finish: " + gitstore.Scrub(err.Error()), nil
 	}
 	files, kept = restore, keep
-	if err := repo.Discard(ctx, to, files); err != nil {
+	repo.Touch(files)
+	err = puttingBack(j, files)
+	if err == nil {
+		err = repo.Discard(ctx, to, files)
+	}
+	if err == nil {
+		// Also those that need nothing now. They are written once more when a run
+		// before this one put them back: its flush may have failed.
+		err = repo.FlushFiles(ctx, paths, len(writing) > 0)
+	}
+	if err != nil {
 		// The space opens; changes are refused until someone looks.
 		return "could not take back the change an earlier run did not push: " + gitstore.Scrub(err.Error()), nil
 	}
@@ -526,6 +560,23 @@ func rollbackRemote(ctx context.Context, repo gitstore.Store, branch, root strin
 		log.Info("took back a change an earlier run did not push", "files", len(files), "to", to, "kept as changed outside", len(kept))
 	}
 	return "", kept
+}
+
+// putBackByGit is what splitForRecovery has to know of the files of a change that
+// is taken back, and of those of them that git was putting back already: each went
+// to a commit that a change started from, or to to.
+func putBackByGit(ctx context.Context, repo gitstore.Store, root string, recs []jrec, files []string, writing map[string]bool, to, head string) (*gitWrites, error) {
+	ids := &knownIDs{Store: repo, at: map[string]map[string]string{to: {}, head: {}}, links: map[string]bool{}}
+	for _, r := range recs {
+		if r.Op == "rp" && r.Rev != "" {
+			ids.at[r.Rev] = map[string]string{}
+		}
+	}
+	w := &gitWrites{ids: ids, root: root, named: make(map[string]bool, len(files)), writing: writing}
+	for _, p := range files {
+		w.named[p] = true
+	}
+	return w, w.look(ctx, files)
 }
 
 func firstN(l []string, n int) []string {
@@ -634,8 +685,8 @@ func (s *Space) netFailureOr(r *remote, err error) error {
 // history was not rewritten, then fast-forwards, pushes commits that were left
 // unpushed, or sets them aside if the remote went another way. Callers hold s.mu.
 func (s *Space) syncTipLocked(ctx context.Context, r *remote) error {
-	if r.blocked != "" {
-		return unavailable(nil, "%s", r.blocked)
+	if err := s.mendLocked(r, false); err != nil {
+		return err
 	}
 	if len(r.pending) > 0 {
 		// Changes are waiting for their push: this one goes on top of them,
@@ -686,17 +737,15 @@ func (s *Space) reconcileLocked(ctx context.Context, r *remote) error {
 			if err := s.prefetchMove(ctx, r, head, tip); err != nil {
 				return s.netFailureOr(r, err)
 			}
-			if err := repo.FastForward(ctx, r.branch); err != nil {
-				msg := "the clone could not be moved to the remote: " + gitstore.Scrub(err.Error())
-				r.blocked = msg
-				r.set(func(st *RemoteStatus) { st.State, st.Kind, st.Error = RemoteError, KindClone, msg })
-				return unavailable(err, "%s", msg)
+			changes, err := s.moveFiles(ctx, repo, head, tip, false, func(ctx context.Context) error { return repo.FastForward(ctx, r.branch) })
+			if err != nil {
+				return s.moveFailed(ctx, r, err)
 			}
 			// A pull may put a link or a file where a folder of .petalbook
 			// belongs: nothing of the server's own is kept there (its state is
 			// in the Git directory), and the settings behind it are read as
 			// restored until a change writes there and puts it right.
-			ids, all := s.applyDelta(ctx, r.repo, head, tip)
+			ids, all := s.applyChanges(ctx, changes, nil)
 			// Pages the pull moved or renamed: the links that carry their ids
 			// are put right as one commit of the service, pushed on the next
 			// pass (it is a commit that was never pushed).
@@ -720,17 +769,23 @@ func (s *Space) reconcileLocked(ctx context.Context, r *remote) error {
 			if err := s.prefetchMove(ctx, r, head, tip); err != nil {
 				return s.netFailureOr(r, err)
 			}
+			if err := s.unchangedLocked(ctx, r); err != nil {
+				return err
+			}
 			ref, err := repo.KeepUnpushed(ctx, head, time.Now())
 			if err != nil {
 				return err
 			}
-			if err := repo.ResetHard(ctx, tip); err != nil {
-				return err
-			}
-			s.applyDelta(ctx, r.repo, head, tip)
+			// Said before: when the move is cut short after the branch moved, nobody
+			// would come to this again.
 			msg := fmt.Sprintf("%d change(s) made here were never pushed and the remote has moved on; they are kept as %s in the server's clone, and the space now follows the remote", ahead, ref)
 			s.log.Error("diverged from the remote: unpushed commits set aside", "ref", ref, "commits", ahead)
 			r.set(func(st *RemoteStatus) { st.State, st.Kind, st.Error = RemoteError, KindRescued, msg })
+			changes, err := s.moveFiles(ctx, repo, head, tip, false, func(ctx context.Context) error { return repo.ResetHard(ctx, tip) })
+			if err != nil {
+				return s.moveFailed(ctx, r, err)
+			}
+			s.applyChanges(ctx, changes, nil)
 		}
 		if h := repo.Head(ctx); h != "" {
 			if err := repo.WriteLastGood(ctx, r.branch, h); err != nil {
@@ -738,6 +793,7 @@ func (s *Space) reconcileLocked(ctx context.Context, r *remote) error {
 			}
 			r.setLastGood(h)
 		}
+		r.usable()
 		r.markOK()
 		return nil
 	}
@@ -915,8 +971,8 @@ func (s *Space) Pull(ctx context.Context, force bool) error {
 	if s.rem.Load() != r {
 		return nil // disconnected meanwhile
 	}
-	if r.blocked != "" {
-		return unavailable(nil, "%s", r.blocked)
+	if err := s.mendLocked(r, true); err != nil {
+		return err
 	}
 	return s.reconcileLocked(s.ctx, r)
 }
@@ -931,20 +987,15 @@ func (s *Space) ClearNotice() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if r.rollbackDue && !s.retryRollbackLocked(r) {
-		return
-	}
-	if r.blocked != "" {
-		if mod, err := r.repo.ModifiedTracked(s.ctx); err == nil && len(mod) == 0 {
-			if what, err := r.repo.Busy(s.ctx); err == nil && what == "" {
-				r.blocked = ""
-				r.set(func(st *RemoteStatus) {
-					if st.Kind == KindClone {
-						st.State, st.Kind, st.Error = RemoteOK, "", ""
-					}
-				})
-			}
+	if s.moving != nil || r.rollbackDue {
+		if s.mendLocked(r, true) != nil {
+			return
 		}
+	} else if r.blocked != "" {
+		r.blocked = s.notOurs(s.ctx, r)
+	}
+	if r.blocked == "" {
+		r.usable()
 	}
 	r.set(func(st *RemoteStatus) {
 		if st.Kind == KindRescued {
@@ -963,7 +1014,7 @@ func (s *Space) retryRollbackLocked(r *remote) bool {
 		problem = "could not read the journal: " + err.Error()
 	} else {
 		var kept []string
-		problem, kept = rollbackRemote(s.ctx, r.repo, r.branch, s.root, recs, s.log)
+		problem, kept = s.cm.git.rollback(s.ctx, r.repo, s.cm.j, r.branch, recs, s.log)
 		if problem == "" && len(kept) > 0 {
 			left := make(map[string]Author, len(kept))
 			for _, p := range kept {
@@ -1007,8 +1058,8 @@ func (s *Space) Accept(ctx context.Context, commit string) error {
 		return ErrNoRemote // disconnected meanwhile
 	}
 	defer s.resumeLocked(r)
-	if r.blocked != "" {
-		return unavailable(nil, "%s", r.blocked)
+	if err := s.mendLocked(r, true); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -1028,8 +1079,13 @@ func (s *Space) Accept(ctx context.Context, commit string) error {
 	if err := s.prefetchMove(ctx, r, old, tip); err != nil {
 		return s.netFailureOr(r, err)
 	}
+	if old != tip {
+		if err := s.unchangedLocked(ctx, r); err != nil {
+			return err
+		}
+	}
 	note := ""
-	if lg := r.lastGood(); old != "" && lg != "" {
+	if lg := r.lastGood(); old != "" && lg != "" && old != tip { // else it was cut short right after the move
 		if n, err := r.repo.CountNotIn(ctx, lg); err == nil && n > 0 {
 			ref, err := r.repo.KeepUnpushed(ctx, old, time.Now())
 			if err != nil {
@@ -1038,10 +1094,11 @@ func (s *Space) Accept(ctx context.Context, commit string) error {
 			note = fmt.Sprintf("%d change(s) made here were never pushed; they are kept as %s in the server's clone", n, ref)
 		}
 	}
-	if err := r.repo.ResetHard(ctx, tip); err != nil {
-		return err
+	changes, err := s.moveFiles(ctx, r.repo, old, tip, true, func(ctx context.Context) error { return r.repo.ResetHard(ctx, tip) })
+	if err != nil {
+		return s.moveFailed(ctx, r, err)
 	}
-	s.applyDelta(ctx, r.repo, old, tip)
+	s.applyChanges(ctx, changes, nil)
 	if err := r.repo.WriteLastGood(ctx, r.branch, tip); err != nil {
 		s.log.Warn("could not store the last good commit", "error", err)
 	}
@@ -1748,7 +1805,7 @@ func (s *Space) landed(ctx context.Context, r *remote) (bool, error) {
 // pushedUpToLocked records that the changes of a group commit up to commit
 // pushed reached the remote, their journal up to mark done with.
 func (s *Space) pushedUpToLocked(ctx context.Context, r *remote, pushed string, mark uint64) {
-	if len(r.pending) == 0 {
+	if len(r.pending) == 0 && !r.rollbackDue {
 		s.pushedLocked(ctx, r)
 		return
 	}
@@ -1819,7 +1876,7 @@ func (s *Space) restoreSpaceFile(tx *txn) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := r.repo.Discard(ctx, tx.parent, []string{spaceFile}); err != nil {
+	if err := s.putBack(ctx, r, tx.parent, []string{spaceFile}); err != nil {
 		// The undo as a whole discards it again, and says so if it cannot.
 		s.log.Warn("could not put space.yml back first while undoing a change", "error", err)
 	}
@@ -1882,7 +1939,12 @@ func (s *Space) undoLocked(ctx context.Context, r *remote, tx *txn, parent strin
 		r.set(func(st *RemoteStatus) { st.State, st.Kind, st.Error = RemoteError, KindClone, r.blocked })
 	}
 	if parent != "" {
-		if err := r.repo.Discard(ctx, parent, discard); err != nil {
+		err := s.putBack(ctx, r, parent, discard)
+		if err == nil && len(settled) > 0 {
+			err = r.repo.FlushFiles(ctx, paths, false)
+		}
+		if err != nil {
+			r.rollbackDue = true
 			undone = false
 			s.log.Error("could not undo a change; changes are refused until an administrator looks", "error", err)
 			r.blocked = "a change could not be undone completely: " + gitstore.Scrub(err.Error())
@@ -1925,7 +1987,7 @@ func (s *Space) undoLocked(ctx context.Context, r *remote, tx *txn, parent strin
 	}
 	// The journal names the files of the change. It is forgotten only when they
 	// are back as they were; otherwise the next start still knows about them.
-	if !undone {
+	if !undone || r.rollbackDue {
 		return
 	}
 	// Changes of others still waiting for their push keep theirs (this
@@ -1985,6 +2047,11 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 		// Released after the undoing below, or once the remote is in place.
 		defer s.holdTip(ctx)()
 	}
+	if s.moving != nil { // of the remote before, or of a sync
+		if err := s.finishNotedLocked(repairLimit); err != nil {
+			return unavailable(err, "the space is being put right after a sync that was cut short; try again in a minute")
+		}
+	}
 	nr := s.newRemote(&o)
 	repo := nr.repo
 	oldURL := repo.RemoteURL(ctx)
@@ -2005,10 +2072,11 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 			s.cm.resumeMaintenance()
 		}
 		if h := repo.Head(ctx); h != oldHead && oldHead != "" {
-			if err := repo.ResetHard(ctx, oldHead); err != nil {
+			changes, err := s.moveFiles(ctx, repo, h, oldHead, false, func(ctx context.Context) error { return repo.ResetHard(ctx, oldHead) })
+			if err != nil {
 				s.log.Error("could not put the clone back after a failed connection", "error", err)
 			}
-			s.applyDelta(ctx, nr.repo, h, oldHead)
+			s.applyChanges(ctx, changes, nil)
 		}
 		if oldURL != "" {
 			repo.SetRemote(ctx, oldURL)
@@ -2082,10 +2150,11 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 			if err := prefetch(); err != nil {
 				return err
 			}
-			if err := repo.FastForward(ctx, o.Branch); err != nil {
+			changes, err := s.moveFiles(ctx, repo, oldHead, tip, true, func(ctx context.Context) error { return repo.FastForward(ctx, o.Branch) })
+			if err != nil {
 				return err
 			}
-			s.applyDelta(ctx, nr.repo, oldHead, tip)
+			s.applyChanges(ctx, changes, nil)
 		case behind == 0: // the space contains the remote: the remote moves forward
 			if err := repo.Push(ctx, o.Branch); err != nil {
 				return fail(err)
@@ -2102,10 +2171,11 @@ func (s *Space) Connect(ctx context.Context, o RemoteOptions) error {
 				return err
 			}
 			// Nothing of the space's own: it takes the remote's content and history.
-			if err := repo.ResetHard(ctx, tip); err != nil {
+			changes, err := s.moveFiles(ctx, repo, oldHead, tip, true, func(ctx context.Context) error { return repo.ResetHard(ctx, tip) })
+			if err != nil {
 				return err
 			}
-			s.applyDelta(ctx, nr.repo, oldHead, tip)
+			s.applyChanges(ctx, changes, nil)
 			if err := s.ensureConfigLocked(ctx, nr); err != nil {
 				return fail(err)
 			}

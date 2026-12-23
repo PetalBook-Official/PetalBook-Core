@@ -654,7 +654,9 @@ once by the trim after the commit.
 - **The parent commit.** Each remote change journals the commit it starts from (`rp`),
   and journals it again after a repair of the way to a folder has been pushed.
 - **Undo** gives the change's transactions up (`k`) in one append before the files are
-  put back from that commit.
+  put back from that commit. The files git is about to put back are journaled first
+  (`g`), and flushed before the journal is cleared. If that fails, the journal stays,
+  changes are refused, and the next pull takes the change back again.
 - **Startup (owner decision 2).** A remote space does not replay its journal. The
   journal holds at most the one change that was not finished: it is cleared once a
   change is pushed or undone. If HEAD has moved past the parent and is on the remote as
@@ -666,10 +668,11 @@ once by the trim after the commit.
   so nothing half written remains of a step after the push (a crash between a pushed
   repair of the way to a folder and its `rp`). Folders a record names (`md`, a folder
   `p`, a folder respelling `r`) are renamed back, and never passed to `Discard`, which
-  gets only files. `l`, `ld` and `m` left by an earlier build are logged and passed
+  gets only files; the one folder that goes is one a repair of the way made where a file
+  was, once nothing else is in it. `l`, `ld` and `m` left by an earlier build are logged and passed
   over. A rollback that cannot be done never stops the start: the space opens and
-  refuses changes, keeps the journal, and takes the change back when the notice is
-  cleared (or at the next start) before it lets changes in again. Folders are looked for
+  refuses changes, keeps the journal, and takes the change back at the next pull, when
+  the notice is cleared, or at the next start, before it lets changes in again. Folders are looked for
   by their exact names in the listing of their parent. A rename to another spelling of
   the same name goes through a third name, because a case-folding Linux file system
   takes a direct one for nothing.
@@ -692,6 +695,10 @@ once by the trim after the commit.
     on top of HEAD (the change's commit, or the parent after a rollback) and is pushed
     by the first sync. A link is committed as a link and never followed. The same step
     runs when a rollback that failed at the start is made later (`retryRollbackLocked`).
+  A file that git was putting back already (`g`) is different: git takes a file away and
+  writes it anew in place, so one that is not there, empty, or only the beginning of what
+  a commit has is of a git that was killed or of a power cut. It is put back, not taken
+  for an edit, and nothing of it is committed.
   A name counts as there only as its folders list it exactly: on a file system that folds
   case, another spelling finds the file, and a change of case must put back both
   spellings (`Discard` removes the new and checks out the old). A spelling that is the
@@ -990,6 +997,24 @@ rollback of an unpushed change.
     close.
   - In single-space mode, a git working in another linked checkout of the same repository is
     not seen.
+
+- **Moves of the files of a space that follows a remote.** A pull, a history that is
+  accepted, a connection and the switch of the attachments have git move the work tree.
+  Each is noted in the Git directory before (`engine/space/move.go`, `remote_move.go`),
+  and the note goes when every file moved and every folder on the way to one is flushed. A
+  note found at the open, at a pull or by a change means that git was killed or the power
+  went: the files of the move that are missing, old, empty or written in part are put
+  right, a damaged index is made anew, and nothing of it is committed or pushed. A move
+  goes on to where it was going, except one that nobody was told of yet (accepting,
+  connecting, the switch): cut short before the branch moved, it is taken back. A lock
+  younger than 60 s may be a living git's: changes are refused meanwhile and the next pull
+  tries again. What a person changed in the folder is left as it is and not committed:
+  the space then refuses changes with the error `clone`, as at any start that finds such a
+  change. Where git refuses to move because it would write over a person's file, nothing
+  has moved, and the refusal stays until the notice is cleared. Disconnecting moves no
+  file. The flush is of the files that changed, never of the whole space: a pull of
+  5,000 files took 1.07 s in place of 0.90 s, and a pull of one file, a pull that
+  brings nothing and an open take what they took.
 
 ### 4.12 Removing attachments no page refers to
 

@@ -41,6 +41,10 @@ import (
 //	   rename did not happen
 //	rp the commit Rev a change of a space that follows a remote starts from:
 //	   a change not pushed is taken back to it at the next start
+//	g  git is about to put the file Path back, for a change of a space that
+//	   follows a remote and is taken back: from here on a file that is not
+//	   there, or is written in part, may be of a git that was killed, or of a
+//	   power cut, and is nobody's change
 //	r  From is being renamed to To, another spelling of its name, through
 //	   Path: the next start finishes the second step (or, for a change of a
 //	   space that follows a remote, takes it back)

@@ -531,7 +531,9 @@ type finishing struct {
 	// pending are the files, and folders, that were changed and are not
 	// committed: they are the change's, however they look.
 	pending []string
-	locks   func() error // fails while there is a lock of another git
+	// leave: what a person changed is left as it is and not committed.
+	leave bool
+	locks func() error // fails while there is a lock of another git
 }
 
 // finishMove is FinishMove for one that has made sure that nothing else is at
@@ -623,6 +625,9 @@ func (g *gitRepo) putRight(ctx, all context.Context, repo gitstore.Store, from, 
 		what = "put right the space's files after a move whose end was not all on the disk"
 	}
 	log.Info(what, "files", len(h.restore), "kept as changed outside", len(h.keep), "in the index", len(h.index))
+	if o.leave {
+		return h.done, !asWas, nil, nil
+	}
 	err = g.commitOutside(ctx, h.keep, log)
 	var skipped *gitstore.SkippedError
 	if errors.As(err, &skipped) {
@@ -826,6 +831,9 @@ type gitWrites struct {
 	// blocked, which splitForRecovery sets: something of a person's is where a
 	// folder was, and git would take it away to put the folder back.
 	blocked bool
+	// writing are, for a change that is taken back, the files that git was
+	// putting back; the others are never of its writing.
+	writing map[string]bool
 }
 
 // kindMoved reports whether the file, whose content is what commit has, has the
@@ -873,9 +881,12 @@ func (w *gitWrites) look(ctx context.Context, files []string) error {
 }
 
 // contents are the blob ids the file has in the commits of the move.
-func (w *gitWrites) contents(p string) []string {
+func (w *gitWrites) contents(ctx context.Context, p string) []string {
 	var out []string
-	for _, at := range w.ids.at {
+	for commit, at := range w.ids.at {
+		if _, known := at[p]; !known && w.writing[p] {
+			at[p], _ = w.ids.Store.BlobIDAt(ctx, commit, p)
+		}
 		if id := at[p]; id != "" && !w.ids.links[id] && !slices.Contains(out, id) {
 			out = append(out, id)
 		}
@@ -887,7 +898,7 @@ func (w *gitWrites) contents(p string) []string {
 // it, up to where the writing ended (writtenInPart).
 func (w *gitWrites) inPart(ctx context.Context, p string) (bool, error) {
 	file := filepath.Join(w.root, filepath.FromSlash(p))
-	ids := w.contents(p)
+	ids := w.contents(ctx, p)
 	if len(ids) == 0 {
 		return false, nil
 	}

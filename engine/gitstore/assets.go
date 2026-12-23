@@ -246,6 +246,12 @@ func BlobIDFrom(r io.Reader, size int64) (string, error) {
 // CommitTree makes a commit of the tree on top of parent ("" for the first),
 // and moves HEAD to it from parent (a compare-and-swap).
 func (r *Repo) CommitTree(ctx context.Context, tree, parent, message string, author, committer Identity) (string, error) {
+	return r.commitTree(ctx, tree, parent, message, author, committer, nil)
+}
+
+// commitTree is CommitTree; moving, when set, is told the commit before HEAD
+// moves to it, and an error of it leaves HEAD where it is.
+func (r *Repo) commitTree(ctx context.Context, tree, parent, message string, author, committer Identity, moving func(commit string) error) (string, error) {
 	args, err := commitTreeArgs(tree, parent)
 	if err != nil {
 		return "", err
@@ -257,6 +263,11 @@ func (r *Repo) CommitTree(ctx context.Context, tree, parent, message string, aut
 	commit, err := r.gitIn(ctx, env, []byte(message+"\n"), args...)
 	if err != nil {
 		return "", err
+	}
+	if moving != nil {
+		if err := moving(commit); err != nil {
+			return "", err
+		}
 	}
 	if args, err = advanceHeadArgs(commit, parent); err != nil {
 		return "", err
@@ -337,8 +348,10 @@ func (r *Repo) CatBlob(ctx context.Context, id string, w io.Writer) error {
 // taken out and the lines added to the file .gitignore (appended when they
 // are not in it): the tree of the commit that stops a space from holding its
 // attachments. The commit is made on top of HEAD, moves HEAD to it, and is
-// returned; nothing else in the repository or the work tree changes.
-func (r *Repo) CommitWithout(ctx context.Context, dir string, ignoreLine string, message string, author, committer Identity) (commit string, err error) {
+// returned; nothing else in the repository or the work tree changes. moving,
+// when set, is told the commit before HEAD moves to it, and an error of it ends
+// this with HEAD where it was.
+func (r *Repo) CommitWithout(ctx context.Context, dir string, ignoreLine string, message string, author, committer Identity, moving func(commit string) error) (commit string, err error) {
 	head := r.Head(ctx)
 	if head == "" {
 		return "", errors.New("no commit to build on")
@@ -390,7 +403,7 @@ func (r *Repo) CommitWithout(ctx context.Context, dir string, ignoreLine string,
 	if empty {
 		return "", errors.New("the commit would have nothing in it")
 	}
-	return r.CommitTree(ctx, newTree, head, message, author, committer)
+	return r.commitTree(ctx, newTree, head, message, author, committer, moving)
 }
 
 func hasName(es []treeNode, name string) bool {

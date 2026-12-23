@@ -481,7 +481,11 @@ func (s *Space) takeBackWayLocked(ctx context.Context, parent, blocked, copy str
 	}
 	var errs []error
 	if r.repo.Head(ctx) != parent {
-		errs = append(errs, r.repo.Discard(ctx, parent, nil))
+		// No file: those are put back below. Cut short, the journal has them.
+		if err := r.repo.Discard(ctx, parent, nil); err != nil {
+			errs = append(errs, err)
+			r.rollbackDue = true
+		}
 	}
 	if copy != "" {
 		// What was put into the folder made again, the deepest first, then the
@@ -510,6 +514,10 @@ func (s *Space) takeBackWayLocked(ctx context.Context, parent, blocked, copy str
 			errs = append(errs, fmt.Errorf("%s could not be taken away again", blocked))
 		}
 		s.heal.forgetRepairs(copy)
+	}
+	if err := r.repo.FlushFiles(ctx, append([]string{blocked}, paths...), false); err != nil {
+		errs = append(errs, err)
+		r.rollbackDue = true
 	}
 	if err := errors.Join(errs...); err != nil {
 		s.log.Error("a repair of a folder of the settings that was not pushed could not be undone completely", "path", blocked, "copy", copy, "error", err)
