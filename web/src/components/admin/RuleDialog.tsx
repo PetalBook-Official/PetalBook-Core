@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { RuleWrite, SettingKind, SettingLower, Strictness } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { SettingsRow, SettingsRows } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +21,7 @@ import { isSizeKey } from '@/lib/bytes'
 import { useAssetsChoices } from './assetsChoices'
 import { RuleEditor } from './SettingsPanel'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Reveal } from '@/components/ui/motion'
 
 const tx = tt.rules
 
@@ -177,7 +178,7 @@ export function RuleDialog({
             <DialogDescription className="font-mono [overflow-wrap:anywhere]">{s.key}</DialogDescription>
           </DialogHeader>
           {header}
-          <FormMessage>{problem || error}</FormMessage>
+          <FormNotice>{problem || error}</FormNotice>
           <SettingsRows>
             <SettingsRow inline={s.kind === 'boolean'} title={tx.valueLabel} controlId="rule-value">
               <div className="grid gap-2">
@@ -271,7 +272,9 @@ export function RuleDialog({
               </>
             )}
           </SettingsRows>
-          {windows && (from || until) && <p className="text-xs text-muted-foreground">{tx.replaceNote}</p>}
+          <Reveal open={!!(windows && (from || until))}>
+            {windows && (from || until) && <p className="text-xs text-muted-foreground">{tx.replaceNote}</p>}
+          </Reveal>
           <DialogFooter className="max-sm:flex-col-reverse">
             {onRemove && (
               <Button type="button" variant="outline" className="sm:mr-auto" disabled={pending} onClick={onRemove}>

@@ -20,6 +20,7 @@ import { t } from '@/i18n'
 import { tbk } from '@/i18n/bulk'
 import { RefusedPages } from './RefusedPages'
 import type { PageRef } from './SetFieldDialog'
+import { Reveal } from '@/components/ui/motion'
 
 // Adds tags to, and takes tags from, every selected page, as one change. Loaded when first opened.
 export default function TagsDialog({
@@ -76,7 +77,7 @@ export default function TagsDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <form
-          className="grid gap-3"
+          className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault()
             void submit()
@@ -116,7 +117,7 @@ export default function TagsDialog({
               {said}
             </p>
           )}
-          {refused && <RefusedPages pages={refused} nameOf={nameOf} />}
+          <Reveal open={!!refused}>{refused && <RefusedPages pages={refused} nameOf={nameOf} />}</Reveal>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {tbk.cancel}

@@ -16,6 +16,7 @@ import { ROW, ROW_DATE, ROW_ICON, ROW_LINK, ROW_LIST, ROW_LIST_OUT, ROW_ONE, ROW
 import { touchField } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
+import { Rows } from '@/components/ui/motion'
 
 export default function AllFoldersPage() {
   const urls = useUrls()
@@ -38,6 +39,7 @@ export default function AllFoldersPage() {
       <>
         <input
           type="search"
+          data-ghost-text=""
           value={search}
           onChange={(e) => {
             setSearch(e.target.value)
@@ -47,12 +49,12 @@ export default function AllFoldersPage() {
           aria-label={t.allFolders.search}
           className={`w-full rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchField}`}
         />
-        <ul aria-label={t.allFolders.title} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
+        <Rows aria-label={t.allFolders.title} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
           {rows.slice(0, shown).map((e) => (
             <FolderLine key={e.path} entry={e} to={urls.folder(e.path)} />
           ))}
           {rows.length === 0 && <li className="px-2 py-4 text-sm text-muted-foreground">{t.allFolders.noMatch}</li>}
-        </ul>
+        </Rows>
         {rows.length > shown && (
           <div className="flex justify-center">
             <Button variant="outline" onClick={() => setShown((n) => n + FOLDER_PAGE_SIZE)}>
@@ -68,7 +70,7 @@ export default function AllFoldersPage() {
       <TopBar>
         <h1 className="truncate text-sm font-medium">{t.allFolders.title}</h1>
         {tree.data && (
-          <span className="shrink-0 text-xs text-muted-foreground">{t.allFolders.summary(all.length)}</span>
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground">{t.allFolders.summary(all.length)}</span>
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-folders-page">

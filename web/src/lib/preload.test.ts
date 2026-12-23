@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, createElement, type ComponentType } from 'react'
+import { createRoot } from 'react-dom/client'
 
 // The settings chunk is read before the click: when the app is idle, and when a pointer or the keyboard reaches a way in;
 // never on a connection that saves data or is as slow as 2g.
 
 const read = { times: 0 }
+
+// The part is shown: its code is asked for.
+async function ask(Part: ComponentType) {
+  const root = createRoot(document.createElement('div'), { onUncaughtError: () => {} })
+  await act(async () => root.render(createElement(Part)))
+  await act(async () => root.unmount())
+}
 
 const setConnection = (c: object | undefined) =>
   Object.defineProperty(navigator, 'connection', { value: c, configurable: true })
@@ -41,9 +50,9 @@ describe('preloading the settings', () => {
   })
 
   it('hands the dialog over as it is once it is read, so it is drawn without a wait', async () => {
-    expect(preload.settingsReady()).toBeNull()
+    expect(preload.SettingsRoute.ready()).toBeNull()
     preload.preloadSettings()
-    await vi.waitFor(() => expect(preload.settingsReady()).not.toBeNull())
+    await vi.waitFor(() => expect(preload.SettingsRoute.ready()).not.toBeNull())
   })
 
   it('reads when the browser is idle, with a timeout for it', async () => {
@@ -86,7 +95,7 @@ describe('preloading the settings', () => {
     await Promise.resolve()
     expect(read.times).toBe(0)
     // The click still gets it: the route's own read is not held back.
-    await preload.loadSettings()
+    await ask(preload.SettingsRoute)
     expect(read.times).toBe(1)
   })
 
@@ -94,5 +103,76 @@ describe('preloading the settings', () => {
     setConnection({ saveData: false, effectiveType: '4g' })
     preload.preloadSettings()
     await vi.waitFor(() => expect(read.times).toBe(1))
+  })
+})
+
+describe('reading the administration ahead', () => {
+  const admin = { times: 0 }
+  beforeEach(() => {
+    admin.times = 0
+    vi.spyOn(preload.chunks, 'admin').mockImplementation(() => {
+      admin.times++
+      return Promise.resolve({ default: () => null }) as never
+    })
+  })
+
+  it('reads once when a pointer, a finger or the keyboard reaches a way in', async () => {
+    expect(admin.times).toBe(0)
+    preload.adminPreload.onPointerEnter()
+    preload.adminPreload.onPointerDown()
+    preload.adminPreload.onFocus()
+    await vi.waitFor(() => expect(preload.AdminRoute.ready()).not.toBeNull())
+    expect(admin.times).toBe(1)
+  })
+
+  it('reads nothing on a connection that saves data, until it is asked for', async () => {
+    setConnection({ saveData: true })
+    preload.adminPreload.onPointerEnter()
+    preload.preloadAdmin()
+    await Promise.resolve()
+    expect(admin.times).toBe(0)
+    await ask(preload.AdminRoute)
+    expect(admin.times).toBe(1)
+  })
+
+  it('reads nothing while the browser is offline', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    preload.preloadAdmin()
+    await Promise.resolve()
+    expect(admin.times).toBe(0)
+    online.mockRestore()
+  })
+
+  it('does not reload the page for a read that failed, whoever listens for it', async () => {
+    const stale = await import('./staleChunk')
+    const reload = vi.fn()
+    stale.env.reload = reload
+    stale.installStaleChunkHandler()
+    const fail = () =>
+      Promise.resolve().then(() => {
+        const error = new TypeError('Failed to fetch dynamically imported module: http://x/assets/A-1.js')
+        const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload: error })
+        window.dispatchEvent(event)
+        if (!event.defaultPrevented) throw error
+      })
+    vi.mocked(preload.chunks.admin).mockImplementation(fail as never)
+    vi.mocked(preload.chunks.settings).mockImplementation(fail as never)
+    preload.preloadAdmin()
+    preload.preloadSettings()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reload).not.toHaveBeenCalled()
+    // Asked for, it is the only way to the page.
+    await ask(preload.AdminRoute)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('tries again after a read that failed', async () => {
+    vi.mocked(preload.chunks.admin).mockImplementationOnce(() => Promise.reject(new Error('gone')) as never)
+    preload.preloadAdmin()
+    await new Promise((r) => setTimeout(r, 0))
+    preload.preloadAdmin()
+    await vi.waitFor(() => expect(preload.AdminRoute.ready()).not.toBeNull())
+    expect(admin.times).toBe(1)
   })
 })

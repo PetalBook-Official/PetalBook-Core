@@ -4,6 +4,7 @@ import { topBarFrame, topBarPanelFrame } from './topBarStyles'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { FOLD_MAX, pickFold } from './topBarFold'
+import { arrive, leaveName } from '@/components/ui/arrive'
 
 // The step the bar is on (topBarFold), for the menus that are drawn outside it: what the bar has folded away is in them.
 const FoldContext = createContext(0)
@@ -19,10 +20,13 @@ export const useBarFold = () => useContext(FoldContext)
 export function TopBar({
   children,
   actions,
+  actionsKey = '',
   variant = 'page',
 }: {
   children?: ReactNode
   actions?: ReactNode
+  // Which set of actions this is: when another takes its place, it fades in.
+  actionsKey?: string
   variant?: 'page' | 'panel'
 }) {
   const panel = variant === 'panel'
@@ -34,6 +38,17 @@ export function TopBar({
   // room is a child of its own, so that the bar's fit counts it: padding at the end is not part of what overflows.
   const row = useTitleRow(!panel)
   const room = useRef<HTMLDivElement>(null)
+  const set = useRef(actionsKey)
+  useLayoutEffect(() => {
+    if (set.current === actionsKey) return
+    set.current = actionsKey
+    if (end.current) arrive([...end.current.children])
+  }, [actionsKey])
+  // Another bar with the same name in it goes on with it: the name does not fade in twice.
+  useLayoutEffect(() => {
+    const el = title.current
+    return () => void (el && leaveName(el))
+  }, [])
   const titleBar = useTitleBar()
   const controlsAtEnd = titleBar.end && !panel
   // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
@@ -94,12 +109,19 @@ export function TopBar({
   }, [controlsAtEnd, grab])
 
   return (
-    <header ref={bar} data-fold="0" className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`} {...row}>
+    <header
+      ref={bar}
+      data-fold="0"
+      data-stands="frame"
+      className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}
+      {...row}
+    >
       {!panel && <WindowButtons where="topbar" />}
       {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
       <div
         ref={title}
         data-slot="bar-title"
+        data-stands="name"
         className={
           panel ? 'flex shrink-0 items-center gap-2' : 'flex min-w-28 flex-1 items-center gap-2 fold-4:min-w-16'
         }
@@ -108,7 +130,11 @@ export function TopBar({
       </div>
       {/* The bar folds to keep it; on the last step, where nothing is left to fold, it gives way. */}
       {grab && <div aria-hidden="true" data-slot="grab-room" className="w-20 shrink-0 self-stretch fold-4:shrink" />}
-      <div ref={end} className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}>
+      <div
+        ref={end}
+        data-stands="frame"
+        className={`flex shrink-0 items-center gap-1.5 fold-3:gap-1 ${panel ? 'ml-auto' : ''}`}
+      >
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && <NotificationBell />}
       </div>

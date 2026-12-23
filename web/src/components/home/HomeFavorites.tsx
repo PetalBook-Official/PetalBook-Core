@@ -4,6 +4,7 @@ import type { Favorite } from '@/api/types'
 import { FavoriteActions } from '@/components/favorites/FavoriteActions'
 import { KIND_ICON } from '@/components/favorites/SidebarFavorites'
 import { useFavoriteList } from '@/components/favorites/useFavoriteList'
+import { Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { favoriteHref, favoriteName } from '@/lib/favorites'
 import { ROW, ROW_ICON, ROW_LINK, ROW_LIST_OUT, ROW_ONE, ROW_SECOND, ROW_TITLE, ROW_UNTITLED } from '@/lib/listRow'
@@ -20,7 +21,7 @@ export function HomeFavorites() {
   if (list.isPending) return <Skeleton className="h-16 w-full" />
   if (items.length === 0) return <p className="text-sm text-muted-foreground">{th.favorites.empty}</p>
   return (
-    <ul className={`grid grid-cols-1 gap-x-4 gap-y-px @xl:grid-cols-2 ${ROW_LIST_OUT}`} aria-label={t.fav.section}>
+    <Rows className={`grid grid-cols-1 gap-x-4 gap-y-px @xl:grid-cols-2 ${ROW_LIST_OUT}`} aria-label={t.fav.section}>
       {items.map((f, i) => (
         <Item
           key={favoriteKey(f)}
@@ -34,7 +35,7 @@ export function HomeFavorites() {
           keys={keyProps(favoriteKey(f))}
         />
       ))}
-    </ul>
+    </Rows>
   )
 }
 

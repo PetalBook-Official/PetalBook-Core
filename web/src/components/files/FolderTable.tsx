@@ -82,7 +82,7 @@ export function RowStar({ row }: { row: TableRow }) {
       aria-pressed={on}
       disabled={busy}
       onClick={toggle}
-      className={`flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md outline-none transition-opacity duration-150 hover:bg-muted focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 group-focus-within/row:opacity-100 group-hover/row:opacity-100 ${on ? 'opacity-100' : 'opacity-0 pointer-coarse:opacity-40'}`}
+      className={`flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md outline-none transition-opacity duration-fast hover:bg-muted focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 group-focus-within/row:opacity-100 group-hover/row:opacity-100 ${on ? 'opacity-100' : 'opacity-0 pointer-coarse:opacity-40'}`}
     >
       <Star className={`size-4 ${on ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`} />
     </button>
@@ -154,7 +154,7 @@ function TitleCell({ row, state }: { row: TableRow; state: EntryState }) {
           {row.kind === 'page' && row.page.public && <PublicMark />}
         </span>
         {sub && (
-          <span className="block truncate text-xs/4 text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none starting:opacity-0">
+          <span className="block truncate text-xs/4 text-muted-foreground transition-opacity duration-fast motion-reduce:transition-none starting:opacity-0">
             <ExcerptText text={sub} />
           </span>
         )}

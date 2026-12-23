@@ -39,6 +39,7 @@ import { ct } from '@/i18n/checks'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { CARD_EDGE } from '@/lib/density'
+import { Arrive, Rows, Swap } from '@/components/ui/motion'
 
 const KIND = 'unreferenced_attachment'
 
@@ -144,113 +145,121 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
             <DialogDescription>{ct.attachments.dialog.help}</DialogDescription>
           </DialogHeader>
 
-          {phase === 'pick' && (
-            <>
-              {checks.isPending ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">{ct.attachments.dialog.loading}</p>
-              ) : checks.isError ? (
-                <ErrorState message={ct.attachments.dialog.loadFailed} onRetry={() => void checks.refetch()} />
-              ) : items.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground" data-testid="cleanup-none">
-                  {ct.attachments.dialog.none}
-                </p>
-              ) : (
-                <>
-                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <p className="text-xs text-muted-foreground" aria-live="polite" data-testid="cleanup-selected">
-                      {ct.attachments.dialog.selected(picked.length, formatBytes(pickedBytes))}
+          <Swap on={phase} className="grid min-w-0 gap-4">
+            {phase === 'pick' && (
+              <>
+                <Arrive
+                  waiting={
+                    checks.isPending && (
+                      <p className="py-6 text-center text-sm text-muted-foreground">{ct.attachments.dialog.loading}</p>
+                    )
+                  }
+                >
+                  {checks.isError ? (
+                    <ErrorState message={ct.attachments.dialog.loadFailed} onRetry={() => void checks.refetch()} />
+                  ) : items.length === 0 ? (
+                    <p className="pb-fade py-6 text-center text-sm text-muted-foreground" data-testid="cleanup-none">
+                      {ct.attachments.dialog.none}
                     </p>
-                    <Button
-                      variant="ghost"
-                      size="sm"
+                  ) : (
+                    <>
+                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <p className="text-xs text-muted-foreground" aria-live="polite" data-testid="cleanup-selected">
+                          {ct.attachments.dialog.selected(picked.length, formatBytes(pickedBytes))}
+                        </p>
+                        <Button
+                          variant="ghost"
+                          size="sm"
 
-                      onClick={() =>
-                        setChosen(picked.length === items.length ? new Set() : new Set(items.map((i) => i.path)))
-                      }
-                    >
-                      {picked.length === items.length
-                        ? ct.attachments.dialog.selectNone
-                        : ct.attachments.dialog.selectAll}
-                    </Button>
-                  </div>
-                  <ul
-                    aria-label={ct.attachments.dialog.listLabel}
-                    className="max-h-[50dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border"
-                  >
-                    {items.map((i) => (
-                      <li key={i.path} data-attachment={i.path}>
-                        <label className={rowClass}>
-                          <Checkbox
-                            className={CHECK_LINE}
-                            checked={chosen.has(i.path)}
-                            onChange={() => toggle(i.path)}
-                          />
-                          <span className="grid min-w-0 flex-1 gap-0.5">
-                            <span className="min-w-0 break-all font-medium">{i.path}</span>
-                            <span className="text-xs text-muted-foreground">
-                              {formatBytes(i.bytes)} · {ct.attachments.age(i.days)}
-                            </span>
-                          </span>
-                        </label>
+                          onClick={() =>
+                            setChosen(picked.length === items.length ? new Set() : new Set(items.map((i) => i.path)))
+                          }
+                        >
+                          {picked.length === items.length
+                            ? ct.attachments.dialog.selectNone
+                            : ct.attachments.dialog.selectAll}
+                        </Button>
+                      </div>
+                      <Rows
+                        aria-label={ct.attachments.dialog.listLabel}
+                        className="max-h-[50dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border"
+                      >
+                        {items.map((i) => (
+                          <li key={i.path} data-attachment={i.path}>
+                            <label className={rowClass}>
+                              <Checkbox
+                                className={CHECK_LINE}
+                                checked={chosen.has(i.path)}
+                                onChange={() => toggle(i.path)}
+                              />
+                              <span className="grid min-w-0 flex-1 gap-0.5">
+                                <span className="min-w-0 break-all font-medium">{i.path}</span>
+                                <span className="text-xs text-muted-foreground">
+                                  {formatBytes(i.bytes)} · {ct.attachments.age(i.days)}
+                                </span>
+                              </span>
+                            </label>
+                          </li>
+                        ))}
+                      </Rows>
+                      {(checks.data?.pages.at(-1)?.counts[KIND] ?? 0) > items.length && (
+                        <p className="text-xs text-muted-foreground">{ct.attachments.dialog.moreOther}</p>
+                      )}
+                      {isFetchNextPageError && <p className="pb-fade text-xs text-destructive">{ct.moreFailed}</p>}
+                    </>
+                  )}
+                </Arrive>
+                {error && (
+                  <p className="pb-fade text-xs text-destructive" role="alert">
+                    {error}
+                  </p>
+                )}
+              </>
+            )}
+
+            {wasPreview && (
+              <div className="grid min-w-0 gap-3" data-testid="cleanup-preview">
+                <p className="text-sm font-medium" aria-live="polite">
+                  {preview.removed.length > 0
+                    ? ct.attachments.dialog.willRemove(preview.removed.length, formatBytes(sum(preview.removed)))
+                    : ct.attachments.dialog.nothingToRemove}
+                </p>
+                {preview.removed.length > 0 && (
+                  <ul className="max-h-[30dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border">
+                    {preview.removed.map((r) => (
+                      <li
+                        key={r.path}
+                        className={`grid min-w-0 gap-0.5 px-3 py-2 text-sm ${CARD_EDGE}`}
+                        data-will-remove={r.path}
+                      >
+                        <span className="min-w-0 break-all">{r.path}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {formatBytes(r.bytes || (sizes.get(r.path) ?? 0))}
+                        </span>
                       </li>
                     ))}
                   </ul>
-                  {(checks.data?.pages.at(-1)?.counts[KIND] ?? 0) > items.length && (
-                    <p className="text-xs text-muted-foreground">{ct.attachments.dialog.moreOther}</p>
-                  )}
-                  {isFetchNextPageError && <p className="text-xs text-destructive">{ct.moreFailed}</p>}
-                </>
-              )}
-              {error && (
-                <p className="text-xs text-destructive" role="alert">
-                  {error}
-                </p>
-              )}
-            </>
-          )}
+                )}
+                <Kept kept={preview.kept} intro={ct.attachments.dialog.willKeep(preview.kept.length)} />
+                {error && (
+                  <p className="pb-fade text-xs text-destructive" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
+            )}
 
-          {wasPreview && (
-            <div className="grid min-w-0 gap-3" data-testid="cleanup-preview">
-              <p className="text-sm font-medium" aria-live="polite">
-                {preview.removed.length > 0
-                  ? ct.attachments.dialog.willRemove(preview.removed.length, formatBytes(sum(preview.removed)))
-                  : ct.attachments.dialog.nothingToRemove}
-              </p>
-              {preview.removed.length > 0 && (
-                <ul className="max-h-[30dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border">
-                  {preview.removed.map((r) => (
-                    <li
-                      key={r.path}
-                      className={`grid min-w-0 gap-0.5 px-3 py-2 text-sm ${CARD_EDGE}`}
-                      data-will-remove={r.path}
-                    >
-                      <span className="min-w-0 break-all">{r.path}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {formatBytes(r.bytes || (sizes.get(r.path) ?? 0))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Kept kept={preview.kept} intro={ct.attachments.dialog.willKeep(preview.kept.length)} />
-              {error && (
-                <p className="text-xs text-destructive" role="alert">
-                  {error}
+            {phase === 'result' && result && (
+              <div className="grid min-w-0 gap-3" data-testid="cleanup-result">
+                <p className="text-sm font-medium" aria-live="polite">
+                  {result.removed.length > 0
+                    ? ct.attachments.result.removed(result.removed.length, formatBytes(sum(result.removed)))
+                    : ct.attachments.result.nothing}
                 </p>
-              )}
-            </div>
-          )}
-
-          {phase === 'result' && result && (
-            <div className="grid min-w-0 gap-3" data-testid="cleanup-result">
-              <p className="text-sm font-medium" aria-live="polite">
-                {result.removed.length > 0
-                  ? ct.attachments.result.removed(result.removed.length, formatBytes(sum(result.removed)))
-                  : ct.attachments.result.nothing}
-              </p>
-              <Kept kept={result.kept} intro={ct.attachments.result.kept(result.kept.length)} />
-            </div>
-          )}
+                <Kept kept={result.kept} intro={ct.attachments.result.kept(result.kept.length)} />
+              </div>
+            )}
+          </Swap>
 
           <DialogFooter>
             {phase === 'pick' && (
@@ -317,7 +326,7 @@ function Kept({ kept, intro }: { kept: CleanupAttachmentsResult['kept']; intro: 
   return (
     <div className="grid min-w-0 gap-1.5" data-testid="cleanup-kept">
       <p className="text-xs font-medium text-muted-foreground">{intro}</p>
-      <ul className="max-h-[22dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border">
+      <Rows className="max-h-[22dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border">
         {kept.map((k) => (
           <li
             key={k.path}
@@ -329,7 +338,7 @@ function Kept({ kept, intro }: { kept: CleanupAttachmentsResult['kept']; intro: 
             <span className="text-xs text-muted-foreground">{ct.attachments.reasons[k.reason]}</span>
           </li>
         ))}
-      </ul>
+      </Rows>
     </div>
   )
 }
@@ -385,36 +394,42 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           <DialogTitle>{ct.attachments.removed.title}</DialogTitle>
           <DialogDescription>{ct.attachments.removed.help}</DialogDescription>
         </DialogHeader>
-        {removed.isPending ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">{ct.attachments.removed.loading}</p>
-        ) : removed.isError ? (
-          <ErrorState message={ct.attachments.removed.loadFailed} onRetry={() => void removed.refetch()} />
-        ) : items.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground" data-testid="removed-empty">
-            {ct.attachments.removed.empty}
-          </p>
-        ) : (
-          <ul
-            aria-label={ct.attachments.removed.listLabel}
-            className="max-h-[50dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border"
-          >
-            {items.map((i) => (
-              <li key={i.path} data-removed={i.path}>
-                <label className={rowClass}>
-                  <Checkbox className={CHECK_LINE} checked={chosen.has(i.path)} onChange={() => toggle(i.path)} />
-                  <span className="grid min-w-0 flex-1 gap-0.5">
-                    <span className="min-w-0 break-all font-medium">{i.path}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {formatBytes(i.bytes)} · {ct.attachments.removed.by(i.removedBy, relativeTime(i.removedAt))}
+        <Arrive
+          waiting={
+            removed.isPending && (
+              <p className="py-6 text-center text-sm text-muted-foreground">{ct.attachments.removed.loading}</p>
+            )
+          }
+        >
+          {removed.isError ? (
+            <ErrorState message={ct.attachments.removed.loadFailed} onRetry={() => void removed.refetch()} />
+          ) : items.length === 0 ? (
+            <p className="pb-fade py-6 text-center text-sm text-muted-foreground" data-testid="removed-empty">
+              {ct.attachments.removed.empty}
+            </p>
+          ) : (
+            <Rows
+              aria-label={ct.attachments.removed.listLabel}
+              className="max-h-[50dvh] divide-y divide-border/60 overflow-y-auto overscroll-contain rounded-lg border"
+            >
+              {items.map((i) => (
+                <li key={i.path} data-removed={i.path}>
+                  <label className={rowClass}>
+                    <Checkbox className={CHECK_LINE} checked={chosen.has(i.path)} onChange={() => toggle(i.path)} />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="min-w-0 break-all font-medium">{i.path}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {formatBytes(i.bytes)} · {ct.attachments.removed.by(i.removedBy, relativeTime(i.removedAt))}
+                      </span>
                     </span>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
+                  </label>
+                </li>
+              ))}
+            </Rows>
+          )}
+        </Arrive>
         {error && (
-          <p className="text-xs text-destructive" role="alert">
+          <p className="pb-fade text-xs text-destructive" role="alert">
             {error}
           </p>
         )}

@@ -212,8 +212,8 @@ describe('the column of an administration page', () => {
     ]
     for (const path of paths({ acme: '01TNACMEXX' })) {
       await open((id) => paths(id)[paths({ acme: '01TNACMEXX' }).indexOf(path)])
-      await settle(() => q('main') !== null && q('[data-slot="admin-page-header"]') !== null, path)
-      seen.add(q('main')!.className)
+      await settle(() => q('[data-slot="admin-main"]') !== null && q('[data-slot="admin-page-header"]') !== null, path)
+      seen.add(q('[data-slot="admin-main"]')!.className)
       narrow[path] = q('[data-slot="admin-page-content"]')?.className.includes(ADMIN_READABLE) ?? false
       await m!.unmount()
       m = undefined
@@ -238,7 +238,8 @@ describe('the column of an administration page', () => {
         .map(([f]) => f.replace('/src/components/admin/', ''))
     // The page's title is the shared header's h1; the page's column is the layout's main.
     expect(own(/<h1[\s>]/)).toEqual(['AdminPageHeader.tsx'])
-    expect(own(/<main[\s>]/)).toEqual(['AdminLayout.tsx'])
+    expect(own(/<main[\s>]/)).toEqual([])
+    expect(own(/data-slot="admin-main"/)).toEqual(['AdminLayout.tsx'])
     expect(own(/data-slot="admin-page-header"/)).toEqual(['AdminPageHeader.tsx'])
     expect(own(/max-w-\[1600px\]/)).toEqual([])
     // Every page with a header (a section's, a person's, an organization's) gets it from AdminPage.
@@ -388,7 +389,7 @@ describe('the bar that says the console acts beyond the person own rights', () =
       (d) => void d.admin.scopeTenants.push(ids.acme),
     )
     await settle(() => trigger()?.getAttribute('aria-label') === tt.scope.selector.current('Acme'), 'in Acme')
-    await settle(() => q('main [data-slot="admin-page-header"]') !== null, 'the page')
+    await settle(() => q('[data-slot="admin-main"] [data-slot="admin-page-header"]') !== null, 'the page')
     expect(banner()).toBeNull()
     expect(q('[data-slot="admin-layout"]')!.hasAttribute('data-banner')).toBe(false)
   })
@@ -445,7 +446,7 @@ describe('the bar that says the console acts beyond the person own rights', () =
   })
 
   it('has a loading shape that draws the bar only where it is known to be, never for an unknown list', async () => {
-    const { AdminFrameSkeleton } = await import('@/components/skeletons')
+    const { AdminPagePlaceholder } = await import('@/components/skeletons')
     const { shapeOfPath } = await import('@/components/admin/adminShapes')
     const { bannerExpected } = await import('./TenantScope')
     const { createRoot } = await import('react-dom/client')
@@ -456,7 +457,7 @@ describe('the bar that says the console acts beyond the person own rights', () =
     const known: ConsoleScope[] = [{ kind: 'tenant', id: 'x', capacity: 'tenant_admin', permissions: [] }]
     const draw = (scoped: boolean) =>
       act(() =>
-        root.render(createElement(AdminFrameSkeleton, { shape: { ...shapeOfPath('/admin/t/x/users'), scoped } })),
+        root.render(createElement(AdminPagePlaceholder, { shape: { ...shapeOfPath('/admin/t/x/users'), scoped } })),
       )
     // The address alone says nothing of it.
     expect(shapeOfPath('/admin/t/x/users').scoped).toBeFalsy()

@@ -125,7 +125,7 @@ export function AllSpacesFooter({ state }: { state: AllSpacesSearch }) {
   if (!state.on || query.isPending || query.isError) return null
   return (
     <div
-      className="flex flex-col items-start gap-2 px-4 py-3 text-xs text-muted-foreground"
+      className="flex flex-col items-start gap-2 px-4 py-3 text-xs text-muted-foreground pb-fade"
       data-slot="search-all-footer"
     >
       <p>{t.search.all.progress(searched, total)}</p>

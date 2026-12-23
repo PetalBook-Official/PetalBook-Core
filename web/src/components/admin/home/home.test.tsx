@@ -798,6 +798,6 @@ describe('the home is not offered', () => {
 describe('the home width', () => {
   it('is in the console column, so very wide windows use the room', async () => {
     await open('/admin')
-    expect(document.querySelector('main')!.className).toContain(ADMIN_MAX)
+    expect(document.querySelector('[data-slot="admin-main"]')!.className).toContain(ADMIN_MAX)
   })
 })

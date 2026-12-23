@@ -39,7 +39,7 @@ import {
   USER_SEARCH_LIMIT,
 } from '@/api/admin'
 import type { AdminSpace, CacheState, ConfirmAction, SpaceSort, User } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import {
   AlertDialog,
@@ -724,7 +724,7 @@ function EvictDialog({ space, onClose }: { space: AdminSpace; onClose: () => voi
           <AlertDialogTitle>{c.evictTitle(space.name)}</AlertDialogTitle>
           <AlertDialogDescription>{c.evictHelp}</AlertDialogDescription>
         </AlertDialogHeader>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{ta.spaces.cancel}</AlertDialogCancel>
           <Button type="button" variant="destructive" disabled={evict.isPending} onClick={() => void confirm()}>
@@ -763,7 +763,7 @@ function ArchiveDialog({ space, onClose }: { space: AdminSpace; onClose: () => v
           <AlertDialogTitle>{c.archiveTitle(space.name)}</AlertDialogTitle>
           <AlertDialogDescription>{c.archiveHelp}</AlertDialogDescription>
         </AlertDialogHeader>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{ta.spaces.cancel}</AlertDialogCancel>
           <Button type="button" variant="destructive" disabled={archive.isPending} onClick={() => void confirm()}>
@@ -872,6 +872,7 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
             <Input
               id="transfer-search"
               type="search"
+              data-ghost-text=""
               value={term}
               onChange={(e) => setTerm(e.target.value)}
               placeholder={sp.transferSearchHint}
@@ -904,7 +905,7 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
               )
             )}
           </div>
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {sp.cancel}
@@ -965,7 +966,7 @@ function TakedownDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
               {a.reasonHelp}
             </p>
           </div>
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
               {a.cancel}
@@ -1002,7 +1003,7 @@ function DisableDialog({ space, onClose }: { space: AdminSpace; onClose: () => v
           <AlertDialogTitle>{sp.disableTitle(space.name)}</AlertDialogTitle>
           <AlertDialogDescription>{sp.disableHelp}</AlertDialogDescription>
         </AlertDialogHeader>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{sp.cancel}</AlertDialogCancel>
           {/* Not AlertDialogAction: the dialog stays open if the server refuses. */}

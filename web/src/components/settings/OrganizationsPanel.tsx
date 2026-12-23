@@ -15,6 +15,7 @@ import { t } from '@/i18n'
 import { torg } from '@/i18n/orgs'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { SECTION_STACK_Y } from '@/lib/density'
+import { Reveal } from '@/components/ui/motion'
 
 // The organizations of the account (docs/api.md, "Joining, leaving, and creating organizations"): those the person is in,
 // with leaving; those their verified addresses let them join; and making one of their own. All of it is about the
@@ -39,33 +40,29 @@ export function OrganizationsPanel() {
     <div className={SECTION_STACK_Y} data-slot="organizations">
       <p className="text-sm text-muted-foreground">{torg.intro}</p>
       <SettingsSection title={torg.mine} id="my-organizations-heading">
-        {mine.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{torg.none}</p>
-        ) : (
-          <SettingsRows>
-            {mine.map((o) => (
-              <SettingsRow inline key={o.id} title={o.name} help={t.roles[o.role]}>
-                <div className="flex flex-wrap items-center gap-2">
-                  {o.state === 'suspended' && <Badge variant="outline">{torg.suspended}</Badge>}
-                  <Button type="button" variant="outline" onClick={() => setLeaving(o)}>
-                    {torg.leave}
-                  </Button>
-                </div>
-              </SettingsRow>
-            ))}
-          </SettingsRows>
-        )}
+        {mine.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{torg.none}</p>}
+        <SettingsRows>
+          {mine.map((o) => (
+            <SettingsRow inline key={o.id} title={o.name} help={t.roles[o.role]}>
+              <div className="flex flex-wrap items-center gap-2">
+                {o.state === 'suspended' && <Badge variant="outline">{torg.suspended}</Badge>}
+                <Button type="button" variant="outline" onClick={() => setLeaving(o)}>
+                  {torg.leave}
+                </Button>
+              </div>
+            </SettingsRow>
+          ))}
+        </SettingsRows>
       </SettingsSection>
       <SettingsSection title={torg.joinHeading} id="join-organizations-heading" description={torg.joinHelp}>
-        {joinable.data.organizations.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{torg.joinNone}</p>
-        ) : (
-          <SettingsRows>
-            {joinable.data.organizations.map((o) => (
-              <JoinRow key={o.tenant.id} org={o} />
-            ))}
-          </SettingsRows>
+        {joinable.data.organizations.length === 0 && (
+          <p className="pb-fade text-sm text-muted-foreground">{torg.joinNone}</p>
         )}
+        <SettingsRows>
+          {joinable.data.organizations.map((o) => (
+            <JoinRow key={o.tenant.id} org={o} />
+          ))}
+        </SettingsRows>
       </SettingsSection>
       {joinable.data.canCreate && <CreateOrganization />}
       {leaving && (
@@ -93,7 +90,7 @@ function JoinRow({ org }: { org: JoinableOrg }) {
       title={org.tenant.name}
       help={pending ? torg.asked(absoluteTime(pending.expires)) : torg.via[org.join]}
     >
-      <div className="grid gap-1">
+      <div className="flex flex-col gap-1">
         {org.join === 'sso' ? null : pending ? (
           <Button
             type="button"
@@ -124,7 +121,9 @@ function JoinRow({ org }: { org: JoinableOrg }) {
             {org.join === 'auto' ? torg.joinNow : torg.ask}
           </Button>
         )}
-        <FormMessage>{error}</FormMessage>
+        <Reveal open={!!error}>
+          <FormMessage>{error}</FormMessage>
+        </Reveal>
       </div>
     </SettingsRow>
   )
@@ -147,7 +146,7 @@ function CreateOrganization() {
   return (
     <SettingsSection title={torg.createHeading} id="create-organization-heading" description={torg.createHelp}>
       <form
-        className="grid max-w-md gap-3"
+        className="flex max-w-md flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault()
           if (create.isPending) return
@@ -191,7 +190,9 @@ function CreateOrganization() {
           spellCheck={false}
           required
         />
-        <FormMessage>{error}</FormMessage>
+        <Reveal open={!!error}>
+          <FormMessage>{error}</FormMessage>
+        </Reveal>
         <div>
           <Button type="submit" disabled={create.isPending || !name.trim() || slug.length < 2}>
             {create.isPending && <Spinner />}

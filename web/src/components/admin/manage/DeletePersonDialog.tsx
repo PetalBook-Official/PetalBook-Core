@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { ApiError } from '@/api/client'
 import { useDeleteUser, useUserDeletion } from '@/api/manage'
 import type { RecycleItem, User } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
@@ -229,7 +229,7 @@ export function DeletePersonDialog({ id, username, onClose }: { id: string; user
                 spellCheck={false}
               />
             </div>
-            <FormMessage>{error}</FormMessage>
+            <FormNotice>{error}</FormNotice>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}

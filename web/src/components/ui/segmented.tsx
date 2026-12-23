@@ -84,7 +84,7 @@ export function Segmented({
           width: `calc((100% - 0.25rem - ${(n - 1) * 0.125}rem) / ${n})`,
           transform: `translateX(calc(${Math.max(chosen, 0)} * (100% + 0.125rem)))`,
         }}
-        className={`pointer-events-none absolute inset-y-0.5 left-0.5 rounded-md bg-background shadow-sm transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none ${chosen >= 0 ? '' : 'opacity-0'}`}
+        className={`pointer-events-none absolute inset-y-0.5 left-0.5 rounded-md bg-background shadow-sm transition-[transform,opacity] duration-base ease-move motion-reduce:transition-none ${chosen >= 0 ? '' : 'opacity-0'}`}
       />
       {options.map((o, i) => {
         const on = i === chosen
