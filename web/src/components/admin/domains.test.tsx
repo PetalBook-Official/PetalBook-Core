@@ -74,9 +74,23 @@ describe("a tenant's email domains", () => {
     await open((id) => `/admin/tenants/${id}/signin`)
     await settle(() => document.querySelector('[data-slot="domains-empty"]') !== null, 'the empty list')
     expect(document.body.textContent).toContain(tt.detail.tabs.signin)
+    // No field stands on the page: one button on the heading's line, and a dialog that asks.
+    expect(document.querySelector('[data-slot="domain-claim"]')).toBeNull()
+    const opener = document.querySelector<HTMLButtonElement>('[data-add="domain"]')!
+    expect(opener.closest('section')!.querySelector('h3')!.parentElement!.contains(opener)).toBe(true)
+    await click(opener)
+    await settle(() => document.querySelector('[data-slot="domain-claim"] input') !== null, 'the dialog')
     const input = document.querySelector<HTMLInputElement>('[data-slot="domain-claim"] input')!
+    await settle(() => document.activeElement === input, 'focus in the field')
+    const dialog = input.closest<HTMLElement>('[role="dialog"]')!
     await type(input, 'acme.example')
-    await click(buttonIn(document.querySelector('[data-slot="domain-claim"]'), tdom.add.submit))
+    m!.fx.fail('POST', `/api/admin/tenants/${tenant}/domains`, 500, { code: 'internal' }, { times: 1 })
+    await click(buttonIn(dialog, tdom.add.submit))
+    await settle(() => dialog.querySelector('[role="alert"]') !== null, 'the failure')
+    expect(input.value).toBe('acme.example')
+    await click(buttonIn(dialog, tdom.add.submit))
+    await settle(() => document.querySelector('[data-slot="domain-claim"]') === null, 'the dialog closes')
+    await settle(() => document.activeElement === opener, 'focus back on the button')
     await settle(() => card('acme.example')?.querySelector('[data-slot="domain-records"]') != null, 'the records')
     const c = card('acme.example')!
     const texts = [...c.querySelectorAll('[data-slot="record-text"]')].map((x) => x.textContent)

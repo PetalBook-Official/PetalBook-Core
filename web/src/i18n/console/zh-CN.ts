@@ -53,6 +53,8 @@ export const consoleZhCN = {
       help: '严重：已经出现故障。警告：即将出现故障，或需要你做出决定。提示：等待处理。展开一行可查看示例。',
       moreRows: (n: string) => `还有 ${n} 项`,
       in: (name: string) => `在 ${name}`,
+      other: '另有事项需要处理',
+      otherItems: '其他项目',
       kinds: {
         syncFailed: '同步失败',
         remoteOffline: '无法连接远端',
@@ -206,6 +208,7 @@ export const consoleZhCN = {
   pageHelp: {
     'home/home': '待处理事项、容量状况、使用情况和近期的敏感操作。',
     'users/all': '查看、筛选和管理这台服务器上的所有用户。',
+    'users/usage': '有多少人、多少设备在使用本站，按平台和应用版本分类。',
     'users/invites': '生成邀请链接，查看尚未使用的邀请。',
     'users/deleted': '已删除的人，在清除之前可以恢复。',
     'users/approvals': '等待另一位管理员批准或拒绝的「以他人身份查看」和个人数据导出。',
@@ -259,7 +262,14 @@ export const consoleZhCN = {
     'feedback/feedback': (name?: string) => `${name ? `${name} ` : '本组织'}的成员发给管理员的反馈，按时间倒序。`,
   } as Record<string, (name?: string) => string>,
   tabs: {
-    users: { all: '全部用户', invites: '邀请', deleted: '已删除', requests: '加入申请', approvals: '审批' },
+    users: {
+      all: '全部用户',
+      usage: '使用统计',
+      invites: '邀请',
+      deleted: '已删除',
+      requests: '加入申请',
+      approvals: '审批',
+    },
     spaces: { all: '全部空间', traffic: '公开流量', deleted: '已删除' },
     storage: {
       manage: '存储管理',
@@ -330,7 +340,8 @@ export const consoleZhCN = {
     createDialog: {
       title: '创建账号',
       help: '直接为对方创建账号。你不会获知密码，对方通过链接自行设置。',
-      username: '用户名',
+      username: '用户名（选填）',
+      usernameHelp: '留空则根据姓名生成。',
       name: '姓名',
       email: '邮箱',
       role: '角色',

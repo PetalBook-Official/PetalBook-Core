@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { ownClientName, webBuild } from '@/lib/clientInfo'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ImagePlus, X } from 'lucide-react'
@@ -20,6 +21,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { dropKept, useKept, useTold } from '@/lib/kept'
 import { useFeature } from '@/lib/features'
 import { HOME_TENANT, keepMadeFor } from '@/lib/currentTenant'
 import { formatBytes } from '@/lib/bytes'
@@ -100,10 +102,13 @@ export function browserFacts(): { screen: string; language: string } {
 }
 
 export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { current } = useTenant()
+  // Closing is refused while it sends: opened again it would offer the same text to be sent a second time.
+  const sending = useRef(false)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} asks onOpenChange={(o) => (o || !sending.current) && onOpenChange(o)}>
       <DialogContent sheet data-slot="feedback-dialog" className="sm:max-w-lg">
-        <FeedbackForm onDone={() => onOpenChange(false)} />
+        <FeedbackForm key={current} sending={sending} onDone={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )
@@ -151,20 +156,25 @@ function RadioRow<T extends string>({
   )
 }
 
-function FeedbackForm({ onDone }: { onDone: () => void }) {
+function FeedbackForm({ sending, onDone }: { sending: RefObject<boolean>; onDone: () => void }) {
   const targets = useTargets()
+  // What was typed for one organization is not offered to another's administrators.
+  const form = `feedback:${useTenant().current}:`
   const location = useLocation()
-  const [to, setTo] = useState<FeedbackTo>(targets[0]!.to)
-  const [kind, setKind] = useState<FeedbackKind>('problem')
-  const [text, setText] = useState('')
-  const [diagnostics, setDiagnostics] = useState(false)
-  const [shotOn, setShotOn] = useState(false)
-  const [file, setFile] = useState<File | null>(null)
+  const [chosenTo, setTo] = useKept<FeedbackTo>(`${form}to`, targets[0]!.to)
+  // What was chosen before may not be offered here (another organization, or none).
+  const to = targets.some((x) => x.to === chosenTo) ? chosenTo : targets[0]!.to
+  const [kind, setKind] = useKept<FeedbackKind>(`${form}kind`, 'problem')
+  const [text, setText] = useKept(`${form}text`, '')
+  const [diagnostics, setDiagnostics] = useKept(`${form}diagnostics`, false)
+  const [shotOn, setShotOn] = useKept(`${form}shotOn`, false)
+  const [file, setFile] = useKept<File | null>(`${form}file`, null)
   const [fileError, setFileError] = useState('')
   // The screenshot's upload, kept for a second try after a refusal of the feedback itself.
   const uploaded = useRef<{ file: File; id: string } | null>(null)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  useTold(sending, pending)
   const textId = useId()
   const countId = useId()
   const fileInput = useRef<HTMLInputElement>(null)
@@ -242,6 +252,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
         ...(screenshot ? { screenshot } : {}),
       }
       await madeFor(() => api.sendFeedback(input))
+      dropKept(form)
       toast.success(tfb.sent)
       onDone()
     } catch (err) {
@@ -313,7 +324,15 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
             <p className="text-muted-foreground">{tfb.diagnostics.help}</p>
             <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
               <dt className="text-muted-foreground">{tfb.diagnostics.userAgent}</dt>
-              <dd className="break-words">{keptAgent(globalThis.navigator?.userAgent ?? '') || unknown}</dd>
+              <dd className="break-words" data-slot="feedback-client">
+                {ownClientName() || unknown}
+                {/* The whole user agent is sent beside the name. */}
+                <span className="block break-all text-muted-foreground" data-slot="feedback-agent">
+                  {keptAgent(globalThis.navigator?.userAgent ?? '')}
+                </span>
+              </dd>
+              <dt className="text-muted-foreground">{tfb.diagnostics.build}</dt>
+              <dd className="break-words">{webBuild}</dd>
               <dt className="text-muted-foreground">{tfb.diagnostics.screen}</dt>
               <dd className="break-words">{facts.screen || unknown}</dd>
               <dt className="text-muted-foreground">{tfb.diagnostics.language}</dt>
@@ -396,7 +415,15 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
         <FormMessage>{error}</FormMessage>
       </Reveal>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            dropKept(form)
+            onDone()
+          }}
+          disabled={pending}
+        >
           {tfb.cancel}
         </Button>
         <Button type="submit" disabled={!ready}>

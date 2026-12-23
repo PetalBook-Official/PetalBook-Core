@@ -70,6 +70,25 @@ const uploads = () => m!.requests.filter((r) => r.method === 'POST' && /\/assets
 const saves = () => m!.requests.filter((r) => r.method === 'PUT' && /\/pages\/[^/]+$/.test(r.url))
 
 describe('images in the quick note', () => {
+  it('asks before closing over picked pictures, and not over text alone, which is kept', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      await openBox()
+      await pasteFiles([png('shot.png')])
+      await press(text(), 'Escape')
+      expect(ask).toHaveBeenCalledWith(t.capture.discardImages)
+      expect(thumbs()).toHaveLength(1)
+      ask.mockClear()
+      await click(document.querySelector(`[aria-label="${t.capture.removeImage('shot.png')}"]`))
+      await typeText('Only words')
+      await press(text(), 'Escape')
+      await settle(() => document.querySelector('textarea') === null, 'closed')
+      expect(ask).not.toHaveBeenCalled()
+    } finally {
+      ask.mockRestore()
+    }
+  })
+
   it('shows a pasted picture as a thumbnail with its name, and removes it', async () => {
     await openBox()
     await pasteFiles([png('shot.png')])

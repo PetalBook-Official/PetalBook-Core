@@ -116,6 +116,8 @@ export const securityEn: SecurityMessages = {
     title: 'Worth a look',
     secret_unreadable: 'A stored secret cannot be opened with this server’s key. Enter it again.',
     passkey_host_changed: 'The host of the public address changed, so passkeys registered before no longer work.',
+    passkeys_off_public_url:
+      'Passkeys are off because the public address is not a host name over https. Nobody can sign in with a passkey, and a requirement to use one is not enforced.',
   },
   noticeFor: (message: string, slug?: string, field?: string) =>
     [message, slug ? ` (${slug}${field ? ` · ${field}` : ''})` : field ? ` (${field})` : ''].join(''),
@@ -180,7 +182,6 @@ export const securityEn: SecurityMessages = {
     testVerified: 'verified',
     testUnverified: 'not verified by the trust rules',
     testName: 'Name',
-    testUsername: 'Username',
     testUnresolved: 'Paths that found nothing',
     testGroups: 'Groups to map (by id, with their names)',
     testNone: 'There is no test result to show: it was already read, or it expired.',
@@ -205,6 +206,7 @@ export const securityEn: SecurityMessages = {
       "Social sign-in is a button on every sign-in page (personal accounts); single sign-on is an organization's. It cannot change once created.",
     classFixed: 'The class cannot change once created.',
     pickTitle: 'Add a sign-in method',
+    discardEdits: 'Discard what was entered for this sign-in method? It has not been saved.',
     pickHelp: 'A template fills in the addresses and scopes; you give only the client.',
     moreTemplates: 'More templates',
     regions: { global: 'General' } as Record<string, string>,
@@ -285,10 +287,9 @@ export const securityEn: SecurityMessages = {
       metadataPath: 'Metadata path of this service',
       attributes: 'Attribute mapping',
       attributesHelp:
-        'The attribute names in the identity provider that hold the email, display name and username; empty uses the NameID.',
+        'The attribute names in the identity provider that hold the email and display name; empty uses the NameID.',
       attrEmail: 'Email attribute',
       attrName: 'Display name attribute',
-      attrUsername: 'Username attribute',
       nameIdFormat: 'NameID format',
       nameIdFormatHelp: 'Empty lets the identity provider choose. A transient NameID is refused.',
       signRequests: 'Sign requests',
@@ -362,7 +363,6 @@ export const securityEn: SecurityMessages = {
       emailVerifiedHelp:
         'An address is trusted only when this is true and “Trust this provider’s verified email addresses” is on. Empty: never trusted.',
       name: 'Display name',
-      username: 'Username',
     },
     copy: 'Copy',
     copied: 'Copied',
@@ -461,6 +461,7 @@ export const securityEn: SecurityMessages = {
       identity_linked: 'Identity linked',
       identity_unlinked: 'Identity removed',
       sessions_ended: 'Sessions ended',
+      sessions_viewed: 'Signed-in devices viewed',
       passkey_added: 'Passkey added',
       passkey_removed: 'Passkey removed',
       password_reset_requested: 'Password reset requested',

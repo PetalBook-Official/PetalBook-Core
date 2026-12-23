@@ -340,11 +340,66 @@ the server's phase 3 milestone document.
 
 - After a fetch brings new commits, rebuild the index of the affected pages and
   run validation.
-- When a draft is committed and the version it is based on is no longer the
-  latest: first do a three-way text merge; if it cannot be merged, save the
-  draft as a new "conflict copy", so neither side is lost.
-- The same rules are used for: a direct edit on GitHub, another browser tab, and
-  a future offline client.
+- When a draft is committed (or a page saved) and the version it is based on is
+  no longer the latest: first do a three-way text merge; if a person has to look,
+  the draft is kept and they are shown both versions.
+- The same rules are used for: a direct edit on GitHub and another browser tab.
+  Two devices on one repository merge as in 4.7.
+
+**Merging on save** (`docs/api.md`; `engine/merge/text.go`, `engine/space/mergesave.go`).
+
+- **When.** In `Space.Save`, only where the answer would be a conflict: a save on
+  the current version does nothing new.
+- **Stricter than 4.7.** Both match lines the same way. Two devices cannot ask
+  anyone, so there one version stays and the other becomes a copy; a save has a
+  person in front of it, so whatever is in doubt is a conflict. Two edits may
+  touch (two items of a list, a paragraph added below one that was edited) when
+  their order is clear. The result is then read as Markdown: every block must be
+  one that one of the two texts has, in the same kind of place. That catches the
+  same paragraph on two lines, a code block opened around text. The place of a
+  table row is its table's head, so a row never comes to stand under a head its
+  writer did not see. Text that both moved, or one moved and one deleted, is found by
+  its lines, so that nothing is there twice or comes back.
+- **Cost.** The base is read and the merge is made without the space's lock: the
+  save is tried, finds that it has to be merged, and is made again with the
+  result, which counts only for the file it was made with (four times, or up to
+  sixteen within a second, then it is a conflict). Saves to be merged with one
+  page take turns, so that people who save at once do not outrun each other. A merge has a bound in steps and time (`work.go`). What the parser
+  takes long for (deep nesting, wide tables, long runs of definitions) is
+  estimated from one pass over the text and refused before it is parsed.
+- **The base** is a Git blob, found by its rev. The
+  file must have the page's id, since any blob can be named. A partial clone
+  does not fetch one.
+- **A base that is in no commit** is the text a merged save was sent, or a draft
+  that was shown merged: the person may have typed on either. Each is a file in `merge-bases/` of the space's state
+  directory, beside the rebase log: a table of the state database would tie the
+  space to it, and the engine on a phone has none for it. A day, 20 a page; the
+  name is the content's hash, so a damaged file is no base. Only the service can
+  read them (0600), and they go with their page. Lost, one costs a question.
+- **Drafts.** A draft that merges is not `stale`, so nobody is interrupted while
+  typing. Every store on an old base merges to find out; the last few bases stay
+  in memory for that. `GET` shows such a draft merged, and the sweep applies it.
+  A list of drafts (`GetMany`) merges nothing.
+- **A draft that was written and is still there** (a crash, or its removal
+  failed). It is marked before its file is written, in a column of its own
+  (`drafts.applying`, `userstate.ApplyDraft`), and one found marked is never merged:
+  made again from its old base it would bring back what somebody took out in
+  between. If the file has all it says it goes, at the next sweep, commit or
+  store, and the answer names the rev of its own text, which may lack what others
+  wrote. Otherwise it waits, stale, for its person. A delay, a hold, new timings
+  and a store leave the mark; it ends when the save failed (nothing was written),
+  when the person chose the text over the file (`chosen`) and with the draft. A
+  crash before the write leaves it too, and then a question that was not needed.
+- **A page that is back at an old rev** proves nothing: a rev is the content. The
+  app therefore goes by what became of its draft (`committed`), not by whether the
+  rev moved, and asks when the server does not remember.
+- **History.** The commit is the saver's and holds only their changes: the other
+  person's commit is already there, or is made first (commits are by author).
+- **Web.** Nothing changes on screen while there is typing the server does not
+  have: it goes out on `textRev` and is merged again. With nothing typed the
+  editor takes the merged page block by block, so the caret, the scroll position
+  and the undo history stay the person's own; undo never takes out what others
+  wrote.
 
 ### 4.7 Two devices using the same repository of their own (owner, 2026-11-23)
 

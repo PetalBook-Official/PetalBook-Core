@@ -150,6 +150,9 @@ const failure = async (p: Promise<unknown>): Promise<ApiError> => {
   throw new Error('expected the request to fail')
 }
 
+// An answer without the request's number, which no two answers share, to compare refusals that must not differ.
+const unnumbered = (body: Record<string, unknown>) => ({ ...body, request: undefined })
+
 describe(target.name, () => suite(target))
 
 function suite(target: Target) {
@@ -432,7 +435,7 @@ function suite(target: Target) {
     it('the sign-in, account, user, invite and space-management endpoints answer 404', async () => {
       const probes: [string, string, unknown?][] = [
         ['POST', '/api/login', { identifier: 'a', password: 'b' }],
-        ['POST', '/api/setup', { token: 'x', username: 'ab', password: 'password1' }],
+        ['POST', '/api/setup', { token: 'x', name: 'Ab', password: 'password1' }],
         ['GET', '/api/auth/providers'],
         ['POST', '/api/auth/discover', { email: 'a@example.test' }],
         ['GET', '/api/captcha?ctx=login'],
@@ -466,7 +469,7 @@ function suite(target: Target) {
         ['POST', '/api/oauth/consent', { req: 'x', approve: false }],
         ['GET', '/api/admin/grants'],
         ['POST', '/api/invites/check', { token: 'x' }],
-        ['POST', '/api/invites/accept', { token: 'x', username: 'ab', password: 'password1' }],
+        ['POST', '/api/invites/accept', { token: 'x', name: 'Ab', password: 'password1' }],
         ['POST', '/api/spaces', { name: 'Other' }],
         ['PATCH', `/api/spaces/${spaceId}`, { name: 'Other' }],
         // Members and the administration are a layer on top that a single-user server does not have.
@@ -519,7 +522,6 @@ function suite(target: Target) {
         const b = browser()
         const r = await call(b, 'POST', '/api/invites/accept', {
           token: invite.token,
-          username: name,
           name: `名 ${name}`,
           password,
         })
@@ -590,7 +592,7 @@ function suite(target: Target) {
       it('first-run setup is closed once there is a user: 409 exists, whatever the token', async () => {
         const r = await call(browser(), 'POST', '/api/setup', {
           token: 'not-the-token',
-          username: uniq('late'),
+          name: 'Late',
           password: 'a-long-password',
         })
         expect([r.status, r.json.error]).toEqual([409, 'exists'])
@@ -700,7 +702,7 @@ function suite(target: Target) {
           expect([mine.status, mine.json.error]).toEqual([409, 'email_taken'])
         })
 
-        it('more than one address is off by default (403 feature_off); on, the primary is never removed and a link needs mail', async () => {
+        it('more than one address is on by default, and off it is 403 feature_off; the primary is never removed and a link needs mail', async () => {
           const m = await newMember(uniq('mx'))
           const addr = `${uniq('mxp')}@example.com`
           expect((await call(m.browser, 'PATCH', '/api/account', { email: addr })).status).toBe(200)
@@ -708,27 +710,27 @@ function suite(target: Target) {
           expect(acc.json.emails).toEqual([
             { email: addr, primary: true, verified: false, created: expect.any(String) },
           ])
-          expect((await call(m.browser, 'GET', '/api/settings')).json.features['accounts.multipleEmails']).toBe(false)
-          const off = await call(m.browser, 'POST', '/api/account/emails', { email: `${uniq('mxt')}@example.com` })
-          expect([off.status, off.json.error, off.json.feature]).toEqual([
-            403,
-            'feature_off',
-            'accounts.multipleEmails',
-          ])
+          expect((await call(m.browser, 'GET', '/api/settings')).json.features['accounts.multipleEmails']).toBe(true)
+          const add = await call(m.browser, 'POST', '/api/account/emails', { email: `${uniq('mxt')}@example.com` })
+          expect([add.status, add.json.error]).toEqual([409, 'mail_not_configured'])
+          const primary = await call(m.browser, 'DELETE', `/api/account/emails/${encodeURIComponent(addr)}`)
+          expect([primary.status, primary.json.error]).toEqual([409, 'primary_email'])
+          const none = await call(m.browser, 'POST', '/api/account/emails/primary', { email: 'nobody@example.com' })
+          expect([none.status, none.json.error]).toEqual([404, 'not_found'])
+          const same = await call(m.browser, 'POST', '/api/account/emails/primary', { email: addr })
+          expect([same.status, same.json.user.email]).toEqual([200, addr])
           expect(
-            (await call(admin, 'PUT', '/api/admin/settings/accounts.multipleEmails', { value: true })).status,
+            (await call(admin, 'PUT', '/api/admin/settings/accounts.multipleEmails', { value: false })).status,
           ).toBe(200)
           try {
-            const add = await call(m.browser, 'POST', '/api/account/emails', { email: `${uniq('mxt')}@example.com` })
-            expect([add.status, add.json.error]).toEqual([409, 'mail_not_configured'])
-            const primary = await call(m.browser, 'DELETE', `/api/account/emails/${encodeURIComponent(addr)}`)
-            expect([primary.status, primary.json.error]).toEqual([409, 'primary_email'])
-            const none = await call(m.browser, 'POST', '/api/account/emails/primary', { email: 'nobody@example.com' })
-            expect([none.status, none.json.error]).toEqual([404, 'not_found'])
-            const same = await call(m.browser, 'POST', '/api/account/emails/primary', { email: addr })
-            expect([same.status, same.json.user.email]).toEqual([200, addr])
+            const off = await call(m.browser, 'POST', '/api/account/emails', { email: `${uniq('mxt')}@example.com` })
+            expect([off.status, off.json.error, off.json.feature]).toEqual([
+              403,
+              'feature_off',
+              'accounts.multipleEmails',
+            ])
           } finally {
-            await call(admin, 'PUT', '/api/admin/settings/accounts.multipleEmails', { value: false })
+            await call(admin, 'PUT', '/api/admin/settings/accounts.multipleEmails', { value: true })
           }
         })
 
@@ -949,7 +951,7 @@ function suite(target: Target) {
             await putSite(admin, 'accounts.disabledData', false)
             expect((await call(open, 'GET', '/api/exports')).status).toBe(401)
             const off = await call(browser(), 'POST', '/api/login', login)
-            expect([off.status, off.json]).toEqual([wrong.status, wrong.json])
+            expect([off.status, unnumbered(off.json)]).toEqual([wrong.status, unnumbered(wrong.json)])
           } finally {
             await putSite(admin, 'accounts.disabledData', before)
           }
@@ -1053,6 +1055,18 @@ function suite(target: Target) {
             expect(Date.parse(s.lastUsed)).not.toBeNaN()
           }
           expect(sessions.some((s) => s.method === 'password')).toBe(true)
+          // The person's own list: the same sign-ins, the one asking marked; the client is said or null.
+          const own = (await as(second, () => api.accountSessions())).sessions
+          expect(own.filter((s) => s.current)).toHaveLength(1)
+          for (const s of own) {
+            expect(s).toHaveProperty('client')
+            expect(Date.parse(s.created)).not.toBeNaN()
+          }
+          const unknownId = await call(second, 'DELETE', `/api/account/sessions/${'0'.repeat(64)}`)
+          expect([unknownId.status, unknownId.json.error]).toEqual([404, 'not_found'])
+          // A refusal carries the request's number, in the header and in the body.
+          expect(unknownId.headers.get('petalbook-request-number')).toMatch(/^[0-9A-HJKMNP-TV-Z]{10}$/)
+          expect(unknownId.json.request).toBe(unknownId.headers.get('petalbook-request-number'))
           // End one: the browser that held it is told it signed out elsewhere; the other still works.
           const gone = sessions.find((s) => s.method === 'password')!
           await as(admin, () => adminApi.endUserSession(m.user.id, gone.id))
@@ -1192,7 +1206,6 @@ function suite(target: Target) {
           expect(ok.json).toEqual({
             role: 'member',
             expires: inv.expires,
-            username: '',
             name: '',
             email: '',
             tenant: null,
@@ -1203,17 +1216,17 @@ function suite(target: Target) {
 
         it('accept is public: 201 with the user and a session, a personal space of their own; the invite works once', async () => {
           const inv = await as(admin, () => adminApi.createInvite({ role: 'member', days: 1 }))
-          const name = uniq('ac2')
           const b = browser()
           const r = await call(b, 'POST', '/api/invites/accept', {
             token: inv.token,
-            username: name.toUpperCase(),
-            name: '新人',
+            name: 'Ana 新人',
             password: 'a-long-password',
           })
           expect(r.status).toBe(201)
           created.users.push(r.json.user.id)
-          expect(r.json.user).toMatchObject({ username: name, name: '新人', role: 'member', disabled: false })
+          expect(r.json.user).toMatchObject({ name: 'Ana 新人', role: 'member', disabled: false })
+          // The server makes the username, from the name.
+          expect(r.json.user.username).toMatch(/^ana-[0-9]{5,8}$/)
           expect(r.res.headers.getSetCookie().length).toBeGreaterThan(0)
           const { spaces } = (await call(b, 'GET', '/api/spaces')).json as { spaces: SpaceInfo[] }
           expect(spaces[0]).toMatchObject({ personal: true, role: 'owner' })
@@ -1224,18 +1237,17 @@ function suite(target: Target) {
           expect((await as(admin, () => adminApi.invites())).invites.map((i) => i.id)).not.toContain(inv.id)
         })
 
-        it('a taken username is 409 exists and the invite stays usable; a short password is 400', async () => {
-          const m = await newMember(uniq('tk'))
+        it('a name that is an address and a short password are 400, and the invite stays usable', async () => {
           const inv = await as(admin, () => adminApi.createInvite({ role: 'member', days: 1 }))
-          const taken = await call(browser(), 'POST', '/api/invites/accept', {
+          const address = await call(browser(), 'POST', '/api/invites/accept', {
             token: inv.token,
-            username: m.user.username,
+            name: 'someone@example.test',
             password: 'a-long-password',
           })
-          expect([taken.status, taken.json.error]).toEqual([409, 'exists'])
+          expect([address.status, address.json.error]).toEqual([400, 'invalid'])
           const short = await call(browser(), 'POST', '/api/invites/accept', {
             token: inv.token,
-            username: uniq('sh'),
+            name: 'Short',
             password: 'short',
           })
           expect([short.status, short.json.error]).toEqual([400, 'invalid'])
@@ -1272,6 +1284,32 @@ function suite(target: Target) {
           const login = await call(b, 'POST', '/api/login', { identifier: name, password: 'a-long-password' })
           expect(login.status).toBe(200)
           expect(login.json.user.emailVerified).toBe(false)
+        })
+
+        it('without a username one is made from the name, never from the address', async () => {
+          const r = await as(admin, () =>
+            adminApi.createAccount({ name: 'Li Wen', email: `${uniq('secret')}@mail.test`, role: 'member' }),
+          )
+          created.users.push(r.user.id)
+          expect(r.user.username).toMatch(/^li-wen-[0-9]{5,8}$/)
+          const bare = await as(admin, () => adminApi.createAccount({ role: 'member' }))
+          created.users.push(bare.user.id)
+          expect(bare.user.username).toMatch(/^user-[0-9]{5,8}$/)
+          expect(bare.user.name).toBe(bare.user.username)
+        })
+
+        it('a person changes their username once in 30 days, the first change not counted; a reserved one is 400', async () => {
+          const m = await newMember(uniq('ch'))
+          const change = (username: string) => call(m.browser, 'PATCH', '/api/account', { username })
+          const reserved = await change('support')
+          expect([reserved.status, reserved.json.error]).toEqual([400, 'username_reserved'])
+          expect((await change(uniq('cha'))).status).toBe(200)
+          expect((await change(uniq('chc'))).status).toBe(200)
+          const again = await change(uniq('chb'))
+          expect([again.status, again.json.error]).toEqual([409, 'username_change_limit'])
+          expect(Date.parse(again.json.nextAt)).toBeGreaterThan(Date.now())
+          // An administrator may at any time.
+          expect((await call(admin, 'PATCH', `/api/users/${m.user.id}`, { username: uniq('chd') })).status).toBe(200)
         })
 
         it('a taken username is 409 exists, an unknown role 400, and a member is 403', async () => {
@@ -1399,7 +1437,7 @@ function suite(target: Target) {
           const other = await newMember(uniq('tn2'))
           const unseen = await call(other.browser, 'GET', `/api/spaces/${sp.json.id}/tenant`)
           const none = await call(other.browser, 'GET', '/api/spaces/0000000ZZZ/tenant')
-          expect([unseen.status, unseen.json]).toEqual([404, none.json])
+          expect([unseen.status, unnumbered(unseen.json)]).toEqual([404, unnumbered(none.json)])
         })
 
         it('the inbox is only a name: no folder until a page is made in it, and changing it moves nothing', async () => {
@@ -1998,7 +2036,6 @@ function suite(target: Target) {
           expect(
             (
               await call(anon, 'POST', '/api/register', {
-                username: 'x1',
                 name: 'x',
                 email: 'x@example.test',
                 password: 'a-long-password',
@@ -2037,7 +2074,6 @@ function suite(target: Target) {
             expect(await siteValue(admin, 'orgCreation.perPerson')).toBe(3)
             expect(await siteValue(admin, 'orgCreation.perHour')).toBe(null)
             const closed = await call(anon, 'POST', '/api/register', {
-              username: 'x2',
               name: 'x',
               email: 'x@example.test',
               password: 'a-long-password',
@@ -3198,11 +3234,10 @@ function suite(target: Target) {
         it("a new tenant's first administrator's invite fills in the form that accepts it; nothing is mailed", async () => {
           const was = await siteValue(admin, 'features.tenancy')
           await call(admin, 'PUT', '/api/admin/settings/features.tenancy', { value: true })
-          const username = uniq('qa')
           const made = await call(admin, 'POST', '/api/admin/tenants', {
             slug: slugOf('qi'),
             name: 'Invite',
-            admin: { username, name: 'First Admin', email: 'first@example.test' },
+            admin: { name: 'First Admin', email: 'first@example.test' },
           })
           expect(made.status).toBe(201)
           const tenantId = made.json.id as string
@@ -3210,22 +3245,15 @@ function suite(target: Target) {
             id: string
             token: string
             role: string
-            username: string
             name: string
             email: string
           }
           try {
-            expect([inv.role, inv.username, inv.name, inv.email]).toEqual([
-              'admin',
-              username,
-              'First Admin',
-              'first@example.test',
-            ])
+            expect([inv.role, inv.name, inv.email]).toEqual(['admin', 'First Admin', 'first@example.test'])
             const check = await call(browser(), 'POST', '/api/invites/check', { token: inv.token })
             expect(check.status).toBe(200)
-            expect([check.json.role, check.json.username, check.json.name, check.json.email]).toEqual([
+            expect([check.json.role, check.json.name, check.json.email]).toEqual([
               'admin',
-              username,
               'First Admin',
               'first@example.test',
             ])
@@ -3235,12 +3263,12 @@ function suite(target: Target) {
               token: string
             }
             const empty = await call(browser(), 'POST', '/api/invites/check', { token: plain.token })
-            expect([empty.json.username ?? '', empty.json.name ?? '', empty.json.email ?? '']).toEqual(['', '', ''])
+            expect([empty.json.name, empty.json.email]).toEqual(['', ''])
             await call(admin, 'DELETE', `/api/invites/${plain.id}`)
             const bad = await call(admin, 'POST', '/api/admin/tenants', {
               slug: slugOf('qj'),
               name: 'Bad',
-              admin: { username, email: 'not-an-address' },
+              admin: { email: 'not-an-address' },
             })
             expect([bad.status, bad.json.error]).toEqual([400, 'invalid'])
           } finally {
@@ -3255,14 +3283,13 @@ function suite(target: Target) {
         it('holds their tenant, with the keys they hold there, and no site entry', async () => {
           const was = await siteValue(admin, 'features.tenancy')
           await call(admin, 'PUT', '/api/admin/settings/features.tenancy', { value: true })
-          const username = uniq('qs')
           const made = await call(admin, 'POST', '/api/admin/tenants', {
             slug: `qs${run}`
               .toLowerCase()
               .replace(/[^a-z0-9]/g, '')
               .slice(0, 24),
             name: 'Scopes',
-            admin: { username },
+            admin: { name: 'First Admin' },
           })
           expect(made.status).toBe(201)
           const tenantId = made.json.id as string
@@ -3270,7 +3297,6 @@ function suite(target: Target) {
             const b = browser()
             const r = await call(b, 'POST', '/api/invites/accept', {
               token: made.json.invite.token,
-              username,
               name: 'Scope Admin',
               password: 'a-long-password',
             })
@@ -3313,14 +3339,13 @@ function suite(target: Target) {
         it('is shaped by the scope and the keys: the site, a tenant entered from the site, a tenant administrator, and a member', async () => {
           const was = await siteValue(admin, 'features.tenancy')
           await call(admin, 'PUT', '/api/admin/settings/features.tenancy', { value: true })
-          const username = uniq('qh')
           const made = await call(admin, 'POST', '/api/admin/tenants', {
             slug: `qh${run}`
               .toLowerCase()
               .replace(/[^a-z0-9]/g, '')
               .slice(0, 24),
             name: 'Home',
-            admin: { username },
+            admin: { name: 'First Admin' },
           })
           expect(made.status).toBe(201)
           const tenantId = made.json.id as string
@@ -3328,7 +3353,6 @@ function suite(target: Target) {
             const b = browser()
             const r = await call(b, 'POST', '/api/invites/accept', {
               token: made.json.invite.token,
-              username,
               name: 'Home Admin',
               password: 'a-long-password',
             })
@@ -3378,14 +3402,13 @@ function suite(target: Target) {
         it('are made, read, held directly and through a group, and named beside their id in a space', async () => {
           const was = await siteValue(admin, 'features.tenancy')
           await call(admin, 'PUT', '/api/admin/settings/features.tenancy', { value: true })
-          const username = uniq('cr')
           const made = await call(admin, 'POST', '/api/admin/tenants', {
             slug: `qc${run}`
               .toLowerCase()
               .replace(/[^a-z0-9]/g, '')
               .slice(0, 24),
             name: 'Custom roles',
-            admin: { username },
+            admin: { name: 'First Admin' },
           })
           expect(made.status).toBe(201)
           const tenantId = made.json.id as string
@@ -3393,7 +3416,6 @@ function suite(target: Target) {
             const owner = browser()
             const accepted = await call(owner, 'POST', '/api/invites/accept', {
               token: made.json.invite.token,
-              username,
               name: 'Roles Admin',
               password: 'a-long-password',
             })
@@ -3406,7 +3428,6 @@ function suite(target: Target) {
             const other = browser()
             const second = await call(other, 'POST', '/api/invites/accept', {
               token: invite.json.token,
-              username: uniq('cs'),
               name: 'Second',
               password: 'a-long-password',
             })
@@ -5625,6 +5646,40 @@ function suite(target: Target) {
       expect(e.current?.rev).toBe(first.rev)
       expect(e.current?.body).toBe('先到\n')
       expect((await S.getPage(p.id)).body).toBe('先到\n')
+    })
+
+    it('a save, a draft and its commit are merged with what was saved meanwhile in another paragraph', async () => {
+      const p = await mk(`${root}/merge`, { title: `合并${run}` }, '一\n\n二\n\n三\n')
+      // The text everybody started from has to be in the history.
+      for (let i = 0; (await S.history(p.id)).items.length === 0; i++) {
+        expect(i).toBeLessThan(150)
+        await new Promise((r) => setTimeout(r, 200))
+      }
+      const theirs = await S.savePage(p.id, { baseRev: p.rev, meta: p.meta, body: '一，他\n\n二\n\n三\n' })
+      expect('merged' in theirs).toBe(false)
+      const saved = await S.savePage(p.id, { baseRev: p.rev, meta: p.meta, body: '一\n\n二\n\n三，我\n' })
+      expect(saved).toMatchObject({ body: '一，他\n\n二\n\n三，我\n', merged: true })
+      expect(saved.textRev).not.toBe(saved.rev)
+      // Typed on the text that was sent.
+      const d = await S.putDraft(p.id, {
+        prev: '',
+        baseRev: saved.textRev!,
+        meta: p.meta,
+        body: '一\n\n二，我\n\n三，我\n',
+      })
+      expect(d.stale).toBe(false)
+      const both = '一，他\n\n二，我\n\n三，我\n'
+      const shown = (await S.getPage(p.id)).draft
+      expect(shown).toMatchObject({ version: d.version, baseRev: saved.rev, body: both, stale: false, merged: true })
+      expect(shown?.textRev).toBeTruthy()
+      const done = await S.commitPage(p.id, d.version)
+      expect(done).toMatchObject({ body: both, merged: true })
+      expect((await S.getPage(p.id)).committed).toEqual({
+        version: d.version,
+        rev: done.rev,
+        textRev: done.textRev,
+        merged: true,
+      })
     })
 
     it('a request without meta, body or baseRev is 400 invalid; an id mismatch too', async () => {
@@ -8131,6 +8186,43 @@ function suite(target: Target) {
         for (const n of [one.today, one.yesterday, one.days7, one.days30]) numbers(n)
         expect([one.space, one.series.length]).toEqual([spaceId, 30])
         expect((await call(admin, 'GET', '/api/admin/publishing/traffic/01NOSUCHSPACE')).status).toBe(404)
+        // The space's managers read the same of their own space.
+        const owned = await as(admin, () => spaceApi(spaceId).publishingTraffic())
+        for (const n of [owned.today, owned.yesterday, owned.days7, owned.days30]) numbers(n)
+        expect([owned.space, owned.series.length]).toEqual([spaceId, 30])
+        // The usage overview: counts, of every period, and nothing else.
+        for (const period of ['today', 'days7', 'days30'] as const) {
+          const usage = await as(admin, () => adminApi.usageClients(period))
+          if (!usage.enabled) throw new Error('the overview is on unless the site turns it off')
+          expect([usage.period, usage.series.length]).toEqual([period, 30])
+          for (const c of [...usage.clients, ...usage.versions]) expect(c.days).toHaveLength(30)
+        }
+        const badPeriod = await call(admin, 'GET', '/api/admin/usage/clients?period=week')
+        expect([badPeriod.status, badPeriod.json.error]).toEqual([400, 'invalid'])
+        // Who was on which version: the last 30 days, a range, numbers aligned with the versions, and what is refused.
+        const dayAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+        for (const params of [{}, { client: 'ios', from: dayAgo(3), to: dayAgo(1) }]) {
+          const spread = await as(admin, () => adminApi.usageVersions(params))
+          if (!spread.enabled) throw new Error('the distribution is on unless the site turns it off')
+          if (!('from' in params)) expect([spread.to, spread.days.length]).toEqual([spread.today, 30])
+          else expect([spread.client, spread.to]).toEqual(['ios', dayAgo(1)])
+          expect(spread.days.at(-1)!.day).toBe(spread.to)
+          for (const d of spread.days) {
+            const length = d.counted ? spread.versions.length : 0
+            expect([d.people.length, d.devices.length], d.day).toEqual([length, length])
+          }
+        }
+        for (const bad of [
+          'client=web.chrome',
+          `from=${dayAgo(1)}`,
+          `to=${dayAgo(1)}`,
+          `from=yesterday&to=${dayAgo(0)}`,
+          `from=${dayAgo(0)}&to=${dayAgo(1)}`,
+          `from=${dayAgo(0)}&to=${dayAgo(-2)}`,
+        ]) {
+          const r = await call(admin, 'GET', `/api/admin/usage/versions?${bad}`)
+          expect([r.status, r.json.error], bad).toEqual([400, 'invalid'])
+        }
         // Who took a site down is said as well.
         const down = `/api/admin/spaces/${spaceId}/publishing/takedown`
         expect((await call(admin, 'POST', down, { reason: 'a complaint' })).status).toBe(204)
@@ -8164,16 +8256,14 @@ function suite(target: Target) {
     const person = async (name: string) => {
       const invite = await as(admin, () => adminApi.createInvite({ role: 'member', days: 1 }))
       const b = browser()
-      const username = `${name}${run}`.slice(0, 30)
       const r = await call(b, 'POST', '/api/invites/accept', {
         token: invite.token,
-        username,
         name,
         password: 'a-long-password',
       })
       expect(r.status, JSON.stringify(r.json)).toBe(201)
       created.users.push(r.json.user.id)
-      return { browser: b, id: r.json.user.id as string, username }
+      return { browser: b, id: r.json.user.id as string, username: r.json.user.username as string }
     }
     const list = async (query = '') => (await call(admin, 'GET', `/api/admin/reports${query}`)).json
 
@@ -8287,18 +8377,17 @@ function suite(target: Target) {
           .replace(/[^a-z0-9]/g, '')
           .slice(0, 24),
         name: 'Reports',
-        admin: { username: `repadmin${run}`.slice(0, 30) },
+        admin: { name: 'repadmin' },
       })
       expect(made.status, JSON.stringify(made.json)).toBe(201)
       const org = made.json.id as string
       try {
         const join = async (token: string, name: string) => {
           const b = browser()
-          const username = `${name}${run}`.slice(0, 30)
-          const r = await call(b, 'POST', '/api/invites/accept', { token, username, name, password: 'a-long-password' })
+          const r = await call(b, 'POST', '/api/invites/accept', { token, name, password: 'a-long-password' })
           expect(r.status, JSON.stringify(r.json)).toBe(201)
           created.users.push(r.json.user.id)
-          return { browser: b, id: r.json.user.id as string, username }
+          return { browser: b, id: r.json.user.id as string, username: r.json.user.username as string }
         }
         const boss = await join(made.json.invite.token, 'repadmin')
         const invited = async (name: string) =>

@@ -17,6 +17,8 @@ export const hostsEn: HostsMessages = {
   add: {
     label: 'Domain',
     placeholder: 'docs.example.com',
+    title: 'Add a domain',
+    help: 'After adding it, set up its DNS as the page shows.',
     submit: 'Add',
     adding: 'Adding…',
     added: (host: string) => `Added ${host}. Set up its DNS as shown below, then choose Check now.`,

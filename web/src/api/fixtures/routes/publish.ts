@@ -376,6 +376,32 @@ function siteTraffic(c: Ctx): PublishSiteTraffic {
   }
 }
 
+function ownTraffic(c: Ctx): PublishSiteTraffic {
+  const s = spaceOf(c)
+  needManage(s)
+  const days = c.data.admin.traffic.find((t) => t.space === s.info.id)?.days ?? []
+  const slug = s.publishing.section.site ? s.publishing.section.slug : ''
+  const info: TrafficSiteInfo = {
+    space: s.info.id,
+    name: s.info.name,
+    icon: s.info.icon ?? null,
+    tenant: tenantOfSpace(s),
+    slug,
+    url: slug ? `${ORIGIN}/p/${slug}/` : '',
+    down: s.publishing.takenDown !== null,
+    downBy: s.publishing.takenDown?.by ?? null,
+  }
+  return {
+    ...info,
+    day: rfc3339(c.now()).slice(0, 10),
+    today: over(days, 1),
+    yesterday: over(days, 1, 1),
+    days7: over(days, 7),
+    days30: over(days, 30),
+    series: seriesOf(c.now(), [{ info, days }]),
+  }
+}
+
 export const publishRoutes: Route[] = [
   ['GET', '/api/spaces/:space/publishing', (c): Publishing => answer(spaceOf(c), c.query.get('after') ?? '')],
   [
@@ -439,6 +465,8 @@ export const publishRoutes: Route[] = [
   ],
   ['GET', '/api/admin/publishing/traffic', (c): PublishTraffic => traffic(c)],
   ['GET', '/api/admin/publishing/traffic/:space', (c): PublishSiteTraffic => siteTraffic(c)],
+  // The same for the space's own managers (docs/api.md, "Traffic of public sites").
+  ['GET', '/api/spaces/:space/publishing/traffic', (c): PublishSiteTraffic => ownTraffic(c)],
   [
     'POST',
     '/api/admin/spaces/:id/publishing/takedown',

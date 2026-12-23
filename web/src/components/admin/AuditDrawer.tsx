@@ -7,12 +7,14 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { adminTenantPath } from '@/lib/urls'
 import { zonedTime } from '@/lib/time'
 import { tsec } from '@/i18n/security'
+import { tcl } from '@/i18n/clients'
 import { StatusBadge } from './StatusBadge'
 import {
   actorOf,
   type ActorView,
   auditTone,
   categoryLabel,
+  clientOfDetail,
   isSigninKind,
   kindLabel,
   orgOf,
@@ -173,6 +175,11 @@ export function AuditDrawer({
                   <Field label={ta.columns.category}>{categoryLabel(r.category)}</Field>
                   {r.capacity && <Field label={ta.capacity}>{ta.capacities[r.capacity] ?? r.capacity}</Field>}
                   {r.ip && <Field label={ta.columns.ip}>{r.ip}</Field>}
+                  {clientOfDetail(r.detail) && (
+                    <Field label={tcl.request.fields.client}>
+                      <span data-slot="audit-client">{clientOfDetail(r.detail)}</span>
+                    </Field>
+                  )}
                   <Field label={td.key}>
                     <code className="text-xs">{r.kind}</code>
                   </Field>

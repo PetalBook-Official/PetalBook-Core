@@ -247,12 +247,18 @@ export interface PageDraft {
   body: string
   updated: string
   stale: boolean
+  // `meta` and `body` are the draft's merged with what others saved since its base; `baseRev` is the file's rev
+  // (docs/api.md, "Merging on save"), and `textRev` is what that text stands for.
+  merged?: true
+  textRev?: string
 }
 
 export interface CommittedDraft {
   version: string
   rev: string
   textRev: string
+  // The file has what others saved since the draft's base as well.
+  merged?: true
 }
 
 export interface Page {
@@ -265,6 +271,8 @@ export interface Page {
   // when nothing was rewritten. Text typed while the save was out is based on it, not on `rev` (docs/api.md,
   // "Typing during a save").
   textRev?: string
+  // In the same answers: the file has what others saved since `baseRev` as well (docs/api.md, "Merging on save").
+  merged?: true
   updated: string
   meta: PageMeta
   // The header exactly as the file has it (the text between the `---` lines),
@@ -273,8 +281,9 @@ export interface Page {
   body: string
   // Only `GET .../pages/{id}` carries it, and only when the caller has one.
   draft?: PageDraft
-  // The server applied the caller's draft to the file on its own (the idle commit) and the file is still as that
-  // left it: the version of that draft, the file's rev, and the rev the draft's text stands for (see `textRev`). Set
+  // The server applied the caller's draft to the file on its own (the idle commit): the version of that draft, the
+  // rev that gave the file (`rev` is another one when others saved since), and the rev the draft's text stands for (see
+  // `textRev`). Set
   // by `GET .../pages/{id}` with no draft, and on the `current` of a draft 409 with `draft: null`; never with a draft.
   committed?: CommittedDraft
   // The type the page has: its header's `type`, else its folder's, else "".
@@ -439,6 +448,8 @@ export interface DraftInput extends SavePageInput {
   prev: string
   // Which edits the text contains (editor/editMark.ts); the version of the stored draft ends in it, after a dot.
   mark?: string
+  // The person was shown the file at `baseRev` beside this text and chose the text.
+  chosen?: true
 }
 
 // --- page types (docs/api.md, "Page types") ----------------------------------------
@@ -650,8 +661,14 @@ export interface GithubPagesState {
   // GitHub's own Pages setting as the last push saw it: on, off (it could not be turned on), unknown, or "" before a push.
   pages: { state: 'on' | 'off' | 'unknown' | ''; url: string; branch: string }
   // What the last push left out: `taken` (the branch has a file there that is not the server's), `changed` (the server
-  // wrote it and someone changed it since), `too_large`. `id` and `title` name the page it is the page of, else "".
-  notPublished: { path: string; reason: 'taken' | 'changed' | 'too_large'; id: string; title: string }[]
+  // wrote it and someone changed it since), `too_large`, `missing` and `unavailable` (attachments: gone for good, and not
+  // to be read at the moment). `id` and `title` name the page it is the page of, else "".
+  notPublished: {
+    path: string
+    reason: 'taken' | 'changed' | 'too_large' | 'missing' | 'unavailable'
+    id: string
+    title: string
+  }[]
 }
 export interface PublishPageResult {
   publish: boolean
@@ -1465,6 +1482,8 @@ export type ErrorCode =
   | 'image_invalid'
   | 'heir_required'
   | 'confirm_mismatch'
+  | 'username_change_limit'
+  | 'username_reserved'
   | 'deletion_blocked'
   | 'owner_required'
   | 'viewer_cannot_own'
@@ -2217,7 +2236,6 @@ export interface EmailCodeSignup {
 export type EmailCodeFinishAnswer = (SignInAnswer & { signup?: undefined }) | { signup: EmailCodeSignup }
 export interface EmailSignupInput {
   ticket: string
-  username?: string
   name?: string
   acceptTerms?: boolean
   lang?: string
@@ -2226,7 +2244,6 @@ export type EmailSignupAnswer = (SignInAnswer & { joined?: RegisterOrg; request?
 export interface RegisterInput {
   tenant?: string
   org?: RegisterOrg
-  username: string
   name: string
   email: string
   password: string
@@ -2293,7 +2310,6 @@ export interface CreatedInvite {
   created: string
   expires: string
   // What a new tenant's first administrator's invite fills in (see InviteCheck).
-  username?: string
   name?: string
   email?: string
 }
@@ -2310,7 +2326,6 @@ export interface InviteCheck {
   role: Role
   expires: string
   // What the invite starts the form with ("" when it says nothing); the address becomes the account's, not verified.
-  username?: string
   name?: string
   email?: string
   // The organization the invitation is for (null: none, the personal home).
@@ -3162,7 +3177,7 @@ export interface CaptchaContextSettings {
   failures: number
 }
 export interface SecurityNotice {
-  code: 'secret_unreadable' | 'passkey_host_changed' | (string & {})
+  code: 'secret_unreadable' | 'passkey_host_changed' | 'passkeys_off_public_url' | (string & {})
   message: string
   slug?: string
   field?: string
@@ -3223,7 +3238,7 @@ export interface SamlSettings {
   entityId: string
   acsUrl: string
   metadataPath: string
-  attributes: { email: string; name: string; username: string }
+  attributes: { email: string; name: string }
   nameIdFormat: string
   signRequests: boolean
   allowIdpInitiated: boolean
@@ -3252,7 +3267,6 @@ export interface OAuth2Fields {
   email: string
   emailVerified: string
   name: string
-  username: string
 }
 export type OAuth2AuthMethod = 'client_secret_basic' | 'client_secret_post'
 export interface OAuth2Settings {
@@ -3770,6 +3784,7 @@ export interface FeedbackItem {
 export interface FeedbackDiagnostics {
   // The build's version, stamped on feedback to the site only: an organization's administrators are not told it.
   version?: string
+  client?: Client | null
   userAgent: string
   screen?: string
   language?: string
@@ -4215,9 +4230,103 @@ export interface OrgMembersParams {
   limit?: number
   cursor?: string
 }
+// What the server knows of a client (docs/api.md, "Client information"): "" for what is not known.
+export interface Client {
+  // web, desktop, ios or android.
+  platform: string
+  os: string
+  // For a browser only.
+  browser: string
+  // The app's version.
+  version: string
+  // The interface build.
+  build: string
+}
+// One sign-in of the person, as their own list has it.
+export interface AccountSession {
+  id: string
+  client: Client | null
+  userAgent: string
+  method: string
+  created: string
+  lastUsed: string
+  current: boolean
+}
+// GET /api/admin/usage/clients (docs/api.md, "Usage overview"): counts only.
+export type UsagePeriod = 'today' | 'days7' | 'days30'
+export interface UsagePair {
+  people: number
+  devices: number
+}
+export interface UsageTotals extends UsagePair {
+  appPeople: number
+  browserPeople: number
+}
+export interface UsageDay extends UsagePair {
+  day: string
+  appDevices: number
+  browserDevices: number
+}
+export interface UsageClient {
+  // "desktop.windows", "ios", "web.chrome", "unknown".
+  client: string
+  now: UsagePair
+  // Null where there is no count for the time before.
+  before: UsagePair | null
+  // The people of each of the last 30 days, the oldest first.
+  days: number[]
+  firstSeen: string
+}
+export interface UsageVersion extends UsageClient {
+  // "unknown" where the app did not send one, "other" for those over the day's limit.
+  version: string
+  state: 'new' | 'leaving' | ''
+}
+export type UsageOverview =
+  | { enabled: false }
+  | {
+      enabled: true
+      // The first day with a count; null while there is none.
+      since: string | null
+      day: string
+      period: UsagePeriod
+      total: { now: UsageTotals; before: UsageTotals | null }
+      // 30 days, the oldest first.
+      series: UsageDay[]
+      clients: UsageClient[]
+      versions: UsageVersion[]
+    }
+// GET /api/admin/usage/versions (docs/api.md, "Usage overview"): who was on which version of one app platform, day by day.
+export type UsageVersions =
+  | { enabled: false }
+  | {
+      enabled: true
+      // "desktop.windows", "ios"; "" while no app was ever used.
+      client: string
+      today: string
+      from: string
+      to: string
+      // The first day that is kept, null while there is none.
+      since: string | null
+      // The app platforms and the people on each now, most first.
+      clients: { client: string; people: number; devices: number }[]
+      // Every version of the platform, newest first. `rank` 1 is the newest, equal versions share one; null where it
+      // cannot be compared.
+      versions: { version: string; rank: number | null }[]
+      // Each day of the range, the oldest first; the numbers are aligned with `versions`, and empty on a day that was not
+      // counted.
+      days: UsageVersionDay[]
+    }
+export interface UsageVersionDay {
+  day: string
+  counted: boolean
+  people: number[]
+  devices: number[]
+}
 // One sign-in of a person, for a site administrator. `method` is password, passkey, invite, registration, setup or sso:<slug>.
 export interface PersonSession {
   id: string
+  client?: Client | null
   userAgent: string
   method: string
   created: string
@@ -4232,7 +4341,6 @@ export interface ProviderTestResult {
   email: string
   emailTrusted: boolean
   name: string
-  username: string
   // The paths of a plain OAuth 2.0 provider that found nothing in the userinfo answer ([] for any other kind).
   unresolved: string[]
   // The groups the provider sent where it names them (GitHub: organizations and teams, by id, with their names).
@@ -4443,6 +4551,7 @@ export type JoinRequestState = 'pending' | 'approved' | 'denied' | 'withdrawn' |
 // A request as the organization's administrators list it. `user` is the account an approval made.
 export interface JoinRequest {
   id: string
+  // "" while there is no account.
   username: string
   name: string
   email: string
@@ -4462,7 +4571,6 @@ export interface JoinRequestList {
 export interface JoinStatus {
   state: JoinRequestState
   tenant: { slug: string; name: string }
-  username: string
   email: string
   created: string
   expires: string

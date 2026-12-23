@@ -163,6 +163,9 @@ import type {
   TrafficPeriod,
   TrafficSort,
   TrafficState,
+  UsageOverview,
+  UsageVersions,
+  UsagePeriod,
 } from './types'
 
 // What the traffic of public sites is asked for; an empty text is left out.
@@ -288,7 +291,8 @@ export const adminApi = {
     request<CreatedInvite>('/invites', { method: 'POST', body: input }),
   // An account made by hand: the person gets a one-time link that sets the password (the answer has it, once).
   createAccount: (input: {
-    username: string
+    // Left out, the server makes one from the name.
+    username?: string
     name?: string
     email?: string
     role?: Role
@@ -398,6 +402,17 @@ export const adminApi = {
     const qs = q.toString()
     return request<PublishTraffic>(`/admin/publishing/traffic${qs ? `?${qs}` : ''}`, { signal })
   },
+  usageClients: (period: UsagePeriod, signal?: AbortSignal) =>
+    request<UsageOverview>(`/admin/usage/clients?period=${period}`, { signal }),
+  usageVersions: ({ client, from, to }: UsageVersionsParams, signal?: AbortSignal) => {
+    const q = new URLSearchParams()
+    if (client) q.set('client', client)
+    if (from && to) {
+      q.set('from', from)
+      q.set('to', to)
+    }
+    return request<UsageVersions>(`/admin/usage/versions${q.size ? `?${q}` : ''}`, { signal })
+  },
   publishingSiteTraffic: (space: string, signal?: AbortSignal) =>
     request<PublishSiteTraffic>(`/admin/publishing/traffic/${enc(space)}`, { signal }),
   adminDisableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/disable`, { method: 'POST' }),
@@ -479,7 +494,7 @@ export const adminApi = {
   tenant: (id: string, signal?: AbortSignal) => request<Tenant>(`/admin/tenants/${enc(id)}`, { signal }),
   tenantOverview: (id: string, signal?: AbortSignal) =>
     request<TenantOverview>(`/admin/tenants/${enc(id)}/overview`, { signal }),
-  createTenant: (input: { slug: string; name: string; admin?: { username: string; name?: string; email?: string } }) =>
+  createTenant: (input: { slug: string; name: string; admin?: { name?: string; email?: string } }) =>
     request<CreatedTenant>('/admin/tenants', { method: 'POST', body: input }),
   updateTenant: (id: string, input: { name?: string; slug?: string; disabled?: boolean }) =>
     request<Tenant>(`/admin/tenants/${enc(id)}`, { method: 'PATCH', body: input }),
@@ -1890,6 +1905,30 @@ export function useSetSpaceDisabled() {
   })
 }
 // What public sites sent. The keys are under the spaces' lists, so a takedown, which reads them again, reads these too.
+// Who uses the site, in numbers (docs/api.md, "Usage overview").
+export function useUsageClients(period: UsagePeriod) {
+  return useQuery({
+    queryKey: ['admin', 'usage', period],
+    queryFn: ({ signal }) => adminApi.usageClients(period, signal),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  })
+}
+export interface UsageVersionsParams {
+  // Left out: the platform with the most people now.
+  client?: string
+  // Both or neither: left out, the last 30 days.
+  from?: string
+  to?: string
+}
+export function useUsageVersions(params: UsageVersionsParams) {
+  return useQuery({
+    queryKey: ['admin', 'usage', 'versions', params],
+    queryFn: ({ signal }) => adminApi.usageVersions(params, signal),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  })
+}
 export const trafficKey = (params: TrafficParams) => [...keys.adminSpaces, 'traffic', params] as const
 export function usePublishingTraffic(params: TrafficParams) {
   return useQuery({

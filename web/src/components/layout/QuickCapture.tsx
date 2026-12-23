@@ -87,10 +87,20 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
   const setBusy = useCallback((b: boolean) => {
     busy.current = b
   }, [])
+  // The text is kept as it is typed; pictures that were picked are not.
+  const pictures = useRef(false)
+  const setPictures = useCallback((p: boolean) => {
+    pictures.current = p
+  }, [])
+  const close = () => {
+    if (busy.current || (pictures.current && !window.confirm(t.capture.discardImages))) return
+    setOpen(false)
+  }
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       // Option/Alt+Shift+N: browsers keep the Ctrl/⌘+Shift letters for themselves
       // (developer tools, private windows), and a page cannot take those back.
+      if (e.defaultPrevented) return
       if (!available || e.isComposing || !e.altKey || !e.shiftKey || e.metaKey || e.ctrlKey || e.code !== 'KeyN') return
       e.preventDefault()
       if (!dialogOpen()) show()
@@ -105,7 +115,8 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
       {children}
       <Dialog
         open={open && available && form !== null}
-        onOpenChange={(o) => (o || !busy.current) && setOpen(o)}
+        asks
+        onOpenChange={(o) => (o ? setOpen(true) : close())}
         onOpenChangeComplete={(o) => !o && dropForm()}
       >
         {form !== null && space && (
@@ -114,10 +125,11 @@ export function QuickCaptureProvider({ children }: { children: ReactNode }) {
             opener={opener}
             space={space.id}
             inbox={space.inbox}
-            onClose={() => !busy.current && setOpen(false)}
+            onClose={close}
             // A save that ends late does not close a box opened since.
             onDone={() => openings.current === form && setOpen(false)}
             onBusy={setBusy}
+            onPictures={setPictures}
             sending={sending}
           />
         )}
@@ -144,6 +156,7 @@ function CaptureForm({
   onClose,
   onDone,
   onBusy,
+  onPictures,
   sending,
 }: {
   opener: RefObject<HTMLElement | null>
@@ -152,6 +165,7 @@ function CaptureForm({
   onClose: () => void
   onDone: () => void
   onBusy: (busy: boolean) => void
+  onPictures: (picked: boolean) => void
   sending: RefObject<Set<string>>
 }) {
   const user = useSession().data?.user?.id
@@ -179,6 +193,13 @@ function CaptureForm({
     onBusy(pending)
     return () => onBusy(false)
   }, [pending, onBusy])
+
+  // Once the note is made there is nothing of theirs left to lose.
+  const unsaved = images.length > 0 && outcome === null
+  useEffect(() => {
+    onPictures(unsaved)
+    return () => onPictures(false)
+  }, [unsaved, onPictures])
 
   // The object URLs of the thumbnails are given back when the box goes away.
   const live = useRef<Picked[]>([])

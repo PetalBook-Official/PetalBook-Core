@@ -5,6 +5,7 @@
 
 import type { SessionHost } from '@/api/types'
 import { useSession } from '@/api/hooks'
+import { leaveBy } from '@/lib/layers'
 import { pageIsServed } from '@/lib/publicAddress'
 
 // The browser's location, behind one object so that a test can stand in for it (jsdom cannot navigate).
@@ -13,7 +14,7 @@ export const hostNav = {
   here: (): string => window.location.host,
   protocol: (): string => window.location.protocol,
   href: (): string => window.location.href,
-  assign: (url: string): void => window.location.assign(url),
+  assign: (url: string): void => leaveBy(() => window.location.assign(url)),
   replace: (url: string): void => window.location.replace(url),
 }
 

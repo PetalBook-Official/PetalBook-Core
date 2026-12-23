@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes, useNavigate } from 'react-router'
 import { reverifyData } from '@/api/fixtures/routes/reverify'
 import type { FixtureData } from '@/api/fixtures/data/model'
@@ -10,7 +10,8 @@ import { tr } from '@/i18n/roles'
 import { tr as trv } from '@/i18n/reverify'
 import registries from '@/api/generated/registries.json' with { type: 'json' }
 import { SPACE_KEYS, featureLabel, grantableKeys } from '@/lib/roleKeys'
-import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, locationText, mount, settle, type, type FxMounted, press } from '@/testing/harness'
+import { hold } from '@/testing/reopen'
 import {
   addGroup,
   addPerson,
@@ -41,7 +42,11 @@ afterEach(async () => {
 })
 
 const ids = { tenant: '', bob: '', ann: '', team: '', space: '', auditors: '', moderator: '', helpers: '' }
-async function open(path = 'roles', more?: (d: FixtureData) => void) {
+async function open(
+  path = 'roles',
+  more?: (d: FixtureData) => void,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+) {
   m = await mount(
     <SidebarProvider>
       <Routes>
@@ -51,6 +56,7 @@ async function open(path = 'roles', more?: (d: FixtureData) => void) {
     </SidebarProvider>,
     {
       signIn: true,
+      delay,
       fixtures: {
         mode: 'accounts',
         empty: true,
@@ -337,6 +343,62 @@ describe('the role editor', () => {
   })
 })
 
+describe('closing the role editor', () => {
+  it('asks over changes, to a new role or an existing one, and not when nothing was entered', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      await open()
+      await settle(() => row(ids.auditors) !== null, 'the roles')
+      for (const trigger of [tr.create, t.fmt.labeled(tr.edit, 'Auditors')]) {
+        const start = async () => {
+          await click(button(trigger))
+          await settle(() => dialogs().length > 0, 'the editor')
+        }
+        const name = () => top().querySelector<HTMLInputElement>('input')!
+        await start()
+        await press(name(), 'Escape')
+        await settle(() => dialogs().length === 0, 'closed with nothing to lose')
+        expect(ask).not.toHaveBeenCalled()
+        await start()
+        await type(name(), 'Changed')
+        await press(name(), 'Escape')
+        expect(ask).toHaveBeenLastCalledWith(tr.editor.discardEdits)
+        expect(name().value).toBe('Changed')
+        ask.mockReturnValue(true)
+        await click(button(tr.editor.cancel, top()))
+        await settle(() => dialogs().length === 0, 'closed after the yes')
+        ask.mockReset().mockReturnValue(false)
+      }
+    } finally {
+      ask.mockRestore()
+    }
+  })
+})
+
+describe('closing the role editor while it saves', () => {
+  it('is ignored', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const held = hold('PATCH', /roles/)
+    try {
+      await open('roles', undefined, held.delay)
+      await settle(() => row(ids.auditors) !== null, 'the roles')
+      await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+      await settle(() => dialogs().length > 0, 'the editor')
+      const name = top().querySelector<HTMLInputElement>('input')!
+      await type(name, 'Readers')
+      await click(top().querySelector('button[type="submit"]'))
+      await settle(() => top().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled, 'on its way')
+      await press(name, 'Escape')
+      expect(dialogs()).toHaveLength(1)
+      expect(ask).not.toHaveBeenCalled()
+      await held.release()
+      await settle(() => dialogs().length === 0, 'closed once saved')
+    } finally {
+      ask.mockRestore()
+    }
+  })
+})
+
 describe('the tabs of the role editor', () => {
   const openRole = async (name: string, id: () => string, more?: (d: FixtureData) => void) => {
     await open('roles', more)
@@ -564,15 +626,30 @@ describe('the roles of a person and of a group', () => {
     await settle(() => top().querySelector(`[data-role="${ids.auditors}"]`) !== null, "bob's role")
     // Only the organization roles are offered to add, and not the one held.
     const select = () => top().querySelector<HTMLSelectElement>('select')
+    const opener = () => document.querySelector<HTMLButtonElement>('[data-add="role"]')!
     expect(select()).toBeNull()
     expect(top().textContent).toContain(tr.subject.noneLeft)
+    expect(opener().getAttribute('aria-disabled')).toBe('true')
     await click(top().querySelector(`[data-role="${ids.auditors}"] button`))
     await settle(() => menuItem(tr.subject.remove) !== undefined, 'the menu')
     await click(menuItem(tr.subject.remove))
     await settle(() => sent().includes(`DELETE ${base()}/${ids.auditors}/holders/user/${ids.bob}`), 'taken back')
-    await settle(() => select() !== null, 'the role offered again')
+    await settle(() => opener().getAttribute('aria-disabled') !== 'true', 'the role offered again')
+    expect(select()).toBeNull()
+    await click(opener())
+    await settle(() => select() !== null, 'the dialog')
+    await settle(() => document.activeElement === select(), 'focus in the field')
     await type(select()!, ids.auditors)
+    // The server wants the person verified again first: the dialog waits under that one, with the choice kept.
+    m!.fx.data.auth.reverify = reverifyData({ methods: ['password'] })
     await click(button(tr.subject.confirm, top()))
+    const verify = () => document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')
+    await settle(() => verify() !== null, 'the question')
+    expect(document.querySelector<HTMLSelectElement>('[data-slot="role-grant"] select')!.value).toBe(ids.auditors)
+    await type(verify()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'petalbook-admin')
+    await click(button(trv.passwordSubmit, verify()!))
+    await settle(() => document.querySelector('[data-slot="role-grant"]') === null, 'granted, the dialog closes')
+    await settle(() => document.activeElement === opener(), 'focus back on the button')
     await settle(() => sent().includes(`PUT ${base()}/${ids.auditors}/holders/user/${ids.bob}`), 'given again')
   })
 
@@ -611,7 +688,9 @@ describe('the roles of a person and of a group', () => {
     await settle(() => top().querySelector('[data-slot="subject-roles"] [data-role]') !== null, 'the role')
     expect(top().querySelector('[data-slot="subject-roles"]')!.textContent).toContain('Team lead')
     // Add the other one.
-    await type(top().querySelector<HTMLSelectElement>('[data-slot="subject-roles"] select')!, ids.auditors)
+    await click(top().querySelector('[data-add="role"]'))
+    await settle(() => document.querySelector('[data-slot="role-grant"] select') !== null, 'the dialog')
+    await type(top().querySelector<HTMLSelectElement>('[data-slot="role-grant"] select')!, ids.auditors)
     await click(button(tr.subject.confirm, top()))
     await settle(() => sent().includes(`PUT ${base()}/${ids.auditors}/holders/group/${ids.team}`), 'given')
   })
@@ -1057,10 +1136,13 @@ describe('each action tells its own failure', () => {
     await click(document.querySelector(`[data-member="${ids.ann}"] button[aria-label*="${tc.members.more}"]`))
     await settle(() => menuItem(tr.subject.manage) !== undefined, 'the menu')
     await click(menuItem(tr.subject.manage))
+    await settle(() => top().querySelector('[data-add="role"]') !== null, 'the button')
+    await click(top().querySelector('[data-add="role"]'))
     await settle(() => top().querySelector('select') !== null, 'the picker')
     await type(top().querySelector<HTMLSelectElement>('select')!, ids.auditors)
     m!.fx.fail('PUT', `${base()}/${ids.auditors}/holders/user/${ids.ann}`, 500, boom)
     await click(button(tr.subject.confirm, top()))
     await settle(() => top().textContent!.includes(tr.errors.failed.addRole), 'the add failure')
+    expect(top().querySelector<HTMLSelectElement>('select')!.value).toBe(ids.auditors)
   })
 })

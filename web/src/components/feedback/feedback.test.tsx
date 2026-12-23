@@ -9,12 +9,13 @@ import { TenantProvider } from '@/components/layout/TenantProvider'
 import { UserMenu } from '@/components/layout/UserMenu'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { addTenant, setSite } from '@/testing/adminScene'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type, type FxMounted, press } from '@/testing/harness'
 import { t } from '@/i18n'
 import { tcn } from '@/i18n/connection'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { MAX_CHARS } from './FeedbackDialog'
+import { ownClientName, webBuild } from '@/lib/clientInfo'
 
 // "Send feedback" (docs/api.md, "Feedback"): the account menu's entry and the error pages' button, and the dialog they
 // open: where it goes, the kind, the text, the page, the diagnostics shown in full, a screenshot, and the refusals.
@@ -327,9 +328,12 @@ describe('the dialog', () => {
     // Browser, screen size and language: what the browser sends. The server's version is not shown (and not asked for): only
     // a site administrator is told it, and the server stamps it on the report itself.
     expect(shown).not.toContain('fixture')
-    expect(shown).not.toMatch(/version|版本/i)
     expect(m!.requests.some((r) => r.url === '/api/meta')).toBe(false)
+    // The client by its name, and in words the whole user agent and the interface build: nothing only on a hover.
+    expect(shown).toContain(ownClientName())
     expect(shown).toContain(navigator.userAgent)
+    expect(shown).toContain(tfb.diagnostics.build)
+    expect(shown).toContain(webBuild)
     expect(shown).toContain('1280x720')
     expect(shown).toContain(navigator.language)
     await typeText('With diagnostics')
@@ -349,8 +353,7 @@ describe('the dialog', () => {
     await openDialog()
     await click(checkbox(tfb.diagnostics.label))
     await settle(() => form()!.querySelector('[data-slot="feedback-diagnostics"]') !== null, 'the diagnostics')
-    const shown = [...form()!.querySelectorAll('dt')].find((e) => e.textContent === tfb.diagnostics.userAgent)!
-      .nextElementSibling!.textContent!
+    const shown = form()!.querySelector('[data-slot="feedback-agent"]')!.textContent
     expect(shown).toBe('a' + 'é'.repeat(149))
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('x'.repeat(400))
     await m!.unmount()
@@ -358,8 +361,7 @@ describe('the dialog', () => {
     await openDialog()
     await click(checkbox(tfb.diagnostics.label))
     await settle(() => form()!.querySelector('[data-slot="feedback-diagnostics"]') !== null, 'the diagnostics')
-    const plain = [...form()!.querySelectorAll('dt')].find((e) => e.textContent === tfb.diagnostics.userAgent)!
-      .nextElementSibling!.textContent!
+    const plain = form()!.querySelector('[data-slot="feedback-agent"]')!.textContent
     expect(plain).toBe('x'.repeat(300))
   })
 
@@ -425,6 +427,28 @@ describe('the dialog', () => {
     await settle(() => form() === null, 'the dialog to close')
     await settle(() => document.body.textContent!.includes(tfb.sent), 'the confirmation')
     expect(m!.fx.data.admin.feedback.items[0]!.text).toBe('Thank you for this app.')
+  })
+
+  it('keeps what was typed and chosen when it is closed, and drops it on Cancel or once sent', async () => {
+    await boot()
+    await openDialog()
+    const again = async () => {
+      await settle(() => form() === null, 'the dialog to close')
+      await openDialog()
+    }
+    await typeText('Half a sentence')
+    await click(radios('kind')[1])
+    await press(textarea(), 'Escape')
+    await again()
+    expect(textarea().value).toBe('Half a sentence')
+    expect(radios('kind')[1]!.checked).toBe(true)
+    await click([...form()!.querySelectorAll('button')].find((b) => b.textContent === tfb.cancel))
+    await again()
+    expect(textarea().value).toBe('')
+    await typeText('Sent this time')
+    await click(sendButton())
+    await again()
+    expect(textarea().value).toBe('')
   })
 
   it('tells a person at the daily limit so, in the page’s words, and keeps what they wrote', async () => {

@@ -97,6 +97,9 @@ export const publishEn: PublishMessages = {
         taken: 'The branch already has a file there that this server did not write, so it was left alone.',
         changed: 'Someone changed the file after this server wrote it, so it was left alone.',
         too_large: 'Too large for GitHub Pages, so it was left out.',
+        unavailable:
+          'The server cannot read this attachment at the moment, so it is off the site for now. The server keeps trying and puts it back by itself once it can be read.',
+        missing: 'The place that keeps the attachments no longer has this file, so it was left out.',
       },
       guide: {
         title: 'Set up GitHub Pages publishing',
@@ -193,6 +196,11 @@ export const publishEn: PublishMessages = {
     liftFailed: 'Could not lift the takedown',
   },
   traffic: {
+    owner: {
+      title: 'Openings of the public pages',
+      help: 'How often the public pages were opened and how much was sent. Openings are not people.',
+      loadFailed: 'Could not read the openings',
+    },
     list: 'Public sites',
     period: 'Period',
     periods: { today: 'Today', days7: '7 days', days30: '30 days' },

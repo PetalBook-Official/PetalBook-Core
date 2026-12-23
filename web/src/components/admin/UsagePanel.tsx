@@ -13,6 +13,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
+import { Rows } from '@/components/ui/motion'
+import { t } from '@/i18n'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { formatBytes } from '@/lib/bytes'
@@ -73,10 +76,12 @@ function TenantUsageList({
   selected: string
   onSelect: (id: string) => void
 }) {
+  const list = useLongList(tenants, (tn) => `${tn.name} ${tn.slug}`, { first: 10, step: 50 })
   return (
     <SettingsSection title={tu.admin.tenants} id="usage-tenants-heading" description={tu.admin.help}>
-      <ul className="divide-y divide-border/60 rounded-lg border" data-slot="tenant-usage">
-        {tenants.map((tn) => (
+      {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={t.longList.organizations} />}
+      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden" data-slot="tenant-usage">
+        {list.shown.map((tn) => (
           <li
             key={tn.id}
             className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 ${CARD_EDGE}`}
@@ -110,7 +115,8 @@ function TenantUsageList({
             </Button>
           </li>
         ))}
-      </ul>
+      </Rows>
+      <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
     </SettingsSection>
   )
 }

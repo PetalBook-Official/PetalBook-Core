@@ -859,10 +859,11 @@ page.
 | Update ready | Restart to Update | 重新启动以更新 |
 | Required update | Updating PetalBook… | 正在更新 PetalBook…… |
 | Interface failed | PetalBook could not start. Restart the app, or install it again. Your pages are not affected. | PetalBook 无法启动。请重新启动或重新安装应用。你的页面不受影响。 |
-| Engine stopped (`crashTitle`) | PetalBook stopped unexpectedly | PetalBook 意外停止 |
-| Its line (`crashBody`) | Your saved pages are on this computer. Restart to continue. | 已保存的页面仍在本机。请重新启动以继续。 |
-| Start failed (`startFailedTitle`) | PetalBook could not open your pages | PetalBook 无法打开你的页面 |
-| Slow start (`startingBody`) | Opening your pages is taking longer than usual. | 打开页面所需的时间比平时长。 |
+| Stopped while a page is open (`crashTitle`): a card in the middle of the window, over the dimmed page | PetalBook stopped unexpectedly | PetalBook 意外停止 |
+| Its line (`crashBody`), also under a start that failed | What you saved is on this computer. Restart to continue. | 已保存的内容都在这台电脑上。请重新启动。 |
+| Start failed (`errorTitle`), in the window that opened | PetalBook cannot start | PetalBook 无法启动 |
+| Start (`startingLine`), after a second | Opening your notes | 正在打开你的笔记 |
+| Buttons | Quit / Copy Report / Restart | 退出 / 复制报告 / 重新启动 |
 
 ### 6.9 Carrying requests
 
@@ -999,6 +1000,8 @@ them on desktop):
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
 | `insets` | event | `{top, right, bottom, left, row?, corner?, bar?}`, in CSS pixels, again on every change and once to a page that starts to listen; `row` is `{top, height, right}` (§7.8) | What the page keeps clear at its edges, in place of `env(safe-area-inset-*)`. `bottom` is all that the shell covers at the bottom of the page, its own bar included; 0 while the keyboard is up |
+| `nav.layers` | call | `{open}`: a boolean; at load and on every change (§7.6) | While `open` is true the shell goes back itself, with its own gesture in place of the web view's |
+| `nav.back` | event | `{began?}`: milliseconds since 1970, a whole number; once for each completed gesture (§7.6) | The web closes the topmost layer |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
 | `share.send` | call | `{text?, url?}` | The system share sheet |
@@ -1171,7 +1174,9 @@ In an app the shell draws it natively; in a browser the web draws it
   entries stand in a strip beside the page (a folded phone whose clock and camera
   take that strip anyway), else `bottom`, which is also what a shell that does not
   send it has. Hiding a bar at the side would give the page no room, so it stays
-  in a document and in the settings, however deep. The rule is the web's alone:
+  in a document, in the settings, however deep, and beside the search, which is
+  then `active`. A dialog, a sheet or a menu that covers the page still hides it,
+  also over the settings. The rule is the web's alone:
   when `bar` changes, the web works out `visible` again and sends it. The shell
   tells nothing else apart.
 - **A document page**, reading or editing, has no bar at the bottom: Search and New
@@ -1195,8 +1200,42 @@ In an app the shell draws it natively; in a browser the web draws it
 - **What a press does** is the web's part, the same in both: another entry comes back
   to where the person was in it, with its scroll; the entry that is on goes to its
   first page, and from there to the top. A document is not a place that is come
-  back to: an entry leads to the last page in it that had the bar.
+  back to: an entry leads to the last page in it that had the bar. Beside the
+  settings, New and Search bring back the page under them first. Beside the search,
+  Search does nothing, the entry of the page under it closes the search, and any
+  other leaves both.
 - **Shell without `nav.bar`**: the web draws its own bar.
+- **Back with a layer open** (a dialog, a sheet, a menu, a popover, the search,
+  the version history). In a browser, and in a shell that does not list both
+  `nav.layers` and `nav.back` (Android goes back through the web view's history),
+  each layer under 768 px, or on a touch screen, is a step of the history, and
+  the system's back closes the topmost. In a shell that lists both the shell goes
+  back itself, and there a layer is no step of the history. The web view's
+  gesture skips entries made without a touch, such as a search opened from the
+  bar the shell draws, and shows the page it goes to while the finger moves.
+  - `nav.layers {open}` is sent once at load, then on every change. `open` is true
+    while there is a layer that `nav.back` would close; a menu that gives way to
+    the dialog it opens is no change. A new document counts as not told, so the
+    shell starts each one, also after its process ended, as with `open` false.
+  - While `open` is true the shell turns the web view's back gesture off and uses
+    its own gesture from the edge, the one on the side the system's reading
+    direction goes back from. There is no forward gesture then. While `open` is
+    false, or before the first call, the web view's gesture works as always.
+  - A completed gesture sends `nav.back` once; one that is given up sends nothing.
+    The web closes the topmost layer. A layer that refuses (it is submitting, or
+    asks first) stays, and the page does not move.
+  - **One gesture, one effect.** `began` is when the finger came down. The touch
+    that begins the gesture may itself close a layer (a press beside a menu): the
+    web ignores a `nav.back` when a layer closed at or after `began`. Without
+    `began` (a screen reader's gesture, a key), or with one later than the web's
+    own clock, the topmost layer is closed.
+  - The width does not matter on a touch screen: a tablet and a phone on its side
+    are as a phone upright. In a window from 768 px with a mouse a layer has never
+    been a step, and `open` stays false. A layer that was told of stays so until
+    it closes, whatever the window becomes meanwhile.
+  - A layer that opens while the web view's own gesture is under way, or before
+    the first `nav.layers` has arrived, may not stop that gesture from leaving the
+    page.
 - **The sidebar on a phone** has only the space, its places and its folders, and
   the web has no button for it where the shell draws the bar, nor on a document or a folder. Everything in it is
   also reached without it: the places from Home; the person, the spaces, the settings, the
@@ -1771,7 +1810,10 @@ holds one interface for each line of app versions that is still supported:
 **Versions:**
 
 - Every call the shell or the engine makes to the server sends
-  `PetalBook-Client: desktop/<app version> (bridge 1; engine <version>)`.
+  `PetalBook-Client: desktop/<app version> (os <os>; bridge 1; engine <version>)`,
+  and the web interface sends the same header with `web <build>` (docs/api.md,
+  "What a client says it is, and request numbers"). It says what to show and
+  count, and is never used for a permission.
 - `GET /api/meta` gains `api` (an integer that rises when a route used by apps
   changes incompatibly) and `clients`:
   `{"desktop": {"min": "0.4.0", "latest": "0.5.2"}}`, read from the site's

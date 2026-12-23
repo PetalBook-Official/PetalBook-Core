@@ -36,8 +36,13 @@ func oneStop(m string) string {
 
 // WriteJSON answers with v as JSON, never cached.
 func WriteJSON(w http.ResponseWriter, status int, v any) {
-	if e, ok := v.(ErrorBody); ok {
+	switch e := v.(type) {
+	case ErrorBody:
 		e.Message = oneStop(e.Message)
+		e.Request = RequestNumber(w)
+		v = e
+	case DraftConflictBody:
+		e.Request = RequestNumber(w)
 		v = e
 	}
 	var buf bytes.Buffer
@@ -51,6 +56,23 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	w.Write(buf.Bytes())
+}
+
+// RequestNumber is the number the answer written to w carries
+// (RequestNumberHeader), "" when its server gave it none. A writer that keeps
+// headers of its own (a write being remembered) is looked through.
+func RequestNumber(w http.ResponseWriter) string {
+	for w != nil {
+		if n := w.Header().Get(RequestNumberHeader); n != "" {
+			return n
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			break
+		}
+		w = u.Unwrap()
+	}
+	return ""
 }
 
 // WriteError answers an error in the API's error shape.
@@ -150,6 +172,8 @@ type ErrorBody struct {
 	// ETA is the seconds a restore is estimated to need (restoring).
 	ETA       int    `json:"eta,omitempty"`
 	ErrorCode string `json:"errorCode,omitempty"`
+	// Request is the request's number (RequestNumberHeader), set by WriteJSON.
+	Request string `json:"request,omitempty"`
 }
 
 // RepoRef is a repository on a platform, as an error names it.

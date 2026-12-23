@@ -79,7 +79,7 @@ describe('the organizations section', () => {
       r.textContent?.includes('Delta'),
     )!
     expect(delta.querySelector('button')).toBeNull()
-    expect(text()).toContain(torg.createHeading)
+    expect(button(torg.create)).toBeDefined()
   })
 
   it('joins at once where the domain joins, asks where an administrator decides, and withdraws the ask', async () => {
@@ -188,10 +188,26 @@ describe('the organizations section', () => {
 
   it('makes an organization of their own, with the address made from the name', async () => {
     await open()
-    await type(document.querySelector<HTMLInputElement>('input[autocomplete="off"][maxlength="80"]')!, 'Ann Co')
-    const slug = document.querySelector<HTMLInputElement>('input[maxlength="32"]')!
+    const form = () => document.querySelector<HTMLElement>('[data-slot="organization-create"]')
+    // No field on the page: one button on the line of the person's organizations.
+    expect(document.querySelector('[data-slot="organizations"] input')).toBeNull()
+    const opener = document.querySelector<HTMLButtonElement>('[data-add="organization"]')!
+    expect(document.getElementById('my-organizations-heading')!.parentElement!.contains(opener)).toBe(true)
+    await click(opener)
+    await settle(() => form() !== null, 'the dialog')
+    const name = form()!.querySelector<HTMLInputElement>('input[maxlength="80"]')!
+    await settle(() => document.activeElement === name, 'focus in the first field')
+    await type(name, 'Ann Co')
+    const slug = form()!.querySelector<HTMLInputElement>('input[maxlength="32"]')!
     expect(slug.value).toBe('ann-co')
-    await click(button(torg.create)!)
+    const submit = () => click(form()!.closest('[role="dialog"]')!.querySelector('button[type="submit"]'))
+    m!.fx.fail('POST', '/api/tenants', 500, { code: 'internal' }, { times: 1 })
+    await submit()
+    await settle(() => form()?.querySelector('[role="alert"]') != null, 'the failure')
+    expect([name.value, slug.value]).toEqual(['Ann Co', 'ann-co'])
+    await submit()
+    await settle(() => form() === null, 'the dialog closes')
     await settle(() => text().includes('Ann Co'), 'made')
+    await settle(() => document.activeElement === opener, 'focus back on the button')
   })
 })

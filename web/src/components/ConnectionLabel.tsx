@@ -1,7 +1,9 @@
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { useBarPresence } from '@/components/ui/floating-bar'
 import { tcn } from '@/i18n/connection'
+import { awayNotice } from '@/lib/awayNotice'
 import { connectionLabel, longLoading } from '@/lib/connectionWatch'
 
 // What is said about the connection (lib/connectionLabel), at the bottom of the window over whatever page is open: it
@@ -10,23 +12,37 @@ import { connectionLabel, longLoading } from '@/lib/connectionWatch'
 export function ConnectionLabel() {
   const label = useSyncExternalStore(connectionLabel.subscribe, connectionLabel.get)
   const long = useSyncExternalStore(longLoading.subscribe, longLoading.get)
+  // While the page says that PetalBook cannot be reached, this is not seen to say it a second time. A screen reader
+  // still hears it from here, and only from here.
+  const said = useSyncExternalStore(awayNotice.subscribe, awayNotice.said)
+  const [hidden, setHidden] = useState(said)
+  // (What it was at last holds while the bar goes.)
+  if (label === 'away' && hidden !== said) setHidden(said)
   // That it cannot be reached says more than that something takes long; that something takes long, with its button,
-  // says more than that the line is slow.
+  // says more than that the line is slow, and than what the page says already.
   const what: keyof typeof tcn.label | null =
-    label === 'away' || label === 'unstable' ? label : long ? 'loading' : label
+    (label === 'away' && !(said && long)) || label === 'unstable' ? label : long ? 'loading' : label
   const bar = useBarPresence(what !== null, what)
+  const quiet = bar.last === 'away' && (label === 'away' ? said : hidden)
   return (
     // The region is always there: a screen reader reads what appears in one it already knows.
     <div
       role="status"
-      className="pb-connection pointer-events-none fixed left-[calc(1rem+var(--safe-left))] z-40 print:hidden md:inset-x-0 md:mx-auto md:w-max"
+      data-quiet={quiet || undefined}
+      className={cn(
+        'pb-connection pointer-events-none fixed left-[calc(1rem+var(--safe-left))] z-40 transition-opacity duration-fast motion-reduce:transition-none print:hidden md:inset-x-0 md:mx-auto md:w-max',
+        quiet && 'opacity-0',
+      )}
     >
       {bar.render && bar.last && (
         <div
           data-state={bar.state}
           inert={bar.state === 'closed'}
           data-connection={bar.last}
-          className="pb-bar pointer-events-auto flex max-w-[calc(100vw-6rem)] items-center gap-2 rounded-lg border bg-popover px-3 py-1.5 text-sm text-popover-foreground shadow-lg md:max-w-md"
+          className={cn(
+            'pb-bar flex max-w-[calc(100vw-6rem)] items-center gap-2 rounded-lg border bg-popover px-3 py-1.5 text-sm text-popover-foreground shadow-lg md:max-w-md',
+            !quiet && 'pointer-events-auto',
+          )}
         >
           <span>{tcn.label[bar.last]}</span>
           {bar.last === 'loading' && (

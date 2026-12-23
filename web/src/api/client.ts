@@ -4,8 +4,10 @@ import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
 import { featureName } from '@/i18n/featureNames'
 import { formatBytes } from '@/lib/bytes'
+import { shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
+import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { noteRestoring } from '@/lib/restoring'
 import {
@@ -18,7 +20,7 @@ import {
 import { currentTenantId, keepMadeFor, runInTenant, tenantHeaderFor, tenantOfRequest } from '@/lib/currentTenant'
 import { tcn } from '@/i18n/connection'
 
-import { connection, exchange, Lost, type Answer } from './exchange'
+import { connection, exchange, Lost, REQUEST_NUMBER_HEADER, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
 import { REQUEST_HEADER, writeIds } from './writeIds'
 
@@ -50,6 +52,7 @@ import type {
   GroupRef,
   MembersResponse,
   AccountInfo,
+  AccountSession,
   AccountUsage,
   AdminSpace,
   ApiToken,
@@ -134,6 +137,7 @@ import type {
   GithubPagesState,
   PublishPageResult,
   Publishing,
+  PublishSiteTraffic,
   PublishNameCheck,
   PublishSection,
   CleanupAttachmentsInput,
@@ -233,6 +237,9 @@ export class ApiError extends Error {
   waits?: number
   // Where what a write made is (the Location of the answer).
   location?: string
+  // The server's number for the request that was refused, and when the answer came (components/common, "Copy details").
+  request?: string
+  at?: number
   // The stable reason a daily-text refusal carries next to `error`, with what it is about; absent otherwise.
   readonly reason?: ReasonCode
   // The parsed answer, when it had a body: some refusals carry more than a code (the daily trial's `result`).
@@ -303,7 +310,14 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     notified: b.notified === true ? '1' : undefined,
     wait: retryAfter ? t.auth.wait(retryAfter) : undefined,
     eta: code === 'restoring' ? count(b.eta) : undefined,
+    date: str(b.nextAt) ? shortDate(new Date(str(b.nextAt)!)) : undefined,
   }
+}
+
+// The server's number of a request: the header of its answer, else the field of an error's body.
+function requestNumberOf(headers: Headers, body: unknown): string | undefined {
+  const v = headers.get(REQUEST_NUMBER_HEADER) ?? (body as { request?: unknown } | null)?.request
+  return typeof v === 'string' && /^[0-9A-Za-z-]{1,40}$/.test(v) ? v : undefined
 }
 
 // Who is signed in, as far as this tab has seen (kept in lib/currentPerson).
@@ -978,6 +992,8 @@ async function send<T>(s: Sending): Promise<T> {
         // The person's language on every request, so what the server says (an error, a mail, the words it keeps itself)
         // is the interface's.
         'Accept-Language': lang,
+        // Which client this is, for the server's log and its counts (lib/clientInfo).
+        [CLIENT_HEADER]: clientHeader(),
         // The console in a tenant's scope names it on every administration call (the one place that does), and a tab
         // that views the app as a person names its view on every call (lib/viewAs).
         ...scopeHeaderFor(path, s.scope),
@@ -1010,6 +1026,8 @@ async function send<T>(s: Sending): Promise<T> {
     }
   }
   if (!ok) {
+    const number = requestNumberOf(res.headers, json)
+    const numbered = <E extends ApiError>(e: E): E => Object.assign(e, { request: number, at: Date.now() })
     const err = (json ?? {}) as {
       error?: string
       message?: string
@@ -1030,7 +1048,7 @@ async function send<T>(s: Sending): Promise<T> {
     if (err.error === 'forbidden' && err.reason !== 'outranked' && !USER_LEVEL_403.test(barePath)) {
       const message = forbiddenMessage(globalThis.location?.origin ?? '')
       if (loud) forbiddenListeners.forEach((fn) => fn(message))
-      throw new ApiError(res.status, 'forbidden', message)
+      throw numbered(new ApiError(res.status, 'forbidden', message))
     }
     if (gated && loud) gateListeners.forEach((fn) => fn(err.tenant as string))
     if (res.status === 401 && theirs && !isSignIn && !gated) markSignedOut(endedReasonOf(err.reason))
@@ -1080,7 +1098,7 @@ async function send<T>(s: Sending): Promise<T> {
     )
     refusal.waits = wait
     refusal.location = res.headers.get('Location') ?? undefined
-    throw refusal
+    throw numbered(refusal)
   }
   return json as T
 }
@@ -1283,6 +1301,8 @@ export function spaceApi(space: string, tenant?: string) {
     // 409 `publishing_off` when the space has no target on, `slug_taken`, `publish_too_large`.
     publishPage: (id: string, input: { publish: boolean; slug?: string }) =>
       request<PublishPageResult>(base(`/pages/${encodeURIComponent(id)}/publish`), { method: 'PUT', body: input }),
+    // The openings and traffic of the space's own public site (needs manage).
+    publishingTraffic: (signal?: AbortSignal) => request<PublishSiteTraffic>(base('/publishing/traffic'), { signal }),
     publishing: (after = '', signal?: AbortSignal) =>
       request<Publishing>(base(`/publishing${after ? `?after=${encodeURIComponent(after)}` : ''}`), { signal }),
     // Whether the space may be public under a name, by the rules of a save (needs manage; 429 when asked too often).
@@ -1554,13 +1574,7 @@ export const api = {
     request<PasskeyCeremony>('/session/emergency/begin', { method: 'POST', body: { tenant } }),
   emergencyFinish: (ceremony: string, credential: unknown) =>
     request<void>(`/session/emergency/finish?ceremony=${enc(ceremony)}`, { method: 'POST', body: credential }),
-  setup: async (input: {
-    token: string
-    username: string
-    name?: string
-    password: string
-    captcha?: CaptchaAnswer
-  }) => {
+  setup: async (input: { token: string; name?: string; password: string; captcha?: CaptchaAnswer }) => {
     const r = await request<SignInAnswer>('/setup', { method: 'POST', body: input })
     markSignedIn()
     rememberUser(r.user.id)
@@ -1648,6 +1662,10 @@ export const api = {
 
   // --- account ---
   account: (signal?: AbortSignal) => request<AccountInfo>('/account', { signal }),
+  // The person's own sign-ins, the one last used first; ending one, and every one but this.
+  accountSessions: (signal?: AbortSignal) => request<{ sessions: AccountSession[] }>('/account/sessions', { signal }),
+  endAccountSession: (id: string) => request<void>(`/account/sessions/${enc(id)}`, { method: 'DELETE' }),
+  endOtherAccountSessions: () => request<{ ended: number }>('/account/sessions', { method: 'DELETE' }),
   // The caller's own spaces, bytes and pages against their limits (3.3): stored numbers, nothing is measured for the request.
   accountUsage: (signal?: AbortSignal) => request<AccountUsage>('/account/usage', { signal }),
   // Finding a group by part of its name, to add it to a space: names only.
@@ -1797,13 +1815,7 @@ export const api = {
       body: { token, ...(captcha ? { captcha } : {}) },
       signal,
     }),
-  acceptInvite: async (input: {
-    token: string
-    username: string
-    name?: string
-    password: string
-    captcha?: CaptchaAnswer
-  }) => {
+  acceptInvite: async (input: { token: string; name?: string; password: string; captcha?: CaptchaAnswer }) => {
     const r = await request<SignInAnswer>('/invites/accept', { method: 'POST', body: input })
     markSignedIn()
     rememberUser(r.user.id)

@@ -261,6 +261,14 @@ html[data-keyboard] [data-layer="dialog"] {
 html[data-keyboard] [data-layer="dialog"] [data-slot="dialog-body"] {
     min-height: 8rem;
 }
+/* On a phone on its side that is always too much: only the whole scrolls, not one inside the other. */
+@media (height < 30rem) and (orientation: landscape) {
+    html[data-keyboard] [data-layer="dialog"] [data-slot="dialog-body"] {
+        min-height: auto;
+        max-height: none;
+        overflow: visible;
+    }
+}
 html[data-keyboard] [data-slot="popover-content"] {
     max-height: min(32rem, calc(var(--view-h) - var(--safe-top) - 1rem));
     overflow-y: auto;
@@ -310,7 +318,26 @@ html[data-keyboard] [data-slot="popover-content"] {
 @media (width < 48rem) {
     [data-layer="window"] {
         border: 0 solid transparent;
-        border-width: calc(var(--view-top) + var(--safe-top)) var(--safe-right) var(--window-under) var(--safe-left);
+        border-width: calc(var(--view-top) + var(--safe-top)) var(--safe-right) 0 var(--safe-left);
+    }
+    /* Its list runs to the foot of the screen, and its end comes to rest above what is there. */
+    [data-layer="window"] [data-pane-scroll] {
+        scroll-padding-bottom: var(--layer-under);
+    }
+    [data-layer="window"] [data-pane-scroll]::after {
+        content: "";
+        display: block;
+        height: var(--layer-under);
+    }
+    /* Over a keyboard it ends at the keyboard. */
+    html[data-keyboard] [data-layer="window"] {
+        border-bottom-width: var(--window-under);
+    }
+    html[data-keyboard] [data-layer="window"] [data-pane-scroll] {
+        scroll-padding-bottom: 0;
+    }
+    html[data-keyboard] [data-layer="window"] [data-pane-scroll]::after {
+        content: none;
     }
 }
 @media (width >= 48rem) {

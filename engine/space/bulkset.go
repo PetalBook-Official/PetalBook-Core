@@ -309,7 +309,7 @@ func (s *Space) bulk(by Author, ids []string, label string, edit bulkEdit, fits 
 			}
 		}
 		for _, id := range todo {
-			_, err := s.saveWith(tx, id, "", rebaseNone, func(old page.Meta, body string) (page.Meta, string, error) {
+			_, err := s.saveWith(tx, id, "", rebaseNone, nil, func(old page.Meta, body string) (page.Meta, string, error) {
 				rel, _ := s.idx.PathByID(id)
 				m, err := edit(old, rel)
 				return m, body, err

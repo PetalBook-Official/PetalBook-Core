@@ -42,8 +42,30 @@ export function seedAdminDemo(d: FixtureData) {
     passkeys: 1,
   }
   d.auth.users.push(carol, dave)
+  // Sign-ins to look at: the administrator's own on several devices, and Dave's.
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const signin = (id: string, platform: string, os: string, browser: string, version: string, hours: number) => ({
+    id,
+    client: { platform, os, browser, version, build: '20261220.093000' },
+    userAgent: `Mozilla/5.0 (${os}) ${browser || 'PetalBook'}`,
+    method: id === 's2' ? 'passkey' : 'password',
+    created: ago(hours + 240),
+    lastUsed: ago(hours),
+  })
+  d.admin.people[me.id] = {
+    sessions: [
+      { ...signin('s0', 'web', 'linux', 'chrome', '', 0), current: true },
+      signin('s2', 'desktop', 'windows', '', '1.2.0', 2),
+      signin('s3', 'ios', 'ios', '', '1.3.0', 20),
+      signin('s4', 'web', 'macos', 'safari', '', 96),
+      // One from before the client was kept.
+      { id: 's5', userAgent: 'curl/8.5.0', method: 'password', created: at, lastUsed: at },
+    ],
+    links: [],
+    passkeys: [],
+  }
   d.admin.people[dave.id] = {
-    sessions: [{ id: 's1', userAgent: 'Firefox on Linux', method: 'password', created: at, lastUsed: at }],
+    sessions: [signin('s1', 'desktop', 'macos', '', '1.1.0', 5), signin('s2', 'android', 'android', '', '1.3.0', 30)],
     links: [],
     passkeys: [{ id: 'k1', name: '笔记本电脑', created: at, lastUsed: null, synced: false }],
   }
@@ -275,11 +297,11 @@ export function seedAdminDemo(d: FixtureData) {
     { ...base('a-rather-long-subdomain-name.engineering.example-company.co.uk') },
   ]
   // People who signed up with an address on acme.example and asked to join (3.6 d5): two wait, one was approved.
-  const joiner = (id: string, username: string, name: string, ago: number) => ({
+  const joiner = (id: string, local: string, name: string, ago: number) => ({
     id,
-    username,
+    username: '',
     name,
-    email: `${username}@acme.example`,
+    email: `${local}@acme.example`,
     domain: 'acme.example',
     state: 'pending' as const,
     created: iso(t0 - ago * day),
@@ -293,6 +315,7 @@ export function seedAdminDemo(d: FixtureData) {
     joiner('01JRDEMO02', 'margaret.oconnor-whitfield', 'Margaret O’Connor-Whitfield', 3),
     {
       ...joiner('01JRDEMO03', 'sam', 'Sam', 6),
+      username: 'sam-48213',
       state: 'approved',
       decidedAt: iso(t0 - 5 * day),
       decidedBy: { id: me.id, name: me.name },

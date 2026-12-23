@@ -17,7 +17,16 @@ export function DropShortcut() {
   useEffect(() => {
     if (!available) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || !e.altKey || !e.shiftKey || e.metaKey || e.ctrlKey || e.code !== 'KeyD') return
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        !e.altKey ||
+        !e.shiftKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.code !== 'KeyD'
+      )
+        return
       // Another dialog (or the phone's drawer) is on screen: no second place opens over it.
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
       e.preventDefault()

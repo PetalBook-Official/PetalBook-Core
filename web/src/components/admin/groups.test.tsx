@@ -20,6 +20,9 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
+import groupsSource from './GroupsPanel.tsx?raw'
+import apiSource from './daily/ApiDrawer.tsx?raw'
+import linesSource from './daily/LinesDrawer.tsx?raw'
 import { addGroup, addPerson, addProvider } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -439,7 +442,6 @@ describe('the groups of a GitHub provider are ids with their names beside', () =
             email: 'mona@example.test',
             emailTrusted: true,
             name: 'Mona',
-            username: 'mona',
             unresolved: [],
             groups: [
               { value: 'org:1000', label: 'kazuhahub' },
@@ -540,5 +542,14 @@ describe('the dialog of one group keeps its actions in the footer', () => {
     } finally {
       ask.mockRestore()
     }
+  })
+})
+
+// On a phone back is a step of the history: what may ask before it closes needs a second one (ui/dialog, `asks`).
+describe('what may ask before closing', () => {
+  it('says so to the layer it is', () => {
+    expect(groupsSource).toContain('<Dialog open asks onOpenChange={(o) => !o && close()}>')
+    expect(apiSource).toContain('<Sheet open asks onOpenChange={(o) => !o && close()}>')
+    expect(linesSource).toContain('<Sheet open asks onOpenChange={(o) => !o && close()}>')
   })
 })

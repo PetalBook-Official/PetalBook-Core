@@ -587,7 +587,7 @@ describe('registration on a domain that requires SSO', () => {
     await settle(() => document.querySelector('input[type="email"]') !== null, 'the form')
     const inputs = [...document.querySelectorAll<HTMLInputElement>('input')]
     const byAuto = (a: string) => inputs.find((i) => i.autocomplete === a)!
-    await type(byAuto('username'), 'tang')
+    await type(byAuto('name'), 'Tang')
     await type(document.querySelector<HTMLInputElement>('input[type="email"]')!, 'tang@acme.example')
     for (const p of document.querySelectorAll<HTMLInputElement>('input[type="password"]'))
       await type(p, 'a-long-password')

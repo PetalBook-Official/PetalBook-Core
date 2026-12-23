@@ -32,6 +32,9 @@ type PageResp struct {
 	// that was sent stands for, before the link rewrites the save made
 	// (docs/api.md, "Typing during a save"). Equal to Rev when there were none.
 	TextRev string `json:"textRev,omitempty"`
+	// Merged is in the same answers, when the page has what others saved since
+	// the base as well (docs/api.md, "Merging on save").
+	Merged bool `json:"merged,omitempty"`
 	// LastEditor is who last changed the page in the history, and when; absent
 	// when no commit of it is known (docs/api.md, "Page").
 	LastEditor *EditorResp `json:"lastEditor,omitempty"`
@@ -56,7 +59,7 @@ type EditorResp struct {
 // that wrote nothing (the draft was the file already) rewrote nothing either.
 func ToSaved(p *space.Page) PageResp {
 	r := ToPage(p)
-	r.TextRev = p.TextRev
+	r.TextRev, r.Merged = p.TextRev, p.Merged
 	if r.TextRev == "" {
 		r.TextRev = p.Rev
 	}
@@ -139,6 +142,11 @@ type DraftResp struct {
 	Body    string    `json:"body"`
 	Updated string    `json:"updated"`
 	Stale   bool      `json:"stale"`
+	// Merged: header and body are the draft's merged with what others saved
+	// since its base; baseRev is the file's rev, textRev the one that text
+	// stands for.
+	Merged  bool   `json:"merged,omitempty"`
+	TextRev string `json:"textRev,omitempty"`
 }
 
 // CommittedResp is a draft the server applied: its version, the rev of the
@@ -147,6 +155,7 @@ type CommittedResp struct {
 	Version string `json:"version"`
 	Rev     string `json:"rev"`
 	TextRev string `json:"textRev"`
+	Merged  bool   `json:"merged,omitempty"`
 }
 
 // DraftConflictBody is the 409 of the draft endpoints: the draft there is (or
@@ -159,6 +168,8 @@ type DraftConflictBody struct {
 	// Committed is there when the draft is gone because the server applied it
 	// and the file is still as that left it.
 	Committed *CommittedResp `json:"committed,omitempty"`
+	// Request is the request's number, set by WriteJSON as ErrorBody's.
+	Request string `json:"request,omitempty"`
 }
 
 // PinsResp is the pinned pages of a folder.

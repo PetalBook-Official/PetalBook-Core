@@ -46,6 +46,7 @@ import { useOpening, Reveal, Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageEntriesSkeleton } from '@/components/skeletons'
 import { ErrorState, Spinner } from '@/components/common'
+import { isLost } from '@/lib/failure'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { FOLD, hideBefore, hideFrom } from '@/components/layout/topBarFold'
@@ -1055,8 +1056,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               <PageEntriesSkeleton
                 height={isSearch ? ROW_FOUND : details.some((d) => shownDetails.has(d)) ? ROW_TWO : ROW_ONE}
               />
-            ) : query.isError ? (
+            ) : query.isError && (!query.data || !isLost(query.error)) ? (
               <ErrorState
+                place="list"
                 error={query.error}
                 message={t.fmt.labeled(t.list.loadFailed, query.error.message)}
                 onRetry={() => void query.refetch()}

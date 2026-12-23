@@ -4,7 +4,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { applySignIn, useAuthProviders, useSession } from '@/api/hooks'
 import { useAcceptInviteAsAccount } from '@/api/organizations'
-import type { InviteCheck, PublicProvider } from '@/api/types'
+import type { InviteCheck, PublicProvider, SignInAnswer } from '@/api/types'
+import { AccountMade } from '@/components/auth/AccountMade'
 import { AuthBars, AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
@@ -29,7 +30,8 @@ export default function InvitePage() {
   if (session.isError)
     return (
       <ErrorState
-        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
+        place="screen"
+        message={session.error.message}
         onRetry={() => void session.refetch()}
         error={session.error}
       />
@@ -67,14 +69,14 @@ function InviteForm() {
   // Bumped when a token is pasted again, so the same one is checked again.
   const [attempt, setAttempt] = useState(0)
   const [check, setCheck] = useState<Check>(fromLink ? { state: 'checking' } : { state: 'none' })
-  const [username, setUsername] = useState('')
+  const [made, setMade] = useState<SignInAnswer | null>(null)
   const [name, setName] = useState('')
   const [pass, setPass] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
   const notice = useNotice()
   const { text: error, say: setError, hold, settle } = notice
-  const [fieldError, setFieldError] = useState<{ username?: string; password?: string }>({})
+  const [fieldError, setFieldError] = useState<{ name?: string; password?: string }>({})
   const messageRef = useRef<HTMLParagraphElement>(null)
 
   // One check per token, as soon as there is one and the captcha is known: when the server wants a captcha for it,
@@ -86,7 +88,6 @@ function InviteForm() {
       (invite) => {
         setCheck({ state: 'ok', invite })
         // What the invite starts the form with: an administrator's own words win, so only what is still empty is filled.
-        setUsername((v) => v || invite.username || '')
         setName((v) => v || invite.name || '')
         // A challenge is used once, right or wrong: the form below needs its own.
         if (sent) void captcha.refresh()
@@ -136,11 +137,12 @@ function InviteForm() {
     try {
       const answer = await api.acceptInvite({
         token,
-        username: username.trim(),
         name: name.trim() || undefined,
         password: pass,
         ...(sent ? { captcha: sent } : {}),
       })
+      // Without a verified address the username is the way back in: the person is told it first.
+      if (!answer.user.emailVerified) return setMade(answer)
       applySignIn(qc, answer)
       navigate('/', { replace: true })
     } catch (err) {
@@ -152,9 +154,8 @@ function InviteForm() {
       else if (err instanceof ApiError && err.code === 'sign_in_required') setSignInFirst(true)
       else if (err instanceof ApiError && err.code === 'rate_limited')
         setError(ts.login.rateLimited(t.auth.wait(err.retryAfter ?? 60)))
-      else if (err instanceof ApiError && err.code === 'exists') setFieldError({ username: t.invite.taken })
       else if (err instanceof ApiError && err.code === 'not_found') setCheck({ state: 'invalid' })
-      else if (err instanceof ApiError && err.code === 'invalid') setFieldError({ username: err.message })
+      else if (err instanceof ApiError && err.code === 'invalid') setFieldError({ name: err.message })
       else setError(err instanceof ApiError ? err.message : t.auth.failed)
       settle()
     }
@@ -172,6 +173,7 @@ function InviteForm() {
     }
   }
 
+  if (made) return <AccountMade title={t.invite.title} answer={made} />
   if (check.state === 'none') {
     return (
       <AuthLayout title={t.invite.title} intro={t.invite.noToken} step="token" depth={0}>
@@ -255,7 +257,7 @@ function InviteForm() {
       <FormNotice focusRef={messageRef} attempt={notice.attempt} stale={notice.stale}>
         {error}
       </FormNotice>
-      {(check.invite.username || check.invite.name || check.invite.email) && (
+      {(check.invite.name || check.invite.email) && (
         <div
           className="grid gap-1 rounded-lg border bg-muted/40 px-3 py-2 text-sm"
           role="note"
@@ -285,23 +287,12 @@ function InviteForm() {
       {!ssoOnly && !signInFirst && !(me && check.invite.tenant && !other) && (
         <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
           <Field
-            label={t.auth.username}
-            help={t.auth.usernameHelp}
-            error={fieldError.username}
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            autoFocus
-            required
-          />
-          <Field
             label={t.auth.nameOptional}
+            error={fieldError.name}
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoComplete="name"
+            autoFocus
           />
           <Field
             label={t.auth.password}

@@ -98,6 +98,15 @@ export const en: Messages = {
     failed: 'Could not save the source presets',
   },
   // Icons and colors of folders and pages (3.10).
+  longList: {
+    noMatch: 'Nothing matches.',
+    showMore: (n: number) => `Show ${n} more`,
+    showLess: 'Show fewer',
+    members: 'Search members',
+    groups: 'Search groups',
+    organizations: 'Search organizations',
+    options: 'Search options',
+  },
   icons: {
     menu: 'Icon and color',
     title: 'Icon and color',
@@ -162,6 +171,7 @@ export const en: Messages = {
     missingHelp: 'This one is gone (deleted or moved away). You can clear it.',
     clear: 'Clear',
     clearLabel: (name: string) => `Clear the unavailable favorite: ${name}`,
+    removeLabel: (name: string) => `Remove from favorites: ${name}`,
     moveUp: 'Move up',
     moveDown: 'Move down',
     moveUpLabel: (name: string) => `Move up: ${name}`,
@@ -360,6 +370,7 @@ export const en: Messages = {
     moveFailed: 'Could not move the page',
     deleted: 'Page deleted',
     deleteFailed: 'Could not delete the page',
+    merged: 'Changes made by others were added to this page',
     leaveConflict:
       'This page has an unresolved conflict. Your text is not lost: it is kept as a draft, and you choose which copy to keep the next time you open the page. Leave now?',
     leaveNotKept:
@@ -866,6 +877,7 @@ export const en: Messages = {
     fileCopy: (path, copy) => `${path} (the other side’s version is saved as ${copy})`,
   },
   spaces: {
+    discardNew: 'Discard what was entered for this space? It has not been saved.',
     switcherOrg: 'Switch organization or space',
     section: 'Spaces',
     switcher: 'Switch space',
@@ -1071,6 +1083,7 @@ export const en: Messages = {
     notImage: (name) => `“${name}” is not an image that can be shown. It was not added.`,
     uploadingImages: (done, total) => `Uploading images (${done} of ${total})…`,
     dropImages: 'Drop images to add them',
+    discardImages: 'The images picked for this note have not been saved. Discard them?',
     partialTitle: 'Saved to the inbox, without some images',
     partialHelp: 'The text and the other images are saved. These images could not be uploaded:',
     failedImage: (name, why) => `“${name}”${why ? `: ${why}` : ''}`,
@@ -1371,7 +1384,6 @@ export const en: Messages = {
   auth: {
     otherPerson: (name) => `Another account has signed in on this device. You now see the content of “${name}”.`,
     username: 'Username',
-    usernameHelp: '2 to 32 characters: lowercase letters, digits and . _ -, starting with a letter or digit',
     name: 'Display name',
     nameOptional: 'Display name (optional)',
     password: 'Password',
@@ -1383,7 +1395,6 @@ export const en: Messages = {
     failed: 'That did not work',
     wait: (seconds) =>
       seconds < 60 ? plural(seconds, 'second', 'seconds') : plural(Math.ceil(seconds / 60), 'minute', 'minutes'),
-    loadFailed: 'Could not read the sign-in state',
   },
   login: {
     title: 'Sign in',
@@ -1416,7 +1427,6 @@ export const en: Messages = {
     expires: (when) => `Valid until ${when}`,
     submit: 'Create account',
     submitting: 'Creating…',
-    taken: 'That username is taken. Try another.',
   },
   settings: {
     title: 'Settings',

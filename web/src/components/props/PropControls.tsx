@@ -7,6 +7,8 @@ import { fits, hasValue, isDay, showValue } from '@/lib/pageTypes'
 import type { TypeField } from '@/api/types'
 import { tp } from '@/i18n/props'
 import { Checkbox } from '@/components/ui/checkbox'
+import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
+import { t } from '@/i18n'
 
 // One control for the value of a field, by its kind (docs/api.md, "Page types").
 // `onChange` is given the new value, or undefined when the value was emptied
@@ -142,14 +144,16 @@ function MultiControl({ field, value, onChange, readOnly, label }: ControlProps)
   const list: unknown[] = Array.isArray(value) ? value : hasValue(value) ? [value] : []
   const wrongWhole = hasValue(value) && !Array.isArray(value)
   const change = (next: unknown[]) => onChange(next.length ? next : undefined)
-  return (
+  const found = useLongList(options, (o) => o)
+  const group = (
     <div
       role="group"
       aria-label={label}
       aria-invalid={isWrong(field, value) || undefined}
-      className="flex flex-wrap items-center gap-1.5"
+      // Many choices are in a box that scrolls; the padding keeps their focus rings and tap areas uncut.
+      className={`flex min-w-0 flex-wrap items-center gap-1.5 ${found.search ? 'max-h-40 overflow-y-auto py-1' : ''}`}
     >
-      {options.map((o) => {
+      {found.shown.map((o) => {
         const on = list.includes(o)
         return (
           <button
@@ -158,9 +162,10 @@ function MultiControl({ field, value, onChange, readOnly, label }: ControlProps)
             aria-pressed={on}
             disabled={readOnly}
             onClick={() => change(on ? list.filter((x) => x !== o) : [...list, o])}
-            className={`inline-flex h-6 items-center rounded-full border px-2.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default ${on ? 'border-transparent bg-secondary text-secondary-foreground' : 'border-dashed text-muted-foreground hover:text-foreground'}`}
+            title={o}
+            className={`inline-flex h-6 max-w-full min-w-0 items-center rounded-full border px-2.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default ${on ? 'border-transparent bg-secondary text-secondary-foreground' : 'border-dashed text-muted-foreground hover:text-foreground'}`}
           >
-            {o}
+            <span className="truncate">{o}</span>
           </button>
         )
       })}
@@ -170,9 +175,10 @@ function MultiControl({ field, value, onChange, readOnly, label }: ControlProps)
           <span
             key={`${showValue(x)}-${i}`}
             data-wrong="true"
-            className="inline-flex h-6 items-center gap-1 rounded-full border border-destructive px-2.5 text-xs text-destructive"
+            title={showValue(x)}
+            className="inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-full border border-destructive px-2.5 text-xs text-destructive"
           >
-            {showValue(x)}
+            <span className="truncate">{showValue(x)}</span>
             {!readOnly && (
               <button
                 type="button"
@@ -185,6 +191,14 @@ function MultiControl({ field, value, onChange, readOnly, label }: ControlProps)
             )}
           </span>
         ))}
+    </div>
+  )
+  if (!found.search) return group
+  return (
+    <div className="grid w-full min-w-0 gap-1.5">
+      <ListSearch value={found.query} onChange={found.setQuery} label={t.longList.options} />
+      {group}
+      <ListEnd none={found.none} next={0} onMore={found.showMore} />
     </div>
   )
 }

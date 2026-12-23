@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { seedOrgFeedback, seedSiteFeedback, type FeedbackRec } from '@/api/fixtures/data/feedback'
@@ -8,7 +9,18 @@ import { tc } from '@/i18n/console'
 import { tfba } from '@/i18n/feedbackAdmin'
 import { absoluteTime } from '@/lib/time'
 import { addTenant } from '@/testing/adminScene'
-import { asPhone, chooseChip, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import {
+  asPhone,
+  chooseChip,
+  click,
+  installDomShims,
+  mount,
+  settle,
+  type,
+  type FxMounted,
+  press,
+} from '@/testing/harness'
+import { hold } from '@/testing/reopen'
 import { AdminGate } from './AdminGate'
 
 // The administration's Feedback list (docs/api.md, "Feedback"): in the site's console what was sent to the site, in an
@@ -34,10 +46,16 @@ const routes = (
 )
 
 let tenant = ''
-async function open(path: 'site' | 'org', scene?: (d: FixtureData, tenant: string) => void, list = true) {
+async function open(
+  path: 'site' | 'org',
+  scene?: (d: FixtureData, tenant: string) => void,
+  list = true,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+) {
   await m?.unmount()
   m = await mount(routes, {
     signIn: true,
+    delay,
     fixtures: {
       mode: 'accounts',
       empty: true,
@@ -193,6 +211,20 @@ describe('the Feedback page of the site’s console', () => {
     expect(document.querySelector('nav')!.textContent).not.toContain(tc.sections.feedback)
   })
 
+  it('names the client that sent it, with the user agent and the interface build in words', async () => {
+    await open('site', (d) => {
+      const item = d.admin.feedback.items.find((f) => f.id === '01FBSITE01')!
+      const client = { platform: 'desktop', os: 'windows', browser: '', version: '1.2.0', build: 'b' }
+      item.diagnostics = { userAgent: 'Mozilla/5.0 long', client }
+    })
+    await openItem('01FBSITE01')
+    const diag = detail()!.querySelector('[data-slot="feedback-diagnostics"]')!
+    expect(diag.textContent).toContain('PetalBook for Windows 1.2.0')
+    expect(diag.textContent).toContain('Mozilla/5.0 long')
+    expect(diag.textContent).toContain(tfba.detail.diag.build)
+    expect(diag.querySelector('[title]')).toBeNull()
+  })
+
   it('shows diagnostics without a version when there is none (feedback to an organization has none)', async () => {
     await open('site', (d) => {
       const item = d.admin.feedback.items.find((f) => f.id === '01FBSITE01')!
@@ -260,6 +292,49 @@ describe('the Feedback page of the site’s console', () => {
     // The list moved on: it is no longer among the open.
     await click(document.querySelector('[data-slot="dialog-close"]'))
     await settle(() => !rowIds().includes('01FBSITE02'), 'the list to move on')
+  })
+
+  it('keeps a reply that was not sent when the item is closed, for that item alone', async () => {
+    await open('site')
+    const reply = () => detail()!.querySelector('textarea')!
+    const leave = async () => {
+      await press(reply(), 'Escape')
+      await settle(() => detail() === null, 'the item closed')
+    }
+    await openItem('01FBSITE02')
+    await type(reply(), 'Half an answer')
+    await leave()
+    await openItem('01FBSITE01')
+    expect(reply().value).toBe('')
+    await leave()
+    await openItem('01FBSITE02')
+    expect(reply().value).toBe('Half an answer')
+  })
+
+  it('does not close while a reply is on its way, and drops the reply once it is sent', async () => {
+    const held = hold('PATCH', /feedback\//)
+    await open('site', undefined, true, held.delay)
+    await openItem('01FBSITE02')
+    const reply = () => detail()!.querySelector('textarea')!
+    await type(reply(), 'Thanks.')
+    await click(closeButton())
+    await settle(() => closeButton().disabled, 'on its way')
+    await press(reply(), 'Escape')
+    await click(document.querySelector('[data-slot="dialog-close"]'))
+    expect(detail()).not.toBeNull()
+    await held.release()
+    await settle(() => detail()!.querySelector('[data-slot="feedback-closed"]') !== null, 'closed')
+    await click(document.querySelector('[data-slot="dialog-close"]'))
+    await settle(() => detail() === null, 'the item closed')
+    // Open again, as if it were: nothing of the reply is left.
+    const item = m!.fx.data.admin.feedback.items.find((f) => f.id === '01FBSITE02')!
+    item.state = 'open'
+    item.closed = null
+    await act(async () => void (await m!.qc.invalidateQueries()))
+    await settle(() => row('01FBSITE02') !== null, 'listed again')
+    await openItem('01FBSITE02')
+    await settle(() => detail()?.querySelector('textarea') != null, 'the reply field')
+    expect(reply().value).toBe('')
   })
 
   it('closes without a reply when none is written', async () => {

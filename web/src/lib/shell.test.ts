@@ -7,12 +7,15 @@ import {
   inShell,
   onAppFocus,
   onInsets,
+  onNavBack,
   onNavSelect,
   popupMenu,
   printPage,
   printsHere,
   setNavBar,
+  setNavLayers,
   setShellTheme,
+  shellGoesBack,
   setTitleBar,
 } from './shell'
 
@@ -140,5 +143,39 @@ describe('the bar at the bottom', () => {
       [{ top: 0, right: 0, bottom: 83, left: 0, row: null, corner: 0, bar: 'bottom' }],
       [{ top: 0, right: 84, bottom: 34, left: 0, row: null, corner: 0, bar: 'bottom' }],
     ])
+  })
+})
+
+describe('the way back from layers', () => {
+  it("is the shell's only where it lists both the call and the event", () => {
+    expect(shellGoesBack()).toBe(false)
+    for (const only of [{ calls: ['nav.layers'] }, { events: ['nav.back'] }]) {
+      fake = installFakeShell(only)
+      expect(shellGoesBack()).toBe(false)
+      fake.remove()
+    }
+    fake = installFakeShell({ calls: ['nav.layers'], events: ['nav.back'] })
+    expect(shellGoesBack()).toBe(true)
+    setNavLayers(true)
+    expect(fake.calls).toEqual([{ name: 'nav.layers', payload: { open: true } }])
+    fake.remove()
+    fake = installFakeShell({ calls: ['theme.set'] })
+    setNavLayers(true)
+    expect(fake.calls).toEqual([])
+  })
+
+  it('hands on nav.back with the moment the finger came down, when it is a number', () => {
+    expect(onNavBack(() => {})).toBeNull()
+    fake = installFakeShell({ events: ['nav.back'] })
+    const seen = vi.fn()
+    const off = onNavBack(seen)!
+    fake.emit('nav.back', { began: 1700000000000 })
+    fake.emit('nav.back', {})
+    fake.emit('nav.back', { began: '5' })
+    fake.emit('nav.back', { began: Infinity })
+    fake.emit('nav.back', null)
+    off()
+    fake.emit('nav.back', {})
+    expect(seen.mock.calls).toEqual([[1700000000000], [undefined], [undefined], [undefined], [undefined]])
   })
 })

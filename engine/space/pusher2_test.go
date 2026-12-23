@@ -26,7 +26,7 @@ func TestACanceledRequestsChangeIsStillPushed(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		_, err := mutateIn(ctx, f.s, Author{}, func(tx *txn) (*Page, error) {
-			return f.s.saveLocked(tx, p.ID, p.Rev, meta("title", "P"), "v2\n")
+			return f.s.saveLocked(tx, p.ID, p.Rev, nil, meta("title", "P"), "v2\n")
 		})
 		done <- err
 	}()

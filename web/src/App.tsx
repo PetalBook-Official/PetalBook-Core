@@ -38,6 +38,7 @@ import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
 import { AppShell } from '@/components/layout/AppShell'
 import { TitleStrip } from '@/components/layout/AppMenuButton'
+import { TopBar } from '@/components/layout/TopBar'
 import { BareShell } from '@/components/layout/BareShell'
 import { AppPages } from '@/components/layout/AppPages'
 import { ErrorState, PageFallback } from '@/components/common'
@@ -65,6 +66,7 @@ import { MY_EXPORTS_PATH } from '@/components/settings/sections'
 import { chunk, CodeWait } from '@/lib/chunk'
 import { SettingsRoute } from '@/lib/preload'
 import { installKeepPlace } from '@/lib/keepPlace'
+import { SettingsSpacePlace } from '@/components/spaces/SettingsSpacePlace'
 import { installPrintLight } from '@/lib/printReady'
 import { refreshFeaturesOnRefusal } from '@/lib/features'
 import { clientOfTenant } from '@/lib/tenantClient'
@@ -238,7 +240,8 @@ function AuthGate() {
   if (session.isError && !session.data)
     return (
       <ErrorState
-        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
+        place="screen"
+        message={session.error.message}
         onRetry={() => void session.refetch()}
         error={session.error}
       />
@@ -282,7 +285,17 @@ function ToLastSpace() {
   // It leads to the home of a space: that is what stands here meanwhile.
   if (spaces.isPending) return <HomeWaiting />
   if (spaces.isError && !spaces.data)
-    return <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+    return (
+      <>
+        <TopBar />
+        <ErrorState
+          place="page"
+          error={spaces.error}
+          message={spaces.error.message}
+          onRetry={() => void spaces.refetch()}
+        />
+      </>
+    )
   const list = spaces.data.spaces
   const last = lastSpace()
   const space = list.find((s) => s.id === last) ?? list[0]
@@ -407,7 +420,16 @@ const router = createOrgRouter([
           // the first one) when the address is its own. A route of its own would take the page away behind it.
           {
             path: '*',
-            element: <AppPages routes={pages} dialog={<SettingsRoute />} />,
+            element: (
+              <AppPages
+                routes={pages}
+                dialog={
+                  <SettingsSpacePlace>
+                    <SettingsRoute />
+                  </SettingsSpacePlace>
+                }
+              />
+            ),
           },
         ],
       },

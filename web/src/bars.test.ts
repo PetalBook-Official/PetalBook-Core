@@ -61,6 +61,13 @@ describe('the floating bars', () => {
     expect(by['@media (pointer: coarse) and (forced-colors: active)']).toContain(`${on} {`)
   })
 
+  it('fits the bar by where Back and the name stand, not by how far they still have to move', () => {
+    // Over an animation only an important rule counts.
+    expect(readFileSync('src/index.css', 'utf8')).toMatch(
+      /\[data-measuring\] > \[data-slot="bar-title"\] > \* \{\s*translate: none !important;\s*\}/,
+    )
+  })
+
   it('give all that floats one ground and one shadow from one rule, which no button’s own border gets past', () => {
     const touch = by['@media (pointer: coarse)']!
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }))

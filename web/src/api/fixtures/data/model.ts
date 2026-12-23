@@ -126,7 +126,12 @@ export interface SpaceData {
     gh?: {
       pushedAt: number
       files: number
-      notPublished?: { path: string; reason: 'taken' | 'changed' | 'too_large'; id: string; title: string }[]
+      notPublished?: {
+        path: string
+        reason: 'taken' | 'changed' | 'too_large' | 'missing' | 'unavailable'
+        id: string
+        title: string
+      }[]
       error?: { code: string; message: string; since: number; attempts: number }
     }
   }
@@ -183,6 +188,8 @@ export interface AuthData {
   emailFirst: boolean
   // The code each address was sent last (by its lower case), with its wrong tries and the address as it was asked
   // for; and the sign-ups right codes opened, by ticket.
+  // When a person last changed their username, by their id.
+  usernameChanged: Record<string, number>
   emailCodes: Record<string, { tries: number; expires: number; asked: string }>
   emailSignups: Record<string, { email: string; expires: number }>
   // The registration mode of the page's tenant: what a person who cannot sign up is told.
@@ -204,7 +211,7 @@ export interface AuthData {
     // The organization the invitation is for: a person who is signed in accepts it as themself.
     tenant?: { id: string; slug: string; name: string }
     role: 'member' | 'viewer' | 'admin'
-    fill?: { username: string; name: string; email: string }
+    fill?: { name: string; email: string }
   } | null
   // The challenge a captcha request answers with, or none.
   captcha: { provider?: CaptchaProvider; siteKey?: string; id?: string; image?: string } | null
@@ -242,7 +249,7 @@ export type ConsentRec = Omit<ConsentInfo, 'tenants' | 'tenant' | 'spaces'> & {
 
 // The site's feature switches, as GET /api/settings says them.
 export const DEFAULT_FEATURES: Record<string, boolean> = {
-  'accounts.multipleEmails': false,
+  'accounts.multipleEmails': true,
   'features.adminView': false,
   'features.auditDownload': false,
   'features.customRoles': false,
@@ -464,6 +471,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
       register: false,
       emailCode: true,
       emailFirst: options.emailFirst ?? true,
+      usernameChanged: {},
       emailCodes: {},
       emailSignups: {},
       registerMode: 'invite',

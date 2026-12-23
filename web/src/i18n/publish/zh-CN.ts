@@ -97,6 +97,8 @@ export const publishZhCN = {
         taken: '分支中这个位置已有一个并非由本服务器写入的文件，因此未改动它。',
         changed: '这个文件写入之后被他人修改过，因此未改动它。',
         too_large: '超出 GitHub Pages 的大小限制，因此未放入。',
+        unavailable: '服务器暂时无法读取这个附件，因此站点上暂时没有它。服务器会继续重试，读取成功后自动放回。',
+        missing: '保存附件的位置已没有这个文件，因此未放入。',
       },
       guide: {
         title: '设置 GitHub Pages 发布',
@@ -193,6 +195,11 @@ export const publishZhCN = {
   },
   // The administration's page of what public sites send.
   traffic: {
+    owner: {
+      title: '公开页面的访问情况',
+      help: '公开页面被打开的次数和发送的数据量。打开次数不是人数。',
+      loadFailed: '无法读取访问情况',
+    },
     list: '公开站点',
     period: '统计时间',
     periods: { today: '今天', days7: '7 天', days30: '30 天' },

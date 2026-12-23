@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, useRef, type RefObject } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { adminApi, findByUsername, useReportsClose } from '@/api/admin'
@@ -29,6 +29,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { keepMadeFor } from '@/lib/currentTenant'
+import { dropKept, useKept, useTold } from '@/lib/kept'
 import { useInScope } from '@/lib/scopedClient'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -61,11 +62,13 @@ export function CloseDialog({
   const loaded = !first && queries.every((q) => q.data) ? queries.map((q) => q.data!) : null
   if (loaded) setFirst(loaded)
   const failed = queries.some((q) => q.isError && !q.data)
+  // Closing is refused while it sends: opened again it would offer the same close to be sent a second time.
+  const sending = useRef(false)
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open asks onOpenChange={(o) => !o && !sending.current && onClose()}>
       <DialogContent sheet className="sm:max-w-lg" data-slot="report-close">
         {first ? (
-          <Form reports={first} onClose={onClose} onClosed={onClosed} />
+          <Form reports={first} sending={sending} onClose={onClose} onClosed={onClosed} />
         ) : (
           <>
             <DialogTitle>{tra.close.title(wanted.length)}</DialogTitle>
@@ -123,10 +126,12 @@ function reason(r: ReportCloseResult): string {
 
 function Form({
   reports,
+  sending,
   onClose,
   onClosed,
 }: {
   reports: ReportDetail[]
+  sending: RefObject<boolean>
   onClose: () => void
   onClosed: (ids: string[]) => void
 }) {
@@ -136,27 +141,36 @@ function Form({
   const fits = commonActions(reports)
   const mixed = reported.length > 1 && fits.some((a) => PERSON_ACTIONS.includes(a))
   const actions = mixed ? fits.filter((a) => !PERSON_ACTIONS.includes(a)) : fits
+  // Kept for this set of reports, in whatever order they were picked.
+  const form = `report-close:${reports
+    .map((r) => r.id)
+    .sort()
+    .join(',')}:`
   // For public pages the takedown is chosen: an action on an account does not take its pages down.
-  const [chosen, setChosen] = useState<Set<ReportAction>>(
-    () =>
-      new Set(
-        reports.every((r) => r.kind === 'public_page') && actions.includes('unpublish_space')
-          ? ['unpublish_space']
-          : [],
-      ),
+  const [chosen, setChosen] = useKept<Set<ReportAction>>(
+    `${form}chosen`,
+    new Set(
+      reports.every((r) => r.kind === 'public_page') && actions.includes('unpublish_space') ? ['unpublish_space'] : [],
+    ),
   )
   const people = reported.length ? [{ person: reported[0]!, owner: false }] : candidates(reports)
   // With nobody to choose from (the space is gone, or an organization's people are not told), a username is asked.
-  const [person, setPerson] = useState(reported[0]?.id ?? (people.length ? '' : OTHER))
-  const [username, setUsername] = useState('')
+  const unchosen = reported[0]?.id ?? (people.length ? '' : OTHER)
+  const [keptPerson, setPerson] = useKept(`${form}person`, unchosen)
+  // Someone chosen before may not be among those of the reports any more.
+  const offered = keptPerson === OTHER ? !reported.length : people.some((p) => p.person.id === keptPerson)
+  const person = offered ? keptPerson : unchosen
+  const [username, setUsername] = useKept(`${form}username`, '')
   const [finding, setFinding] = useState(false)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useKept(`${form}note`, '')
   const [problems, setProblems] = useState<{ note?: string; person?: string }>({})
   const [error, setError] = useState('')
   const [results, setResults] = useState<ReportCloseResult[] | null>(null)
   const close = useReportsClose()
+  useTold(sending, finding || close.isPending)
   const ids = { note: useId(), noteError: useId(), person: useId(), personError: useId(), username: useId() }
-  const picked = REPORT_ACTIONS.filter((a) => chosen.has(a))
+  // Only what is offered now: a kept choice may name an action that no longer fits.
+  const picked = actions.filter((a) => chosen.has(a))
   const needsPerson = picked.some((a) => PERSON_ACTIONS.includes(a)) && reports.some((r) => r.kind !== 'person')
   const n = [...note].length
 
@@ -187,25 +201,36 @@ function Form({
       }
       if (!who) return setProblems({ person: org ? t.memberUnknown : t.usernameUnknown })
     }
-    close.mutate(
-      {
-        ids: reports.map((r) => r.id),
-        actions: picked,
-        ...(needsPerson ? { person: who } : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-        madeFor,
-      },
-      {
-        onSuccess: ({ results: got }) => {
-          onClosed(got.filter((r) => !r.error || r.error === 'conflict' || r.error === 'not_found').map((r) => r.id))
-          if (got.every((r) => !r.error && !r.username)) {
-            toast.success(t.done(got.length))
-            onClose()
-          } else setResults(got)
+    close
+      .mutateAsync(
+        {
+          ids: reports.map((r) => r.id),
+          actions: picked,
+          ...(needsPerson ? { person: who } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+          madeFor,
         },
-        onError: () => setError(t.failed),
-      },
-    )
+        {
+          onSuccess: ({ results: got }) => {
+            onClosed(got.filter((r) => !r.error || r.error === 'conflict' || r.error === 'not_found').map((r) => r.id))
+            if (got.every((r) => !r.error && !r.username)) {
+              toast.success(t.done(got.length))
+              onClose()
+            } else setResults(got)
+          },
+          onError: () => setError(t.failed),
+        },
+      )
+      // Outside the callbacks, which are not run for a dialog that went away with its page while it was sending.
+      .then(
+        ({ results: got }) => got.every((r) => !r.error) && dropKept(form),
+        () => {},
+      )
+  }
+
+  const cancel = () => {
+    dropKept(form)
+    onClose()
   }
 
   if (results) {
@@ -352,7 +377,7 @@ function Form({
       </div>
       <FormNotice>{error}</FormNotice>
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button type="button" variant="ghost" disabled={close.isPending || finding} onClick={cancel}>
           {t.cancel}
         </Button>
         <Button type="submit" disabled={close.isPending || finding}>

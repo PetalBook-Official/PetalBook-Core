@@ -31,6 +31,8 @@ export const apiErrorsEn: ApiErrorTexts = {
     p.eta
       ? `This space is being restored, about ${p.eta} s. Try again in a moment.`
       : 'This space is being restored. Try again in a moment.',
+  history_incomplete:
+    'Some earlier versions in this space are not on the server and could not be fetched from the old repository, so the new one was not connected. The current content is complete and nothing was changed. Make sure the old repository can be reached, then try again.',
   archive_needs_remote:
     'A space with no remote repository is the only copy of its pages, so it cannot be archived. Connect it to a remote first.',
   temporarily_unavailable: (p) =>
@@ -146,6 +148,9 @@ export const apiErrorsEn: ApiErrorTexts = {
   confirm_stale: 'Things changed after the confirmation. Confirm again.',
   confirm_required: 'This feature is in use. Look at what would stop, then confirm.',
   confirm_mismatch: 'The username you typed does not match the account.',
+  username_change_limit: (p) =>
+    p.date ? `You can change your username again on ${p.date}.` : 'You cannot change your username again yet.',
+  username_reserved: 'This username is not available.',
   deletion_blocked: 'The account cannot be deleted yet. Resolve the items listed on the page first.',
 
   // Settings.

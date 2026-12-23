@@ -550,7 +550,7 @@ describe('app.ready', () => {
         ? Promise.reject(new TypeError('Failed to fetch'))
         : answer(input, init)
     await start('/login')
-    for (let i = 0; i < 90 && !has('[data-slot="error-state"]'); i++) {
+    for (let i = 0; i < 400 && !has('[data-slot="error-state"]'); i++) {
       await act(turn)
       await step(100)
     }

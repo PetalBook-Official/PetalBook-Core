@@ -151,6 +151,48 @@ describe('the filters of the audit log page', () => {
     expect(categoryChip().hasAttribute('data-set')).toBe(false)
   })
 
+  it('has Refresh in the "..." menu while the line is too short for it beside the times', async () => {
+    // Each text 50 px, each button 36 px: 36 + 36 + 4 texts with their padding do not go into 260 px, and do into 400.
+    let bar = 260
+    let resized = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        told: () => void
+        constructor(told: () => void) {
+          this.told = told
+        }
+        observe(el: Element) {
+          if (el.matches('[data-slot="audit-range"]')) {
+            resized = this.told
+            queueMicrotask(this.told)
+          }
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(50)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(36)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => bar)
+    try {
+      await open('/admin/audit')
+      const button = () => tools().querySelector(`button[aria-label="${tsec.audit.refresh}"]`)
+      await settle(() => button() === null, 'the short toolbar')
+      await openMore()
+      const before = listCalls().length
+      await click(q('[data-slot="audit-refresh"]')!)
+      await settle(() => listCalls().length > before, 'the list asked for again')
+      bar = 600
+      resized()
+      await settle(() => button() !== null, 'the button again')
+      await openMore()
+      expect(q('[data-slot="audit-refresh"]')).toBeNull()
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
   it('has one toolbar row: search-less chips at the left, the range, refresh and the "..." menu at the right', async () => {
     await open('/admin/audit')
     expect(document.querySelectorAll('[data-slot="list-toolbar"]')).toHaveLength(1)
@@ -335,6 +377,17 @@ describe('the filters of the audit log page', () => {
       await settle(() => /[?&]user=/.test(lastList()), 'the log narrowed to the target')
       await settle(() => q('[data-slot="audit-drawer"]') === null, 'the drawer closing')
       expect(q('[data-chip="user"]')!.hasAttribute('data-set')).toBe(true)
+    })
+
+    it('names the client a sign-in came from', async () => {
+      await open('/admin/audit', (d) => {
+        for (const r of d.admin.audit)
+          if (r.kind === 'login') r.detail = { ...r.detail, client: 'desktop.windows', clientVersion: '1.2.0' }
+      })
+      await settle(() => tr().length === 5, 'the rows')
+      await click(tr().find((r) => r.dataset.category === 'signins')!)
+      await settle(() => q('[data-slot="audit-drawer"]') !== null, 'the drawer')
+      expect(q('[data-slot="audit-client"]')!.textContent).toContain('PetalBook for Windows 1.2.0')
     })
 
     it('narrows by time with presets that send a time, and Custom keeps the days they set', async () => {

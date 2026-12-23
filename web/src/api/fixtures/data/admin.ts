@@ -42,6 +42,7 @@ import type {
 } from '../../types.ts'
 import type { SpaceData } from './model.ts'
 import type { TrafficCounter } from './traffic.ts'
+import type { UsageStore } from './usage.ts'
 import { DAILY_LANGUAGES, DAILY_PROVIDERS } from './dailyRegistry.ts'
 import { SETTING_DEFS } from './settingDefs.ts'
 import { emptyHome, type HomeData } from './home.ts'
@@ -191,6 +192,8 @@ export interface AdminData {
   otherSpaces: SpaceData[]
   // What each space sent for its public site.
   traffic: TrafficCounter[]
+  // What the usage overview has counted.
+  usage: UsageStore
   invites: (Invite & { tenant: string })[]
   // What a space has for the console beyond what a person's list of spaces says (its owner, its size, its storage).
   spaceExtra: Record<string, Partial<AdminSpace>>
@@ -350,6 +353,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     dailyLines: {},
     otherSpaces: [],
     traffic: [],
+    usage: { since: null, rows: [], versions: [], missed: [] },
     home: emptyHome(),
     invites: [],
     spaceExtra: {},
@@ -534,7 +538,7 @@ export function makeProvider(
       authMethod: 'client_secret_basic',
       clientId: '',
       ...rest,
-      fields: { subject: 'id', email: '', emailVerified: '', name: '', username: '', ...fields },
+      fields: { subject: 'id', email: '', emailVerified: '', name: '', ...fields },
       hasSecret: !!clientSecret,
       redirectUrl: `${url}/callback`,
     }
@@ -547,7 +551,7 @@ export function makeProvider(
       signRequests: false,
       allowIdpInitiated: false,
       singleLogout: true,
-      attributes: { email: 'email', name: 'name', username: 'username' },
+      attributes: { email: 'email', name: 'name' },
       ...input.saml,
       idpEntityId: '',
       entityId: `${url}/metadata`,

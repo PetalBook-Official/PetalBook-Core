@@ -62,6 +62,10 @@ export function MyGroupsPanel() {
   const [params, setParams] = useSearchParams()
   const picked = params.get('group') ?? ''
   const id = mine.some((g) => g.id === picked) ? picked : (mine[0]?.id ?? '')
+  // From ten groups on the choice has a search; the one picked stays in it.
+  const [find, setFind] = useState('')
+  const q = find.trim().toLocaleLowerCase()
+  const offered = mine.filter((g) => g.id === id || g.name.toLocaleLowerCase().includes(q))
   return (
     <SettingsSection title={tm.title} id="my-admin-groups-heading" description={tm.help}>
       {account.isPending ? (
@@ -73,13 +77,25 @@ export function MyGroupsPanel() {
           {mine.length > 1 && (
             <div className="grid max-w-sm gap-1.5">
               <Label htmlFor="my-group-pick">{tm.pick}</Label>
+              {mine.length >= 10 && (
+                <Input
+                  type="search"
+                  data-ghost-text=""
+                  className="min-h-11"
+                  value={find}
+                  onChange={(e) => setFind(e.target.value)}
+                  placeholder={tg.account.search}
+                  aria-label={tg.account.search}
+                  autoComplete="off"
+                />
+              )}
               <NativeSelect
                 id="my-group-pick"
                 className="min-h-11"
                 value={id}
                 onChange={(e) => setParams({ group: e.target.value }, { replace: true })}
               >
-                {mine.map((g) => (
+                {offered.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name}
                   </option>
@@ -120,7 +136,7 @@ function OneGroup({ id }: { id: string }) {
     <div className="grid gap-5">
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h4 className="text-base font-semibold">{g.name}</h4>
+          <h4 className="min-w-0 text-base font-semibold break-words">{g.name}</h4>
           <Badge variant={g.source === 'synced' ? 'secondary' : 'outline'}>{tg.sourceNames[g.source]}</Badge>
         </div>
         {g.description && <p className="text-sm text-muted-foreground">{g.description}</p>}

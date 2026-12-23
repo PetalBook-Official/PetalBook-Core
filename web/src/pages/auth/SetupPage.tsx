@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { Link, Navigate } from 'react-router'
 import { api, ApiError } from '@/api/client'
-import { applySignIn, useAuthProviders, useSession } from '@/api/hooks'
-import type { PublicProvider } from '@/api/types'
+import { useAuthProviders, useSession } from '@/api/hooks'
+import type { PublicProvider, SignInAnswer } from '@/api/types'
+import { AccountMade } from '@/components/auth/AccountMade'
 import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
@@ -22,11 +22,14 @@ import { ts } from '@/i18n/signin'
 // (`/setup#<token>`, as the server prints it), or is pasted.
 export default function SetupPage() {
   const session = useSession()
+  const [made, setMade] = useState<SignInAnswer | null>(null)
+  if (made) return <AccountMade title={t.setup.title} answer={made} />
   if (session.isPending) return <AuthFallback />
   if (session.isError)
     return (
       <ErrorState
-        message={t.fmt.labeled(t.auth.loadFailed, session.error.message)}
+        place="screen"
+        message={session.error.message}
         onRetry={() => void session.refetch()}
         error={session.error}
       />
@@ -34,26 +37,23 @@ export default function SetupPage() {
   const s = session.data
   if (s.mode === 'single') return <Navigate to="/" replace />
   if (!s.setup) return <Navigate to={s.user ? '/' : '/login'} replace />
-  return <SetupForm />
+  return <SetupForm onMade={setMade} />
 }
 
-function SetupForm() {
+function SetupForm({ onMade }: { onMade: (answer: SignInAnswer) => void }) {
   const providers = useAuthProviders()
   const list = providers.data?.sso ? providers.data.providers : []
   const captcha = useCaptcha('setup')
-  const qc = useQueryClient()
-  const navigate = useNavigate()
   // Read once; the address bar no longer has it afterwards.
   const [fromLink] = useState(() => fragmentToken('setup'))
   const [pasted, setPasted] = useState('')
   const token = (fromLink || pasted).trim()
-  const [username, setUsername] = useState('')
   const [name, setName] = useState('')
   const [pass, setPass] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
   const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
-  const [fieldError, setFieldError] = useState<{ username?: string; password?: string; token?: string }>({})
+  const [fieldError, setFieldError] = useState<{ name?: string; password?: string; token?: string }>({})
   const messageRef = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
@@ -77,13 +77,11 @@ function SetupForm() {
     try {
       const answer = await api.setup({
         token,
-        username: username.trim(),
         name: name.trim() || undefined,
         password: pass,
         ...(sent ? { captcha: sent } : {}),
       })
-      applySignIn(qc, answer)
-      navigate('/', { replace: true })
+      onMade(answer)
     } catch (err) {
       setBusy(false)
       if (err instanceof ApiError && err.code === 'captcha_failed') {
@@ -93,7 +91,7 @@ function SetupForm() {
         setError(ts.login.rateLimited(t.auth.wait(err.retryAfter ?? 60)))
       else if (err instanceof ApiError && err.status === 403) setFieldError({ token: t.setup.badToken })
       else if (err instanceof ApiError && err.code === 'exists') setError(t.setup.exists)
-      else if (err instanceof ApiError && err.code === 'invalid') setFieldError({ username: err.message })
+      else if (err instanceof ApiError && err.code === 'invalid') setFieldError({ name: err.message })
       else setError(err instanceof ApiError ? err.message : t.auth.failed)
       settle()
     }
@@ -113,7 +111,7 @@ function SetupForm() {
   }
 
   return (
-    <AuthLayout title={t.setup.title} intro={t.setup.intro}>
+    <AuthLayout title={t.setup.title} intro={t.setup.intro} step="form" depth={0}>
       <FormNotice focusRef={messageRef} attempt={attempt} stale={stale}>
         {error}
       </FormNotice>
@@ -137,19 +135,13 @@ function SetupForm() {
           />
         )}
         <Field
-          label={t.auth.username}
-          help={t.auth.usernameHelp}
-          error={fieldError.username}
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          autoComplete="username"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
+          label={t.auth.nameOptional}
+          error={fieldError.name}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="name"
           autoFocus={!!fromLink}
-          required
         />
-        <Field label={t.auth.nameOptional} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         <Field
           label={t.auth.password}
           help={t.auth.passwordHelp}

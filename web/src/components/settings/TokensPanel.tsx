@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { t } from '@/i18n'
@@ -173,6 +174,7 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
   const chosen = picked ?? new Set(mine.filter((s) => s.personal).map((s) => s.id))
   const [days, setDays] = useState<number>(90)
   const [busy, setBusy] = useState(false)
+  const spaceList = useLongList(mine, (s) => s.name)
   const [error, setError] = useState('')
   const [problems, setProblems] = useState<{ name?: string; spaces?: string }>({})
   const messageRef = useRef<HTMLParagraphElement>(null)
@@ -250,16 +252,22 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
         {mine.length === 0 ? (
           <p className="text-sm text-muted-foreground">{tk.noSpaces}</p>
         ) : (
-          <ul className="grid min-w-0 gap-1.5">
-            {mine.map((s) => (
-              <li key={s.id} className="min-w-0">
-                <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
-                  <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
-                  <span className="min-w-0 break-words">{s.name}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
+          <>
+            {spaceList.search && (
+              <ListSearch value={spaceList.query} onChange={spaceList.setQuery} label={t.spaces.searchSpaces} />
+            )}
+            <Rows className="grid max-h-60 min-w-0 gap-1.5 overflow-y-auto">
+              {spaceList.shown.map((s) => (
+                <li key={s.id} className="min-w-0">
+                  <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
+                    <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
+                    <span className="min-w-0 break-words">{s.name}</span>
+                  </label>
+                </li>
+              ))}
+            </Rows>
+            <ListEnd none={spaceList.none} next={0} onMore={spaceList.showMore} />
+          </>
         )}
         <p id="token-spaces-help" className="text-xs text-muted-foreground">
           {tk.spacesHelp}
