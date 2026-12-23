@@ -470,6 +470,31 @@ describe('the page menu, when the bar is narrow', () => {
     }
   })
 
+  it('has "Export…" for the files alone in a phone app that does not print, and does not find it by "print"', async () => {
+    const shell = installFakeShell({ platform: 'android', calls: [] })
+    try {
+      await openEditorPage('正文')
+      await open()
+      expect(options().map((o) => o.textContent)).toContain(t.exporting.menu)
+      for (const word of ['print', '打印', 'pdf']) {
+        await type(field(), word)
+        expect(options().map((o) => o.textContent)).not.toContain(t.exporting.menu)
+      }
+      await type(field(), 'markdown')
+      expect(options().map((o) => o.textContent)).toContain(t.exporting.menu)
+    } finally {
+      shell.remove()
+    }
+  })
+
+  it('has "Export…" for printing alone in a browser, where files may not be exported', async () => {
+    await openEditorPage('正文', 'editor', {}, undefined, (s) => void (s.info.canExport = false))
+    await open()
+    expect(options().map((o) => o.textContent)).toContain(t.exporting.menu)
+    await type(field(), 'print')
+    expect(options().map((o) => o.textContent)).toContain(t.exporting.menu)
+  })
+
   it('opens the export dialog from "Export…": Markdown, HTML and print are there to choose', async () => {
     await openEditorPage('正文')
     await open()

@@ -292,7 +292,7 @@ export function PageMenu({
       (canExport || printsHere()) && {
         id: 'export',
         label: t.exporting.menu,
-        keywords: `${bothLabels((m) => m.exporting.menu)} ${bothWords('export')}`,
+        keywords: `${bothLabels((m) => m.exporting.menu)} ${bothWords('export')} ${printsHere() ? bothWords('print') : ''}`,
         icon: <Download />,
         onSelect: () => setExportOpen(true),
       },
