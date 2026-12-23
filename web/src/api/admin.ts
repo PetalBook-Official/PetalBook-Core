@@ -158,8 +158,22 @@ import type {
   CreateGitHubProviderInput,
   OrgGitHubProviders,
   PublishTraffic,
+  PublishSiteTraffic,
+  TrafficPeriod,
   TrafficSort,
+  TrafficState,
 } from './types'
+
+// What the traffic of public sites is asked for; an empty text is left out.
+export interface TrafficParams {
+  period?: TrafficPeriod
+  sort?: TrafficSort
+  order?: 'asc' | 'desc'
+  q?: string
+  state?: TrafficState | ''
+  cursor?: string
+  limit?: number
+}
 
 // A refused trial is a 400 that carries what the trial showed in `result`; it reads as a trial with errors.
 async function tryDaily(
@@ -373,9 +387,18 @@ export const adminApi = {
     request<void>(`/admin/spaces/${enc(id)}/publishing/takedown`, { method: 'POST', body: { reason } }),
   adminLiftTakedown: (id: string) =>
     request<void>(`/admin/spaces/${enc(id)}/publishing/takedown`, { method: 'DELETE' }),
-  // The public sites that sent something in the last 30 days, most first (docs/api.md, "Traffic of public sites").
-  publishingTraffic: (params: { sort: TrafficSort; limit: number }, signal?: AbortSignal) =>
-    request<PublishTraffic>(`/admin/publishing/traffic?sort=${params.sort}&limit=${params.limit}`, { signal }),
+  // The public sites that sent something or were opened in the last 30 days (docs/api.md, "Traffic of public sites").
+  publishingTraffic: (params: TrafficParams, signal?: AbortSignal) => {
+    const q = new URLSearchParams()
+    for (const k of ['period', 'sort', 'order', 'q', 'state', 'cursor', 'limit'] as const) {
+      const v = params[k]
+      if (v !== undefined && v !== '') q.set(k, String(v))
+    }
+    const qs = q.toString()
+    return request<PublishTraffic>(`/admin/publishing/traffic${qs ? `?${qs}` : ''}`, { signal })
+  },
+  publishingSiteTraffic: (space: string, signal?: AbortSignal) =>
+    request<PublishSiteTraffic>(`/admin/publishing/traffic/${enc(space)}`, { signal }),
   adminDisableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/disable`, { method: 'POST' }),
   adminEnableSpace: (id: string) => request<void>(`/admin/spaces/${enc(id)}/enable`, { method: 'POST' }),
   // Deleting recycles the space (3.5): the answer is the recycle item. `reason` is for the audit log.
@@ -1848,13 +1871,24 @@ export function useSetSpaceDisabled() {
     onSuccess: (_r, { id }) => changed(id),
   })
 }
-// What public sites sent. Its key is under the spaces' lists, so a takedown, which reads them again, reads it too.
-export function usePublishingTraffic(sort: TrafficSort, limit: number) {
+// What public sites sent. The keys are under the spaces' lists, so a takedown, which reads them again, reads these too.
+export const trafficKey = (params: TrafficParams) => [...keys.adminSpaces, 'traffic', params] as const
+export function usePublishingTraffic(params: TrafficParams) {
   return useQuery({
-    queryKey: [...keys.adminSpaces, 'traffic', sort, limit],
-    queryFn: ({ signal }) => adminApi.publishingTraffic({ sort, limit }, signal),
+    queryKey: trafficKey(params),
+    queryFn: ({ signal }) => adminApi.publishingTraffic(params, signal),
     staleTime: 30_000,
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousData,
+  })
+}
+export function usePublishingSiteTraffic(space: string) {
+  return useQuery({
+    queryKey: [...keys.adminSpaces, 'traffic', 'site', space],
+    queryFn: ({ signal }) => adminApi.publishingSiteTraffic(space, signal),
+    staleTime: 30_000,
+    enabled: space !== '',
+    // The drawer offers to try again; a site that is not there is not asked for twice.
+    retry: false,
   })
 }
 // Takes a space's publishing down (with the reason its owners read), or lifts that.

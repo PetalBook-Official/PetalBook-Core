@@ -2033,31 +2033,141 @@
   "message": "string"
  },
  "GET /api/admin/publishing/traffic 200": {
+  "count": "number",
   "day": "string",
-  "more": "boolean",
+  "next": "null|string",
+  "period": "string",
+  "series": [
+   {
+    "day": "string",
+    "downloads": "number",
+    "pictures": "number",
+    "sent": "number",
+    "views": "number"
+   }
+  ],
   "sites": [
    {
-    "days30": {
-     "downloads": "number",
-     "pictures": "number",
-     "sent": "number"
+    "before": {
+     "$or": [
+      "null",
+      {
+       "downloads": "number",
+       "pictures": "number",
+       "sent": "number",
+       "views": "number"
+      }
+     ]
     },
+    "days": [
+     "number"
+    ],
     "down": "boolean",
     "downBy": "null|string",
+    "icon": {
+     "$or": [
+      "null",
+      {
+       "color?": "string",
+       "emoji?": "string",
+       "icon?": "string",
+       "url?": "string"
+      }
+     ]
+    },
     "name": "string",
+    "now": {
+     "downloads": "number",
+     "pictures": "number",
+     "sent": "number",
+     "views": "number"
+    },
     "slug": "string",
     "space": "string",
     "tenant": "string",
-    "today": {
-     "downloads": "number",
-     "pictures": "number",
-     "sent": "number"
-    },
     "url": "string"
    }
-  ]
+  ],
+  "total": {
+   "before": {
+    "$or": [
+     "null",
+     {
+      "downloads": "number",
+      "pictures": "number",
+      "sent": "number",
+      "views": "number"
+     }
+    ]
+   },
+   "now": {
+    "downloads": "number",
+    "pictures": "number",
+    "sent": "number",
+    "views": "number"
+   },
+   "sites": "number"
+  }
  },
  "GET /api/admin/publishing/traffic 400": {
+  "error": "string",
+  "message": "string"
+ },
+ "GET /api/admin/publishing/traffic/{} 200": {
+  "day": "string",
+  "days30": {
+   "downloads": "number",
+   "pictures": "number",
+   "sent": "number",
+   "views": "number"
+  },
+  "days7": {
+   "downloads": "number",
+   "pictures": "number",
+   "sent": "number",
+   "views": "number"
+  },
+  "down": "boolean",
+  "downBy": "null|string",
+  "icon": {
+   "$or": [
+    "null",
+    {
+     "color?": "string",
+     "emoji?": "string",
+     "icon?": "string",
+     "url?": "string"
+    }
+   ]
+  },
+  "name": "string",
+  "series": [
+   {
+    "day": "string",
+    "downloads": "number",
+    "pictures": "number",
+    "sent": "number",
+    "views": "number"
+   }
+  ],
+  "slug": "string",
+  "space": "string",
+  "tenant": "string",
+  "today": {
+   "downloads": "number",
+   "pictures": "number",
+   "sent": "number",
+   "views": "number"
+  },
+  "url": "string",
+  "yesterday": {
+   "downloads": "number",
+   "pictures": "number",
+   "sent": "number",
+   "views": "number"
+  }
+ },
+ "GET /api/admin/publishing/traffic/{} 404": {
   "error": "string",
   "message": "string"
  },

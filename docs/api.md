@@ -11096,7 +11096,8 @@ Counting only: nothing is limited or refused because of it.
   first (`order` default `desc`, for `name` `asc`); ties by `sent` of the 30 days, then by the space's
   id. `q` finds a part of the space's name or its public name, without regard to
   case; `state` keeps the sites that are public now (`up`), taken down (`down`), or
-  without a public name (`none`). `limit` is 1 to 200, default 50; `cursor` as in
+  neither (`none`): there is no public name, the site is switched off, or the space is disabled. Each
+  site is in one of the three; taken down comes first. A setting above the space that switches public sites off is not looked at. `limit` is 1 to 200, default 50; `cursor` as in
   the other lists. A site administrator sees every
   site, an organization's its own. A space in the recycle bin
   or deleted for good is left out, of the totals too; one that is restored has its days
@@ -11111,11 +11112,11 @@ Counting only: nothing is limited or refused because of it.
     `before` is `null`: 35 days are kept. **A day that is not over** is compared with the
     whole day before; the page says so.
   - `total` and `series` are of every site in the administrator's scope, whatever `q` and `state` are; `total.sites` is
-    how many sites have something in the period. `series` always has 30 entries, the oldest first, a day
+    how many sites have something in the period, bytes or views. `series` always has 30 entries, the oldest first, a day
     with nothing as zeros.
   - `days` of a site is `sent` of the same 30 days. `count` is how many sites `q` and `state` leave.
   - `icon` is the space's icon as in the other lists of spaces, `null` when it has none. `slug` and `url`
-    are `""` when the space has no public name now, `down` says that an administrator took it down, `downBy`
+    are `""` when nothing is public under a name now (`none`; a name that is kept while the site is switched off is not given), `down` says that an administrator took it down, `downBy`
     who: `organisation` or `site` (what the site took down only the site lifts), `null` when it is not down.
   What ended in the last minute may be missing.
 - `GET /api/admin/publishing/traffic/{space}` (`tenant.spaces.read`, for a space in the

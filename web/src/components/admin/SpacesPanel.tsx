@@ -126,11 +126,12 @@ const REMOTE_FILTERS = ['', 'none', 'ok', 'offline', 'error', 'rescued'] as cons
 // to one. The list is read from stored values only: the server never walks the
 // spaces to answer it, so sizes are as old as the last measurement.
 export function SpacesPanel() {
-  const [text, setText] = useState('')
-  const q = useDebounced(text.trim(), 300)
   // What to show: all spaces, those past their deadline for a remote, or those in one cache state.
   // The address can say it (the home's "View all": ?remote=error, ?filter=overdue): what it names is where the list starts.
   const [seed] = useSearchParams()
+  // The address may give a search (a public site's "Open in All spaces": ?q=name).
+  const [text, setText] = useState(() => seed.get('q') ?? '')
+  const q = useDebounced(text.trim(), 300)
   const [filter, setFilter] = useState(() => (seed.get('filter') === 'overdue' ? 'overdue' : ''))
   const site = useIsSite()
   const prefs = useTablePrefs('admin-spaces')

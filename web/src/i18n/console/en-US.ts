@@ -213,7 +213,7 @@ export const consoleEn: ConsoleMessages = {
     'roles/roles': "Manage the organization's built-in and custom roles.",
     'spaces/all': 'Every space, its state and who it belongs to.',
     'spaces/deleted': 'Deleted spaces can be restored until they are purged.',
-    'spaces/traffic': 'What public sites sent today and in 30 days, by UTC day, up to a minute late.',
+    'spaces/traffic': 'What public sites sent and how often their pages were opened, by UTC day.',
     'exports/exports':
       'Zip exports of spaces and of people’s data, available to download. Each export is kept for a limited time, then deleted.',
     'storage/manage': 'Where each space is kept, pinned or exported.',
