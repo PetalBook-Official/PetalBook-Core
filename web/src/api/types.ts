@@ -1404,6 +1404,8 @@ export type ErrorCode =
   | 'image_invalid'
   | 'heir_required'
   | 'confirm_mismatch'
+  | 'username_change_limit'
+  | 'username_reserved'
   | 'deletion_blocked'
   | 'owner_required'
   | 'viewer_cannot_own'
@@ -2156,7 +2158,6 @@ export interface EmailCodeSignup {
 export type EmailCodeFinishAnswer = (SignInAnswer & { signup?: undefined }) | { signup: EmailCodeSignup }
 export interface EmailSignupInput {
   ticket: string
-  username?: string
   name?: string
   acceptTerms?: boolean
   lang?: string
@@ -2165,7 +2166,6 @@ export type EmailSignupAnswer = (SignInAnswer & { joined?: RegisterOrg; request?
 export interface RegisterInput {
   tenant?: string
   org?: RegisterOrg
-  username: string
   name: string
   email: string
   password: string
@@ -2232,7 +2232,6 @@ export interface CreatedInvite {
   created: string
   expires: string
   // What a new tenant's first administrator's invite fills in (see InviteCheck).
-  username?: string
   name?: string
   email?: string
 }
@@ -2249,7 +2248,6 @@ export interface InviteCheck {
   role: Role
   expires: string
   // What the invite starts the form with ("" when it says nothing); the address becomes the account's, not verified.
-  username?: string
   name?: string
   email?: string
   // The organization the invitation is for (null: none, the personal home).
@@ -3157,7 +3155,7 @@ export interface SamlSettings {
   entityId: string
   acsUrl: string
   metadataPath: string
-  attributes: { email: string; name: string; username: string }
+  attributes: { email: string; name: string }
   nameIdFormat: string
   signRequests: boolean
   allowIdpInitiated: boolean
@@ -3186,7 +3184,6 @@ export interface OAuth2Fields {
   email: string
   emailVerified: string
   name: string
-  username: string
 }
 export type OAuth2AuthMethod = 'client_secret_basic' | 'client_secret_post'
 export interface OAuth2Settings {
@@ -4164,7 +4161,6 @@ export interface ProviderTestResult {
   email: string
   emailTrusted: boolean
   name: string
-  username: string
   // The paths of a plain OAuth 2.0 provider that found nothing in the userinfo answer ([] for any other kind).
   unresolved: string[]
   // The groups the provider sent where it names them (GitHub: organizations and teams, by id, with their names).
@@ -4375,6 +4371,7 @@ export type JoinRequestState = 'pending' | 'approved' | 'denied' | 'withdrawn' |
 // A request as the organization's administrators list it. `user` is the account an approval made.
 export interface JoinRequest {
   id: string
+  // "" while there is no account.
   username: string
   name: string
   email: string
@@ -4394,7 +4391,6 @@ export interface JoinRequestList {
 export interface JoinStatus {
   state: JoinRequestState
   tenant: { slug: string; name: string }
-  username: string
   email: string
   created: string
   expires: string

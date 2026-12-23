@@ -121,6 +121,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   confirm_stale: '确认之后情况已发生变化，请重新确认。',
   confirm_required: '这个功能正在使用中。请先查看将停止的内容，再确认。',
   confirm_mismatch: '输入的用户名与账号不一致。',
+  username_change_limit: (p) => (p.date ? `${p.date} 之后可以再次更改用户名。` : '暂时不能再次更改用户名。'),
+  username_reserved: '此用户名不可用。',
   deletion_blocked: '账号暂时无法删除，请先处理页面上列出的事项。',
 
   // Settings.

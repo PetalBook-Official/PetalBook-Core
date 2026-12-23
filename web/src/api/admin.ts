@@ -287,7 +287,8 @@ export const adminApi = {
     request<CreatedInvite>('/invites', { method: 'POST', body: input }),
   // An account made by hand: the person gets a one-time link that sets the password (the answer has it, once).
   createAccount: (input: {
-    username: string
+    // Left out, the server makes one from the name.
+    username?: string
     name?: string
     email?: string
     role?: Role
@@ -478,7 +479,7 @@ export const adminApi = {
   tenant: (id: string, signal?: AbortSignal) => request<Tenant>(`/admin/tenants/${enc(id)}`, { signal }),
   tenantOverview: (id: string, signal?: AbortSignal) =>
     request<TenantOverview>(`/admin/tenants/${enc(id)}/overview`, { signal }),
-  createTenant: (input: { slug: string; name: string; admin?: { username: string; name?: string; email?: string } }) =>
+  createTenant: (input: { slug: string; name: string; admin?: { name?: string; email?: string } }) =>
     request<CreatedTenant>('/admin/tenants', { method: 'POST', body: input }),
   updateTenant: (id: string, input: { name?: string; slug?: string; disabled?: boolean }) =>
     request<Tenant>(`/admin/tenants/${enc(id)}`, { method: 'PATCH', body: input }),

@@ -803,7 +803,7 @@ describe('the sign-in providers', () => {
         authMethod: 'client_secret_basic',
         clientId: 'client-1',
         clientSecret: 'shh',
-        fields: { subject: 'id', email: 'email', emailVerified: 'verified', name: '', username: '' },
+        fields: { subject: 'id', email: 'email', emailVerified: 'verified', name: '' },
       },
     })
     expect(post.groups).toBeUndefined()
@@ -1069,7 +1069,6 @@ describe('the sign-in providers', () => {
           email: 'tester@example.test',
           emailTrusted: false,
           name: 'Test Person',
-          username: 'tester',
           unresolved: [],
           at: '2026-11-26T08:00:00Z',
         }

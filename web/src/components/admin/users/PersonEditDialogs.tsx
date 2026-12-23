@@ -93,7 +93,8 @@ function EditPersonInner({ u, open, onOpenChange }: DialogProps) {
         try {
           await inScope(() => adminApi.updateUser(u.id, body))
         } catch (err) {
-          if (err instanceof ApiError && err.code === 'exists') setUsernameError(err.message)
+          if (err instanceof ApiError && err.code === 'exists') setUsernameError(tp.profile.usernameTaken)
+          else if (err instanceof ApiError && err.code === 'username_reserved') setUsernameError(err.message)
           else setError(errorOf(err))
           return
         }

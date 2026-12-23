@@ -659,11 +659,11 @@ function seedAccounts(d: FixtureData) {
       }
       // Two people asked to join Acme by an address on its domain: the members page says they wait.
       if (slug === 'acme')
-        d.admin.joinRequests[id] = ['bo.li', 'carla.ng'].map((username, i) => ({
+        d.admin.joinRequests[id] = ['bo.li', 'carla.ng'].map((name, i) => ({
           id: `01JRWAIT0${i + 1}`,
-          username,
-          name: username,
-          email: `${username}@acme.example`,
+          username: '',
+          name,
+          email: `${name}@acme.example`,
           domain: 'acme.example',
           state: 'pending' as const,
           created: '2026-11-30T08:00:00Z',
@@ -909,7 +909,6 @@ function seedAccounts(d: FixtureData) {
     d.auth.joinWaiting['demo-join'] = {
       state: 'pending',
       tenant: { slug: 'acme', name: 'Acme Corporation International (Asia Pacific)' },
-      username: 'margaret.oconnor-whitfield',
       email: 'margaret.oconnor-whitfield@engineering.acme.example',
       created: '2026-11-27T08:00:00Z',
       expires: '2026-12-27T08:00:00Z',

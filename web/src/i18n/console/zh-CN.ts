@@ -330,7 +330,8 @@ export const consoleZhCN = {
     createDialog: {
       title: '创建账号',
       help: '直接为对方创建账号。你不会获知密码，对方通过链接自行设置。',
-      username: '用户名',
+      username: '用户名（选填）',
+      usernameHelp: '留空则根据姓名生成。',
       name: '姓名',
       email: '邮箱',
       role: '角色',

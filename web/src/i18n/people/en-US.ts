@@ -115,7 +115,8 @@ export const peopleEn: PeopleMessages = {
     name: 'Name',
     username: 'Username',
     usernameHelp:
-      '2 to 32 characters: letters, digits, dots, underscores and hyphens. You sign in with the new one after this.',
+      '2 to 32 characters: letters, digits, dots, underscores and hyphens. You sign in with the new one after this, and can change it once in 30 days.',
+    usernameTaken: 'This username is taken.',
     email: 'Email',
     emailRequired: 'An email address is needed. To use a different one, type the new address.',
     noEmail: 'No email address yet',

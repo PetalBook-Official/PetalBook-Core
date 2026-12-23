@@ -75,6 +75,7 @@ function EditProfileInner({
   const [language, setLang] = useState<Content>(content)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [usernameError, setUsernameError] = useState('')
   const [result, setResult] = useState('')
 
   // The language is the browser's own choice; changing it reloads the page, so it is last.
@@ -97,6 +98,7 @@ function EditProfileInner({
     }
     setBusy(true)
     setError('')
+    setUsernameError('')
     // What follows the save (a mail, the language) is for the person who pressed it.
     const madeFor = keepMadeFor()
     try {
@@ -112,7 +114,10 @@ function EditProfileInner({
       }
       finish(madeFor)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : tp.failed)
+      if (err instanceof ApiError && err.code === 'exists') setUsernameError(tp.profile.usernameTaken)
+      else if (err instanceof ApiError && (err.code === 'username_reserved' || err.code === 'username_change_limit'))
+        setUsernameError(err.message)
+      else setError(err instanceof ApiError ? err.message : tp.failed)
     }
     setBusy(false)
   }
@@ -159,6 +164,7 @@ function EditProfileInner({
         <Field
           label={tp.profile.username}
           help={tp.profile.usernameHelp}
+          error={usernameError}
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="username"

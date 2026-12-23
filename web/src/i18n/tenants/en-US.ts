@@ -186,7 +186,7 @@ export const tenantsEn: TenantsMessages = {
     nameLabel: 'Name',
     nameHelp: '1 to 80 characters.',
     slugLabel: 'Slug',
-    adminLabel: 'Username of the first administrator',
+    adminLabel: 'Name of the first administrator',
     adminHelp:
       'Optional. If given, an administrator invite is created for the organization; the link is shown once and nothing is mailed.',
     creating: 'Creating…',
@@ -577,7 +577,6 @@ export const tenantsEn: TenantsMessages = {
       'exports.activePerPerson': 'Exports one person may have queued or generating',
       'exports.keptPerPerson': 'Ready exports one person may keep',
       'exports.bytesPerPerson': 'Storage that one person’s exports may use',
-      'users.reuseUsernames': 'A username may be used again once its account is purged (or never)',
       'features.feedback': 'In-app feedback to the administrators',
       'todos.email': 'Email reminders for to-dos',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',

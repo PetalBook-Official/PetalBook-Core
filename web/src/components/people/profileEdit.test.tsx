@@ -6,7 +6,9 @@ import type { User } from '@/api/types'
 import { EditPersonDialog } from '@/components/admin/users/PersonEditDialogs'
 import SettingsRoute from '@/components/settings/SettingsRoute'
 import { LANG_KEY, content } from '@/i18n'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { tp } from '@/i18n/people'
+import { shortDate } from '@/lib/time'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 
 // Editing a profile in dialogs, an administrator's edits of a person, and the temporary password's hold, against
@@ -71,6 +73,28 @@ describe('my profile', () => {
       () => document.querySelector('[data-slot="profile-values"]')!.textContent!.includes('renamed'),
       'shown',
     )
+  })
+
+  it('says at the username when it was changed too recently, and when it is reserved', async () => {
+    await openProfile()
+    const username = () =>
+      document.querySelector<HTMLInputElement>('#edit-profile-form input[autocomplete="username"]')!
+    const change = async (to: string) => {
+      await click(button(tp.profile.editProfile))
+      await settle(() => username() !== null, 'the dialog')
+      await type(username(), to)
+      await click(button(tp.profile.save, lastDialog()))
+    }
+    await change('first-change')
+    await settle(() => document.querySelector('#edit-profile-form') === null, 'saved')
+    await change('second-change')
+    const shown = () => document.querySelector('#edit-profile-form p[role="alert"]')?.textContent ?? ''
+    await settle(() => shown() !== '', 'the refusal')
+    const next = m!.fx.data.auth.usernameChanged[m!.fx.data.auth.signedIn!] + 30 * 86_400_000
+    expect(shown()).toBe(apiErrorText('username_change_limit', { date: shortDate(new Date(next)) }))
+    await type(username(), 'support')
+    await click(button(tp.profile.save, lastDialog()))
+    await settle(() => shown() === apiErrorText('username_reserved', {}), 'the other refusal')
   })
 
   it('changes the email in the edit dialog: the new address is asked to verify, and the facts have no Change button', async () => {

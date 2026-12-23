@@ -339,7 +339,8 @@ export const consoleEn: ConsoleMessages = {
     createDialog: {
       title: 'Create an account',
       help: 'Creates the account directly. You do not see the password; the person sets it through a link.',
-      username: 'Username',
+      username: 'Username (optional)',
+      usernameHelp: 'Left empty, one is made from the name.',
       name: 'Name',
       email: 'Email',
       role: 'Role',
