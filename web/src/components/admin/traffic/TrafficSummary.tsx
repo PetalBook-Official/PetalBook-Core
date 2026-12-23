@@ -23,7 +23,7 @@ function Compare({ now, before, period }: { now: number; before: number; period:
   return (
     <p data-slot="tile-compare" className="mt-1 flex items-start gap-1 text-xs text-muted-foreground">
       <Icon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-      <span className="min-w-0">{changeWords(change, words.than[period])}</span>
+      <span className="min-w-0">{changeWords(change, period)}</span>
     </p>
   )
 }
@@ -49,10 +49,10 @@ export function TrafficSummary({ data }: { data: PublishTraffic }) {
           </div>
         ))}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">
+      <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
         <span data-slot="traffic-sites">{words.sites[period](total.sites)}</span>
+        {period === 'today' && <span>{words.todayNote}</span>}
       </p>
-      {period === 'today' && <p className="text-xs text-muted-foreground">{words.todayNote}</p>}
     </>
   )
 }

@@ -201,17 +201,17 @@ export const publishZhCN = {
     pictures: '图片',
     downloads: '下载',
     other: '其他',
-    than: { today: '昨天', days7: '前 7 天' },
+    than: { today: '昨天', days7: '上一个 7 天' },
     more: (percent: string, than: string) => `比${than}多 ${percent}`,
     less: (percent: string, than: string) => `比${than}少 ${percent}`,
     same: (than: string) => `和${than}一样`,
-    nothingBefore: (than: string) => `${than}没有记录`,
+    nothingBefore: { today: '昨天没有记录', days7: '上一个 7 天没有记录' },
     underOne: '不到 1%',
     todayNote: '今天还没过完，这里是和昨天全天相比。',
     sites: {
-      today: (n: number) => `今天有 ${n} 个站点发送过内容`,
-      days7: (n: number) => `最近 7 天有 ${n} 个站点发送过内容`,
-      days30: (n: number) => `最近 30 天有 ${n} 个站点发送过内容`,
+      today: (n: number) => `今天有 ${n} 个站点有流量`,
+      days7: (n: number) => `最近 7 天有 ${n} 个站点有流量`,
+      days30: (n: number) => `最近 30 天有 ${n} 个站点有流量`,
     },
     chart: {
       title: '每天',
@@ -230,7 +230,7 @@ export const publishZhCN = {
     share: (percent: string) => `占全部发送量的 ${percent}`,
     sparkSummary: (day: string, size: string) => `最近 30 天里 ${day} 最多，为 ${size}`,
     sparkNothing: '最近 30 天没有发送内容',
-    noComparison: '没有可比的数据',
+    count: (n: number) => `${n} 个站点`,
     search: '按名称搜索站点',
     searchPlaceholder: '搜索站点',
     state: '状态',
@@ -262,8 +262,9 @@ export const publishZhCN = {
     copy: '复制地址',
     copied: '地址已复制',
     copyFailed: '无法复制，请选中地址后自行复制。',
-    empty: '最近 30 天没有公开站点发送过内容。',
+    empty: '最近 30 天没有公开站点有流量。',
     loadFailed: '无法读取流量',
+    refreshFailed: '无法读取流量，仍显示上次的数字',
     drawer: {
       title: '站点详情',
       organization: '组织',
@@ -279,7 +280,7 @@ export const publishZhCN = {
     help: (day: string) =>
       `这里统计本服务器为各公开站点发送的数据量和页面打开次数，按 UTC 日期计算（今天是 ${day}）。30 天包含今天，最近一分钟内的可能还没计入，下载在结束后才计入。`,
     helpViews:
-      '打开次数是站点首页和各页面被打开的次数，图片、下载等文件不算。它只是一个次数，不代表人数；搜索引擎和其他程序的访问也算在内。',
+      '打开次数是站点首页和各页面被打开的次数，图片、下载等文件不算。它是打开的次数，不是访客人数；搜索引擎和其他程序的访问也算在内。',
     helpParts:
       '图片和下载是发送量的一部分，其他是剩下的部分。每个 IP 地址每天在每个站点的图片和下载合计最多计入 200 MB，发送量则全部计入。由 GitHub Pages 提供的内容不在统计之内。',
   },

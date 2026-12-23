@@ -1,5 +1,16 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import type { TrafficDay, TrafficPeriod } from '@/api/types'
+import { Swap } from '@/components/ui/motion'
+import { scrollFadeTouchClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { Segmented } from '@/components/ui/segmented'
 import { tc } from '@/i18n/console'
 import { tp } from '@/i18n/publish'
@@ -13,13 +24,35 @@ const tch = tc.dashboard.chart
 
 const LIT: Record<TrafficPeriod, number> = { today: 1, days7: 7, days30: 30 }
 
-// The colors of the parts, checked for color blindness, from the bottom of a bar up.
-const PARTS = [
+// The parts of a bar, from the bottom up: a color checked for color blindness, and over two of them a pattern in the
+// color of the card, so that they are told apart without color too.
+const PARTS: readonly {
+  id: 'pictures' | 'downloads' | 'other'
+  name: string
+  color: string
+  pattern?: CSSProperties
+}[] = [
   { id: 'pictures', name: words.pictures, color: 'bg-[#0369a1] dark:bg-[#0284c7]' },
-  { id: 'downloads', name: words.downloads, color: 'bg-[#d97706]' },
-  { id: 'other', name: words.other, color: 'bg-[#7c3aed] dark:bg-[#8b5cf6]' },
-] as const
+  {
+    id: 'downloads',
+    name: words.downloads,
+    color: 'bg-[#d97706]',
+    pattern: {
+      backgroundImage: 'repeating-linear-gradient(45deg, transparent 0 2.5px, var(--color-card) 2.5px 4px)',
+    },
+  },
+  {
+    id: 'other',
+    name: words.other,
+    color: 'bg-[#7c3aed] dark:bg-[#8b5cf6]',
+    pattern: {
+      backgroundImage: 'radial-gradient(circle, var(--color-card) 1.1px, transparent 1.5px)',
+      backgroundSize: '4px 4px',
+    },
+  },
+]
 type Part = (typeof PARTS)[number]['id']
+type Mark = Pick<(typeof PARTS)[number], 'color' | 'pattern'>
 
 // What is left of everything sent once pictures and downloads are taken from it, never below nothing.
 export const partsOf = (d: TrafficDay): Record<Part, number> => ({
@@ -29,28 +62,38 @@ export const partsOf = (d: TrafficDay): Record<Part, number> => ({
 })
 const totalOf = (d: TrafficDay) => d.pictures + d.downloads + partsOf(d).other
 
-// The grid lines: two or three, evenly spaced by a round step (of bytes in binary units, or of a count), the highest
-// one at or above the largest value.
+// The grid lines: two or three, evenly spaced by a round step, the highest one at or above the largest value. Bytes
+// are in binary units, with 256 and 512 for steps, so that twice or three times a step is never a thousand and something
+// of a unit where it is one of the next.
+const BYTE_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 256, 512]
+const COUNT_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 250, 500]
 export function gridOf(max: number, bytes: boolean): number[] {
   const units = bytes ? [1024, 1024 ** 2, 1024 ** 3, 1024 ** 4, 1024 ** 5] : [1, 1000, 1_000_000, 1_000_000_000]
-  const steps = units.flatMap((u) => [1, 2, 5, 10, 20, 50, 100, 200, 250, 500].map((n) => n * u))
+  const steps = units.flatMap((u) => (bytes ? BYTE_STEPS : COUNT_STEPS).map((n) => n * u))
   const step = steps.find((s) => s * 3 >= max) ?? max / 3
   return Array.from({ length: Math.max(2, Math.ceil(max / step)) }, (_, i) => (i + 1) * step)
 }
 
 const count = (n: number) => n.toLocaleString()
 
-function Swatch({ color }: { color: string }) {
-  return <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-[3px] ${color}`} />
+function Swatch({ color, pattern }: Mark) {
+  return (
+    <span
+      aria-hidden="true"
+      data-slot="swatch"
+      className={`size-2.5 shrink-0 rounded-[3px] ${color}`}
+      style={pattern}
+    />
+  )
 }
 
 // A day's date and all its figures.
 function DayFigures({ day }: { day: TrafficDay }) {
   const parts = partsOf(day)
-  const line = (name: string, value: string, color?: string) => (
+  const line = (name: string, value: string, mark?: Mark) => (
     <div key={name} className="flex items-center justify-between gap-3">
       <span className="flex items-center gap-1.5">
-        {color ? <Swatch color={color} /> : null}
+        {mark ? <Swatch color={mark.color} pattern={mark.pattern} /> : null}
         {name}
       </span>
       <span className="font-medium tabular-nums">{value}</span>
@@ -59,7 +102,7 @@ function DayFigures({ day }: { day: TrafficDay }) {
   return (
     <>
       <div className="mb-1 font-medium">{absoluteDay(day.day)}</div>
-      {PARTS.map((p) => line(p.name, formatBytes(parts[p.id]), p.color))}
+      {PARTS.map((p) => line(p.name, formatBytes(parts[p.id]), p))}
       <div className="mt-1 border-t pt-1">
         {line(words.sent, formatBytes(day.sent))}
         {line(words.views, count(day.views))}
@@ -175,152 +218,176 @@ export function TrafficChart({
         </button>
       </div>
 
-      {asTable ? (
-        <div className="mt-3 max-h-72 min-w-0 overflow-auto rounded-md border" data-slot="chart-table">
-          <table className="w-full text-xs whitespace-nowrap tabular-nums">
-            <caption className="sr-only">{words.chart.title}</caption>
-            <thead className="sticky top-0 bg-card text-muted-foreground">
-              <tr>
-                <th scope="col" className="sticky left-0 bg-card px-2 py-1.5 text-left font-medium">
-                  {words.chart.day}
-                </th>
-                {[words.sent, words.pictures, words.downloads, words.other, words.views].map((h) => (
-                  <th key={h} scope="col" className="px-2 py-1.5 text-right font-medium">
-                    {h}
+      <Swap on={asTable ? 'table' : metric}>
+        {asTable ? (
+          <Sideways>
+            <table className="w-full text-xs whitespace-nowrap tabular-nums">
+              <caption className="sr-only">{words.chart.title}</caption>
+              <thead className="sticky top-0 bg-card text-muted-foreground">
+                <tr>
+                  <th scope="col" className="sticky left-0 bg-card px-2 py-1.5 text-left font-medium">
+                    {words.chart.day}
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {/* The newest first: today is what is looked for. */}
-              {[...series].reverse().map((d) => (
-                <tr key={d.day} className="border-t">
-                  <th scope="row" className="sticky left-0 bg-card px-2 py-1 text-left font-normal">
-                    {absoluteDay(d.day)}
-                  </th>
-                  {[d.sent, d.pictures, d.downloads, partsOf(d).other].map((v, i) => (
-                    <td key={i} className="px-2 py-1 text-right">
-                      {formatBytes(v)}
-                    </td>
+                  {[words.sent, words.pictures, words.downloads, words.other, words.views].map((h) => (
+                    <th key={h} scope="col" className="px-2 py-1.5 text-right font-medium">
+                      {h}
+                    </th>
                   ))}
-                  <td className="px-2 py-1 text-right">{count(d.views)}</td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : max === 0 ? (
-        <p className="mt-3 flex h-40 items-center justify-center text-center text-sm text-muted-foreground">
-          {words.chart.nothing(name)}
-        </p>
-      ) : (
-        <>
-          {!views && (
-            <ul data-slot="chart-legend" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              {PARTS.map((p) => (
-                <li key={p.id} className="flex items-center gap-1.5">
-                  <Swatch color={p.color} />
-                  {p.name}
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="mt-4 grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-1.5">
-            <div aria-hidden="true" className="relative h-40 text-right text-[11px] text-muted-foreground tabular-nums">
-              {[0, ...grid].map((v) => (
-                <span
-                  key={v}
-                  className="absolute right-0 translate-y-1/2 leading-none whitespace-nowrap"
-                  style={{ bottom: `${(v / top) * 100}%` }}
-                >
-                  {v === 0 ? '0' : format(v)}
-                </span>
-              ))}
-            </div>
-            <div className="relative h-40">
-              {grid.map((v) => (
-                <span
-                  key={v}
-                  aria-hidden="true"
-                  data-slot="chart-grid"
-                  className="absolute inset-x-0 border-t border-border/70"
-                  style={{ bottom: `calc(${(v / top) * 100}% - 1px)` }}
-                />
-              ))}
-              <span aria-hidden="true" className="absolute inset-x-0 -bottom-px border-t border-foreground/25" />
-              <div
-                ref={plot}
-                data-slot="chart-plot"
-                role="group"
-                aria-label={`${summary}. ${words.chart.keys}`}
-                tabIndex={0}
-                onKeyDown={onKey}
-                onBlur={() => setActive(null)}
-                onPointerMove={onMove}
-                onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
-                className="relative flex h-full touch-pan-y items-stretch gap-px rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:gap-1"
+              </thead>
+              <tbody>
+                {/* The newest first: today is what is looked for. */}
+                {[...series].reverse().map((d) => (
+                  <tr key={d.day} className="border-t">
+                    <th scope="row" className="sticky left-0 bg-card px-2 py-1 text-left font-normal">
+                      {absoluteDay(d.day)}
+                    </th>
+                    {[d.sent, d.pictures, d.downloads, partsOf(d).other].map((v, i) => (
+                      <td key={i} className="px-2 py-1 text-right">
+                        {formatBytes(v)}
+                      </td>
+                    ))}
+                    <td className="px-2 py-1 text-right">{count(d.views)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Sideways>
+        ) : max === 0 ? (
+          <p className="mt-3 flex h-40 items-center justify-center text-center text-sm text-muted-foreground">
+            {words.chart.nothing(name)}
+          </p>
+        ) : (
+          <>
+            {!views && (
+              <ul
+                data-slot="chart-legend"
+                className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
               >
-                {series.map((d, i) => {
-                  const parts = partsOf(d)
-                  const shown = views
-                    ? [{ id: 'views', color: PARTS[0].color, value: d.views }]
-                    : PARTS.map((p) => ({ id: p.id, color: p.color, value: parts[p.id] }))
-                  const height = (values[i] / top) * 100
-                  return (
-                    <div
-                      key={d.day}
-                      data-slot="chart-day"
-                      data-day={d.day}
-                      data-dimmed={i < first ? '' : undefined}
-                      onPointerOver={() => setActive(i)}
-                      onClick={() => setActive(i)}
-                      className={`flex min-w-0 flex-1 flex-col justify-end ${active === i ? 'bg-muted' : ''}`}
-                    >
-                      <div
-                        className={`flex flex-col-reverse gap-0.5 overflow-hidden rounded-t-[4px] transition-[height] duration-150 motion-reduce:transition-none ${values[i] > 0 ? 'min-h-0.5' : ''} ${i < first ? 'opacity-35' : ''}`}
-                        style={{ height: `${height}%` }}
-                      >
-                        {shown
-                          .filter((p) => p.value > 0)
-                          .map((p) => (
-                            <span
-                              key={p.id}
-                              data-part={p.id}
-                              className={`min-h-px basis-0 ${p.color}`}
-                              style={{ flexGrow: p.value / values[i] }}
-                            />
-                          ))}
-                      </div>
-                    </div>
-                  )
-                })}
+                {PARTS.map((p) => (
+                  <li key={p.id} className="flex items-center gap-1.5">
+                    <Swatch color={p.color} pattern={p.pattern} />
+                    {p.name}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-4 grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-1.5">
+              <div
+                aria-hidden="true"
+                className="relative h-40 text-right text-[11px] text-muted-foreground tabular-nums"
+              >
+                {[0, ...grid].map((v) => (
+                  <span
+                    key={v}
+                    className="absolute right-0 translate-y-1/2 leading-none whitespace-nowrap"
+                    style={{ bottom: `${(v / top) * 100}%` }}
+                  >
+                    {v === 0 ? '0' : format(v)}
+                  </span>
+                ))}
               </div>
-              {active !== null && at !== null && (
-                // Above the plot, so it covers no bar; it leans as far to a side as its day is, so it stays inside.
+              <div className="relative h-40">
+                {grid.map((v) => (
+                  <span
+                    key={v}
+                    aria-hidden="true"
+                    data-slot="chart-grid"
+                    className="absolute inset-x-0 border-t border-border/70"
+                    style={{ bottom: `calc(${(v / top) * 100}% - 1px)` }}
+                  />
+                ))}
+                <span aria-hidden="true" className="absolute inset-x-0 -bottom-px border-t border-foreground/25" />
                 <div
-                  data-slot="chart-tooltip"
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bottom-full z-20 mb-1 w-max min-w-40 rounded-md border bg-popover p-2 text-xs text-popover-foreground shadow-md"
-                  style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}
+                  ref={plot}
+                  data-slot="chart-plot"
+                  role="group"
+                  aria-label={`${summary}. ${words.chart.keys}`}
+                  tabIndex={0}
+                  onKeyDown={onKey}
+                  onBlur={() => setActive(null)}
+                  onPointerMove={onMove}
+                  onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
+                  className="relative flex h-full touch-pan-y items-stretch gap-px rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:gap-1"
                 >
-                  <DayFigures day={series[active]} />
+                  {series.map((d, i) => {
+                    const parts = partsOf(d)
+                    const shown = views
+                      ? [{ id: 'views', color: PARTS[0].color, pattern: undefined, value: d.views }]
+                      : PARTS.map((p) => ({ id: p.id, color: p.color, pattern: p.pattern, value: parts[p.id] }))
+                    const height = (values[i] / top) * 100
+                    return (
+                      <div
+                        key={d.day}
+                        data-slot="chart-day"
+                        data-day={d.day}
+                        data-dimmed={i < first ? '' : undefined}
+                        onPointerOver={() => setActive(i)}
+                        onClick={() => setActive(i)}
+                        className={`flex min-w-0 flex-1 flex-col justify-end ${active === i ? 'bg-muted' : ''}`}
+                      >
+                        <div
+                          className={`flex flex-col-reverse gap-0.5 overflow-hidden rounded-t-[4px] transition-opacity duration-fast motion-reduce:transition-none ${values[i] > 0 ? 'min-h-0.5' : ''} ${i < first ? 'opacity-35' : ''}`}
+                          style={{ height: `${height}%` }}
+                        >
+                          {shown
+                            .filter((p) => p.value > 0)
+                            .map((p) => (
+                              <span
+                                key={p.id}
+                                data-part={p.id}
+                                className={`min-h-px basis-0 ${p.color}`}
+                                style={{ ...p.pattern, flexGrow: p.value / values[i] }}
+                              />
+                            ))}
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
-              )}
+                {active !== null && at !== null && (
+                  // Above the plot, so it covers no bar; it leans as far to a side as its day is, so it stays inside.
+                  <div
+                    data-slot="chart-tooltip"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-full z-20 mb-1 w-max min-w-40 rounded-md border bg-popover p-2 text-xs text-popover-foreground shadow-md"
+                    style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}
+                  >
+                    <DayFigures day={series[active]} />
+                  </div>
+                )}
+              </div>
+              <div aria-hidden="true" />
+              <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
+                {[0, Math.floor((series.length - 1) / 2), series.length - 1].map((i) => (
+                  <span key={i} data-slot="chart-date">
+                    {series[i] ? absoluteDay(series[i].day) : ''}
+                  </span>
+                ))}
+              </div>
             </div>
-            <div aria-hidden="true" />
-            <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
-              {[0, Math.floor((series.length - 1) / 2), series.length - 1].map((i) => (
-                <span key={i} data-slot="chart-date">
-                  {series[i] ? absoluteDay(series[i].day) : ''}
-                </span>
-              ))}
+            <div aria-live="polite" className="sr-only">
+              {active !== null && <DayFigures day={series[active]} />}
             </div>
-          </div>
-          <div aria-live="polite" className="sr-only">
-            {active !== null && <DayFigures day={series[active]} />}
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </Swap>
     </section>
+  )
+}
+
+// The box of the days as a table. On a phone it is wider than the page: the fade says that more columns follow. (The
+// days stay at the left, so that edge has none.)
+function Sideways({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useScrollFade(box)
+  return (
+    <div
+      ref={box}
+      className={`mt-3 max-h-72 min-w-0 overflow-y-auto rounded-md border ${scrollFadeTouchClass} [--fade-left:0px]!`}
+      data-slot="chart-table"
+    >
+      {children}
+    </div>
   )
 }

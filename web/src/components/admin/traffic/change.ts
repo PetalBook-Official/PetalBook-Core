@@ -16,9 +16,10 @@ export function changeOf(now: number, before: number): Change {
   return { direction, percent }
 }
 
-export function changeWords({ direction, percent }: Change, than: string): string {
+export function changeWords({ direction, percent }: Change, period: keyof typeof tp.traffic.than): string {
   const w = tp.traffic
+  const than = w.than[period]
   if (direction === 0) return w.same(than)
-  if (percent === null) return w.nothingBefore(than)
+  if (percent === null) return w.nothingBefore[period]
   return direction > 0 ? w.more(percent, than) : w.less(percent, than)
 }

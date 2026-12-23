@@ -205,13 +205,13 @@ export const publishEn: PublishMessages = {
     more: (percent: string, than: string) => `${percent} more than ${than}`,
     less: (percent: string, than: string) => `${percent} less than ${than}`,
     same: (than: string) => `The same as ${than}`,
-    nothingBefore: (than: string) => `It was zero ${than}`,
+    nothingBefore: { today: 'Nothing yesterday', days7: 'Nothing in the 7 days before' },
     underOne: 'Under 1%',
     todayNote: 'Today is not over: it is compared with the whole of yesterday.',
     sites: {
-      today: (n: number) => `${n === 1 ? '1 site' : `${n} sites`} sent something today`,
-      days7: (n: number) => `${n === 1 ? '1 site' : `${n} sites`} sent something in the last 7 days`,
-      days30: (n: number) => `${n === 1 ? '1 site' : `${n} sites`} sent something in the last 30 days`,
+      today: (n: number) => `${n === 1 ? '1 site' : `${n} sites`} had traffic today`,
+      days7: (n: number) => `${n === 1 ? '1 site' : `${n} sites`} had traffic in the last 7 days`,
+      days30: (n: number) => `${n === 1 ? '1 site' : `${n} sites`} had traffic in the last 30 days`,
     },
     chart: {
       title: 'Each day',
@@ -230,7 +230,7 @@ export const publishEn: PublishMessages = {
     share: (percent: string) => `${percent} of everything sent`,
     sparkSummary: (day: string, size: string) => `Last 30 days: most on ${day}, ${size}`,
     sparkNothing: 'Nothing sent in the last 30 days',
-    noComparison: 'Nothing to compare with',
+    count: (n: number) => (n === 1 ? '1 site' : `${n} sites`),
     search: 'Search sites by name',
     searchPlaceholder: 'Search sites',
     state: 'State',
@@ -262,8 +262,9 @@ export const publishEn: PublishMessages = {
     copy: 'Copy address',
     copied: 'Address copied',
     copyFailed: 'Could not copy: select the address and copy it yourself.',
-    empty: 'No public site has sent anything in the last 30 days.',
+    empty: 'No public site has had traffic in the last 30 days.',
     loadFailed: 'Could not read the traffic',
+    refreshFailed: 'Could not read the traffic. The last figures are still shown',
     drawer: {
       title: 'Site details',
       organization: 'Organization',
@@ -279,7 +280,7 @@ export const publishEn: PublishMessages = {
     help: (day: string) =>
       `What this server sent for each public site and how often its pages were opened, counted by the day in UTC (today is ${day}). The last 30 days include today, the last minute may be missing, and a download counts once it has ended.`,
     helpViews:
-      'Pages opened counts each time the first page or another page of a site was opened; pictures, downloads and other files are not pages. It is a number of openings, not of people, and search engines and other programs count too.',
+      'Pages opened counts each time the first page or another page of a site was opened; pictures, downloads and other files are not pages. It is not the number of visitors, only of openings, and search engines and other programs count too.',
     helpParts:
       'Pictures and downloads are parts of what was sent, and Other is the rest. One IP address counts for at most 200 MB of pictures and downloads together per site and day; what was sent counts everything. What GitHub Pages serves is not counted.',
   },

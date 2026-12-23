@@ -11096,8 +11096,8 @@ Counting only: nothing is limited or refused because of it.
   and includes it. `sort` (default `sent`) orders by that number in the period, most
   first (`order` default `desc`, for `name` `asc`); ties by `sent` of the 30 days, then by the space's
   id. `q` finds a part of the space's name or its public name, without regard to
-  case; `state` keeps the sites that are public now (`up`), taken down (`down`), or
-  neither (`none`): there is no public name, the site is switched off, or the space is disabled. Each
+  case, and is at most 200 characters. A longer one, and a `q` or `cursor` that is not UTF-8 or holds a NUL, is `400 invalid`. `state` keeps the sites that are public now (`up`), taken down (`down`), or
+  neither (`none`): there is no public name, the site is switched off, or the space is disabled or archived. Each
   site is in one of the three; taken down comes first. A setting above the space that switches public sites off is not looked at. `limit` is 1 to 200, default 50; `cursor` as in
   the other lists. A site administrator sees every
   site, an organization's its own. A space in the recycle bin

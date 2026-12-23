@@ -77,12 +77,12 @@ export function ListToolbar({
         </div>
       )}
       {/* A phone: one line that scrolls sideways, the tools at its end. (A scroller cuts the tap boxes: it keeps 4 px
-          for them above and below.) */}
+          for them above and below. A single chip leaves the tools more of the line.) */}
       {children && (
         <div
           ref={chips}
           data-slot="filter-chips"
-          className={`flex min-w-0 flex-wrap items-center gap-2 phone:-my-1 phone:min-w-40 phone:flex-1 phone:basis-0 phone:flex-nowrap phone:py-1 phone:*:shrink-0 ${PHONE_STRIP}`}
+          className={`flex min-w-0 flex-wrap items-center gap-2 phone:-my-1 phone:min-w-40 phone:has-[>:only-child]:min-w-24 phone:flex-1 phone:basis-0 phone:flex-nowrap phone:py-1 phone:*:shrink-0 ${PHONE_STRIP}`}
         >
           {children}
           {active && onClear && (

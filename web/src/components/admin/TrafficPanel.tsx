@@ -1,17 +1,25 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Copy, Download, ExternalLink, Globe, GlobeLock, PanelRight, RefreshCw } from 'lucide-react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { adminApi, trafficKey, usePublishingTraffic, useTenants, type TrafficParams } from '@/api/admin'
 import { useSession } from '@/api/hooks'
-import type { TrafficPeriod, TrafficSite, TrafficSiteInfo, TrafficSort, TrafficState } from '@/api/types'
-import { Spinner } from '@/components/common'
+import type {
+  PublishTraffic,
+  TrafficPeriod,
+  TrafficSite,
+  TrafficSiteInfo,
+  TrafficSort,
+  TrafficState,
+} from '@/api/types'
+import { FormNotice } from '@/components/auth/Field'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
 import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
+import { Arrive } from '@/components/ui/motion'
 import { Segmented } from '@/components/ui/segmented'
 import { Skeleton } from '@/components/ui/skeleton'
 import { lang, t } from '@/i18n'
@@ -22,6 +30,7 @@ import { formatBytes } from '@/lib/bytes'
 import { useTablePrefs } from '@/lib/tablePrefs'
 import { useCursorPages } from '@/lib/useCursorPages'
 import { useDebounced } from '@/lib/useDebounced'
+import { usePhone } from '@/lib/usePhone'
 import { RowActionsMenu } from './RowActionsMenu'
 import { StatusDot } from './StatusDot'
 import { TakedownDialog } from './TakedownDialog'
@@ -81,10 +90,17 @@ export function TrafficPanel() {
     cursor: pages.cursor || undefined,
     limit,
   }
+  // Every figure of the page is of one answer of this list (each has the totals and the days of every site).
   const traffic = usePublishingTraffic(list)
-  // The figures and the chart are of every site, whatever the list is searched for: read as the list is when nothing
-  // narrows it (then it is one request), and kept while the list changes.
-  const whole = usePublishingTraffic({ period, sort: 'sent', order: 'desc', limit })
+  // The last answer that was read: what stays on the page when the next one, or reading it again, fails.
+  const [kept, setKept] = useState<{ data: PublishTraffic; at: number }>()
+  const fresh = traffic.isPlaceholderData ? undefined : traffic.data
+  if (fresh && (fresh !== kept?.data || traffic.dataUpdatedAt !== kept.at))
+    setKept({ data: fresh, at: traffic.dataUpdatedAt })
+  // Why the last try failed, said until the next one has its answer.
+  const [failure, setFailure] = useState('')
+  const failed = traffic.isError ? traffic.error.message : traffic.isFetching ? failure : ''
+  if (failed !== failure) setFailure(failed)
   const me = useSession().data?.user
   const manage = can(me, 'tenant.spaces.manage')
   const across = useAcrossSite()
@@ -108,10 +124,18 @@ export function TrafficPanel() {
       },
       { state: { trafficDrawer: true } },
     )
+  // Going back has been asked for and the address has not changed yet: asking again would go two pages back.
+  const leaving = useRef(false)
+  useLayoutEffect(() => {
+    leaving.current = false
+  }, [location.key])
   const close = () => {
     // Opened from here: going back is what Back does. Opened by a link: the address just loses the site.
-    if ((location.state as { trafficDrawer?: boolean } | null)?.trafficDrawer) void navigate(-1)
-    else
+    if ((location.state as { trafficDrawer?: boolean } | null)?.trafficDrawer) {
+      if (leaving.current) return
+      leaving.current = true
+      void navigate(-1)
+    } else
       setParams(
         (prev) => {
           const next = new URLSearchParams(prev)
@@ -122,7 +146,10 @@ export function TrafficPanel() {
       )
   }
 
-  const data = traffic.data
+  const data = traffic.data ?? kept?.data
+  // What is on show is not the answer to what is asked: the next one is on its way, or could not be read.
+  const stale = data !== undefined && (traffic.isPlaceholderData || !traffic.data)
+  const dimmed = `transition-opacity duration-fast ${stale ? 'opacity-60' : ''}`
   const total = data?.total.now.sent ?? 0
   const dates = data?.series.map((d) => d.day) ?? []
   // The period of the numbers on show, which are the old ones while the next are on their way.
@@ -183,8 +210,9 @@ export function TrafficPanel() {
       />
     </span>
   )
-  const share = (s: TrafficSite) => (
-    <div data-slot="share-bar" className="mt-1 h-1 w-full max-w-32 rounded-full bg-muted">
+  // `end` puts the bar at the right of its place, under a number of a right-aligned column.
+  const share = (s: TrafficSite, end = '') => (
+    <div data-slot="share-bar" className={`mt-1 h-1 w-full max-w-32 rounded-full bg-muted ${end}`}>
       <div
         className="h-full rounded-full bg-muted-foreground/50"
         style={{ width: `${total > 0 ? Math.min(100, (s.now.sent / total) * 100) : 0}%` }}
@@ -195,20 +223,17 @@ export function TrafficPanel() {
   const change = (s: TrafficSite): ReactNode => {
     if (!s.before || shownPeriod === 'days30') return null
     const c = changeOf(s.now.sent, s.before.sent)
-    if (c.percent === null)
-      return (
-        <span className="text-muted-foreground">
-          <span aria-hidden="true">—</span>
-          <span className="sr-only">{words.noComparison}</span>
-        </span>
-      )
+    const said = changeWords(c, shownPeriod)
+    // No share to show: the words of the tiles.
+    if (c.direction === 0 || c.percent === null)
+      return <span className="block text-xs whitespace-normal text-muted-foreground">{said}</span>
     return (
-      <span className="tabular-nums" title={changeWords(c, words.than[shownPeriod])}>
+      <span className="tabular-nums" title={said}>
         <span aria-hidden="true">
-          {c.direction > 0 ? '↑ ' : c.direction < 0 ? '↓ ' : ''}
+          {c.direction > 0 ? '↑ ' : '↓ '}
           {c.percent}
         </span>
-        <span className="sr-only">{changeWords(c, words.than[shownPeriod])}</span>
+        <span className="sr-only">{said}</span>
       </span>
     )
   }
@@ -250,7 +275,9 @@ export function TrafficPanel() {
       header: words.name,
       required: true,
       flex: true,
-      min: 160,
+      // Wide enough that a long name is read on two lines.
+      min: 224,
+      narrowMin: 160,
       sortKey: 'name',
       cell: (s) => (
         <div className="flex min-w-0 items-center gap-2 whitespace-normal">
@@ -258,10 +285,11 @@ export function TrafficPanel() {
           <div className="min-w-0">
             <button
               type="button"
+              title={titleOf(s)}
               onClick={() => show(s.space)}
               className="relative touch-hit-y rounded-sm text-left font-medium wrap-anywhere underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
             >
-              {titleOf(s)}
+              <span className="line-clamp-2">{titleOf(s)}</span>
             </button>
             {organization(s)}
             {marks(s)}
@@ -273,11 +301,12 @@ export function TrafficPanel() {
       id: 'sent',
       header: words.sent,
       sortKey: 'sent',
-      min: 100,
+      align: 'right',
+      min: 96,
       cell: (s) => (
         <div>
           <div className="tabular-nums">{formatBytes(s.now.sent)}</div>
-          {share(s)}
+          {share(s, 'ml-auto')}
         </div>
       ),
     },
@@ -285,7 +314,8 @@ export function TrafficPanel() {
       id,
       header: words[id],
       sortKey: id,
-      min: id === 'downloads' ? 128 : 116,
+      align: 'right',
+      min: 88,
       priority: 3,
       cell: (s) => <span className="tabular-nums">{formatBytes(s.now[id])}</span>,
     })),
@@ -293,30 +323,45 @@ export function TrafficPanel() {
       id: 'views',
       header: words.views,
       sortKey: 'views',
-      // Its header is the longest of the number columns'.
-      min: 140,
+      align: 'right',
+      min: 104,
       priority: 2,
       cell: (s) => <span className="tabular-nums">{s.now.views.toLocaleString()}</span>,
     },
     ...(shownPeriod === 'days30'
       ? []
-      : [{ id: 'change', header: words.change, min: 80, priority: 4, cell: change } satisfies Column<TrafficSite>]),
+      : [
+          {
+            id: 'change',
+            header: words.change,
+            align: 'right',
+            min: 112,
+            // Words stand in it where there is no share to show: they wrap rather than take the sparkline's room.
+            maxAutoWidth: 112,
+            priority: 4,
+            cell: change,
+          } satisfies Column<TrafficSite>,
+        ]),
     {
       id: 'spark',
       header: words.spark,
-      min: 110,
+      min: 104,
       priority: 5,
       cell: (s) => <Sparkline days={s.days} dates={dates} />,
     },
   ]
 
   const narrowed = q !== '' || state !== ''
-  const readAt = Math.max(traffic.dataUpdatedAt, whole.dataUpdatedAt)
-  const reading = traffic.isFetching || whole.isFetching
-  const stale = whole.isPlaceholderData
+  const phone = usePhone()
+  const readAt = kept && (
+    <span data-slot="traffic-read-at" className="text-xs text-muted-foreground tabular-nums">
+      {words.readAt(clock.format(kept.at))}
+    </span>
+  )
+  const retry = () => void traffic.refetch()
 
   return (
-    <div className="@container/traffic min-w-0 space-y-4">
+    <div className="@container/traffic flex min-w-0 flex-col gap-4">
       <Segmented
         label={words.period}
         value={period}
@@ -324,171 +369,196 @@ export function TrafficPanel() {
         options={PERIODS.map((p) => ({ value: p, label: words.periods[p] }))}
         className="w-full sm:w-72"
       />
-      {whole.isError ? (
-        <ReadFailed message={whole.error.message} onRetry={() => void whole.refetch()} />
+      {!data && traffic.isError ? (
+        <ReadFailed message={traffic.error.message} onRetry={retry} />
       ) : (
         <>
-          <div
-            data-slot="traffic-summary"
-            aria-busy={stale || undefined}
-            className={`transition-opacity duration-150 ${stale ? 'opacity-60' : ''}`}
-          >
-            {whole.data ? (
-              <TrafficSummary data={whole.data} />
+          <FormNotice stale={traffic.isFetching} attempt={traffic.errorUpdateCount}>
+            {data && failed ? (
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span>{t.fmt.labeled(words.refreshFailed, failed)}</span>
+                <Button type="button" variant="outline" className="text-foreground" onClick={retry}>
+                  {tc.table.retry}
+                </Button>
+              </span>
             ) : (
-              <div data-slot="traffic-skeleton" className="grid grid-cols-2 gap-2 @2xl/traffic:grid-cols-4">
-                {[0, 1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-24 sm:h-28" />
-                ))}
-              </div>
+              ''
             )}
-          </div>
-          {whole.data ? (
-            <TrafficChart
-              series={whole.data.series}
-              period={whole.data.period}
-              className={`transition-opacity duration-150 ${stale ? 'opacity-60' : ''}`}
-            />
-          ) : (
-            <div data-slot="traffic-skeleton">
-              <Skeleton className="h-72" />
-            </div>
-          )}
-        </>
-      )}
-      <section aria-label={words.list} className="min-w-0">
-        <DataTable
-          toolbar={
-            <ListToolbar
-              search={{ value: text, onChange: setText, label: words.search, placeholder: words.searchPlaceholder }}
-              trailing={
-                <>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={exporting || !data || data.count === 0}
-                    onClick={() => void exportAll()}
-                  >
-                    {exporting ? <Spinner /> : <Download aria-hidden="true" />}
-                    {exporting ? words.exporting : words.export}
-                  </Button>
-                  {readAt > 0 && (
-                    <span data-slot="traffic-read-at" className="text-xs text-muted-foreground tabular-nums">
-                      {words.readAt(clock.format(readAt))}
-                    </span>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={words.refresh}
-                    title={words.refresh}
-                    onClick={() => {
-                      void traffic.refetch()
-                      void whole.refetch()
-                    }}
-                  >
-                    <RefreshCw
-                      aria-hidden="true"
-                      className={reading ? 'animate-spin motion-reduce:animate-none' : ''}
-                    />
-                  </Button>
-                </>
-              }
-              help={
-                <>
-                  <p>{words.help(data?.day ?? new Date().toISOString().slice(0, 10))}</p>
-                  <p className="mt-2">{words.helpViews}</p>
-                  <p className="mt-2">{words.helpParts}</p>
-                </>
+          </FormNotice>
+          <div data-slot="traffic-summary" aria-busy={(stale && traffic.isFetching) || undefined} className={dimmed}>
+            <Arrive
+              waiting={
+                !data && (
+                  <div data-slot="traffic-skeleton" className="grid grid-cols-2 gap-2 @2xl/traffic:grid-cols-4">
+                    {[0, 1, 2, 3].map((i) => (
+                      <Skeleton key={i} className="h-24 sm:h-28" />
+                    ))}
+                  </div>
+                )
               }
             >
-              <FilterChip
-                name="state"
-                label={words.state}
-                value={state}
-                allLabel={words.states.all}
-                options={(['up', 'down', 'none'] as const).map((v) => ({ value: v, label: words.states[v] }))}
-                onChange={(v) => setState(v as TrafficState | '')}
-              />
-            </ListToolbar>
-          }
-          card={{
-            onOpen: (s) => show(s.space),
-            render: (s) => (
-              <div className="min-w-0 flex-1 space-y-1 py-1">
-                <div className="flex min-w-0 items-start gap-2">
-                  {mark(s)}
-                  <span className="min-w-0 font-medium wrap-anywhere">{titleOf(s)}</span>
+              {data && <TrafficSummary data={data} />}
+            </Arrive>
+          </div>
+          <Arrive
+            waiting={
+              !data && (
+                <div data-slot="traffic-skeleton">
+                  <Skeleton className="h-72" />
                 </div>
-                {organization(s)}
-                {marks(s)}
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                  <span>
-                    <span className="text-muted-foreground">{words.sent} </span>
-                    <span className="tabular-nums">{formatBytes(s.now.sent)}</span>
-                    <span className="text-muted-foreground tabular-nums" aria-hidden="true">
-                      {' · '}
-                      {percentOf(s.now.sent, total)}
-                    </span>
-                  </span>
-                  <span>
-                    <span className="text-muted-foreground">{words.views} </span>
-                    <span className="tabular-nums">{s.now.views.toLocaleString()}</span>
-                  </span>
+              )
+            }
+          >
+            {data && <TrafficChart series={data.series} period={data.period} className={dimmed} />}
+          </Arrive>
+          <section aria-label={words.list} className="min-w-0">
+            <DataTable
+              toolbar={
+                <div className="space-y-2">
+                  <ListToolbar
+                    search={{
+                      value: text,
+                      onChange: setText,
+                      label: words.search,
+                      placeholder: words.searchPlaceholder,
+                    }}
+                    trailing={
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          title={words.export}
+                          // Its icon alone on a phone: the filter and the tools are one line there.
+                          size={phone ? 'icon' : 'default'}
+                          busy={exporting && words.exporting}
+                          disabled={!data || data.count === 0}
+                          onClick={() => void exportAll()}
+                        >
+                          <Download aria-hidden="true" />
+                          <span className={phone ? 'sr-only' : undefined}>{words.export}</span>
+                        </Button>
+                        {!phone && readAt}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={words.refresh}
+                          title={words.refresh}
+                          onClick={retry}
+                        >
+                          <RefreshCw
+                            aria-hidden="true"
+                            className={traffic.isFetching ? 'animate-spin motion-reduce:animate-none' : ''}
+                          />
+                        </Button>
+                      </>
+                    }
+                    help={
+                      <>
+                        <p>{words.help(data?.day ?? new Date().toISOString().slice(0, 10))}</p>
+                        <p className="mt-2">{words.helpViews}</p>
+                        <p className="mt-2">{words.helpParts}</p>
+                      </>
+                    }
+                  >
+                    <FilterChip
+                      name="state"
+                      label={words.state}
+                      value={state}
+                      allLabel={words.states.all}
+                      options={(['up', 'down', 'none'] as const).map((v) => ({ value: v, label: words.states[v] }))}
+                      onChange={(v) => setState(v as TrafficState | '')}
+                    />
+                  </ListToolbar>
+                  {data && (
+                    <p
+                      data-slot="traffic-count"
+                      className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted-foreground tabular-nums"
+                    >
+                      <span className={dimmed}>{words.count(data.count)}</span>
+                      {phone && readAt}
+                    </p>
+                  )}
                 </div>
-                {share(s)}
-                <Sparkline days={s.days} dates={dates} />
-              </div>
-            ),
-            actions,
-          }}
-          prefs={prefs}
-          sort={sort}
-          onSort={(next) => {
-            if (!isSort(next.key)) return
-            // A column just picked starts the way it is read: a name from A, a number from the most.
-            const fresh = next.key !== sort.key
-            setSort({ key: next.key, order: fresh ? (next.key === 'name' ? 'asc' : 'desc') : next.order })
-          }}
-          columns={columns}
-          rows={data?.sites ?? []}
-          rowId={(s) => s.space}
-          rowLabel={titleOf}
-          loading={traffic.isPending}
-          fetching={traffic.isPlaceholderData}
-          error={traffic.isError ? t.fmt.labeled(words.loadFailed, traffic.error.message) : undefined}
-          onRetry={() => void traffic.refetch()}
-          empty={
-            narrowed ? (
-              <div>
-                <p>{words.noMatch}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-3"
-                  onClick={() => {
-                    setText('')
-                    setState('')
-                  }}
-                >
-                  {words.clear}
-                </Button>
-              </div>
-            ) : (
-              words.empty
-            )
-          }
-          actions={actions}
-          paging={{
-            page: pages.page,
-            hasPrev: pages.hasPrev,
-            hasNext: Boolean(data?.next),
-            onPrev: pages.prev,
-            onNext: () => pages.next(data?.next ?? ''),
-          }}
-        />
-      </section>
+              }
+              card={{
+                onOpen: (s) => show(s.space),
+                render: (s) => (
+                  <div className="min-w-0 flex-1 space-y-1 py-1">
+                    <div className="flex min-w-0 items-start gap-2">
+                      {mark(s)}
+                      <span className="min-w-0 font-medium wrap-anywhere">{titleOf(s)}</span>
+                    </div>
+                    {organization(s)}
+                    {marks(s)}
+                    <div className="text-sm">
+                      {/* One under the other: side by side only some cards would have the room. */}
+                      <p>
+                        <span className="text-muted-foreground">{words.sent} </span>
+                        <span className="tabular-nums">{formatBytes(s.now.sent)}</span>
+                        <span className="text-muted-foreground tabular-nums" aria-hidden="true">
+                          {' · '}
+                          {percentOf(s.now.sent, total)}
+                        </span>
+                      </p>
+                      {share(s, 'mb-1')}
+                      <p>
+                        <span className="text-muted-foreground">{words.views} </span>
+                        <span className="tabular-nums">{s.now.views.toLocaleString()}</span>
+                      </p>
+                    </div>
+                    <Sparkline days={s.days} dates={dates} />
+                  </div>
+                ),
+                actions,
+              }}
+              prefs={prefs}
+              sort={sort}
+              onSort={(next) => {
+                if (!isSort(next.key)) return
+                // A column just picked starts the way it is read: a name from A, a number from the most.
+                const picked = next.key !== sort.key
+                setSort({ key: next.key, order: picked ? (next.key === 'name' ? 'asc' : 'desc') : next.order })
+              }}
+              columns={columns}
+              rows={data?.sites ?? []}
+              rowId={(s) => s.space}
+              rowLabel={titleOf}
+              loading={!data}
+              fetching={stale && traffic.isFetching}
+              stale={stale}
+              empty={
+                narrowed ? (
+                  <div>
+                    <p>{words.noMatch}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="mt-3"
+                      onClick={() => {
+                        setText('')
+                        setState('')
+                      }}
+                    >
+                      {words.clear}
+                    </Button>
+                  </div>
+                ) : (
+                  words.empty
+                )
+              }
+              actions={actions}
+              paging={{
+                page: pages.page,
+                hasPrev: pages.hasPrev,
+                hasNext: !stale && Boolean(data?.next),
+                onPrev: pages.prev,
+                onNext: () => pages.next(data?.next ?? ''),
+              }}
+            />
+          </section>
+        </>
+      )}
       {open && (
         <TrafficDrawer
           space={open}

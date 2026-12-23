@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { usePublishingSiteTraffic } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { PublishSiteTraffic, TrafficPeriod } from '@/api/types'
+import { FormNotice } from '@/components/auth/Field'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -168,11 +169,31 @@ export function TrafficDrawer({
       >
         <SheetHeader className="pr-12">
           <div className="flex min-w-0 items-start gap-2">
-            <SpaceMark icon={site?.icon} className="mt-0.5 size-5" />
+            {site && (
+              <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center" aria-hidden="true">
+                <SpaceMark
+                  icon={site.icon}
+                  className="size-[18px]"
+                  fallback={<Globe className="size-[18px] text-muted-foreground/60" strokeWidth={1.5} />}
+                />
+              </span>
+            )}
             <SheetTitle className="min-w-0 wrap-anywhere">{site ? titleOf(site) : td.title}</SheetTitle>
           </div>
           <SheetDescription className="sr-only">{td.title}</SheetDescription>
         </SheetHeader>
+        <FormNotice className="mx-4" stale={query.isFetching} attempt={query.errorUpdateCount}>
+          {query.isError && !missing ? (
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              <span>{td.loadFailed}</span>
+              <Button type="button" variant="outline" className="text-foreground" onClick={() => void query.refetch()}>
+                {tc.table.retry}
+              </Button>
+            </span>
+          ) : (
+            ''
+          )}
+        </FormNotice>
         {site ? (
           <Body
             site={site}
@@ -182,16 +203,9 @@ export function TrafficDrawer({
             across={across}
             onTakedown={() => onTakedown(site)}
           />
-        ) : query.isError ? (
-          <div className="space-y-3 px-4 text-sm text-muted-foreground">
-            <p>{missing ? td.notFound : td.loadFailed}</p>
-            {!missing && (
-              <Button type="button" variant="outline" onClick={() => void query.refetch()}>
-                {tc.table.retry}
-              </Button>
-            )}
-          </div>
-        ) : (
+        ) : missing ? (
+          <p className="px-4 text-sm text-muted-foreground">{td.notFound}</p>
+        ) : query.isError ? null : (
           <div className="space-y-3 px-4" aria-busy="true">
             <Skeleton className="h-4 w-1/2" />
             <Skeleton className="h-4 w-3/4" />

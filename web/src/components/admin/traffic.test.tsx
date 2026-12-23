@@ -27,6 +27,7 @@ import {
 import { addTenant, asOrgAdmin, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { resetChartChoice } from './home/TrendChart'
+import { gridOf } from './traffic/TrafficChart'
 
 // The traffic of public sites (docs/api.md, "Traffic of public sites"): the fixture routes, and the page of the spaces
 // that shows it: figures, a chart, the list and one site's drawer.
@@ -165,6 +166,24 @@ describe('the fixture route', () => {
     expect(ids(list('?state=none'))).toEqual(['C'])
   })
 
+  it('gives a name only to what is public under one now, and to what was taken down', () => {
+    const { list } = server((d) => {
+      addSite(d, { id: 'OFF', name: 'off', slug: 'off', on: { 0: [1] } }).publishing.section.site = false
+      addSite(d, { id: 'DIS', name: 'disabled', slug: 'dis', on: { 0: [2] } }).info.disabled = true
+      addSite(d, { id: 'DOWN', name: 'down', slug: 'gone', down: 'site', on: { 0: [3] } })
+      addSite(d, { id: 'ABOVE', name: 'above', slug: 'above', on: { 0: [4] } }).publishing.targets.site = false
+    })
+    const got = list().sites.map((s) => [s.space, s.slug, s.url === ''])
+    expect(got).toEqual([
+      ['ABOVE', 'above', false],
+      ['DOWN', 'gone', false],
+      ['DIS', '', true],
+      ['OFF', '', true],
+    ])
+    expect(ids(list('?state=none')).sort()).toEqual(['DIS', 'OFF'])
+    expect(ids(list('?state=up'))).toEqual(['ABOVE'])
+  })
+
   it('pages by cursor, and refuses what is out of range', () => {
     const { list, get } = server(abc)
     const first = list('?limit=3')
@@ -225,7 +244,7 @@ describe('the figures', () => {
     expect(tile('sent').textContent).toContain(words.more('12%', words.than.today))
     expect(tile('pictures').textContent).toContain(words.less('50%', words.than.today))
     expect(tile('views').textContent).toContain(words.same(words.than.today))
-    expect(tile('downloads').textContent).toContain(words.nothingBefore(words.than.today))
+    expect(tile('downloads').textContent).toContain(words.nothingBefore.today)
     expect(tile('downloads').textContent).not.toContain('%')
     for (const metric of ['sent', 'views', 'pictures', 'downloads']) {
       expect(tile(metric).querySelector('svg'), metric).not.toBeNull()
@@ -258,6 +277,52 @@ describe('the figures', () => {
     expect($$('[data-slot="tile-compare"]')).toEqual([])
   })
 
+  it('takes every figure from one answer of the list', async () => {
+    await open()
+    await listed()
+    expect(queries()).toHaveLength(1)
+    await type($<HTMLInputElement>(`input[aria-label="${words.search}"]`), 'zzz')
+    await settle(() => document.body.textContent!.includes(words.noMatch), 'no match')
+    expect(queries()).toHaveLength(2)
+    await click(byLabel(words.refresh))
+    await settle(() => queries().length === 3, 'read again')
+  })
+
+  const retries = () => $$('button').filter((b) => b.textContent === tc.table.retry)
+
+  it('keeps the numbers when a refresh fails, says so, and offers one retry', async () => {
+    await open(one({ 0: [5] }))
+    await listed()
+    m!.fx.fail('GET', '/api/admin/publishing/traffic', 500, { code: 'internal' }, { times: 1 })
+    await click(byLabel(words.refresh))
+    await settle(() => document.body.textContent!.includes(words.loadFailed), 'said')
+    expect(tile('sent').textContent).toContain(formatBytes(5 * MB))
+    expect(columns()).toHaveLength(30)
+    expect(names()).toEqual(['A'])
+    expect(retries()).toHaveLength(1)
+    await click(retries()[0])
+    await settle(() => !document.body.textContent!.includes(words.loadFailed), 'read')
+    expect(names()).toEqual(['A'])
+  })
+
+  it('keeps the numbers of the period before when the next one cannot be read', async () => {
+    await open(one({ 0: [5], 3: [2] }))
+    await listed()
+    m!.fx.fail('GET', '/api/admin/publishing/traffic', 500, { code: 'internal' }, { times: 1 })
+    await click(radio(words.period, words.periods.days7))
+    await settle(() => document.body.textContent!.includes(words.loadFailed), 'said')
+    expect(tile('sent').textContent).toContain(formatBytes(5 * MB))
+    expect($('[data-slot="traffic-summary"]').textContent).toContain(words.todayNote)
+    expect(names()).toEqual(['A'])
+    // They are the last ones read, and said to be; nothing is on its way, so nothing is busy.
+    expect(document.body.textContent).toContain(words.refreshFailed)
+    expect($$('[aria-busy="true"]')).toEqual([])
+    expect(retries()).toHaveLength(1)
+    await click(retries()[0])
+    await settle(() => tile('sent').textContent!.includes(formatBytes(7 * MB)), 'the 7 days')
+    expect(document.body.textContent).not.toContain(words.loadFailed)
+  })
+
   it('shows terabytes and zero', async () => {
     await open(one({ 0: [3 * 1024 ** 2], 1: [1024] }))
     await listed()
@@ -267,6 +332,28 @@ describe('the figures', () => {
 })
 
 describe('the chart', () => {
+  it('never has a step of its axis read as a thousand of a unit', () => {
+    for (let max = 1; max < 4 * 1024 ** 4; max = Math.ceil(max * 1.07)) {
+      const grid = gridOf(max, true)
+      expect(grid.at(-1)!).toBeGreaterThanOrEqual(max)
+      for (const v of grid) expect(formatBytes(v), `${max}`).not.toMatch(/^1\d{3} /)
+    }
+    expect(gridOf(900 * MB, true).map(formatBytes)).toEqual(['512 MB', '1 GB'])
+  })
+
+  it('tells its parts apart without color, the legend and the tooltip alike', async () => {
+    await open(one({ 0: [10, 3, 2, 5] }))
+    await listed()
+    const marks = (els: Element[]) => els.map((el) => (el as HTMLElement).style.backgroundImage)
+    const bar = marks([...columns()[29].querySelectorAll('[data-part]')])
+    expect(bar[0]).toBe('')
+    expect(bar[1]).toContain('linear-gradient')
+    expect(bar[2]).toContain('radial-gradient')
+    expect(marks($$('[data-slot="chart-legend"] [data-slot="swatch"]'))).toEqual(bar)
+    await click(columns()[29])
+    expect(marks($$('[data-slot="chart-tooltip"] [data-slot="swatch"]'))).toEqual(bar)
+  })
+
   it('has a column a day, its parts stacked, days outside the period dimmed, and says the days are UTC', async () => {
     await open(one({ 0: [10, 3, 2, 5], 1: [1, 1, 1, 1] }))
     await listed()
@@ -358,8 +445,51 @@ describe('the list', () => {
     expect(spark.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
     expect(spark.textContent).toContain(formatBytes(30 * MB))
     expect(row('B').textContent).toContain(words.noAddress)
-    expect(row('B').textContent).toContain(words.noComparison)
+    expect(row('B').textContent).toContain(words.nothingBefore.today)
     expect(document.body.textContent).toContain(tc.pageHelp['spaces/traffic'])
+  })
+
+  it('says in the change what the tiles say for zero and for nothing before', async () => {
+    await open((d) => {
+      addSite(d, { id: 'A', name: 'Alpha', slug: 'alpha', on: { 0: [1], 1: [1] } })
+      addSite(d, { id: 'B', name: 'Beta', slug: 'beta', on: { 0: [1] } })
+    })
+    await listed()
+    expect(row('A').textContent).toContain(words.same(words.than.today))
+    expect(row('B').textContent).toContain(words.nothingBefore.today)
+    expect(row('B').textContent).not.toContain('—')
+  })
+
+  it('says how many sites match, searched for or not', async () => {
+    await open()
+    await listed()
+    const counted = () => $('[data-slot="traffic-count"]').textContent
+    expect(counted()).toContain(words.count(7))
+    await type($<HTMLInputElement>(`input[aria-label="${words.search}"]`), 'handbook')
+    await settle(() => names().length === 1, 'the one')
+    expect(counted()).toContain(words.count(1))
+  })
+
+  it('has the whole name of a site in its title', async () => {
+    const name = 'A rather long name that will not fit on two lines of the column'
+    await open(one({ 0: [1] }, { name }))
+    await listed()
+    expect(row('A').querySelector('button[title]')!.getAttribute('title')).toBe(name)
+  })
+
+  it('shows a globe for an icon whose image cannot be loaded, in the list and the drawer', async () => {
+    await open(one({ 0: [1] }, { icon: { url: '/api/spaces/A/icon' } }))
+    await listed()
+    const broken = async (within: string) => {
+      await act(async () => {
+        $(`${within} img[data-slot="space-icon"]`).dispatchEvent(new Event('error'))
+      })
+      expect($(within).querySelector('svg.lucide-globe'), within).not.toBeNull()
+    }
+    await broken('[data-row="A"]')
+    await click(byText('[data-row="A"] button', 'Alpha'))
+    await settle(() => document.querySelector('[data-slot="traffic-drawer"] img') !== null, 'the drawer')
+    await broken('[data-slot="traffic-drawer"] [data-slot="sheet-header"]')
   })
 
   it('sorts every number column and the name through the server, both ways', async () => {
@@ -569,6 +699,24 @@ describe('one site', () => {
     await opened()
     expect(locationText()).toBe('/admin/spaces/traffic?site=01SPSITE01')
     await click($('[data-testid="back"]'))
+    await settle(() => drawer() === null, 'closed')
+    expect(locationText()).toBe('/admin/spaces/traffic')
+  })
+
+  it('goes back once when closed twice before the address has changed', async () => {
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: { mode: 'accounts', empty: true, data: seedTraffic },
+      entries: ['/elsewhere', '/admin/spaces/traffic'],
+    })
+    await listed()
+    await click(byText('[data-row="01SPSITE01"] button', 'Team handbook'))
+    await opened()
+    const x = drawer()!.querySelector<HTMLElement>('[data-slot="sheet-close"]')!
+    await act(async () => {
+      x.click()
+      x.click()
+    })
     await settle(() => drawer() === null, 'closed')
     expect(locationText()).toBe('/admin/spaces/traffic')
   })

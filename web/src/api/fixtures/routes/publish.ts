@@ -250,7 +250,10 @@ function counted(c: Ctx): Counted[] {
   return d.admin.traffic.flatMap((t): Counted[] => {
     const s = spaces.find((x) => x.info.id === t.space)
     if (!s || (only !== null && tenantOfSpace(s) !== only)) return []
-    const slug = s.publishing.section.slug
+    // A name is given for what is public under it now, and for what was taken down; one that is only kept is not.
+    const cache = d.admin.spaceExtra[t.space]?.storage?.cache
+    const off = !s.publishing.section.site || s.info.disabled || cache === 'archived' || cache === 'restoring'
+    const slug = off && !s.publishing.takenDown ? '' : s.publishing.section.slug
     const info: TrafficSiteInfo = {
       space: t.space,
       name: s.info.name,

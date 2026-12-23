@@ -103,6 +103,8 @@ export interface DataTableProps<T> {
   loading?: boolean
   // The rows shown are of the page before while the next is on its way.
   fetching?: boolean
+  // What is shown is not what was asked for and nothing is on its way (it could not be read): dimmed, not busy.
+  stale?: boolean
   error?: string
   onRetry?: () => void
   empty: ReactNode
@@ -261,6 +263,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     rowLabel,
     loading,
     fetching,
+    stale,
     error,
     onRetry,
     empty,
@@ -736,7 +739,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
       <div
         ref={box}
         hidden={cards}
-        className={`${scrollFadeTouchClass} [--fade-right:0px]! rounded-lg border transition-opacity duration-fast ${fetching ? 'opacity-60' : ''}`}
+        className={`${scrollFadeTouchClass} [--fade-right:0px]! rounded-lg border transition-opacity duration-fast ${fetching || stale ? 'opacity-60' : ''}`}
         aria-busy={fetching || loading || undefined}
       >
         {!cards && (
@@ -804,7 +807,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                         onClick={() => clickSort(c)}
                         aria-label={tc.table.sortBy(c.header)}
                         data-fit
-                        className="-mx-2 inline-flex h-9 pointer-coarse:h-8 pointer-coarse:touch-hit-y max-w-full items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                        className="-mx-2 inline-flex h-9 pointer-coarse:h-8 pointer-coarse:touch-hit-y max-w-[calc(100%+1rem)] items-center gap-1 rounded-md px-2 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
                         <span className="truncate">{c.header}</span>
                         {sortOf(c) === 'ascending' ? (
@@ -845,7 +848,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 {hasLast && (
                   <th
                     scope="col"
-                    className={`sticky right-0 z-10 bg-background bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-0 text-right ${STICKY_SHADE}`}
+                    className={`sticky right-0 z-10 bg-background bg-clip-padding bg-[linear-gradient(color-mix(in_oklab,var(--color-muted)_40%,transparent),color-mix(in_oklab,var(--color-muted)_40%,transparent))] px-1 py-0 text-right ${STICKY_SHADE}`}
                   >
                     <span className="sr-only">{tc.table.actions}</span>
                     {!toolbar && settingsMenu}
@@ -931,7 +934,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       )}
                       {hasLast && (
                         <td
-                          className={`sticky right-0 bg-background bg-[linear-gradient(var(--row-tint,transparent),var(--row-tint,transparent))] px-1 text-right ${STICKY_SHADE}`}
+                          // Its ground ends at its edge: over the line between two rows it would cut the line off.
+                          className={`sticky right-0 bg-background bg-clip-padding bg-[linear-gradient(var(--row-tint,transparent),var(--row-tint,transparent))] px-1 text-right ${STICKY_SHADE}`}
                         >
                           <div className="flex items-center justify-end gap-1">
                             <NarrowContext.Provider value={iconActions}>{actions?.(row)}</NarrowContext.Provider>
@@ -991,7 +995,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
             )}
           </div>
           <Rows
-            className={`divide-y divide-border/60 overflow-hidden rounded-lg border transition-opacity duration-fast ${fetching ? 'opacity-60' : ''}`}
+            className={`divide-y divide-border/60 overflow-hidden rounded-lg border transition-opacity duration-fast ${fetching || stale ? 'opacity-60' : ''}`}
           >
             {busy &&
               Array.from({ length: 5 }, (_, i) => (
