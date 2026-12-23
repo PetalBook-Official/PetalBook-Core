@@ -62,10 +62,57 @@ export interface SpaceInfo {
   pinned?: boolean
   pinnedAt?: string | null
   visitedAt?: string | null
+  // How the space is open to its organization (docs/api.md, "Sharing: a space open to its organization"): the
+  // organization's access is part of what the caller may do; the caller is no member and put it in their list; and what
+  // the organization has now (null: not open). Absent from a server that does not say: not open.
+  viaOrganization?: boolean
+  added?: boolean
+  openTo?: OpenTo
   // Set while a byte or page quota the space counts toward is over: everyone who writes in it is refused (docs/api.md,
   // "Read-only over a quota"). null (or absent, from a server that does not say) when it is not.
   readOnly?: SpaceReadOnly | null
 }
+
+// --- sharing (docs/api.md, "Sharing: a space open to its organization") -------------------------------------------------
+
+// What everyone in the organization may do in a space.
+export type SharingAccess = 'none' | 'read' | 'edit'
+export type OpenTo = 'read' | 'edit' | null
+// What limits the choices: the setting, whose value or rule it is, and that layer's note ('' for none).
+export interface SharingReason {
+  key: string
+  by: 'site' | 'tenant'
+  mode: 'lock' | 'tighten' | 'restrict'
+  note: string
+}
+// GET and PUT /api/spaces/{space}/sharing.
+export interface SpaceSharing {
+  // null for a personal space and for any space of the personal home: it cannot be open.
+  organization: { id: string; name: string } | null
+  // The choice stored for the space, and what counts now.
+  access: SharingAccess
+  inEffect: SharingAccess
+  // The choices the settings leave, in the order none, read, edit; only `inEffect` while the access is forced.
+  allowed: SharingAccess[]
+  reason: SharingReason | null
+  canChange: boolean
+  // An administrator who is not a member: only what is narrower than `access` can be saved.
+  narrowOnly: boolean
+}
+// One space of GET /api/spaces/open; `access` is the caller's own, `listed` says it is in their list already.
+export interface OpenSpace {
+  id: string
+  name: string
+  icon: SpaceIcon | null
+  access: 'read' | 'edit'
+  listed: boolean
+}
+export interface OpenSpaceList {
+  spaces: OpenSpace[]
+  next: string
+}
+// What GET …/members and …/members/effective say of the organization; null while the space is not open to it.
+export type OrganizationAccess = { access: 'read' | 'edit' } | null
 
 // The quota a space is read only over, and whose it is: the first owner's own limit (person) or the organization's
 // total (tenant).
@@ -1387,6 +1434,8 @@ export type ErrorCode =
   | 'tag_changed'
   | 'views_full'
   | 'pin_limit'
+  | 'list_limit'
+  | 'no_organization'
   | 'too_large'
   | 'template_not_found'
   | 'template_limit'
@@ -2440,6 +2489,8 @@ export interface GroupMember {
 export interface MembersResponse {
   members: Member[]
   groups: GroupMember[]
+  // Absent from a server that does not say.
+  organization?: OrganizationAccess
 }
 
 // --- custom roles (docs/api.md, "Custom roles of an organization" and "Space roles") ----------------------------------
@@ -2544,6 +2595,7 @@ export interface EffectiveMember {
 export interface EffectiveMemberList {
   items: EffectiveMember[]
   next: string
+  organization?: OrganizationAccess
 }
 // What a provider does with its groups claim.
 export interface GroupsMapping {
@@ -2593,6 +2645,8 @@ export interface AdminSpace {
   publishing: { slug: string; site: boolean; takenDown: boolean; takenDownBy: HandledBy | null } | null
   // The audited view of the space this session has open; null when there is none (docs/api.md, "Viewing a space").
   view: AdminViewState | null
+  // What the space's organization has now; null while it is not open. Absent from a server that does not say.
+  openTo?: OpenTo
 }
 export interface AdminViewState {
   since: string
@@ -3679,7 +3733,8 @@ export interface MySetting {
   effective: unknown
   space?: { canChange: boolean; inEffect: boolean; source?: 'site' | 'tenant' }
   person?: { canChange: boolean; inEffect: boolean; source?: 'site' | 'tenant' }
-  // storage.assets only: what a person may ask for when they make a space, and whether a lock leaves no choice.
+  // storage.assets, storage.mode and sharing.spaceDefault (as SharingAccess): what a person may ask for when they make a
+  // space, and whether a lock leaves no choice.
   allowed?: string[]
   locked?: boolean
   // storage.mode only: the allowed modes that cannot be used now ("tenant" while the organization has no storage target).
@@ -4473,6 +4528,8 @@ export interface SpaceMovePlan {
   storage: { move: boolean; from: string; to: string; blocked: boolean; bytes: number }
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
   publishing: { off: boolean; site: boolean; githubPages: boolean }
+  // The organization access the move ends ('none': there is none). Absent from a server that does not say.
+  access?: SharingAccess
 }
 export interface SpaceMoveRequest {
   // An organization's id, or `personal`.

@@ -540,6 +540,7 @@ export const securityEn: SecurityMessages = {
       space_member_added: 'Person added to a space',
       space_member_role_changed: "Person's role in a space changed",
       space_member_removed: 'Person removed from a space',
+      space_sharing_changed: 'Organization access to a space changed',
       members_batch: 'People added to a space by file',
       group_members_batch: 'People added to a group by file',
       invites_batch: 'People invited by file',
