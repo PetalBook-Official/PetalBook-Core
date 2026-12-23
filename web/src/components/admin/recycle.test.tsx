@@ -23,7 +23,9 @@ import {
   settle,
   type,
   type FxMounted,
+  press,
 } from '@/testing/harness'
+import { hold } from '@/testing/reopen'
 import { addPerson, addRecycled, addSpace, asTenantAdmin } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -74,9 +76,15 @@ async function openAll(path: string, scene?: (d: FixtureData) => void, setup?: (
   await chooseChip('kind', tg.recycle.kindAll)
 }
 
-async function open(path: string, scene?: (d: FixtureData) => void, setup?: (fx: FxMounted['fx']) => void) {
+async function open(
+  path: string,
+  scene?: (d: FixtureData) => void,
+  setup?: (fx: FxMounted['fx']) => void,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+) {
   m = await mount(routes, {
     signIn: true,
+    delay,
     fixtures: { mode: 'accounts', data: (d) => void scene?.(d) },
     entries: (fx) => {
       setup?.(fx)
@@ -612,6 +620,55 @@ describe('the audited view of a space', () => {
     addSpace(d, '别人的空间', { owner: addPerson(d, 'frank'), outside: true })
   }
 
+  it('keeps the reason when the question is closed, and drops it on Cancel', async () => {
+    await open('/admin/spaces', frank)
+    await settle(() => document.querySelectorAll('tr[data-space]').length === 2, 'spaces')
+    const gone = () => settle(() => document.querySelector('[data-slot="view-dialog"]') === null, 'closed')
+    const ask = async () => {
+      await click(byLabel(ta.spaces.moreFor('别人的空间')))
+      await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the actions')
+      await click(
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+          (e) => e.textContent?.trim() === tg.spaces.view,
+        ),
+      )
+      await settle(() => document.querySelector('[data-slot="view-dialog"]') !== null, 'the dialog')
+    }
+    const reason = () => dlg().querySelector<HTMLTextAreaElement>('textarea')!
+    await ask()
+    await type(reason(), '检查页面')
+    await press(reason(), 'Escape')
+    await gone()
+    await ask()
+    expect(reason().value).toBe('检查页面')
+    await click(buttonIn(dlg(), tg.cancel))
+    await gone()
+    await ask()
+    expect(reason().value).toBe('')
+  })
+
+  it('does not close while the reason is being sent', async () => {
+    const held = hold('POST', /\/view$/)
+    await open('/admin/spaces', frank, undefined, held.delay)
+    await settle(() => document.querySelectorAll('tr[data-space]').length === 2, 'spaces')
+    await click(byLabel(ta.spaces.moreFor('别人的空间')))
+    await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the actions')
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (e) => e.textContent?.trim() === tg.spaces.view,
+      ),
+    )
+    await settle(() => document.querySelector('[data-slot="view-dialog"]') !== null, 'the dialog')
+    const reason = dlg().querySelector<HTMLTextAreaElement>('textarea')!
+    await type(reason, '检查页面')
+    await click(buttonIn(dlg(), tg.view.start))
+    await press(reason, 'Escape')
+    expect(document.querySelector('[data-slot="view-dialog"]')).not.toBeNull()
+    expect(buttonIn(dlg(), tg.cancel)!.disabled).toBe(true)
+    await held.release()
+    await settle(() => document.querySelector('[data-slot="view-dialog"]') === null, 'closed once open')
+  })
+
   it('asks why from the list, records it, and opens the space read only under a banner that says so', async () => {
     await open('/admin/spaces', frank)
     await settle(() => document.querySelectorAll('tr[data-space]').length === 2, 'spaces')
@@ -641,6 +698,8 @@ describe('the audited view of a space', () => {
     // Ending the view closes the space again.
     await click(buttonIn(document.querySelector('[data-slot="admin-view-banner"]'), tg.view.end))
     await settle(() => document.querySelector('[data-slot="admin-view-gate"]') !== null, 'the gate again')
+    // What was sent is not offered again.
+    expect(document.querySelector<HTMLTextAreaElement>('[data-slot="view-form"] textarea')!.value).toBe('')
     expect(requests('DELETE', `/api/admin/spaces/${space}/view`)).toHaveLength(1)
   })
 })

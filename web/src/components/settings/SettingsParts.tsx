@@ -1,5 +1,5 @@
 import { Rows } from '@/components/ui/motion'
-import { useId, type ReactNode } from 'react'
+import { createContext, useContext, useId, type ReactNode } from 'react'
 import {
   ArrowDownUp,
   Gauge,
@@ -27,6 +27,10 @@ import { CARD_EDGE, SECTION_BODY, SETTING_ROW, SETTING_ROW_INLINE, SETTING_ROW_S
 // look the same everywhere: a heading with a rule under it, then rows of
 // "name + one line of help + the control on the right".
 
+// The name in the bar of a page in a narrow window (null: the page has no such bar). A section of the same name does not
+// say it again under it.
+export const PageName = createContext<string | null>(null)
+
 export function SettingsSection({
   title,
   children,
@@ -48,19 +52,32 @@ export function SettingsSection({
 }) {
   const auto = useId()
   const headingId = id ?? auto
+  const said = useContext(PageName) === title
+  const line = !said || !!help || !!actions
   return (
-    <section aria-labelledby={headingId} className={`grid grid-cols-1 gap-3 ${SECTION_BODY}`}>
-      <div className="grid gap-0.5 border-b pb-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold">
-            {icon}
-            {title}
-          </h3>
-          {help && <HelpPopover>{help}</HelpPopover>}
-          {actions && <div className="ml-auto shrink-0">{actions}</div>}
+    <section
+      id={said ? headingId : undefined}
+      aria-label={said ? title : undefined}
+      aria-labelledby={said ? undefined : headingId}
+      className={`grid grid-cols-1 gap-3 ${SECTION_BODY}`}
+    >
+      {(line || description) && (
+        <div className={`grid gap-0.5 ${said ? '' : 'border-b pb-2'}`}>
+          {line && (
+            <div className="flex items-center justify-between gap-2">
+              {!said && (
+                <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold">
+                  {icon}
+                  {title}
+                </h3>
+              )}
+              {help && <HelpPopover>{help}</HelpPopover>}
+              {actions && <div className="ml-auto shrink-0">{actions}</div>}
+            </div>
+          )}
+          {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>
-        {description && <p className="text-xs text-muted-foreground">{description}</p>}
-      </div>
+      )}
       {/* A column, so that what opens or closes in a section (ui/motion, Reveal) takes its gap with it. */}
       <div className="flex min-w-0 flex-col gap-3">{children}</div>
     </section>

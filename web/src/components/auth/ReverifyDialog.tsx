@@ -15,6 +15,7 @@ import {
 import { Steps } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { keepMadeFor } from '@/lib/currentTenant'
+import { leaveBy } from '@/lib/layers'
 import { ts } from '@/i18n/signin'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
@@ -30,7 +31,7 @@ import { canUsePasskeys, inShell } from '@/lib/shell'
 // provider, signing in again.
 
 // Leaving the app to sign in again: a navigation, which a test replaces.
-export const reverifyLeave = { to: (url: string) => window.location.assign(url) }
+export const reverifyLeave = { to: (url: string) => leaveBy(() => window.location.assign(url)) }
 
 // The clock, once a second while a deadline is still ahead (a cool-down, the wait before a new code), else still.
 function useNow(...deadlines: number[]): number {
@@ -55,7 +56,6 @@ function useNow(...deadlines: number[]): number {
 
 // How long before a new code may be asked for from this dialog (the server allows five an hour).
 const RESEND_AFTER_MS = 30_000
-const touch = 'h-11 sm:h-10'
 const field = 'h-11 sm:h-9'
 
 const here = () => `${window.location.pathname}${window.location.search}${window.location.hash}`
@@ -199,7 +199,7 @@ export function ReverifyDialog({
               {has('passkey') && (
                 <Button
                   type="button"
-                  className={`${touch} w-full`}
+                  className="self-end justify-self-end"
                   busy={busy === 'passkey'}
                   disabled={busy !== null}
                   onClick={() => void presentPasskey()}
@@ -229,7 +229,7 @@ export function ReverifyDialog({
                     />
                     <Button
                       type="submit"
-                      className={touch}
+                      className="self-end"
                       busy={busy === 'password'}
                       disabled={busy !== null || !password || cooling}
                     >
@@ -244,7 +244,7 @@ export function ReverifyDialog({
                   <Button
                     type="button"
                     variant="outline"
-                    className={`${touch} w-full`}
+                    className="self-end justify-self-end"
                     busy={busy === 'send'}
                     disabled={busy !== null || cooling}
                     onClick={() => void sendCode()}
@@ -265,7 +265,7 @@ export function ReverifyDialog({
                           key={p.slug || p.start}
                           type="button"
                           variant={signInOnly ? 'default' : 'outline'}
-                          className={`${touch} w-full`}
+                          className="self-end justify-self-end"
                           disabled={busy !== null}
                           onClick={() => void signInAgain(p.start)}
                         >
@@ -276,7 +276,7 @@ export function ReverifyDialog({
                       <Button
                         type="button"
                         variant={signInOnly ? 'default' : 'outline'}
-                        className={`${touch} w-full`}
+                        className="self-end justify-self-end"
                         disabled={busy !== null}
                         onClick={() => void signInAgain()}
                       >
@@ -308,17 +308,16 @@ export function ReverifyDialog({
               />
               <Button
                 type="submit"
-                className={touch}
+                className="self-end"
                 busy={busy === 'code'}
                 disabled={busy !== null || code.length !== 6 || cooling}
               >
                 {busy === 'code' ? tr.verifying : tr.codeSubmit}
               </Button>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 <Button
                   type="button"
                   variant="outline"
-                  className={`${touch} flex-1`}
                   disabled={busy !== null || resendAt > now || cooling}
                   onClick={() => void sendCode()}
                 >
@@ -327,7 +326,6 @@ export function ReverifyDialog({
                 <Button
                   type="button"
                   variant="ghost"
-                  className={`${touch} flex-1`}
                   disabled={busy !== null}
                   onClick={() => {
                     setStep('choose')
@@ -344,7 +342,7 @@ export function ReverifyDialog({
           </FormNotice>
         </Steps>
         <DialogFooter>
-          <Button type="button" variant="outline" className={touch} onClick={onCancel}>
+          <Button type="button" variant="outline" onClick={onCancel}>
             {tr.cancel}
           </Button>
         </DialogFooter>

@@ -26,6 +26,9 @@ export function installFakeShell(
     // What a call answers with, by its name (none: nothing).
     answers?: Record<string, unknown>
     platform?: 'desktop' | 'ios' | 'android'
+    // What the page keeps clear once it has asked for the whole window (`statusbar.share`), as a phone's app sends it.
+    // Before that the page is inside the safe area, and only what is at its bottom is told.
+    insets?: { top: number; right: number; bottom: number; left: number; [more: string]: unknown }
   } = {},
 ): FakeShell {
   const calls: FakeShell['calls'] = []
@@ -50,6 +53,13 @@ export function installFakeShell(
     window.innerWidth = after
   }
   area(options.controls ?? 'right')
+  // The last insets told: who comes later hears them at once.
+  let told: unknown
+  const emit = (name: string, payload?: unknown) => {
+    if (name === 'insets') told = payload
+    listeners.get(name)?.forEach((h) => h(payload))
+  }
+  if (options.insets) told = { top: 0, right: 0, bottom: options.insets.bottom, left: 0 }
   Object.defineProperty(navigator, 'windowControlsOverlay', { configurable: true, value: overlay })
   ;(window as { petalbookShell?: unknown }).petalbookShell = {
     bridge: options.bridge ?? 1,
@@ -61,19 +71,21 @@ export function installFakeShell(
     call: (name: string, payload?: unknown) => {
       calls.push({ name, payload })
       if (options.reject) return Promise.reject({ code: 'failed', message: 'no' })
+      if (name === 'statusbar.share' && options.insets) emit('insets', options.insets)
       if (name === 'menu.popup') return new Promise<void>((done) => menus.push(done))
       return Promise.resolve(options.answers?.[name])
     },
     on: (name: string, handler: (p: unknown) => void) => {
       const set = listeners.get(name) ?? new Set()
       listeners.set(name, set.add(handler))
+      if (name === 'insets' && told) handler(told)
       return () => set.delete(handler)
     },
   }
   return {
     calls,
     area,
-    emit: (name, payload) => listeners.get(name)?.forEach((h) => h(payload)),
+    emit,
     closeMenu: async () => {
       menus.forEach((done) => done())
       menus = []

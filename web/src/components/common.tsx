@@ -1,8 +1,10 @@
-import { useSyncExternalStore } from 'react'
-import { Copy, Loader2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { CloudOff, Copy, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { cn } from 'cn'
 import { ApiError } from '@/api/client'
 import { connection } from '@/api/exchange'
+import { LargeLogo } from '@/components/brand/Logo'
 import { Button } from '@/components/ui/button'
 import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -10,6 +12,9 @@ import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
 import { ownClientName, webBuild } from '@/lib/clientInfo'
 import { tcn } from '@/i18n/connection'
+import { awayNotice } from '@/lib/awayNotice'
+import type { AwayCause } from '@/lib/connection'
+import { isLost } from '@/lib/failure'
 
 export function PageFallback() {
   return (
@@ -34,43 +39,186 @@ export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={`size-4 animate-spin ${className ?? ''}`} />
 }
 
+// The room a failure takes. `screen`: nothing else is there at all. `page`: in place of a page that could not be
+// read, under its bar. `list`: in place of what a page lists. `part`: a panel, a dialog, a section among others.
+type Place = 'screen' | 'page' | 'list' | 'part'
+
+const PLACE: Record<Place, string> = {
+  // Lowest heights only: large text and a low window scroll.
+  screen: 'min-h-svh gap-6 py-8',
+  page: 'min-h-[calc(100svh-var(--topbar-h)-var(--bottom-inset)-1rem)] gap-5 py-6',
+  // Down to the foot of the window, less the column's own padding: the middle is then about that of a page.
+  list: 'min-h-[calc(100svh-var(--above,4.5rem)-var(--bottom-inset)-2rem)] gap-5 py-8',
+  part: 'gap-4 py-16',
+}
+// How long the notice stays as it was after the connection is back, for what failed to be asked again.
+const RETURNING_MS = 1000
+
+// Whether the system says there is no network. It only picks what is said; whether PetalBook can be reached is the
+// pings' to decide. So once the system takes it back, the words stay until a ping has failed all the same: what comes
+// back meanwhile takes the notice away without another reason in between.
+function useSystemOffline() {
+  const [offline, setOffline] = useState(() => navigator.onLine === false)
+  useEffect(() => {
+    let stop: (() => void) | undefined
+    const release = () => {
+      stop?.()
+      stop = undefined
+    }
+    const gone = () => {
+      release()
+      setOffline(true)
+    }
+    const came = () => {
+      release()
+      if (connection.state() !== 'away') return setOffline(false)
+      stop = connection.onTrouble(() => {
+        release()
+        setOffline(false)
+      })
+    }
+    window.addEventListener('offline', gone)
+    window.addEventListener('online', came)
+    return () => {
+      release()
+      window.removeEventListener('offline', gone)
+      window.removeEventListener('online', came)
+    }
+  }, [])
+  return offline
+}
+
+// The reason why PetalBook cannot be reached, while that is why this failed: nothing was thrown, or a read got no
+// answer. A refusal or a fault that is on screen meanwhile is its own reason.
+function useAway(error: unknown): AwayCause | null {
+  useSyncExternalStore(connection.subscribe, () => `${connection.state()} ${connection.cause()}`)
+  const cause = connection.cause()
+  const lost = isLost(error)
+  const away = cause !== null && (error === undefined || error === null || lost) ? cause : null
+  // The connection is back one frame before what failed is on its way again: the notice does not change in between.
+  const [held, setHeld] = useState<AwayCause | null>(null)
+  if (away && held !== away) setHeld(away)
+  const returning = !away && cause === null && lost && held !== null
+  useEffect(() => {
+    if (!returning) return
+    const timer = setTimeout(() => setHeld(null), RETURNING_MS)
+    return () => clearTimeout(timer)
+  }, [returning])
+  return away ?? (returning ? held : null)
+}
+
 export function ErrorState({
   message,
   onRetry,
   error,
+  place = 'part',
+  more,
 }: {
   message: string
   onRetry?: () => void
   // What was thrown, which every caller passes on (errorState.test): one that is not the server's or the network's
   // answer is a fault of the interface (lib/appReady).
   error?: unknown
+  place?: Place
+  // Another way on than trying again, for a failure that is not the connection's.
+  more?: ReactNode
 }) {
-  // While PetalBook cannot be reached that is the reason, as the last look at the connection says it.
-  useSyncExternalStore(connection.subscribe, () => `${connection.state()} ${connection.cause()}`)
-  const cause = connection.cause()
-  const reason = cause && tcn.whole(tcn.reach[cause].title, tcn.reach[cause].body)
+  const away = useAway(error)
+  const offline = useSystemOffline()
+  const unanswered = away === 'none'
+  const reason = away && tcn.reach[unanswered && offline && place !== 'screen' ? 'offline' : away]
+  const title = reason && (place === 'screen' ? tcn.reach.none.title : reason.title)
+  const body =
+    reason &&
+    (unanswered && place === 'page' ? tcn.notKept : unanswered && place === 'screen' ? tcn.screen : reason.body)
+  // A lost read's own text names the reason it had then.
+  const stale = !away && isLost(error) && Object.values(tcn.reach).some((r) => message.includes(r.title))
+
+  // The label at the bottom of the window is silent while this says it (lib/awayNotice).
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => (away && box.current ? awayNotice.watch(box.current) : undefined), [away])
+  // What a list stands under differs from page to page.
+  useLayoutEffect(() => {
+    if (place !== 'list' || !box.current) return
+    box.current.style.setProperty('--above', `${box.current.getBoundingClientRect().top + window.scrollY}px`)
+  })
+
+  const button = useRef<HTMLButtonElement>(null)
+  const [busy, setBusy] = useState(false)
+  // Tries that reached nothing: the words come in again, so that the press is seen to have been answered.
+  const [tries, setTries] = useState(0)
+  const retry = async () => {
+    if (connection.state() !== 'away') {
+      connection.check(true)
+      return onRetry?.()
+    }
+    // What is asked while nothing answers only fails again, and takes the notice away meanwhile.
+    setBusy(true)
+    const reached = await connection.knock(true)
+    setBusy(false)
+    if (reached) onRetry?.()
+    else setTries((n) => n + 1)
+  }
+
+  const Title = place === 'screen' ? 'h1' : place === 'part' ? 'p' : 'h2'
+  const large = place !== 'part'
   return (
     <div
+      ref={box}
       data-slot="error-state"
       data-fault={(error !== undefined && error !== null && !(error instanceof ApiError)) || undefined}
-      className="flex flex-col items-center gap-3 px-4 py-16 text-center"
+      className={cn(
+        'box-border flex flex-col items-center justify-center px-4 text-center',
+        PLACE[place],
+        away && place === 'part' && 'py-8',
+      )}
     >
-      <div className="max-w-md space-y-1 text-sm text-muted-foreground">
-        <p>{message}</p>
-        {reason && !message.includes(reason) && <p>{reason}</p>}
+      <div key={`${away !== null} ${tries}`} className="pb-fade flex flex-col items-center">
+        {place === 'screen' ? (
+          <LargeLogo className="mb-6 size-19" />
+        ) : (
+          away && (
+            <CloudOff
+              aria-hidden="true"
+              strokeWidth={1.6}
+              className={cn('text-muted-foreground', large ? 'mb-3 size-8' : 'mb-2 size-5')}
+            />
+          )
+        )}
+        {title ? (
+          <>
+            <Title
+              className={cn('text-balance', place === 'screen' ? 'text-xl font-semibold' : 'font-semibold', {
+                'text-sm font-medium': place === 'part',
+              })}
+            >
+              {title}
+            </Title>
+            <p className="mt-1.5 max-w-xs text-sm text-balance text-muted-foreground">{body}</p>
+          </>
+        ) : (
+          <p className="max-w-md text-sm text-muted-foreground">{stale ? tcn.part : message}</p>
+        )}
       </div>
       {error instanceof ApiError && error.request && <RequestDetails error={error} number={error.request} />}
-      {onRetry && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            connection.check(true)
-            onRetry()
-          }}
-        >
-          {t.list.retry}
-        </Button>
+      {(onRetry || (more && !away)) && (
+        // Outside what is keyed above: the button that was pressed stays, with the focus.
+        <div className="pb-fade flex flex-col items-center gap-3">
+          {onRetry && (
+            <Button
+              ref={button}
+              variant="outline"
+              size={large ? 'lg' : 'sm'}
+              className={cn(large && 'px-5')}
+              busy={busy ? t.common.loading : undefined}
+              focusableWhenDisabled
+              onClick={() => void retry()}
+            >
+              {t.list.retry}
+            </Button>
+          )}
+          {!away && more}
+        </div>
       )}
     </div>
   )

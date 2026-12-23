@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
@@ -41,9 +42,11 @@ async function draw() {
   root = createRoot(host)
   await act(async () =>
     root.render(
-      <SidebarProvider open>
-        <WindowButtons where="sidebar" />
-      </SidebarProvider>,
+      <MemoryRouter>
+        <SidebarProvider open>
+          <WindowButtons where="sidebar" />
+        </SidebarProvider>
+      </MemoryRouter>,
     ),
   )
 }

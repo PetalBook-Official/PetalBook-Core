@@ -15,6 +15,7 @@ import {
   parentOf,
   planDrop,
   type FileItem,
+  trailStages,
 } from './folders'
 
 const list = [
@@ -193,5 +194,24 @@ describe('acting on a selection', () => {
     ).toBe(4)
     expect(pagesInside([{ kind: 'folder', path: 'a/b' }, { kind: 'folder', path: 'z' }, p('x')], index)).toBe(7)
     expect(pagesInside([p('x')], index)).toBe(0)
+  })
+})
+
+describe('what a path gives up where it does not fit', () => {
+  const shown = (levels: string[], narrow = false) =>
+    trailStages(levels, narrow).map(({ start, hidden, end }) =>
+      [...start, ...(hidden.length ? [`…(${hidden.join('')})`] : []), ...end].join(' '),
+    )
+
+  it('first the levels in the middle, then all above the current folder; its name never', () => {
+    expect(shown(['s', 'a', 'b', 'c', 'd'])).toEqual(['s …(ab) c d', 's …(abc) d', '…(sabc) d'])
+    expect(shown(['s', 'a', 'b'])).toEqual(['s a b', 's …(a) b', '…(sa) b'])
+    expect(shown(['s', 'a'])).toEqual(['s a', '…(s) a'])
+    expect(shown(['s'])).toEqual(['s'])
+  })
+
+  it('starts from the current folder alone in a narrow page', () => {
+    expect(shown(['s', 'a', 'b'], true)).toEqual(['…(sa) b'])
+    expect(shown(['s'], true)).toEqual(['s'])
   })
 })

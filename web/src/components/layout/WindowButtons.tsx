@@ -60,7 +60,7 @@ function Group({ where }: { where: Row }) {
     <div data-slot="window-buttons" data-stands="all" className={GROUP}>
       {/* Each of the two is drawn in the row that has it: with controls at the right, not in the top bar of an open sidebar. */}
       <AppMenuButton where={where} className={SIZE} />
-      <SidebarToggle where={where} className={SIZE} />
+      <SidebarToggle where={where} className={SIZE} always />
       <HistoryButtons />
     </div>
   )

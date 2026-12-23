@@ -1,8 +1,11 @@
 import { useCallback } from 'react'
+import { useLocation } from 'react-router'
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { has } from '@/lib/shell'
 import { EASE, flow, motionOk } from '@/lib/motion'
+import { isDocumentPath, isFolderPath } from '@/lib/navEntries'
 import { t } from '@/i18n'
+import { justWentBack } from './BackButton'
 
 // The button that opens and closes the sidebar lives in two places: in the
 // sidebar's own header, and in the page's top bar while the sidebar is out of
@@ -14,16 +17,16 @@ const hand = () => {
   setTimeout(() => (refocus = false), 300)
 }
 
-// On a touch screen the two are two states that are told apart at a glance: shut, it is a button of the bar like the bell;
+// On a touch screen the two are two states that are told apart at a glance: shut, it floats in the bar like the bell;
 // open, it is on, in the color of the theme. A mouse has one look for both.
 type Where = 'sidebar' | 'topbar'
 const LOOK: Record<Where, string> = {
   topbar:
-    'pointer-coarse:rounded-lg pointer-coarse:border-input pointer-coarse:bg-background pointer-coarse:max-sm:border-transparent',
+    'bar-button pointer-coarse:rounded-lg pointer-coarse:border-input pointer-coarse:bg-background pointer-coarse:max-sm:border-transparent',
   // (`&&&&&`: it stays on under a mouse too, on a touch screen that has one; the plain button's hover is stronger than one
   // class.)
   sidebar:
-    'pointer-coarse:rounded-lg pointer-coarse:[&&&&&]:bg-primary/14 pointer-coarse:[&&&&&]:hover:bg-primary/20 pointer-coarse:[&&&&&]:text-primary',
+    'pointer-coarse:rounded-full pointer-coarse:[&&&&&]:bg-primary/14 pointer-coarse:[&&&&&]:hover:bg-primary/20 pointer-coarse:[&&&&&]:text-primary',
 }
 // The plain button is filled while what it opened is there, which is for menus: the sidebar stays open, and to a mouse its
 // button looks as it does shut, also under the pointer.
@@ -37,7 +40,7 @@ const SIZE: Record<Where, string> = {
 // How it stood as it left, for the other one that takes its place in the same change of the page: that one goes on from
 // there, with its colors and from its place.
 let left: { where: Where; at: number; x: number; look: Keyframe } | null = null
-const LOOKS = ['color', 'backgroundColor', 'borderColor'] as const
+const LOOKS = ['color', 'backgroundColor', 'borderColor', 'boxShadow'] as const
 const moves = () => motionOk() && window.matchMedia('(pointer: coarse)').matches
 
 function goOn(el: HTMLButtonElement, where: Where) {
@@ -49,10 +52,21 @@ function goOn(el: HTMLButtonElement, where: Where) {
   flow(el, { ...from.look, translate: `${by}px 0` }, { ease: EASE.move })
 }
 
-export function SidebarToggle({ where, className }: { where: Where; className?: string }) {
+export function SidebarToggle({
+  where,
+  className,
+  always,
+}: {
+  where: Where
+  className?: string
+  // In the group of a window's buttons it is there on every page.
+  always?: boolean
+}) {
   const { isMobile, state, openMobile } = useSidebar()
-  // A phone's shell that draws the bar has no drawer: what is in it is on Home and on "Me" too.
-  const drawer = isMobile && !has('nav.bar')
+  const { pathname } = useLocation()
+  // A phone's shell that draws the bar has no drawer: what is in it is on Home and on "Me" too. Nor has a document or
+  // a folder, which has Back there (TopBar).
+  const drawer = isMobile && !has('nav.bar') && (!!always || !(isDocumentPath(pathname) || isFolderPath(pathname)))
   const visible =
     where === 'sidebar' ? !isMobile && state === 'expanded' : drawer || (!isMobile && state === 'collapsed')
   // Takes focus when it appears because the other one was just clicked.
@@ -83,6 +97,11 @@ export function SidebarToggle({ where, className }: { where: Where; className?: 
       aria-expanded={isMobile ? openMobile : state === 'expanded'}
       className={`${PLAIN} ${LOOK[where]} ${className ?? SIZE[where]}`}
       onClick={hand}
+      // The second press of a double press on Back lands here on a phone: it is not a press of this button. (The
+      // keyboard's has no count.)
+      onClickCapture={(e) => {
+        if (where === 'topbar' && isMobile && e.detail > 0 && justWentBack()) e.stopPropagation()
+      }}
     />
   )
 }

@@ -27,11 +27,14 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { BarStrip } from '@/components/layout/BarStrip'
+import { underWindow } from '@/lib/scrolledUnder'
 import { Arrive, Reveal, useOpening } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ErrorState, Spinner } from '@/components/common'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useLayer } from '@/lib/layers'
 import { useMainBelow } from '@/hooks/use-main-width'
 import { absoluteTime, clockTime, shortDate } from '@/lib/time'
 import { t } from '@/i18n'
@@ -258,6 +261,8 @@ export default function HistoryMode({
     onSpan(stops[next][0])
   }
 
+  // So does the phone's back.
+  useLayer(true, onClose)
   // Escape leaves history (a dialog or the list sheet handles its own first).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -337,7 +342,7 @@ export default function HistoryMode({
     <div className="flex min-h-0 flex-1">
       <div className="min-w-0 flex-1">
         {/* Only this row stays in view: on a phone there is no room for more. */}
-        <div className="sticky top-(--topbar-h) z-20 border-b bg-background/95 backdrop-blur">
+        <BarStrip under={underWindow} className="bar-clear sticky top-(--topbar-h) z-20 bg-background/95 backdrop-blur">
           <div className={`${HISTORY_COLUMN} flex items-center gap-2 py-2`}>
             <Button variant="outline" size="sm" onClick={onClose}>
               <ArrowLeft />
@@ -381,7 +386,7 @@ export default function HistoryMode({
               </Button>
             )}
           </div>
-        </div>
+        </BarStrip>
 
         {/* While the versions are read the choices have their room, on as many lines as they take, and are not there. */}
         {(status === 'ok' || status === 'loading') && (

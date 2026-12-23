@@ -157,7 +157,8 @@ describe('Usage in the account settings', () => {
 
   it('does not exist in single-user mode', async () => {
     await open(undefined, { mode: 'single' })
-    expect(text()).not.toContain(tu.account.title)
+    // Until the session is read the page has the name of its address.
+    await settle(() => !text().includes(tu.account.title), 'the section they have')
     expect(m!.requests.filter((r) => r.url === '/api/account/usage')).toEqual([])
   })
 

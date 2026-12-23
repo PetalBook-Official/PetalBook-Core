@@ -3,12 +3,14 @@
 // 50 at a time.
 
 import { LIST_COLUMN } from '@/components/layout/frames'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useRef } from 'react'
 import { NavLink } from 'react-router'
 import { Folder } from 'lucide-react'
 import { useActiveSpace, useTree, useUrls } from '@/api/hooks'
 import { ErrorState } from '@/components/common'
+import { isLost } from '@/lib/failure'
 import { ListSkeleton } from '@/components/skeletons'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
@@ -21,6 +23,7 @@ import { t } from '@/i18n'
 import { Rows } from '@/components/ui/motion'
 
 export default function AllFoldersPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
   const urls = useUrls()
   const { id: space, spaces } = useActiveSpace()
   const tree = useTree()
@@ -33,8 +36,15 @@ export default function AllFoldersPage() {
 
   let body
   if (tree.isPending) body = <ListSkeleton />
-  else if (tree.isError)
-    body = <ErrorState error={tree.error} message={t.allFolders.loadFailed} onRetry={() => void tree.refetch()} />
+  else if (tree.isError && (!tree.data || !isLost(tree.error)))
+    body = (
+      <ErrorState
+        place="list"
+        error={tree.error}
+        message={t.allFolders.loadFailed}
+        onRetry={() => void tree.refetch()}
+      />
+    )
   else if (all.length === 0)
     body = <p className="py-16 text-center text-sm text-muted-foreground">{t.allFolders.empty}</p>
   else
@@ -71,12 +81,19 @@ export default function AllFoldersPage() {
   return (
     <>
       <TopBar>
-        <BarTitle icon={PAGE_ICONS.folders}>{t.allFolders.title}</BarTitle>
+        <BarTitle icon={PAGE_ICONS.folders} of={heading}>
+          {t.allFolders.title}
+        </BarTitle>
         {tree.data && (
-          <span className="pb-fade shrink-0 text-xs text-muted-foreground">{t.allFolders.summary(all.length)}</span>
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground max-md:hidden">
+            {t.allFolders.summary(all.length)}
+          </span>
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-folders-page">
+        <PageHeading ref={heading} counted note={tree.data && t.allFolders.summary(all.length)}>
+          {t.allFolders.title}
+        </PageHeading>
         {body}
       </div>
     </>

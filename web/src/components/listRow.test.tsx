@@ -75,11 +75,9 @@ async function open(path: string) {
   await settle(() => rows().length >= 3, 'the rows')
 }
 async function choose(...ds: Detail[]) {
-  await click(
-    [...document.querySelectorAll('header button[aria-haspopup="menu"]')].find((b) =>
-      [t.editor.more, t.view.label].includes(b.getAttribute('aria-label') ?? ''),
-    ),
-  )
+  // "…"; where the bar has folded to one button, that one, which has the views' name.
+  const menu = (label: string) => document.querySelector(`header button[aria-haspopup="menu"][aria-label="${label}"]`)
+  await click(menu(t.editor.more) ?? menu(t.view.label))
   await settle(() => document.querySelector('[data-detail]') !== null, 'the choices')
   for (const d of ds) await click(document.querySelector(`[data-detail="${d}"]`))
 }

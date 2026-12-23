@@ -623,6 +623,10 @@ export class SaveController {
   get state(): SaveState {
     return this.snapshot.state
   }
+  // When what the server has was last written: the draft while it holds one, else the file.
+  get savedAt(): string {
+    return this.serverDraft?.updated ?? this.file.updated
+  }
   // The file as the server has it. While the text is on an older rev of it, with the header of that one: what is shown
   // and edited goes with the text, and what others wrote is shown when the text has it too.
   get page(): Page {
@@ -1038,6 +1042,8 @@ export class SaveController {
   retry(): Promise<void> {
     this.authLost = false
     this.backoffUntil = 0
+    // At once, also where text typed since the failure waits for its own time.
+    this.clearTimer()
     if (this.retryCommit) this.wantCommit = true
     return this.kick()
   }

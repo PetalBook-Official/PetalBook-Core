@@ -102,12 +102,11 @@ export function SecretsSection({ tenant, name }: { tenant?: string; name?: strin
                 )}
               </div>
               {!managed && (
-                <div className="flex min-w-0 flex-col gap-2 @xl:flex-row">
+                <div className="flex min-w-0 flex-wrap gap-2">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="@max-xl:w-full"
                     aria-label={ts.replaceFor(nameOf(s.name))}
                     disabled={gated}
                     onClick={() => setReplacing(s)}
@@ -120,7 +119,6 @@ export function SecretsSection({ tenant, name }: { tenant?: string; name?: strin
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="@max-xl:w-full"
                       aria-label={ts.clearFor(nameOf(s.name))}
                       onClick={() => setClearing(s)}
                     >

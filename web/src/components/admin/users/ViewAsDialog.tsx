@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client'
 import { approvalOf, safeguardsApi } from '@/api/safeguards'
 import type { ViewAsStart } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
+import { useTenant } from '@/components/layout/TenantProvider'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,6 +19,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useInScope } from '@/lib/scopedClient'
 import { browserAddress } from '@/lib/orgAddress'
+import { dropKept, useKept } from '@/lib/kept'
 import { viewAsEntry } from '@/lib/viewAs'
 import { absoluteTime } from '@/lib/time'
 import { tc } from '@/i18n/console'
@@ -52,7 +54,8 @@ export function ViewAsDialog({
   pollMs?: number
 }) {
   const inScope = useInScope()
-  const [reason, setReason] = useState('')
+  const form = `view-as:${useTenant().current}:${user}:`
+  const [reason, setReason] = useKept(`${form}reason`, '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [phase, setPhase] = useState<Phase>({ at: 'form' })
@@ -64,6 +67,7 @@ export function ViewAsDialog({
 
   // What a started or waiting answer leads to. `tab` is the window made for the click that sent it, when there was one.
   const arrived = (view: ViewAsStart, tab: Window | null) => {
+    dropKept(form)
     if ('state' in view) {
       tab?.close()
       setPhase({ at: 'waiting', startsAt: view.startsAt })
@@ -157,8 +161,9 @@ export function ViewAsDialog({
   }
 
   const idle = phase.at === 'form'
+  // Not while the reason is being sent: opened again it would offer it to be sent a second time.
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open asks onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent sheet className="sm:max-w-md" data-slot="view-as-dialog">
         {idle ? (
           <form onSubmit={(e) => void start(e)} className="grid min-w-0 gap-4">
@@ -179,7 +184,15 @@ export function ViewAsDialog({
             </div>
             <FormNotice>{error}</FormNotice>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  dropKept(form)
+                  onClose()
+                }}
+              >
                 {tc.person.viewAsDialog.cancel}
               </Button>
               <Button type="submit" disabled={!ok || busy}>

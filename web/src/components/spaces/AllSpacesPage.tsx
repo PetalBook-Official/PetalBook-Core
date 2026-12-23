@@ -3,7 +3,7 @@
 // so the search is done here, and the rows are drawn 50 at a time.
 
 import { LIST_COLUMN } from '@/components/layout/frames'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Book, BookmarkMinus, Pin } from 'lucide-react'
 import { toast } from 'sonner'
@@ -15,7 +15,9 @@ import { tsh } from '@/i18n/sharing'
 import { OpenSpaces } from './OpenSpaces'
 import type { SpaceInfo } from '@/api/types'
 import { ErrorState } from '@/components/common'
+import { isLost } from '@/lib/failure'
 import { ListSkeleton } from '@/components/skeletons'
+import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { TopBar } from '@/components/layout/TopBar'
@@ -33,6 +35,7 @@ import { usePinToggle } from './usePinToggle'
 import { Rows, useOpening } from '@/components/ui/motion'
 
 export default function AllSpacesPage() {
+  const heading = useRef<HTMLHeadingElement>(null)
   const spaces = useSpaces()
   const { current, places } = useTenant()
   const togglePin = usePinToggle()
@@ -54,8 +57,15 @@ export default function AllSpacesPage() {
 
   let body
   if (spaces.isPending) body = <ListSkeleton toolbar="field" />
-  else if (spaces.isError)
-    body = <ErrorState error={spaces.error} message={spaces.error.message} onRetry={() => void spaces.refetch()} />
+  else if (spaces.isError && (!spaces.data || !isLost(spaces.error)))
+    body = (
+      <ErrorState
+        place="list"
+        error={spaces.error}
+        message={spaces.error.message}
+        onRetry={() => void spaces.refetch()}
+      />
+    )
   else
     body = (
       <>
@@ -91,14 +101,23 @@ export default function AllSpacesPage() {
   return (
     <>
       <TopBar>
-        <BarTitle icon={PAGE_ICONS.spaces}>{t.spaces.allSpaces}</BarTitle>
+        <BarTitle icon={PAGE_ICONS.spaces} of={heading}>
+          {t.spaces.allSpaces}
+        </BarTitle>
         {spaces.data && tab === 'mine' && (
-          <span className="pb-fade shrink-0 text-xs text-muted-foreground">
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground max-md:hidden">
             {t.spaces.allSpacesSummary(all.length)}
           </span>
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-spaces-page">
+        <PageHeading
+          ref={heading}
+          counted={tab === 'mine'}
+          note={spaces.data && tab === 'mine' && t.spaces.allSpacesSummary(all.length)}
+        >
+          {t.spaces.allSpaces}
+        </PageHeading>
         {openOrg && (
           <AdminTabs
             replace

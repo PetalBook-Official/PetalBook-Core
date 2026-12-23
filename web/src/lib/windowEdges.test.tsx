@@ -1,0 +1,309 @@
+// @vitest-environment jsdom
+import { act, useRef } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import { edgePadding, installWindowEdges, useLayerEdges } from './windowEdges'
+
+// The insets a shell sends and the keyboard, as the variables of <html> the stylesheet lays the page out by (edges.css).
+
+const root = document.documentElement
+const v = (name: string) => root.style.getPropertyValue(name)
+const CLOSED = { top: 24, right: 84, bottom: 34, left: 0 }
+const OPEN = { top: 82, right: 0, bottom: 34, left: 0, row: { top: 20, height: 56, right: 144 }, corner: 26 }
+const APP = { calls: ['statusbar.share'], events: ['insets'], controls: 'none' as const, platform: 'ios' as const }
+
+let shell: FakeShell | undefined
+let stop: (() => void) | undefined
+let ui: Root | undefined
+const start = (options?: Parameters<typeof installFakeShell>[0]) => {
+  if (options) shell = installFakeShell(options)
+  stop = installWindowEdges()
+}
+
+// A phone of 402 by 874 whose keyboard opens, and whose view the browser may push up.
+const view = Object.assign(new EventTarget(), { height: 874, width: 402, offsetTop: 0, scale: 1 })
+const see = (next: Partial<{ height: number; offsetTop: number; scale: number }>, event = 'resize') => {
+  Object.assign(view, next)
+  view.dispatchEvent(new Event(event))
+}
+beforeEach(() => {
+  Object.assign(view, { height: 874, width: 402, offsetTop: 0, scale: 1 })
+  Object.defineProperty(window, 'visualViewport', { value: view, configurable: true })
+  Object.defineProperty(root, 'clientHeight', { value: 874, configurable: true })
+  vi.stubGlobal('innerHeight', 874)
+})
+afterEach(async () => {
+  await act(async () => ui?.unmount())
+  stop?.()
+  shell?.remove()
+  ui = stop = shell = undefined
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(window, 'visualViewport')
+  Reflect.deleteProperty(root, 'clientHeight')
+})
+
+describe('the insets', () => {
+  it('asks a shell that offers it for the whole window, once, and takes all it is told', () => {
+    start({ ...APP, insets: CLOSED })
+    expect(shell!.calls.filter((c) => c.name === 'statusbar.share')).toEqual([
+      { name: 'statusbar.share', payload: { on: true } },
+    ])
+    expect(['top', 'right', 'bottom', 'left'].map((side) => v(`--shell-${side}`))).toEqual([
+      '24px',
+      '84px',
+      '34px',
+      '0px',
+    ])
+    expect(root.hasAttribute('data-status-row')).toBe(false)
+    expect(root.hasAttribute('data-edges')).toBe(true)
+  })
+
+  it('takes the shared row and the corner as they come, and gives them up when they are gone', () => {
+    start({ ...APP, insets: OPEN })
+    expect(root.hasAttribute('data-status-row')).toBe(true)
+    expect(['--status-top', '--status-h', '--status-right', '--corner'].map(v)).toEqual([
+      '20px',
+      '56px',
+      '144px',
+      '26px',
+    ])
+    shell!.emit('insets', { ...OPEN, row: { top: 18, height: 60, right: 151 }, corner: 30 })
+    expect(['--status-top', '--status-h', '--status-right', '--corner'].map(v)).toEqual([
+      '18px',
+      '60px',
+      '151px',
+      '30px',
+    ])
+    shell!.emit('insets', CLOSED)
+    expect(root.hasAttribute('data-status-row')).toBe(false)
+    expect(root.hasAttribute('data-corner')).toBe(false)
+    expect(['--status-top', '--status-h', '--status-right', '--corner'].map(v)).toEqual(['', '', '', ''])
+  })
+
+  it('takes a part that makes no sense as not there, and nothing from an event without a bottom', () => {
+    start({ ...APP, insets: OPEN })
+    shell!.emit('insets', { bottom: 10, top: -4, right: NaN, row: { top: 2, height: 0, right: 9 }, corner: '3' })
+    expect(['top', 'right', 'bottom', 'left'].map((side) => v(`--shell-${side}`))).toEqual([
+      '0px',
+      '0px',
+      '10px',
+      '0px',
+    ])
+    expect(root.hasAttribute('data-status-row')).toBe(false)
+    shell!.emit('insets', { top: 50 })
+    expect(v('--shell-top')).toBe('0px')
+  })
+
+  it('takes only the bottom from an older shell, whose page is inside the safe area', () => {
+    start({ ...APP, calls: ['nav.bar'], insets: CLOSED })
+    expect(shell!.calls).toEqual([])
+    shell!.emit('insets', OPEN)
+    expect(v('--shell-bottom')).toBe('34px')
+    expect(['--shell-top', '--shell-right', '--shell-left', '--status-top', '--corner'].map(v)).toEqual([
+      '',
+      '',
+      '',
+      '',
+      '',
+    ])
+    expect(root.hasAttribute('data-status-row')).toBe(false)
+    expect(edgePadding()).toBeUndefined()
+  })
+
+  it('does not ask a shell that would not say the insets, and sets nothing in a browser', () => {
+    start({ ...APP, events: [] })
+    expect(shell!.calls).toEqual([])
+    stop!()
+    shell!.remove()
+    start()
+    expect(root.getAttribute('style') ?? '').toBe('')
+  })
+
+  it('keeps menus and popovers clear of them too', () => {
+    start({ ...APP, insets: CLOSED })
+    expect(edgePadding()).toEqual({ top: 29, right: 89, bottom: 39, left: 5 })
+  })
+})
+
+describe('the line under a shared row', () => {
+  it('is said to be wanted once the page is scrolled', () => {
+    start({ ...APP, insets: OPEN })
+    const scroll = (y: number) => {
+      vi.stubGlobal('scrollY', y)
+      window.dispatchEvent(new Event('scroll'))
+      return root.hasAttribute('data-scrolled')
+    }
+    expect([scroll(0), scroll(3), scroll(0)]).toEqual([false, true, false])
+    scroll(9)
+    shell!.emit('insets', CLOSED)
+    expect(root.hasAttribute('data-scrolled')).toBe(false)
+    vi.unstubAllGlobals()
+  })
+})
+
+function Layer({ bottom }: { bottom?: string }) {
+  useLayerEdges()
+  const field = useRef<HTMLInputElement>(null)
+  return (
+    <div data-layer="dialog" data-bottom={bottom}>
+      <div id="box" style={{ overflowY: 'auto' }}>
+        <input ref={field} id="field" />
+      </div>
+    </div>
+  )
+}
+const openLayer = async () => {
+  const host = document.body.appendChild(document.createElement('div'))
+  ui = createRoot(host)
+  await act(async () => ui!.render(<Layer />))
+}
+
+describe('the keyboard', () => {
+  it('is told by the part of the page in view, as it opens, changes and closes', () => {
+    start()
+    see({ height: 790 })
+    expect(root.hasAttribute('data-keyboard')).toBe(false)
+    see({ height: 538 })
+    expect(root.hasAttribute('data-keyboard')).toBe(true)
+    expect([v('--keyboard'), v('--view-h')]).toEqual(['336px', '538px'])
+    see({ height: 490 })
+    expect([v('--keyboard'), v('--view-h')]).toEqual(['384px', '490px'])
+    see({ height: 874 })
+    expect(root.hasAttribute('data-keyboard')).toBe(false)
+    expect([v('--keyboard'), v('--view-h'), v('--view-top')]).toEqual(['', '', ''])
+  })
+
+  it('is measured from the bottom of the window, which a hidden bar of the browser moves down', () => {
+    start()
+    vi.stubGlobal('innerHeight', 930)
+    see({ height: 930 })
+    expect(root.hasAttribute('data-keyboard')).toBe(false)
+    see({ height: 594 })
+    expect([v('--keyboard'), v('--view-h')]).toEqual(['336px', '594px'])
+  })
+
+  it('is not a zoom with two fingers', () => {
+    start()
+    see({ height: 437, scale: 2 })
+    expect(root.hasAttribute('data-keyboard')).toBe(false)
+  })
+
+  it('goes by the window as it is once turned', () => {
+    start()
+    see({ height: 538 })
+    Object.defineProperty(root, 'clientHeight', { value: 402, configurable: true })
+    vi.stubGlobal('innerHeight', 402)
+    see({ height: 202 })
+    expect([v('--keyboard'), v('--view-h')]).toEqual(['200px', '202px'])
+  })
+
+  it('is what a shell says, where it says it', () => {
+    start({ ...APP, events: ['insets', 'keyboard.frame'], insets: CLOSED })
+    shell!.emit('keyboard.frame', { bottom: 300, duration: 0.25 })
+    expect([v('--keyboard'), v('--view-h')]).toEqual(['300px', '574px'])
+    see({ height: 500 })
+    expect(v('--keyboard')).toBe('300px')
+    shell!.emit('keyboard.frame', { bottom: 0, duration: 0.25 })
+    expect(root.hasAttribute('data-keyboard')).toBe(false)
+  })
+
+  it('follows a view pushed up only while something lies over the page', async () => {
+    start()
+    see({ height: 538 })
+    see({ offsetTop: 120 }, 'scroll')
+    expect(v('--view-top')).toBe('')
+    await openLayer()
+    expect(v('--view-top')).toBe('120px')
+    see({ offsetTop: 60 }, 'scroll')
+    expect(v('--view-top')).toBe('60px')
+    await act(async () => ui!.unmount())
+    ui = undefined
+    expect(v('--view-top')).toBe('')
+  })
+})
+
+describe('what lies over the page', () => {
+  const rect = (el: Element, top: number, height: number) =>
+    vi
+      .spyOn(el, 'getBoundingClientRect')
+      .mockImplementation(() => new DOMRect(0, top - el.parentElement!.scrollTop, 300, height))
+
+  it('has the field that is written in scrolled into view when the keyboard covers it, and when it changes', async () => {
+    start()
+    await openLayer()
+    const box = document.getElementById('box')!
+    const field = document.getElementById('field')!
+    const size = (client: number) => {
+      Object.defineProperty(box, 'clientHeight', { value: client, configurable: true })
+      Object.defineProperty(box, 'scrollHeight', { value: 700, configurable: true })
+      vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, client))
+    }
+    size(700)
+    rect(field, 400, 40)
+    field.focus()
+    expect(box.scrollTop).toBe(0)
+    size(300)
+    see({ height: 538 })
+    expect(box.scrollTop).toBe(152)
+    size(200)
+    see({ height: 438 })
+    expect(box.scrollTop).toBe(252)
+  })
+
+  it('has a field that takes the focus later brought into view as well', async () => {
+    start()
+    await openLayer()
+    const box = document.getElementById('box')!
+    const field = document.getElementById('field')!
+    Object.defineProperty(box, 'clientHeight', { value: 300, configurable: true })
+    Object.defineProperty(box, 'scrollHeight', { value: 700, configurable: true })
+    vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 300))
+    rect(field, 400, 40)
+    see({ height: 538 })
+    expect(box.scrollTop).toBe(0)
+    field.focus()
+    expect(box.scrollTop).toBe(152)
+  })
+
+  it('holds the room at the bottom of the page behind it, so that the page does not jump', async () => {
+    const sheet = document.head.appendChild(document.createElement('style'))
+    sheet.textContent = ':root { --bottom-inset: 90px }'
+    start()
+    expect(v('--bottom-inset')).toBe('')
+    await openLayer()
+    expect(v('--bottom-inset')).toBe('90px')
+    await act(async () => ui!.unmount())
+    ui = undefined
+    expect(v('--bottom-inset')).toBe('')
+    sheet.remove()
+  })
+
+  it('holds it again after a turn with the keyboard up, once the keyboard has gone and the bar is back', async () => {
+    const sheet = document.head.appendChild(document.createElement('style'))
+    sheet.textContent = ':root { --bottom-inset: 90px } :root[data-away] { --bottom-inset: 0px }'
+    vi.stubGlobal('innerWidth', 402)
+    start()
+    await openLayer()
+    see({ height: 538 })
+    root.setAttribute('data-away', '')
+    vi.useFakeTimers()
+    vi.stubGlobal('innerWidth', 874)
+    window.dispatchEvent(new Event('resize'))
+    vi.advanceTimersByTime(2000)
+    expect(v('--bottom-inset')).toBe('')
+    see({ height: 874 })
+    root.removeAttribute('data-away')
+    vi.advanceTimersByTime(2000)
+    expect(v('--bottom-inset')).toBe('90px')
+    // The keyboard comes again: the page behind keeps its room.
+    root.setAttribute('data-away', '')
+    see({ height: 538 })
+    vi.advanceTimersByTime(2000)
+    expect(v('--bottom-inset')).toBe('90px')
+    root.removeAttribute('data-away')
+    vi.useRealTimers()
+    sheet.remove()
+  })
+})

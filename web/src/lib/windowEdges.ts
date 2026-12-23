@@ -1,0 +1,235 @@
+// The edges of the window (docs/design/apps.md §7.8), as variables of <html> that the stylesheet lays the page out by
+// (edges.css): what a shell says the page must keep clear, and what a phone's keyboard leaves in view. A browser says
+// the first by env() in the stylesheet, and nothing is set here for it.
+import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { onInsets, onKeyboardFrame, shareStatusBar, sharesStatusBar, type Insets } from './shell'
+
+const root = () => document.documentElement
+function set(name: string, px: number | null) {
+  const { style } = root()
+  const value = px === null ? '' : `${px}px`
+  if (style.getPropertyValue(name) === value) return
+  if (value) style.setProperty(name, value)
+  else style.removeProperty(name)
+}
+
+// ---- the insets ----
+
+// How far menus and popovers keep from the window's edges, where a shell says what is over them (none: their own way).
+type Padding = { top: number; right: number; bottom: number; left: number }
+const GAP = 5
+let padding: Padding | undefined
+const listeners = new Set<() => void>()
+const subscribe = (notify: () => void) => {
+  listeners.add(notify)
+  return () => void listeners.delete(notify)
+}
+export const edgePadding = () => padding
+export const useEdgePadding = () => useSyncExternalStore(subscribe, edgePadding, () => undefined)
+
+function pad(next: Padding | undefined) {
+  if (JSON.stringify(next) === JSON.stringify(padding)) return
+  padding = next
+  listeners.forEach((notify) => notify())
+}
+
+// Where a shell draws its bar.
+let barPlace: Insets['bar'] = 'bottom'
+export const useShellBarPlace = () => useSyncExternalStore(subscribe, () => barPlace)
+function place(next: Insets['bar']) {
+  if (next === barPlace) return
+  barPlace = next
+  listeners.forEach((notify) => notify())
+}
+
+const SIDES = ['top', 'right', 'bottom', 'left'] as const
+
+function take(insets: Insets | null, whole: boolean) {
+  // A page that has not the whole window is inside the safe area already: only what is at its bottom is news.
+  for (const side of SIDES) set(`--shell-${side}`, insets && (whole || side === 'bottom') ? insets[side] : null)
+  root().toggleAttribute('data-edges', whole && insets !== null)
+  const row = whole ? (insets?.row ?? null) : null
+  set('--status-top', row && row.top)
+  set('--status-h', row && row.height)
+  set('--status-right', row && row.right)
+  root().toggleAttribute('data-status-row', row !== null)
+  const corner = whole ? (insets?.corner ?? 0) : 0
+  set('--corner', corner || null)
+  root().toggleAttribute('data-corner', corner > 0)
+  scrolled()
+  place(insets?.bar ?? 'bottom')
+  pad(
+    insets && whole
+      ? { top: insets.top + GAP, right: insets.right + GAP, bottom: insets.bottom + GAP, left: insets.left + GAP }
+      : undefined,
+  )
+}
+
+// The top bar has its line only over a page that is scrolled, where it shares its row with the status.
+function scrolled() {
+  root().toggleAttribute('data-scrolled', root().hasAttribute('data-status-row') && window.scrollY > 0)
+}
+
+// ---- the keyboard ----
+
+// A bar of the browser is far less than this; a keyboard is far more.
+const KEYBOARD_MIN = 120
+// What covers the bottom of the page by the shell's word (null: it has none).
+let told: number | null = null
+let covered = 0
+// How many dialogs, sheets and the like lie over the page.
+let layers = 0
+
+function look() {
+  const vv = window.visualViewport
+  // What is fixed to the window goes down with its bottom when a browser hides its own bar; <html> alone does not.
+  const page = Math.max(root().clientHeight, window.innerHeight)
+  // The scale takes out a zoom with two fingers.
+  const hidden = told ?? (vv ? page - vv.height * vv.scale : 0)
+  const now = hidden > KEYBOARD_MIN ? Math.round(hidden) : 0
+  const changed = now !== covered
+  covered = now
+  root().toggleAttribute('data-keyboard', now > 0)
+  set('--keyboard', now || null)
+  set('--view-h', now ? Math.round(page - hidden) : null)
+  pushed()
+  if (!changed) return
+  clearTimeout(settling)
+  if (owed && !now) settling = setTimeout(hold, BAR_BACK_MS)
+  keepFieldInView()
+}
+
+// How far the browser has pushed the view up to show a field. What is fixed to the window goes up with the page, so what
+// lies over it is put back into view. Each change is worked out for the whole page, so only while there is such a thing.
+function pushed() {
+  const vv = window.visualViewport
+  if (vv && vv.scale > 1.01) return
+  const top = vv && covered > 0 && layers > 0 ? Math.round(vv.offsetTop) : 0
+  set('--view-top', top || null)
+}
+
+// The room between the field and the edge of what scrolls it.
+const FIELD_GAP = 12
+
+// Scrolls what is around the field inside its dialog, never the page.
+function showField(field: Element) {
+  const layer = field.closest('[data-layer]')
+  if (!layer) return
+  for (let box = field.parentElement; box && layer.contains(box); box = box.parentElement) {
+    if (box.scrollHeight <= box.clientHeight || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue
+    const at = field.getBoundingClientRect()
+    const top = box.getBoundingClientRect().top + box.clientTop
+    const bottom = top + box.clientHeight
+    const tall = at.height + 2 * FIELD_GAP > box.clientHeight
+    // One taller than its room, and filling it, is in view.
+    if (tall && at.top <= top && at.bottom >= bottom) continue
+    if (tall || at.top < top + FIELD_GAP) box.scrollTop += at.top - top - FIELD_GAP
+    else if (at.bottom > bottom - FIELD_GAP) box.scrollTop += at.bottom - bottom + FIELD_GAP
+  }
+}
+
+// A sheet takes this long to make room (edges.css), and the field stays in view all the while.
+const MAKES_ROOM_MS = 300
+let following = 0
+function keepFieldInView() {
+  cancelAnimationFrame(following)
+  if (!covered) return
+  const until = performance.now() + MAKES_ROOM_MS
+  const step = () => {
+    const field = document.activeElement
+    if (field && field !== document.body) showField(field)
+    if (performance.now() < until) following = requestAnimationFrame(step)
+  }
+  step()
+}
+// A finger that scrolls is not pulled back.
+const letGo = () => cancelAnimationFrame(following)
+
+const focused = (e: FocusEvent) => {
+  if (covered && e.target instanceof Element) showField(e.target)
+}
+
+// ---- what lies over the page ----
+
+// The keyboard takes the bar at the bottom away, and with it the room the page keeps for it. A page scrolled to its end
+// would jump behind a dialog, so the room is held as it was when the dialog came.
+let width = 0
+// Turned with the keyboard up there is no room to hold: it is held once the keyboard has gone, the bar is back and the
+// shell has said its insets.
+const BAR_BACK_MS = 600
+let owed = false
+let settling: ReturnType<typeof setTimeout> | undefined
+function hold() {
+  release()
+  width = window.innerWidth
+  const room = getComputedStyle(root()).getPropertyValue('--bottom-inset').trim()
+  if (room) root().style.setProperty('--bottom-inset', room)
+}
+function release() {
+  clearTimeout(settling)
+  owed = false
+  root().style.removeProperty('--bottom-inset')
+}
+
+function resized() {
+  look()
+  if (layers === 0 || window.innerWidth === width) return
+  // Turned: the page is another one.
+  release()
+  width = window.innerWidth
+  requestAnimationFrame(() => {
+    if (layers === 0) return
+    if (covered) owed = true
+    else hold()
+  })
+}
+
+// For the backdrop of everything that lies over the page.
+export function useLayerEdges() {
+  useLayoutEffect(() => {
+    if (++layers === 1) hold()
+    pushed()
+    return () => {
+      if (--layers === 0) release()
+      pushed()
+    }
+  }, [])
+}
+
+// Before the first render. Returns how to take it down again.
+export function installWindowEdges(): () => void {
+  const vv = window.visualViewport
+  const whole = sharesStatusBar()
+  const undo = [
+    onInsets((insets) => take(insets, whole)),
+    onKeyboardFrame((bottom) => {
+      told = bottom
+      look()
+    }),
+  ]
+  if (whole) shareStatusBar()
+  vv?.addEventListener('resize', look)
+  vv?.addEventListener('scroll', pushed)
+  window.addEventListener('resize', resized)
+  window.addEventListener('scroll', scrolled, { passive: true })
+  document.addEventListener('focusin', focused)
+  window.addEventListener('touchmove', letGo, { passive: true })
+  window.addEventListener('wheel', letGo, { passive: true })
+  return () => {
+    undo.forEach((f) => f?.())
+    vv?.removeEventListener('resize', look)
+    vv?.removeEventListener('scroll', pushed)
+    window.removeEventListener('resize', resized)
+    window.removeEventListener('scroll', scrolled)
+    document.removeEventListener('focusin', focused)
+    window.removeEventListener('touchmove', letGo)
+    window.removeEventListener('wheel', letGo)
+    letGo()
+    take(null, false)
+    told = null
+    covered = 0
+    for (const name of ['--keyboard', '--view-h', '--view-top']) set(name, null)
+    root().removeAttribute('data-keyboard')
+    release()
+  }
+}

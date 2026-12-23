@@ -12,12 +12,16 @@ import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 // the visual viewport to show the cursor when the keyboard opens, and so does Chrome on Android, so a pan is put back
 // at once (rare and cheap once the document cannot scroll).
 //
-// Off again the moment the bar goes (the keyboard closes, the editor loses the focus, the page can no longer be
+// A phone's bar is there without the keyboard too, when a keyboard of its own is used: the shell is then as tall as the
+// window, and follows the height as an on-screen keyboard comes and goes.
+//
+// Off again the moment the bar goes (the keyboard closes on a tablet, the editor loses the focus, the page can no longer be
 // written, the page is left): the attributes go, and the document is scrolled to show what the scroller showed.
 // Where there is no visual viewport there is no keyboard, and nothing is done.
 //
 // The shell is placed across the room the page has in the flow (its parent), or, given a `host` (the panel of a side
-// peek), across that.
+// peek), across that. How far down it begins (`--kb-top`) is the stylesheet's: a panel's bar has nothing of the window's
+// top in it, so its shell starts under that (edges.css).
 
 export const SHELL_ATTR = 'data-keyboard-shell'
 
@@ -50,10 +54,29 @@ export function useKeyboardShell(
   shellRef: RefObject<HTMLElement | null>,
   scrollerRef: RefObject<HTMLElement | null>,
   on: boolean,
+  // The top bar is out of the way: the page has the shell's whole height.
+  low: boolean,
   hostRef?: RefObject<HTMLElement | null>,
 ) {
+  // Only asked as the shell comes: it stays as it is while the keyboard comes and goes under the bar of a phone.
   const keyboard = useKeyboardOpen()
+  const now = useRef(keyboard)
   const wasOpen = useRef(keyboard)
+  useLayoutEffect(() => {
+    now.current = keyboard
+  }, [keyboard])
+  const moved = useRef(0)
+  // The bar going or coming back while the shell is on moves the scroller by its height, and not the text in it. (Before
+  // the effect below, which as it turns the shell on finds the bar as it is by then.)
+  useLayoutEffect(() => {
+    const shell = shellRef.current
+    const scroller = scrollerRef.current
+    const bar = shell?.querySelector<HTMLElement>(':scope > header')
+    if (!bar || !scroller || !shell?.hasAttribute(SHELL_ATTR)) return
+    if (low) moved.current = bar.offsetHeight - (parseFloat(getComputedStyle(shell).paddingTop) || 0)
+    scroller.scrollTop += low ? -moved.current : moved.current
+    if (!low) moved.current = 0
+  }, [low, shellRef, scrollerRef])
   useLayoutEffect(() => {
     const shell = shellRef.current
     const scroller = scrollerRef.current
@@ -68,9 +91,15 @@ export function useKeyboardShell(
     let left = NaN
     let width = NaN
     const place = () => {
+      // Inside its line and padding, which is what the place keeps clear at the window's sides (edges.css).
+      const box = getComputedStyle(host)
+      const edge = (side: 'Left' | 'Right') =>
+        (parseFloat(box[`border${side}Width`]) || 0) + (parseFloat(box[`padding${side}`]) || 0)
       const r = host.getBoundingClientRect()
-      if (r.left !== left) shell.style.setProperty('--kb-left', `${(left = r.left)}px`)
-      if (r.width !== width) shell.style.setProperty('--kb-width', `${(width = r.width)}px`)
+      const x = r.left + edge('Left')
+      const w = r.width - edge('Left') - edge('Right')
+      if (x !== left) shell.style.setProperty('--kb-left', `${(left = x)}px`)
+      if (w !== width) shell.style.setProperty('--kb-width', `${(width = w)}px`)
     }
     // (In the page's own pixels: a browser may zoom the page out for a moment while the phone turns.)
     const inView = () => (vv.scale === 1 ? vv.height : vv.height * vv.scale)
@@ -81,7 +110,7 @@ export function useKeyboardShell(
     // scroller. iOS may pan as the keyboard opens, to show the cursor: that is left out, KeyboardBar shows the cursor's
     // line. With the keyboard up before (in the title, say) the pan is where the person is looking, and is kept.
     // (`scrollY` and the client coordinates have the pan in them on iOS, and not in every browser: only their sum is used.)
-    const from = keyboard && !wasOpen.current ? vv.pageTop - vv.offsetTop : vv.pageTop
+    const from = now.current && !wasOpen.current ? vv.pageTop - vv.offsetTop : vv.pageTop
     const seen = scroller.getBoundingClientRect().top + window.scrollY - from
     // Back to the top of the shell. `scrollTo` also takes back the pan on iOS, where `offsetTop` still says the old value
     // for a frame or a few; in Chrome on Android it does not, and only showing an element does. So the pan is watched:
@@ -163,7 +192,7 @@ export function useKeyboardShell(
         window.scrollTo(0, Math.max(0, top - shown))
       }
     }
-  }, [shellRef, scrollerRef, on, hostRef, keyboard])
+  }, [shellRef, scrollerRef, on, hostRef])
   // After the effect above, which asks how it was before.
   useLayoutEffect(() => {
     wasOpen.current = keyboard

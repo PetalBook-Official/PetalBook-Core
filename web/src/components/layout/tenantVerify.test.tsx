@@ -140,14 +140,13 @@ describe('an organization that needs verification', () => {
     expect(switcher()!.textContent).toContain('Acme')
   })
 
-  it('puts three ways one under another (two stay side by side), the way on first and Cancel last', async () => {
+  it('lets three ways wrap, Cancel first and the way on last', async () => {
     ;(globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential = function () {}
     await boot(scene({ ...SSO, methods: ['sso', 'passkey'] }))
     await click(await openPlaces())
     await settle(() => button(t.tenantVerify.usePasskey) !== null, 'the ways')
     const footer = document.querySelector('[data-slot="dialog-footer"]')!
-    // A column on every width: three buttons do not fit in a row of a dialog this wide.
-    expect(footer.className).toContain('sm:flex-col-reverse')
+    expect(footer.className).not.toContain('flex-col')
     expect([...footer.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       t.tenantVerify.cancel,
       t.tenantVerify.usePasskey,

@@ -21,7 +21,7 @@ export function PeekControls({ frame, id }: { frame: PeekFrame; id: string }) {
     frame.onExpand()
   }
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div className="bar-group flex min-w-0 items-center gap-1">
       <button
         type="button"
         onClick={frame.onClose}

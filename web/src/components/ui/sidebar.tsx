@@ -17,8 +17,9 @@ import { t } from '@/i18n'
 
 const SIDEBAR_COOKIE_NAME = 'sidebar_state'
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_WIDTH = '16rem'
-const SIDEBAR_WIDTH_MOBILE = 'min(20rem, calc(100vw - 3rem))'
+// (What the window's left edge takes is added: the sidebar's contents keep their width.)
+const SIDEBAR_WIDTH = 'calc(16rem + var(--side-l))'
+const SIDEBAR_WIDTH_MOBILE = 'min(calc(20rem + var(--safe-left)), calc(100vw - 3rem))'
 const SIDEBAR_WIDTH_ICON = '3rem'
 const SIDEBAR_KEYBOARD_SHORTCUT = 'b'
 

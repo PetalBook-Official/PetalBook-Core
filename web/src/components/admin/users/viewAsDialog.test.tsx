@@ -3,7 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { tc } from '@/i18n/console'
 import { tsg } from '@/i18n/safeguards'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type, type FxMounted, press } from '@/testing/harness'
+import { Reopen, reopen, hold } from '@/testing/reopen'
 import { addPerson, setSite } from '@/testing/adminScene'
 import { ViewAsDialog } from './ViewAsDialog'
 
@@ -25,12 +26,31 @@ afterEach(async () => {
 
 const dl = tc.person.viewAsDialog
 const AMY = '01FPAMYXXX'
-async function open(scene?: (d: FixtureData) => void) {
+async function open(
+  scene?: (d: FixtureData) => void,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+) {
   closed = 0
   tab = { location: { href: '' }, close: vi.fn(), opener: window }
   vi.spyOn(window, 'open').mockImplementation(() => tab as unknown as Window)
-  m = await mount(<ViewAsDialog user={AMY} name="名 amy" onClose={() => closed++} pollMs={20} />, {
+  const host = (
+    <Reopen>
+      {(close) => (
+        <ViewAsDialog
+          user={AMY}
+          name="名 amy"
+          onClose={() => {
+            closed++
+            close()
+          }}
+          pollMs={20}
+        />
+      )}
+    </Reopen>
+  )
+  m = await mount(host, {
     signIn: true,
+    delay,
     fixtures: {
       mode: 'accounts',
       empty: true,
@@ -54,6 +74,38 @@ const views = () => m!.fx.data.admin.safeguards.views
 const approvals = () => m!.fx.data.admin.safeguards.approvals
 
 describe('the view-as dialog', () => {
+  it('keeps the reason when it is closed, and drops it on Cancel or once it is sent', async () => {
+    await open()
+    await settle(() => dialog() !== null, 'the dialog')
+    const reason = () => dialog()!.querySelector('textarea')!
+    const again = async () => {
+      await settle(() => dialog() === null, 'closed')
+      await reopen()
+      await settle(() => dialog() !== null, 'opened again')
+    }
+    await type(reason(), 'Ticket 7')
+    await press(reason(), 'Escape')
+    await again()
+    expect(reason().value).toBe('Ticket 7')
+    await click(button(dl.cancel))
+    await again()
+    expect(reason().value).toBe('')
+    await ask()
+    await again()
+    expect(reason().value).toBe('')
+  })
+
+  it('does not close while the reason is being sent', async () => {
+    const held = hold('POST', /view/)
+    await open(undefined, held.delay)
+    await ask()
+    await press(dialog()!.querySelector('textarea')!, 'Escape')
+    expect(dialog()).not.toBeNull()
+    expect((button(dl.cancel) as HTMLButtonElement).disabled).toBe(true)
+    await held.release()
+    await settle(() => closed === 1, 'the dialog closed')
+  })
+
   it('opens the view in the tab made for it when it starts at once', async () => {
     await open()
     await ask()

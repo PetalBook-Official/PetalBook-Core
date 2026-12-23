@@ -53,7 +53,7 @@ export function IconPicker({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(40rem,calc(100dvh-2rem))] w-full flex-col sm:max-w-lg max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
+      <DialogContent full className="flex flex-col [--layer-cap:40rem] sm:max-w-lg">
         {open && (
           <PickerForm
             title={title}
@@ -143,7 +143,7 @@ function PickerForm({
           {error}
         </p>
       </Reveal>
-      <DialogFooter className="gap-2 sm:justify-between">
+      <DialogFooter className="sm:justify-between">
         <Button
           type="button"
           variant="ghost"
@@ -169,7 +169,11 @@ function PickerForm({
 // does not jump when they arrive. The words are there for a screen reader.
 function PickerLoading() {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" data-slot="icon-picker-loading" aria-busy="true">
+    <div
+      className="flex min-h-56 flex-1 flex-col gap-3 overflow-hidden"
+      data-slot="icon-picker-loading"
+      aria-busy="true"
+    >
       <span className="sr-only" role="status">
         {t.icons.loading}
       </span>
