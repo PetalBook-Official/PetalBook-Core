@@ -13204,13 +13204,18 @@ address"), and the rule of who holds an address applies to each.
   hour from one caller).
 - **The first address.** On an account without any address (the first
   administrator, an account made with a username alone), the first one whose
-  link is followed becomes the primary one, whether it was a row or a claim.
+  link is followed becomes the primary one, whether it was a row or a claim. An account that
+  loses an unverified primary to whoever proved it has its oldest verified
+  address as the primary again.
 - **A new primary typed in the profile** (`PATCH /api/account` with an `email`):
   it is the primary at once, unverified until its link is followed. The old
   primary, when the person holds it verified, stays as another address and
   goes on signing in; one that was not verified is replaced. Typing an address
-  the account already holds verified makes it the primary, verified as it was.
-  `409 email_limit` when the account has 10 addresses already.
+  the account already holds verified, or another spelling of the same mailbox,
+  makes it the primary, verified as it was. `409 email_limit` when the account
+  has 10 addresses already; `409 primary_email` for `""` while it has others;
+  `409 last_method` when a verified address would go and nothing else signs the
+  person in.
 - **Verify again.** `POST /api/account/emails/verify` with `{"email", "lang"}`
   sends a new link (the earlier link of that address stops working; links of
   the account's other addresses keep working). `202`. The primary is
@@ -13236,10 +13241,10 @@ address"), and the rule of who holds an address applies to each.
   `POST /api/password/forgot`'s `login`). A reset link sent to an address
   stops working once the account no longer signs in by it.
 - **Giving something to an address** (`POST /api/spaces/{space}/members/batch`,
-  `POST /api/admin/groups/{group}/members/batch`) finds only the person who
-  holds it verified (not one only a tenant administrator marked): an address
-  somebody only typed is `not_found`. `POST /api/admin/members/batch` says
-  `already_member` for such an address of a member and gives them no group.
+  `POST /api/admin/groups/{group}/members/batch`, `POST /api/admin/members/batch`)
+  finds only the person who holds it verified (not one only a tenant
+  administrator marked). An address somebody only typed is as one nobody has:
+  `not_found`, or invited by the last of the three.
 - **An Apple relay address** (`@privaterelay.appleid.com`) is an address like
   any other and may be the primary; the client suggests adding another.
 - **An organization's domain requirement** (with the organization part of
@@ -13252,7 +13257,8 @@ address"), and the rule of who holds an address applies to each.
   `403 feature_off`. Turned on again, they are back as they were. An account
   belongs to the person, not to an organization: turned off for an organization
   alone, the four routes answer so in its sessions, while what is listed and
-  what signs in follow the server's own value.
+  what signs in follow the server's own value. Off for the server is off in
+  every organization, whatever it chose.
 
 #### Email addresses are ASCII
 
