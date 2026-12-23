@@ -867,6 +867,7 @@ export const zhCN = {
     fileCopy: (path: string, copy: string) => `${path}（对方的版本另存为 ${copy}）`,
   },
   spaces: {
+    discardNew: '为这个空间填写的内容尚未保存，确定要放弃吗？',
     switcherOrg: '切换组织或空间',
     section: '空间',
     switcher: '切换空间',
@@ -1065,6 +1066,7 @@ export const zhCN = {
     notImage: (name: string) => `「${name}」不是可显示的图片，未添加。`,
     uploadingImages: (done: number, total: number) => `正在上传图片（${done}/${total}）…`,
     dropImages: '松开以添加图片',
+    discardImages: '为这条速记选好的图片尚未保存，确定要放弃吗？',
     partialTitle: '已存入收件箱，但部分图片未能添加',
     partialHelp: '文字和其余图片已保存。以下图片未能上传：',
     failedImage: (name: string, why: string) => `「${name}」${why ? `：${why}` : ''}`,

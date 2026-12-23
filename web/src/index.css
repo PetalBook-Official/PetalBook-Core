@@ -519,6 +519,12 @@
     }
 }
 
+/* While the bar is fitted (TopBar): Back and the name count where they stand, not on the way there (topBarMove). One that
+   comes from the right would run over the title's edge, and the actions would fold for it and stay so. */
+[data-measuring] > [data-slot="bar-title"] > * {
+    translate: none !important;
+}
+
 /* ---- the writing surface ----
    Comfortable Chinese reading: a 17px base with 1.85 line height, and the
    column held to the page width (39rem for standard), not by this block. */

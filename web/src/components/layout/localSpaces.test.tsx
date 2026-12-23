@@ -175,12 +175,18 @@ describe('making a space', () => {
   })
 
   it('refuses an empty name without asking the engine', async () => {
+    // Wherever the fields were scrolled to, the wrong one comes into view.
+    const seen: Element[] = []
+    Element.prototype.scrollIntoView = function () {
+      seen.push(this)
+    }
     const fx = await boot()
     await openMenu(t.spaces.new)
     await click(item(t.spaces.new))
     await settle(() => button(t.spaces.create) !== undefined, 'the form')
     await click(button(t.spaces.create))
     await settle(() => dialog()!.textContent!.includes(t.spaces.nameInvalid), 'the refusal')
+    expect(seen.at(-1)).toBe(field(t.spaces.nameLabel))
     expect(calls(fx, 'POST')).toHaveLength(0)
   })
 
@@ -539,7 +545,8 @@ describe.each([375, 768])('at %i px', (width) => {
     await settle(() => field(t.spaces.pathLabel) !== undefined, 'the path field')
     const box = dialog()!
     expect(box.className).toContain('max-w-[calc(100%-2rem)]')
-    expect(box.className).toContain('overflow-y-auto')
+    // The fields scroll, between the title and the buttons.
+    expect(box.querySelector('[data-slot="dialog-body"]')!.className).toContain('overflow-y-auto')
     // A long path is typed into a field that scrolls inside itself; the form cannot grow past the box.
     await type(field(t.spaces.pathLabel), LONG)
     expect(box.querySelector('form')!.className).toContain('min-w-0')

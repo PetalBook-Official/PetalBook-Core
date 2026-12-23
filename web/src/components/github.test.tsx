@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
-import { useState } from 'react'
 import type { SpaceInfo } from '@/api/types'
 import type { Remote } from '@/api/types'
-import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, locationText, mount, settle, type, type FxMounted, press } from '@/testing/harness'
+import { Reopen, reopen, hold } from '@/testing/reopen'
 import { githubApp, githubProvider, leaveRepository, type GitHubState } from '@/api/fixtures/data/connections'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
@@ -47,8 +47,7 @@ const madeOnPlatform = (fx: FixtureServer, name: string) =>
 const repoName = () => dialog()!.querySelector<HTMLInputElement>('input[spellcheck="false"]')!
 
 function Harness({ onCreated }: { onCreated: (s: SpaceInfo) => void }) {
-  const [open, setOpen] = useState(true)
-  return <NewSpaceDialog open={open} onOpenChange={setOpen} onCreated={onCreated} />
+  return <Reopen>{(close) => <NewSpaceDialog open onOpenChange={(o) => !o && close()} onCreated={onCreated} />}</Reopen>
 }
 
 async function openNewSpace(
@@ -57,10 +56,12 @@ async function openNewSpace(
   scene: (d: FixtureServer['data']) => void = () => {},
   // What storage.mode says to this person (the places a new space may be stored).
   mode?: Record<string, unknown>,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
 ) {
   const created: SpaceInfo[] = []
   m = await mount(<Harness onCreated={(s) => created.push(s)} />, {
     signIn: true,
+    delay,
     fixtures: {
       mode: 'accounts',
       data: (d) => {
@@ -89,6 +90,42 @@ const checkbox = (label: string) =>
     .querySelector<HTMLInputElement>('input[type="checkbox"], input[type="radio"]')!
 
 describe('the new-space dialog', () => {
+  it('asks before closing over what was typed, keeps none of it, and does not close while making', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const held = hold('POST', /^\/api\/spaces$/)
+    const again = async () => {
+      await settle(() => dialog() === null, 'closed')
+      await reopen()
+      await settle(() => dialog() !== null, 'opened again')
+    }
+    try {
+      await openNewSpace('off', undefined, undefined, undefined, held.delay)
+      await press(nameField(), 'Escape')
+      await again()
+      expect(ask).not.toHaveBeenCalled()
+      await type(nameField(), 'Plans')
+      await press(nameField(), 'Escape')
+      await click(button(t.spaces.cancel))
+      expect(ask.mock.calls).toEqual([[t.spaces.discardNew], [t.spaces.discardNew]])
+      expect(nameField().value).toBe('Plans')
+      ask.mockReturnValue(true)
+      await click(button(t.spaces.cancel))
+      await again()
+      expect(nameField().value).toBe('')
+      ask.mockClear()
+      await type(nameField(), 'Plans')
+      await click(button(t.spaces.create))
+      await press(nameField(), 'Escape')
+      expect(dialog()).not.toBeNull()
+      expect((button(t.spaces.cancel) as HTMLButtonElement).disabled).toBe(true)
+      expect(ask).not.toHaveBeenCalled()
+      await held.release()
+      await settle(() => dialog() === null, 'closed once made')
+    } finally {
+      ask.mockRestore()
+    }
+  })
+
   it('offers no repository while the server has no GitHub App', async () => {
     await openNewSpace('off')
     expect(text()).not.toContain(tg.newSpace.whereSync('GitHub'))

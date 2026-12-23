@@ -377,8 +377,115 @@ describe('in a shell that draws the bar', () => {
     expect(visible()).toBe(false)
     await insets({ bar: 'side' })
     await go('/me')
-    await act(async () => shell!.emit('nav.select', { id: 'search' }))
-    await settle(() => visible() === false, 'the search over the page')
+    await settle(() => told().at(-1)?.canCreate === true, 'the space')
+    await act(async () => shell!.emit('nav.select', { id: 'new' }))
+    await settle(() => visible() === false, 'the quick note over the page')
+  })
+
+  describe('at the side', () => {
+    const open = async (path: string | ((fx: FixtureServer) => string)) => {
+      shell = installFakeShell({ calls: ['nav.bar'], events: ['nav.select', 'insets'], controls: 'none' })
+      app = await openApp(path)
+      await insets({ bar: 'side' })
+      await settle(() => visible() === true && told().at(-1)?.canCreate === true, 'the bar')
+    }
+    const select = (id: string) => act(async () => shell!.emit('nav.select', { id }))
+    const searching = () => document.querySelector('[data-search-dialog]') !== null
+    const settings = () => document.querySelector('[data-slot="settings-dialog"]') !== null
+    const openSettings = async () => {
+      const way = () =>
+        [...document.querySelectorAll('main button')].find((b) => b.textContent?.trim() === t.userMenu.settings) ?? null
+      await settle(() => way() !== null, 'the way in')
+      await click(way())
+      await settle(settings, 'the settings')
+    }
+
+    it('stays beside the settings and beside the search, which is then the entry that is on', async () => {
+      await open('/me')
+      await openSettings()
+      await act(async () => {})
+      expect(told().at(-1)).toMatchObject({ active: 'me', visible: true })
+      await insets({ bar: 'bottom' })
+      expect(visible()).toBe(false)
+      await insets({ bar: 'side' })
+      await select('me')
+      await settle(() => !settings() && where() === '/me', 'the first page of Me')
+      await select('search')
+      await settle(searching, 'the search')
+      expect(told().at(-1)).toMatchObject({ active: 'search', visible: true })
+      // At the bottom it would lie on the search.
+      await insets({ bar: 'bottom' })
+      expect(told().at(-1)).toMatchObject({ active: 'me', visible: false })
+    })
+
+    it('goes for a dialog over the settings, and is back after it', async () => {
+      await open('/me')
+      await openSettings()
+      const portal = document.querySelector('[data-slot="settings-dialog"]')!.parentElement!
+      const over = document.createElement('div')
+      over.innerHTML = '<div data-slot="dialog-overlay"></div>'
+      await act(async () => void portal.appendChild(over))
+      await settle(() => visible() === false, 'the dialog over the settings')
+      await act(async () => over.remove())
+      await settle(() => visible() === true, 'the settings alone')
+    })
+
+    it('stays beside a page of the settings whose picture has a layer of its own, also after a real dialog', async () => {
+      await open('/me')
+      await openSettings()
+      await settle(() => document.querySelector('[data-section="profile"]') !== null, 'the list')
+      await click(document.querySelector('[data-section="profile"]'))
+      await settle(() => document.querySelector('[data-slot="avatar-overlay"]') !== null, 'the picture')
+      const note = document.createElement('div')
+      await act(async () => void document.body.appendChild(note))
+      await act(async () => note.remove())
+      expect(visible()).toBe(true)
+    })
+
+    it('a second press before the settings are gone takes the place of the first', async () => {
+      await open('/me')
+      await openSettings()
+      await act(async () => {
+        shell!.emit('nav.select', { id: 'search' })
+        shell!.emit('nav.select', { id: 'home' })
+      })
+      await settle(() => !settings() && where() !== '/me', 'home')
+      await act(async () => void (await new Promise((done) => setTimeout(done, 50))))
+      expect(where()).toMatch(/^\/s\/[^/]+\/$/)
+      expect(searching()).toBe(false)
+    })
+
+    it('Search again changes nothing, the page’s own entry closes it, and another one leaves it', async () => {
+      await open(home)
+      const at = where()
+      await select('search')
+      await settle(searching, 'the search')
+      const dialog_ = document.querySelector('[data-search-dialog]')
+      await select('search')
+      expect(document.querySelector('[data-search-dialog]')).toBe(dialog_)
+      await select('home')
+      await settle(() => !searching(), 'the page under it')
+      expect(where()).toBe(at)
+      await select('search')
+      await settle(searching, 'the search again')
+      await select('me')
+      await settle(() => !searching() && where() === '/me', 'Me')
+      expect(told().at(-1)).toMatchObject({ active: 'me', visible: true })
+    })
+
+    it('New and Search leave the settings for the page under them first', async () => {
+      await open('/me')
+      await openSettings()
+      await select('search')
+      await settle(() => searching() && !settings(), 'the search alone')
+      expect(where()).toBe('/me')
+      await settle(() => document.activeElement?.closest('[data-search-dialog]') != null, 'the field')
+      expect(document.activeElement?.tagName).toBe('INPUT')
+      await select('new')
+      await settle(() => !searching() && dialog() !== null, 'the quick note alone')
+      expect(settings()).toBe(false)
+      expect(visible()).toBe(false)
+    })
   })
 
   it('is not to show it on a document, and is to again on the list', async () => {

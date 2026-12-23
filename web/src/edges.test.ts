@@ -127,10 +127,34 @@ describe('what lies over the page', () => {
       ['<div data-layer="window"></div>', '(width < 48rem)'],
       ['<div data-layer="dialog" data-full></div>', PHONE],
     ]) {
-      const rules = said(put(html), media)
+      const el = put(html)
+      // (The search and the settings leave the bottom to their lists, but not a keyboard.)
+      root.toggleAttribute('data-keyboard', media !== PHONE)
+      const rules = said(el, media)
       for (const edge of ['--safe-top', '--safe-right', '--window-under', '--safe-left'])
         expect(rules, html).toContain(edge)
     }
+  })
+  it('has the lists of the search and the settings run to the foot of the screen, with their end above what is there', () => {
+    const narrow = '(width < 48rem)'
+    const panel = put('<div data-layer="window"><div data-pane-scroll=""></div></div>')
+    const list = panel.firstElementChild!
+    expect(said(panel, narrow)).toMatch(/var\(--safe-right\) 0(px)? var\(--safe-left\)/)
+    expect(said(panel, narrow)).not.toContain('--window-under')
+    expect(said(list, narrow)).toContain('scroll-padding-bottom: var(--layer-under)')
+    expect(css).toMatch(/\[data-pane-scroll\]::after \{[^}]*height: var\(--layer-under\)/)
+    // Over a keyboard they end there, with nothing left free twice.
+    root.setAttribute('data-keyboard', '')
+    expect(said(panel, narrow)).toContain('border-bottom-width: var(--window-under)')
+    expect(said(list, narrow)).toMatch(/scroll-padding-bottom: 0/)
+    // Beside a sidebar they are dialogs, which clear all that by where they stand.
+    expect(said(list)).toBe('')
+    for (const [path, lists] of [
+      ['search/SearchDialog', 1],
+      ['settings/SettingsRoute', 1],
+      ['settings/SettingsList', 1],
+    ] as const)
+      expect(sources[`/src/components/${path}.tsx`]!.split('data-pane-scroll').length - 1, path).toBe(lists)
   })
   it('has the tint of a foot go on to the edge, and no foot of another color than its side strips in a shared window', () => {
     for (const kind of ['data-sheet', 'data-full']) {
@@ -150,6 +174,16 @@ describe('what lies over the page', () => {
     root.setAttribute('data-keyboard', '')
     expect(said(body)).toContain('min-height: 8rem')
     expect(said(body.parentElement!)).toContain('overflow-y: auto')
+  })
+  it('scrolls only as a whole on a phone on its side with a keyboard', () => {
+    const body = put('<div data-layer="dialog"><div data-slot="dialog-body"></div></div>').firstElementChild!
+    const aside = '(height < 30rem) and (orientation: landscape)'
+    expect(said(body, aside)).toBe('')
+    root.setAttribute('data-keyboard', '')
+    expect(said(body, aside)).toMatch(/overflow: visible/)
+    expect(said(body, aside)).toMatch(/min-height: auto/)
+    // (Some callers cap it, with a class.)
+    expect(said(body, aside)).toMatch(/max-height: none/)
   })
   it('has a popover no taller than what the keyboard leaves', () => {
     const popover = put('<div data-slot="popover-content"></div>')

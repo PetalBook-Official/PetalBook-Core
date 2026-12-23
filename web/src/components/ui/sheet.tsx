@@ -8,9 +8,10 @@ import { t } from '@/i18n'
 import { useExitGhost, useExitOwner, type ExitOwner } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
 import { useLayerEdges } from '@/lib/windowEdges'
+import { useLayerRoot, type Asks } from '@/lib/layers'
 
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+function Sheet({ ...props }: SheetPrimitive.Root.Props & Asks) {
+  return <SheetPrimitive.Root data-slot="sheet" {...useLayerRoot(props)} />
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {

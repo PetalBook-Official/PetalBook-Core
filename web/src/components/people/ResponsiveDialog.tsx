@@ -20,7 +20,10 @@ export function ResponsiveDialog({
   description,
   children,
   footer,
+  asks,
 }: {
+  // Closing it may ask first (ui/dialog).
+  asks?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
@@ -29,7 +32,7 @@ export function ResponsiveDialog({
   footer?: ReactNode
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} asks={asks} onOpenChange={onOpenChange}>
       <DialogContent scroll className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

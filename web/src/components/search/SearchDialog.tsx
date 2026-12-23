@@ -30,7 +30,7 @@ import { ROW_FOUND, ROW_ICON, ROW_ONE } from '@/lib/listRow'
 import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
-import { useCloseWatcher } from '@/hooks/use-close-watcher'
+import { useLayer } from '@/lib/layers'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import { inShell, inPhoneApp } from '@/lib/shell'
@@ -63,13 +63,15 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 
 interface SearchControl {
   open: () => void
+  close: () => void
+  isOpen: boolean
 }
 const Ctx = createContext<SearchControl | null>(null)
 
 // What the sidebar's search box calls. Outside the provider (a test that mounts
 // the sidebar alone) it does nothing.
 export function useSearchDialog(): SearchControl {
-  return useContext(Ctx) ?? { open: () => {} }
+  return useContext(Ctx) ?? { open: () => {}, close: () => {}, isOpen: false }
 }
 
 // Another dialog is on screen (settings, the quick note): the shortcut must not
@@ -83,9 +85,7 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
   // Its results are of the space it was opened in, and open there: it goes when another is shown.
   const [open, setOpen, close] = useSpaceState<true>()
   const show = useCallback(() => setOpen(true), [setOpen])
-  // Only on a phone: a watcher takes Escape too, which with a keyboard is first the open menu's.
-  const phone = useIsMobile()
-  useCloseWatcher(open !== null && phone, close)
+  useLayer(open !== null, close)
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       // The editor takes ⌘K for its link box: a handled key is not the search's too.
@@ -99,7 +99,7 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [show])
-  const value = useMemo(() => ({ open: show }), [show])
+  const value = useMemo(() => ({ open: show, close, isOpen: open !== null }), [show, close, open])
   return (
     <Ctx.Provider value={value}>
       {children}
@@ -234,7 +234,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   return (
     <DialogPrimitive.Root open onOpenChange={(o) => !o && onClose()}>
       <DialogPortal>
-        <DialogOverlay />
+        <DialogOverlay page />
         <DialogPrimitive.Popup
           data-slot="search-dialog"
           ref={ghost}
@@ -291,6 +291,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           <div className="flex min-h-40 flex-1">
             <div
               ref={list}
+              data-pane-scroll=""
               className="min-w-0 flex-1 overflow-y-auto overscroll-contain @container"
               aria-busy={refreshing}
             >
