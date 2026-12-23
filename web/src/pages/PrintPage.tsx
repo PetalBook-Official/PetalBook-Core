@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Printer } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import { pageReadAfter, pageReadMark, usePage, useTypes } from '@/api/hooks'
+import { pageReadAfter, pageReadMark, usePage, useTypes, useCanExport } from '@/api/hooks'
 import type { Page } from '@/api/types'
 import { PageFallback } from '@/components/common'
 import { coverOf } from '@/components/editor/cover'
@@ -103,6 +103,7 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
   const covered = useTitleBar().banner
   const [ready, setReady] = useState(false)
   const [printable] = useState(canPrint)
+  const canExport = useCanExport()
   const title = typeof page.meta.title === 'string' && page.meta.title.trim() !== '' ? page.meta.title.trim() : ''
   const subtitle = typeof page.meta.subtitle === 'string' ? page.meta.subtitle.trim() : ''
   const width: PageWidth = pageWidthOf(page.meta) ?? 'standard'
@@ -208,9 +209,13 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
           {!printable && (
             <div className="flex basis-full flex-wrap items-center gap-2">
               <p data-slot="print-unavailable" className="text-xs text-muted-foreground">
-                {inPhoneApp() ? t.exporting.unavailableInApp : t.exporting.unavailable}
+                {!inPhoneApp()
+                  ? t.exporting.unavailable
+                  : canExport
+                    ? t.exporting.unavailableInApp
+                    : t.exporting.unavailableInAppNoExport}
               </p>
-              {address !== null && (
+              {address !== null && !inPhoneApp() && (
                 <Button
                   type="button"
                   variant="outline"

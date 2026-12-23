@@ -5,6 +5,8 @@ import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { tgd } from '@/i18n/guide'
 import { Reveal, useOpening } from '@/components/ui/motion'
+import { inShell } from '@/lib/shell'
+import { leadsElsewhere } from '@/lib/publicAddress'
 
 // One way to set up what needs steps outside PetalBook: numbered steps with the current one open, back and next,
 // values to copy and paste elsewhere, links that open in a new tab, and at the end a test of the connection. The
@@ -170,7 +172,11 @@ function StepBody({
               >
                 {l.label}
                 <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
-                <span className="sr-only">{tgd.newTab}</span>
+                {inShell() ? (
+                  leadsElsewhere(l.href) && <span className="sr-only">{tgd.newTabInApp}</span>
+                ) : (
+                  <span className="sr-only">{tgd.newTab}</span>
+                )}
               </a>
             </li>
           ))}

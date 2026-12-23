@@ -241,6 +241,7 @@ export const en: Messages = {
   manage: {
     open: 'Open',
     openNewTab: 'Open in new tab',
+    openNewTabInApp: 'Open in new window',
     rename: 'Rename',
     move: 'Move to…',
     setType: 'Set type…',
@@ -486,7 +487,7 @@ export const en: Messages = {
     folderMarkdown: 'Markdown files (zip)',
     folderMarkdownHint: 'The pages as text files, with their pictures and attachments, keeping the folders',
     folderSite: 'HTML site (zip)',
-    folderSiteHint: 'A small website you can open in a browser or publish anywhere',
+    folderSiteHint: 'A small website you can view offline or publish anywhere',
     spaceTitle: 'Export space',
     spaceHelp: 'Export every page of this space, with the attachments they use, as a zip.',
     spaceOpen: 'Export space…',
@@ -506,7 +507,9 @@ export const en: Messages = {
     back: 'Back',
     preparing: 'Preparing the page…',
     unavailable: 'Printing is not available in this window. Open this page in Safari to print it or save it as a PDF.',
-    unavailableInApp: 'The app cannot print yet. Open this page in a browser to print it or save it as a PDF.',
+    unavailableInAppNoExport: 'Printing is not available in the app yet.',
+    unavailableInApp:
+      'Printing is not available in the app yet. Choose “Export…” in the page menu to save this page as Markdown or HTML.',
     loadFailed: 'The page could not be loaded for printing',
     savedVersion: 'Printing the saved version',
     copyLink: 'Copy link',
@@ -721,12 +724,12 @@ export const en: Messages = {
   errors: {
     timeout: 'The server did not answer in time',
     unknown: 'An error occurred',
-    updated: 'PetalBook was updated — reload',
-    reloadPage: 'Reload',
+    updated: 'PetalBook was updated. Load it again.',
+    reloadPage: 'Load again',
     signedOut: 'You have been signed out. Sign in again.',
     requestFailed: (status) => `Request failed (${status})`,
     forbidden: (origin) =>
-      `The server refused this page’s address (${origin}): it is not among the origins the server allows. Ask for ${origin} to be allowed (start the server with --allow-origin ${origin}), then reload this page.`,
+      `The server refused this page’s address (${origin}): it is not among the origins the server allows. Ask for ${origin} to be allowed (start the server with --allow-origin ${origin}), then open this page again.`,
   },
   folderRules: {
     empty: 'The path cannot be empty',
@@ -952,6 +955,7 @@ export const en: Messages = {
     noPasskey: 'You have no passkey yet. Add one in your security settings, then come back.',
     openSecurity: 'Open security settings',
     passkeyUnsupported: 'This browser cannot use passkeys.',
+    passkeyUnsupportedInApp: 'Passkeys cannot be used in the app yet.',
     failed: 'The verification did not go through. Try again.',
     emergencyTitle: 'Emergency access',
     emergencyHelp:
@@ -1105,7 +1109,8 @@ export const en: Messages = {
     languageHelp: 'The page reloads after you switch.',
     editorTitle: 'Editor',
     uploadOriginal: 'Upload original pictures',
-    uploadOriginalHelp: 'Upload pictures as they are, without compressing them. Remembered in this browser only.',
+    uploadOriginalHelp:
+      'Upload pictures as they are, without compressing them. Remembered in PetalBook on this device only.',
     editMode: 'Default edit mode',
     editModeHelp: 'How a page opens for editing; changing the mode in the editor is remembered too.',
     pageWidth: 'Default page width',
@@ -1114,7 +1119,7 @@ export const en: Messages = {
     homeTitle: 'Home',
     variety: 'Varied greetings',
     varietyHelp:
-      'The greeting on the home page changes with the time, the festivals and how you have been using it; switched off, it only says good morning, good afternoon or good evening. Kept in this browser only.',
+      'The greeting on the home page changes with the time, the festivals and how you have been using it; switched off, it only says good morning, good afternoon or good evening. Kept in PetalBook on this device only.',
   },
   general: {
     nameTitle: 'Name',
@@ -1203,6 +1208,7 @@ export const en: Messages = {
     hintMove: 'move',
     hintOpen: 'open',
     hintNewTab: 'open in a new tab',
+    hintNewTabInApp: 'open in a new window',
     hintClose: 'close',
     preview: 'Preview',
     previewNone: 'Highlight a result to preview it here.',
@@ -1345,7 +1351,7 @@ export const en: Messages = {
   },
   roles: { admin: 'Administrator', member: 'Member', owner: 'Owner', editor: 'Editor', viewer: 'Viewer' },
   auth: {
-    otherPerson: (name) => `Another account has signed in on another tab. This tab now shows the content of “${name}”.`,
+    otherPerson: (name) => `Another account has signed in on this device. You now see the content of “${name}”.`,
     username: 'Username',
     usernameHelp: '2 to 32 characters: lowercase letters, digits and . _ -, starting with a letter or digit',
     name: 'Display name',

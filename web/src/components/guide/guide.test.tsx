@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { installFakeShell } from '@/testing/fakeShell'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -135,5 +136,24 @@ describe('the way out to the plain form', () => {
   it('can start on the form for what is set up already', () => {
     show(<GuideSwitch initial="form" guide={<Guide title="Set up" steps={steps} />} form={<p>the form</p>} />)
     expect(document.body.textContent).toContain('the form')
+  })
+})
+
+describe('the links of the guide in an app', () => {
+  const linked = (href: string) => document.querySelector(`a[href="${href}"]`)!.textContent
+
+  it('says that an address elsewhere opens outside the app, and nothing of one of its own', async () => {
+    const own: GuideStepDef = { ...steps[0]!, links: [...steps[0]!.links!, { label: 'Settings', href: '/settings' }] }
+    for (const platform of ['desktop', 'ios'] as const) {
+      const shell = installFakeShell({ platform })
+      try {
+        document.body.innerHTML = ''
+        show(<Guide title="Set up" steps={[own]} />)
+        expect(linked('https://github.com/new')).toBe(`New repository${tgd.newTabInApp}`)
+        expect(linked('/settings')).toBe('Settings')
+      } finally {
+        shell.remove()
+      }
+    }
   })
 })

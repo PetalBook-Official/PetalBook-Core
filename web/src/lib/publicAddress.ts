@@ -12,6 +12,13 @@ import { currentTenantId } from '@/lib/currentTenant'
 import { tenantOfClient } from '@/lib/tenantClient'
 import { inShell } from '@/lib/shell'
 
+// Whether a link leads away from where the page is, which an app opens outside itself. By scheme and host: an app's own
+// scheme has no origin to compare.
+export function leadsElsewhere(href: string): boolean {
+  const to = new URL(href, window.location.href)
+  return to.protocol !== window.location.protocol || to.host !== window.location.host
+}
+
 // A browser on the server itself: the page's own address is the public one.
 export const pageIsServed = (): boolean => !inShell() && /^https?:$/.test(window.location.protocol)
 

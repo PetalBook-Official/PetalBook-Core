@@ -7,7 +7,7 @@ export const setupEn: SetupMessages = {
     ready: {
       title: (name: string) => `Sign in to ${name} first`,
       body: (name: string) =>
-        `Sign in to ${name} in this browser, with the account you want to connect. Repositories of an organization need an owner of the organization to agree.`,
+        `Sign in to ${name} with the account you want to connect. Repositories of an organization need an owner of the organization to agree.`,
       open: (name: string) => `Open ${name}`,
     },
     app: {
@@ -246,7 +246,7 @@ export const setupEn: SetupMessages = {
     },
     install: {
       title: 'Install the site’s GitHub App on it',
-      body: 'Open the site’s GitHub App (the one set up under Connections), press “Install”, choose this organization and give it all repositories. When it is installed, the number at the end of the address in the browser is the installation id, for example 12345678 in …/installations/12345678. Note it.',
+      body: 'Open the site’s GitHub App (the one set up under Connections), press “Install”, choose this organization and give it all repositories. When it is installed, the number at the end of that page’s address is the installation id, for example 12345678 in …/installations/12345678. Note it.',
     },
     id: {
       title: 'Give the installation id',

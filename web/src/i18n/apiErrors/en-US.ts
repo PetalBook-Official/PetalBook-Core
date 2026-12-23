@@ -5,7 +5,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   invalid: 'The request is not right. Check it and try again.',
   not_found: 'That could not be found. It may have been deleted or moved.',
   forbidden: 'You are not allowed to do that.',
-  conflict: 'It was just changed elsewhere. Refresh and try again.',
+  conflict: 'It was just changed elsewhere. Open it again and retry.',
   exists: 'One with that name already exists. Choose another name.',
   internal: 'The server ran into a problem. Try again in a moment.',
   unauthenticated: 'The username or password is wrong, or your sign-in has ended.',
@@ -18,7 +18,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   request_failed: 'The request did not succeed.',
   status: 'The other side answered with a status that cannot be used.',
   no_text: 'The answer has no text to show.',
-  already_done: 'This was done already. Reload the page to see the result.',
+  already_done: 'This was done already. Open the page again to see the result.',
   timeout: 'The request took too long to arrive. Check your connection and try again.',
   already_invited: 'This address has an open invitation already.',
   answer_reveals_secret: 'The answer carried a secret, so it was refused.',
@@ -70,7 +70,8 @@ export const apiErrorsEn: ApiErrorTexts = {
   // Spaces, members and groups.
   space_disabled: 'This space has been disabled by an administrator.',
   no_permission: 'Your role in this space does not allow that.',
-  prefs_full: 'Your preferences are full (at most 100 of them, 256 KiB in all). This one is kept in this browser only.',
+  prefs_full:
+    'Your preferences are full (at most 100 of them, 256 KiB in all). This one is kept in PetalBook on this device only.',
   personal_space: 'A personal space belongs to one person and cannot be shared, transferred or deleted.',
   last_owner: 'A space needs at least one owner. Make someone else an owner first.',
   owner_required: 'There is nobody to put back as owner. Name one.',

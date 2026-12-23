@@ -89,7 +89,7 @@ export const githubZhCN: GitHubMessages = {
     failed: '无法连上 GitHub',
     errors: {
       denied: '你没有在 GitHub 上授权。',
-      expired: '这次连接已超时，或不是从此浏览器发起的。请重试。',
+      expired: '这次连接已超时，或不是从此处发起的。请重试。',
       provider_error: 'GitHub 拒绝了请求，或无法连接。请重试。',
       installed: 'App 已安装，但 GitHub 没有请求你授权。请点击「已安装？仅授权」。',
       requested: '需要先由组织的所有者在 GitHub 上批准这次安装。批准后请再次连接。',
@@ -255,7 +255,7 @@ export const githubZhCN: GitHubMessages = {
   device: {
     open: '用验证码连接',
     title: '用验证码连接 GitHub',
-    help: '适用于 GitHub 无法将浏览器重定向回本服务器的情况。在 GitHub 上输入验证码并批准后，本页会自动检测到。',
+    help: '适用于 GitHub 无法跳转回本服务器的情况。在 GitHub 上输入验证码并批准后，本页会自动检测到。',
     starting: '正在向 GitHub 获取验证码…',
     code: '你的验证码',
     copy: '复制',
@@ -330,7 +330,7 @@ export const githubZhCN: GitHubMessages = {
     startFailed: '无法开始安装',
     returned: {
       denied: '你没有在 GitHub 上授权。',
-      expired: '这次操作已超时，或不是从此浏览器发起的。请重试。',
+      expired: '这次操作已超时，或不是从此处发起的。请重试。',
       provider_error: 'GitHub 拒绝了请求，或无法连接。请重试。',
       requested: '需要先由组织的所有者在 GitHub 上批准这次安装。批准后请重试。',
       forbidden: '你不能在此处连接安装：GitHub 连接已关闭，或你不是这个组织的管理员。',
@@ -391,7 +391,7 @@ export const githubZhCN: GitHubMessages = {
       '暂存的内容已不存在（超过 10 分钟，或已被使用）。请在 GitHub 上打开这个 App，为它生成一个私钥，再在下方手动填写它的详情。',
     pendingLost: '无法暂存。请在 GitHub 上打开这个 App，为它生成一个私钥，再在下方手动填写它的详情。',
     returned: {
-      expired: '这次操作已超时，或不是从此浏览器发起的。请重试。',
+      expired: '这次操作已超时，或不是从此处发起的。请重试。',
       provider_error:
         'GitHub 未返回 App，或保存失败。如果 GitHub 上已创建了该 App，请在 GitHub 上删除后重试，或在下方手动填写它的详情。',
       app_in_use: '仍有空间通过 App 同步，或有用户已连接，因此未替换它。',

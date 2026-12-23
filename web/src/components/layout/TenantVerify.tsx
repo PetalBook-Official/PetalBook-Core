@@ -19,6 +19,7 @@ import { t } from '@/i18n'
 import { cn } from 'cn'
 import type { Place } from './TenantProvider'
 import { Reveal } from '@/components/ui/motion'
+import { canUsePasskeys, inShell } from '@/lib/shell'
 
 // The verification an organization asks of a session before it is entered (docs/api.md, "Security rules per
 // organization"): its single sign-on, or a passkey, taken in the session the person already has. Their personal
@@ -55,6 +56,8 @@ interface Steps {
   error: string | null
   // The person has no passkey to present: the step offers the way to their security settings.
   noPasskey: boolean
+  // The only way on is a passkey, which cannot be used here.
+  passkeyOnly: boolean
   sso: (() => void) | null
   passkey: (() => void) | null
   // Emergency entry, for an emergency account of the organization (a separate request from the verification).
@@ -89,62 +92,67 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
             })
         }
       : null
-  const passkey = v?.methods.includes('passkey')
-    ? () => {
-        if (tenantHost) return goToAppForPasskey(tenantHost)
-        if (!passkeysSupported()) {
-          setError(t.tenantVerify.passkeyUnsupported)
-          return
-        }
-        setBusy(true)
-        setError(null)
-        setNoPasskey(false)
-        const madeFor = keepMadeFor()
-        void (async () => {
-          try {
-            const { ceremony, options } = await api.verifyPasskeyBegin(place.id)
-            const credential = await getCredential(options as Record<string, unknown>)
-            await madeFor(() => api.verifyPasskeyFinish(ceremony, credential))
-            await verified()
-          } catch (e) {
-            if (e instanceof ApiError && e.code === 'no_passkey') setNoPasskey(true)
-            else if (e instanceof ApiError) setError(e.message)
-            else if (passkeyFailure(e) !== 'canceled') setError(t.tenantVerify.failed)
-          } finally {
-            setBusy(false)
+  const passkey =
+    v?.methods.includes('passkey') && canUsePasskeys()
+      ? () => {
+          if (tenantHost) return goToAppForPasskey(tenantHost)
+          if (!passkeysSupported()) {
+            setError(inShell() ? t.tenantVerify.passkeyUnsupportedInApp : t.tenantVerify.passkeyUnsupported)
+            return
           }
-        })()
-      }
-    : null
+          setBusy(true)
+          setError(null)
+          setNoPasskey(false)
+          const madeFor = keepMadeFor()
+          void (async () => {
+            try {
+              const { ceremony, options } = await api.verifyPasskeyBegin(place.id)
+              const credential = await getCredential(options as Record<string, unknown>)
+              await madeFor(() => api.verifyPasskeyFinish(ceremony, credential))
+              await verified()
+            } catch (e) {
+              if (e instanceof ApiError && e.code === 'no_passkey') setNoPasskey(true)
+              else if (e instanceof ApiError) setError(e.message)
+              else if (passkeyFailure(e) !== 'canceled') setError(t.tenantVerify.failed)
+            } finally {
+              setBusy(false)
+            }
+          })()
+        }
+      : null
   // The emergency way in: password already given in this session, and a passkey for this request only. It is its own
   // call: presenting a passkey for the verification never becomes it.
-  const emergency = v?.emergency
-    ? () => {
-        if (tenantHost) return goToAppForPasskey(tenantHost)
-        if (!passkeysSupported()) {
-          setError(t.tenantVerify.passkeyUnsupported)
-          return
-        }
-        setBusy(true)
-        setError(null)
-        setNoPasskey(false)
-        const madeFor = keepMadeFor()
-        void (async () => {
-          try {
-            const { ceremony, options } = await api.emergencyBegin(place.id)
-            const credential = await getCredential(options as Record<string, unknown>)
-            await madeFor(() => api.emergencyFinish(ceremony, credential))
-            await verified()
-          } catch (e) {
-            if (e instanceof ApiError) setError(e.message)
-            else if (passkeyFailure(e) !== 'canceled') setError(t.tenantVerify.failed)
-          } finally {
-            setBusy(false)
+  const emergency =
+    v?.emergency && canUsePasskeys()
+      ? () => {
+          if (tenantHost) return goToAppForPasskey(tenantHost)
+          if (!passkeysSupported()) {
+            setError(inShell() ? t.tenantVerify.passkeyUnsupportedInApp : t.tenantVerify.passkeyUnsupported)
+            return
           }
-        })()
-      }
-    : null
-  return { busy, error, noPasskey, sso, passkey, emergency }
+          setBusy(true)
+          setError(null)
+          setNoPasskey(false)
+          const madeFor = keepMadeFor()
+          void (async () => {
+            try {
+              const { ceremony, options } = await api.emergencyBegin(place.id)
+              const credential = await getCredential(options as Record<string, unknown>)
+              await madeFor(() => api.emergencyFinish(ceremony, credential))
+              await verified()
+            } catch (e) {
+              if (e instanceof ApiError) setError(e.message)
+              else if (passkeyFailure(e) !== 'canceled') setError(t.tenantVerify.failed)
+            } finally {
+              setBusy(false)
+            }
+          })()
+        }
+      : null
+  // A step that needs a passkey is not offered where none can be used; with no other way on, that is said.
+  const needsPasskey = v?.methods.includes('passkey') || v?.emergency || v?.emergencyPassword
+  const passkeyOnly = !canUsePasskeys() && !sso && !!needsPasskey
+  return { busy, error, noPasskey, passkeyOnly, sso, passkey, emergency }
 }
 
 // The buttons that take a step: the single sign-on first (the way on, on the right), a passkey beside it.
@@ -176,7 +184,7 @@ function Ways({ place, steps }: { place: Place; steps: Steps }) {
 // Emergency access, apart from the verification: what it is and what it costs, then the button.
 function Emergency({ place, steps }: { place: Place; steps: Steps }) {
   // An emergency account whose session was not signed in with the password: one line that says what to do.
-  if (!steps.emergency && place.verify?.emergencyPassword)
+  if (!steps.emergency && place.verify?.emergencyPassword && canUsePasskeys())
     return (
       <p className="text-sm text-muted-foreground" data-slot="emergency-password">
         {t.tenantVerify.emergencyPassword}
@@ -210,6 +218,7 @@ function Emergency({ place, steps }: { place: Place; steps: Steps }) {
 function Notes({ steps, toSecurity }: { steps: Steps; toSecurity: () => void }) {
   return (
     <>
+      {steps.passkeyOnly && <p className="text-sm">{t.tenantVerify.passkeyUnsupportedInApp}</p>}
       <Reveal open={!!steps.error}>
         <p role="alert" className="text-sm text-destructive">
           {steps.error}
