@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
-import { useSession, useUnreadCount } from '@/api/hooks'
+import { keys, useSession, useUnreadCount } from '@/api/hooks'
 import { browserNoticeDetails, browserNotifyState, showBrowserNotice } from '@/lib/browserNotify'
 import { tn } from '@/i18n/notify'
 import { describeNotification } from './notifyText'
 
-// Shows a browser notice when the bell finds more unread than it did, while nobody is looking at the page (hidden, or
+// When the bell finds more unread than it did, what came may be an invitation to a space or a share of one: the list of
+// spaces is read again. And it shows a browser notice when the bell finds more unread than it did, while nobody is looking at the page (hidden, or
 // another window in front). It renders nothing; it only listens to the count the bell already keeps. The notice says how
 // many came; with the person's "details" preference it says what the newest is (an event, not a problem that was there
 // already: the derived problems come first in the list, so the newest event is looked for among the rest).
@@ -15,11 +17,14 @@ export function BrowserNotifier() {
   const count = useUnreadCount(signedIn).data
   const before = useRef<number | null>(null)
   const navigate = useNavigate()
+  const qc = useQueryClient()
   useEffect(() => {
     if (count === undefined) return
     const was = before.current
     before.current = count
-    if (was === null || count <= was || browserNotifyState() !== 'on') return
+    if (was === null || count <= was) return
+    void qc.invalidateQueries({ queryKey: keys.spaces })
+    if (browserNotifyState() !== 'on') return
     if (document.visibilityState === 'visible' && document.hasFocus()) return
     const n = count - was
     if (!browserNoticeDetails()) {
@@ -36,6 +41,6 @@ export function BrowserNotifier() {
         })
       })
       .catch(() => undefined)
-  }, [count, navigate])
+  }, [count, navigate, qc])
   return null
 }
