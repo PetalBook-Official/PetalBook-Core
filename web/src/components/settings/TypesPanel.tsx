@@ -124,7 +124,8 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
                 onClose={() => setOpen(null)}
                 onGone={() => setOpen(null)}
                 onCreated={(name) => {
-                  setOpen(null)
+                  // Only the new form closes: this one may be on its way out, with another entry opened since.
+                  setOpen((now) => (now === 'new' ? null : now))
                   setMade(name)
                 }}
               />
@@ -432,7 +433,7 @@ function TypeEditor({
     try {
       const saved = await save.mutateAsync({ name: isNew ? name.trim() : type.name, input: body })
       toast.success(tp.types.saved)
-      // A form that was left opens and closes nothing: another new one may be open by now.
+      // A form that has gone opens and closes nothing: another new one may be open by now.
       if (isNew && !gone.current) onCreated?.(saved.name)
     } catch (e) {
       // The type is read again by the hook, and the form is made again from it (it is keyed by the type),

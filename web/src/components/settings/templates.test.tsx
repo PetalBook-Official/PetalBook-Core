@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import type { FixtureServer } from '@/api/fixtures/server'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { tt } from '@/i18n/templates'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { shareSpace } from '@/api/fixtures/data/scenes'
@@ -30,10 +31,30 @@ beforeEach(() => {
 let hold: (method: string, url: string) => number | Promise<unknown> = () => 0
 
 let m: FxMounted | undefined
+let still: (() => void) | undefined
 afterEach(async () => {
+  still?.()
+  still = undefined
   await m?.unmount()
   m = undefined
 })
+
+// Motions run and none of them ends: a form that is being closed is still there.
+function endlessMotion() {
+  const running = () => ({
+    onfinish: null,
+    finished: new Promise(() => {}),
+    cancel: () => {},
+    finish: () => {},
+    effect: { getComputedTiming: () => ({ progress: 0.5 }) },
+  })
+  exitGhostSwitch.off = false
+  Object.assign(Element.prototype, { animate: running })
+  return () => {
+    exitGhostSwitch.off = true
+    delete (Element.prototype as { animate?: unknown }).animate
+  }
+}
 
 const routes = (
   <Routes>
@@ -469,6 +490,24 @@ describe('the templates section: someone who manages the space', () => {
     await act(async () => letGo())
     await settle(() => row('周报') !== null, 'the new template')
     expect(field('template-title')?.value).toBe('my long typed text')
+  })
+
+  it('leaves what is being typed on another template when a new one is made while its form still closes', async () => {
+    await openSingle()
+    let letGo!: () => void
+    const held = new Promise<void>((r) => (letGo = r))
+    await click(button(tt.settings.newTemplate))
+    await type(field('template-name'), '周报')
+    hold = (method) => (method === 'PUT' ? held : 0)
+    await click(button(tt.settings.create))
+    still = endlessMotion()
+    await click(row('会议')!.querySelector('button'))
+    await settle(() => field('template-title')?.value === '会议', 'the other editor')
+    await type(field('template-title'), 'my long typed text')
+    await act(async () => letGo())
+    await settle(() => row('周报') !== null, 'the new template')
+    expect(field('template-title')?.value).toBe('my long typed text')
+    expect(row('会议')!.querySelector('button')!.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('does not delete what someone else changed meanwhile, and says so', async () => {

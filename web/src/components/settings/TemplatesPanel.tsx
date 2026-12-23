@@ -128,7 +128,8 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
                 defaults={defaults}
                 onClose={() => setOpen(null)}
                 onCreated={(name) => {
-                  setOpen(null)
+                  // Only the new form closes: this one may be on its way out, with another entry opened since.
+                  setOpen((now) => (now === 'new' ? null : now))
                   setMade(name)
                 }}
               />
@@ -403,7 +404,7 @@ function TemplateEditor({
     try {
       const saved = await save.mutateAsync({ name: isNew ? name.trim() : template.name, input })
       toast.success(tt.settings.saved)
-      // A form that was left opens and closes nothing: another new one may be open by now.
+      // A form that has gone opens and closes nothing: another new one may be open by now.
       if (isNew && !gone.current) onCreated?.(saved.name)
       else adopt(saved)
     } catch (e) {
