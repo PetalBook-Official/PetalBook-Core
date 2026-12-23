@@ -60,8 +60,8 @@ func TestAKilledProcess(t *testing.T) {
 			begun := sync.OnceFunc(func() { close(first) })
 			defer begun()
 			for sc := bufio.NewScanner(out); sc.Scan(); {
-				begun()
 				if id, text, ok := strings.Cut(sc.Text(), " = "); ok && strings.HasSuffix(text, ".") {
+					begun()
 					last[id] = strings.TrimSuffix(text, ".")
 					answers++
 				} else if id, ok := strings.CutSuffix(sc.Text(), " goes."); ok {

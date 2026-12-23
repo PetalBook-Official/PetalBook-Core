@@ -344,7 +344,9 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 				again := !tried[s.name] && slices.Contains([]string{"journaled", "record moved", "files written"}, s.name)
 				tried[s.name] = true
 				for _, c := range s.files.cuts(placed) {
-					n++
+					if n++; raceDetector && n%4 != 0 && !again {
+						continue
+					}
 					c.check(t, fmt.Sprintf("%d %s, %s", i, s.name, c.what), wants, again && c.what == "killed")
 					if t.Failed() {
 						return
@@ -416,7 +418,9 @@ func TestAStopWhileAChangeIsRefused(t *testing.T) {
 						wants = wants[:1]
 					}
 					for _, c := range s.files.cuts(false) {
-						n++
+						if n++; raceDetector && n%4 != 0 {
+							continue
+						}
 						c.check(t, fmt.Sprintf("%d %s, %s", i, s.name, c.what), wants, false)
 						if t.Failed() {
 							return

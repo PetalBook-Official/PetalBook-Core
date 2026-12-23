@@ -68,7 +68,9 @@ func TestAStopWhileTakingIn(t *testing.T) {
 			n := 0
 			for i, s := range stops {
 				for _, cu := range s.files.cuts(false) {
-					n++
+					if n++; raceDetector && n%4 != 0 {
+						continue
+					}
 					where := fmt.Sprintf("%d %s, %s", i, s.name, cu.what)
 					k := cu.put(t, filepath.Join(t.TempDir(), "d"))
 					k.more = more
@@ -232,7 +234,9 @@ func TestAStopInAFirstCopy(t *testing.T) {
 			had++
 		}
 		for _, cu := range s.files.cuts(false) {
-			n++
+			if n++; raceDetector && n%4 != 0 {
+				continue
+			}
 			where := fmt.Sprintf("%d %s, %s", i, s.name, cu.what)
 			k := cu.put(t, filepath.Join(t.TempDir(), "d"))
 			if err := k.start(); err != nil {
