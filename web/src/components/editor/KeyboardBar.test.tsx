@@ -851,6 +851,8 @@ describe('a wide bar above the keyboard', () => {
     await up('甲\n')
     for (const label of ['撤销', '粗体', '这一块的操作', '收起键盘'])
       expect(byLabel(label).className.split(' '), label).toEqual(expect.arrayContaining(finger))
+    // The two at the end are apart as the others are.
+    expect(byLabel('收起键盘').parentElement!.className.split(' ')).toContain('gap-0.5')
   })
 
   it('gives each button of the swiped row the same', async () => {

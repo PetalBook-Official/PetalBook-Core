@@ -363,7 +363,7 @@ function MainRow({
   const hasTiles = sheetTools(gone, s.table).length > 0
   // Always in reach, at the end: more for this block, and the keyboard away.
   const end = (narrow: boolean) => (
-    <div className="flex shrink-0 items-center border-l px-1">
+    <div className="flex shrink-0 items-center gap-0.5 border-l px-1">
       <BarButton
         editor={editor}
         label={t.keyboardBar.block}
