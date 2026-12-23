@@ -57,7 +57,7 @@ function Group({ where }: { where: Row }) {
   const inHead = docked && start && !banner
   if ((where === 'sidebar') !== inHead) return null
   return (
-    <div data-slot="window-buttons" className={GROUP}>
+    <div data-slot="window-buttons" data-stands="all" className={GROUP}>
       {/* Each of the two is drawn in the row that has it: with controls at the right, not in the top bar of an open sidebar. */}
       <AppMenuButton where={where} className={SIZE} />
       <SidebarToggle where={where} className={SIZE} />
@@ -70,7 +70,7 @@ function Group({ where }: { where: Row }) {
 // opens the sections on a narrow window, and Back and Forward.
 export function AdminWindowButtons({ menu, children }: { menu: boolean; children?: ReactNode }) {
   return (
-    <div data-slot="window-buttons" className={GROUP}>
+    <div data-slot="window-buttons" data-stands="all" className={GROUP}>
       {menu && <RowMenuButton className={SIZE} />}
       {children}
       <HistoryButtons />

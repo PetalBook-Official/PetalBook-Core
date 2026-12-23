@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createRoot, type Root } from 'react-dom/client'
-import { act, useState } from 'react'
+import { act, useEffect, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { installDomShims } from '@/testing/harness'
-import { EXIT_MS, exitGhostSwitch } from './exitGhost'
+import { installDomShims, settle } from '@/testing/harness'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { EXIT_MS, exitGhostSwitch, makeGhost } from './exitGhost'
 
 // A dialog that its owner unmounts the moment it is closed still plays its exit: a copy stays, in the closed state,
 // until the animation is over.
@@ -85,6 +86,20 @@ describe('closing a dialog its owner unmounts', () => {
     await act(async () => void (await new Promise((r) => setTimeout(r, EXIT_MS + 50))))
   })
 
+  it('leaves nothing where less motion is asked for', async () => {
+    const media = window.matchMedia
+    window.matchMedia = ((q: string) => ({ ...media(q), matches: q.includes('reduce') })) as typeof media
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    m = { container, root }
+    await act(async () => root.render(<Owner />))
+    await act(async () => document.querySelector<HTMLElement>('[data-slot="dialog-close"]')!.click())
+    window.matchMedia = media
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(ghosts()).toHaveLength(0)
+  })
+
   it('leaves nothing when the dialog is simply unmounted while closed, or never opened', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -101,5 +116,100 @@ describe('closing a dialog its owner unmounts', () => {
     )
     await act(async () => root.render(null))
     expect(ghosts()).toHaveLength(0)
+  })
+})
+
+// The drawer of a phone, closed by the press that leaves its page: it starts to go, and the page it belongs to is taken
+// away while it does.
+describe('a sheet whose page goes while it is closing', () => {
+  let set: (state: 'open' | 'closing' | 'gone') => void
+  function Page() {
+    const [state, setState] = useState<'open' | 'closing' | 'gone'>('open')
+    useEffect(() => {
+      set = setState
+    }, [])
+    return state === 'gone' ? null : (
+      <Sheet open={state === 'open'}>
+        <SheetContent side="left">
+          <SheetTitle>Sections</SheetTitle>
+          <nav data-testid="list" />
+        </SheetContent>
+      </Sheet>
+    )
+  }
+  const show = async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    m = { container, root }
+    await act(async () => root.render(<Page />))
+  }
+  // What runs in the element: jsdom has no transitions. While something does, the sheet stays in the page.
+  const running = (on: boolean) => {
+    const proto = Element.prototype as { getAnimations?: unknown }
+    proto.getAnimations = () => (on ? [{ playState: 'running', finished: new Promise(() => {}) }] : [])
+  }
+  afterEach(() => void delete (Element.prototype as { getAnimations?: unknown }).getAnimations)
+
+  it('goes on leaving, from where it was, with its list scrolled as it was', async () => {
+    await show()
+    running(true)
+    await act(async () => set('closing'))
+    const popup = document.querySelector<HTMLElement>('[data-slot="sheet-content"]')!
+    expect(popup.hasAttribute('data-open')).toBe(false)
+    popup.querySelector('nav')!.scrollTop = 40
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))))
+    await act(async () => set('gone'))
+    const left = ghosts()
+    expect(left.map((g) => g.dataset.slot).sort()).toEqual(['sheet-content', 'sheet-overlay'])
+    for (const g of left) {
+      expect(g.hasAttribute('data-ending-style')).toBe(true)
+      // As far into its exit as the sheet was.
+      const into = -parseFloat(g.style.transitionDelay)
+      expect(into).toBeGreaterThan(0)
+      expect(into).toBeLessThan(EXIT_MS)
+    }
+    expect(left.find((g) => g.dataset.slot === 'sheet-content')!.querySelector('nav')!.scrollTop).toBe(40)
+    await act(async () => void (await new Promise((r) => setTimeout(r, EXIT_MS + 50))))
+    expect(ghosts()).toHaveLength(0)
+  })
+
+  it('starts from open when nothing of its exit has been seen yet', async () => {
+    await show()
+    running(true)
+    // The page goes before the next frame, however long it takes to make the next one.
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0)
+    await act(async () => set('closing'))
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))))
+    await act(async () => set('gone'))
+    frame.mockRestore()
+    expect(ghosts()).toHaveLength(2)
+    for (const g of ghosts()) expect(parseFloat(g.style.transitionDelay) || 0).toBe(0)
+    await act(async () => void (await new Promise((r) => setTimeout(r, EXIT_MS + 50))))
+  })
+
+  it('leaves nothing once its exit is over', async () => {
+    await show()
+    running(false)
+    await act(async () => set('closing'))
+    await settle(() => document.querySelector('[data-slot="sheet-content"]') === null, 'the end of the exit')
+    await act(async () => set('gone'))
+    expect(ghosts()).toHaveLength(0)
+  })
+})
+
+describe('a copy', () => {
+  it('keeps the choice of a list, and what is typed only where the field says so', () => {
+    const page = document.createElement('div')
+    page.innerHTML =
+      '<select><option>25</option><option>50</option></select><input type="search" data-ghost-text /><input />'
+    const [size] = page.querySelectorAll('select')
+    const [search, other] = page.querySelectorAll('input')
+    size!.selectedIndex = 1
+    search!.value = 'ad'
+    other!.value = 'private'
+    const ghost = makeGhost(page)
+    expect(ghost.querySelector('select')!.value).toBe('50')
+    expect([...ghost.querySelectorAll('input')].map((f) => f.value)).toEqual(['ad', ''])
   })
 })

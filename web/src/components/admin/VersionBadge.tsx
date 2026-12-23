@@ -1,5 +1,7 @@
 import { Info } from 'lucide-react'
 import { useAdminStatus } from '@/api/admin'
+import type { ServerStatus } from '@/api/types'
+import { Reveal } from '@/components/ui/motion'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { zonedTime } from '@/lib/time'
 import { tc } from '@/i18n/console'
@@ -10,9 +12,11 @@ const tv = tc.version
 // the commit and when it was built (or committed: a build that injected no time of its own has only the commit's), in
 // the viewer's own time. Only the administrators of the whole server may read it (it comes from the status).
 export function VersionBadge({ site, collapsed }: { site: boolean; collapsed: boolean }) {
-  const status = useAdminStatus(site, 10 * 60_000)
-  const s = status.data
-  if (!site || !s) return null
+  const s = useAdminStatus(site, 10 * 60_000).data
+  return <Reveal open={site && !!s}>{s && <Badge s={s} collapsed={collapsed} />}</Reveal>
+}
+
+function Badge({ s, collapsed }: { s: ServerStatus; collapsed: boolean }) {
   const version = /^\d/.test(s.version) ? `v${s.version}` : s.version
   const { build } = s
   const rows: [string, string][] = [

@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { useDebounced } from '@/lib/useDebounced'
 import { torg } from '@/i18n/orgs'
+import { Reveal } from '@/components/ui/motion'
 
 // Taking a person out of an organization (docs/api.md, "Joining, leaving, and creating organizations"): the person
 // leaving it (user null), or an administrator removing a member. It reads the plan (what is recycled, handed on or
@@ -78,7 +79,7 @@ export function TakeOutDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl" data-slot="take-out">
         <form
-          className="grid gap-4"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault()
             confirm()
@@ -99,7 +100,7 @@ export function TakeOutDialog({
             />
           ) : (
             p && (
-              <div className="grid gap-3 text-sm" data-slot="take-out-plan">
+              <div className="flex flex-col gap-3 text-sm" data-slot="take-out-plan">
                 {p.recycle.length > 0 && (
                   <section className="grid gap-1" data-slot="plan-recycle">
                     <h4 className="font-medium">{torg.recycle}</h4>
@@ -160,17 +161,19 @@ export function TakeOutDialog({
                     ))}
                   </section>
                 )}
-                {blocked && (
+                <Reveal open={!!blocked}>
                   <ul role="alert" className="grid gap-1 text-destructive" data-slot="blockers">
                     {p.blockers.map((b) => (
                       <li key={b.reason}>{torg.blockers[b.reason] ?? b.message ?? b.reason}</li>
                     ))}
                   </ul>
-                )}
+                </Reveal>
               </div>
             )
           )}
-          <FormMessage>{error}</FormMessage>
+          <Reveal open={!!error}>
+            <FormMessage>{error}</FormMessage>
+          </Reveal>
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
               {torg.cancel}
@@ -216,6 +219,7 @@ function HeirPicker({
       <Label className="break-words">{label}</Label>
       <Input
         type="search"
+        data-ghost-text=""
         value={term}
         onChange={(e) => setTerm(e.target.value)}
         placeholder={torg.heirSearch}

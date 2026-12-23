@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { filterOps } from '@/lib/pageTypes'
 import { tp } from '@/i18n/props'
+import { Rows } from '@/components/ui/motion'
 
 // At most as many as the server takes.
 export const MAX_FILTERS = 10
@@ -51,11 +52,14 @@ export function TableFilters({
   onChange: (next: PropFilter[]) => void
 }) {
   const [adding, setAdding] = useState(false)
+  // A chip is told apart by what it says, so that the one taken away is the one that goes.
+  const said = filters.map((f) => JSON.stringify(f))
+  const keys = said.map((s, i) => `${s}#${said.slice(0, i).filter((x) => x === s).length}`)
   return (
-    <div className="flex flex-wrap items-center gap-2" data-slot="table-filters">
+    <Rows as="div" className="flex flex-wrap items-center gap-2" data-slot="table-filters">
       {filters.map((f, i) => (
         <span
-          key={i}
+          key={keys[i]}
           data-filter={f.key}
           className="inline-flex h-7 items-center gap-1 rounded-full border bg-secondary/60 pr-1 pl-3 text-xs"
         >
@@ -86,7 +90,7 @@ export function TableFilters({
           }}
         />
       )}
-    </div>
+    </Rows>
   )
 }
 
@@ -141,7 +145,7 @@ function AddFilter({
   return (
     <form
       aria-label={tp.filter.add}
-      className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2"
+      className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2 pb-fade"
       onSubmit={(e) => {
         e.preventDefault()
         if (filter) onAdd(filter)

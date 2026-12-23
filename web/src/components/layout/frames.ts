@@ -38,9 +38,6 @@ export const ADMIN_HEADER_ROW = 'h-10 phone:h-9'
 export const ADMIN_HEADER_LINE = 'mt-1 h-10 md:h-5 phone:h-8'
 // The readable width of the content of a page that is a form or a detail.
 export const ADMIN_READABLE = 'max-w-6xl'
-// The console's sidebar, open and folded.
-export const ADMIN_RAIL_OPEN = 'w-[232px]'
-export const ADMIN_RAIL_FOLDED = 'w-16'
 
 // The body of a section of the settings dialog (and of its page on a phone).
 export const SETTINGS_BODY = 'mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-7 phone:py-page-y'

@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { useDeleteDailyApi, useDeleteDailyLines, useSaveDailyApi, useSaveDailyProvider } from '@/api/admin'
 import type { AdminDaily, DailyApi, DailyProvider, DailyScopeData } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
 import {
@@ -205,7 +205,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
   ]
 
   return (
-    <div className="min-w-0 space-y-4" data-slot="daily-sources">
+    <div className="flex min-w-0 flex-col gap-4" data-slot="daily-sources">
       <AdminPageActions>
         {withLines ? (
           <DropdownMenu>
@@ -242,7 +242,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
           </Link>
         </p>
       )}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <DataTable
         toolbar={
           <ListToolbar
@@ -389,7 +389,7 @@ function DeleteSource({
             {source.kind === 'api' ? d.list.deleteApiHelp : d.list.deleteLinesHelp(source.count)}
           </DialogDescription>
         </DialogHeader>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {d.cancel}

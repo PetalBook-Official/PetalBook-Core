@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { usePutSetting } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { TenantSetting } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -47,7 +47,7 @@ export function JoinRole({ tenant, setting }: { tenant: string; setting: TenantS
             </option>
           ))}
         </NativeSelect>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
       </div>
     </SettingsSection>
   )

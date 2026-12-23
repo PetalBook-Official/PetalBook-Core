@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { arrive } from '@/components/ui/arrive'
 import { ADMIN_READABLE } from '@/components/layout/frames'
 import { AdminPageHeader } from './AdminPageHeader'
 import { AdminTabs } from './AdminTabs'
@@ -27,16 +28,27 @@ export function AdminPage({
   actions?: ReactNode
   leading?: ReactNode
   meta?: ReactNode
-  tabs?: { key: string; label: string; to: string }[]
+  tabs?: { key: string; label: string; to: string; preload?: () => void }[]
   tabsLabel?: string
   active?: string
-  // Changes with the tab, so the content fades in again.
+  // Changes with the tab or the section (`section/tab`), so the content fades in again.
   contentKey: string
   narrow?: boolean
   // What stands between the tab bar and the content on every tab (a warning).
   before?: ReactNode
   children: ReactNode
 }) {
+  // The content fades in where it takes the place of another, and with it the title and the tabs where they are another
+  // section's; the first one is simply there (what brought the page has its own motion).
+  const content = useRef<HTMLDivElement>(null)
+  const shown = useRef({ contentKey, title })
+  useLayoutEffect(() => {
+    const was = shown.current
+    shown.current = { contentKey, title }
+    const el = content.current
+    if (!el || was.contentKey === contentKey) return
+    arrive([...(was.title === title ? el : el.parentElement!).children])
+  }, [contentKey, title])
   return (
     <AdminPageHeader
       title={title}
@@ -48,12 +60,8 @@ export function AdminPage({
     >
       {tabs && tabs.length > 1 && <AdminTabs tabs={tabs} active={active} label={tabsLabel} />}
       {before}
-      <div
-        data-slot="admin-page-content"
-        className={`min-w-0 animate-in duration-150 fade-in-0 ${narrow ? ADMIN_READABLE : ''}`}
-        key={contentKey}
-      >
-        {children}
+      <div data-slot="admin-page-content" ref={content} className={`min-w-0 ${narrow ? ADMIN_READABLE : ''}`}>
+        <Fragment key={contentKey}>{children}</Fragment>
       </div>
     </AdminPageHeader>
   )

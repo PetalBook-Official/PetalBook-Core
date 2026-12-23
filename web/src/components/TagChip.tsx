@@ -10,7 +10,8 @@ import { tagColorClass, tagColorStyle } from '@/lib/tagColors'
 export function tagPillClass(color: TagColor | undefined, extra?: string) {
   const cls = tagColorClass(color)
   return cn(
-    'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs leading-tight',
+    // The color arrives after the word when the tags are not read yet.
+    'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs leading-tight transition-colors duration-fast',
     cls || 'border bg-secondary/60 text-secondary-foreground',
     extra,
   )

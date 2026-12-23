@@ -4,6 +4,7 @@ import { ArrowRight, ChevronRight, CircleCheck } from 'lucide-react'
 import type { Dashboard, DashboardItem, DashboardRef } from '@/api/types'
 import { useSession } from '@/api/hooks'
 import { Badge } from '@/components/ui/badge'
+import { Rows } from '@/components/ui/motion'
 import { can } from '@/lib/access'
 import { tc } from '@/i18n/console'
 import { relativeTime } from '@/lib/time'
@@ -185,7 +186,7 @@ function Row({
         )}
       </div>
       {expandable && (
-        <ul id={id} hidden={!open} className="grid gap-0.5 pb-1 pl-4" data-slot="attention-samples">
+        <ul id={id} hidden={!open} className="pb-fade grid gap-0.5 pb-1 pl-4" data-slot="attention-samples">
           {open &&
             it.sample.map((r) => (
               <Sample key={r.id} kind={it.kind} r={r} site={site} to={all === null ? null : to(r.id)} />
@@ -271,7 +272,7 @@ export function Attention({ data }: { data: Dashboard }) {
             </div>
           )}
           {/* The list runs edge to edge: under the chips it has a rule over it, and without them it is the card's first block. */}
-          <ul
+          <Rows
             className={`grid min-w-0 divide-y divide-border/60 ${chips ? 'border-t' : ''}`}
             data-slot="attention-list"
           >
@@ -285,7 +286,7 @@ export function Attention({ data }: { data: Dashboard }) {
                 to={(id) => rowPath(it.kind, id, site, path)}
               />
             ))}
-          </ul>
+          </Rows>
         </>
       )}
     </HomeCard>

@@ -6,9 +6,10 @@ import { ApiError } from '@/api/client'
 import { keys } from '@/api/hooks'
 import { manageApi } from '@/api/manage'
 import type { ConfirmResult, EmergencyPlanLine, OrgMember } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { Arrive } from '@/components/ui/motion'
 import {
   Dialog,
   DialogContent,
@@ -83,7 +84,7 @@ export function EmergencyDialog({
           </DialogTitle>
           <DialogDescription>{on ? td.makeHelp : td.releaseHelp}</DialogDescription>
         </DialogHeader>
-        {!asked && !error && <Spinner />}
+        <Arrive waiting={!asked && !error && <Spinner />} />
         {asked && (
           <div className="flex min-w-0 flex-col gap-2 text-sm">
             <p>{td.count(asked.line.count)}</p>
@@ -98,7 +99,7 @@ export function EmergencyDialog({
             })}
           </div>
         )}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
             {tc.members.cancel}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { Check, ChevronsUpDown, Globe } from 'lucide-react'
@@ -16,6 +16,8 @@ import { ownTenantOf } from '@/lib/access'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { adminPath, type AdminSection } from '@/lib/urls'
 import { Input } from '@/components/ui/input'
+import { Arrive, Reveal } from '@/components/ui/motion'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { tt } from '@/i18n/tenants'
 import { useDebounced } from '@/lib/useDebounced'
@@ -33,6 +35,21 @@ export function useConsoleScopes() {
   return useQuery(consoleScopesQuery, useMainClient())
 }
 
+// Whether that list is still waited for, or could not be read. While it is asked for again after a failure the failure
+// stays (`isPending` would be true again): the page that says so is not taken away and drawn anew, which would ask
+// once more each time it is.
+export function useScopesState() {
+  const q = useConsoleScopes()
+  const failed = q.data === undefined && q.errorUpdateCount > 0
+  return {
+    data: q.data,
+    pending: q.isPending && !failed,
+    failed,
+    trying: failed && q.isFetching,
+    retry: () => void q.refetch(),
+  }
+}
+
 interface Choice {
   // 'site' or a tenant's id.
   value: string
@@ -43,6 +60,16 @@ interface Choice {
   here: string
   // The scope of the address it leads to (null: the console's own, `/admin`).
   to: string | null
+}
+
+// The scope chosen here draws the console anew, this control with it: the focus is handed to its other self. (On a
+// phone the choice closes the drawer, and the page takes the focus.)
+let refocus = false
+let chosen: { value: string; name: string } | null = null
+const hand = (choice: { value: string; name: string }) => {
+  chosen = { value: choice.value, name: choice.name }
+  refocus = true
+  setTimeout(() => (refocus = false), 1000)
 }
 
 // How long the typing rests before the server is asked.
@@ -116,7 +143,8 @@ function useChoices(): { choices: Choice[]; current: string; search: boolean; pe
   if (scope !== null && !has(scope))
     choices.push({
       value: scope,
-      name: entered?.name ?? scope,
+      // Until it is read, the name it was chosen by.
+      name: entered?.name ?? (chosen?.value === scope ? chosen.name : scope),
       sub: entered?.slug ?? '',
       here: tt.scope.selector.siteSub,
       to: scope,
@@ -180,24 +208,43 @@ function Avatar({ name, site, className }: { name: string; site: boolean; classN
 // is there) that opens a panel to choose from when there is more than one place (or organizations to search for), else
 // just the one place. `side` is the sidebar of a tablet and a desktop (`collapsed`: the folded rail shows the mark alone);
 // `drawer` is the same control at the top of the phone's menu.
-export function ScopeSelector({
-  variant,
-  collapsed = false,
-  active,
-  onNavigate,
-}: {
+// With nothing to choose or show there is none.
+interface ControlProps {
   variant: 'side' | 'drawer'
   collapsed?: boolean
   active: AdminSection | null
   onNavigate?: () => void
-}) {
+}
+export function ScopeSelector(props: ControlProps) {
   const state = useChoices()
+  return <Reveal open={state !== null}>{state && <Control state={state} {...props} />}</Reveal>
+}
+
+function Control({
+  state,
+  variant,
+  collapsed = false,
+  active,
+  onNavigate,
+}: ControlProps & { state: NonNullable<ReturnType<typeof useChoices>> }) {
+  const scope = useScope()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  if (!state) return null
+  // Takes the focus when the control that was just used to choose a scope has been drawn anew for that scope.
+  const take = useCallback(
+    (el: HTMLButtonElement | null) => {
+      if (el && refocus && variant === 'side') {
+        refocus = false
+        el.focus({ preventScroll: true })
+      }
+    },
+    [variant],
+  )
   const { choices, current, search, pending } = state
   const now = choices.find((c) => c.value === current) ?? choices[0]
   const site = now.value === 'site'
+  // A place entered by its address, whose name is not read yet: room for it, not its id.
+  const unnamed = now.value === scope && now.name === scope
   const wrap = (children: React.ReactNode) => (
     <div data-slot={variant === 'side' ? 'scope-side' : 'scope-drawer'} className="pt-1">
       {children}
@@ -208,7 +255,7 @@ export function ScopeSelector({
       <Avatar name={now.name} site={site} className="size-8" />
       <span className="grid min-w-0 flex-1 text-left leading-tight">
         <span data-slot="scope-current" className="truncate text-sm font-medium">
-          {now.name}
+          {unnamed ? <Skeleton aria-hidden="true" className="my-0.5 h-3.5 w-24 rounded" /> : <span>{now.name}</span>}
         </span>
         <span className="truncate text-xs text-muted-foreground">{now.here}</span>
       </span>
@@ -241,6 +288,7 @@ export function ScopeSelector({
   return wrap(
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
+        ref={take}
         aria-label={tt.scope.selector.current(now.name)}
         title={now.name}
         className={
@@ -266,6 +314,7 @@ export function ScopeSelector({
             setOpen(false)
             if (c.value === now.value) return
             onNavigate?.()
+            hand(c)
             void navigate(adminPath(active ?? undefined, undefined, c.to))
           }}
         />
@@ -400,15 +449,20 @@ function ScopePanel({
         />
       )}
       {list}
-      {pending && !needle && (
-        <p
-          data-slot="scope-loading"
-          aria-hidden="true"
-          className="flex min-h-12 items-center px-2 text-xs text-muted-foreground"
-        >
-          {tt.scope.selector.loadingMore}
-        </p>
-      )}
+      <Arrive
+        waiting={
+          pending &&
+          !needle && (
+            <p
+              data-slot="scope-loading"
+              aria-hidden="true"
+              className="flex min-h-12 items-center px-2 text-xs text-muted-foreground"
+            >
+              {tt.scope.selector.loadingMore}
+            </p>
+          )
+        }
+      />
       <div role="status" data-slot="scope-status" className="sr-only">
         {search ? said : ''}
       </div>

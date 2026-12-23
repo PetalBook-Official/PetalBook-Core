@@ -9,7 +9,7 @@ import { can, isAdminAccount } from '@/lib/access'
 import { useAcrossSite, useAdminPaths } from '../TenantScope'
 import { ErrorState } from '@/components/common'
 import { AdminPageSkeleton } from '@/components/skeletons'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -112,7 +112,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
         active={active}
         contentKey={active}
         narrow
-        before={<FormMessage focusRef={messageRef}>{error ? error.message : ''}</FormMessage>}
+        before={<FormNotice focusRef={messageRef}>{error ? error.message : ''}</FormNotice>}
         leading={<Avatar id={u.id} name={u.name} username={u.username} avatar={u.avatar} size={64} />}
         meta={
           <>

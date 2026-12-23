@@ -36,9 +36,16 @@
 .pb-fade {
     animation: pb-fade var(--transition-duration-fast) ease-out;
 }
-/* A placeholder, which shows only once something has really been waited for. */
-.pb-late {
+/* A placeholder (ui/arrive), which shows only once something has really been waited for. */
+.pb-late,
+[data-placeholder] {
     animation: pb-fade var(--transition-duration-fast) ease-out var(--pb-late, 150ms) backwards;
+}
+/* A bar on its own also breathes; the fade is over it for as long as it runs. */
+.animate-pulse[data-placeholder] {
+    animation:
+        var(--animate-pulse),
+        pb-fade var(--transition-duration-fast) ease-out var(--pb-late, 150ms) backwards;
 }
 /* The mark of a request that runs, in a button: a quick answer never shows it. */
 .pb-spinner {
@@ -56,6 +63,19 @@
 .pb-spinner,
 .pb-words-wait {
     --pb-wait: 300ms;
+}
+
+/* The theme or the palette changes (providers/theme): a picture of the page in its old colors fades out over the page in
+   the new ones, which is not part of it and takes every press. */
+.pb-theme {
+    view-transition-name: none;
+}
+::view-transition {
+    pointer-events: none;
+}
+::view-transition-old(root) {
+    animation-duration: var(--transition-duration-base);
+    animation-timing-function: ease-out;
 }
 
 /* On the way to another site: a short run along a line, from one mark to the other. */
@@ -84,7 +104,8 @@
     .pb-words-wait {
         animation-delay: var(--pb-wait) !important;
     }
-    .pb-late {
+    .pb-late,
+    [data-placeholder] {
         animation-delay: var(--pb-late, 150ms) !important;
     }
     /* The line stands still, with its run in the middle. */
@@ -92,4 +113,10 @@
         animation: none;
         transform: translateX(75%);
     }
+}
+
+/* Across the frame's two sides (the app and the administration) the sidebar is put at its width, not moved there: the
+   copy of the page that was left covers the change (components/ui/motion, Crossover). */
+[data-crossing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+    transition: none !important;
 }

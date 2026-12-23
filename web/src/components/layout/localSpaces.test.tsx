@@ -75,6 +75,9 @@ async function boot(options: { local?: boolean; scene?: (d: FixtureData) => void
   globalThis.fetch = fixtureFetch(fx)
   window.history.pushState({}, '', options.path ?? '/')
   const { default: App } = await import('@/App')
+  // The tour is not what is looked at here, and would open over it.
+  const { writeOnboarding } = await import('@/lib/onboarding')
+  for (const u of fx.data.auth.users) writeOnboarding(u.id, 'skipped')
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)

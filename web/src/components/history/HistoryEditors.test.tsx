@@ -55,7 +55,10 @@ async function open(
     },
   )
   const commits = space!.versions![SHARED_PAGE_ID].map((v) => v.commit)
-  await settle(() => document.querySelectorAll('select').length > 0, 'the history has loaded')
+  await settle(
+    () => document.querySelector('[aria-hidden] select') === null && document.querySelector('select') !== null,
+    'the history has loaded',
+  )
   return { commits }
 }
 

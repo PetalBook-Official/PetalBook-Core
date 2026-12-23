@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Skeleton } from '@/components/ui/skeleton'
-import { startCollapsed } from '@/components/admin/adminRail'
+import { sidebarOpenAt } from '@/lib/sidebarMemory'
 import { SECTION_SHAPE, type AdminShape } from '@/components/admin/adminShapes'
 import { columns } from '@/components/admin/home/tileColumns'
 import { PANEL } from '@/components/admin/Panel'
@@ -12,8 +13,6 @@ import {
   ADMIN_HEADER_ROW,
   ADMIN_MAX,
   ADMIN_READABLE,
-  ADMIN_RAIL_FOLDED,
-  ADMIN_RAIL_OPEN,
   editorColumn,
   editorToolbarColumn,
   HISTORY_COLUMN,
@@ -28,6 +27,7 @@ import {
 } from '@/components/layout/frames'
 import type { PageWidth } from '@/lib/pageWidth'
 import {
+  CARD_EDGE,
   GREETING_LINE,
   SECTION_BODY,
   SECTION_STACK,
@@ -43,8 +43,9 @@ import {
 } from '@/lib/density'
 import { ROW_LIST, ROW_LIST_OUT, ROW_ONE } from '@/lib/listRow'
 import { AdminWindowButtons, WindowButtons } from '@/components/layout/WindowButtons'
-import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useWidthClass } from '@/hooks/use-width-class'
+import { topBarFrame } from '@/components/layout/topBarStyles'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 
 // What a page shows while it is read: bars in the places its content will be. One shape per kind of page, each in the
@@ -52,20 +53,24 @@ import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 // inside a container of the page (a panel, a dialog, a drawer) has none of its own.
 
 // A shape is announced once: the outermost one of a tree is the status (busy, with the words for a screen reader), and the
-// shapes drawn inside it (a page in a frame, its cards in the page) are only bars.
+// shapes drawn inside it (a page in a frame, its cards in the page) are only bars. It is also the placeholder of the motion
+// (ui/arrive): it shows after a moment, and what takes its place fades in.
 const Inside = createContext(false)
 function Busy({ slot, className, children }: { slot: string; className: string; children: ReactNode }) {
   const inside = useContext(Inside)
+  const place = usePlaceholder()
   if (inside)
     return (
-      <div data-skeleton={slot} className={className}>
-        {children}
+      <div data-skeleton={slot} className={className} {...place}>
+        <Waiting.Provider value>{children}</Waiting.Provider>
       </div>
     )
   return (
-    <div data-skeleton={slot} role="status" aria-busy="true" className={className}>
+    <div data-skeleton={slot} role="status" aria-busy="true" className={className} {...place}>
       <span className="sr-only">{t.common.loading}</span>
-      <Inside.Provider value>{children}</Inside.Provider>
+      <Inside.Provider value>
+        <Waiting.Provider value>{children}</Waiting.Provider>
+      </Inside.Provider>
     </div>
   )
 }
@@ -134,7 +139,7 @@ function SettingRow({ toggle, help = true }: { toggle?: boolean; help?: boolean 
 // The rows of a section of settings, divided by hairlines (SettingsRows). Every third row is a switch.
 export function SettingsRowsSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-border/60">
+    <div className="relative divide-y divide-border/60 empty:hidden">
       {Array.from({ length: rows }, (_, i) => (
         <SettingRow key={i} toggle={i % 3 === 1} />
       ))}
@@ -166,6 +171,44 @@ export function PageLinesSkeleton({ rows = 4 }: { rows?: number }) {
     <Busy slot="page-lines" className="">
       <Rows rows={rows} out />
     </Busy>
+  )
+}
+
+// The rows of a list with a border around it (people, tokens, places), as many as are known to come or one. With none to
+// come, the line that says so.
+export function BoxRowsSkeleton({ rows = 1, lines = 2 }: { rows?: number; lines?: 1 | 2 }) {
+  return (
+    <Busy slot="box-rows" className="w-full min-w-0">
+      {rows === 0 ? (
+        <Line line="h-5" bar="h-4" w="w-2/5" />
+      ) : (
+        <div className="divide-y divide-border/60 rounded-lg border">
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} data-skeleton-row="" className={`flex items-center gap-3 px-3 py-2 ${CARD_EDGE}`}>
+              <div className="min-w-0 flex-1">
+                <Line line="h-5" bar="h-4" w="w-2/5" />
+                {lines === 2 && <Line line="h-4" bar="h-3" w="w-1/4" />}
+              </div>
+              <Skeleton className="h-5 w-12 shrink-0" />
+            </div>
+          ))}
+        </div>
+      )}
+    </Busy>
+  )
+}
+
+// Words that are known, before their page is: bars on the lines they will take, however they wrap.
+export function WordsSkeleton({ children, className = '' }: { children: string; className?: string }) {
+  return (
+    <div aria-hidden="true" className={`relative overflow-hidden ${className}`}>
+      <p className="invisible text-sm">{children}</p>
+      <div className="absolute inset-0 grid auto-rows-[1lh] text-sm">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Line key={i} line="h-[1lh]" bar="h-3.5" w="w-full" />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -217,7 +260,7 @@ export function SectionSkeleton({
           {table ? (
             <TableSkeleton rows={rows} />
           ) : list ? (
-            <div className="divide-y divide-border/60 rounded-lg border">
+            <div className="relative divide-y divide-border/60 rounded-lg border">
               {Array.from({ length: rows }, (_, k) => (
                 <div key={k} data-skeleton-row="" className="grid h-11 content-center gap-0.5 px-3">
                   <Line line="h-5" bar="h-4" w="w-1/4" />
@@ -263,7 +306,7 @@ export function SettingsTableSkeleton({ groups = [6, 3] }: { groups?: number[] }
                   <Line key={i} line="h-4" bar="h-3" w="w-16" />
                 ))}
               </div>
-              <div className="divide-y divide-border/60">
+              <div className="relative divide-y divide-border/60">
                 {Array.from({ length: rows }, (_, i) => (
                   <div
                     key={i}
@@ -603,77 +646,78 @@ export function AdminPageSkeleton({
           </div>
         )}
         <div data-skeleton="content" className={`min-w-0 ${readable ? ADMIN_READABLE : ''}`}>
-          {content === 'table' ? (
-            <TableSkeleton />
-          ) : content === 'form' ? (
-            <SectionSkeleton />
-          ) : content === 'steps' ? (
-            <StepsCardSkeleton />
-          ) : content === 'settings' ? (
-            <SettingsTableSkeleton groups={[7, 3]} />
-          ) : (
-            <CardsSkeleton />
-          )}
+          <ContentBars content={content} />
         </div>
       </div>
     </Busy>
   )
 }
 
-// A whole console page before the console's own frame is there (its chunk is read, the scopes are asked): the rail, the
-// trail's row and the page's column, in the console's own places.
-export function AdminFrameSkeleton({ shape = SECTION_SHAPE.home }: { shape?: AdminShape }) {
-  const folded = startCollapsed()
+// What stands for the content of a page of the console.
+function ContentBars({ content }: { content: AdminShape['content'] }) {
+  return content === 'table' ? (
+    <TableSkeleton />
+  ) : content === 'form' ? (
+    <SectionSkeleton />
+  ) : content === 'steps' ? (
+    <StepsCardSkeleton />
+  ) : content === 'settings' ? (
+    <SettingsTableSkeleton groups={[7, 3]} />
+  ) : (
+    <CardsSkeleton />
+  )
+}
+
+// The content alone, under a title and tabs that are already drawn.
+export function AdminContentSkeleton({ content }: { content: AdminShape['content'] }) {
+  return (
+    <Busy slot="admin-content" className="min-w-0">
+      <ContentBars content={content} />
+    </Busy>
+  )
+}
+
+// A console page before the console's own frame is there (its chunk is read, the scopes are asked): the header's row and
+// the page's column, in the console's own places. The sidebar is the app's, which stays as it is.
+export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: AdminShape }) {
   // The window's top row, as the console has it (AdminLayout): the buttons are in their places already.
   const phone = useIsMobile()
+  const folded = !sidebarOpenAt(useWidthClass())
   const { start, banner } = useTitleBar()
-  const row = useTitleRow(!phone && !shape.scoped && !banner)
+  const row = useTitleRow(!phone && !banner)
   const wide = row['data-titlebar-row'] === ''
   return (
     <Busy slot="admin-frame" className="flex min-h-dvh w-full min-w-0 flex-col bg-background">
-      {shape.scoped && (
-        <div
-          data-skeleton="scope-bar"
-          className="flex h-[calc(3rem+max(env(safe-area-inset-top,0px),var(--viewas-h,0px)))] shrink-0 items-center gap-2 border-b border-info/30 bg-info-soft px-3 pt-[max(env(safe-area-inset-top),var(--viewas-h,0px))]"
-        >
-          <Skeleton className="h-4 w-56" />
-        </div>
-      )}
       {wide && start && (
         <div className="fixed top-0 left-[max(0.75rem,var(--row-l))] z-30 flex h-14 items-center pb-px" {...row}>
           <AdminWindowButtons menu />
         </div>
       )}
-      <div className="flex min-w-0 flex-1">
-        <aside
-          className={`hidden shrink-0 border-r bg-sidebar md:block ${folded ? ADMIN_RAIL_FOLDED : ADMIN_RAIL_OPEN}`}
+      <div
+        className={`hidden h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) md:flex ${wide && !start ? 'gap-4 pl-3' : wide && folded ? '-ml-16 bg-background pl-[calc(var(--row-l)+6.75rem)]' : 'pl-8'}`}
+      >
+        {wide && !start && <AdminWindowButtons menu={folded} />}
+        <Skeleton className="h-4 w-40" />
+      </div>
+      <div data-skeleton="admin-bar" className={`${topBarFrame} md:hidden`}>
+        <Skeleton className="h-4 w-32" />
+      </div>
+      {shape.scoped && (
+        <div
+          data-skeleton="scope-bar"
+          className="flex h-12 shrink-0 items-center gap-2 border-b border-info/30 bg-info-soft px-3 md:pl-8"
         >
-          {wide && !start && !folded && (
-            <div className="flex h-14 items-center pb-px pl-3" {...row}>
-              <RowMenuButton className="size-7 pointer-coarse:size-7" />
-            </div>
-          )}
-        </aside>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div
-            className={`hidden shrink-0 items-center border-b md:flex ${wide ? 'h-14' : 'h-12'} ${wide && !start ? 'gap-4 pl-3' : wide && folded ? '-ml-16 bg-background pl-[calc(var(--row-l)+6.75rem)]' : 'pl-8'}`}
-          >
-            {wide && !start && <AdminWindowButtons menu={folded} />}
-            <Skeleton className="h-4 w-40" />
-          </div>
-          <div data-skeleton="admin-bar" className="flex h-14 shrink-0 items-center border-b px-3 md:hidden">
-            <Skeleton className="h-4 w-32" />
-          </div>
-          <main data-skeleton="admin-main" className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>
-            <AdminPageSkeleton
-              tabs={shape.tabs}
-              content={shape.content}
-              actions={shape.actions}
-              detail={shape.detail}
-              readable={!shape.wide}
-            />
-          </main>
+          <Skeleton className="h-4 w-56" />
         </div>
+      )}
+      <div data-skeleton="admin-main" className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>
+        <AdminPageSkeleton
+          tabs={shape.tabs}
+          content={shape.content}
+          actions={shape.actions}
+          detail={shape.detail}
+          readable={!shape.wide}
+        />
       </div>
     </Busy>
   )
@@ -820,13 +864,16 @@ export function TopBarSkeleton() {
     return (
       <div
         data-skeleton="topbar"
+        data-stands="all"
         className="flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
         {...row}
       >
         <WindowButtons where="topbar" />
       </div>
     )
-  return <div data-skeleton="topbar" aria-hidden="true" className="h-(--topbar-h) shrink-0 border-b" />
+  return (
+    <div data-skeleton="topbar" data-stands="all" aria-hidden="true" className="h-(--topbar-h) shrink-0 border-b" />
+  )
 }
 
 // The settings dialog before it is there: the dialog's size, the list of sections, the section's head and its body.
@@ -856,13 +903,23 @@ function SettingsDialogSkeleton() {
 
 export type RouteKind = 'editor' | 'home' | 'list' | 'narrow' | 'import' | 'settings' | 'admin'
 
-// What a route shows while its chunk is read: the top bar and the shape of the kind of page it is.
-export function RouteSkeleton({ kind }: { kind: RouteKind }): ReactNode {
+// What a route shows while its chunk is read: the top bar and the shape of the kind of page it is. `bar` is the real bar
+// with the page's name, where the app is around it; `above` is what the page has over its list, so that the list is where
+// it will be.
+export function RouteSkeleton({
+  kind,
+  bar = <TopBarSkeleton />,
+  above,
+}: {
+  kind: RouteKind
+  bar?: ReactNode
+  above?: ReactNode
+}): ReactNode {
   switch (kind) {
     case 'editor':
       return (
         <>
-          <TopBarSkeleton />
+          {bar}
           {/* Most people who open a page can write in it, and their page has the strip of tools. */}
           <EditorSkeleton toolbar />
         </>
@@ -870,30 +927,38 @@ export function RouteSkeleton({ kind }: { kind: RouteKind }): ReactNode {
     case 'home':
       return (
         <>
-          <TopBarSkeleton />
+          {bar}
           <HomeSkeleton />
         </>
       )
     case 'list':
       return (
         <>
-          <TopBarSkeleton />
-          <ListSkeleton framed />
+          {bar}
+          {above ? (
+            <Busy slot="list-page" className={`${LIST_COLUMN} space-y-5`}>
+              {above}
+              <ListSkeleton />
+            </Busy>
+          ) : (
+            <ListSkeleton framed />
+          )}
         </>
       )
     case 'narrow':
       return (
         <>
-          <TopBarSkeleton />
-          <div className={NARROW_COLUMN}>
+          {bar}
+          <Busy slot="narrow-page" className={NARROW_COLUMN}>
+            {above}
             <ListSkeleton toolbar={false} />
-          </div>
+          </Busy>
         </>
       )
     case 'import':
       return (
         <>
-          <TopBarSkeleton />
+          {bar}
           <div className={IMPORT_COLUMN}>
             <SectionSkeleton />
           </div>
@@ -902,6 +967,6 @@ export function RouteSkeleton({ kind }: { kind: RouteKind }): ReactNode {
     case 'settings':
       return <SettingsDialogSkeleton />
     case 'admin':
-      return <AdminFrameSkeleton />
+      return <AdminPagePlaceholder />
   }
 }

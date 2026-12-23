@@ -12,7 +12,7 @@ import {
   type ReportDetail,
   type ReportPerson,
 } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
@@ -32,6 +32,7 @@ import { keepMadeFor } from '@/lib/currentTenant'
 import { useInScope } from '@/lib/scopedClient'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Reveal } from '@/components/ui/motion'
 import { tra } from '@/i18n/reportsAdmin'
 
 // Closing one report or several with the same actions and note (docs/api.md, "POST /api/admin/reports/close"). What may
@@ -275,54 +276,58 @@ function Form({
           ))}
         </fieldset>
       )}
-      {mixed && <p className="text-sm text-muted-foreground">{t.mixedPeople}</p>}
-      {needsPerson && people.length > 0 && (
-        <div className="grid gap-1.5">
-          <Label htmlFor={ids.person}>{t.person}</Label>
-          <NativeSelect
-            id={ids.person}
-            value={person}
-            onChange={(e) => setPerson(e.target.value)}
-            aria-invalid={problems.person && person !== OTHER ? true : undefined}
-            aria-describedby={problems.person ? ids.personError : undefined}
-          >
-            {reported.length === 0 && <option value="">{t.choosePerson}</option>}
-            {people.map(({ person: p, owner }) => (
-              <option key={p.id} value={p.id}>
-                {owner ? t.ownerMark(`${p.name} (${p.username})`) : `${p.name} (${p.username})`}
-              </option>
-            ))}
-            {reported.length === 0 && <option value={OTHER}>{t.otherPerson}</option>}
-          </NativeSelect>
-          {problems.person && person !== OTHER && (
-            <p id={ids.personError} className="text-xs text-destructive">
-              {problems.person}
+      <Reveal open={!!mixed}>{mixed && <p className="text-sm text-muted-foreground">{t.mixedPeople}</p>}</Reveal>
+      <Reveal open={!!(needsPerson && people.length > 0)}>
+        {needsPerson && people.length > 0 && (
+          <div className="grid gap-1.5">
+            <Label htmlFor={ids.person}>{t.person}</Label>
+            <NativeSelect
+              id={ids.person}
+              value={person}
+              onChange={(e) => setPerson(e.target.value)}
+              aria-invalid={problems.person && person !== OTHER ? true : undefined}
+              aria-describedby={problems.person ? ids.personError : undefined}
+            >
+              {reported.length === 0 && <option value="">{t.choosePerson}</option>}
+              {people.map(({ person: p, owner }) => (
+                <option key={p.id} value={p.id}>
+                  {owner ? t.ownerMark(`${p.name} (${p.username})`) : `${p.name} (${p.username})`}
+                </option>
+              ))}
+              {reported.length === 0 && <option value={OTHER}>{t.otherPerson}</option>}
+            </NativeSelect>
+            {problems.person && person !== OTHER && (
+              <p id={ids.personError} className="text-xs text-destructive">
+                {problems.person}
+              </p>
+            )}
+          </div>
+        )}
+      </Reveal>
+      <Reveal open={!!(needsPerson && person === OTHER)}>
+        {needsPerson && person === OTHER && (
+          <div className="grid gap-1.5">
+            <Label htmlFor={ids.username}>{t.username}</Label>
+            <Input
+              id={ids.username}
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={problems.person ? true : undefined}
+              aria-describedby={ids.personError}
+            />
+            <p
+              id={ids.personError}
+              className={`text-xs ${problems.person ? 'text-destructive' : 'text-muted-foreground'}`}
+            >
+              {problems.person ?? t.usernameHelp}
             </p>
-          )}
-        </div>
-      )}
-      {needsPerson && person === OTHER && (
-        <div className="grid gap-1.5">
-          <Label htmlFor={ids.username}>{t.username}</Label>
-          <Input
-            id={ids.username}
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            aria-invalid={problems.person ? true : undefined}
-            aria-describedby={ids.personError}
-          />
-          <p
-            id={ids.personError}
-            className={`text-xs ${problems.person ? 'text-destructive' : 'text-muted-foreground'}`}
-          >
-            {problems.person ?? t.usernameHelp}
-          </p>
-        </div>
-      )}
+          </div>
+        )}
+      </Reveal>
       <div className="grid min-w-0 gap-1.5">
         <Label htmlFor={ids.note}>{t.note}</Label>
         <Textarea
@@ -344,7 +349,7 @@ function Form({
           <span className="shrink-0 tabular-nums">{t.counter(n, REPORT_NOTE_MAX)}</span>
         </p>
       </div>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onClose}>
           {t.cancel}

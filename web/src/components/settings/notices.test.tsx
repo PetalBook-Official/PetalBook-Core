@@ -51,7 +51,7 @@ const ENTRY: SettingsNotice = { file: '.petalbook/space.yml', entry: 'Tang: view
 const routes = (
   <Routes>
     <Route path="/settings/:section?" element={<SettingsRoute />} />
-    <Route path="/s/:space" element={<SpaceGate />}>
+    <Route path="/s/:space" element={<SpaceGate bare />}>
       <Route path="f/*" element={<p data-testid="folder">folder</p>} />
     </Route>
   </Routes>

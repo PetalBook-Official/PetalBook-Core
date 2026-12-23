@@ -40,7 +40,8 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { DeviceConnectButton } from './DeviceConnect'
 import { GitHubInstallations } from './GitHubInstallations'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
-import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
+import { Reveal, Rows, useOpening } from '@/components/ui/motion'
 
 // The words of one platform's row. A platform with installations (an App people install) has its own words; the
 // others take their name from the server, so the panel never names a platform by itself.
@@ -136,7 +137,7 @@ export function ConnectionsPanel() {
   // Only the platforms a person can connect an account to, and that the server has set up.
   const rows = info.data.providers.filter((p) => p.capabilities.connectAccount && p.configured)
   return (
-    <div className={SECTION_STACK_Y}>
+    <div className={`flex flex-col ${SECTION_STACK}`}>
       <Failure providers={info.data.providers} />
       {rows.length === 0 ? (
         <SettingsNote>
@@ -162,45 +163,51 @@ export function ConnectionsPanel() {
 function ProviderRow({ provider, admin, installs }: { provider: Provider; admin: boolean; installs: boolean }) {
   const { app, userAuthorization, connection, leftovers } = provider
   const labels = labelsFor(provider)
+  // Connected and not take each other's place.
+  const account = useOpening<HTMLDivElement>(connection === null ? 'none' : 'connected')
   const outside = useOutside('connections')
   return (
-    <div className="space-y-6" data-provider={provider.id}>
-      {leftovers.length > 0 && <Leftovers provider={provider.id} items={leftovers} help={labels.leftoverHelp} />}
+    <div className="flex flex-col gap-6" data-provider={provider.id}>
+      <Reveal open={leftovers.length > 0}>
+        <Leftovers provider={provider.id} items={leftovers} help={labels.leftoverHelp} />
+      </Reveal>
       <SettingsSection
         title={provider.name}
         id={`connection-${provider.id}-title`}
         description={labels.intro}
         icon={<BrandIcon type={provider.type} className="size-4" />}
       >
-        {connection === null ? (
-          userAuthorization ? (
-            <GuideSwitch
-              initial="guide"
-              guide={<ConnectGuide p={provider} labels={labels} />}
-              form={
-                <Connect
-                  provider={provider.id}
-                  enabled
-                  admin={admin}
-                  label={labels.connect}
-                  labels={labels}
-                  install={provider.capabilities.installations}
-                />
-              }
-            />
+        <div ref={account}>
+          {connection === null ? (
+            userAuthorization ? (
+              <GuideSwitch
+                initial="guide"
+                guide={<ConnectGuide p={provider} labels={labels} />}
+                form={
+                  <Connect
+                    provider={provider.id}
+                    enabled
+                    admin={admin}
+                    label={labels.connect}
+                    labels={labels}
+                    install={provider.capabilities.installations}
+                  />
+                }
+              />
+            ) : (
+              <Connect
+                provider={provider.id}
+                enabled={false}
+                admin={admin}
+                label={labels.connect}
+                labels={labels}
+                install={provider.capabilities.installations}
+              />
+            )
           ) : (
-            <Connect
-              provider={provider.id}
-              enabled={false}
-              admin={admin}
-              label={labels.connect}
-              labels={labels}
-              install={provider.capabilities.installations}
-            />
-          )
-        ) : (
-          <Connected provider={provider.id} labels={labels} installs={provider.capabilities.installations} />
-        )}
+            <Connected provider={provider.id} labels={labels} installs={provider.capabilities.installations} />
+          )}
+        </div>
         {app && (
           <p className="text-xs text-muted-foreground">
             <a
@@ -249,7 +256,11 @@ function Failure({ providers }: { providers: Provider[] }) {
     : labelsFor(providers.find((p) => p.capabilities.installations) ?? providers[0])
   // Own keys only: a code like `constructor` is not a message.
   const message = Object.hasOwn(labels.errors, code) ? labels.errors[code] : labels.errors.unknown
-  return <FormMessage focusRef={ref}>{t.fmt.labeled(labels.failed, message)}</FormMessage>
+  return (
+    <Reveal open>
+      <FormMessage focusRef={ref}>{t.fmt.labeled(labels.failed, message)}</FormMessage>
+    </Reveal>
+  )
 }
 
 // Starts connecting on a platform: the address it sends the browser to, and where to come back to.
@@ -306,7 +317,9 @@ function ConnectGuide({ p, labels }: { p: Provider; labels: Labels }) {
         <>
           <p>{g.allow.body(p.name)}</p>
           <p>{g.back.body}</p>
-          <FormMessage>{error}</FormMessage>
+          <Reveal open={!!error}>
+            <FormMessage>{error}</FormMessage>
+          </Reveal>
         </>
       ),
     },
@@ -349,7 +362,7 @@ function Connect({
       </SettingsNote>
     )
   return (
-    <div className="grid grid-cols-1 gap-2">
+    <div className="flex flex-col gap-2">
       <p className="text-sm text-muted-foreground">{labels.notConnected}</p>
       <p className="text-xs text-muted-foreground">{labels.connectHelp}</p>
       <div className="flex flex-wrap items-center gap-2">
@@ -365,7 +378,9 @@ function Connect({
         )}
         {install && <DeviceConnectButton provider={provider} disabled={busy} />}
       </div>
-      <FormMessage>{error}</FormMessage>
+      <Reveal open={!!error}>
+        <FormMessage>{error}</FormMessage>
+      </Reveal>
     </div>
   )
 }
@@ -388,9 +403,9 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
     }
   }
   return (
-    <div className="grid grid-cols-1 gap-3">
+    <div className="flex flex-col gap-3">
       <SettingsRows>
-        <SettingsRow inline title={tg.account.account} help={labels.accountHelp}>
+        <SettingsRow key="account" inline title={tg.account.account} help={labels.accountHelp}>
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium break-all">
             {a.login}
             <Badge variant={expired ? 'destructive' : 'secondary'}>
@@ -398,24 +413,24 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
             </Badge>
           </span>
         </SettingsRow>
-        <SettingsRow inline title={tg.account.connectedAt}>
+        <SettingsRow key="connected" inline title={tg.account.connectedAt}>
           <span className="text-sm" title={absoluteTime(a.connected)}>
             {relativeTime(a.connected)}
           </span>
         </SettingsRow>
         {a.refreshExpires && !expired && (
-          <SettingsRow inline title={tg.account.renews} help={tg.account.renewsHelp}>
+          <SettingsRow key="renews" inline title={tg.account.renews} help={tg.account.renewsHelp}>
             <span className="text-sm" title={absoluteTime(a.refreshExpires)}>
               {absoluteTime(a.refreshExpires)}
             </span>
           </SettingsRow>
         )}
-        <SettingsRow inline title={tg.account.usedBy} help={labels.usedByHelp}>
+        <SettingsRow key="used" inline title={tg.account.usedBy} help={labels.usedByHelp}>
           <span className="text-sm tabular-nums">{tg.account.spaces(a.spaces)}</span>
         </SettingsRow>
       </SettingsRows>
       {!expired && installs && <NeedsInstall provider={provider} login={a.login} />}
-      {!expired && a.admin && (
+      <Reveal open={!expired && !!a.admin}>
         <div
           role="alert"
           data-testid="connection-admin-warning"
@@ -424,8 +439,8 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
           <p className="font-medium">{tf.account.adminTitle}</p>
           <p className="text-muted-foreground">{tf.account.adminBody(info.data?.name ?? '')}</p>
         </div>
-      )}
-      {expired && (
+      </Reveal>
+      <Reveal open={expired}>
         <div
           role="alert"
           className={`grid grid-cols-1 gap-1 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
@@ -433,7 +448,7 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
           <p className="font-medium">{tg.account.expiredTitle}</p>
           <p className="text-muted-foreground">{labels.expiredBody}</p>
         </div>
-      )}
+      </Reveal>
       <div className="flex flex-wrap gap-2">
         {expired && (
           <Connect
@@ -482,7 +497,6 @@ function NeedsInstall({ provider, login }: { provider: string; login: string }) 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const own = owners.data?.pages[0]?.items.find((o) => o.type === 'User' && o.needsInstall)
-  if (!own) return null
   const go = async () => {
     setBusy(true)
     setError('')
@@ -494,21 +508,28 @@ function NeedsInstall({ provider, login }: { provider: string; login: string }) 
       setError(e instanceof ApiError ? e.message : tg.account.startFailed)
     }
   }
+  // Known only after GitHub was asked: it opens its own room.
   return (
-    <div
-      role="status"
-      className={`grid grid-cols-1 gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
-    >
-      <p className="font-medium break-words">{tg.account.needsInstallTitle(login)}</p>
-      <p className="text-muted-foreground">{tg.account.needsInstallBody}</p>
-      <div>
-        <Button type="button" size="sm" onClick={() => void go()} disabled={busy}>
-          {busy ? <Spinner /> : <Link2 aria-hidden="true" />}
-          {tg.account.installOnMine}
-        </Button>
-      </div>
-      <FormMessage>{error}</FormMessage>
-    </div>
+    <Reveal open={!!own}>
+      {own && (
+        <div
+          role="status"
+          className={`flex flex-col gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm ${CARD_EDGE}`}
+        >
+          <p className="font-medium break-words">{tg.account.needsInstallTitle(login)}</p>
+          <p className="text-muted-foreground">{tg.account.needsInstallBody}</p>
+          <div>
+            <Button type="button" size="sm" onClick={() => void go()} disabled={busy}>
+              {busy ? <Spinner /> : <Link2 aria-hidden="true" />}
+              {tg.account.installOnMine}
+            </Button>
+          </div>
+          <Reveal open={!!error}>
+            <FormMessage>{error}</FormMessage>
+          </Reveal>
+        </div>
+      )}
+    </Reveal>
   )
 }
 
@@ -517,11 +538,11 @@ function NeedsInstall({ provider, login }: { provider: string; login: string }) 
 function Leftovers({ provider, items, help }: { provider: string; items: ConnectionLeftover[]; help: string }) {
   return (
     <SettingsSection title={tg.account.leftoverTitle} id={`connection-${provider}-leftovers-title`} description={help}>
-      <ul className="divide-y divide-border/60 rounded-lg border">
+      <Rows className="divide-y divide-border/60 rounded-lg border">
         {items.map((l) => (
           <Leftover key={l.repoId} provider={provider} item={l} />
         ))}
-      </ul>
+      </Rows>
     </SettingsSection>
   )
 }
@@ -582,11 +603,11 @@ function Leftover({ provider, item: l }: { provider: string; item: ConnectionLef
           {tg.account.leftoverDismiss}
         </Button>
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive @xl:col-span-2">
+      <Reveal open={!!error} className="@xl:col-span-2">
+        <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
-      )}
+      </Reveal>
     </li>
   )
 }

@@ -155,7 +155,7 @@ describe('the chunk of the whole set', () => {
     const users = files.filter((f) => /from '[^']*lucideAll'|from '\.\/lucideAll'/.test(readFileSync(f, 'utf8')))
     expect(users).toEqual(['src/components/icons/IconPickerBody.tsx'])
     expect(readFileSync('src/components/icons/IconPicker.tsx', 'utf8')).toContain(
-      "lazy(() => import('./IconPickerBody'))",
+      "chunk(() => import('./IconPickerBody'))",
     )
     expect(readFileSync('src/lib/icons/useIcons.ts', 'utf8')).toContain("import('./lucideAll')")
   })

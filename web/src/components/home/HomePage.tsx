@@ -6,6 +6,7 @@ import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, 
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { TopBar } from '@/components/layout/TopBar'
+import { Rows } from '@/components/ui/motion'
 import { PageLinesSkeleton } from '@/components/skeletons'
 import { getVariety, visitKey, wroteKey } from '@/lib/homePrefs'
 import { relativeTime } from '@/lib/time'
@@ -36,6 +37,8 @@ import {
 const CONTINUE_COUNT = 8
 const INBOX_COUNT = 5
 // Home takes the first few of each: the number of requests does not grow with the pages.
+// As many lines wait as will come, when the folders were counted before: what is below does not move. None is a line too.
+const linesFor = (most: number, count: number | undefined) => Math.max(1, Math.min(most, count ?? most))
 const RECENT = { folder: '', recursive: true } as const
 
 function Block({
@@ -76,7 +79,7 @@ function PageLines({ pages, empty }: { pages: PageSummary[]; empty: string }) {
   const urls = useUrls()
   if (pages.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>
   return (
-    <ul className={`${ROW_LIST} ${ROW_LIST_OUT}`} data-slot="page-lines">
+    <Rows className={`${ROW_LIST} ${ROW_LIST_OUT}`} data-slot="page-lines">
       {pages.map((p) => (
         <li key={p.id} className={`${ROW} ${ROW_ONE}`}>
           <Link to={urls.page(p.id)} className={ROW_LINK}>
@@ -86,7 +89,7 @@ function PageLines({ pages, empty }: { pages: PageSummary[]; empty: string }) {
           </Link>
         </li>
       ))}
-    </ul>
+    </Rows>
   )
 }
 
@@ -113,6 +116,13 @@ export default function HomePage() {
   const tree = useTree()
   const inboxPages = useTopPages({ folder: inbox }, INBOX_COUNT, inbox !== '')
   const inboxCount = tree.data?.folders.find((f) => f.path === inbox)?.pages ?? 0
+  const [lines] = useState(() => ({
+    recent: linesFor(
+      CONTINUE_COUNT,
+      tree.data?.folders.reduce((sum, f) => sum + f.pages, 0),
+    ),
+    inbox: linesFor(INBOX_COUNT, tree.data && inboxCount),
+  }))
 
   if (!current || !read) return null
 
@@ -123,7 +133,7 @@ export default function HomePage() {
         <span className="truncate text-sm font-medium">{current.name}</span>
       </TopBar>
       <div className={HOME_COLUMN} data-slot="home">
-        <header className="grid gap-4">
+        <header className="flex flex-col gap-4">
           <Greeting
             now={now}
             name={accounts ? user?.name : undefined}
@@ -157,7 +167,7 @@ export default function HomePage() {
           }
         >
           {recent.isPending ? (
-            <PageLinesSkeleton rows={5} />
+            <PageLinesSkeleton rows={lines.recent} />
           ) : recent.isError ? (
             <ErrorState message={th.loadFailed} onRetry={() => void recent.refetch()} />
           ) : (
@@ -179,9 +189,9 @@ export default function HomePage() {
               </Link>
             }
           >
-            {inboxCount > 0 && <p className="text-xs text-muted-foreground">{th.inbox.count(inboxCount)}</p>}
+            {inboxCount > 0 && <p className="pb-fade text-xs text-muted-foreground">{th.inbox.count(inboxCount)}</p>}
             {inboxPages.isPending ? (
-              <PageLinesSkeleton rows={3} />
+              <PageLinesSkeleton rows={lines.inbox} />
             ) : inboxPages.isError ? (
               <ErrorState message={th.loadFailed} onRetry={() => void inboxPages.refetch()} />
             ) : (

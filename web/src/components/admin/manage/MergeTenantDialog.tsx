@@ -4,7 +4,7 @@ import { useStartTenantMerge, useTenantMergePlan, useTenants } from '@/api/admin
 import { keys } from '@/api/hooks'
 import { useJob } from '@/api/manage'
 import type { Tenant, TenantMergePlan } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
@@ -129,7 +129,7 @@ export function MergeTenantDialog({ tenant, onClose }: { tenant: Tenant; onClose
               ))}
           </div>
         )}
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <DialogFooter>
           {running ? (
             <Button type="button" onClick={onClose} disabled={!finished}>

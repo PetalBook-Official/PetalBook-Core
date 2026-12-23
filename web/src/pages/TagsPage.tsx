@@ -19,6 +19,7 @@ import { relativeTime } from '@/lib/time'
 import { touchField } from '@/lib/touch'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { lang, t } from '@/i18n'
+import { Rows } from '@/components/ui/motion'
 
 const SORTS = ['count', 'name', 'recent'] as const
 type Sort = (typeof SORTS)[number]
@@ -68,6 +69,7 @@ export default function TagsPage() {
         <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
           <input
             type="search"
+            data-ghost-text=""
             value={search}
             onChange={(e) => {
               setSearch(e.target.value)
@@ -97,12 +99,12 @@ export default function TagsPage() {
           </div>
         </div>
         <TagColorMenu colorOf={(tag) => all.find((x) => x.tag === tag)?.color}>
-          <ul aria-label={t.tags.title} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
+          <Rows aria-label={t.tags.title} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
             {rows.slice(0, shown).map((x) => (
               <TagRow key={x.tag} info={x} to={urls.tag(x.tag)} />
             ))}
             {rows.length === 0 && <li className="px-2 py-4 text-sm text-muted-foreground">{t.tags.noMatch}</li>}
-          </ul>
+          </Rows>
         </TagColorMenu>
         {rows.length > shown && (
           <div className="flex justify-center">
@@ -118,7 +120,9 @@ export default function TagsPage() {
     <>
       <TopBar>
         <h1 className="truncate text-sm font-medium">{t.tags.title}</h1>
-        {tags.data && <span className="shrink-0 text-xs text-muted-foreground">{t.tags.summary(all.length)}</span>}
+        {tags.data && (
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground">{t.tags.summary(all.length)}</span>
+        )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`}>{body}</div>
     </>
@@ -137,7 +141,7 @@ function TagRow({ info, to }: { info: TagInfo; to: string }) {
           <span
             role="img"
             aria-label={t.tags.colorSwatch(info.tag)}
-            className="size-3 rounded-full ring-1 ring-foreground/15"
+            className="size-3 rounded-full ring-1 ring-foreground/15 transition-colors duration-fast"
             style={swatch ? { background: swatch } : undefined}
             data-empty={swatch ? undefined : 'true'}
           />

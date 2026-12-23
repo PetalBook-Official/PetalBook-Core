@@ -12,6 +12,7 @@ import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { t } from '@/i18n'
 import type { PageImage } from './cover'
 import { isImageFile } from './pageFiles'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // Choosing a page's cover: an image uploaded now (prepared as the editor prepares a picture: recompressed unless the
 // person uploads originals, and within the server's limit), or one of the pictures already in the page; or no cover.
@@ -128,16 +129,16 @@ export function CoverDialog({
           <ImageUp className="size-5" aria-hidden />
           <span className="font-medium text-foreground">{busy === 'upload' ? t.cover.uploading : t.cover.upload}</span>
         </button>
-        {error && (
+        <Reveal open={!!error}>
           <p role="alert" className="text-sm break-words text-destructive">
             {error}
           </p>
-        )}
-        {busy === 'save' && (
+        </Reveal>
+        <Reveal open={busy === 'save'}>
           <p role="status" className="text-sm text-muted-foreground">
             {t.cover.saving}
           </p>
-        )}
+        </Reveal>
         <section aria-labelledby="cover-from-page" className="flex flex-col gap-2">
           <h3 id="cover-from-page" className="text-sm font-medium">
             {t.cover.fromPage}
@@ -145,7 +146,7 @@ export function CoverDialog({
           {images.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t.cover.noImages}</p>
           ) : (
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Rows className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {images.map((img) => {
                 const name = img.alt || img.path.slice(img.path.lastIndexOf('/') + 1)
                 const chosen = img.path === current
@@ -175,7 +176,7 @@ export function CoverDialog({
                   </li>
                 )
               })}
-            </ul>
+            </Rows>
           )}
         </section>
       </div>

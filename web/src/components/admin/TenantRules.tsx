@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CalendarClock, Pencil } from 'lucide-react'
 import { usePutSetting, useTenantSettings } from '@/api/admin'
 import type { RuleWrite, SettingLower, SettingRule, Tenant, TenantSetting } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Badge } from '@/components/ui/badge'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
 import { RuleDialog, inBytes, nameOf } from './RuleDialog'
@@ -190,7 +190,7 @@ export function TenantRulesBlock({ tenant }: { tenant: Tenant }) {
         <h4 className="text-sm font-medium">{tx.title}</h4>
         <p className="text-xs text-muted-foreground">{tx.help}</p>
       </div>
-      {notice && <FormMessage tone="info">{notice}</FormMessage>}
+      <FormNotice tone="info">{notice}</FormNotice>
       <DataTable
         card={{
           canOpen: editable,

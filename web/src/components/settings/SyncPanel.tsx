@@ -82,10 +82,11 @@ import { tg } from '@/i18n/github'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { BrandIcon } from '@/components/brand/BrandIcon'
-import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { Radio } from '@/components/ui/radio'
 import { inPlace } from '@/lib/place'
+import { Reveal, Rows, Swap, useOpening } from '@/components/ui/motion'
 
 // What a space owner sees under Sync: the remote repository, connected,
 // followed and disconnected as before. Moved from the old space settings page.
@@ -97,7 +98,7 @@ export function SyncPanel({ space }: { space: string }) {
   if (current.disabled) return <SettingsNote>{t.spaces.disabledTitle}</SettingsNote>
   if (!can(current, 'manage')) return <SettingsNote>{t.remote.ownerOnly}</SettingsNote>
   return (
-    <div className={SECTION_STACK_Y}>
+    <div className={`flex flex-col ${SECTION_STACK}`}>
       <MoveOffer space={space} />
       <RemoteSection space={space} />
       <AssetsSection space={space} />
@@ -201,14 +202,15 @@ function MoveOffer({ space }: { space: string }) {
   useEffect(() => {
     if (ended) void refetchRemote()
   }, [ended, refetchRemote])
-  if (remote.isPending || remote.isError || !effective.data) return null
-  const from = modeOf(remote.data)
-  const to = effective.data.mode
+  const from = remote.isSuccess ? modeOf(remote.data) : null
+  const to = effective.data?.mode
   const shown: Job | null = followed.data ?? job
-  if (!shown && (!effective.data.usable || from === to)) return null
+  // Nothing until both answers are there, and then only where there is somewhere to move to: it opens its own room.
+  const offered = !!from && !!to && (!!shown || (effective.data?.usable === true && from !== to))
   const places = tm.to as Record<string, string>
   const running = shown !== null && (shown.state === 'queued' || shown.state === 'running')
   const go = () => {
+    if (!to) return
     setError('')
     move.mutate(to, {
       onSuccess: (r) => {
@@ -219,34 +221,38 @@ function MoveOffer({ space }: { space: string }) {
     })
   }
   return (
-    <SettingsSection title={tm.offer.title} id="move-title">
-      <div className="grid gap-3" data-slot="move-offer">
-        {shown ? (
-          <MoveProgress job={shown} />
-        ) : (
-          <>
-            <p className="text-sm font-medium">{tm.offer.text(places[to] ?? to)}</p>
-            <p className="text-sm text-muted-foreground">{tm.offer.help(places[from] ?? from, places[to] ?? to)}</p>
-            {connect && (
-              <p className="text-sm" role="status" data-slot="move-connect">
-                {tm.offer.ownNext}
-              </p>
+    <Reveal open={offered}>
+      {offered && (
+        <SettingsSection title={tm.offer.title} id="move-title">
+          <div className="flex flex-col gap-3" data-slot="move-offer">
+            {shown ? (
+              <MoveProgress job={shown} />
+            ) : (
+              <>
+                <p className="text-sm font-medium">{tm.offer.text(places[to] ?? to)}</p>
+                <p className="text-sm text-muted-foreground">{tm.offer.help(places[from] ?? from, places[to] ?? to)}</p>
+                <Reveal open={connect}>
+                  <p className="text-sm" role="status" data-slot="move-connect">
+                    {tm.offer.ownNext}
+                  </p>
+                </Reveal>
+                <Reveal open={!!error}>
+                  <p role="alert" className="text-sm text-destructive" data-slot="move-error">
+                    {error}
+                  </p>
+                </Reveal>
+                <div>
+                  <Button type="button" disabled={move.isPending || running} onClick={go}>
+                    {move.isPending ? <Spinner /> : <ArrowRightLeft aria-hidden="true" />}
+                    {tm.offer.moveTo(places[to] ?? to)}
+                  </Button>
+                </div>
+              </>
             )}
-            {error && (
-              <p role="alert" className="text-sm text-destructive" data-slot="move-error">
-                {error}
-              </p>
-            )}
-            <div>
-              <Button type="button" disabled={move.isPending || running} onClick={go}>
-                {move.isPending ? <Spinner /> : <ArrowRightLeft aria-hidden="true" />}
-                {tm.offer.moveTo(places[to] ?? to)}
-              </Button>
-            </div>
-          </>
-        )}
-      </div>
-    </SettingsSection>
+          </div>
+        </SettingsSection>
+      )}
+    </Reveal>
   )
 }
 
@@ -271,30 +277,30 @@ function MoveProgress({ job }: { job: Job }) {
         />
       </div>
       {active && (
-        <>
+        <div className="grid gap-2 pb-fade">
           <p className="text-sm" role="status">
             {tm.offer.moving}
           </p>
           <p className="text-xs text-muted-foreground tabular-nums">{tm.offer.step(job.done, job.total)}</p>
-        </>
+        </div>
       )}
       {job.state === 'done' && (
-        <p className="text-sm" role="status">
+        <p className="pb-fade text-sm" role="status">
           {tm.offer.done}
         </p>
       )}
       {job.state === 'failed' && (
-        <p className="text-sm text-destructive" role="alert">
+        <p className="pb-fade text-sm text-destructive" role="alert">
           {tm.offer.failed(job.error || job.failed[0]?.error || '')}
         </p>
       )}
       {job.state === 'interrupted' && (
-        <p className="text-sm text-destructive" role="alert">
+        <p className="pb-fade text-sm text-destructive" role="alert">
           {tm.offer.interrupted}
         </p>
       )}
       {job.state === 'cancelled' && (
-        <p className="text-sm text-destructive" role="alert">
+        <p className="pb-fade text-sm text-destructive" role="alert">
           {tm.offer.canceled}
         </p>
       )}
@@ -313,15 +319,26 @@ function RemoteSection({ space }: { space: string }) {
           message={t.fmt.labeled(t.remote.loadFailed, remote.error.message)}
           onRetry={() => void remote.refetch()}
         />
-      ) : remote.data === null ? (
+      ) : (
+        <RemoteBody space={space} remote={remote.data} />
+      )}
+    </SettingsSection>
+  )
+}
+
+function RemoteBody({ space, remote }: { space: string; remote: Remote | null }) {
+  const body = useOpening<HTMLDivElement>(remote ? 'following' : 'none')
+  return (
+    <div ref={body} className="flex flex-col gap-3">
+      {remote === null ? (
         <>
           <p className="text-sm text-muted-foreground">{t.remote.intro}</p>
           <ConnectForm space={space} existing={null} />
         </>
       ) : (
-        <Following space={space} remote={remote.data} />
+        <Following space={space} remote={remote} />
       )}
-    </SettingsSection>
+    </div>
   )
 }
 
@@ -382,7 +399,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <StateBadge state={remote.state} />
         <span className="text-sm text-muted-foreground" role="status">
@@ -392,11 +409,15 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
         </span>
       </div>
 
-      {remote.state === 'offline' && (
-        <Notice icon={CloudOff} title={t.remote.offlineTitle} body={t.remote.offlineBody} error={remote.error} />
-      )}
-      {remote.state === 'error' && <ErrorNotice remote={remote} />}
-      {remote.state === 'rewritten' && <Rewritten space={space} remote={remote} />}
+      <Reveal open={remote.state === 'offline'}>
+        {remote.state === 'offline' && (
+          <Notice icon={CloudOff} title={t.remote.offlineTitle} body={t.remote.offlineBody} error={remote.error} />
+        )}
+      </Reveal>
+      <Reveal open={remote.state === 'error'}>{remote.state === 'error' && <ErrorNotice remote={remote} />}</Reveal>
+      <Reveal open={remote.state === 'rewritten'}>
+        {remote.state === 'rewritten' && <Rewritten space={space} remote={remote} />}
+      </Reveal>
 
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">{t.remote.address}</dt>
@@ -460,11 +481,13 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
         </p>
       )}
 
-      {editing && (
-        <div className={`rounded-lg border bg-muted/20 p-4 ${CARD_EDGE}`}>
-          <ConnectForm space={space} existing={remote} onDone={() => setEditing(false)} />
-        </div>
-      )}
+      <Reveal open={editing}>
+        {editing && (
+          <div className={`rounded-lg border bg-muted/20 p-4 ${CARD_EDGE}`}>
+            <ConnectForm space={space} existing={remote} onDone={() => setEditing(false)} />
+          </div>
+        )}
+      </Reveal>
 
       <AlertDialog open={confirmDisconnect} onOpenChange={setConfirmDisconnect}>
         <AlertDialogContent>
@@ -1007,100 +1030,108 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
   const credentialBody = (
     <>
       {rotateDialog}
-      {kind === 'ssh' ? (
-        <div className="grid gap-2">
-          <p className="text-xs text-muted-foreground">{t.remote.sshHelp}</p>
-          {key ? (
-            <>
-              <PublicKey publicKey={key.publicKey} fingerprint={key.fingerprint} title={t.remote.ssh} />
-              {/* A new key replaces the old one, which only a space not yet connected allows. */}
-              {!existing && (
+      <Swap on={kind}>
+        {kind === 'ssh' ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-xs text-muted-foreground">{t.remote.sshHelp}</p>
+            <Swap on={key ? 'key' : 'none'} className="space-y-2">
+              {key ? (
+                <>
+                  <PublicKey publicKey={key.publicKey} fingerprint={key.fingerprint} title={t.remote.ssh} />
+                  {/* A new key replaces the old one, which only a space not yet connected allows. */}
+                  {!existing && (
+                    <div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setRotateOpen(true)}
+                        disabled={keyBusy}
+                      >
+                        <KeyRound aria-hidden="true" />
+                        {t.remote.rotateKey}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              ) : (
                 <div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setRotateOpen(true)}
-                    disabled={keyBusy}
-                  >
-                    <KeyRound aria-hidden="true" />
-                    {t.remote.rotateKey}
+                  <Button type="button" variant="outline" onClick={() => void makeKey(false)} disabled={keyBusy}>
+                    {keyBusy ? <Spinner /> : <KeyRound />}
+                    {keyBusy ? t.remote.makingKey : t.remote.makeKey}
                   </Button>
                 </div>
               )}
-            </>
-          ) : (
-            <div>
-              <Button type="button" variant="outline" onClick={() => void makeKey(false)} disabled={keyBusy}>
-                {keyBusy ? <Spinner /> : <KeyRound />}
-                {keyBusy ? t.remote.makingKey : t.remote.makeKey}
-              </Button>
-            </div>
-          )}
-          {fieldError.key && <p className="text-xs text-destructive">{fieldError.key}</p>}
-          {keyError && (
-            <p role="alert" className="text-xs text-destructive">
-              {keyError}
-            </p>
-          )}
-        </div>
-      ) : kind === 'github' ? (
-        <div className="grid grid-cols-1 gap-3">
-          <p className="text-xs text-muted-foreground">{tg.sync.help}</p>
-          <div role="radiogroup" aria-label={tg.sync.viaLabel} className="grid grid-cols-1 gap-2">
-            {(['app', 'user'] as const).map((v) => (
-              <label
-                key={v}
-                className={`${CHECK_LABEL} cursor-pointer gap-x-2 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${via === v ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
-              >
-                <Radio name={`via-${space}`} className={CHECK_LINE} checked={via === v} onChange={() => setVia(v)} />
-                <span className="min-w-0">
-                  <span className="block font-medium">{v === 'app' ? tg.sync.viaApp : tg.sync.viaUser}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {v === 'app' ? tg.sync.viaAppHelp : tg.sync.viaUserHelp}
-                  </span>
-                </span>
-              </label>
-            ))}
+            </Swap>
+            <Reveal open={!!fieldError.key}>
+              <p className="text-xs text-destructive">{fieldError.key}</p>
+            </Reveal>
+            <Reveal open={!!keyError}>
+              <p role="alert" className="text-xs text-destructive">
+                {keyError}
+              </p>
+            </Reveal>
           </div>
-          {via === 'user' && github.data?.connection?.state !== 'ok' && (
-            <p className="text-xs text-warning">{tg.sync.needConnection}</p>
-          )}
-          <RepoPicker onPick={(fullName) => setUrl(fullName)} />
-        </div>
-      ) : (
-        <div className="grid gap-4">
-          <Field
-            label={t.remote.username}
-            help={t.remote.usernameHelp}
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="x-access-token"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <Field
-            label={t.remote.tokenField}
-            help={hadToken ? t.remote.tokenKeep : t.remote.tokenHelp}
-            type="password"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            // A saved token is never shown, so the box starts empty: leaving it so keeps it.
-            placeholder={hadToken ? '••••••••' : ''}
-            error={fieldError.token}
-            autoComplete="new-password"
-          />
-        </div>
-      )}
+        ) : kind === 'github' ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-muted-foreground">{tg.sync.help}</p>
+            <div role="radiogroup" aria-label={tg.sync.viaLabel} className="grid grid-cols-1 gap-2">
+              {(['app', 'user'] as const).map((v) => (
+                <label
+                  key={v}
+                  className={`${CHECK_LABEL} cursor-pointer gap-x-2 rounded-lg border px-3 py-2 text-sm has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${via === v ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
+                >
+                  <Radio name={`via-${space}`} className={CHECK_LINE} checked={via === v} onChange={() => setVia(v)} />
+                  <span className="min-w-0">
+                    <span className="block font-medium">{v === 'app' ? tg.sync.viaApp : tg.sync.viaUser}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {v === 'app' ? tg.sync.viaAppHelp : tg.sync.viaUserHelp}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <Reveal open={via === 'user' && github.data?.connection?.state !== 'ok'}>
+              <p className="text-xs text-warning">{tg.sync.needConnection}</p>
+            </Reveal>
+            <RepoPicker onPick={(fullName) => setUrl(fullName)} />
+          </div>
+        ) : (
+          <div className="grid gap-4">
+            <Field
+              label={t.remote.username}
+              help={t.remote.usernameHelp}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="x-access-token"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <Field
+              label={t.remote.tokenField}
+              help={hadToken ? t.remote.tokenKeep : t.remote.tokenHelp}
+              type="password"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              // A saved token is never shown, so the box starts empty: leaving it so keeps it.
+              placeholder={hadToken ? '••••••••' : ''}
+              error={fieldError.token}
+              autoComplete="new-password"
+            />
+          </div>
+        )}
+      </Swap>
     </>
   )
   const form = (
-    <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
+    <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
       {urlField}
       {branchField}
       {credentialPicker}
       {credentialBody}
-      <Problem error={error} />
+      <Reveal open={!!error}>
+        <Problem error={error} />
+      </Reveal>
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={connect.isPending}>
           {connect.isPending ? <Spinner /> : <Save aria-hidden="true" />}
@@ -1191,12 +1222,18 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       body: (
         <>
           <p>{g.connect.body}</p>
-          {Object.values(fieldError)
-            .filter((m): m is string => !!m)
-            .map((m) => (
-              <FormMessage key={m}>{m}</FormMessage>
-            ))}
-          <Problem error={error} />
+          <Reveal open={Object.values(fieldError).some(Boolean)}>
+            <div className="space-y-2">
+              {Object.values(fieldError)
+                .filter((m): m is string => !!m)
+                .map((m) => (
+                  <FormMessage key={m}>{m}</FormMessage>
+                ))}
+            </div>
+          </Reveal>
+          <Reveal open={!!error}>
+            <Problem error={error} />
+          </Reveal>
         </>
       ),
     },
@@ -1239,97 +1276,99 @@ function RepoPicker({ onPick }: { onPick: (fullName: string) => void }) {
     r.fullName.toLowerCase().includes(filter.trim().toLowerCase()),
   )
   return (
-    <div className="grid grid-cols-1 gap-2">
+    <div className="flex flex-col gap-2">
       <div>
         <Button type="button" variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? tg.sync.hidePicker : tg.sync.showPicker}
         </Button>
       </div>
-      {open && (
-        <div className={`grid min-w-0 grid-cols-1 gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
-          {owners.isPending ? (
-            <PanelSkeleton />
-          ) : list.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{tg.sync.noOwners}</p>
-          ) : (
-            <>
-              <NativeSelect
-                aria-label={tg.sync.pickOwner}
-                value={chosen?.login ?? ''}
-                onChange={(e) => setLogin(e.target.value)}
-              >
-                {list.map((o) => (
-                  <option key={o.login} value={o.login}>
-                    {o.login}
-                  </option>
-                ))}
-              </NativeSelect>
-              {owners.hasNextPage && (
-                <div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={owners.isFetchingNextPage}
-                    onClick={() => void owners.fetchNextPage()}
-                  >
-                    {tg.newSpace.moreOwners}
-                  </Button>
-                </div>
-              )}
-              <Input
-                aria-label={tg.sync.filter}
-                placeholder={tg.sync.filter}
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                className="w-full min-w-0"
-                autoComplete="off"
-              />
-              {repos.isPending ? (
-                <PanelSkeleton />
-              ) : repos.isError ? (
-                <p role="alert" className="text-sm text-destructive break-words">
-                  {t.fmt.labeled(tg.sync.reposFailed, repos.error.message)}
-                </p>
-              ) : items.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{tg.sync.noRepos}</p>
-              ) : (
-                <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto rounded-md border">
-                  {items.map((r) => (
-                    <li key={r.id}>
-                      <button
-                        type="button"
-                        className="flex w-full min-w-0 flex-wrap items-center gap-x-2 px-3 py-1.5 text-left text-sm break-all hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
-                        onClick={() => onPick(r.fullName)}
-                      >
-                        {r.fullName}
-                        <span className="text-xs text-muted-foreground">
-                          {r.private ? tg.sync.private : tg.sync.public}
-                        </span>
-                        {!r.canPush && <span className="text-xs text-warning">{tg.sync.readOnly}</span>}
-                      </button>
-                    </li>
+      <Reveal open={open}>
+        {open && (
+          <div className={`grid min-w-0 grid-cols-1 gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
+            {owners.isPending ? (
+              <PanelSkeleton />
+            ) : list.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{tg.sync.noOwners}</p>
+            ) : (
+              <>
+                <NativeSelect
+                  aria-label={tg.sync.pickOwner}
+                  value={chosen?.login ?? ''}
+                  onChange={(e) => setLogin(e.target.value)}
+                >
+                  {list.map((o) => (
+                    <option key={o.login} value={o.login}>
+                      {o.login}
+                    </option>
                   ))}
-                </ul>
-              )}
-              {repos.hasNextPage && (
-                <div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={repos.isFetchingNextPage}
-                    onClick={() => void repos.fetchNextPage()}
-                  >
-                    {repos.isFetchingNextPage && <Spinner />}
-                    {tg.sync.moreRepos}
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+                </NativeSelect>
+                {owners.hasNextPage && (
+                  <div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={owners.isFetchingNextPage}
+                      onClick={() => void owners.fetchNextPage()}
+                    >
+                      {tg.newSpace.moreOwners}
+                    </Button>
+                  </div>
+                )}
+                <Input
+                  aria-label={tg.sync.filter}
+                  placeholder={tg.sync.filter}
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  className="w-full min-w-0"
+                  autoComplete="off"
+                />
+                {repos.isPending ? (
+                  <PanelSkeleton />
+                ) : repos.isError ? (
+                  <p role="alert" className="text-sm text-destructive break-words">
+                    {t.fmt.labeled(tg.sync.reposFailed, repos.error.message)}
+                  </p>
+                ) : items.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{tg.sync.noRepos}</p>
+                ) : (
+                  <Rows className="max-h-56 divide-y divide-border/60 overflow-y-auto rounded-md border">
+                    {items.map((r) => (
+                      <li key={r.id}>
+                        <button
+                          type="button"
+                          className="flex w-full min-w-0 flex-wrap items-center gap-x-2 px-3 py-1.5 text-left text-sm break-all hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
+                          onClick={() => onPick(r.fullName)}
+                        >
+                          {r.fullName}
+                          <span className="text-xs text-muted-foreground">
+                            {r.private ? tg.sync.private : tg.sync.public}
+                          </span>
+                          {!r.canPush && <span className="text-xs text-warning">{tg.sync.readOnly}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </Rows>
+                )}
+                {repos.hasNextPage && (
+                  <div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={repos.isFetchingNextPage}
+                      onClick={() => void repos.fetchNextPage()}
+                    >
+                      {repos.isFetchingNextPage && <Spinner />}
+                      {tg.sync.moreRepos}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </Reveal>
     </div>
   )
 }

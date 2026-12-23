@@ -44,6 +44,8 @@ const close = async () => {
 
 // Goes to the print view of the space's first page.
 async function openPrint() {
+  // The bar is there before the space is (RouteWaiting).
+  await settle(() => window.location.pathname.includes('/s/'), 'the space')
   const space = window.location.pathname.match(/\/s\/([^/]+)/)![1]
   const { spaceApi } = await import('@/api/client')
   const tree = await spaceApi(space).listPages()
@@ -257,7 +259,7 @@ describe('the administration', () => {
     expect(document.documentElement.hasAttribute('data-titlebar-bare')).toBe(false)
   })
 
-  it.each([false, true])('has the bar of an organization’s scope as the row (phone: %s)', async (phone) => {
+  it.each([false, true])('keeps the header as the row in an organization’s scope (phone: %s)', async (phone) => {
     app = await bootApp({
       shell: {},
       path: '/admin/t/01TNACMEXX/users',
@@ -265,11 +267,12 @@ describe('the administration', () => {
       data: (d) => void addTenant(d, 'acme', 'Acme'),
     })
     await frame()
-    await settle(() => q('[data-slot="scope-banner"][data-titlebar-row]') !== null, 'the row')
+    await settle(() => q('[data-slot="scope-banner"]') !== null, 'the bar')
+    // The bar stands under the header, so it is never the window's top row.
+    expect(q('[data-slot="scope-banner"]')!.hasAttribute('data-titlebar-row')).toBe(false)
+    const row = phone ? '[data-slot="admin-layout"] header[data-titlebar-row]' : '[data-slot="admin-topbar"]'
+    await settle(() => q(row)?.hasAttribute('data-titlebar-row') === true, 'the row')
     expect(menus()).toHaveLength(1)
-    expect(q('[data-slot="scope-banner"] [data-titlebar-menu]')).not.toBeNull()
-    expect(q('[data-slot="admin-layout"] header[data-titlebar-row]')).toBeNull()
-    expect(buttons(phone ? 'header:not([data-slot])' : '[data-slot="admin-topbar"]').slice(-2)).toEqual(steps())
   })
 
   it('is as it was in a browser', async () => {
@@ -281,7 +284,7 @@ describe('the administration', () => {
     await frame()
     await settle(() => q('[data-slot="scope-banner"]') !== null, 'the bar')
     expect(added()).toHaveLength(0)
-    expect(document.querySelectorAll('[data-slot="admin-layout"] header svg.lucide-menu')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-slot="admin-layout"] header svg.lucide-panel-left')).toHaveLength(1)
   })
 })
 

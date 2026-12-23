@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { keys } from '@/api/hooks'
 import { dismissRescued, rescuedTexts, rescueText } from '@/lib/rescuedText'
 import { t } from '@/i18n'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { RescuedTexts } from './RescuedTexts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -61,6 +62,29 @@ describe('text kept in memory when the session ended', () => {
     expect(rescuedTexts().map((x) => x.text)).toEqual(['other page', 'second'])
     await show()
     expect([...el.querySelectorAll('textarea')].map((x) => x.value)).toEqual(['other page', 'second'])
+  })
+  it('lets each one go with a fade, the last one too', async () => {
+    exitGhostSwitch.off = false
+    const animate = vi.fn(() => ({ finished: new Promise<void>(() => {}), cancel: () => {} }))
+    Object.assign(Element.prototype, { animate })
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    const rect = { left: 0, top: 0, right: 300, bottom: 100, width: 300, height: 100 } as DOMRect
+    const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect)
+    try {
+      rescueText({ ref: 'u/s/p', title: 'A', text: 'first' })
+      rescueText({ ref: 'u/s/q', title: 'B', text: 'second' })
+      await show()
+      for (const left of [1, 0]) {
+        await act(async () => button(t.modes.rescued.dismiss).click())
+        // What is gone is a copy for the eye alone; the page itself already has one text less.
+        expect(el.querySelectorAll('[data-motion-ghost] section')).toHaveLength(1)
+        expect(el.querySelectorAll('section:not([data-motion-ghost] section)')).toHaveLength(left)
+      }
+    } finally {
+      measure.mockRestore()
+      delete (Element.prototype as { animate?: unknown }).animate
+      exitGhostSwitch.off = true
+    }
   })
   it('says so when the clipboard is refused', async () => {
     vi.stubGlobal('navigator', { clipboard: { writeText: async () => Promise.reject(new Error('no')) } })

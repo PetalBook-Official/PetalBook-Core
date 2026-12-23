@@ -19,7 +19,7 @@ import { tmo } from '@/i18n/moderation'
 import { useContact } from '@/lib/features'
 import { rulesHref } from '@/lib/rulesHref'
 import { contactHref } from '@/components/moderation/ContactLink'
-import { settingsPreload } from '@/lib/preload'
+import { adminPreload, preloadAdmin, settingsPreload } from '@/lib/preload'
 import { useTenant } from './TenantProvider'
 import { useSignOut } from './useSignOut'
 
@@ -41,7 +41,7 @@ export function UserMenu() {
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => open && consolePath && preloadAdmin()}>
         <DropdownMenuTrigger
           aria-label={t.fmt.labeled(t.userMenu.label, user.name)}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -58,7 +58,7 @@ export function UserMenu() {
             {t.userMenu.settings}
           </DropdownMenuItem>
           {consolePath && (
-            <DropdownMenuItem onClick={() => navigate(consolePath)}>
+            <DropdownMenuItem onClick={() => navigate(consolePath)} {...adminPreload}>
               <ShieldCheck />
               {t.userMenu.admin}
             </DropdownMenuItem>

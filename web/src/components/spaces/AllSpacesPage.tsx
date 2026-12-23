@@ -22,6 +22,7 @@ import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
 import { SpaceMark } from './SpaceMark'
 import { usePinToggle } from './usePinToggle'
+import { Rows } from '@/components/ui/motion'
 
 export default function AllSpacesPage() {
   const spaces = useSpaces()
@@ -45,6 +46,7 @@ export default function AllSpacesPage() {
         {org && <p className="truncate text-sm text-muted-foreground">{t.spaces.allSpacesOf(org)}</p>}
         <input
           type="search"
+          data-ghost-text=""
           value={search}
           onChange={(e) => {
             setSearch(e.target.value)
@@ -54,12 +56,12 @@ export default function AllSpacesPage() {
           aria-label={t.spaces.searchSpaces}
           className={`w-full rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchField}`}
         />
-        <ul aria-label={t.spaces.allSpaces} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
+        <Rows aria-label={t.spaces.allSpaces} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
           {rows.slice(0, shown).map((s) => (
             <SpaceRow key={s.id} space={s} onTogglePin={() => togglePin(s)} />
           ))}
           {rows.length === 0 && <li className="px-2 py-4 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</li>}
-        </ul>
+        </Rows>
         {rows.length > shown && (
           <div className="flex justify-center">
             <Button variant="outline" onClick={() => setShown((n) => n + PAGE_SIZE)}>
@@ -75,7 +77,9 @@ export default function AllSpacesPage() {
       <TopBar>
         <h1 className="truncate text-sm font-medium">{t.spaces.allSpaces}</h1>
         {spaces.data && (
-          <span className="shrink-0 text-xs text-muted-foreground">{t.spaces.allSpacesSummary(all.length)}</span>
+          <span className="pb-fade shrink-0 text-xs text-muted-foreground">
+            {t.spaces.allSpacesSummary(all.length)}
+          </span>
         )}
       </TopBar>
       <div className={`${LIST_COLUMN} space-y-4 pointer-coarse:space-y-3`} data-slot="all-spaces-page">
