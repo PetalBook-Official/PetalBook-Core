@@ -322,8 +322,16 @@ describe('the page as the keyboard shell takes it in', () => {
 
 describe('the line with the cursor', () => {
   // A scroller from 0 to 400 with the format bar stuck under its top, 56 to 100, and an editor whose cursor is at `at`.
+  type Sides = { top: number; bottom: number }
+  let props: { scrollMargin?: Sides | number; scrollThreshold?: Sides | number } = {}
+  const heard = new Map<string, () => void>()
+  let move: (to: number) => Promise<number>
+  let scrollerNow: HTMLElement
+
   async function caret(at: number, on: boolean, shown = true) {
     let top = 500
+    props = {}
+    heard.clear()
     const scroller = document.createElement('div')
     scroller.setAttribute('data-keyboard-scroller', '')
     scroller.getBoundingClientRect = () => new DOMRect(0, 0, 800, 400)
@@ -337,9 +345,25 @@ describe('the line with the cursor', () => {
     document.body.append(scroller)
     const editor = {
       isDestroyed: false,
-      view: { dom, coordsAtPos: () => ({ top: at, bottom: at + 20, left: 0, right: 0 }) },
+      view: {
+        dom,
+        coordsAtPos: () => ({ top: at, bottom: at + 20, left: 0, right: 0 }),
+        setProps: (next: object) => void Object.assign(props, next),
+      },
       state: { selection: { head: 1 } },
+      on: (name: string, f: () => void) => void heard.set(name, f),
+      off: (name: string) => void heard.delete(name),
     } as unknown as Editor
+    // The cursor moves (the browser's own arrow keys, typing), and the editor says so.
+    move = async (to: number) => {
+      at = to
+      await act(async () => {
+        heard.get('selectionUpdate')?.()
+        await new Promise((r) => requestAnimationFrame(r))
+      })
+      return top
+    }
+    scrollerNow = scroller
     function Probe() {
       useCaretInView(editor, on)
       return null
@@ -363,6 +387,30 @@ describe('the line with the cursor', () => {
     unmount!()
     document.body.innerHTML = ''
     expect(await caret(70, true, false)).toBe(500)
+  })
+
+  it('stays below that bar as the cursor moves up to it, by keys or by typing', async () => {
+    await caret(150, true)
+    expect(await move(70)).toBe(500 - (100 + 8 - 70))
+  })
+
+  it('is given that room by the editor’s own scrolling and by the browser’s, while the bar is there', async () => {
+    await caret(150, true)
+    expect((props.scrollMargin as Sides).top).toBe(108)
+    expect((props.scrollThreshold as Sides).top).toBe(108)
+    expect((props.scrollMargin as Sides).bottom).toBe(5)
+    expect(scrollerNow.style.scrollPaddingTop).toBe('108px')
+    await unmount!()
+    unmount = undefined
+    expect(props).toEqual({ scrollMargin: 5, scrollThreshold: 0 })
+    expect(scrollerNow.style.scrollPaddingTop).toBe('')
+  })
+
+  it('needs no room where the bar is out of sight', async () => {
+    await caret(150, true, false)
+    expect((props.scrollThreshold as Sides).top).toBe(0)
+    expect((props.scrollMargin as Sides).top).toBe(5)
+    expect(scrollerNow.style.scrollPaddingTop).toBe('')
   })
 
   it('is not moved while the page is not laid out for the keyboard', async () => {

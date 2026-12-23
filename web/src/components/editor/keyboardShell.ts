@@ -198,48 +198,108 @@ const reveals = new WeakMap<Editor, () => void>()
 // Brings the line with the cursor into view, a frame from now, while the page is in its shell (useCaretInView).
 export const revealCaret = (editor: Editor) => reveals.get(editor)?.()
 
-// The line with the cursor stays in view when the page's scroller gets shorter under it: the keyboard opening (the
-// shell taking the page in), the phone turning, and when a sheet comes up over the end of the page. Typing and the
-// block's moves scroll it into view themselves (the editor scrolls the scroller, whose bottom is the top of the bar),
-// so this runs only on those changes of size, never on a scroll. With the format bar at the top of the page, the line
-// is kept below that bar, which lies over the start of the scroller.
+// The line with the cursor stays in view while the page is in its shell. The format bar at the top of the page lies
+// over the start of the scroller, so whatever scrolls the line into view is told to stop below it: the editor's own
+// scrolling (typing, a block's move) by its scroll margin and threshold, and the browser's (an arrow key, a jump of its
+// own) by the scroller's scroll padding. A move of the cursor that still ends under the bar is put right after it. And
+// when the scroller gets shorter (the keyboard opening, the shell taking the page in, the phone turning) or a sheet
+// comes up over the end of the page, the line is scrolled back into what is left. Never on a scroll.
 export function useCaretInView(editor: Editor, on: boolean) {
   useEffect(() => {
     if (!on) return
     let frame = 0
     const scroller = editor.view.dom.closest<HTMLElement>('[data-keyboard-scroller]')
-    const show = () => {
-      if (editor.isDestroyed || !scroller) return
-      let caret: { top: number; bottom: number }
-      try {
-        caret = editor.view.coordsAtPos(editor.state.selection.head)
-      } catch {
-        return
-      }
-      const box = scroller.getBoundingClientRect()
+    // The height of the scroller's start that the bar covers: none where it is not there or is out of sight.
+    const covered = () => {
       const toolbar = toolbarOf(editor)
-      const under =
-        toolbar && getComputedStyle(toolbar).visibility !== 'hidden' ? toolbar.getBoundingClientRect().bottom : 0
+      if (!scroller || !toolbar || getComputedStyle(toolbar).visibility === 'hidden') return 0
+      return Math.max(0, toolbar.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top)
+    }
+    const room = () => {
+      const under = covered()
+      return under > 0 ? under + 8 : 0
+    }
+    const pad = () => {
+      if (!scroller) return
+      const under = room()
+      scroller.style.scrollPaddingTop = under ? `${under}px` : ''
+    }
+    // (Read each time the editor scrolls, so the bar coming and going needs no telling. 5 is ProseMirror's own margin.)
+    editor.view.setProps({
+      scrollThreshold: {
+        get top() {
+          return room()
+        },
+        bottom: 0,
+        left: 0,
+        right: 0,
+      },
+      scrollMargin: {
+        get top() {
+          return room() || 5
+        },
+        bottom: 5,
+        left: 5,
+        right: 5,
+      },
+    })
+    const caretNow = () => {
+      if (editor.isDestroyed || !scroller) return null
+      try {
+        return editor.view.coordsAtPos(editor.state.selection.head)
+      } catch {
+        return null
+      }
+    }
+    const show = () => {
+      pad()
+      const caret = caretNow()
+      if (!caret || !scroller) return
+      const box = scroller.getBoundingClientRect()
       // A sheet that is up covers the end of the page: the line is kept above it, where there is room.
       const sheet = document.querySelector('[data-keyboard-list]:not(.hidden)')?.getBoundingClientRect()
       const bottom = sheet && sheet.height > 0 ? Math.min(box.bottom, sheet.top) : box.bottom
       const below = caret.bottom - (bottom - 8)
-      const above = Math.max(box.top, under) + 8 - caret.top
+      const above = box.top + Math.max(8, room()) - caret.top
       if (below > 0) scroller.scrollTop += below
       else if (above > 0) scroller.scrollTop -= above
     }
+    // After a move of the cursor, only what the bar hides: a line further off is somewhere the person scrolled away
+    // from, and is left to the scrolling of whoever moved the cursor.
+    const clear = () => {
+      pad()
+      const caret = caretNow()
+      const under = room()
+      if (!caret || !scroller || !under) return
+      const top = scroller.getBoundingClientRect().top
+      const above = top + under - caret.top
+      if (above > 0 && caret.bottom > top) scroller.scrollTop -= above
+    }
+    let after = 0
+    const moved = () => {
+      cancelAnimationFrame(after)
+      after = requestAnimationFrame(clear)
+    }
+    editor.on('selectionUpdate', moved)
+    editor.on('update', moved)
     reveals.set(editor, () => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(show)
     })
+    pad()
     // At once, before the new size is painted: a frame later the line would be seen to move a second time.
     // (Where there is no ResizeObserver, a test environment say, only the list opening is followed.)
     const ro = !scroller || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(show)
     if (scroller) ro?.observe(scroller)
     return () => {
       reveals.delete(editor)
+      editor.off('selectionUpdate', moved)
+      editor.off('update', moved)
       cancelAnimationFrame(frame)
+      cancelAnimationFrame(after)
       ro?.disconnect()
+      if (scroller) scroller.style.scrollPaddingTop = ''
+      if (!editor.isDestroyed) editor.view.setProps({ scrollMargin: 5, scrollThreshold: 0 })
     }
   }, [editor, on])
 }
