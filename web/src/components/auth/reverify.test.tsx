@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { installFakeShell } from '@/testing/fakeShell'
 import { useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '@/api/client'
@@ -256,5 +257,24 @@ describe('verifying again before a high-risk action', () => {
     await type(input('input[type="password"]'), 'right')
     await click(button(tr.passwordSubmit))
     expect(await asked).toBe(true)
+  })
+})
+
+describe('a passkey in a phone app', () => {
+  let shell: ReturnType<typeof installFakeShell>
+  beforeEach(() => void (shell = installFakeShell({ platform: 'ios' })))
+  afterEach(() => shell.remove())
+
+  it('is not offered beside another method', async () => {
+    await open()
+    expect(button(tr.passkey)).toBeUndefined()
+    expect(input('input[type="password"]')).not.toBeNull()
+    expect(dialog()!.textContent).not.toContain(tr.passkeyUnsupportedInApp)
+  })
+
+  it('that is the only method is said to be unusable, with no button', async () => {
+    await open({ methods: ['passkey'] })
+    expect(button(tr.passkey)).toBeUndefined()
+    expect(dialog()!.textContent).toContain(tr.passkeyUnsupportedInApp)
   })
 })

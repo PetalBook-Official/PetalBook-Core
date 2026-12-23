@@ -9,6 +9,7 @@ export const reverifyZhCN = {
   passkeyCanceled: '未完成通行密钥验证。可以重试，或换一种方式。',
   passkeyFailed: '通行密钥验证未通过。',
   passkeyUnsupported: '这个浏览器或这个地址不能使用通行密钥，请换一种方式。',
+  passkeyUnsupportedInApp: 'App 中暂时无法使用通行密钥。',
   noPasskey: '你还没有可用的通行密钥。',
   passwordLabel: '密码',
   passwordHelp: '输入你现在的登录密码。',
