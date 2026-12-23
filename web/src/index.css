@@ -212,6 +212,31 @@
         background-clip: padding-box;
     }
 }
+/* The foot of a dialog or a sheet: its actions keep their own width and stand at the right edge, the main one last, and
+   wrap where they do not fit. On a narrow window a quiet action before them stands at the left with its words, not its
+   box, on the edge of the fields above (so it takes back its own padding and line). */
+@utility dialog-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    > * {
+        flex: none;
+        max-width: 100%;
+    }
+    :is(button, a)[data-variant]:not([data-size^="icon"]) {
+        min-width: 4.5rem;
+    }
+    > div:last-child {
+        margin-left: auto;
+    }
+    @media (width < 48rem) {
+        > [data-variant="ghost"]:first-child:not(:last-child) {
+            margin-right: auto;
+            margin-left: calc(-0.625rem - 1px);
+        }
+    }
+}
 /* The icon of every button in a top bar is 20 px on a touch screen, whoever draws the button and whatever size it gives:
    the bar says it once (topBarStyles). Not in the title's place (the trail has small ones), nor in a status, which is text
    with a mark, nor in the group of a window's buttons, which has a size of its own (WindowButtons). */

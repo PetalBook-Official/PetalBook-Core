@@ -281,7 +281,7 @@ export default function SettingsRoute() {
           <aside
             className={`flex shrink-0 flex-col border-b ${SETTINGS_NAV_WIDTH} md:border-r md:border-b-0 md:bg-sidebar md:text-sidebar-foreground`}
           >
-            <div className="flex items-center gap-1 py-1 pr-14 pl-2 md:px-5 md:pt-5 md:pr-14 md:pb-3">
+            <div className="flex items-center gap-1 py-1 pr-14 pl-3 md:px-5 md:pt-5 md:pr-14 md:pb-3">
               {/* On a phone the dialog is a screen of its own: a way back, where the thumb expects it. */}
               <DialogPrimitive.Close
                 render={<Button variant="ghost" size="icon" className="size-11 shrink-0 md:hidden" />}
@@ -353,7 +353,7 @@ export default function SettingsRoute() {
                 variant="ghost"
                 size="icon"
                 data-slot="settings-close"
-                className="absolute top-1 right-2 z-10 md:top-3 md:right-3"
+                className="absolute top-1 right-3 z-10 md:top-3 md:right-3"
               />
             }
           >

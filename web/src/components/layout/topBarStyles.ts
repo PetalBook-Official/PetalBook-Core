@@ -9,10 +9,11 @@ const base =
  *  from the window's left edge the bar begins. Where the system's status shares the row, the bar ends before it (edges.css). On a touch screen the icon of every button in it is 20 px, whatever the
  *  button says (bar-icons, index.css). */
 export const topBarFrame =
-  'bar-icons bar-line sticky top-0 z-30 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background/85 pt-(--app-top) pr-[max(0.75rem,calc(var(--safe-right)-var(--main-r)),var(--row-end))] pb-(--topbar-under) pl-[max(0.75rem,calc(var(--safe-left)-var(--main-l)),calc(var(--row-l,0px)-var(--bar-l,0px)-var(--main-l)))] backdrop-blur'
+  'bar-icons bar-line sticky top-0 z-30 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background/85 pt-(--app-top) pr-[max(0.75rem,var(--clear-r),var(--row-end))] pb-(--topbar-under) pl-[max(0.75rem,var(--clear-l),calc(var(--row-l,0px)-var(--bar-l,0px)-var(--main-l)))] backdrop-blur'
 
 /** The head of a side panel: as tall as the bar, inside the panel, with nothing of the window's top to clear. */
-export const topBarPanelFrame = 'bar-icons flex h-14 shrink-0 items-center gap-2 border-b bg-background px-2'
+export const topBarPanelFrame =
+  'bar-icons flex h-14 shrink-0 items-center gap-2 border-b bg-background pr-[max(0.75rem,var(--clear-r))] pl-3'
 
 /** A square icon button: 36 px, a 44 px tap area on touch. On a phone it has no border: three or four boxes side by side fill
  *  the bar and crowd the page's name, and the icon alone says as much (the tap area stays). */

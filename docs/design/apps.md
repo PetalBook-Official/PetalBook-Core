@@ -1230,7 +1230,7 @@ its own.
 |---|---|
 | `top`, `right`, `bottom`, `left` | How far in from that edge the shell or the system covers the page. A column of the shell beside the page is in `right`, or in `left` where the window is mirrored |
 | `row` | Only where the status lies flat at the end of the top row and leaves room beside it: `top` and `height` of that row, and `right`, how much of its end the status takes. Absent or null elsewhere |
-| `corner` | How far in the round corners reach at the height of that row. Sent with `row` |
+| `corner` | How far in the round corners reach at the height of the first row. Also without `row`, on a screen with round corners and no status in the row |
 
 The shell sends the whole set together, once the window has come to rest, and
 again whenever one of them changes.
@@ -1250,6 +1250,12 @@ again whenever one of them changes.
   caller limits the height with `--layer-cap`. `edges.test.ts` fails for a new fixed
   layer that uses neither a layer nor the variables.
 
+**The bars.** A bar's ground reaches the edge; its first and last button keep clear
+of the larger of the inset on that side and `corner`, and of 12 px where both are
+less. This holds for the top bar, the format bar, the bar above the keyboard, the
+sidebar's first row and foot, and the panels. The sidebar's foot stands above
+`bottom` in a browser too.
+
 **The row.** With `row`, the top bar and the head of the sidebar stand on the
 status's own line; the bar ends 12 px before the status and starts no nearer to the
 edge than `corner`; the page begins at `top`. Under a banner over the app (view as,
@@ -1264,7 +1270,8 @@ scrolls inside itself, which never scrolls the window.
 **The keyboard.** A dialog is centred in what the keyboard leaves in view and
 scrolls inside itself where it is taller; a sheet ends above the keyboard; the field
 with the focus is scrolled into view inside its layer, also when the keyboard
-changes its height or the window is turned. The page behind does not move. The web
+changes its height or the window is turned. The page behind does not move, also after
+a turn with the keyboard up, once the keyboard has gone. The web
 takes the keyboard from `keyboard.frame` where the shell lists that, else from
 `visualViewport`, in the apps as in a browser.
 

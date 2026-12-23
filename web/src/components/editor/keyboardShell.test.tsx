@@ -102,6 +102,25 @@ describe('the keyboard shell', () => {
     expect(shell.style.getPropertyValue('--kb-width')).toBe('420px')
     expect(document.documentElement.style.getPropertyValue('--vvh')).toBe('400px')
   })
+
+  it('keeps out of the sides its place keeps clear: a column of the shell, a camera, a line', async () => {
+    const sheet = document.head.appendChild(document.createElement('style'))
+    sheet.textContent =
+      '[data-testid="column"] > div { padding: 0 84px 0 10px } [data-testid="host"] { padding: 24px 62px 0 0; border-left: 1px solid }'
+    const page = await render(false)
+    expect([page.style.getPropertyValue('--kb-left'), page.style.getPropertyValue('--kb-width')]).toEqual([
+      '650px',
+      '286px',
+    ])
+    unmount?.()
+    document.body.innerHTML = ''
+    const panel = await render(true)
+    expect([panel.style.getPropertyValue('--kb-left'), panel.style.getPropertyValue('--kb-width')]).toEqual([
+      '601px',
+      '357px',
+    ])
+    sheet.remove()
+  })
 })
 
 // What was on the screen before is there after, wherever the browser has moved the view meanwhile. The numbers are

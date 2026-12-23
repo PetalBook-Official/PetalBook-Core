@@ -1213,7 +1213,7 @@ export function EditorSession({
           what is in view, and the page scrolls in the div below the top bar (keyboardShell.ts). */}
       <div
         ref={shellRef}
-        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-0 data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-(--vvh) data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
+        className={`group/shell flex flex-1 flex-col ${peek ? 'min-h-0' : ''} data-[keyboard-shell]:fixed data-[keyboard-shell]:top-(--kb-top) data-[keyboard-shell]:scroll-mt-(--kb-top) data-[keyboard-shell]:left-(--kb-left) data-[keyboard-shell]:z-40 data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))] data-[keyboard-shell]:w-(--kb-width) data-[keyboard-shell]:bg-background`}
       >
         <TopBar
           variant={peek ? 'panel' : 'page'}
@@ -1422,7 +1422,7 @@ export function EditorSession({
                 >
                   {manage && !readOnly && (
                     <label
-                      className={`${editorBar} flex items-center gap-2 border-b px-3 text-xs text-muted-foreground`}
+                      className={`${editorBar} flex items-center gap-2 border-b pr-3 pl-[max(0.75rem,var(--clear-l))] text-xs text-muted-foreground`}
                     >
                       <Checkbox data-slot="source-header-toggle" checked={withHeader} onChange={toggleHeader} />
                       {t.modes.withHeader}
@@ -1455,7 +1455,7 @@ export function EditorSession({
                   mode === 'source'
                     ? 'hidden'
                     : mode === 'split'
-                      ? `min-h-0 min-w-0 overflow-y-auto border-l ${sv.broken ? 'opacity-50' : ''}`
+                      ? `min-h-0 min-w-0 overflow-y-auto border-l [--clear-l:0px] ${sv.broken ? 'opacity-50' : ''}`
                       : 'flex flex-1 flex-col'
                 }
               >
@@ -1463,7 +1463,7 @@ export function EditorSession({
                     as the keyboard opens and down again as it closes. */}
                 {editor && !readOnly && (
                   <div
-                    className={`sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
+                    className={`bar-clear sticky z-20 border-b bg-background/90 backdrop-blur ${mode === 'split' || peek ? 'top-0' : 'top-(--topbar-h) group-data-[keyboard-shell]/shell:top-0'} ${keyboardBar ? 'invisible' : ''}`}
                   >
                     <div className={editorToolbarColumn(width)}>
                       <EditorToolbar editor={editor} />

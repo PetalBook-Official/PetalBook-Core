@@ -269,7 +269,7 @@ export function AddPasskey({
               autoComplete="off"
             />
           </div>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" className="justify-self-end" disabled={busy}>
             <Plus aria-hidden="true" />
             {busy ? ts.passkeys.adding : ts.passkeys.add}
           </Button>

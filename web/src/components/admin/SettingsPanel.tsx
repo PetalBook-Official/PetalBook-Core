@@ -659,7 +659,7 @@ function OwnSave({
     <div
       className={`flex justify-end @min-[46rem]:col-span-2 @min-[46rem]:col-start-2 ${wide ? SITE_SWITCH_WIDE : ''}`}
     >
-      <Button type="button" size="sm" className="w-full sm:w-auto" disabled={busy || !dirty} onClick={onSave}>
+      <Button type="button" size="sm" disabled={busy || !dirty} onClick={onSave}>
         <Save aria-hidden="true" />
         {busy ? ts.saving : ts.save}
       </Button>

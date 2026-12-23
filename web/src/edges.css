@@ -40,18 +40,23 @@
     --main-l: 0px;
     --main-r: 0px;
     --side-l: 0px;
+    /* What the first and the last button of a bar keep clear: what is at that side of the window, or the round corners of
+       the screen where that is more. A bar in the page's column is asked for what the column does not keep already. */
+    --clear-l: max(var(--safe-left), var(--corner));
+    --clear-r: max(var(--safe-right), var(--corner));
+    /* Where the page begins while it is laid out over a keyboard (keyboardShell.ts). */
+    --kb-top: 0px;
     /* A row of the window's top: its height, what is under it, and what the status takes of its end. */
     --topbar-row: 3.5rem;
     --topbar-under: 0px;
     --row-end: 0px;
-    --side-foot: 0px;
+    --side-foot: var(--safe-bottom);
 }
 html[data-keyboard] {
     --view-under: 0px;
 }
 html[data-edges] {
     --side-l: var(--safe-left);
-    --side-foot: var(--safe-bottom);
 }
 html[data-edges][data-corner] {
     --side-foot: var(--corner);
@@ -107,6 +112,15 @@ html[data-edges] :is([data-slot="sidebar-inset"], [data-slot="sidebar-wrapper"] 
     padding-left: var(--main-l);
     padding-right: var(--main-r);
 }
+[data-slot="sidebar-inset"] {
+    --clear-l: max(0px, calc(max(var(--safe-left), var(--corner)) - var(--bar-l, 0px) - var(--main-l)));
+    --clear-r: max(0px, calc(max(var(--safe-right), var(--corner)) - var(--main-r)));
+}
+/* A strip of tools with 12 px of its own at its sides. */
+@utility bar-clear {
+    padding-left: max(0px, calc(var(--clear-l) - 0.75rem));
+    padding-right: max(0px, calc(var(--clear-r) - 0.75rem));
+}
 /* The print view's bar shares the row as the top bar does. */
 html[data-edges] [data-slot="print-bar"] {
     padding-top: var(--app-top);
@@ -120,8 +134,11 @@ html[data-edges] [data-slot="print-tools"] {
 [data-slot="peek"] {
     --main-l: 0px;
     --main-r: 0px;
+    --clear-l: 0px;
+    --kb-top: max(var(--safe-top), var(--viewas-h));
 }
 [data-slot="peek"][data-peek="overlay"] {
+    --clear-r: max(0px, calc(var(--corner) - var(--safe-right)));
     padding: max(var(--safe-top), var(--viewas-h)) var(--safe-right) var(--safe-bottom) 0;
     /* What of the window's height is not its page's (the editor asks). */
     --topbar-h: calc(3.5rem + max(var(--safe-top), var(--viewas-h)) + var(--safe-bottom));
@@ -135,22 +152,31 @@ html[data-edges] [data-slot="print-tools"] {
 [data-slot="sidebar-container"] :is([data-slot="sidebar-footer"], [data-slot="admin-foot"]) {
     padding-bottom: max(0.5rem, var(--side-foot));
 }
-[data-slot="sidebar-container"] [data-slot="sidebar-footer"] {
-    padding-left: max(0.5rem, var(--corner));
+[data-slot="sidebar-container"]
+    :is([data-slot="sidebar-footer"], aside:not([data-collapsed]) > [data-slot="admin-foot"]) {
+    padding-left: max(0.75rem, calc(var(--corner) - var(--side-l)));
+    padding-right: 0.75rem;
+}
+/* Its head, where no row of the status has it on the corner's line already. */
+html[data-corner]:not([data-status-row]) [data-slot="sidebar-container"] [data-slot="sidebar-head"] {
+    margin-left: max(0px, calc(var(--corner) - var(--side-l) - 0.75rem));
 }
 [data-slot="sidebar-inner"] {
     padding-left: var(--side-l);
 }
 
-/* A page with no top bar: the top stays free, on a ground that what scrolls goes under. */
+/* A page with no top bar: the top stays free, on a ground that what scrolls goes under, and fades into. */
 html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
     content: "";
     position: sticky;
     top: 0;
     z-index: 25;
     flex: none;
-    height: var(--safe-top);
-    background: var(--background);
+    --fade: min(0.75rem, var(--safe-top));
+    height: calc(var(--safe-top) + var(--fade));
+    margin-bottom: calc(-1 * var(--fade));
+    background: linear-gradient(to top, transparent, var(--background) var(--fade));
+    pointer-events: none;
 }
 /* The pages around the app. */
 :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]),
@@ -264,6 +290,12 @@ html[data-keyboard] [data-slot="popover-content"] {
     box-shadow:
         -1px 0 0 var(--border),
         0 25px 50px -12px rgb(0 0 0 / 0.25);
+}
+[data-layer="sheet"][data-side="right"] > [data-slot="sheet-close"] {
+    right: max(0.75rem, calc(var(--corner) - var(--safe-right)));
+}
+[data-layer="sheet"][data-side="right"] [data-slot="sheet-footer"] {
+    padding-right: max(1rem, calc(var(--corner) - var(--safe-right)));
 }
 
 /* The search and the settings: the whole window on a phone, a dialog beside a sidebar. */

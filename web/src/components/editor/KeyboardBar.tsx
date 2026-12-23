@@ -186,6 +186,10 @@ function useSheetTouch(root: React.RefObject<HTMLElement | null>, open: boolean)
 const sideInsets =
   'pl-[max(0px,calc(var(--safe-left)-var(--kb-left,0px)))] pr-[max(0px,calc(var(--safe-right)-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
+// The bar's own first and last buttons keep out of the round corners too (4 px of it are the row's).
+const barInsets =
+  'pl-[max(0.5rem,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0.5rem,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
+
 // A keyboard with an arrow down: a bare arrow is what the system's keyboards have for "more", right below.
 function KeyboardDown() {
   return (
@@ -370,7 +374,7 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
       <div
         role="toolbar"
         aria-label={t.keyboardBar.label}
-        className={cn('flex h-12 touch-pan-x items-center border-t bg-background/95 backdrop-blur', sideInsets)}
+        className={cn('flex h-12 touch-pan-x items-center border-t bg-background/95 backdrop-blur', barInsets)}
       >
         <MainRow
           editor={editor}

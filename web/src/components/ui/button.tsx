@@ -101,6 +101,8 @@ function Button({
       render={render}
       nativeButton={nativeButton ?? !render}
       data-slot="button"
+      data-variant={variant}
+      data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
       {...waiting}
