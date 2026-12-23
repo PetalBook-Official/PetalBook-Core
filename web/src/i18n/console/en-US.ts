@@ -208,6 +208,7 @@ export const consoleEn: ConsoleMessages = {
   pageHelp: {
     'home/home': 'What needs action, whether capacity is at risk, how much it is used, and recent sensitive actions.',
     'users/all': 'See, filter and manage everyone on this server.',
+    'users/usage': 'How many people and devices use this site, by platform and app version.',
     'users/invites': 'Create invite links and see the ones not yet used.',
     'users/deleted': 'Deleted people can be restored until they are purged.',
     'users/approvals':
@@ -266,6 +267,7 @@ export const consoleEn: ConsoleMessages = {
   tabs: {
     users: {
       all: 'All users',
+      usage: 'Usage',
       invites: 'Invites',
       deleted: 'Deleted',
       requests: 'Requests to join',

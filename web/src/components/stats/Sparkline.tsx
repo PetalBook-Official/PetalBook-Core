@@ -1,12 +1,17 @@
-import { tp } from '@/i18n/publish'
-import { formatBytes } from '@/lib/bytes'
-import { absoluteDay } from '../home/format'
-
 const W = 96
 const H = 24
 
-// What a site sent in the last 30 days as a small line: the drawing is decoration, the text says where the most was.
-export function Sparkline({ days, dates, className = '' }: { days: number[]; dates: string[]; className?: string }) {
+// The last 30 days of one thing as a small line: the drawing is decoration, the text says where the most was.
+export function Sparkline({
+  days,
+  summary,
+  className = '',
+}: {
+  days: number[]
+  // What the drawing says, for who does not see it: the day of the most and its value, or that there was nothing.
+  summary: (peak: { index: number; value: number } | null) => string
+  className?: string
+}) {
   const max = Math.max(0, ...days)
   const at = (v: number, i: number) =>
     `${((i / Math.max(1, days.length - 1)) * W).toFixed(1)},${(H - 2 - (max ? v / max : 0) * (H - 4)).toFixed(1)}`
@@ -27,11 +32,7 @@ export function Sparkline({ days, dates, className = '' }: { days: number[]; dat
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      <span className="sr-only">
-        {max > 0
-          ? tp.traffic.sparkSummary(absoluteDay(dates[days.indexOf(max)] ?? ''), formatBytes(max))
-          : tp.traffic.sparkNothing}
-      </span>
+      <span className="sr-only">{summary(max > 0 ? { index: days.indexOf(max), value: max } : null)}</span>
     </span>
   )
 }

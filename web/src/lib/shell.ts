@@ -27,6 +27,28 @@ function current(): PetalbookShell | null {
   return s as PetalbookShell
 }
 
+// What the shell is and runs on, without asking it: null in a browser.
+export function shellIdentity(): { platform: string; os: string; bridge: number } | null {
+  const s = current()
+  return s && { platform: s.platform, os: s.os, bridge: s.bridge }
+}
+
+// `shell.info` (apps.md §7.2): null in a browser, where the shell does not list it, and where it fails.
+export interface ShellInfo {
+  // The app's version.
+  app: string
+  engine?: string
+}
+export async function shellInfo(): Promise<ShellInfo | null> {
+  if (!has('shell.info')) return null
+  try {
+    const info = (await current()!.call('shell.info')) as Partial<ShellInfo> | null | undefined
+    return typeof info?.app === 'string' ? { app: info.app, engine: info.engine } : null
+  } catch {
+    return null
+  }
+}
+
 // The shell that is there, so that what was learned from one is not taken for another's.
 export const shellNow = (): object | null => current()
 export const inShell = () => current() !== null

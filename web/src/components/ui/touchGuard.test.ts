@@ -20,6 +20,8 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 4,
     why: 'rows of the switcher (a row has its phone and its touch class), and its menu item',
   },
+  'components/ui/filter-chip.tsx': { max: 1, why: 'rows of a menu' },
+  'components/admin/usage/SpreadRing.tsx': { max: 1, why: 'rows of the version list (the whole row is the target)' },
   'components/ui/dropdown-menu.tsx': { max: 4, why: 'rows of a menu' },
   'components/ui/context-menu.tsx': { max: 1, why: 'rows of a menu' },
   'components/ui/action-menu.tsx': { max: 2, why: 'rows of the action list and its search field' },

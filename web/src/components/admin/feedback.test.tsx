@@ -193,6 +193,20 @@ describe('the Feedback page of the site’s console', () => {
     expect(document.querySelector('nav')!.textContent).not.toContain(tc.sections.feedback)
   })
 
+  it('names the client that sent it, with the user agent and the interface build in words', async () => {
+    await open('site', (d) => {
+      const item = d.admin.feedback.items.find((f) => f.id === '01FBSITE01')!
+      const client = { platform: 'desktop', os: 'windows', browser: '', version: '1.2.0', build: 'b' }
+      item.diagnostics = { userAgent: 'Mozilla/5.0 long', client }
+    })
+    await openItem('01FBSITE01')
+    const diag = detail()!.querySelector('[data-slot="feedback-diagnostics"]')!
+    expect(diag.textContent).toContain('PetalBook for Windows 1.2.0')
+    expect(diag.textContent).toContain('Mozilla/5.0 long')
+    expect(diag.textContent).toContain(tfba.detail.diag.build)
+    expect(diag.querySelector('[title]')).toBeNull()
+  })
+
   it('shows diagnostics without a version when there is none (feedback to an organization has none)', async () => {
     await open('site', (d) => {
       const item = d.admin.feedback.items.find((f) => f.id === '01FBSITE01')!

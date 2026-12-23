@@ -34,6 +34,7 @@ export const feedbackAdminEn: FeedbackAdminMessages = {
     diag: {
       version: 'App version',
       userAgent: 'Client',
+      build: 'Interface build',
       screen: 'Screen size',
       language: 'Language',
     },

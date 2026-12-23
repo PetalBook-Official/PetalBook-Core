@@ -150,8 +150,14 @@ describe('the administration frame', () => {
   it("puts a section's pages along its top, and none when it has one", async () => {
     m = await open('/admin/users')
     await settle(() => locationText() === '/admin/users', 'the section')
-    await settle(() => tabs().length === 4, 'the tabs')
-    expect(tabs()).toEqual([tc.tabs.users.all, tc.tabs.users.invites, tc.tabs.users.deleted, tc.tabs.users.approvals])
+    await settle(() => tabs().length === 5, 'the tabs')
+    expect(tabs()).toEqual([
+      tc.tabs.users.all,
+      tc.tabs.users.invites,
+      tc.tabs.users.usage,
+      tc.tabs.users.deleted,
+      tc.tabs.users.approvals,
+    ])
     expect(document.querySelector('nav a[aria-current="page"][href="/admin/users/all"]')).not.toBeNull()
     await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.deleted))
     await settle(() => locationText() === '/admin/users/deleted', 'the page')
@@ -299,7 +305,7 @@ describe('the trail along the top', () => {
 
   it('follows the page chosen from the tabs, and has no search box', async () => {
     m = await open('/admin/users')
-    await settle(() => tabs().length === 4, 'the tabs')
+    await settle(() => tabs().length === 5, 'the tabs')
     await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.deleted))
     await settle(() => crumbs().at(-1) === tc.tabs.users.deleted, 'the trail follows')
     expect(bar()!.querySelector('input')).toBeNull()

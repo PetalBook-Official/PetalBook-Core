@@ -74,6 +74,11 @@ const AHEAD: RegExp[] = [
   /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en|zh): missing$/,
   /^(GET|PUT|DELETE|POST) \/api\/admin(\/tenants\/\{\})?\/daily[\w/{}-]* 200: \$\.providers\[\d+\]\.options\[\d+\]\.values\[\d+\]\.label\.(en-US|zh-CN): a new key$/,
 ]
+// The client a sign-in and a feedback item keep (docs/api.md, "Client information").
+AHEAD.push(
+  /^GET \/api\/users\/\{\}\/sessions 200: \$\.sessions\[\d+\]\.client[\w.]*: a new key$/,
+  /\/feedback[\w/{}-]* 200: [$.\w[\]]*diagnostics\.client[\w.]*: a new key$/,
+)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'
@@ -158,6 +163,25 @@ function probes(fx: FixtureServer): Call[] {
       },
     ],
     ['GET', '/api/captcha'],
+    // one's own sign-ins (the first request names the session it is made with)
+    ['GET', '/api/account/sessions'],
+    [
+      'DELETE',
+      '/api/account/sessions/probe',
+      () => {
+        const me = fx.data.auth.signedIn!
+        const at = '2026-12-01T00:00:00Z'
+        fx.data.admin.people[me]!.sessions.push({
+          id: 'probe',
+          userAgent: '',
+          method: 'password',
+          created: at,
+          lastUsed: at,
+        })
+      },
+    ],
+    ['DELETE', '/api/account/sessions'],
+    ['GET', '/api/spaces/default/publishing/traffic'],
     ['GET', '/api/account'],
     ['GET', '/api/account/links'],
     ['GET', '/api/spaces'],
@@ -547,6 +571,7 @@ function probes(fx: FixtureServer): Call[] {
 // What the real server's answer is for a call that the contract suite cannot make (it needs a provider, a mail
 // server or an authorization client): nothing is recorded, so nothing is compared. Each says why.
 const UNRECORDED: Record<string, string> = {
+  'DELETE /api/account/sessions 200': 'the contract suite ends one sign-in at a time',
   'GET /api/captcha 200': 'the server answers it only when a captcha is on',
   'POST /api/spaces/default/publishing/github-pages/publish 202': 'needs a GitHub that answers',
   'POST /api/session/handoff 200': 'needs another host of the server: the contract suite has only one',
