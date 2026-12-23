@@ -150,6 +150,9 @@ const failure = async (p: Promise<unknown>): Promise<ApiError> => {
   throw new Error('expected the request to fail')
 }
 
+// An answer without the request's number, which no two answers share, to compare refusals that must not differ.
+const unnumbered = (body: Record<string, unknown>) => ({ ...body, request: undefined })
+
 describe(target.name, () => suite(target))
 
 function suite(target: Target) {
@@ -948,7 +951,7 @@ function suite(target: Target) {
             await putSite(admin, 'accounts.disabledData', false)
             expect((await call(open, 'GET', '/api/exports')).status).toBe(401)
             const off = await call(browser(), 'POST', '/api/login', login)
-            expect([off.status, off.json]).toEqual([wrong.status, wrong.json])
+            expect([off.status, unnumbered(off.json)]).toEqual([wrong.status, unnumbered(wrong.json)])
           } finally {
             await putSite(admin, 'accounts.disabledData', before)
           }
@@ -1052,6 +1055,18 @@ function suite(target: Target) {
             expect(Date.parse(s.lastUsed)).not.toBeNaN()
           }
           expect(sessions.some((s) => s.method === 'password')).toBe(true)
+          // The person's own list: the same sign-ins, the one asking marked; the client is said or null.
+          const own = (await as(second, () => api.accountSessions())).sessions
+          expect(own.filter((s) => s.current)).toHaveLength(1)
+          for (const s of own) {
+            expect(s).toHaveProperty('client')
+            expect(Date.parse(s.created)).not.toBeNaN()
+          }
+          const unknownId = await call(second, 'DELETE', `/api/account/sessions/${'0'.repeat(64)}`)
+          expect([unknownId.status, unknownId.json.error]).toEqual([404, 'not_found'])
+          // A refusal carries the request's number, in the header and in the body.
+          expect(unknownId.headers.get('petalbook-request-number')).toMatch(/^[0-9A-HJKMNP-TV-Z]{10}$/)
+          expect(unknownId.json.request).toBe(unknownId.headers.get('petalbook-request-number'))
           // End one: the browser that held it is told it signed out elsewhere; the other still works.
           const gone = sessions.find((s) => s.method === 'password')!
           await as(admin, () => adminApi.endUserSession(m.user.id, gone.id))
@@ -1422,7 +1437,7 @@ function suite(target: Target) {
           const other = await newMember(uniq('tn2'))
           const unseen = await call(other.browser, 'GET', `/api/spaces/${sp.json.id}/tenant`)
           const none = await call(other.browser, 'GET', '/api/spaces/0000000ZZZ/tenant')
-          expect([unseen.status, unseen.json]).toEqual([404, none.json])
+          expect([unseen.status, unnumbered(unseen.json)]).toEqual([404, unnumbered(none.json)])
         })
 
         it('the inbox is only a name: no folder until a page is made in it, and changing it moves nothing', async () => {
@@ -8171,6 +8186,43 @@ function suite(target: Target) {
         for (const n of [one.today, one.yesterday, one.days7, one.days30]) numbers(n)
         expect([one.space, one.series.length]).toEqual([spaceId, 30])
         expect((await call(admin, 'GET', '/api/admin/publishing/traffic/01NOSUCHSPACE')).status).toBe(404)
+        // The space's managers read the same of their own space.
+        const owned = await as(admin, () => spaceApi(spaceId).publishingTraffic())
+        for (const n of [owned.today, owned.yesterday, owned.days7, owned.days30]) numbers(n)
+        expect([owned.space, owned.series.length]).toEqual([spaceId, 30])
+        // The usage overview: counts, of every period, and nothing else.
+        for (const period of ['today', 'days7', 'days30'] as const) {
+          const usage = await as(admin, () => adminApi.usageClients(period))
+          if (!usage.enabled) throw new Error('the overview is on unless the site turns it off')
+          expect([usage.period, usage.series.length]).toEqual([period, 30])
+          for (const c of [...usage.clients, ...usage.versions]) expect(c.days).toHaveLength(30)
+        }
+        const badPeriod = await call(admin, 'GET', '/api/admin/usage/clients?period=week')
+        expect([badPeriod.status, badPeriod.json.error]).toEqual([400, 'invalid'])
+        // Who was on which version: the last 30 days, a range, numbers aligned with the versions, and what is refused.
+        const dayAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+        for (const params of [{}, { client: 'ios', from: dayAgo(3), to: dayAgo(1) }]) {
+          const spread = await as(admin, () => adminApi.usageVersions(params))
+          if (!spread.enabled) throw new Error('the distribution is on unless the site turns it off')
+          if (!('from' in params)) expect([spread.to, spread.days.length]).toEqual([spread.today, 30])
+          else expect([spread.client, spread.to]).toEqual(['ios', dayAgo(1)])
+          expect(spread.days.at(-1)!.day).toBe(spread.to)
+          for (const d of spread.days) {
+            const length = d.counted ? spread.versions.length : 0
+            expect([d.people.length, d.devices.length], d.day).toEqual([length, length])
+          }
+        }
+        for (const bad of [
+          'client=web.chrome',
+          `from=${dayAgo(1)}`,
+          `to=${dayAgo(1)}`,
+          `from=yesterday&to=${dayAgo(0)}`,
+          `from=${dayAgo(0)}&to=${dayAgo(1)}`,
+          `from=${dayAgo(0)}&to=${dayAgo(-2)}`,
+        ]) {
+          const r = await call(admin, 'GET', `/api/admin/usage/versions?${bad}`)
+          expect([r.status, r.json.error], bad).toEqual([400, 'invalid'])
+        }
         // Who took a site down is said as well.
         const down = `/api/admin/spaces/${spaceId}/publishing/takedown`
         expect((await call(admin, 'POST', down, { reason: 'a complaint' })).status).toBe(204)

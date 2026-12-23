@@ -78,6 +78,21 @@
     animation-timing-function: ease-out;
 }
 
+/* A ring that arrives: the mask over it is drawn once around (pathLength 100). */
+@keyframes pb-sweep {
+    from {
+        stroke-dashoffset: 100;
+    }
+}
+.pb-sweep {
+    animation: pb-sweep var(--transition-duration-slow) var(--ease-enter);
+}
+@media (prefers-reduced-motion: reduce) {
+    .pb-sweep {
+        animation: none;
+    }
+}
+
 /* On the way to another site: a short run along a line, from one mark to the other. */
 @keyframes pb-going {
     from {

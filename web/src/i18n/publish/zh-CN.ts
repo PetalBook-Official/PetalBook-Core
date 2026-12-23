@@ -193,6 +193,11 @@ export const publishZhCN = {
   },
   // The administration's page of what public sites send.
   traffic: {
+    owner: {
+      title: '公开页面的访问情况',
+      help: '公开页面被打开的次数和发送的数据量。打开次数不是人数。',
+      loadFailed: '无法读取访问情况',
+    },
     list: '公开站点',
     period: '统计时间',
     periods: { today: '今天', days7: '7 天', days30: '30 天' },

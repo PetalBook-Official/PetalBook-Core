@@ -19,6 +19,10 @@ const (
 	// RequestHeader is the id a client gives a write, the same one each time it
 	// sends that write (Writes).
 	RequestHeader = "PetalBook-Request"
+	// RequestNumberHeader is the number a server gives the request it answers,
+	// on every answer and, as "request", in every error body: what a person
+	// quotes about a failure. It is not RequestHeader, the id of a write.
+	RequestNumberHeader = "PetalBook-Request-Number"
 )
 
 // maxMark is the length of an id or a ping value.

@@ -32,6 +32,7 @@ export const feedbackEn: FeedbackMessages = {
     label: 'Include diagnostics',
     help: 'Helps us reproduce a problem. This is exactly what will be sent:',
     userAgent: 'Client',
+    build: 'Interface build',
     screen: 'Screen size',
     language: 'Language',
     unknown: 'unknown',

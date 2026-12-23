@@ -193,6 +193,11 @@ export const publishEn: PublishMessages = {
     liftFailed: 'Could not lift the takedown',
   },
   traffic: {
+    owner: {
+      title: 'Openings of the public pages',
+      help: 'How often the public pages were opened and how much was sent. Openings are not people.',
+      loadFailed: 'Could not read the openings',
+    },
     list: 'Public sites',
     period: 'Period',
     periods: { today: 'Today', days7: '7 days', days30: '30 days' },

@@ -1,9 +1,9 @@
-import { ArrowDown, ArrowUp, Download, Eye, Image, Minus, Send } from 'lucide-react'
-import type { PublishTraffic, TrafficNumbers, TrafficPeriod } from '@/api/types'
+import { Download, Eye, Image, Send } from 'lucide-react'
+import type { PublishTraffic, TrafficNumbers } from '@/api/types'
+import { StatTiles } from '@/components/stats/StatTiles'
 import { tp } from '@/i18n/publish'
 import { formatBytes } from '@/lib/bytes'
-import { PANEL } from '../Panel'
-import { changeOf, changeWords } from './change'
+import { changeWordsOf } from './words'
 
 const words = tp.traffic
 
@@ -16,39 +16,29 @@ const TILES = [
 
 const value = (metric: keyof TrafficNumbers, n: number) => (metric === 'views' ? n.toLocaleString() : formatBytes(n))
 
-// How a figure compares with the period before, in words with an arrow. No color: more traffic is neither good nor bad.
-function Compare({ now, before, period }: { now: number; before: number; period: Exclude<TrafficPeriod, 'days30'> }) {
-  const change = changeOf(now, before)
-  const Icon = change.direction > 0 ? ArrowUp : change.direction < 0 ? ArrowDown : Minus
-  return (
-    <p data-slot="tile-compare" className="mt-1 flex items-start gap-1 text-xs text-muted-foreground">
-      <Icon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-      <span className="min-w-0">{changeWords(change, period)}</span>
-    </p>
-  )
-}
-
 // The period's figures as tiles, and how many sites sent something.
 export function TrafficSummary({ data }: { data: PublishTraffic }) {
   const { total, period } = data
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 @2xl/traffic:grid-cols-4 @2xl/traffic:gap-3">
-        {TILES.map(({ metric, label, Icon }) => (
-          <div key={metric} data-slot="traffic-tile" data-metric={metric} className={`${PANEL} p-3 sm:p-4`}>
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-              <span className="min-w-0">{label}</span>
-            </p>
-            <p data-slot="tile-value" className="mt-1 text-2xl leading-tight font-semibold break-words tabular-nums">
-              {value(metric, total.now[metric])}
-            </p>
-            {total.before && period !== 'days30' && (
-              <Compare now={total.now[metric]} before={total.before[metric]} period={period} />
-            )}
-          </div>
-        ))}
-      </div>
+      <StatTiles
+        slot="traffic-tile"
+        tiles={TILES.map(({ metric, label, Icon }) => ({
+          metric,
+          label,
+          Icon,
+          value: value(metric, total.now[metric]),
+          compare:
+            total.before && period !== 'days30'
+              ? {
+                  now: total.now[metric],
+                  before: total.before[metric],
+                  underOne: words.underOne,
+                  words: changeWordsOf(period),
+                }
+              : undefined,
+        }))}
+      />
       <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
         <span data-slot="traffic-sites">{words.sites[period](total.sites)}</span>
         {period === 'today' && <span>{words.todayNote}</span>}

@@ -168,6 +168,8 @@ type DraftConflictBody struct {
 	// Committed is there when the draft is gone because the server applied it
 	// and the file is still as that left it.
 	Committed *CommittedResp `json:"committed,omitempty"`
+	// Request is the request's number, set by WriteJSON as ErrorBody's.
+	Request string `json:"request,omitempty"`
 }
 
 // PinsResp is the pinned pages of a folder.

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -219,6 +219,103 @@ export function ToggleChip({
         )}
         <span className="truncate">{label}</span>
       </button>
+    </span>
+  )
+}
+
+// A filter of one choice among many: the menu has a search from ten choices on. `shown` is all the chip says once it is
+// set, where the label and the value would not read as one.
+export function SearchFilterChip({
+  label,
+  value,
+  shown,
+  options,
+  onChange,
+  allLabel,
+  searchLabel,
+  noMatch,
+  name,
+}: {
+  label: string
+  value: string
+  shown: string
+  options: readonly ChipOption[]
+  onChange: (v: string) => void
+  allLabel: string
+  searchLabel: string
+  noMatch: string
+  name?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const set = value !== ''
+  const q = text.trim().toLowerCase()
+  const found = options.filter((o) => o.label.toLowerCase().includes(q))
+  const choices = q ? found : [{ value: '', label: allLabel }, ...found]
+  const pick = (v: string) => {
+    onChange(v)
+    setOpen(false)
+  }
+  // The arrows go from choice to choice, and from the search into them.
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')]
+    const at = all.indexOf(document.activeElement as HTMLElement)
+    const to = e.key === 'ArrowDown' ? Math.min(all.length - 1, at + 1) : Math.max(0, at - 1)
+    all[to]?.focus()
+    e.preventDefault()
+  }
+  return (
+    <span
+      data-slot="filter-chip"
+      data-chip={name}
+      data-set={set ? '' : undefined}
+      className={`${FRAME} ${set ? SET : UNSET}`}
+    >
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          setText('')
+        }}
+      >
+        <PopoverTrigger className={`${BODY} ${set ? 'pr-1.5' : ''}`}>
+          {set ? <span className="min-w-0 truncate">{shown}</span> : <ChipFace label={label} value="" set={false} />}
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64 max-w-[calc(100vw-1rem)] gap-1 p-1">
+          <div onKeyDown={onKey} className="flex min-w-0 flex-col gap-1">
+            {options.length >= 10 && (
+              <Input
+                type="search"
+                aria-label={searchLabel}
+                placeholder={searchLabel}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            )}
+            <div role="listbox" aria-label={label} className="max-h-64 overflow-y-auto">
+              {choices.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  role="option"
+                  aria-selected={o.value === value}
+                  title={o.label}
+                  onClick={() => pick(o.value)}
+                  className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent pointer-coarse:min-h-row"
+                >
+                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                  {o.value === value && <Check className="size-4 shrink-0" aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+            {found.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">{noMatch}</p>}
+          </div>
+        </PopoverContent>
+      </Popover>
+      {set && <ClearChip label={label} onClear={() => onChange('')} />}
     </span>
   )
 }

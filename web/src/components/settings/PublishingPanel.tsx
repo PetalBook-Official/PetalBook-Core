@@ -31,6 +31,7 @@ import { useDebounced } from '@/lib/useDebounced'
 import { usePublicOrigin } from '@/lib/publicAddress'
 import { spaceUrls } from '@/lib/urls'
 import { tp } from '@/i18n/publish'
+import PublicTraffic from './PublicTraffic'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows, Swap } from '@/components/ui/motion'
@@ -98,6 +99,7 @@ function Body({ v }: { v: Publishing }) {
       <Form key={JSON.stringify(v.publish)} v={v} manage={manage} />
       <Reveal open={!!v.githubPages}>{v.githubPages && <GithubStatus g={v.githubPages} manage={manage} />}</Reveal>
       <PublicPages v={v} manage={manage} />
+      {manage && v.publish.site && v.publish.slug && <PublicTraffic />}
     </div>
   )
 }
