@@ -20,7 +20,7 @@ export function spaceOfPath(pathname: string): string {
 // nothing for a space that is not theirs, which is then not found, as one that does not exist. The answer is kept a
 // little in the site's own client, which is the same for every organization, so that whoever asks next (the app, or the
 // verification step that stands in its place) does not ask again. A question that could not be answered (the network,
-// the server failing) is `failed`, with `retry` to ask again: it says nothing of where the space is.
+// the server failing or having had too many) is `failed`, with `retry` to ask again: it says nothing of where the space is.
 export function useOtherTenantOfSpace(
   space: string,
   wanted: boolean,
@@ -43,8 +43,9 @@ export function useOtherTenantOfSpace(
           // An organization that asks for a verification names itself in its answer: the step is shown there.
           const named = e instanceof ApiError && (e.body as { tenant?: unknown } | undefined)?.tenant
           if (typeof named === 'string' && named !== '') return named
-          // Not a space of the person's anywhere (404, or one they may not read): not found.
-          if (e instanceof ApiError && e.status >= 400 && e.status < 500) return null
+          // Not a space of the person's anywhere (404), or one they may not read (403): not found. Any other refusal
+          // (too many requests, say) does not tell where the space is.
+          if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null
           throw e
         }
       },

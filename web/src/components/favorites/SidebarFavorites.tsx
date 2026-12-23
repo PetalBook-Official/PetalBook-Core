@@ -12,7 +12,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/ui/sidebar'
-import { favoriteHref, favoriteName } from '@/lib/favorites'
+import { favoriteHref, favoriteName, knownKind } from '@/lib/favorites'
 import { t } from '@/i18n'
 import { FavoriteActions } from './FavoriteActions'
 import { useFavoriteList } from './useFavoriteList'
@@ -114,8 +114,11 @@ function Row({
   drag: object
   keys: object
 }) {
-  const Icon = KIND_ICON[f.kind]
+  const Icon = knownKind(f) ? KIND_ICON[f.kind] : Star
+  const plain = href === null && !f.missing
   const name = favoriteName(f)
+  // Room for the buttons at the end, which are 44 px wide each on a touch screen; as tall as the links around it.
+  const room = href ? 'pr-[4.5rem] pointer-coarse:pr-24' : 'pr-[4.5rem] pointer-coarse:h-11 pointer-coarse:pr-[8.75rem]'
   return (
     <SidebarMenuItem className="group/fav" data-favorite={favoriteKey(f)} {...drag}>
       {href ? (
@@ -123,8 +126,13 @@ function Row({
           isActive={active}
           render={<NavLink to={href} {...keys} />}
           title={f.kind === 'view' && f.of ? t.fav.view(f.of) : name}
-          className="pr-[4.5rem]"
+          className={room}
         >
+          <Icon />
+          <span className="truncate">{name}</span>
+        </SidebarMenuButton>
+      ) : plain ? (
+        <SidebarMenuButton render={<span tabIndex={0} {...keys} />} title={name} className={room}>
           <Icon />
           <span className="truncate">{name}</span>
         </SidebarMenuButton>
@@ -132,7 +140,7 @@ function Row({
         <SidebarMenuButton
           render={<span role="link" aria-disabled="true" tabIndex={0} {...keys} />}
           title={t.fav.missingHelp}
-          className="pr-[4.5rem] text-muted-foreground"
+          className={`${room} text-muted-foreground`}
         >
           <Icon />
           <span className="truncate">{name}</span>
@@ -140,7 +148,7 @@ function Row({
         </SidebarMenuButton>
       )}
       <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center">
-        <FavoriteActions favorite={f} index={index} count={count} onMove={moveBy} onClear={clear} />
+        <FavoriteActions favorite={f} nowhere={plain} index={index} count={count} onMove={moveBy} onClear={clear} />
       </div>
     </SidebarMenuItem>
   )

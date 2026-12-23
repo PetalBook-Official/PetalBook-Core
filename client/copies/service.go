@@ -157,6 +157,9 @@ type copyState struct {
 	goneAt *time.Duration
 	// halfway: a move of the files failed and could not be put right yet.
 	halfway bool
+	// unknown: the last word of the server on the space is one this version does
+	// not know.
+	unknown bool
 	// cancel stops the work that holds op, and stopping counts who waits for
 	// it to be over because the copy is to go.
 	cancel   context.CancelFunc
@@ -1194,6 +1197,15 @@ func (s *Service) finish(id string, err error) {
 	if s.stop.Err() != nil || errors.Is(err, errStopped) {
 		return
 	}
+	if errors.Is(err, errNotUnderstood) { // shown for as long as it is said
+		c.due = now.Add(backoff(s.opt.Interval, c.fails))
+		c.fails++
+		c.failed, c.why = "", ""
+		if a := s.accounts[c.Account]; a != nil {
+			a.offline = false // it has answered
+		}
+		return
+	}
 	c.failed, c.why = gitstore.Scrub(err.Error()), reasonOf(err)
 	var re *Refusal
 	if errors.As(err, &re) && re.Status == http.StatusForbidden && c.State == stateReadOnly {
@@ -1441,7 +1453,7 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 			v := decideHead(sit, h)
 			if !v.Known {
 				s.log.Warn("the server said something of a copy that is not understood; nothing is done", "space", r.ID, "state", h.State)
-				continue
+				continue // heard has noted it, to be shown
 			}
 			if !idle(r, v, kept[r.ID]) || byHand {
 				jobs = append(jobs, job{r.ID, v})
@@ -1530,12 +1542,26 @@ func (s *Service) syncNow(ctx context.Context, a *account, r row) error {
 		for _, j := range jobs {
 			err = cmp.Or(err, s.act(ctx, j.id, j.v, true))
 		}
+		if err == nil && s.notUnderstood(r.ID) {
+			err = errNotUnderstood
+		}
 		now, ok := s.row(r.ID)
 		if other := s.credOf(now); err == nil || !ok || !cred.Ended || other == nil || other == cred || other.Ended {
 			return err
 		}
 		r = now // the sign-in ended, and another reaches the copy
 	}
+}
+
+// errNotUnderstood: the server is later than this version, and nothing is done
+// until it says something that is known.
+var errNotUnderstood = errors.New("the server says something of this space that only a later version of the app knows")
+
+func (s *Service) notUnderstood(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.copies[id]
+	return c != nil && c.unknown
 }
 
 // Close stops the loop, sends what is not sent yet, for a short time, and
@@ -1663,6 +1689,9 @@ func (s *Service) statusLocked(c *copyState) Status {
 		st.KeptUntil = c.Gone.until(s.now())
 	}
 	a := s.accounts[c.Account]
+	if c.unknown && c.Removing == "" {
+		st.Error = errNotUnderstood.Error()
+	}
 	switch {
 	case c.Removing != "":
 		st.State, st.Reason = StateRemoving, c.Removing
@@ -1677,6 +1706,9 @@ func (s *Service) statusLocked(c *copyState) Status {
 		st.State = StateReadOnly
 	case a != nil && a.offline:
 		st.State = StateOffline
+	case c.unknown:
+		st.State = StateError
+		st.Reason = cmp.Or(st.Reason, ReasonTooOld)
 	case c.failed != "":
 		st.State = StateError
 		st.Reason = cmp.Or(st.Reason, c.why)
