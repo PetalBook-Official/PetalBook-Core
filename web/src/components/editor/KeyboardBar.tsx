@@ -577,7 +577,7 @@ function BlockSheet({ editor, onDone }: { editor: Editor; onDone: () => void }) 
     onDone()
   }
   const row = 'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-muted/60 px-3 text-sm'
-  const pressed = 'transition-[background-color,scale] duration-150 active:scale-[0.97] active:bg-accent'
+  const pressed = 'transition-[background-color,scale] duration-fast active:scale-[0.97] active:bg-accent'
   return (
     <div
       role="group"

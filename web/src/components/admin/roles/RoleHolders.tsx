@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useOrgMembersPage, useAdminGroups } from '@/api/admin'
 import { useGrantRole, useRevokeRole, useRoleDetail } from '@/api/roles'
 import type { CustomRole, RoleHolder } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
@@ -18,6 +18,7 @@ import { tr } from '@/i18n/roles'
 import { roleError } from './useRolesAccess'
 import { Avatar } from '@/components/people/Avatar'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Rows } from '@/components/ui/motion'
 import { CARD_EDGE } from '@/lib/density'
 
 // Who holds an organization role directly: people and groups, with a way to give it to more of them (a search of the
@@ -41,7 +42,7 @@ export function RoleHolders({ tenant, role, canManage }: { tenant: string; role:
   return (
     <section className="grid min-w-0 grid-cols-1 gap-4" data-slot="role-holders-section">
       <p className="text-xs text-muted-foreground">{tr.holders.help}</p>
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       {detail.isPending ? (
         <PanelSkeleton />
       ) : detail.isError ? (
@@ -122,43 +123,40 @@ function HolderList({
           </Button>
         )}
       </div>
-      {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{empty}</p>
-      ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
-          {items.map((h) => (
-            <li
-              key={h.id}
-              data-holder={h.id}
-              className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 ${CARD_EDGE}`}
-            >
-              <div className="flex min-w-0 flex-1 basis-40 items-center gap-2.5">
-                {kind === 'user' && <Avatar id={h.id} name={h.name} username={h.username} size={24} />}
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium" title={h.name}>
-                    {h.name}
-                  </div>
-                  {h.username && <div className="truncate text-xs text-muted-foreground">{h.username}</div>}
+      {items.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{empty}</p>}
+      <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+        {items.map((h) => (
+          <li
+            key={h.id}
+            data-holder={h.id}
+            className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 ${CARD_EDGE}`}
+          >
+            <div className="flex min-w-0 flex-1 basis-40 items-center gap-2.5">
+              {kind === 'user' && <Avatar id={h.id} name={h.name} username={h.username} size={24} />}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium" title={h.name}>
+                  {h.name}
                 </div>
+                {h.username && <div className="truncate text-xs text-muted-foreground">{h.username}</div>}
               </div>
-              {canManage && (
-                <RowMenu
-                  label={t.fmt.labeled(tr.holders.remove, h.name)}
-                  actions={[
-                    {
-                      label: tr.holders.remove,
-                      icon: <Trash2 />,
-                      destructive: true,
-                      disabled: busy,
-                      onSelect: () => void onTake(h),
-                    },
-                  ]}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+            </div>
+            {canManage && (
+              <RowMenu
+                label={t.fmt.labeled(tr.holders.remove, h.name)}
+                actions={[
+                  {
+                    label: tr.holders.remove,
+                    icon: <Trash2 />,
+                    destructive: true,
+                    disabled: busy,
+                    onSelect: () => void onTake(h),
+                  },
+                ]}
+              />
+            )}
+          </li>
+        ))}
+      </Rows>
       {total > items.length && <p className="text-xs text-muted-foreground">{tr.holders.shown(items.length)}</p>}
     </div>
   )
@@ -252,6 +250,7 @@ function HolderPicker({
       <div className="grid min-w-0 grid-cols-1 gap-3 py-1" data-slot="holder-picker">
         <Input
           type="search"
+          data-ghost-text=""
           autoFocus
           autoComplete="off"
           className="h-10"
@@ -269,34 +268,35 @@ function HolderPicker({
             <div className="p-3">
               <Spinner />
             </div>
-          ) : items.length === 0 ? (
-            <p className="p-3 text-sm text-muted-foreground">{tr.holders.noResult}</p>
           ) : (
-            <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto">
-              {items.map((c) => {
-                const already = taken.has(c.id)
-                return (
-                  <li key={c.id}>
-                    <label
-                      className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-3 px-3 py-2 text-sm ${already ? 'opacity-60' : 'hover:bg-muted/50'}`}
-                    >
-                      <Checkbox checked={already || picked.has(c.id)} disabled={already} onChange={() => toggle(c)} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{c.label}</span>
-                        {c.sub && <span className="block truncate text-xs text-muted-foreground">{c.sub}</span>}
-                      </span>
-                      {c.suspended && <Badge variant="secondary">{tr.holders.suspended}</Badge>}
-                      {already && (
-                        <span className="shrink-0 text-xs text-muted-foreground">{tr.holders.alreadyHolds}</span>
-                      )}
-                    </label>
-                  </li>
-                )
-              })}
-            </ul>
+            <>
+              {items.length === 0 && <p className="pb-fade p-3 text-sm text-muted-foreground">{tr.holders.noResult}</p>}
+              <Rows className="max-h-56 divide-y divide-border/60 overflow-y-auto empty:hidden">
+                {items.map((c) => {
+                  const already = taken.has(c.id)
+                  return (
+                    <li key={c.id}>
+                      <label
+                        className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-3 px-3 py-2 text-sm ${already ? 'opacity-60' : 'hover:bg-muted/50'}`}
+                      >
+                        <Checkbox checked={already || picked.has(c.id)} disabled={already} onChange={() => toggle(c)} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{c.label}</span>
+                          {c.sub && <span className="block truncate text-xs text-muted-foreground">{c.sub}</span>}
+                        </span>
+                        {c.suspended && <Badge variant="secondary">{tr.holders.suspended}</Badge>}
+                        {already && (
+                          <span className="shrink-0 text-xs text-muted-foreground">{tr.holders.alreadyHolds}</span>
+                        )}
+                      </label>
+                    </li>
+                  )
+                })}
+              </Rows>
+            </>
           )}
         </div>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
       </div>
     </ResponsiveDialog>
   )

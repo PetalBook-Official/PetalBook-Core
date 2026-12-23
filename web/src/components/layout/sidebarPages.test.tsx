@@ -269,7 +269,7 @@ describe('the keyboard of the tree', () => {
     expect(tree()?.getAttribute('aria-label')).toBe(t.nav.folders)
     await click(chevron('Area 01'))
     await settle(() => pageLinks('Area 01').length === 1, 'the page')
-    expect(itemOf('Area 01')?.querySelector(':scope > [role="group"]')).not.toBeNull()
+    expect(itemOf('Area 01')?.querySelector('[role="group"]')).not.toBeNull()
   })
 
   it('opens with Right, steps in, goes down and up, closes with Left, and steps out', async () => {

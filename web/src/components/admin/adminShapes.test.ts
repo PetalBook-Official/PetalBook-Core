@@ -4,7 +4,7 @@ import { navFor } from './adminNav'
 import { DETAIL_SHAPE, SECTION_SHAPE, shapeOfPath, shapeOfSection } from './adminShapes'
 
 // What a console page looks like before it is there (tabs or not, cards or a table, how wide) comes from one place, which
-// the real frame (AdminRoute) and the loading shape (AdminFrameSkeleton) both read.
+// the real frame (AdminRoute) and the loading shape (AdminPagePlaceholder) both read.
 
 describe('the shape of the address', () => {
   it('the overview is cards, wide, with no tabs', () => {

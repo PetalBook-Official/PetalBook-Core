@@ -81,6 +81,37 @@ func UserDrafts(ctx context.Context, q Q, spaceID, userID string, pageIDs []stri
 	return out, rows.Err()
 }
 
+// DraftSize is what a search needs to know of a draft before reading it.
+type DraftSize struct {
+	SpaceID, PageID string
+	Updated         time.Time
+	// Bytes is the size of the header and the body together.
+	Bytes int
+}
+
+// UserDraftSizes are the sizes of all of one user's drafts, in every space, in
+// no order: one query by user (the drafts_user index) that returns no text, so
+// that the drafts to read can be chosen first. The texts are the table's last
+// columns, so SQLite reads their sizes without going through them.
+func UserDraftSizes(ctx context.Context, q Q, userID string) ([]DraftSize, error) {
+	rows, err := q.Query(ctx, `SELECT space_id, page_id, updated, octet_length(meta) + octet_length(body) FROM drafts WHERE user_id = ?`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DraftSize
+	for rows.Next() {
+		var d DraftSize
+		var updated int64
+		if err := rows.Scan(&d.SpaceID, &d.PageID, &updated, &d.Bytes); err != nil {
+			return nil, err
+		}
+		d.Updated = fromMS(updated)
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
 // DraftHead is what a listing needs of a draft: its page, its header, and the
 // start of its body.
 type DraftHead struct {

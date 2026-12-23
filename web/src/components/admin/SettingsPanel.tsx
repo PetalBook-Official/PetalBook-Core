@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { Lock, PencilLine, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useSession } from '@/api/hooks'
@@ -14,7 +14,7 @@ import {
   type TermsLayerAsk,
 } from '@/api/admin'
 import type { SettingKind, SettingLower, SiteSetting, Strictness, TenantSetting } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SettingsTableSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -72,6 +72,7 @@ import {
   SITE_SWITCH_WIDE,
 } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Reveal } from '@/components/ui/motion'
 
 const ts = tt.settings
 
@@ -442,63 +443,73 @@ export function RuleEditor({
   return (
     <div className="grid gap-2">
       <Segmented label={label} value={lower.mode} options={modes} disabled={disabled} onChange={set} />
-      {lower.mode === 'restrict' && kind === 'limit' && (
-        <div className="flex items-center gap-2">
-          <Label className="shrink-0 text-xs text-muted-foreground">{ts.maxLabel}</Label>
-          {size ? (
-            <SizeInput
-              label={`${label}: ${ts.maxLabel}`}
-              unitLabel={ts.sizeUnit(`${label}: ${ts.maxLabel}`)}
-              className="flex-1"
-              disabled={disabled}
-              value={'max' in lower && lower.max === undefined ? undefined : (lower.max ?? null)}
-              onChange={(n) => onChange({ mode: 'restrict', max: n === undefined ? undefined : (n ?? 0), ...keep })}
-            />
-          ) : (
-            <Input
-              type="number"
-              className="h-10 w-full lg:h-8"
-              aria-label={`${label}: ${ts.maxLabel}`}
-              disabled={disabled}
-              value={lower.max ?? ''}
-              onChange={(e) => onChange({ mode: 'restrict', max: Number(e.target.value), ...keep })}
-            />
-          )}
-        </div>
-      )}
-      {lower.mode === 'restrict' && kind === 'choice' && (
-        <div className="grid gap-1" role="group" aria-label={`${label}: ${ts.optionsLabel}`}>
-          {(choices ?? []).map((c) => (
-            <label key={c} className="flex min-h-10 items-center gap-2 text-xs text-muted-foreground lg:min-h-0">
-              <Checkbox
+      <Reveal open={lower.mode === 'restrict' && kind === 'limit'}>
+        {lower.mode === 'restrict' && kind === 'limit' && (
+          <div className="flex items-center gap-2">
+            <Label className="shrink-0 text-xs text-muted-foreground">{ts.maxLabel}</Label>
+            {size ? (
+              <SizeInput
+                label={`${label}: ${ts.maxLabel}`}
+                unitLabel={ts.sizeUnit(`${label}: ${ts.maxLabel}`)}
+                className="flex-1"
                 disabled={disabled}
-                checked={(lower.options ?? []).includes(c)}
-                onChange={(e) => {
-                  const on = e.target.checked
-                  const next = (choices ?? []).filter((x) => (x === c ? on : (lower.options ?? []).includes(x)))
-                  if (next.length > 0) onChange({ mode: 'restrict', options: next, ...keep })
-                }}
+                value={'max' in lower && lower.max === undefined ? undefined : (lower.max ?? null)}
+                onChange={(n) => onChange({ mode: 'restrict', max: n === undefined ? undefined : (n ?? 0), ...keep })}
               />
-              {words?.[c] ?? c}
-            </label>
-          ))}
-        </div>
-      )}
-      {lower.mode === 'restrict' && kind === 'boolean' && (
-        <span className="text-xs text-muted-foreground">{ts.onlyOff}</span>
-      )}
-      {lower.mode === 'tighten' && <span className="text-xs text-muted-foreground">{ts.tightenHelp}</span>}
-      {lower.mode !== 'allow' && (
-        <Input
-          className="h-10 w-full lg:h-8"
-          aria-label={`${label}: ${noteLabel}`}
-          placeholder={notePlaceholder}
-          maxLength={NOTE_MAX}
-          disabled={disabled}
-          value={lower.note ?? ''}
-          onChange={(e) => withNote(e.target.value)}
-        />
-      )}
+            ) : (
+              <Input
+                type="number"
+                className="h-10 w-full lg:h-8"
+                aria-label={`${label}: ${ts.maxLabel}`}
+                disabled={disabled}
+                value={lower.max ?? ''}
+                onChange={(e) => onChange({ mode: 'restrict', max: Number(e.target.value), ...keep })}
+              />
+            )}
+          </div>
+        )}
+      </Reveal>
+      <Reveal open={lower.mode === 'restrict' && kind === 'choice'}>
+        {lower.mode === 'restrict' && kind === 'choice' && (
+          <div className="grid gap-1" role="group" aria-label={`${label}: ${ts.optionsLabel}`}>
+            {(choices ?? []).map((c) => (
+              <label key={c} className="flex min-h-10 items-center gap-2 text-xs text-muted-foreground lg:min-h-0">
+                <Checkbox
+                  disabled={disabled}
+                  checked={(lower.options ?? []).includes(c)}
+                  onChange={(e) => {
+                    const on = e.target.checked
+                    const next = (choices ?? []).filter((x) => (x === c ? on : (lower.options ?? []).includes(x)))
+                    if (next.length > 0) onChange({ mode: 'restrict', options: next, ...keep })
+                  }}
+                />
+                {words?.[c] ?? c}
+              </label>
+            ))}
+          </div>
+        )}
+      </Reveal>
+      <Reveal open={lower.mode === 'restrict' && kind === 'boolean'}>
+        {lower.mode === 'restrict' && kind === 'boolean' && (
+          <span className="text-xs text-muted-foreground">{ts.onlyOff}</span>
+        )}
+      </Reveal>
+      <Reveal open={lower.mode === 'tighten'}>
+        {lower.mode === 'tighten' && <span className="text-xs text-muted-foreground">{ts.tightenHelp}</span>}
+      </Reveal>
+      <Reveal open={lower.mode !== 'allow'}>
+        {lower.mode !== 'allow' && (
+          <Input
+            className="h-10 w-full lg:h-8"
+            aria-label={`${label}: ${noteLabel}`}
+            placeholder={notePlaceholder}
+            maxLength={NOTE_MAX}
+            disabled={disabled}
+            value={lower.note ?? ''}
+            onChange={(e) => withNote(e.target.value)}
+          />
+        )}
+      </Reveal>
     </div>
   )
 }
@@ -608,7 +619,7 @@ function RowTitle({
           </span>
         )}
         {changed && (
-          <span className="inline-flex h-(--line) items-center gap-1">
+          <span className="pb-fade inline-flex h-(--line) items-center gap-1">
             <span data-slot="changed-mark" className="inline-flex items-center gap-1 text-xs font-medium">
               <PencilLine className="size-3.5" aria-hidden="true" />
               {ts.changed}
@@ -774,7 +785,7 @@ export function SiteRow({
       data-changed={managed && dirty ? '' : undefined}
       tabIndex={-1}
     >
-      <div className="min-w-0 space-y-1">
+      <div className="flex min-w-0 flex-col gap-1">
         <RowTitle
           id={id}
           name={name}
@@ -785,7 +796,7 @@ export function SiteRow({
         >
           {s.site.fromFlag && <Badge variant="secondary">{ts.fromFlag}</Badge>}
         </RowTitle>
-        <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
+        <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
         {!managed && capability.dialog}
       </div>
       <>
@@ -959,7 +970,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
       data-changed={managed && dirty ? '' : undefined}
       tabIndex={-1}
     >
-      <div className="min-w-0 space-y-1">
+      <div className="flex min-w-0 flex-col gap-1">
         <RowTitle
           name={name}
           help={ts.helps[s.key]}
@@ -968,11 +979,13 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
           onUndo={() => clear()}
         >
           {forcedForTenant && <Badge variant="secondary">{ts.siteLockedByYou}</Badge>}
-          {kept && (
-            <Badge variant="outline" data-slot="not-in-effect" title={ts.keptHint}>
-              {ts.notInEffect}
-            </Badge>
-          )}
+          <Reveal open={!!kept}>
+            {kept && (
+              <Badge variant="outline" data-slot="not-in-effect" title={ts.keptHint}>
+                {ts.notInEffect}
+              </Badge>
+            )}
+          </Reveal>
         </RowTitle>
         {reason && !(fixed && reason.mode === 'lock') && (
           <AboveRule lower={reason} kind={s.kind} size={isSizeKey(s.key)} />
@@ -992,7 +1005,7 @@ function TenantRow({ tenant, s, isSite }: { tenant: string; s: TenantSetting; is
             </label>
           </div>
         )}
-        <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
+        <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
       </div>
       <>
         <Cell label={doc ? '' : ts.tenantValue} span={frozen || s.kind === 'doc'} phone={doc ? undefined : 'org'}>
@@ -1142,7 +1155,7 @@ function Grouped<T extends { key: string }>({
               </h4>
               <span className="text-xs text-muted-foreground">{ts.groupCount(rows.length)}</span>
               {changed > 0 && (
-                <span className="text-xs font-medium" data-slot="group-changed-note">
+                <span className="pb-fade text-xs font-medium" data-slot="group-changed-note">
                   {ts.groupChanged(changed)}
                 </span>
               )}
@@ -1265,17 +1278,20 @@ export function SettingsPanel({ group }: { group: SettingGroupId }) {
     setSearch(next, { replace: true })
   }
   return (
-    <SettingsDraft className={`grid ${SECTION_STACK}`}>
+    <SettingsDraft className={`grid ${SECTION_STACK}`} organization={tenantId}>
       {isSite && <SiteLayer group={group} />}
       {isSite && group === 'records' && <SecretsSection />}
       {pickable && <TenantPicker value={tenantId} name={tenantName} onPick={onPick} />}
-      {/* The default organization has no layer of its own (it follows the site's): the site's page shows the site's
-          layer alone for a site administrator whose own it is, and the note when it is asked for by name. */}
-      {tenantId === HOME_TENANT
-        ? picked === HOME_TENANT && <DefaultSettings link={false} />
-        : tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
-      {tenantId && group === 'people' && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
-      {tenantId && group === 'records' && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
+      {/* Keyed: nothing shown or asked for one organization is another's. What is the picked one's goes in here. */}
+      <Fragment key={tenantId}>
+        {/* The default organization has no layer of its own (it follows the site's): the site's page shows the site's
+            layer alone for a site administrator whose own it is, and the note when it is asked for by name. */}
+        {tenantId === HOME_TENANT
+          ? picked === HOME_TENANT && <DefaultSettings link={false} />
+          : tenantId && <TenantLayer tenant={tenantId} name={tenantName ?? ''} isSite={isSite} group={group} />}
+        {tenantId && group === 'people' && <TenantLogo tenant={tenantId} name={tenantName ?? ''} />}
+        {tenantId && group === 'records' && <SecretsSection tenant={tenantId} name={tenantName ?? ''} />}
+      </Fragment>
     </SettingsDraft>
   )
 }

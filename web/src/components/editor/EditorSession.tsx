@@ -1,25 +1,16 @@
 import { usePresence } from '@/hooks/usePresence'
 import { editorColumn, editorToolbarColumn, sourceColumn } from '@/components/layout/frames'
-import {
-  lazy,
-  Suspense,
-  type CSSProperties,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Code, Columns2, History, ImagePlus, Link2, Lock, Save, Type } from 'lucide-react'
 import { toast } from 'sonner'
-import { isUnauthenticated, onSignedOut, spaceApi, type SpaceApi } from '@/api/client'
+import { isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
+import { isAsking, onMayLeave } from '@/lib/leaving'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
 import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
@@ -30,6 +21,7 @@ import {
   invalidateListings,
   keys,
   usePageLinks,
+  useSpaceApiOf,
   useSpacePermissions,
   useTags,
   useUsedSources,
@@ -85,6 +77,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { HistorySkeleton, SourceSkeleton } from '@/components/skeletons'
+import { arrive } from '@/components/ui/arrive'
+import { Reveal, useOpening } from '@/components/ui/motion'
+import { Skeleton } from '@/components/ui/skeleton'
+import { chunk } from '@/lib/chunk'
 import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { StarButton } from '@/components/favorites/StarButton'
@@ -127,6 +123,7 @@ import { SourcesEditor } from '@/components/editor/SourceEditor'
 import { DEFAULT_SOURCES } from '@/lib/sources'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { failureText } from '@/lib/failure'
+import { readAhead } from '@/lib/staleChunk'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
 import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
@@ -143,13 +140,24 @@ import { inPlace } from '@/lib/place'
 // The history of a page (and the comparison code with it) loads when it is first
 // opened: someone who only writes never pays for it.
 const loadHistory = () => import('@/components/history/HistoryMode')
-const HistoryMode = lazy(loadHistory)
+const HistoryMode = chunk(loadHistory)
 // The source view brings a code editor with it; it loads when first shown.
-const SourceEditor = lazy(() => import('@/source/SourceEditor'))
+const SourceEditor = chunk(() => import('@/source/SourceEditor'))
 // The properties of a page's type: a chunk of its own, asked for only by a page that has a type.
-const PropertyPanel = lazy(() => import('@/components/editor/PropertyPanel'))
+const PropertyPanel = chunk(() => import('@/components/editor/PropertyPanel'))
 // Who links to the page: a chunk of its own, loaded when the panel is first opened.
-const BacklinksPanel = lazy(() => import('@/components/editor/BacklinksPanel'))
+const BacklinksPanel = chunk(() => import('@/components/editor/BacklinksPanel'))
+
+// The shape of the properties while their code is read: the panel's own, which it keeps while the types are read.
+const PANEL_WAITING = (
+  <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+    <div className="grid gap-1.5">
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-7 w-full" />
+      <Skeleton className="h-7 w-2/3" />
+    </div>
+  </div>
+)
 
 // The id of the page at `path` (from the root of the space), from the listing of its folder; undefined when there
 // is none. The name is matched as written first, then without regard to case (as a file system may).
@@ -284,7 +292,7 @@ export function EditorSession({
   const navigate = useNavigate()
   const location = useLocation()
   const urls = useUrls()
-  const client: SpaceApi = useMemo(() => spaceApi(space), [space])
+  const client: SpaceApi = useSpaceApiOf(space)
   const tree = useTree()
   const tags = useTags()
   const sourceList = useUsedSources()
@@ -651,7 +659,17 @@ export function EditorSession({
   const brokenNow = useRef<() => RawSource | null>(() => null)
   // The last attempt to leave found such text and could not store it.
   const lostOnLeave = useRef(false)
+  // Signing out asks before it ends the session, and the navigation after it is not asked about again.
+  useEffect(
+    () =>
+      onMayLeave(() => {
+        const text = brokenNow.current()
+        return text === null || setAsideSource(ref, text).stored || window.confirm(t.modes.leaveBroken)
+      }),
+    [ref],
+  )
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (!isAsking()) return false
     // Settings opens over this page and closes back to it: the page is not left.
     if (isSettingsHop(currentLocation, nextLocation)) return false
     // In a peek the listing around it changes its own address (sort, view, filters) and keeps the peek: that is not
@@ -1164,6 +1182,25 @@ export function EditorSession({
       toast.error(t.fmt.labeled(t.pageWidth.saveFailed, failureText(e))),
     )
 
+  // --- motion ---
+  // Another way of looking at the page fades in: the history over the editor and back, and the pane a change of mode
+  // brings. Nothing is made anew for it, and the focus stays where it is.
+  const editorPane = useRef<HTMLDivElement>(null)
+  const sourcePane = useRef<HTMLDivElement>(null)
+  const view = useRef({ mode, historyOpen })
+  useLayoutEffect(() => {
+    const was = view.current
+    view.current = { mode, historyOpen }
+    let shown: Element | null | undefined
+    if (was.historyOpen !== historyOpen)
+      shown = historyOpen ? pageScroller.current?.firstElementChild : editorPane.current
+    else if (was.mode !== mode)
+      shown = was.mode === 'rich' ? sourcePane.current : was.mode === 'source' ? richScroller.current : null
+    if (shown) arrive([shown])
+  }, [mode, historyOpen, pageScroller, richScroller])
+  // What became of the text, said in the bar.
+  const saveStatus = useOpening<HTMLDivElement>(snapshot.state)
+
   // "Save version" has something to do when there is text or a draft that is
   // not the file yet, and the request is not already out.
   const canSave =
@@ -1184,6 +1221,7 @@ export function EditorSession({
             <>
               {/* Status, not buttons: plain text on the same 40 px line, and only the icon where the bar is narrow. */}
               <div
+                ref={saveStatus}
                 onPointerEnter={(e) => (e.currentTarget.title = e.currentTarget.textContent ?? '')}
                 className={`${topBarStatus} min-w-0 fold-1:gap-0 fold-1:[&>*]:gap-0 fold-1:[&>*]:text-[0px] fold-1:[&>button]:min-h-10 fold-1:[&>button]:min-w-10 fold-1:[&>button]:justify-center`}
               >
@@ -1230,8 +1268,8 @@ export function EditorSession({
                 <Button
                   variant="ghost"
                   onClick={openHistory}
-                  onPointerEnter={() => void loadHistory()}
-                  onFocus={() => void loadHistory()}
+                  onPointerEnter={() => void readAhead(loadHistory)}
+                  onFocus={() => void readAhead(loadHistory)}
                   title={t.history.openHint}
                   aria-label={t.history.open}
                   className={`${topBarTextButton} ${hideFrom[FOLD.secondary]}`}
@@ -1301,23 +1339,23 @@ export function EditorSession({
           className={`${peek ? '@container/main flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain' : ''} group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:flex-1 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain ${backlinksOpen && !historyOpen ? 'lg:pr-80' : ''}`}
         >
           {historyOpen && (
-            <Suspense fallback={<HistorySkeleton />}>
-              <HistoryMode
-                space={space}
-                pageId={page.id}
-                folder={page.folder}
-                getCurrent={currentContent}
-                saveState={snapshot.state}
-                onClose={() => setHistoryOpen(false)}
-                onRestore={restoreVersion}
-                readOnly={readOnly || !versions}
-              />
-            </Suspense>
+            <HistoryMode
+              waiting={<HistorySkeleton />}
+              space={space}
+              pageId={page.id}
+              folder={page.folder}
+              getCurrent={currentContent}
+              saveState={snapshot.state}
+              onClose={() => setHistoryOpen(false)}
+              onRestore={restoreVersion}
+              readOnly={readOnly || !versions}
+            />
           )}
 
           {/* Under the history view the editor stays as it is (so does everything typed
           in it), hidden and out of reach of the keyboard. */}
           <div
+            ref={editorPane}
             className={
               historyOpen
                 ? 'hidden'
@@ -1329,22 +1367,24 @@ export function EditorSession({
             data-full-height={!peek && !historyOpen && mode !== 'rich' ? '' : undefined}
             inert={historyOpen}
           >
-            {mode !== 'rich' && sv.problem && (
-              <div role="alert" className="shrink-0 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm">
-                <span className="font-medium text-destructive">
-                  {t.fmt.labeled(t.modes.problemAt(sv.problem.line), t.modes.problem[sv.problem.code])}
-                </span>
-                {sv.problem.code === 'bad_yaml' && (
-                  <span className="ml-2 font-mono text-xs text-muted-foreground">{sv.problem.message}</span>
-                )}
-                <span className="ml-2 text-muted-foreground">{t.modes.problemHelp}</span>
-                <button type="button" className="ml-2 underline underline-offset-4" onClick={sv.discardBroken}>
-                  {t.modes.discardBroken}
-                </button>
-              </div>
-            )}
-            {staleRaw && (
-              <div role="status" className="shrink-0 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
+            <Reveal edge open={mode !== 'rich' && !!sv.problem} className="shrink-0">
+              {sv.problem && (
+                <div role="alert" className="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm">
+                  <span className="font-medium text-destructive">
+                    {t.fmt.labeled(t.modes.problemAt(sv.problem.line), t.modes.problem[sv.problem.code])}
+                  </span>
+                  {sv.problem.code === 'bad_yaml' && (
+                    <span className="ml-2 font-mono text-xs text-muted-foreground">{sv.problem.message}</span>
+                  )}
+                  <span className="ml-2 text-muted-foreground">{t.modes.problemHelp}</span>
+                  <button type="button" className="ml-2 underline underline-offset-4" onClick={sv.discardBroken}>
+                    {t.modes.discardBroken}
+                  </button>
+                </div>
+              )}
+            </Reveal>
+            <Reveal edge open={staleRaw} className="shrink-0">
+              <div role="status" className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
                 <span>{t.modes.staleRaw}</span>
                 {/* Source text is finished in the source view, which only the full page has. */}
                 {peek ? (
@@ -1362,7 +1402,7 @@ export function EditorSession({
                   </>
                 )}
               </div>
-            )}
+            </Reveal>
             <div
               ref={splitGrid}
               style={mode === 'split' ? ({ '--split': splitRatio } as CSSProperties) : undefined}
@@ -1374,6 +1414,7 @@ export function EditorSession({
             >
               {mode !== 'rich' && (
                 <div
+                  ref={sourcePane}
                   className={`flex min-h-0 min-w-0 flex-col ${sourceColumn(width)}`}
                   onPointerDownCapture={() => sv.settle('source')}
                   onFocusCapture={() => sv.settle('source')}
@@ -1386,19 +1427,18 @@ export function EditorSession({
                       {t.modes.withHeader}
                     </label>
                   )}
-                  <Suspense fallback={<SourceSkeleton width={width} />}>
-                    <SourceEditor
-                      key={sourceKey}
-                      ref={sourceRef}
-                      getInitialText={sv.currentText}
-                      onChange={sv.onSourceChange}
-                      onScroll={sv.onSourceScroll}
-                      problemLine={sv.problem?.line ?? null}
-                      label={t.modes.sourceLabel}
-                      className="h-full"
-                      readOnly={readOnly}
-                    />
-                  </Suspense>
+                  <SourceEditor
+                    waiting={<SourceSkeleton width={width} />}
+                    key={sourceKey}
+                    ref={sourceRef}
+                    getInitialText={sv.currentText}
+                    onChange={sv.onSourceChange}
+                    onScroll={sv.onSourceScroll}
+                    problemLine={sv.problem?.line ?? null}
+                    label={t.modes.sourceLabel}
+                    className="h-full"
+                    readOnly={readOnly}
+                  />
                 </div>
               )}
               {mode === 'split' && <SplitDivider gridRef={splitGrid} ratio={splitRatio} onCommit={setSplit} />}
@@ -1430,15 +1470,17 @@ export function EditorSession({
                   </div>
                 )}
 
-                {coverSrc && (
-                  <CoverBanner
-                    src={coverSrc}
-                    peek={inPeek}
-                    write={!readOnly}
-                    onChange={openCover}
-                    onRemove={removeCover}
-                  />
-                )}
+                <Reveal edge open={!!coverSrc} className="shrink-0">
+                  {coverSrc && (
+                    <CoverBanner
+                      src={coverSrc}
+                      peek={inPeek}
+                      write={!readOnly}
+                      onChange={openCover}
+                      onRemove={removeCover}
+                    />
+                  )}
+                </Reveal>
                 <div className={`group/title ${editorColumn(width)}`}>
                   <div className="flex flex-wrap items-end gap-1">
                     <PageHeaderIcon
@@ -1516,17 +1558,19 @@ export function EditorSession({
                       id={initial.id}
                       created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
                     />
-                    {typeName !== '' && (
-                      <Suspense fallback={null}>
+                    {/* Clipped only while it closes: the suggestions of a field reach below the panel. */}
+                    <Reveal open={typeName !== ''} className="[&:not([inert])>div]:overflow-visible">
+                      {typeName !== '' && (
                         <PropertyPanel
+                          waiting={PANEL_WAITING}
                           typeName={typeName}
                           values={propValues}
                           onChange={setProps}
                           readOnly={readOnly}
                           onFieldRenamed={(from, to) => void fieldRenamed(from, to)}
                         />
-                      </Suspense>
-                    )}
+                      )}
+                    </Reveal>
                     {remindAvailable && (
                       <PageReminder
                         page={initial.id}
@@ -1575,14 +1619,12 @@ export function EditorSession({
       </div>
 
       {backlinksPresence.mounted && (
-        <Suspense fallback={null}>
-          <BacklinksPanel
-            pageId={initial.id}
-            onClose={toggleBacklinks}
-            overlay={!beside}
-            leaving={backlinksPresence.leaving}
-          />
-        </Suspense>
+        <BacklinksPanel
+          pageId={initial.id}
+          onClose={toggleBacklinks}
+          overlay={!beside}
+          leaving={backlinksPresence.leaving}
+        />
       )}
 
       {conflict && (

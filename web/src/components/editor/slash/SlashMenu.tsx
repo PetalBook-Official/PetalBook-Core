@@ -181,7 +181,7 @@ function Open({
           role="option"
           aria-selected={i === index}
           className={cn(
-            'flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-md px-1 py-1.5 text-center text-xs leading-tight transition-colors duration-150 active:bg-accent',
+            'flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-md px-1 py-1.5 text-center text-xs leading-tight transition-colors duration-fast active:bg-accent',
             i === index && 'bg-accent text-accent-foreground',
           )}
           onClick={() => choose(c)}

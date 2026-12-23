@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { baseName, checkFolderName, parentOf, type FolderIndex } from '@/lib/folders'
 import { t } from '@/i18n'
+import { Reveal } from '@/components/ui/motion'
 
 // A rename is a move to the sibling path with the new name; nothing else about the folder changes.
 export function RenameFolderDialog({
@@ -24,6 +26,7 @@ export function RenameFolderDialog({
   const [value, setValue] = useState(current)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const { told } = useToldByToast()
 
   const submit = async () => {
     const checked = checkFolderName(parentOf(path), value)
@@ -35,6 +38,7 @@ export function RenameFolderDialog({
       await onRename(path, checked.path)
       onClose()
     } catch (e) {
+      if (told(e, t.manage.renameFailed)) return
       setBusy(false)
       if (isConflict(e) || (e instanceof ApiError && e.code === 'exists')) setError(t.folder.exists)
       else if (e instanceof ApiError && e.code === 'invalid') setError(e.message || t.folder.invalid)
@@ -55,7 +59,7 @@ export function RenameFolderDialog({
           <DialogHeader>
             <DialogTitle>{t.manage.renameTitle}</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="rename-folder-name">{t.manage.renameLabel}</Label>
             <Input
               id="rename-folder-name"
@@ -66,7 +70,9 @@ export function RenameFolderDialog({
               onChange={(e) => setValue(e.target.value)}
               aria-invalid={error ? true : undefined}
             />
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            <Reveal open={!!error}>
+              <p className="text-xs text-destructive">{error}</p>
+            </Reveal>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>

@@ -12,11 +12,13 @@ import {
 import { useLocation } from 'react-router'
 import { api, ApiError } from '@/api/client'
 import { addressFor } from '@/lib/orgAddress'
+import { keepMadeFor } from '@/lib/currentTenant'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
 import { t } from '@/i18n'
 import { cn } from 'cn'
 import type { Place } from './TenantProvider'
+import { Reveal } from '@/components/ui/motion'
 
 // The verification an organization asks of a session before it is entered (docs/api.md, "Security rules per
 // organization"): its single sign-on, or a passkey, taken in the session the person already has. Their personal
@@ -75,10 +77,11 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
           setBusy(true)
           setError(null)
           // The server is told where the session is going, so that the way back (a plain page load) lands there.
+          const madeFor = keepMadeFor()
           api
             .setSessionTenant(place.id)
             .catch(() => undefined)
-            .then(() => api.verifyStart(v.start!, place.id, ret))
+            .then(() => madeFor(() => api.verifyStart(v.start!, place.id, ret)))
             .then(({ url }) => leave.to(url))
             .catch((e: unknown) => {
               setError(said(e))
@@ -96,11 +99,12 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
         setBusy(true)
         setError(null)
         setNoPasskey(false)
+        const madeFor = keepMadeFor()
         void (async () => {
           try {
             const { ceremony, options } = await api.verifyPasskeyBegin(place.id)
             const credential = await getCredential(options as Record<string, unknown>)
-            await api.verifyPasskeyFinish(ceremony, credential)
+            await madeFor(() => api.verifyPasskeyFinish(ceremony, credential))
             await verified()
           } catch (e) {
             if (e instanceof ApiError && e.code === 'no_passkey') setNoPasskey(true)
@@ -124,11 +128,12 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
         setBusy(true)
         setError(null)
         setNoPasskey(false)
+        const madeFor = keepMadeFor()
         void (async () => {
           try {
             const { ceremony, options } = await api.emergencyBegin(place.id)
             const credential = await getCredential(options as Record<string, unknown>)
-            await api.emergencyFinish(ceremony, credential)
+            await madeFor(() => api.emergencyFinish(ceremony, credential))
             await verified()
           } catch (e) {
             if (e instanceof ApiError) setError(e.message)
@@ -205,19 +210,19 @@ function Emergency({ place, steps }: { place: Place; steps: Steps }) {
 function Notes({ steps, toSecurity }: { steps: Steps; toSecurity: () => void }) {
   return (
     <>
-      {steps.error && (
+      <Reveal open={!!steps.error}>
         <p role="alert" className="text-sm text-destructive">
           {steps.error}
         </p>
-      )}
-      {steps.noPasskey && (
+      </Reveal>
+      <Reveal open={steps.noPasskey}>
         <p role="alert" className="text-sm">
           {t.tenantVerify.noPasskey}{' '}
           <button type="button" className="underline underline-offset-2" onClick={toSecurity}>
             {t.tenantVerify.openSecurity}
           </button>
         </p>
-      )}
+      </Reveal>
     </>
   )
 }
@@ -238,7 +243,7 @@ export function VerifyDialog({
   const steps = useSteps(place, addressFor(place.slug, '/'), onVerified)
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
+      <DialogContent showCloseButton={false} className="flex flex-col sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="break-words">{titleOf(place)}</DialogTitle>
           <DialogDescription>{helpOf(place)}</DialogDescription>
@@ -283,7 +288,7 @@ export function VerifyGate({
   const steps = useSteps(place, addressFor(place.slug, pathname + search), onVerified)
   return (
     <main className="flex min-h-dvh w-full items-center justify-center px-4 py-10" data-slot="tenant-verify">
-      <div className="flex w-full max-w-md min-w-0 flex-col gap-4 rounded-xl border bg-card p-6">
+      <div className="flex w-full max-w-md min-w-0 flex-col gap-4 rounded-xl border bg-card p-6 pb-fade">
         <Lock className="size-6 text-muted-foreground" aria-hidden />
         <h1 className="text-lg font-semibold break-words">{titleOf(place)}</h1>
         <p className="text-sm text-muted-foreground">{helpOf(place)}</p>

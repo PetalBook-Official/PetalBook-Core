@@ -44,7 +44,7 @@ export default function ViewTools({ isTag, type, state, group, onChange, disable
     <fieldset
       disabled={disabled}
       aria-busy={disabled || undefined}
-      className="m-0 mb-3 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0 disabled:opacity-60"
+      className="pb-fade m-0 mb-3 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0 disabled:opacity-60"
       data-slot="view-tools"
     >
       <TableFilters fields={fields} filters={state.filter} onChange={(filter: PropFilter[]) => onChange({ filter })} />

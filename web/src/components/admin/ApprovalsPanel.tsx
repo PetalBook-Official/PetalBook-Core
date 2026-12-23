@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useApprovals, useDecideApproval } from '@/api/safeguards'
 import { ApiError } from '@/api/client'
 import type { ApprovalExport, ApprovalRequest } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -113,8 +113,8 @@ export function ApprovalsPanel() {
     { id: 'expires', header: tl.cols.expires, min: 160, priority: 2, cell: lapses },
   ]
   return (
-    <div className="min-w-0 space-y-4" data-slot="approvals">
-      <FormMessage>{error}</FormMessage>
+    <div className="flex min-w-0 flex-col gap-4" data-slot="approvals">
+      <FormNotice>{error}</FormNotice>
       <DataTable
         toolbar={
           <ListToolbar

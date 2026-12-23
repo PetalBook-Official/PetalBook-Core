@@ -1,5 +1,4 @@
 import { Check, Circle } from 'lucide-react'
-import { rememberSpace } from '@/api/hooks'
 import { Button } from '@/components/ui/button'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { absoluteTime } from '@/lib/time'
@@ -21,9 +20,8 @@ export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
     )
   const name = g.providerName || '…'
   const go = (section: 'connections' | 'sync') => {
-    rememberSpace(g.space!.id)
     onNavigate?.()
-    openSettings(section)
+    openSettings(section, g.space!.id)
   }
   const text: Record<
     RepoStepId,
@@ -67,11 +65,11 @@ export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
                 key={s.id}
                 data-step={s.id}
                 data-state={s.done ? 'done' : now ? 'now' : 'todo'}
-                className={`rounded-lg border p-3 transition-colors duration-200 ${now ? 'border-brand/50 bg-brand/5' : ''}`}
+                className={`rounded-lg border p-3 transition-colors duration-base ${now ? 'border-brand/50 bg-brand/5' : ''}`}
               >
                 <div className="flex items-start gap-2">
                   <span aria-hidden className="mt-0.5 shrink-0 text-muted-foreground">
-                    {s.done ? <Check className="size-4 text-brand" /> : <Circle className="size-4" />}
+                    {s.done ? <Check className="size-4 text-brand pb-fade" /> : <Circle className="size-4" />}
                   </span>
                   <div className="min-w-0 flex-1 space-y-1">
                     <p className="font-medium">
@@ -84,7 +82,7 @@ export function RepoSteps({ onNavigate }: { onNavigate?: () => void }) {
                     <p className="text-muted-foreground">{t.what}</p>
                     {t.authorize && <p className="text-muted-foreground">{t.authorize}</p>}
                     {now && t.action && t.section && (
-                      <Button size="sm" className="mt-1" onClick={() => go(t.section!)}>
+                      <Button size="sm" className="mt-1 pb-fade" onClick={() => go(t.section!)}>
                         {t.action}
                       </Button>
                     )}

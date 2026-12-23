@@ -16,7 +16,7 @@ import { peopleApi, usePickRunner } from '@/api/people'
 import type { Group, GroupSource } from '@/api/types'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import { RowMenu } from '@/components/people/RowMenu'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { AdminPageActions } from './AdminPageHeader'
@@ -38,6 +38,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Rows } from '@/components/ui/motion'
 import { useDebounced } from '@/lib/useDebounced'
 import { useTablePrefs } from '@/lib/tablePrefs'
 import { spaceRoleName } from '@/lib/roleNames'
@@ -278,7 +279,7 @@ function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
               {tg.sourceHelp[source]}
             </p>
           </div>
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {ta.cancel}
@@ -416,7 +417,7 @@ function Details({
           {ta.mapped}: {group.mappedFrom.map((m) => ta.fromProvider(m.provider, m.value)).join(' · ')}
         </p>
       )}
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
     </form>
   )
 }
@@ -468,6 +469,7 @@ function People({ group }: { group: Group }) {
       </p>
       <Input
         type="search"
+        data-ghost-text=""
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={ta.peopleSearch}
@@ -475,55 +477,58 @@ function People({ group }: { group: Group }) {
         className="max-w-xs"
         autoComplete="off"
       />
-      <FormMessage>{error}</FormMessage>
+      <FormNotice>{error}</FormNotice>
       {people.isPending ? (
         <PanelSkeleton />
       ) : people.isError && !people.data ? (
         <ErrorState message={people.error.message} onRetry={() => void people.refetch()} />
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{q ? ta.noPeopleMatch(q) : ta.noPeople}</p>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
-          {items.map((p) => (
-            <li key={p.userId} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${CARD_EDGE}`}>
-              <div className="min-w-0 flex-1 basis-40">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate text-sm font-medium">{p.name}</span>
-                  {p.admin && <Badge variant="secondary">{ta.adminBadge}</Badge>}
-                  {p.disabled && <Badge variant="outline">{ta.disabledUser}</Badge>}
-                </div>
-                <div className="truncate text-xs text-muted-foreground">{p.username}</div>
-                {p.from.length > 0 && (
-                  <div className="truncate text-xs text-muted-foreground">
-                    {ta.from} {p.from.map((f) => ta.fromProvider(f.provider, f.value)).join(' · ')}
+        <>
+          {items.length === 0 && (
+            <p className="pb-fade text-sm text-muted-foreground">{q ? ta.noPeopleMatch(q) : ta.noPeople}</p>
+          )}
+          <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+            {items.map((p) => (
+              <li key={p.userId} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${CARD_EDGE}`}>
+                <div className="min-w-0 flex-1 basis-40">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-sm font-medium">{p.name}</span>
+                    {p.admin && <Badge variant="secondary">{ta.adminBadge}</Badge>}
+                    {p.disabled && <Badge variant="outline">{ta.disabledUser}</Badge>}
                   </div>
-                )}
-              </div>
-              <RowMenu
-                label={t.fmt.labeled(tp.list.more, p.name)}
-                actions={[
-                  {
-                    label: p.admin ? ta.removeAdmin : ta.makeAdmin,
-                    icon: p.admin ? <ShieldOff /> : <ShieldCheck />,
-                    disabled: setAdmin.isPending,
-                    onSelect: () => void mark(p.userId, p.name, !p.admin),
-                  },
-                  ...(local
-                    ? [
-                        {
-                          label: ta.removePerson,
-                          icon: <Trash2 />,
-                          destructive: true,
-                          disabled: remove.isPending,
-                          onSelect: () => void drop(p.userId, p.name),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            </li>
-          ))}
-        </ul>
+                  <div className="truncate text-xs text-muted-foreground">{p.username}</div>
+                  {p.from.length > 0 && (
+                    <div className="truncate text-xs text-muted-foreground">
+                      {ta.from} {p.from.map((f) => ta.fromProvider(f.provider, f.value)).join(' · ')}
+                    </div>
+                  )}
+                </div>
+                <RowMenu
+                  label={t.fmt.labeled(tp.list.more, p.name)}
+                  actions={[
+                    {
+                      label: p.admin ? ta.removeAdmin : ta.makeAdmin,
+                      icon: p.admin ? <ShieldOff /> : <ShieldCheck />,
+                      disabled: setAdmin.isPending,
+                      onSelect: () => void mark(p.userId, p.name, !p.admin),
+                    },
+                    ...(local
+                      ? [
+                          {
+                            label: ta.removePerson,
+                            icon: <Trash2 />,
+                            destructive: true,
+                            disabled: remove.isPending,
+                            onSelect: () => void drop(p.userId, p.name),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </li>
+            ))}
+          </Rows>
+        </>
       )}
       {people.hasNextPage && (
         <div>
@@ -594,17 +599,18 @@ function GroupSpaces({ group }: { group: Group }) {
         <PanelSkeleton />
       ) : spaces.isError && !spaces.data ? (
         <ErrorState message={spaces.error.message} onRetry={() => void spaces.refetch()} />
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{ta.noSpaces}</p>
       ) : (
-        <ul className="divide-y divide-border/60 rounded-lg border">
-          {items.map((s) => (
-            <li key={s.id} className={`flex items-center justify-between gap-3 px-3 py-2 text-sm ${CARD_EDGE}`}>
-              <span className="min-w-0 truncate">{s.name}</span>
-              <Badge variant="outline">{spaceRoleName(s.role, s.permissions, undefined, s.roleName)}</Badge>
-            </li>
-          ))}
-        </ul>
+        <>
+          {items.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{ta.noSpaces}</p>}
+          <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden">
+            {items.map((s) => (
+              <li key={s.id} className={`flex items-center justify-between gap-3 px-3 py-2 text-sm ${CARD_EDGE}`}>
+                <span className="min-w-0 truncate">{s.name}</span>
+                <Badge variant="outline">{spaceRoleName(s.role, s.permissions, undefined, s.roleName)}</Badge>
+              </li>
+            ))}
+          </Rows>
+        </>
       )}
       {spaces.hasNextPage && (
         <div>
@@ -652,7 +658,7 @@ function DeleteDialog({ group, onClose, onDeleted }: { group: Group; onClose: ()
           <DialogTitle>{ta.deleteTitle(group.name)}</DialogTitle>
           <DialogDescription>{inUse ? ta.deleteInUse(inUse.spaces, inUse.mappings) : ta.deleteHelp}</DialogDescription>
         </DialogHeader>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {ta.cancel}

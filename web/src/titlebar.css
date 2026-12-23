@@ -251,29 +251,17 @@ html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [
 }
 
 /* ---- the administration ----
-   Its rail's head and its trail are the row, and on a narrow window its own bar. In an organization's scope the bar that
-   says so is, at every width. The strip drags for the trail: saying it of the trail again, which comes after the buttons
-   and reaches under them, would undo what they cut out. (Its ground is whole: what it covers of the rail does not show.) */
+   Its rail's head and its trail are the row, and on a narrow window its own bar. The strip drags for the trail: saying it
+   of the trail again, which comes after the buttons and reaches under them, would undo what they cut out. (Its ground is
+   whole: what it covers of the rail does not show.) */
 html[data-titlebar] [data-slot="admin-topbar"][data-titlebar-row] {
     background: var(--background);
-}
-html[data-titlebar]:not([data-titlebar-covered]) [data-slot="admin-layout"][data-banner] {
-    --banner-h: 3.5rem;
-}
-html[data-titlebar] [data-slot="admin-layout"][data-banner] header {
-    --row-l: 0px;
 }
 html[data-titlebar] [data-slot="admin-layout"] header[data-titlebar-row] {
     padding-right: max(0.75rem, var(--row-r));
 }
 /* Its loading shape: the same rows, clear of the controls and of the menu button, which stands alone until then. */
-html[data-titlebar]:not([data-titlebar-covered]) [data-skeleton="admin-frame"] [data-skeleton="scope-bar"] {
-    height: 3.5rem;
-    padding-top: 0;
-}
-html[data-titlebar]:not([data-titlebar-covered])
-    [data-skeleton="admin-frame"]
-    :is([data-skeleton="scope-bar"], [data-skeleton="admin-bar"]) {
+html[data-titlebar]:not([data-titlebar-covered]) [data-skeleton="admin-frame"] [data-skeleton="admin-bar"] {
     padding-left: calc(max(0.75rem, var(--row-l)) + 2.75rem);
 }
 

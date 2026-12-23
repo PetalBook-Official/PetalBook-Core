@@ -7,7 +7,7 @@ import { keys, useSession, useSpaces } from '@/api/hooks'
 import type { ApiToken, CreatedToken, TokenAccess } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
-import { PanelSkeleton } from '@/components/skeletons'
+import { BoxRowsSkeleton } from '@/components/skeletons'
 import { TokenItem } from '@/components/tokens/TokenItem'
 import {
   AlertDialog,
@@ -33,6 +33,7 @@ import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 const EXPIRY_CHOICES = [30, 90, 365, 0] as const
 
@@ -42,7 +43,7 @@ export default function TokensPanel() {
   // Tokens and MCP are features an administrator may have switched off: what makes a new one is not shown, but the
   // person's own are still listed and can be revoked (those endpoints stay on).
   return (
-    <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
+    <div className={`flex w-full min-w-0 flex-col ${SECTION_STACK}`}>
       <Feature name="features.tokens" fallback={<TokensBlock off />}>
         <TokensBlock />
       </Feature>
@@ -79,60 +80,62 @@ function TokensBlock({ off = false }: { off?: boolean }) {
 
   return (
     <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
-      <div className="grid w-full min-w-0 gap-3">
+      <div className="flex w-full min-w-0 flex-col gap-3">
         <p className="text-sm text-muted-foreground">{off ? tk.off : tk.help}</p>
-        {fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}
-        {off ? null : making ? (
-          <MakeForm
-            onCancel={() => setMaking(false)}
-            onMade={(c) => {
-              setMaking(false)
-              setFresh(c)
-              void qc.invalidateQueries({ queryKey: keys.tokens })
-            }}
-          />
-        ) : (
-          !fresh && (
-            <div>
-              <Button type="button" variant="outline" onClick={() => setMaking(true)}>
-                <Plus aria-hidden="true" />
-                {tk.create}
-              </Button>
-            </div>
-          )
+        <Reveal open={!!fresh}>{fresh && <FreshToken created={fresh} onDone={() => setFresh(null)} />}</Reveal>
+        <Reveal open={!off && making}>
+          {!off && making && (
+            <MakeForm
+              onCancel={() => setMaking(false)}
+              onMade={(c) => {
+                setMaking(false)
+                setFresh(c)
+                void qc.invalidateQueries({ queryKey: keys.tokens })
+              }}
+            />
+          )}
+        </Reveal>
+        {!off && !making && !fresh && (
+          <div className="pb-fade">
+            <Button type="button" variant="outline" onClick={() => setMaking(true)}>
+              <Plus aria-hidden="true" />
+              {tk.create}
+            </Button>
+          </div>
         )}
       </div>
       <SettingsSection title={tk.yours}>
         {list.isPending ? (
-          <PanelSkeleton />
+          <BoxRowsSkeleton />
         ) : list.isError ? (
           <ErrorState message={t.fmt.labeled(tk.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
-        ) : list.data.tokens.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{tk.none}</p>
         ) : (
-          <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border">
-            {list.data.tokens.map((token) => (
-              <TokenItem
-                key={token.id}
-                token={token}
-                action={
-                  token.state === 'active' ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="@max-xl:w-full"
-                      aria-label={tk.revokeLabel(token.name)}
-                      onClick={() => setRevoking(token)}
-                    >
-                      <Ban aria-hidden="true" />
-                      {tk.revoke}
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ))}
-          </ul>
+          <>
+            {list.data.tokens.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tk.none}</p>}
+            <Rows className="w-full min-w-0 divide-y divide-border/60 rounded-lg border empty:hidden">
+              {list.data.tokens.map((token) => (
+                <TokenItem
+                  key={token.id}
+                  token={token}
+                  action={
+                    token.state === 'active' ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="@max-xl:w-full"
+                        aria-label={tk.revokeLabel(token.name)}
+                        onClick={() => setRevoking(token)}
+                      >
+                        <Ban aria-hidden="true" />
+                        {tk.revoke}
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ))}
+            </Rows>
+          </>
         )}
       </SettingsSection>
       <AlertDialog open={revoking !== null} onOpenChange={(open) => !open && setRevoking(null)}>
@@ -208,7 +211,7 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
 
   return (
     <form
-      className={`grid w-full min-w-0 grid-cols-1 gap-4 rounded-lg border p-3 @xl:p-4 ${CARD_EDGE}`}
+      className={`flex w-full min-w-0 flex-col gap-4 rounded-lg border p-3 @xl:p-4 ${CARD_EDGE}`}
       onSubmit={(e) => void submit(e)}
       noValidate
       aria-label={tk.createTitle}
@@ -239,7 +242,7 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
           {readOnly ? tk.readOnlyAccount : tk.accessHelp}
         </p>
       </div>
-      <fieldset className="grid min-w-0 gap-2" aria-describedby="token-spaces-help">
+      <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby="token-spaces-help">
         <legend className="mb-1 text-sm font-medium">{tk.spaces}</legend>
         {mine.length === 0 ? (
           <p className="text-sm text-muted-foreground">{tk.noSpaces}</p>
@@ -258,11 +261,11 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
         <p id="token-spaces-help" className="text-xs text-muted-foreground">
           {tk.spacesHelp}
         </p>
-        {problems.spaces && (
+        <Reveal open={!!problems.spaces}>
           <p className="text-xs text-destructive" role="alert">
             {problems.spaces}
           </p>
-        )}
+        </Reveal>
       </fieldset>
       <div className="grid min-w-0 gap-1.5">
         <Label htmlFor="token-days">{tk.expires}</Label>
@@ -282,7 +285,9 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
           {days === 0 ? tk.neverHelp : tk.expiresHelp}
         </p>
       </div>
-      <FormMessage focusRef={messageRef}>{error}</FormMessage>
+      <Reveal open={!!error}>
+        <FormMessage focusRef={messageRef}>{error}</FormMessage>
+      </Reveal>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={busy} className="@max-xl:w-full">
           <Plus aria-hidden="true" />

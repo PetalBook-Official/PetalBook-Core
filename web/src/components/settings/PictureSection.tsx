@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { avatarOf } from '@/lib/avatar'
 import { tp } from '@/i18n/people'
+import { Reveal } from '@/components/ui/motion'
 
 const say = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback)
 
@@ -36,7 +37,7 @@ export function PictureActions({ user, children }: { user: User; children?: Reac
     try {
       const r = await call()
       // Removing answers nothing: the default is made here, as the server makes it.
-      applyAvatar(qc, r ? r.avatar : avatarOf({ id: user.id, name: user.name, username: user.username }))
+      applyAvatar(qc, user.id, r ? r.avatar : avatarOf({ id: user.id, name: user.name, username: user.username }))
       toast.success(done)
     } catch (e) {
       setProblem(say(e, w.failed))
@@ -47,12 +48,12 @@ export function PictureActions({ user, children }: { user: User; children?: Reac
     const r = await api.setAvatar(file).catch((e: unknown) => {
       throw new Error(say(e, w.failed))
     })
-    applyAvatar(qc, r.avatar)
+    applyAvatar(qc, user.id, r.avatar)
     toast.success(w.saved)
   }
   const menuOn = !!github || has
   return (
-    <div className="grid gap-2" data-slot="picture-actions" aria-label={w.title} role="group">
+    <div className="flex flex-col gap-2" data-slot="picture-actions" aria-label={w.title} role="group">
       <ImagePicker
         words={w}
         round
@@ -126,7 +127,9 @@ export function PictureActions({ user, children }: { user: User; children?: Reac
         {w.hint}
       </p>
       {github && <p className="-mt-1 text-xs text-muted-foreground">{w.githubHelp}</p>}
-      <FormMessage>{problem}</FormMessage>
+      <Reveal open={!!problem}>
+        <FormMessage>{problem}</FormMessage>
+      </Reveal>
     </div>
   )
 }

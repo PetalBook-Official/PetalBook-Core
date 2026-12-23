@@ -115,6 +115,40 @@ own repository (`--data`)".
   so a space nobody uses still closes by `--space-idle`; a closed space is never
   woken. The last sync has a 5 s deadline and is skipped when the repository could
   not be reached a minute ago, so closing a laptop never waits on a dead network.
+  A Git that is moving the files by then is let end, within ten minutes. The move is
+  noted in the Git directory before it begins (`engine/space/move.go`): one that is
+  cut short all the same, by a power cut, is put right when the space is opened,
+  before anything is written or committed, or up to a minute later when Git left a
+  lock that may still be a living one's; until then the space can only be read. An
+  older lock is removed when no Git is at work in the folder, and otherwise left to
+  the person's Git, with the space not synced meanwhile. When the files cannot be
+  moved on (a filter that fails, as Git LFS does without its server), they are put
+  back as they were. If a file cannot be put back either, or a person has a merge
+  going in the folder, the space is not synced, that file cannot be changed, and
+  everything else can; the next sync tries again. Putting right has a minute when an
+  open or a change waits for it. It leaves alone what was changed in the app and is
+  not committed yet.
+- **What is on the disk**: Git leaves what it wrote to the system, which may take half
+  a minute, and the branch gets to the disk before the files. So the note stays until
+  every file the move wrote or took away, and every folder on the way to one, has been
+  flushed (`Repo.FlushFiles`, 16 at a time); what Git keeps for itself (the fetched
+  objects, before the note is written; the index and the branch) it flushes on its own
+  (`core.fsync=all`), but for `HEAD` and the config, which are flushed when a repository
+  is made or connected. If a flush fails the sync fails and the note stays. The next
+  flush writes the files again first, as a system may tell of a failed write only once;
+  so does the flush of a note that is found at the start. A note found
+  with the branch at its target is therefore not taken for a move that was made: the
+  files of the move are looked at, and those that are missing, empty, zeros, half
+  written or as they were before are written again. A damaged index is made anew from
+  the last commit; what was only staged is lost with it. A person's edit, new file,
+  deletion of another file and staged change stay theirs. What cannot be told apart
+  while there is a note is a moved file that a person deleted, emptied, cut short or
+  set back to its old text in the folder: it is put right. Without a note it is
+  their change. The cost follows the files of the move, not the space: about 3 ms for
+  up to 100 files and 0.1 s for 5,000 on an SSD. On macOS the drive's cache is
+  emptied once, after all the files. On Windows a folder cannot be flushed (NTFS
+  logs its names itself), and a file that another program keeps open for itself is
+  passed over after two seconds.
   What a closed space still has stays committed in Git and goes at its next open.
   Errors the person alone can fix (credential refused, changed host key,
   unrelated histories, case clash, no such branch) pause the timer for that
@@ -126,7 +160,8 @@ own repository (`--data`)".
 - **Joining** a repository (`POST /api/spaces` with `remote`) clones it with a
   token into a folder of the data directory, which then opens as a space (the
   engine writes `.petalbook/space.yml` only when the repository has none) and is
-  connected. A key cannot join: it has to be added to the repository first, which
+  connected. Its files are flushed before the space is registered; a crash before that
+  leaves a folder nobody uses. A key cannot join: it has to be added to the repository first, which
   needs a space to hold it.
 - **Credentials** (decision 3 above) are files made by `internal/secretfile`:
   mode `0600` in a `0700` folder; on Windows, where mode bits mean nothing, the
@@ -140,6 +175,9 @@ own repository (`--data`)".
   person's own Git and ssh configuration; the token goes in through the
   environment, the key through a temporary file that lives for one command.
   Error messages and logs are scrubbed of the token and the key.
+- **A file on one side and a folder of the same name on the other** both stay: the
+  folder keeps the name, the file moves aside under the name of a conflict copy,
+  and the result of the sync tells it (storage-and-sync.md §4.7).
 - **Not stored**: the result of the last sync (conflicts and their copies) is kept
   in memory while the space is open, for the web app's notice; the copies
   themselves are pages in the space.

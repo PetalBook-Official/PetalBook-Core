@@ -8,6 +8,7 @@ import { RolesSkeleton } from '@/components/skeletons'
 import { RowMenu } from '@/components/people/RowMenu'
 import { SettingsNote } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
+import { Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
 import { AdminTabs } from '../AdminTabs'
@@ -138,65 +139,64 @@ function Level({
             </Button>
           )}
         </div>
-        {roles.length === 0 ? (
+        {roles.length === 0 && (
           <p
-            className={`rounded-lg border border-dashed p-4 text-sm text-muted-foreground ${CARD_EDGE}`}
+            className={`pb-fade rounded-lg border border-dashed p-4 text-sm text-muted-foreground ${CARD_EDGE}`}
             data-slot={`${id}-none`}
           >
             {org ? tr.noneExample.tenant : tr.noneExample.space}
           </p>
-        ) : (
-          <ul className="divide-y divide-border/60 rounded-lg border" data-slot={`${id}-custom`}>
-            {roles.map((r) => (
-              <li
-                key={r.id}
-                data-role={r.id}
-                className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${CARD_EDGE}`}
-              >
-                <div className="min-w-0 flex-1 basis-48">
-                  <div className="truncate text-sm font-medium" title={r.name}>
-                    {r.name}
-                  </div>
-                  {r.description && <div className="truncate text-xs text-muted-foreground">{r.description}</div>}
-                  <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                    <span>{tr.keysCount(r.keys.length)}</span>
-                    <span data-slot="role-holders">
-                      {org ? tr.heldBy(r.people, r.groups) : tr.spaceHolders(r.people, r.groups, r.spaces ?? 0)}
-                    </span>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="shrink-0"
-                  aria-label={t.fmt.labeled(canManage ? tr.edit : tr.open, r.name)}
-                  onClick={() => onOpen(r)}
-                >
-                  {canManage ? tr.edit : tr.open}
-                </Button>
-                {canManage && (
-                  <RowMenu
-                    label={t.fmt.labeled(tr.more, r.name)}
-                    actions={[
-                      { label: tr.edit, icon: <Pencil />, onSelect: () => onOpen(r) },
-                      // The holders of an organization role; a space role's are the members and groups of spaces.
-                      ...(org
-                        ? [{ label: tr.holders.title, icon: <Users />, onSelect: () => onOpen(r, 'holders' as const) }]
-                        : []),
-                      {
-                        label: tr.delete,
-                        icon: <Trash2 />,
-                        destructive: true,
-                        separated: true,
-                        onSelect: () => onDelete(r),
-                      },
-                    ]}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
         )}
+        <Rows className="divide-y divide-border/60 rounded-lg border empty:hidden" data-slot={`${id}-custom`}>
+          {roles.map((r) => (
+            <li
+              key={r.id}
+              data-role={r.id}
+              className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 ${CARD_EDGE}`}
+            >
+              <div className="min-w-0 flex-1 basis-48">
+                <div className="truncate text-sm font-medium" title={r.name}>
+                  {r.name}
+                </div>
+                {r.description && <div className="truncate text-xs text-muted-foreground">{r.description}</div>}
+                <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                  <span>{tr.keysCount(r.keys.length)}</span>
+                  <span data-slot="role-holders">
+                    {org ? tr.heldBy(r.people, r.groups) : tr.spaceHolders(r.people, r.groups, r.spaces ?? 0)}
+                  </span>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="shrink-0"
+                aria-label={t.fmt.labeled(canManage ? tr.edit : tr.open, r.name)}
+                onClick={() => onOpen(r)}
+              >
+                {canManage ? tr.edit : tr.open}
+              </Button>
+              {canManage && (
+                <RowMenu
+                  label={t.fmt.labeled(tr.more, r.name)}
+                  actions={[
+                    { label: tr.edit, icon: <Pencil />, onSelect: () => onOpen(r) },
+                    // The holders of an organization role; a space role's are the members and groups of spaces.
+                    ...(org
+                      ? [{ label: tr.holders.title, icon: <Users />, onSelect: () => onOpen(r, 'holders' as const) }]
+                      : []),
+                    {
+                      label: tr.delete,
+                      icon: <Trash2 />,
+                      destructive: true,
+                      separated: true,
+                      onSelect: () => onDelete(r),
+                    },
+                  ]}
+                />
+              )}
+            </li>
+          ))}
+        </Rows>
         {roles.length > 0 && <p className="text-xs text-muted-foreground">{tr.limit(data.limits.roles)}</p>}
       </section>
     </div>

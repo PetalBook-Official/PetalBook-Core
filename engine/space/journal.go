@@ -596,7 +596,7 @@ func (b *txBuild) commit(by Author, extra []jrec) (uint64, error) {
 			err = osfile.Rename(b.blob.Name(), blob)
 		}
 		if err == nil {
-			err = syncDir(filepath.Dir(blob))
+			err = osfile.SyncDir(filepath.Dir(blob))
 		}
 		if err != nil {
 			os.Remove(b.blob.Name())
@@ -1001,6 +1001,23 @@ func (j *journal) close() error {
 	err := j.f.Close()
 	j.f = nil
 	return err
+}
+
+// journaledPaths are the files and folders that the journal in stateDir names:
+// what was changed and may not be committed. Nothing is changed.
+func journaledPaths(stateDir string) (out []string) {
+	data, _ := osfile.ReadFile(filepath.Join(stateDir, "pending.journal")) // openJournal says what is wrong
+	for _, r := range readJournal(data).recs {
+		if r.Op == "m" {
+			continue // its To is a number
+		}
+		for _, p := range []string{r.Path, r.From, r.To} {
+			if p != "" {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 // recoverPending turns the records of an earlier run into the paths the next

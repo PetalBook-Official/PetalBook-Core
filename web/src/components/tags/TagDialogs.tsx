@@ -4,11 +4,13 @@ import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { errorMessage, useDeleteTag, useRenameTag, useTagColors, useTags, useUrls, useViews } from '@/api/hooks'
 import { TagPill } from '@/components/TagChip'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { t } from '@/i18n'
+import { Reveal } from '@/components/ui/motion'
 
 // Renaming, merging and deleting a tag. Each asks for a confirmation that says what will change, with the number of
 // pages the person was shown; the server checks that number (`tag_changed`), so a tag that others used meanwhile is
@@ -40,6 +42,7 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
   const views = useViews({ tag }).data?.views.length ?? 0
   const rename = useRenameTag()
   const del = useDeleteTag()
+  const { gone, told } = useToldByToast()
 
   const [stage, setStage] = useState<Stage>(action === 'rename' ? 'rename' : action === 'merge' ? 'pick' : 'delete')
   const [name, setName] = useState(tag)
@@ -80,50 +83,46 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
     if (n > 0) toast.warning(t.tags.skipped(n))
   }
 
-  const doRename = (to: string, merge: boolean) => {
-    setError('')
-    rename.mutate(
-      { from: tag, to, pages, merge },
-      {
-        onSuccess: (r) => {
-          toast.success(merge ? t.tags.merged(tag, to, r.pages) : t.tags.renamed(tag, to, r.pages))
-          reportSkipped(r.skipped.length)
-          follow(to)
-          onClose()
-        },
-        onError: (e) => {
-          // A target that exists: the rename becomes the merge into it, with what that does said.
-          if (!merge && e instanceof ApiError && e.code === 'exists') {
-            setInto(to)
-            setNotice('')
-            setStage('confirm')
-          } else fail(e)
-        },
-      },
-    )
+  // Awaited: a call's own callbacks are not made once the dialog is gone, and the person is still to be told. They are
+  // not moved then.
+  const done = (said: string, skipped: number, to: string | null) => {
+    toast.success(said)
+    reportSkipped(skipped)
+    if (!gone.current) follow(to)
+    onClose()
   }
 
-  const doDelete = () => {
+  const doRename = async (to: string, merge: boolean) => {
     setError('')
-    del.mutate(
-      { tag, pages },
-      {
-        onSuccess: (r) => {
-          toast.success(t.tags.deleted(tag, r.pages))
-          reportSkipped(r.skipped.length)
-          follow(null)
-          onClose()
-        },
-        onError: fail,
-      },
-    )
+    try {
+      const r = await rename.mutateAsync({ from: tag, to, pages, merge })
+      done(merge ? t.tags.merged(tag, to, r.pages) : t.tags.renamed(tag, to, r.pages), r.skipped.length, to)
+    } catch (e) {
+      if (told(e, t.tags.failed)) return
+      // A target that exists: the rename becomes the merge into it, with what that does said.
+      if (!merge && e instanceof ApiError && e.code === 'exists') {
+        setInto(to)
+        setNotice('')
+        setStage('confirm')
+      } else fail(e)
+    }
+  }
+
+  const doDelete = async () => {
+    setError('')
+    try {
+      const r = await del.mutateAsync({ tag, pages })
+      done(t.tags.deleted(tag, r.pages), r.skipped.length, null)
+    } catch (e) {
+      if (!told(e, t.tags.failed)) fail(e)
+    }
   }
 
   const submitName = () => {
     const to = name.trim()
     if (to === '') return setError(t.tags.blankName)
     if (to === tag) return setError(t.tags.sameName)
-    doRename(to, false)
+    void doRename(to, false)
   }
 
   const cancel = (
@@ -133,16 +132,16 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
   )
   const message = (
     <>
-      {notice && (
+      <Reveal open={!!notice}>
         <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
           {notice}
         </p>
-      )}
-      {error && (
+      </Reveal>
+      <Reveal open={!!error}>
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
-      )}
+      </Reveal>
     </>
   )
 
@@ -163,7 +162,8 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
       >
         <form
           id="tag-rename-form"
-          className="grid gap-3 py-1"
+          key="rename"
+          className="pb-fade flex flex-col gap-3 py-1"
           onSubmit={(e) => {
             e.preventDefault()
             submitName()
@@ -214,13 +214,13 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
         footer={
           <>
             {cancel}
-            <Button type="button" disabled={busy} onClick={() => doRename(into, true)}>
+            <Button type="button" disabled={busy} onClick={() => void doRename(into, true)}>
               {t.tags.mergeConfirm}
             </Button>
           </>
         }
       >
-        <div className="grid gap-2 py-1 text-sm">
+        <div key="confirm" className="pb-fade flex flex-col gap-2 py-1 text-sm">
           <p>{t.tags.mergeSummary(tag, into, pages)}</p>
           <p className="text-muted-foreground">
             {takes ? t.tags.takesColor(into) : t.tags.keepsColor(into)}
@@ -241,13 +241,13 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
       footer={
         <>
           {cancel}
-          <Button type="button" variant="destructive" disabled={busy} onClick={doDelete}>
+          <Button type="button" variant="destructive" disabled={busy} onClick={() => void doDelete()}>
             {t.tags.deleteConfirm}
           </Button>
         </>
       }
     >
-      <div className="grid gap-2 py-1 text-sm">
+      <div key="delete" className="pb-fade flex flex-col gap-2 py-1 text-sm">
         <p>
           {t.tags.deleteSummary(tag, pages)}
           {extras && ` ${extras}`}
@@ -292,13 +292,14 @@ function PickDialog({
         </Button>
       }
     >
-      <div className="grid gap-2 py-1">
+      <div key="pick" className="pb-fade grid gap-2 py-1">
         {candidates.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t.tags.mergeNone}</p>
         ) : (
           <>
             <Input
               type="search"
+              data-ghost-text=""
               autoFocus
               autoComplete="off"
               value={search}

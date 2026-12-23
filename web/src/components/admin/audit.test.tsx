@@ -312,7 +312,7 @@ describe('the filters of the audit log page', () => {
 
     it('is in the console column, which uses the room of a wide window', async () => {
       await open('/admin/audit')
-      expect(document.querySelector('main')!.className).toContain(ADMIN_MAX)
+      expect(document.querySelector('[data-slot="admin-main"]')!.className).toContain(ADMIN_MAX)
     })
 
     it('opens a drawer with every field, the detail as JSON and the identifiers, and narrows to its actor or target', async () => {

@@ -491,6 +491,7 @@ export const zhCN = {
     back: '返回',
     preparing: '正在准备页面…',
     unavailable: '此窗口无法打印。请在 Safari 中打开此页，然后打印或存为 PDF。',
+    unavailableInApp: 'App 暂时无法打印。请在浏览器中打开此页，然后打印或存为 PDF。',
     loadFailed: '无法加载要打印的页面',
     savedVersion: '正在打印已保存的版本',
     copyLink: '复制链接',
@@ -546,7 +547,8 @@ export const zhCN = {
       icon: '图标 颜色 表情 符号',
       cover: '封面 横幅 头图 题图 图片 照片',
       width: '宽度 页宽 铺满 全宽 加宽 版面 栏宽',
-      export: '导出 下载 保存 另存为 pdf 打印 markdown html',
+      export: '导出 下载 保存 另存为 markdown html',
+      print: 'pdf 打印',
       move: '移动 文件夹 移到 转移',
       delete: '删除 移除 垃圾 丢弃',
     },
@@ -838,6 +840,7 @@ export const zhCN = {
     settings: '空间设置…',
     newTitle: '新建空间',
     renameTitle: '重命名空间',
+    made: (name: string) => `已创建空间「${name}」`,
     nameLabel: '空间名称',
     nameHelp: '1 到 80 个字符。',
     nameInvalid: '名称需要 1 到 80 个字符',
@@ -901,6 +904,7 @@ export const zhCN = {
     noMatch: '没有匹配的组织',
     current: '当前',
     failed: '无法切换组织',
+    notRemembered: '已切换，但未能保存此次选择。下次打开 PetalBook 时，可能会进入之前的组织。',
     handoffFailed: '无法在该组织自己的地址上打开',
     locked: '需要验证',
   },
@@ -1308,6 +1312,7 @@ export const zhCN = {
   },
   roles: { admin: '管理员', member: '成员', owner: '所有者', editor: '可编辑', viewer: '只读' },
   auth: {
+    otherPerson: (name: string) => `已在另一个标签页中登录其他账号。此标签页现在显示「${name}」的内容。`,
     username: '用户名',
     usernameHelp: '2 到 32 个字符：小写字母、数字和 . _ -，以字母或数字开头',
     name: '显示名称',
@@ -1804,7 +1809,10 @@ export const zhCN = {
     tooLarge: (name: string, size: string, limit: string) =>
       `「${name}」为 ${size}，超过 ${limit} 的导入上限，未发送。`,
     failed: '导入失败',
-    leaveWhileRunning: '导入尚未完成。现在离开，剩余的文件将不会导入。确定离开吗？',
+    leaveWhileRunning:
+      '导入尚未完成。现在离开将中断导入：已导入的文件会保留，正在发送的文件可能已导入，也可能未导入，其余文件不会导入。确定离开吗？',
+    interrupted:
+      '导入已中断。已导入的文件会保留，正在发送的文件可能已导入，也可能未导入，其余文件未导入。重新导入前，请先查看空间中的页面。',
     failedAfter: (done: number, total: number) => `前 ${done} 个文件（共 ${total} 个）已导入，其余文件未导入。`,
     doneTitle: '导入完成',
     totals: (pages: number, files: number) => `${pages} 个页面，${files} 个附件`,

@@ -17,6 +17,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/osfile"
 )
 
 // The person's own repository (docs/design/local-spaces.md, "Your own
@@ -99,7 +100,8 @@ type RemoteOptions struct {
 	// either way (DefaultSyncJitter when 0; negative for none).
 	Jitter float64
 	// FinalDeadline bounds the last sync of a space that is being closed
-	// (DefaultFinalDeadline when 0).
+	// (DefaultFinalDeadline when 0). A move of the files that has begun by then
+	// is let end (space.Sync).
 	FinalDeadline time.Duration
 	// NetTimeout bounds each Git command that talks to the repository (the
 	// space's default when 0).
@@ -397,6 +399,9 @@ func (r *RemoteService) note(ctx context.Context, id string, sp *space.Space, re
 		if rec.code == space.SyncOffline {
 			state = SyncOffline
 		}
+		if soon := now.Add(time.Minute); rec.code == space.SyncBusy && rec.due.After(soon) {
+			rec.due = soon // another git is at work, or a dead one's lock is not old enough yet; nothing goes over the network for it
+		}
 		rec.failedAt = now
 		rec.paused = !retryable(rec.code)
 	} else {
@@ -605,7 +610,8 @@ func (r *RemoteService) SyncNow(ctx context.Context, id string, sp *space.Space)
 }
 
 // CloseSpace is what the manager closes a space with: a last sync of a
-// connected one, with a short deadline (skipped when the repository could not
+// connected one, with a short deadline (which a git that is moving the files by
+// then outlasts, see space.Sync; skipped when the repository could not
 // be reached a moment ago, so a closed laptop lid does not make shutting down
 // slow), then the space's own Close, which commits what is pending.
 func (r *RemoteService) CloseSpace(sp *space.Space) error {
@@ -718,7 +724,7 @@ func (r *RemoteService) Join(ctx context.Context, name, inbox string, req Connec
 	}
 	e, err := r.opt.Service.CreateFrom(ctx, name, inbox, func(ctx context.Context, id, root string) (string, error) {
 		cred := gitstore.Token{Username: req.Username, URL: cfg.URL, Get: func() (string, error) { return req.Token, nil }}
-		repo := gitstore.Open(gitstore.Options{Dir: root, Cred: cred, NetTimeout: r.opt.NetTimeout, AllowUnsafe: r.opt.AllowLocal})
+		repo := gitstore.Open(gitstore.Options{Dir: root, Cred: cred, NetTimeout: r.opt.NetTimeout, AllowUnsafe: r.opt.AllowLocal, Flush: true})
 		if err := repo.Init(ctx, DefaultBranch); err != nil {
 			return "", scrubTok(err)
 		}
@@ -740,7 +746,17 @@ func (r *RemoteService) Join(ctx context.Context, name, inbox string, req Connec
 		if tip == "" {
 			return "", &space.SyncError{Code: space.SyncNoBranch, Msg: "the repository has no such branch"}
 		}
+		files, err := repo.TrackedFiles(ctx, tip)
+		if err != nil {
+			return "", scrubTok(err)
+		}
 		if err := repo.ResetHard(ctx, tip); err != nil {
+			return "", scrubTok(err)
+		}
+		// Nothing notes this move: a crash before the space is registered leaves a
+		// folder nobody uses. Once it is, a file that is not there is one the
+		// person deleted, so all are on the disk before.
+		if err := errors.Join(repo.FlushFiles(ctx, files, false), osfile.SyncDir(filepath.Dir(root))); err != nil {
 			return "", scrubTok(err)
 		}
 		if _, err := os.Stat(filepath.Join(root, ".petalbook", "space.yml")); err == nil {

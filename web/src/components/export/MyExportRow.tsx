@@ -22,6 +22,7 @@ import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { tmx } from '@/i18n/myExports'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal } from '@/components/ui/motion'
 
 const TONE: Record<MyExport['state'], StatusTone> = {
   queued: 'neutral',
@@ -101,13 +102,13 @@ export function MyExportRow({
           ))}
         </p>
         {!account && !item.space.open && <p className="mt-1 text-xs text-muted-foreground">{tmx.spaceGone}</p>}
-        {item.state === 'failed' && item.error !== '' && (
+        <Reveal open={item.state === 'failed' && item.error !== ''}>
           <p className="mt-1 text-xs text-destructive [overflow-wrap:anywhere]" data-slot="reason">
             {tmx.reason(item.error)}
           </p>
-        )}
+        </Reveal>
         {item.warnings.length > 0 && (
-          <details className="mt-1 text-xs text-muted-foreground" data-slot="warnings">
+          <details className="pb-fade mt-1 text-xs text-muted-foreground" data-slot="warnings">
             <summary className="cursor-pointer touch-hit-y">{tmx.warnings(item.warnings.length)}</summary>
             <ul className="mt-1 list-disc space-y-0.5 pl-5">
               {item.warnings.map((w, i) => (
@@ -119,7 +120,7 @@ export function MyExportRow({
           </details>
         )}
       </div>
-      <StatusDot tone={TONE[item.state]} className="shrink-0 text-xs">
+      <StatusDot key={item.state} tone={TONE[item.state]} className="pb-fade shrink-0 text-xs">
         {tmx.state[item.state] ?? item.state}
       </StatusDot>
       <div
@@ -128,7 +129,7 @@ export function MyExportRow({
         aria-label={account ? tmx.accountData : item.space.name}
       >
         {item.state === 'ready' && (
-          <Button render={<a href={myExportUrl(item.id)} download data-export-download />}>
+          <Button className="pb-fade" render={<a href={myExportUrl(item.id)} download data-export-download />}>
             <Download aria-hidden="true" />
             {tmx.download}
           </Button>

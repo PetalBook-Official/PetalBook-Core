@@ -5,7 +5,7 @@ import { adminApi, reportCopyUrl, reportFileUrl, useReport, useReportChange } fr
 import { CARD_EDGE } from '@/lib/density'
 import { keys } from '@/api/hooks'
 import { REPORT_NOTE_MAX, type ReportCopy, type ReportDetail } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
@@ -399,7 +399,7 @@ function Withdraw({ id, onClose }: { id: string; onClose: () => void }) {
             {tra.close.counter(n, REPORT_NOTE_MAX)}
           </p>
         </div>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={onClose}>
             {tra.close.cancel}

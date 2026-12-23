@@ -21,12 +21,13 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useFeature } from '@/lib/features'
-import { HOME_TENANT } from '@/lib/currentTenant'
+import { HOME_TENANT, keepMadeFor } from '@/lib/currentTenant'
 import { formatBytes } from '@/lib/bytes'
 import { viewAsId } from '@/lib/viewAs'
 import { tfb } from '@/i18n/feedback'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Radio } from '@/components/ui/radio'
+import { Reveal } from '@/components/ui/motion'
 
 // "Send feedback" (docs/api.md, "Feedback"): a small dialog, a bottom sheet on a phone. Everything the person types or
 // sees here is plain text; what is sent is exactly what the dialog shows (the page's path without query or fragment,
@@ -243,6 +244,8 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
     if (!ready) return
     setError('')
     setPending(true)
+    // Both requests are the person's and for the organization it was written in, whatever changes during the upload.
+    const madeFor = keepMadeFor()
     let uploading = false
     try {
       let screenshot: string | undefined
@@ -250,7 +253,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
         if (uploaded.current?.file === file) screenshot = uploaded.current.id
         else {
           uploading = true
-          screenshot = (await api.uploadFeedbackScreenshot(file)).id
+          screenshot = (await madeFor(() => api.uploadFeedbackScreenshot(file))).id
           uploaded.current = { file, id: screenshot }
           uploading = false
         }
@@ -269,7 +272,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
           : {}),
         ...(screenshot ? { screenshot } : {}),
       }
-      await api.sendFeedback(input)
+      await madeFor(() => api.sendFeedback(input))
       toast.success(tfb.sent)
       onDone()
     } catch (err) {
@@ -283,7 +286,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
 
   const unknown = tfb.diagnostics.unknown
   return (
-    <form onSubmit={(e) => void submit(e)} className="grid min-w-0 gap-4" data-slot="feedback-form">
+    <form onSubmit={(e) => void submit(e)} className="flex min-w-0 flex-col gap-4" data-slot="feedback-form">
       <DialogHeader>
         <DialogTitle>{tfb.title}</DialogTitle>
         <DialogDescription>{tfb.description}</DialogDescription>
@@ -331,12 +334,12 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
         <code className="min-w-0 rounded bg-muted px-2 py-1 text-xs break-all">{page}</code>
       </div>
 
-      <div className="grid min-w-0 gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11">
           <Checkbox checked={diagnostics} onChange={(e) => setDiagnostics(e.target.checked)} />
           {tfb.diagnostics.label}
         </label>
-        {diagnostics && (
+        <Reveal open={diagnostics}>
           <div className="grid min-w-0 gap-1.5 rounded-lg border p-3 text-xs" data-slot="feedback-diagnostics">
             <p className="text-muted-foreground">{tfb.diagnostics.help}</p>
             <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
@@ -348,16 +351,16 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
               <dd className="break-words">{facts.language || unknown}</dd>
             </dl>
           </div>
-        )}
+        </Reveal>
       </div>
 
-      <div className="grid min-w-0 gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11">
           <Checkbox checked={shotOn} onChange={(e) => setShotOn(e.target.checked)} />
           {tfb.screenshot.label}
         </label>
-        {shotOn && (
-          <div className="grid min-w-0 gap-2 rounded-lg border p-3" data-slot="feedback-screenshot">
+        <Reveal open={shotOn}>
+          <div className="flex min-w-0 flex-col gap-2 rounded-lg border p-3" data-slot="feedback-screenshot">
             <p className="text-xs text-muted-foreground">{tfb.screenshot.help}</p>
             <input
               ref={fileInput}
@@ -369,7 +372,7 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
               onChange={(e) => choose(e.target.files?.[0])}
             />
             {file ? (
-              <div className="flex min-w-0 items-center gap-3">
+              <div className="pb-fade flex min-w-0 items-center gap-3">
                 {preview && (
                   <img
                     src={preview}
@@ -395,16 +398,18 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="justify-self-start"
+                className="self-start"
                 onClick={() => fileInput.current?.click()}
               >
                 <ImagePlus aria-hidden="true" />
                 {tfb.screenshot.choose}
               </Button>
             )}
-            <FormMessage>{fileError}</FormMessage>
+            <Reveal open={!!fileError}>
+              <FormMessage>{fileError}</FormMessage>
+            </Reveal>
           </div>
-        )}
+        </Reveal>
       </div>
 
       {link && (
@@ -412,13 +417,15 @@ function FeedbackForm({ onDone }: { onDone: () => void }) {
           href={link}
           target="_blank"
           rel="noopener noreferrer"
-          className="min-h-6 justify-self-start text-sm text-brand underline underline-offset-4 touch-hit-y"
+          className="pb-fade min-h-6 self-start text-sm text-brand underline underline-offset-4 touch-hit-y"
         >
           {tfb.publicLink}
         </a>
       )}
 
-      <FormMessage>{error}</FormMessage>
+      <Reveal open={!!error}>
+        <FormMessage>{error}</FormMessage>
+      </Reveal>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           {tfb.cancel}

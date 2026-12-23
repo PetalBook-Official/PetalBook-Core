@@ -16,7 +16,7 @@ import {
 } from '@/api/admin'
 import { K } from '@/api/settingsFold'
 import type { CreatedTenant, Tenant } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton, StackSkeleton } from '@/components/skeletons'
 import { AdminPageActions } from './AdminPageHeader'
@@ -41,6 +41,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
+import { Arrive } from '@/components/ui/motion'
 import { adminPath, adminTenantPath } from '@/lib/urls'
 import { useTablePrefs } from '@/lib/tablePrefs'
 import { useServerOrigin } from '@/lib/publicAddress'
@@ -399,7 +400,7 @@ function CreateDialog({ onClose, onMade }: { onClose: () => void; onMade: (t: Cr
             <DialogTitle>{tl.createTitle}</DialogTitle>
             <DialogDescription>{tl.createHelp}</DialogDescription>
           </DialogHeader>
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
           <Field
             label={tl.nameLabel}
             help={tl.nameHelp}
@@ -482,7 +483,7 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
   }
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
+      <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
       <form onSubmit={save} className="grid items-start gap-3 @xl:grid-cols-2">
         <Field label={tl.nameLabel} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
         <Field
@@ -633,7 +634,7 @@ export function TenantPlanBlock({ tenant }: { tenant: Tenant }) {
         <h4 className="text-sm font-medium">{tp.label}</h4>
         <p className="text-xs text-muted-foreground">{tt.plans.help}</p>
       </div>
-      <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
+      <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
       {capability.dialog}
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid min-w-0 flex-1 basis-48 gap-1.5 @xl:max-w-xs">
@@ -674,39 +675,45 @@ export function TenantPlanBlock({ tenant }: { tenant: Tenant }) {
               </DialogDescription>
             </DialogHeader>
             <p className="text-sm">{tp.changeHelp}</p>
-            {sheet.isPending ? (
-              <p className="text-sm text-muted-foreground" role="status" data-slot="rules-loading">
-                {tp.rulesLoading}
-              </p>
-            ) : sheet.isError ? (
-              <p className="text-sm text-danger-text" role="alert" data-slot="rules-failed">
-                {tp.rulesFailed}
-              </p>
-            ) : manual.length === 0 ? (
-              <p className="text-sm text-muted-foreground" data-slot="nothing-to-clear">
-                {tp.nothingToClear}
-              </p>
-            ) : (
-              <div className="grid gap-1.5" data-slot="to-clear">
-                <p className="text-sm font-medium">{tp.willClear}</p>
-                <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto rounded-lg border text-sm">
-                  {manual.map(({ s, rule }) => (
-                    <li key={s.key} className={`grid gap-0.5 px-3 py-2 ${CARD_EDGE}`} data-key={s.key}>
-                      <span className="[overflow-wrap:anywhere]">{nameOf(s.key)}</span>
-                      <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                        {[
-                          rule!.value === null || rule!.value === undefined ? '' : showValue(s, rule!.value),
-                          lowerText(s, rule!.lower),
-                          windowText(rule!.from, rule!.until),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            <Arrive
+              waiting={
+                sheet.isPending && (
+                  <p className="text-sm text-muted-foreground" role="status" data-slot="rules-loading">
+                    {tp.rulesLoading}
+                  </p>
+                )
+              }
+            >
+              {sheet.isError ? (
+                <p className="text-sm text-danger-text" role="alert" data-slot="rules-failed">
+                  {tp.rulesFailed}
+                </p>
+              ) : manual.length === 0 ? (
+                <p className="text-sm text-muted-foreground" data-slot="nothing-to-clear">
+                  {tp.nothingToClear}
+                </p>
+              ) : (
+                <div className="grid gap-1.5" data-slot="to-clear">
+                  <p className="text-sm font-medium">{tp.willClear}</p>
+                  <ul className="max-h-56 divide-y divide-border/60 overflow-y-auto rounded-lg border text-sm">
+                    {manual.map(({ s, rule }) => (
+                      <li key={s.key} className={`grid gap-0.5 px-3 py-2 ${CARD_EDGE}`} data-key={s.key}>
+                        <span className="[overflow-wrap:anywhere]">{nameOf(s.key)}</span>
+                        <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                          {[
+                            rule!.value === null || rule!.value === undefined ? '' : showValue(s, rule!.value),
+                            lowerText(s, rule!.lower),
+                            windowText(rule!.from, rule!.until),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </Arrive>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAsking(false)}>
                 {tl.cancel}

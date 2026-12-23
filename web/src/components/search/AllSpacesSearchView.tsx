@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { FileText } from 'lucide-react'
 import { TagColorsScope } from '@/components/TagChip'
+import { Arrive, Rows } from '@/components/ui/motion'
 import { TopBar } from '@/components/layout/TopBar'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { spaceUrls } from '@/lib/urls'
@@ -27,35 +28,42 @@ export function AllSpacesSearchView({ q, switcher }: { q: string; switcher: Reac
             <p className="px-2 py-10 text-center text-sm text-muted-foreground">
               {t.fmt.labeled(t.search.failed, all.query.error.message)}
             </p>
-          ) : all.on && all.query.isPending ? (
-            <p className="px-2 py-10 text-center text-sm text-muted-foreground">{t.search.loading}</p>
           ) : (
-            <>
-              {all.groups.map((g) => (
-                <section key={g.space.id} aria-label={g.space.name} data-slot="search-group">
-                  <GroupHeading group={g} />
-                  <ul className={ROW_LIST}>
-                    {g.items.map((p) => (
-                      <li key={p.id} className={`${ROW} ${ROW_FOUND}`}>
-                        <Link to={spaceUrls(g.space.id).page(p.id)} className={ROW_LINK}>
-                          <span className={ROW_ICON}>
-                            <FileText />
-                          </span>
-                          <FoundText page={p} query={q} />
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                  <MoreInSpace group={g} q={q.trim()} />
-                </section>
-              ))}
+            <Arrive
+              waiting={
+                all.on &&
+                all.query.isPending && (
+                  <p className="px-2 py-10 text-center text-sm text-muted-foreground">{t.search.loading}</p>
+                )
+              }
+            >
+              <Rows as="div">
+                {all.groups.map((g) => (
+                  <section key={g.space.id} aria-label={g.space.name} data-slot="search-group">
+                    <GroupHeading group={g} />
+                    <Rows className={ROW_LIST}>
+                      {g.items.map((p) => (
+                        <li key={p.id} className={`${ROW} ${ROW_FOUND}`}>
+                          <Link to={spaceUrls(g.space.id).page(p.id)} className={ROW_LINK}>
+                            <span className={ROW_ICON}>
+                              <FileText />
+                            </span>
+                            <FoundText page={p} query={q} />
+                          </Link>
+                        </li>
+                      ))}
+                    </Rows>
+                    <MoreInSpace group={g} q={q.trim()} />
+                  </section>
+                ))}
+              </Rows>
               {all.groups.length === 0 && (
                 <p className="px-2 py-10 text-center text-sm text-muted-foreground">
                   <AllSpacesEmpty state={all} />
                 </p>
               )}
               <AllSpacesFooter state={all} />
-            </>
+            </Arrive>
           )}
         </div>
       </TagColorsScope>

@@ -16,12 +16,14 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { useToldByToast } from '@/components/layout/useSpaceState'
 import { fieldChoices, refusedPagesOf } from '@/lib/bulk'
 import { errorMessage } from '@/api/hooks'
 import { t } from '@/i18n'
 import { tbk } from '@/i18n/bulk'
 import { RefusedPages } from './RefusedPages'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Reveal } from '@/components/ui/motion'
 
 const OTHER = '\u0000other'
 
@@ -42,6 +44,7 @@ export default function SetFieldDialog({
   onClose: () => void
 }) {
   const batch = useBatchPages()
+  const { told } = useToldByToast()
   const choices = useMemo(() => fieldChoices(type), [type])
   const [pick, setPick] = useState<string>(choices[0]?.key ?? OTHER)
   const [otherKey, setOtherKey] = useState('')
@@ -75,6 +78,7 @@ export default function SetFieldDialog({
       onDone()
       onClose()
     } catch (e) {
+      if (told(e, tbk.failed)) return
       const named = refusedPagesOf(e)
       if (named.length > 0) setRefused(named)
       else toast.error(t.fmt.labeled(tbk.failed, errorMessage(e, '')))
@@ -85,7 +89,7 @@ export default function SetFieldDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <form
-          className="grid gap-3"
+          className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault()
             void submit()
@@ -157,7 +161,7 @@ export default function SetFieldDialog({
             />
             {tbk.removeField}
           </label>
-          {refused && <RefusedPages pages={refused} nameOf={nameOf} />}
+          <Reveal open={!!refused}>{refused && <RefusedPages pages={refused} nameOf={nameOf} />}</Reveal>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {tbk.cancel}

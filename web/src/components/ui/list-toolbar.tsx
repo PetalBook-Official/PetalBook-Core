@@ -66,6 +66,7 @@ export function ListToolbar({
           />
           <Input
             type="search"
+            data-ghost-text=""
             value={search.value}
             onChange={(e) => search.onChange(e.target.value)}
             placeholder={search.placeholder}

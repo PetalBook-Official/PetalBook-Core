@@ -13,6 +13,7 @@ import { isIconColor } from '@/lib/icons/colors'
 import { isIconName } from '@/lib/icons/useIcons'
 import { tp } from '@/i18n/people'
 import { SettingsSection } from './SettingsParts'
+import { Reveal, Swap } from '@/components/ui/motion'
 
 const say = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback)
 
@@ -62,13 +63,15 @@ export function SpaceIconSection({ space, readOnly }: { space: SpaceInfo; readOn
 
   return (
     <SettingsSection title={w.title} id="space-icon-title" description={w.help}>
-      <div className="flex items-center gap-4" data-slot="space-icon-state">
-        <span className="flex size-16 shrink-0 items-center justify-center rounded-xl border bg-muted/40">
-          <SpaceMark icon={current} className="size-10" />
-        </span>
-        <p className="min-w-0 text-sm text-muted-foreground">
-          {kind === 'image' ? w.imageNow : kind === 'emoji' ? w.emojiNow : kind === 'icon' ? w.iconNow : w.none}
-        </p>
+      <div data-slot="space-icon-state">
+        <Swap on={JSON.stringify(current)} className="flex items-center gap-4">
+          <span className="flex size-16 shrink-0 items-center justify-center rounded-xl border bg-muted/40">
+            <SpaceMark icon={current} className="size-10" />
+          </span>
+          <p className="min-w-0 text-sm text-muted-foreground">
+            {kind === 'image' ? w.imageNow : kind === 'emoji' ? w.emojiNow : kind === 'icon' ? w.iconNow : w.none}
+          </p>
+        </Swap>
       </div>
       {readOnly ? (
         <p className="text-sm text-muted-foreground">{w.readOnly}</p>
@@ -107,7 +110,9 @@ export function SpaceIconSection({ space, readOnly }: { space: SpaceInfo; readOn
           />
         </>
       )}
-      <FormMessage>{problem}</FormMessage>
+      <Reveal open={!!problem}>
+        <FormMessage>{problem}</FormMessage>
+      </Reveal>
     </SettingsSection>
   )
 }

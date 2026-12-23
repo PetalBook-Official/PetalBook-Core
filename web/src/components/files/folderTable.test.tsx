@@ -160,7 +160,7 @@ describe('the folder as a table', () => {
     await open()
     const star = document.querySelector<HTMLElement>('tr[data-row^="p:"] [data-slot="row-star"]')!
     expect(star.className).toMatch(/opacity-0/)
-    expect(star.className).toMatch(/duration-150/)
+    expect(star.className).toMatch(/duration-fast/)
     expect(star.className).toMatch(/transition-opacity/)
     expect(star.className).toMatch(/group-hover\/row:opacity-100/)
     expect(star.className).toMatch(/pointer-coarse:opacity-40/)
@@ -199,7 +199,8 @@ describe('the folder as a table', () => {
     expect(readPrefs('files:Notes')).toMatchObject({ hidden: ['subtitle'], custom: true })
     expect(prefsStore()).toBe(store)
     expect(Object.keys(kept)).toEqual(['pb.table.files:Notes'])
-    expect(localStorage.length).toBe(0)
+    // Nothing but the name of who is signed in (api/client).
+    expect(Object.keys(localStorage).filter((k) => k !== 'pb.signedIn')).toEqual([])
     expect(m!.requests.some((r) => r.method !== 'GET' && /prefs/.test(r.url))).toBe(false)
   })
 })

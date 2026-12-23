@@ -543,6 +543,9 @@ func TestRemoteClosingDoesALastPush(t *testing.T) {
 			clock.Store(time.Now().UnixNano())
 			e := remoteEngine(t, dataDir(t), nil, func(c *serveConfig) {
 				c.syncEvery = 0 // the timer would do it, so it is off
+				// What is asked is that it pushes, not how fast: with the usual five
+				// seconds a slow runner leaves the push to the next open, as it should.
+				c.syncFinal = time.Minute
 				if how == "idle" {
 					c.spaceIdle, c.spaceTick = idle, 20*time.Millisecond
 					c.now = func() time.Time { return time.Unix(0, clock.Load()) }
@@ -567,6 +570,81 @@ func TestRemoteClosingDoesALastPush(t *testing.T) {
 				out, err := exec.Command("git", "-C", bare, "ls-tree", "--name-only", "main").Output()
 				return err == nil && strings.Contains(string(out), "Last words")
 			})
+		})
+	}
+}
+
+// hasFile says whether the repository has a file with the text in its name.
+func hasFile(bare, name string) bool {
+	out, err := exec.Command("git", "-C", bare, "ls-tree", "--name-only", "main").Output()
+	return err == nil && strings.Contains(string(out), name)
+}
+
+// holdGit has git stop in root when it writes the file, until goOn is called.
+func holdGit(t *testing.T, root, file string) (reached func() bool, goOn func()) {
+	t.Helper()
+	dir := filepath.Join(root, ".git")
+	gitIn(t, root, "config", "filter.hold.smudge", "touch .git/held; while [ ! -e .git/go-on ]; do sleep 0.05; done; cat")
+	if err := os.MkdirAll(filepath.Join(dir, "info"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "info", "attributes"), []byte(file+" filter=hold\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	goOn = func() { os.WriteFile(filepath.Join(dir, "go-on"), nil, 0o644) }
+	t.Cleanup(goOn) // whatever fails, that git ends
+	return func() bool { _, err := os.Stat(filepath.Join(dir, "held")); return err == nil }, goOn
+}
+
+// Git is moving the files of one space when the engine is told to stop: it is
+// let end, and the other spaces are closed meanwhile, with their last sync.
+func TestStoppingWhileFilesAreMoved(t *testing.T) {
+	for _, by := range []string{"the last sync", "the timer"} {
+		t.Run(by, func(t *testing.T) {
+			bare1, bare2 := bareRepo(t), bareRepo(t)
+			dir := dataDir(t)
+			e := remoteEngine(t, dir, nil, func(c *serveConfig) {
+				c.syncEvery = 0
+				c.syncFinal = time.Minute // as in TestRemoteClosingDoesALastPush
+				if by == "the timer" {
+					c.syncEvery, c.syncTick = 150*time.Millisecond, 20*time.Millisecond
+				}
+			})
+			long, other := e.newSpace("Long"), e.newSpace("Other")
+			reached, goOn := holdGit(t, long.Path, "Elsewhere.md")
+			e.call("PUT", "/api/spaces/"+long.ID+"/remote", putBody(bare1), 200)
+			e.call("PUT", "/api/spaces/"+other.ID+"/remote", putBody(bare2), 200)
+			w := filepath.Join(t.TempDir(), "w")
+			gitIn(t, filepath.Dir(w), "clone", "--quiet", bare1, "w")
+			gitIn(t, w, "checkout", "--quiet", "-B", "main")
+			os.WriteFile(filepath.Join(w, "Elsewhere.md"), []byte("---\nid: 01ABCDEFGH\ntitle: Elsewhere\n---\nfrom elsewhere\n"), 0o644)
+			gitIn(t, w, "add", "-A")
+			gitIn(t, w, "commit", "--quiet", "-m", "elsewhere")
+			gitIn(t, w, "push", "--quiet", "origin", "main")
+			if by == "the timer" {
+				waitFor(t, "git to move the files", reached)
+			}
+			e.writePage(other.ID, "Last words")
+			stopped := make(chan error, 1)
+			go func() { stopped <- e.stop() }()
+			waitFor(t, "git to move the files", reached)
+			waitFor(t, "the other space to close", func() bool { return hasFile(bare2, "Last words") })
+			select {
+			case err := <-stopped:
+				t.Fatalf("stopped (%v) while files were moved", err)
+			default:
+			}
+			goOn()
+			if err := <-stopped; err != nil {
+				t.Fatal(err)
+			}
+			if out := gitIn(t, long.Path, "status", "--porcelain"); out != "" {
+				t.Errorf("the files are half moved:\n%s", out)
+			}
+			e = remoteEngine(t, dir, nil)
+			if !hasTitle(e.pageTitles(long.ID), "Elsewhere") {
+				t.Error("the page is not there")
+			}
 		})
 	}
 }

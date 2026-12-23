@@ -321,8 +321,7 @@ func uploadPackForm(args []string) (advertise, ok bool) {
 var errDestructive = errors.New("refusing a git command that could rewrite or delete history")
 
 // allowedConfigKeys are the only "-c key=value" settings passed by callers.
-// added: core.fsync, for the commit a device is about to send (Repo.CommitOn):
-// it has to be there after a power cut.
+// core.fsync is for what has to be there after a power cut (Options.Flush).
 var allowedConfigKeys = map[string]bool{"commit.gpgsign": true, "core.splitindex": true, "safe.directory": true, "core.quotepath": true, "core.autocrlf": true, "core.fsync": true}
 
 // lockingWrites are the commands that write the index, a ref or the
@@ -335,6 +334,13 @@ var allowedConfigKeys = map[string]bool{"commit.gpgsign": true, "core.splitindex
 var lockingWrites = map[string]bool{
 	"update-ref": true, "update-index": true, "reset": true, "checkout": true, "read-tree": true,
 	"rm": true, "add": true, "merge": true, "config": true, "remote": true, "init": true,
+}
+
+// flushes are the commands that write objects, the index or branches, and that
+// put them on the disk for Options.Flush.
+var flushes = map[string]bool{
+	"add": true, "update-index": true, "write-tree": true, "commit-tree": true, "hash-object": true, "mktree": true,
+	"fetch": true, "update-ref": true, "reset": true, "checkout": true, "read-tree": true, "rm": true, "merge": true,
 }
 
 // Subcommand returns the git subcommand of a command line and its arguments,
@@ -389,6 +395,7 @@ func subcommand(args []string) (string, []string) {
 //	             of those paths (never the whole tree).
 //	cat-file     --batch: read many blobs of the history in one process.
 //	checkout     --pathspec-from-file=- ...: restore the files of a discarded change in one command.
+//	reset        --pathspec-from-file=- ...: the index of these files only (Repo.ResetIndex).
 //	diff         --cached/--name-status/-z/--no-renames/-M: what a commit changed, and what
 //	             moved between two commits (the index update after a pull).
 //	fetch        --no-tags: fetch only the branch, not every tag of the remote.
@@ -436,6 +443,10 @@ func subcommand(args []string) (string, []string) {
 //	             adds files to an attachment repository, or takes a space's attachments
 //	             out of its repository, is built without a work tree or an index.
 //	cat-file blob <id>: the contents of a file fetched by its id, copied to the cache.
+//	cat-file --filters --path=<path> <id>, hash-object --stdin-paths without
+//	             --no-filters: what a checkout would write for a file, and what
+//	             an add would take of it, to tell what a checkout that was cut
+//	             short wrote from an edit. They run the filters a checkout runs.
 //
 //	merge-base <a> <b> (no options), ls-tree -z <commit> -- <paths>, commit-tree
 //	             with two -p parents, and diff --raw: the merge of a space's own
@@ -489,7 +500,7 @@ var allowedOptions = map[string][]string{
 	"check-attr":   {"-z", "--stdin"},
 	"version":      {},
 	"for-each-ref": {"--format=*"},
-	"reset":        {"--quiet", "--hard"},
+	"reset":        {"--quiet", "--hard", "--pathspec-from-file=-", "--pathspec-file-nul"},
 	"rev-list":     {"--count", "--left-right", "--not", "--objects", "--missing=print", "--all", "--parents", "--"},
 	"rev-parse":    {"--is-inside-work-tree", "--abbrev-ref", "--absolute-git-dir", "--show-prefix", "--revs-only", "--verify", "--quiet", "--short"},
 	"status":       {"--porcelain", "-z", "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all", "--ignored"},
@@ -680,6 +691,13 @@ func refuseDestructive(args []string) error {
 		if !ok {
 			return fmt.Errorf("%w: commit-tree %s", errDestructive, strings.Join(rest, " "))
 		}
+	case "cat-file":
+		// --filters runs a program, one that a checkout runs too: only for one
+		// file, in exactly the form of CatCheckedOut.
+		if len(rest) == 3 && rest[0] == "--filters" && strings.HasPrefix(rest[1], "--path=") && hexRe.MatchString(rest[2]) {
+			return nil
+		}
+		fallthrough
 	default:
 		for i := 0; i < len(rest); i++ {
 			a := rest[i]

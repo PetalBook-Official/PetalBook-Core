@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	mrand "math/rand/v2"
 	"net/http"
 	"os"
@@ -69,7 +70,8 @@ type Options struct {
 	// CommitDelay how long after a commit here it asks.
 	Interval, CommitDelay time.Duration
 	Jitter                float64
-	// Final bounds the last sending when the service closes.
+	// Final bounds the last sending when the service closes. A move of the
+	// files that has begun by then is let end.
 	Final time.Duration
 	// CacheLimit bounds the attachments kept of an account, in bytes.
 	CacheLimit int64
@@ -1214,7 +1216,11 @@ func (s *Service) finish(id string, err error) {
 		}
 		return
 	}
-	c.due = now.Add(max(wait, backoff(s.opt.Interval, c.fails)))
+	again := backoff(s.opt.Interval, c.fails)
+	if c.halfway {
+		again = s.opt.Interval // nobody can write until it is put right, which needs no server
+	}
+	c.due = now.Add(max(wait, again))
 	c.fails++
 	s.log.Warn("a copy did not sync", "space", id, "error", c.failed)
 }
@@ -1537,13 +1543,21 @@ func (s *Service) syncNow(ctx context.Context, a *account, r row) error {
 // lost when the time is too short, the next start goes on.
 func (s *Service) Close(ctx context.Context) {
 	// What was saved in the last seconds is in no commit yet, and goes too.
-	s.opt.Manager.EachOpen(func(e spaces.Entry, sp *space.Space) {
-		if e.IsCopy() {
-			if err := sp.Flush(); err != nil {
-				s.log.Warn("the last changes of a copy are not in a commit yet", "space", e.ID, "error", err)
-			}
+	// One is held at a time: a commit waits for a git that is moving the files,
+	// and no other space is to be kept from closing by that.
+	s.mu.Lock()
+	ids := slices.Sorted(maps.Keys(s.copies))
+	s.mu.Unlock()
+	for _, id := range ids {
+		sp, release, ok := s.opt.Manager.AcquireOpen(id)
+		if !ok {
+			continue
 		}
-	})
+		if err := sp.Flush(); err != nil {
+			s.log.Warn("the last changes of a copy are not in a commit yet", "space", id, "error", err)
+		}
+		release()
+	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -1559,14 +1573,20 @@ func (s *Service) Close(ctx context.Context) {
 		}
 	}
 	s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, s.opt.Final)
+	// Stopped, not given a deadline: a deadline also kills a git that is moving
+	// the files (gitstore lets it end otherwise). They would be left half moved,
+	// and on Windows, where nothing asks a git to end, its locks with them: the
+	// next start could not let anybody write until those are old.
+	sending, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
+	defer context.AfterFunc(ctx, cancel)()
+	defer time.AfterFunc(s.opt.Final, cancel).Stop()
 	var wg sync.WaitGroup
 	for _, id := range last {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := s.SyncNow(ctx, id); err != nil {
+			if err := s.SyncNow(sending, id); err != nil {
 				s.log.Info("a copy was closed with changes that are not sent yet; the next start sends them", "space", id, "error", err)
 			}
 		}()

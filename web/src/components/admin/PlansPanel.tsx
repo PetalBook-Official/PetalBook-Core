@@ -3,7 +3,7 @@ import { ArrowLeft, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { useCreatePlan, useDeletePlan, usePlans, useSiteSettings, useUpdatePlan } from '@/api/admin'
 import type { Plan, PlanRule, SiteSetting } from '@/api/types'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { TableSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -199,7 +199,7 @@ function CreatePlan({ onClose, onMade }: { onClose: () => void; onMade: (slug: s
             <DialogTitle>{tp.createTitle}</DialogTitle>
             <DialogDescription>{tp.createHelp}</DialogDescription>
           </DialogHeader>
-          <FormMessage>{error}</FormMessage>
+          <FormNotice>{error}</FormNotice>
           <Field label={tp.nameLabel} value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} />
           <Field
             label={tp.slugLabel}
@@ -240,7 +240,7 @@ function DeletePlan({ plan, onClose, onDone }: { plan: Plan; onClose: () => void
           <DialogTitle>{tp.deleteTitle(plan.name)}</DialogTitle>
           <DialogDescription>{tp.deleteHelp}</DialogDescription>
         </DialogHeader>
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {tp.cancel}
@@ -396,7 +396,7 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
         </Button>
       </div>
       <SettingsSection title={plan.name} id="plan-details-heading" description={tp.detailsTitle}>
-        <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
+        <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
         <form onSubmit={saveDetails} className="grid items-start gap-3 @xl:grid-cols-2">
           <Field label={tp.nameLabel} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
           <Field
@@ -470,7 +470,7 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
               <DialogTitle className="pr-8">{tp.removeTitle(nameOf(removing))}</DialogTitle>
               <DialogDescription>{tp.removeHelp(plan.tenants)}</DialogDescription>
             </DialogHeader>
-            <FormMessage>{ruleError}</FormMessage>
+            <FormNotice>{ruleError}</FormNotice>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setRemoving(null)}>
                 {tp.cancel}

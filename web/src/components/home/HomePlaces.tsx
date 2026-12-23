@@ -31,7 +31,7 @@ function Place({
       <Link
         to={to}
         aria-label={name}
-        className="flex h-row min-w-0 items-center gap-2.5 rounded-lg bg-muted/50 px-3 text-[0.9375rem]/5 outline-none transition-colors duration-150 hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex h-row min-w-0 items-center gap-2.5 rounded-lg bg-muted/50 px-3 text-[0.9375rem]/5 outline-none transition-colors duration-fast hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <Icon aria-hidden="true" className="size-[1.125rem] shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate">{label}</span>

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { adminApi, useTenant } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { applyLogo } from '@/api/hooks'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ImagePicker } from '@/components/people/ImagePicker'
 import { OrgLogo } from '@/components/people/Avatar'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -77,7 +77,7 @@ export function TenantLogo({ tenant, name }: { tenant: string; name: string }) {
           )
         }
       />
-      <FormMessage>{problem}</FormMessage>
+      <FormNotice>{problem}</FormNotice>
     </SettingsSection>
   )
 }

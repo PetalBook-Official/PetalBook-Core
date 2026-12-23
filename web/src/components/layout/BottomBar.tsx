@@ -27,10 +27,10 @@ import { useTenant } from './TenantProvider'
 // The bar at the bottom of a phone's screen, on every page of the app: the same five entries as in the apps
 // (lib/navEntries). It takes the room under 768 px that the sidebar has beside a wider page. In a shell that draws the
 // bar itself nothing is drawn here: the shell is told what to show, and its presses do what a press here does.
-export function BottomBar({ main }: { main: HTMLElement | null }) {
+export function BottomBar() {
   const mobile = useIsMobile()
   const byShell = has('nav.bar')
-  const { active, unread, canCreate, press, roots } = useBar(mobile, main)
+  const { active, unread, canCreate, press, roots } = useBar(mobile)
   const keyboard = useKeyboardOpen()
   if (byShell)
     return <ShellBar active={active} unread={unread} canCreate={canCreate} press={press} shown={mobile && !keyboard} />
@@ -39,7 +39,7 @@ export function BottomBar({ main }: { main: HTMLElement | null }) {
 }
 
 // What the bar shows and does, whoever draws it.
-function useBar(mobile: boolean, main: HTMLElement | null) {
+function useBar(mobile: boolean) {
   const { pathname } = useLocation()
   const session = useSession().data
   const { id: space, spaces, resolving } = useActiveSpace()
@@ -52,7 +52,7 @@ function useBar(mobile: boolean, main: HTMLElement | null) {
   const signedIn = !!session?.user && session.mode === 'accounts'
   const unread = useUnreadCount(mobile && signedIn && !viewing).data ?? 0
   const active = activeEntry(pathname)
-  const go = useNavPlaces({ on: mobile, person: `${session?.user?.id ?? ''}|${tenant}`, space: space ?? '', main })
+  const go = useNavPlaces({ places: mobile, person: session?.user?.id ?? '', tenant, space: space ?? '' })
   const roots = { home: space ? urls.home() : '/', notifications: NOTIFICATIONS_PATH, me: ME_PATH }
 
   // An entry that cannot act now says why; none of them goes away.
@@ -94,7 +94,7 @@ function Bar({
       data-slot="bottom-bar"
       data-state={away ? 'away' : 'shown'}
       inert={away}
-      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-[env(safe-area-inset-right)] pb-(--safe-bottom) pl-[env(safe-area-inset-left)] backdrop-blur transition-[translate,opacity] duration-[160ms] ease-out data-[state=away]:translate-y-full data-[state=away]:opacity-0 print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--bar-h)+var(--safe-bottom))] grid-cols-5 grid-rows-[minmax(0,1fr)] border-t border-border/60 bg-background/85 pr-[env(safe-area-inset-right)] pb-(--safe-bottom) pl-[env(safe-area-inset-left)] backdrop-blur transition-[translate,opacity] duration-fast ease-out data-[state=away]:translate-y-full data-[state=away]:opacity-0 print:hidden"
     >
       {NAV_ENTRIES.map(({ id, icon }) => {
         const Icon = NAV_ICONS[icon.web]
@@ -103,14 +103,14 @@ function Bar({
         const inner = (
           <>
             <span
-              className={`relative flex items-center justify-center transition-transform duration-150 group-active/nav:scale-95 h-[22px] ${id === 'new' ? 'w-[48px] text-primary' : ''}`}
+              className={`relative flex items-center justify-center transition-transform duration-fast group-active/nav:scale-95 h-[22px] ${id === 'new' ? 'w-[48px] text-primary' : ''}`}
             >
               {id === 'new' && (
-                <span aria-hidden="true" className="absolute inset-x-0 -inset-y-[3px] rounded-full bg-primary/12" />
+                <span aria-hidden="true" className="absolute inset-x-0 -inset-y-[2px] rounded-full bg-primary/12" />
               )}
               <Icon
                 aria-hidden="true"
-                className={`size-[22px] transition-[fill-opacity] duration-150 ${on ? '[fill-opacity:0.18]' : '[fill-opacity:0]'}`}
+                className={`size-[22px] transition-[fill-opacity] duration-fast ${on ? '[fill-opacity:0.18]' : '[fill-opacity:0]'}`}
                 fill="currentColor"
                 strokeWidth={1.75}
               />
@@ -122,7 +122,7 @@ function Bar({
           </>
         )
         // The bar has its height in px and gives every entry all of it: no minimum of its own (`data-touch-free`).
-        const look = `group/nav flex min-w-0 flex-col items-center justify-center gap-[2px] outline-none transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset low:flex-row low:gap-[6px] ${on ? 'font-medium text-brand' : 'text-muted-foreground'}`
+        const look = `group/nav flex min-w-0 flex-col items-center justify-center gap-[5px] outline-none transition-colors duration-fast select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset low:flex-row low:gap-[6px] ${on ? 'font-medium text-brand' : 'text-muted-foreground'}`
         if (id === 'search' || id === 'new')
           return (
             <button
@@ -170,7 +170,7 @@ function Count({ n }: { n: number }) {
     <span
       aria-hidden="true"
       data-slot="nav-count"
-      className={`absolute -top-[4px] left-[calc(50%+3px)] flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-destructive px-[4px] text-[10px] leading-none font-medium text-white tabular-nums transition-[scale,opacity] duration-150 ${n > 0 ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}
+      className={`absolute -top-[4px] left-[calc(50%+3px)] flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-destructive px-[4px] text-[10px] leading-none font-medium text-white tabular-nums transition-[scale,opacity] duration-fast ${n > 0 ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}
     >
       {n > 0 || last > 0 ? tn.bell.count(n > 0 ? n : last) : ''}
     </span>

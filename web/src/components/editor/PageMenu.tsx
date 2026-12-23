@@ -24,6 +24,7 @@ import {
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import {
+  useCanExport,
   useCan,
   useCanFavorite,
   usePage,
@@ -40,6 +41,7 @@ import { useBarFold } from '@/components/layout/TopBar'
 import { FOLD } from '@/components/layout/topBarFold'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { failureText } from '@/lib/failure'
+import { printsHere } from '@/lib/shell'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
@@ -151,6 +153,7 @@ export function PageMenu({
   const fallback = useDefaultWidth()
   const [widthOpen, setWidthOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const canExport = useCanExport()
   const navigate = useNavigate()
   const reportable = !!useReportableSpace(space)
   const [reporting, setReporting] = useState(false)
@@ -284,13 +287,15 @@ export function PageMenu({
       hint: widthName(width ?? fallback),
       onSelect: () => setWidthOpen(true),
     },
-    export: !!data && {
-      id: 'export',
-      label: t.exporting.menu,
-      keywords: `${bothLabels((m) => m.exporting.menu)} ${bothWords('export')}`,
-      icon: <Download />,
-      onSelect: () => setExportOpen(true),
-    },
+    // (Nothing to choose from: no files, and a phone's app that does not print.)
+    export: !!data &&
+      (canExport || printsHere()) && {
+        id: 'export',
+        label: t.exporting.menu,
+        keywords: `${bothLabels((m) => m.exporting.menu)} ${bothWords('export')} ${printsHere() ? bothWords('print') : ''}`,
+        icon: <Download />,
+        onSelect: () => setExportOpen(true),
+      },
     move: !readOnly && {
       id: 'move',
       label: t.editor.move,

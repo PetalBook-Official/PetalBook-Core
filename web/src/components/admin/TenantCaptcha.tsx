@@ -6,7 +6,7 @@ import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { CaptchaProvider, TenantCaptcha as TenantCaptchaSettings, TenantCaptchaPatch } from '@/api/types'
 import { CaptchaWidget } from '@/components/auth/Captcha'
-import { Field, FormMessage } from '@/components/auth/Field'
+import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
@@ -328,7 +328,7 @@ function TryIt({ tenant, captcha }: { tenant: string; captcha: TenantCaptchaSett
               </Button>
             </div>
           </form>
-          {result && <FormMessage tone={result.tone}>{result.text}</FormMessage>}
+          <FormNotice tone={result?.tone}>{result?.text}</FormNotice>
         </>
       )}
     </SettingsSection>

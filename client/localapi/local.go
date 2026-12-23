@@ -485,7 +485,9 @@ func (l *Local) handle(rt localRoute) http.HandlerFunc {
 			return
 		}
 		PatientBody(w, r, BodyTimes{})
-		c := &Call{W: w, R: r, UserID: LocalUserID}
+		// The engine has one person, and what reaches here is theirs: a token
+		// and a view were refused above.
+		c := &Call{W: w, R: r, UserID: LocalUserID, OwnDrafts: true}
 		if rt.kind == localSpaceEntry {
 			if _, ok := l.spaces.Get(r.PathValue("space")); !ok {
 				WriteError(w, http.StatusNotFound, "not_found", "No such space.")

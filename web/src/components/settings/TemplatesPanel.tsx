@@ -46,7 +46,8 @@ import {
 import { templateMessage } from '@/lib/templateErrors'
 import { tt } from '@/i18n/templates'
 import { SettingsNote, SettingsSection } from './SettingsParts'
-import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 // The templates of the space: pages that new pages start from, and the default template of folders and of quick
 // notes. Everyone who can read the space sees them; making, changing and deleting them and setting the defaults is
@@ -55,6 +56,12 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
   const templates = useTemplates()
   // The template being edited, or `new`.
   const [open, setOpen] = useState<string | 'new' | null>(null)
+  // One just made: its form closes, and its row opens once it is in the list.
+  const [made, setMade] = useState<string | null>(null)
+  if (made !== null && templates.data?.templates.some((x) => x.name === made)) {
+    setMade(null)
+    setOpen(made)
+  }
 
   if (templates.isPending) return <SectionSkeleton />
   if (templates.isError) return <ErrorState message={tt.settings.loadFailed} onRetry={() => void templates.refetch()} />
@@ -63,11 +70,13 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
   const names = list.map((x) => x.name)
 
   return (
-    <div className={SECTION_STACK_Y}>
+    <div className={`flex flex-col ${SECTION_STACK}`}>
       <SettingsSection title={tt.settings.title} description={canManage ? tt.settings.help : tt.settings.helpReadOnly}>
         {canManage && <p className="text-xs text-muted-foreground">{tt.settings.variablesHelp}</p>}
-        {list.length === 0 && open !== 'new' && <SettingsNote>{tt.settings.none}</SettingsNote>}
-        <ul className="grid gap-2">
+        <Reveal open={list.length === 0 && open !== 'new'}>
+          <SettingsNote>{tt.settings.none}</SettingsNote>
+        </Reveal>
+        <Rows className="grid gap-2 empty:hidden">
           {list.map((tpl) => {
             const folders = foldersOf(tpl.name)
             return (
@@ -89,36 +98,43 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
                     {folders > 0 && <span>{tt.settings.folderBadge(folders)}</span>}
                   </span>
                 </button>
-                {open === tpl.name && (
-                  <div className="border-t p-3">
-                    {/* Not keyed by the rev: a save, theirs or ours, must not start the form over. */}
-                    <OneTemplate
-                      template={tpl}
-                      others={names}
-                      defaults={defaults}
-                      canManage={canManage}
-                      onClose={() => setOpen(null)}
-                    />
-                  </div>
-                )}
+                <Reveal open={open === tpl.name} edge>
+                  {open === tpl.name && (
+                    <div className="border-t p-3">
+                      {/* Not keyed by the rev: a save, theirs or ours, must not start the form over. */}
+                      <OneTemplate
+                        template={tpl}
+                        others={names}
+                        defaults={defaults}
+                        canManage={canManage}
+                        onClose={() => setOpen(null)}
+                      />
+                    </div>
+                  )}
+                </Reveal>
               </li>
             )
           })}
+        </Rows>
+        <Reveal open={open === 'new'}>
           {open === 'new' && (
-            <li className={`rounded-lg border p-3 ${CARD_EDGE}`} data-template="new">
+            <div className={`rounded-lg border p-3 ${CARD_EDGE}`} data-template="new">
               <TemplateEditor
                 template={null}
                 body=""
                 others={names}
                 defaults={defaults}
                 onClose={() => setOpen(null)}
-                onCreated={(name) => setOpen(name)}
+                onCreated={(name) => {
+                  setOpen(null)
+                  setMade(name)
+                }}
               />
-            </li>
+            </div>
           )}
-        </ul>
+        </Reveal>
         {canManage && open !== 'new' && (
-          <div>
+          <div className="pb-fade">
             <Button variant="outline" size="sm" onClick={() => setOpen('new')}>
               <Plus />
               {tt.settings.newTemplate}
@@ -412,7 +428,7 @@ function TemplateEditor({
 
   return (
     <form
-      className="grid gap-4"
+      className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault()
         void submit()
@@ -511,12 +527,12 @@ function TemplateEditor({
           {tt.settings.bodyHelp} {tt.settings.variablesHelp}
         </p>
       </div>
-      {error && (
+      <Reveal open={!!error}>
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
-      )}
-      {conflict && !isNew && (
+      </Reveal>
+      <Reveal open={conflict && !isNew}>
         <ConflictPanel
           mine={base}
           theirs={theirs}
@@ -525,7 +541,7 @@ function TemplateEditor({
           onOverwrite={() => void submit(true)}
           onCopy={() => void copyMine()}
         />
-      )}
+      </Reveal>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>{template && <DeleteTemplate template={template} defaults={defaults} onGone={onClose} />}</div>
         <div className="flex gap-2">

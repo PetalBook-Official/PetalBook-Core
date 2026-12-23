@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useConnections, useSession } from '@/api/hooks'
+import { useOutside } from '@/components/settings/useSettings'
 import { useStorageTarget } from '@/api/storageTarget'
 import { useScope } from '@/components/admin/TenantScope'
 import {
@@ -18,7 +19,7 @@ import {
 import type { GitHubInstallation, GitHubInstallationsOf, GitHubPendingClaim, Provider } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
-import { SectionSkeleton } from '@/components/skeletons'
+import { SectionSkeleton, BoxRowsSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,6 +45,7 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { ownTenantOf } from '@/lib/access'
 import { CARD_EDGE } from '@/lib/density'
+import { Arrive, Reveal, Rows } from '@/components/ui/motion'
 
 // The installations of the site's GitHub App that belong to one owner (docs/api.md, "The GitHub provider",
 // "Installations"): the person's own, in their settings, and the organization's, in its console. Both offer "Install
@@ -69,14 +71,17 @@ export function GitHubInstallations({ of, returnTo }: { of: GitHubInstallationsO
       icon={<BrandIcon type="github" className="size-4" />}
     >
       {of === 'org' && <Returned />}
-      {connections.isPending ? null : !configured ? (
-        <SettingsNote>{c.notConfigured}</SettingsNote>
-      ) : (
-        <>
-          <Install of={of} returnTo={returnTo} providers={providers} />
-          <List of={of} justBack={justBack} providers={providers} />
-        </>
-      )}
+      {/* Nothing until the providers are known; what they say then opens its room. */}
+      <Reveal open={!connections.isPending}>
+        {!configured ? (
+          <SettingsNote>{c.notConfigured}</SettingsNote>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <Install of={of} returnTo={returnTo} providers={providers} />
+            <List of={of} justBack={justBack} providers={providers} />
+          </div>
+        )}
+      </Reveal>
     </SettingsSection>
   )
 }
@@ -92,6 +97,7 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
   const [error, setError] = useState('')
   const [chosen, setChosen] = useState('')
   const field = useId()
+  const outside = useOutside('connections')
   // The first provider unless the person says another (it is the only one on most servers).
   const provider = providers.some((p) => p.id === chosen) ? chosen : (providers[0]?.id ?? 'github')
   const start = useMutation({
@@ -102,7 +108,7 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
         of === 'org' ? account.trim() : undefined,
         provider === 'github' ? undefined : provider,
       ),
-    onSuccess: ({ url }) => window.location.assign(url),
+    onSuccess: ({ url }) => outside.leave(url),
     onError: (e) => setError(e instanceof ApiError ? e.message : c.startFailed),
   })
   // Not known yet: neither the form nor the note, so that the form is not shown and then taken away.
@@ -153,7 +159,7 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
     </div>
   )
   const form = (
-    <form className="grid grid-cols-1 gap-2" onSubmit={submit} noValidate>
+    <form className="flex flex-col gap-2" onSubmit={submit} noValidate>
       {providerPick}
       {of === 'org' && accountField}
       <div>
@@ -162,7 +168,9 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
           {start.isPending ? c.installing : c.install}
         </Button>
       </div>
-      <FormMessage>{error}</FormMessage>
+      <Reveal open={!!error}>
+        <FormMessage>{error}</FormMessage>
+      </Reveal>
     </form>
   )
   // An organization's GitHub account has to agree through its owner: that is told, step by step. A person's own
@@ -198,7 +206,9 @@ function Install({ of, returnTo, providers }: { of: GitHubInstallationsOf; retur
       body: (
         <>
           <p>{g.go.body}</p>
-          <FormMessage>{error}</FormMessage>
+          <Reveal open={!!error}>
+            <FormMessage>{error}</FormMessage>
+          </Reveal>
         </>
       ),
     },
@@ -243,7 +253,11 @@ function Returned() {
   }, [])
   if (!code) return null
   const r = tg.installs.returned as Record<string, string>
-  return <FormMessage focusRef={ref}>{Object.hasOwn(r, code) ? r[code] : r.unknown}</FormMessage>
+  return (
+    <Reveal open>
+      <FormMessage focusRef={ref}>{Object.hasOwn(r, code) ? r[code] : r.unknown}</FormMessage>
+    </Reveal>
+  )
 }
 
 function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack: boolean; providers: Provider[] }) {
@@ -260,7 +274,7 @@ function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack
     const timers = PENDING_RETRY_MS.map((ms) => setTimeout(() => void refetch(), ms))
     return () => timers.forEach(clearTimeout)
   }, [justBack, waiting, refetch])
-  if (list.isPending) return <SectionSkeleton />
+  if (list.isPending) return <BoxRowsSkeleton />
   if (list.isError)
     return <ErrorState message={t.fmt.labeled(c.loadFailed, list.error.message)} onRetry={() => void list.refetch()} />
   const pending = list.data.pending.filter(
@@ -268,23 +282,25 @@ function List({ of, justBack, providers }: { of: GitHubInstallationsOf; justBack
   )
   // Which provider an installation is of is said only where there is a choice of them.
   const nameOf = (id: string) => (providers.length > 1 ? (providers.find((p) => p.id === id)?.name ?? id) : '')
-  if (list.data.items.length === 0 && pending.length === 0)
-    return <p className="text-sm text-muted-foreground">{c.none}</p>
+  const none = list.data.items.length === 0 && pending.length === 0
   return (
-    <ul className="grid grid-cols-1 gap-3">
-      {pending.map((p) => (
-        <PendingRow
-          key={`pending-${p.provider}-${p.id}`}
-          claim={p}
-          providerName={nameOf(p.provider)}
-          refreshing={list.isFetching}
-          onRefresh={() => void list.refetch()}
-        />
-      ))}
-      {list.data.items.map((i) => (
-        <Row key={`${i.provider}-${i.id}`} of={of} item={i} providerName={nameOf(i.provider)} />
-      ))}
-    </ul>
+    <>
+      {none && <p className="pb-fade text-sm text-muted-foreground">{c.none}</p>}
+      <Rows className="grid grid-cols-1 gap-3 empty:hidden">
+        {pending.map((p) => (
+          <PendingRow
+            key={`pending-${p.provider}-${p.id}`}
+            claim={p}
+            providerName={nameOf(p.provider)}
+            refreshing={list.isFetching}
+            onRefresh={() => void list.refetch()}
+          />
+        ))}
+        {list.data.items.map((i) => (
+          <Row key={`${i.provider}-${i.id}`} of={of} item={i} providerName={nameOf(i.provider)} />
+        ))}
+      </Rows>
+    </>
   )
 }
 
@@ -381,7 +397,7 @@ function Row({
           {c.disconnect}
         </Button>
       </div>
-      {repos && <Repos of={of} id={i.id} provider={i.provider} />}
+      <Reveal open={repos}>{repos && <Repos of={of} id={i.id} provider={i.provider} />}</Reveal>
       {confirm && <Disconnect of={of} item={i} onClose={() => setConfirm(false)} />}
     </li>
   )
@@ -397,7 +413,7 @@ function Repos({ of, id, provider }: { of: GitHubInstallationsOf; id: number; pr
   if (items.length === 0) return <p className="mt-2 text-sm text-muted-foreground">{c.noRepos}</p>
   return (
     <div className="mt-2 grid grid-cols-1 gap-2">
-      <ul className="grid grid-cols-1 gap-1 text-sm">
+      <Rows className="grid grid-cols-1 gap-1 text-sm">
         {items.map((r) => (
           <li key={r.id} className="flex min-w-0 items-center gap-1.5">
             <a
@@ -416,7 +432,7 @@ function Repos({ of, id, provider }: { of: GitHubInstallationsOf; id: number; pr
             )}
           </li>
         ))}
-      </ul>
+      </Rows>
       {q.hasNextPage && (
         <div>
           <Button
@@ -479,26 +495,26 @@ function Disconnect({
           </p>
         )}
         <div className="grid grid-cols-1 gap-2 text-sm" aria-live="polite">
-          {spaces.isPending ? (
-            <p className="text-muted-foreground">{c.loadingSpaces}</p>
-          ) : spaces.isError ? (
-            <p className="text-destructive">{c.spacesFailed}</p>
-          ) : spaces.data.total === 0 ? (
-            <p className="text-muted-foreground">{c.disconnectNone}</p>
-          ) : (
-            <>
-              <p>{c.disconnectSpaces(spaces.data.total)}</p>
-              <ul className="max-h-48 list-disc overflow-y-auto ps-5" data-testid="affected-spaces">
-                {shown.map((s) => (
-                  <li key={s.id} className="break-all">
-                    {s.name}
-                  </li>
-                ))}
-              </ul>
-              {more > 0 && <p className="text-muted-foreground">{c.disconnectMore(more)}</p>}
-              <p className="text-xs text-muted-foreground">{c.disconnectGrace}</p>
-            </>
-          )}
+          <Arrive waiting={spaces.isPending && <p className="text-muted-foreground">{c.loadingSpaces}</p>}>
+            {spaces.isError ? (
+              <p className="text-destructive">{c.spacesFailed}</p>
+            ) : spaces.data?.total === 0 ? (
+              <p className="text-muted-foreground">{c.disconnectNone}</p>
+            ) : (
+              <>
+                <p>{c.disconnectSpaces(spaces.data?.total ?? 0)}</p>
+                <ul className="max-h-48 list-disc overflow-y-auto ps-5" data-testid="affected-spaces">
+                  {shown.map((s) => (
+                    <li key={s.id} className="break-all">
+                      {s.name}
+                    </li>
+                  ))}
+                </ul>
+                {more > 0 && <p className="text-muted-foreground">{c.disconnectMore(more)}</p>}
+                <p className="text-xs text-muted-foreground">{c.disconnectGrace}</p>
+              </>
+            )}
+          </Arrive>
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel>{c.cancel}</AlertDialogCancel>

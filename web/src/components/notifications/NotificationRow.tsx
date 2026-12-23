@@ -1,7 +1,9 @@
+import { adminPreload } from '@/lib/preload'
+import { isAdminPath } from '@/lib/realm'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import type { NotificationItem } from '@/api/types'
-import { rememberSpace, useMarkNotificationsRead } from '@/api/hooks'
+import { useMarkNotificationsRead } from '@/api/hooks'
 import { ApiError } from '@/api/client'
 import { useAnswerViewRequest, useViewRequests } from '@/api/safeguards'
 import { Button } from '@/components/ui/button'
@@ -28,8 +30,6 @@ export function NotificationRow({
   const d = describeNotification(item)
   const click = () => {
     if (!item.read) mark.mutate([item.id])
-    // The settings of a space are the ones of the space used last.
-    if (d.space) rememberSpace(d.space)
     onOpen?.()
   }
   const inner = (
@@ -37,7 +37,7 @@ export function NotificationRow({
       <span aria-hidden="true" className="flex h-5 shrink-0 items-center">
         <span
           data-slot="notification-dot"
-          className={`size-2 rounded-full transition-colors duration-200 motion-reduce:transition-none ${item.read ? 'bg-transparent' : 'bg-destructive'}`}
+          className={`size-2 rounded-full transition-colors duration-base motion-reduce:transition-none ${item.read ? 'bg-transparent' : 'bg-destructive'}`}
         />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -78,7 +78,14 @@ export function NotificationRow({
       </div>
     )
   return d.to ? (
-    <Link to={d.to} onClick={click} data-slot="notification" data-unread={!item.read} className={cls}>
+    <Link
+      to={d.to}
+      {...(isAdminPath(d.to) ? adminPreload : {})}
+      onClick={click}
+      data-slot="notification"
+      data-unread={!item.read}
+      className={cls}
+    >
       {inner}
     </Link>
   ) : (

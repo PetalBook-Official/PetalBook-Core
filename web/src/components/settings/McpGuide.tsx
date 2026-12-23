@@ -9,6 +9,7 @@ import { tk } from '@/i18n/tokens'
 import { useFeature, useFeatures } from '@/lib/features'
 import { useMcpEndpoint } from '@/lib/mcpEndpoint'
 import { SettingsSection } from './SettingsParts'
+import { Reveal } from '@/components/ui/motion'
 
 // The text a client is configured with: the common `mcpServers` shape, with a placeholder where the token goes.
 export const mcpConfig = (address: string) =>
@@ -53,19 +54,24 @@ export function McpGuide() {
   const mcpOn = useFeature('features.mcp')
   const tokensOn = useFeature('features.tokens') !== false
   const mcp = useMcpEndpoint(mcpOn === true)
-  if (features.isError) return null
-  if (mcpOn === undefined || mcp.pending)
-    return <Skeleton data-slot="mcp-pending" aria-hidden="true" className="h-40 w-full" />
-  if (mcpOn === false)
-    return (
-      <SettingsSection title={g.title}>
-        <p className="text-sm text-muted-foreground" data-slot="mcp-off">
-          {g.off}
-        </p>
-      </SettingsSection>
-    )
-  if (!mcp.served) return null
-  return <Guide address={mcp.address} configured={mcp.configured} oauth={mcp.oauth} tokens={tokensOn} />
+  const pending = mcpOn === undefined || mcp.pending
+  // Not served, or what the server offers could not be read: the room that was held for it closes.
+  const there = !features.isError && (pending || mcpOn === false || mcp.served)
+  return (
+    <Reveal open={there}>
+      {!there ? null : pending ? (
+        <Skeleton data-slot="mcp-pending" aria-hidden="true" className="h-40 w-full" />
+      ) : mcpOn === false ? (
+        <SettingsSection title={g.title}>
+          <p className="text-sm text-muted-foreground" data-slot="mcp-off">
+            {g.off}
+          </p>
+        </SettingsSection>
+      ) : (
+        <Guide address={mcp.address} configured={mcp.configured} oauth={mcp.oauth} tokens={tokensOn} />
+      )}
+    </Reveal>
+  )
 }
 
 function Guide({

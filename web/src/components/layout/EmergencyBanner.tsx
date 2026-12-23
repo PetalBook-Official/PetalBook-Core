@@ -21,7 +21,7 @@ export function EmergencyBanner({ org, until, onLeave }: { org: string; until: s
       role="region"
       aria-label={t.emergency.region}
       data-slot="emergency-banner"
-      className="fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-amber-700 pt-[env(safe-area-inset-top)] pr-[max(0.5rem,env(safe-area-inset-right),var(--tb-r,0px))] pl-[max(0.75rem,env(safe-area-inset-left),var(--tb-l,0px))] text-sm text-white shadow-sm dark:bg-amber-900"
+      className="fixed inset-x-0 top-0 z-50 flex h-(--viewas-h) items-center gap-2 bg-amber-700 pt-[env(safe-area-inset-top)] pr-[max(0.5rem,env(safe-area-inset-right),var(--tb-r,0px))] pl-[max(0.75rem,env(safe-area-inset-left),var(--tb-l,0px))] text-sm text-white shadow-sm pb-fade dark:bg-amber-900"
     >
       {'ref' in titleRow && <RowMenuButton className={onBanner} />}
       <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />

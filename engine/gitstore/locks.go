@@ -1,6 +1,7 @@
 package gitstore
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -17,6 +18,46 @@ const StaleLockAge = 60 * time.Second
 // writeCap bounds a command that canceling does not stop (lockingWrites)
 // when its caller set no deadline: one that hangs still ends.
 const writeCap = 2 * time.Minute
+
+// MoveLimit bounds a move of the files of a work tree to another commit, which
+// may have to write a great many of them, or large ones, to a slow disk.
+const MoveLimit = 10 * time.Minute
+
+// MoveContext is ctx for such a move: canceling does not stop it, and it has
+// MoveLimit, or until ctx's deadline when that is later.
+func MoveContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	end := time.Now().Add(MoveLimit)
+	if d, ok := ctx.Deadline(); ok && d.After(end) {
+		end = d
+	}
+	return context.WithDeadline(context.WithoutCancel(ctx), end)
+}
+
+// IndexLocked reports whether err is of a git that could not begin because
+// another one holds the index: it has changed nothing.
+func IndexLocked(err error) bool {
+	var ge *GitError
+	return errors.As(err, &ge) && strings.Contains(ge.Stderr, "index.lock': File exists")
+}
+
+// withIndex runs a git command that takes the lock of the index. One that is
+// ended by its time and killed outright (on Windows always) leaves the lock.
+// That one is known to be ours, and is removed: it was not there before, and a
+// git that finds another's fails at once.
+func (r *Repo) withIndex(ctx context.Context, run func() error) error {
+	gd, err := r.absGitDir(context.WithoutCancel(ctx))
+	if err != nil {
+		return err
+	}
+	lock := filepath.Join(gd, "index.lock")
+	_, serr := os.Lstat(lock)
+	free := errors.Is(serr, fs.ErrNotExist) && !errors.Is(ctx.Err(), context.DeadlineExceeded)
+	err = run()
+	if free && errors.Is(err, context.DeadlineExceeded) {
+		os.Remove(lock)
+	}
+	return err
+}
 
 // StaleLock is a lock file RemoveStaleLocks removed.
 type StaleLock struct {

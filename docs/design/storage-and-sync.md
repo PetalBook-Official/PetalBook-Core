@@ -166,6 +166,38 @@ engine that has restarted asks in the cases of the last two rows. Text undone
 back to the file's just before a crash can come back: its draft was deleted,
 and nothing on the server remembers it. Nothing is lost by that.
 
+**Searching drafts.** A person's search also finds what only their own draft
+says (`docs/api.md`, "Drafts: in search"). The drafts are matched when the
+search is made, in a throwaway FTS5 table in memory with the folding, tokenizer
+and expression of the page index, so that a text matches the same before and
+after it is saved, and the same over SQLite and PostgreSQL state.
+
+- **No index of drafts is kept.** It would add 5.5 ms (a 10 KB draft) to 35 ms
+  (100 KB) to every store, and commit, discard and replace would each have to
+  keep it up to date. Matching when asked costs a few milliseconds, only to
+  somebody who has drafts and searches. Neither schema changes.
+- **The hits are a list of their own**, only of pages whose files do not match.
+  The saved results, their order and cursors are what they are without a draft,
+  nothing moves because a draft was committed, and a word deleted in the draft
+  still finds the file that has it. Which text is newer need not be asked, since
+  no file hit is ever hidden.
+- **The reads** are the drafts, then which of their pages the files do not
+  match, then the listing. A commit writes the file and its index row before it
+  deletes the draft, so a commit between two of them can give a page twice,
+  which the last step drops, and never not at all.
+- **Draft texts are chosen by size first** and read one at a time by their key.
+  A query ordered by time would load every body to sort them, and one long read
+  would hold the local engine's single connection to its state. `meta` and `body`
+  are the last columns of `drafts`: SQLite goes through a long text to reach a
+  column stored after it. With `updated` behind the body, the query for the sizes
+  took 0.1 to 0.5 s for 200 drafts of 1 MB; without that it takes 0.3 ms.
+- **Labels and excerpts are worked out only for the drafts that match**, since
+  each reads the whole body again. The bodies read, 2 MiB at most, are held until
+  the matches are known.
+- **Memory only**: the table is `:memory:` with `temp_store=MEMORY`, so a draft's
+  text reaches no temporary file. The text searched for, a draft and an excerpt
+  are never logged.
+
 ### 4.5 When local space is not enough: partial cache
 
 What takes up space is mainly attachments and Git history, not text: the text of
@@ -301,6 +333,9 @@ When signing in is not used and your own repository is connected directly
   changes content. The merge rules are the same as in 4.2 (header by field, body
   by line, and the base is the version in the last commit that both sides share).
 - **What cannot be merged is saved as a conflict copy**, so neither side is lost.
+  The copy is **never public by itself**: it holds the other version whole except
+  `publish` and `slug`. The page keeps its public state and its address, and the
+  person may make the copy public later, on purpose.
   **A change beats a deletion**: if one side deleted and the other changed, the
   changed page is kept.
 - **When a push is rejected**, fetch again, merge, and retry; **never force
@@ -319,12 +354,20 @@ merges from the three trees (merge base, ours, theirs) reading only the pages
 that differ, by blob id, writes one merge commit with two parents, moves the
 work tree and the index for the changed files, and pushes. A push the
 repository refuses starts again from the fetch, four times at most, and no
-push is ever forced. Unrelated histories are the error code `unrelated` and
+push is ever forced. The files that moved are flushed to the disk before the sync
+counts as done, and a move that a crash or a power cut stopped is put right
+([local-spaces.md](local-spaces.md)). Unrelated histories are the error code `unrelated` and
 nothing is changed. Files that are not pages (attachments, `.petalbook/*`) are
 taken from the side that changed them; when both changed one differently, ours
 stays and theirs is saved next to it as `<name> (conflict copy <7 characters
 of its blob id>)<ext>`; deleted on one side and changed on the other, the
-changed file stays.
+changed file stays. Where one side has a file and the other a folder of the same
+name (compared as a file system that ignores case does), the folder keeps the
+name and the file moves aside, whichever side it is from: a page to
+`<name> (conflict copy).md`, still the same page with its id but without
+`publish` and `slug`, any other file to the name its conflict copy would have. It
+is told as the other conflicts are. A sync that would put a folder where the
+person has a file that no commit holds is refused, as for a file.
 
 ### 4.8 Packing Git objects (2026-11-24)
 
@@ -491,7 +534,11 @@ startup (1, remote). 6: fold in `b`/`u`/`f`. 7: issue 4, API and web.
 plus a CRC-32C over it (hardware-accelerated). `begin` and its end are two short lock
 pairs per change, with no I/O. The trim after a commit reads the journal once. The
 journal then holds only what came after the last commit, plus open records. Before
-round 2 the trim rewrote it from memory; both write it once and fsync.
+round 2 the trim rewrote it from memory; both write it once and fsync. The commit
+itself is flushed before the trim (`core.fsync=all`: its objects, the index and the
+branch), or a power cut would leave a branch at a commit that is not there and no
+journal to make it again from. That is one fsync per object, 1 to 2 ms for the commit of
+a save, in the background; a commit of 5,000 files took 1.3 s in place of 0.6 s.
 
 **What PR 2 does.** In a local space a save and `writeEdits` (link rewrites, field
 renames) journal one transaction before writing: `x`, then one `p` per file with the

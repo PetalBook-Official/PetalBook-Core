@@ -30,6 +30,7 @@ import { lang } from '@/i18n'
 import { weekStartsOnMonday } from '@/lib/weekStart'
 import { tcal } from '@/i18n/calendar'
 import { Bar, NavButton, Notes, PageChip, type StyleOf } from './DateViewKit'
+import { useOpening } from '@/components/ui/motion'
 
 // The calendar of a folder or a tag: the pages on the day of one of their fields (a property that holds a date, or the
 // day they were created). Only the weeks on screen are read, by a `range` filter on that field, so a calendar costs
@@ -89,6 +90,7 @@ export default function CalendarView({ scope, field, filters, compact, onCreate 
       setAnchor(m === monthOfDay(today) ? today : firstOfMonth(m))
     }
   }
+  const shown = useOpening<HTMLDivElement>(compact ? from : month)
   const title = compact ? `${shortDayLabel(from, lang)} – ${shortDayLabel(to, lang)}` : monthLabel(month, lang)
   return (
     <div data-slot="calendar-view" data-field={field || 'created'} data-compact={compact || undefined}>
@@ -122,28 +124,31 @@ export default function CalendarView({ scope, field, filters, compact, onCreate 
         retryText={tcal.calendar.retry}
         onRetry={query.refetch}
       />
-      {compact ? (
-        <WeekStrip
-          days={weeks[0]}
-          selected={anchor}
-          onPick={setAnchor}
-          byDay={byDay}
-          today={today}
-          style={style}
-          onCreate={onCreate}
-        />
-      ) : (
-        <MonthGrid
-          weeks={weeks}
-          month={month}
-          monday={monday}
-          byDay={byDay}
-          today={today}
-          style={style}
-          onCreate={onCreate}
-          onMore={setOpenDay}
-        />
-      )}
+      {/* Another month, or another week, fades in. */}
+      <div ref={shown}>
+        {compact ? (
+          <WeekStrip
+            days={weeks[0]}
+            selected={anchor}
+            onPick={setAnchor}
+            byDay={byDay}
+            today={today}
+            style={style}
+            onCreate={onCreate}
+          />
+        ) : (
+          <MonthGrid
+            weeks={weeks}
+            month={month}
+            monday={monday}
+            byDay={byDay}
+            today={today}
+            style={style}
+            onCreate={onCreate}
+            onMore={setOpenDay}
+          />
+        )}
+      </div>
       <Dialog open={openDay !== null} onOpenChange={(o) => !o && setOpenDay(null)}>
         <DialogContent className="max-h-[80dvh] overflow-y-auto" data-slot="calendar-day">
           {openDay && (
@@ -246,7 +251,7 @@ function MonthGrid({
                 </div>
                 <ul className="grid gap-0.5">
                   {shown.map((p) => (
-                    <li key={p.id} className="min-w-0">
+                    <li key={p.id} className="min-w-0 pb-fade">
                       <PageChip page={p} style={style} className="px-1 py-0.5 text-xs hover:bg-muted" />
                     </li>
                   ))}
@@ -287,6 +292,7 @@ function WeekStrip({
   style: StyleOf
   onCreate?: (day: Day) => void
 }) {
+  const chosen = useOpening<HTMLElement>(selected)
   return (
     <div data-slot="week-strip">
       <div
@@ -315,7 +321,7 @@ function WeekStrip({
           )
         })}
       </div>
-      <section aria-label={dayLabel(selected, lang)} className="mt-4" data-slot="day-list">
+      <section ref={chosen} aria-label={dayLabel(selected, lang)} className="mt-4" data-slot="day-list">
         <h3 className="mb-2 text-sm font-medium">{dayLabel(selected, lang)}</h3>
         <DayList day={selected} pages={byDay.get(selected) ?? []} style={style} onCreate={onCreate} touch />
       </section>
@@ -344,7 +350,7 @@ function DayList({
       ) : (
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
           {pages.map((p) => (
-            <li key={p.id} className="min-w-0">
+            <li key={p.id} className="min-w-0 pb-fade">
               <PageChip
                 page={p}
                 style={style}

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { PencilLine } from 'lucide-react'
 import { tt } from '@/i18n/tenants'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { useBlockMessage } from './draft'
 
 // A field of a form that joins the page's draft (useDraftBlock) is marked while it differs from the server: a bar at its
@@ -41,5 +41,5 @@ export function BlockPart({ id, children }: { id: string; children: ReactNode })
 // outlives a form drawn again.
 export function BlockError({ id }: { id: string }) {
   const [message] = useBlockMessage(id)
-  return <FormMessage>{message?.text}</FormMessage>
+  return <FormNotice>{message?.text}</FormNotice>
 }

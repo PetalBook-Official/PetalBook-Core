@@ -1,4 +1,7 @@
-import { Navigate, useLocation } from 'react-router'
+import { Fragment, type ReactNode } from 'react'
+import { Navigate, useLocation, type NavigateProps } from 'react-router'
+import { useHoldCover } from '@/components/ui/cover'
+import { useOpening } from '@/components/ui/motion'
 import { shapeOfPath } from './adminShapes'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
@@ -6,8 +9,9 @@ import { useReportsOverdue, useSiteSettings, useTenant, useTenantOverview, useUs
 import { useSession } from '@/api/hooks'
 import { useApprovals } from '@/api/safeguards'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
-import { AdminFrameSkeleton } from '@/components/skeletons'
-import { NotFoundPage } from '@/pages/NotFoundPage'
+import { AdminContentSkeleton, AdminPagePlaceholder } from '@/components/skeletons'
+import { ErrorState } from '@/components/common'
+import { NoAdministration } from './AdminGate'
 import { acrossSite, administers, can, ownTenantOf } from '@/lib/access'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
@@ -15,10 +19,10 @@ import { tc } from '@/i18n/console'
 import { AdminLayout } from './AdminLayout'
 import { DefaultSettings } from './DefaultSettings'
 import { AdminPage } from './AdminPage'
-import { emergencyNav, HOME_KEYS, navFor, type NavSection, type NavTab } from './adminNav'
+import { emergencyNav, HOME_KEYS, NAV, navFor, type NavSection, type NavTab } from './adminNav'
 import { useConsoleFeature } from './useConsoleFeature'
 import { useRolesAccess } from './roles/useRolesAccess'
-import { useConsoleScopes } from './ScopeSelector'
+import { useScopesState } from './ScopeSelector'
 import { GROUP_IDS, groupOfCategory } from './settings/categories'
 
 // The server counts overdue reports up to here, which stands for this many or more.
@@ -30,6 +34,31 @@ import { bannerExpected, ScopeBanner, TenantScope, useAdminPaths } from './Tenan
 import { TenantPage } from './TenantPage'
 import { PersonPage } from './users/PersonPage'
 import { CARD_EDGE } from '@/lib/density'
+
+// A redirect passes through an empty page: a copy that lies over it from the crossing into the administration stays.
+function Redirect(props: NavigateProps) {
+  useHoldCover(true)
+  return <Navigate {...props} />
+}
+
+// A person's or an organization's own page, and the list it was opened from, take each other's place with a fade.
+function Arriving({ of, children }: { of: string; children: ReactNode }) {
+  return (
+    <div ref={useOpening<HTMLDivElement>(of)}>
+      <Fragment key={of}>{children}</Fragment>
+    </div>
+  )
+}
+
+// The list of the places the person administers could not be read.
+function ScopesFailed() {
+  const { trying, retry } = useScopesState()
+  return (
+    <div className={`transition-opacity duration-fast ${trying ? 'opacity-60' : ''}`}>
+      <ErrorState message={tc.scopesFailed} onRetry={retry} />
+    </div>
+  )
+}
 
 // The administration: the sidebar's sections, each with the pages along its top, and a page of its own for each person.
 // It is a route of its own, loaded only when an administrator goes there (see the gate in App.tsx), and everything on
@@ -52,28 +81,42 @@ export default function AdminRoute() {
   const rest = scoped ? parts.slice(2) : parts
   const user = useSession().data?.user
   const siteUser = acrossSite(user)
-  const scopes = useConsoleScopes()
+  const scopes = useScopesState()
   // A session that holds an organization by its emergency proof has that organization's console and no other: the list
   // of places it may administer is not open to it, so the address is the organization's own.
   const forced = usePlace().emergency?.tenant ?? null
   if (forced !== null && scope !== forced)
-    return <Navigate to={['/admin', 't', encodeURIComponent(forced), ...(scoped ? rest : parts)].join('/')} replace />
+    return <Redirect to={['/admin', 't', encodeURIComponent(forced), ...(scoped ? rest : parts)].join('/')} replace />
   // Who is not a site administrator may enter the scope of a tenant they hold a role in besides their own (the list
   // of scopes says which); their own tenant is their console already, and any other is an address that leads there.
   if (scope !== null && !siteUser && forced === null) {
-    if (scopes.isPending) return <AdminFrameSkeleton shape={shapeOfPath(pathname)} />
+    if (scopes.pending) return <AdminPagePlaceholder shape={shapeOfPath(pathname)} />
+    // Without the list it is not known whether they may: the page says so, and nothing leads elsewhere.
+    if (scopes.failed)
+      return (
+        <AdminLayout sections={[]} active={null}>
+          <ScopesFailed />
+        </AdminLayout>
+      )
     // Their own tenant is their console without a scope only while they administer it: someone who holds a role
     // there and administers it only through the list of scopes stays in the scope (the other way, to "/admin", would
     // send them straight back here: a loop that never settles).
     const own = scope === ownTenantOf(user)?.id
     const listed = scopes.data?.some((s) => s.kind === 'tenant' && s.id === scope)
-    if (!listed || (own && administers(user))) return <Navigate to={['/admin', ...rest].join('/')} replace />
+    if (!listed || (own && administers(user))) return <Redirect to={['/admin', ...rest].join('/')} replace />
   }
   // Someone who administers nothing in their own tenant, only others (a role there), lands in the first of them.
   if (scope === null && !administers(user)) {
-    if (scopes.isPending) return <AdminFrameSkeleton shape={shapeOfPath(pathname)} />
+    if (scopes.pending) return <AdminPagePlaceholder shape={shapeOfPath(pathname)} />
+    // Without the list it is not known whether they may: the page says so, and nothing leads elsewhere.
+    if (scopes.failed)
+      return (
+        <AdminLayout sections={[]} active={null}>
+          <ScopesFailed />
+        </AdminLayout>
+      )
     const first = scopes.data?.find((s) => s.kind === 'tenant' && s.id)
-    if (first?.id) return <Navigate to={['/admin', 't', encodeURIComponent(first.id), ...rest].join('/')} replace />
+    if (first?.id) return <Redirect to={['/admin', 't', encodeURIComponent(first.id), ...rest].join('/')} replace />
   }
   return (
     <TenantScope tenant={scope}>
@@ -90,7 +133,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const actsAsSite = siteUser
   const site = actsAsSite && scope === null
   const tenant = useTenant(scope)
-  const scopes = useConsoleScopes()
+  const scopes = useScopesState()
   const me = useSession().data?.user
   const ownTenant = ownTenantOf(me)
   const ownTenantName = ownTenant?.name
@@ -162,53 +205,66 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // The console's own address is the home (when it is offered); the first section otherwise.
   const section = person ? sections.find((s) => s.key === 'users') : sections.find((s) => s.key === (first ?? 'home'))
   const tabs = section?.tabs ?? []
+  // What the address needs is still being read: the frame is drawn with what is known and only the content waits.
+  // What leads elsewhere, and what is not there, are decided once the answers are. Without the list of places it is not
+  // known what the person holds in this one: the page says so in place of its content.
+  const failed = scope !== null && scopes.failed
+  const reading =
+    failed ||
+    // (An answer that failed is one too: it is asked for again beside the page, not in place of it.)
+    (scope !== null && !tenant.isFetched) ||
+    (!section && first === 'roles' && roles.pending) ||
+    (!section && first === 'audit' && auditFeature === undefined) ||
+    (site && first === 'users' && second === 'requests' && siteSettings.isPending)
+  // A section that is not listed yet is named all the same.
+  const named = section ?? (reading ? NAV.find((s) => s.key === first) : undefined)
   // The names for the trail of a detail page: the same queries the page itself reads, so no further request.
   const personRow = useUserRow(second ?? '', person)
   const tenantRow = useTenantOverview(second ?? '', ofTenant)
   // The frame is one width for every page; a page that is a form keeps its own readable width inside it.
   const tab = person || ofTenant ? undefined : (tabs.find((x) => x.key === second) ?? tabs[0])
   useDocumentTitle(
-    `${(person || ofTenant ? section?.label : tab && tabs.length > 1 && tab.label !== section?.label ? `${tab.label} · ${section?.label}` : section?.label) ?? tc.title} · ${tc.title} · ${t.appName}`,
+    `${(person || ofTenant ? named?.label : tab && tabs.length > 1 && tab.label !== named?.label ? `${tab.label} · ${named?.label}` : named?.label) ?? tc.title} · ${tc.title} · ${t.appName}`,
   )
 
   // A tenant that is not there (or not this person's to manage) is an address that does not exist.
   if (scope !== null && tenant.isError && tenant.error instanceof ApiError && tenant.error.status === 404)
-    return <NotFoundPage />
-  if (scope !== null && (tenant.isPending || scopes.isPending))
-    return (
-      <AdminFrameSkeleton
-        shape={{ ...shapeOfPath(pathname), scoped: scopes.data ? bannerExpected(scopes.data, scope, siteUser) : false }}
-      />
-    )
-  // A link to the roles page waits until it is known whether roles are on, rather than being sent away at once.
-  if (!section && first === 'roles' && roles.pending) return <AdminFrameSkeleton shape={shapeOfPath(pathname)} />
-  if (!section && first === 'audit' && auditFeature === undefined)
-    return <AdminFrameSkeleton shape={shapeOfPath(pathname)} />
+    return <NoAdministration />
+  // In a scope, not even the sections are known before the list of places is.
+  if (scope !== null && scopes.pending)
+    return <AdminPagePlaceholder shape={{ ...shapeOfPath(pathname), scoped: false }} />
   // The settings were one page (`/admin/settings/settings`, or `/admin/settings?category=…`): a link to a category opens
   // the group that holds it, the older address the first group.
-  if (section?.key === 'settings' && !person && !ofTenant && (second === 'settings' || second === undefined)) {
+  if (
+    !reading &&
+    section?.key === 'settings' &&
+    !person &&
+    !ofTenant &&
+    (second === 'settings' || second === undefined)
+  ) {
     const q = new URLSearchParams(search)
     const asked = q.get('category') ?? q.get('tenantCategory')
     if (second === 'settings' || asked !== null)
       return (
-        <Navigate
+        <Redirect
           to={`${path('settings', asked === 'welcome' ? 'welcome' : asked !== null ? groupOfCategory(asked) : GROUP_IDS[0])}${search}`}
           replace
         />
       )
   }
-  // /admin/home is the home's own address, /admin.
-  if (first === 'home' && section) return <Navigate to={path('home')} replace />
-  if (site && first === 'users' && second === 'requests' && siteSettings.isPending)
-    return <AdminFrameSkeleton shape={shapeOfPath(pathname)} />
-  if (!section) return <Navigate to={path(sections[0]?.key)} replace />
-  // A person's page is their account's, which only the site's administrators act on: an organization's console lists
-  // its members and has no page of a person (3.7).
-  if (person && scope !== null) return <Navigate to={path('users')} replace />
-  if (!person && !ofTenant && second !== undefined && tab?.key !== second)
-    return <Navigate to={path(section.key)} replace />
-  if (!person && !ofTenant && third !== undefined) return <Navigate to={path(section.key, tab?.key)} replace />
+  if (!reading) {
+    // /admin/home is the home's own address, /admin.
+    if (first === 'home' && section) return <Redirect to={path('home')} replace />
+    if (!section) return <Redirect to={path(sections[0]?.key)} replace />
+    // A person's page is their account's, which only the site's administrators act on: an organization's console lists
+    // its members and has no page of a person (3.7).
+    if (person && scope !== null) return <Redirect to={path('users')} replace />
+    if (!person && !ofTenant && second !== undefined && tab?.key !== second)
+      return <Redirect to={path(section.key)} replace />
+    if (!person && !ofTenant && third !== undefined) return <Redirect to={path(section.key, tab?.key)} replace />
+  }
 
+  const help = pageHelp(`${named?.key}/${tab?.key}`, site, scope !== null ? tenant.data?.name : ownTenantName)
   return (
     <AdminLayout
       sections={
@@ -226,7 +282,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
             )
           : sections
       }
-      active={section.key}
+      active={named?.key ?? null}
       tab={!person && !ofTenant && tabs.length > 1 ? tab?.label : undefined}
       detail={
         person
@@ -244,23 +300,38 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
         ) : undefined
       }
     >
-      {person ? (
-        <PersonPage id={second} tab={third} />
-      ) : ofTenant ? (
-        <TenantPage id={second} tab={third} />
-      ) : (
-        <AdminPage
-          title={section.label}
-          description={pageHelp(`${section.key}/${tab?.key}`, site, scope !== null ? tenant.data?.name : ownTenantName)}
-          tabs={tabs.map((x) => ({ key: x.key, label: x.label, to: `${path(section.key, x.key)}${keep}` }))}
-          active={tab?.key}
-          before={org && scope !== null && tenant.data?.emergencyWarning ? <EmergencyWarning /> : undefined}
-          contentKey={`${section.key}/${tab?.key}`}
-          narrow={!tab?.wide}
-        >
-          {tab?.render()}
-        </AdminPage>
-      )}
+      {/* Keyed: nothing typed or asked for one person or organization stays on another's page. */}
+      <Arriving of={person || ofTenant ? (second ?? '') : ''}>
+        {!reading && person ? (
+          <PersonPage key={second} id={second} tab={third} />
+        ) : !reading && ofTenant ? (
+          <TenantPage key={second} id={second} tab={third} />
+        ) : (
+          <AdminPage
+            title={named?.label ?? tc.title}
+            // While something is read its line is kept free.
+            description={reading && help ? '\u00a0' : help}
+            tabs={tabs.map((x) => ({
+              key: x.key,
+              label: x.label,
+              to: `${path(named?.key, x.key)}${keep}`,
+              preload: x.preload,
+            }))}
+            active={tab?.key}
+            before={org && scope !== null && tenant.data?.emergencyWarning ? <EmergencyWarning /> : undefined}
+            contentKey={`${named?.key}/${tab?.key}`}
+            narrow={!tab?.wide}
+          >
+            {failed ? (
+              <ScopesFailed />
+            ) : reading ? (
+              <AdminContentSkeleton content={shapeOfPath(pathname).content} />
+            ) : (
+              tab?.render()
+            )}
+          </AdminPage>
+        )}
+      </Arriving>
     </AdminLayout>
   )
 }

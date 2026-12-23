@@ -289,7 +289,7 @@ func publishEqual(a, b PublishConfig) bool {
 
 // isPublishKey says whether a header key is one of the two that make a page
 // public: only SetPublic changes them.
-func isPublishKey(key string) bool { return key == "publish" || key == "slug" }
+func isPublishKey(key string) bool { return page.IsPublishKey(key) }
 
 // Public is whether a header says the page is public, and the slug it gives.
 func Public(m page.Meta) (on bool, slug string) {

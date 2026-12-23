@@ -23,6 +23,7 @@ import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
 import { TodoRow, type RowActions } from './TodoRow'
 import { useTodosAvailable } from './useTodosAvailable'
 import { ROW_LIST, ROW_LIST_OUT } from '@/lib/listRow'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 const MAX_TITLE = 200
 
@@ -147,11 +148,11 @@ export default function TodosPage() {
           <span className={key === 'overdue' ? 'text-destructive' : ''}>{ttd.groups[key]}</span>
           <span className="tabular-nums">{list.length}</span>
         </h2>
-        <ul className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
+        <Rows className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
           {list.map((t) => (
             <TodoRow key={t.id} todo={t} now={now} actions={actions} />
           ))}
-        </ul>
+        </Rows>
       </section>
     )
 
@@ -192,26 +193,28 @@ export default function TodosPage() {
             {ttd.add.button}
           </Button>
         </form>
-        {chosen && (
-          <p className="mb-1 flex items-center gap-1 text-xs text-muted-foreground" data-slot="todo-chosen">
-            <Bell className="size-3" aria-hidden="true" />
-            <time dateTime={chosen.remindAt}>{whenText(Date.parse(chosen.remindAt), now)}</time>
-            <button
-              type="button"
-              aria-label={ttd.picker.cancel}
-              title={ttd.picker.cancel}
-              onClick={() => setChosen(null)}
-              className="inline-flex size-5 items-center justify-center rounded text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit"
-            >
-              <X className="size-3" aria-hidden="true" />
-            </button>
-          </p>
-        )}
-        {error && !editing && (
+        <Reveal open={chosen !== null}>
+          {chosen && (
+            <p className="mb-1 flex items-center gap-1 text-xs text-muted-foreground" data-slot="todo-chosen">
+              <Bell className="size-3" aria-hidden="true" />
+              <time dateTime={chosen.remindAt}>{whenText(Date.parse(chosen.remindAt), now)}</time>
+              <button
+                type="button"
+                aria-label={ttd.picker.cancel}
+                title={ttd.picker.cancel}
+                onClick={() => setChosen(null)}
+                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit"
+              >
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            </p>
+          )}
+        </Reveal>
+        <Reveal open={!!error && !editing}>
           <p role="alert" className="mb-1 text-xs text-destructive">
             {error}
           </p>
-        )}
+        </Reveal>
 
         {filtered && (
           <label className="mt-3 mb-4 flex max-w-64 flex-col gap-1 text-xs text-muted-foreground pointer-coarse:mt-2 pointer-coarse:mb-0 pointer-coarse:max-w-80 pointer-coarse:flex-row pointer-coarse:flex-wrap pointer-coarse:items-center pointer-coarse:gap-x-2 phone:max-w-none">
@@ -236,11 +239,14 @@ export default function TodosPage() {
         <div className="mt-4 pointer-coarse:mt-3">
           {open.isPending && <ListSkeleton toolbar={false} />}
           {open.isError && !open.data && <ErrorState message={ttd.list.failed} onRetry={() => void open.refetch()} />}
-          {empty && <p className="py-6 text-center text-sm text-muted-foreground">{ttd.list.empty}</p>}
-          {section('overdue', groups.overdue)}
-          {section('today', groups.today)}
-          {section('upcoming', groups.upcoming)}
-          {section('none', groups.none)}
+          {empty && <p className="pb-fade py-6 text-center text-sm text-muted-foreground">{ttd.list.empty}</p>}
+          {/* A to-do that is ticked or given another time moves from group to group. */}
+          <Rows as="div">
+            {section('overdue', groups.overdue)}
+            {section('today', groups.today)}
+            {section('upcoming', groups.upcoming)}
+            {section('none', groups.none)}
+          </Rows>
           {open.hasNextPage && (
             <Button
               variant="outline"
@@ -262,28 +268,26 @@ export default function TodosPage() {
                   className="-ml-1 inline-flex items-center gap-1 rounded px-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y"
                 >
                   <ChevronRight
-                    className={`size-3.5 transition-transform ${doneOpen ? 'rotate-90' : ''}`}
+                    className={`size-3.5 transition-transform duration-fast ${doneOpen ? 'rotate-90' : ''}`}
                     aria-hidden="true"
                   />
                   {ttd.groups.done}
                 </button>
               </h2>
-              {doneOpen && (
+              <Reveal open={doneOpen}>
                 <div className="mt-1">
                   {done.isPending && <ListSkeleton toolbar={false} rows={2} />}
                   {done.isError && !done.data && (
                     <ErrorState message={ttd.list.failed} onRetry={() => void done.refetch()} />
                   )}
                   {done.isSuccess && doneItems.length === 0 && (
-                    <p className="text-sm text-muted-foreground">{ttd.list.doneEmpty}</p>
+                    <p className="pb-fade text-sm text-muted-foreground">{ttd.list.doneEmpty}</p>
                   )}
-                  {doneItems.length > 0 && (
-                    <ul className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
-                      {doneItems.map((t) => (
-                        <TodoRow key={t.id} todo={t} now={now} actions={actions} />
-                      ))}
-                    </ul>
-                  )}
+                  <Rows className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`}>
+                    {doneItems.map((t) => (
+                      <TodoRow key={t.id} todo={t} now={now} actions={actions} />
+                    ))}
+                  </Rows>
                   {done.hasNextPage && (
                     <Button
                       variant="outline"
@@ -295,7 +299,7 @@ export default function TodosPage() {
                     </Button>
                   )}
                 </div>
-              )}
+              </Reveal>
             </section>
           )}
         </div>

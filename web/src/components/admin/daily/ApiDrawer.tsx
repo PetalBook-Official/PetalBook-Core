@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useDeleteDailyApi, useSaveDailyApi, useTryDailyApi } from '@/api/admin'
 import { dayOf } from '@/api/hooks'
 import type { DailyApi, DailyScopeData, DailyTryResult, KnownLanguage } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
+import { Reveal } from '@/components/ui/motion'
 import { canonicalTag } from '@/lib/langTags'
 import { LanguagePicker } from './LanguagePicker'
 import { TryResult } from './TryResult'
@@ -290,11 +291,13 @@ function ApiEditor({
             {d.headers} <OptionalMark />
           </legend>
           <p className="text-xs break-words text-muted-foreground">{d.headersHelp}</p>
-          {urlChanged && f.headers.some((h) => h.set) && (
-            <p className="text-xs break-words text-muted-foreground" data-slot="header-again">
-              {d.headerAgain}
-            </p>
-          )}
+          <Reveal open={!!(urlChanged && f.headers.some((h) => h.set))}>
+            {urlChanged && f.headers.some((h) => h.set) && (
+              <p className="text-xs break-words text-muted-foreground" data-slot="header-again">
+                {d.headerAgain}
+              </p>
+            )}
+          </Reveal>
           {f.headers.map((h, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2" data-slot="api-header">
               <Input
@@ -373,7 +376,7 @@ function ApiEditor({
             </NativeSelect>
           </div>
           {f.refresh === 'minutes' && (
-            <div className="grid content-start gap-1.5">
+            <div className="pb-fade grid content-start gap-1.5">
               <Label htmlFor="api-minutes">{d.fieldMinutes}</Label>
               <Input
                 id="api-minutes"
@@ -450,7 +453,7 @@ function ApiEditor({
         </div>
       </div>
       <div className="grid min-w-0 gap-2 border-t p-4" data-slot="api-form-footer">
-        <FormMessage>{error}</FormMessage>
+        <FormNotice>{error}</FormNotice>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" disabled={save.isPending}>
             {save.isPending && <Spinner />}

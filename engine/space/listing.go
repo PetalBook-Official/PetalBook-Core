@@ -109,6 +109,12 @@ func (s *Space) List(q index.Query) (index.Result, error) {
 	return s.idx.List(q)
 }
 
+// Unmatched returns those of the pages named that the index has, that meet the
+// conditions of q and whose files do not match its text. See index.Unmatched.
+func (s *Space) Unmatched(q index.Query, ids []string) ([]index.Summary, error) {
+	return s.idx.Unmatched(q, ids)
+}
+
 // PageSummary is the listing's summary of one page, with its properties and
 // rev, read from the index; false when the index does not have it.
 func (s *Space) PageSummary(id string) (index.Summary, bool, error) {

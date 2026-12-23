@@ -285,6 +285,51 @@ func TestFinishMoveOfAFileWrittenInPart(t *testing.T) {
 	})
 }
 
+// Git takes the old file away before it writes the new one. Killed between the
+// two it leaves none, and that is nobody's deletion: taken for one, the page
+// would be deleted for everyone.
+func TestFinishMoveOfAFileTakenAway(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, both := range []bool{false, true} {
+		t.Run(fmt.Sprintf("both %v", both), func(t *testing.T) {
+			t.Parallel()
+			m := stopMove(t, both)
+			if err := os.Remove(filepath.Join(m.dev.Root(), "Page.md")); err != nil {
+				t.Fatal(err)
+			}
+			if done, err := m.dev.FinishMove(ctx, m.from, m.to); err != nil || !done {
+				t.Fatalf("done %v, %v", done, err)
+			}
+			if headOf(t, m.dev) != m.to || git(t, m.dev.Root(), "status", "--porcelain") != "" {
+				t.Errorf("at %s, not %s", headOf(t, m.dev), m.to)
+			}
+			consistent(t, m.dev)
+		})
+	}
+	// A file that the move does not touch was taken away by somebody.
+	t.Run("another file", func(t *testing.T) {
+		t.Parallel()
+		m := stopMove(t, false)
+		page := readDisk(t, m.dev, "Page.md")
+		for _, p := range []string{"Page.md", "Other.md"} {
+			if err := os.Remove(filepath.Join(m.dev.Root(), p)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if done, err := m.dev.FinishMove(ctx, m.from, m.to); err != nil || done {
+			t.Fatalf("done %v, %v", done, err)
+		}
+		if left := unsent(t, m.dev, m.from); !reflect.DeepEqual(left, []string{"Other.md"}) {
+			t.Errorf("differs from before in %v", left)
+		}
+		if got := readDisk(t, m.dev, "Page.md"); got != page {
+			t.Errorf("the page is %q", got)
+		}
+		consistent(t, m.dev)
+	})
+}
+
 // A join that the disk has no room for changes nothing.
 func TestJoinWithoutRoom(t *testing.T) {
 	t.Parallel()
@@ -346,6 +391,23 @@ func TestFinishMoveToACommitThatIsGone(t *testing.T) {
 	if got := git(t, m.dev.Root(), "show", "HEAD:Page.md") + "\n"; got != want {
 		t.Errorf("the page is %q", got)
 	}
+}
+
+// Nor is a file that git had taken away for that commit taken for deleted.
+func TestFinishMoveOfAFileTakenAwayForACommitThatIsGone(t *testing.T) {
+	t.Parallel()
+	m := stopMove(t, true)
+	want := readDisk(t, m.dev, "Page.md")
+	if err := os.Remove(filepath.Join(m.dev.Root(), "Page.md")); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := m.dev.FinishMove(context.Background(), m.from, strings.Repeat("a", 40)); err != nil || done {
+		t.Fatalf("done %v, %v", done, err)
+	}
+	if got := readDisk(t, m.dev, "Page.md"); got != want || headOf(t, m.dev) != m.from {
+		t.Errorf("the page is %q", got)
+	}
+	consistent(t, m.dev)
 }
 
 // A server set back to an older commit: the device is to go to a commit that

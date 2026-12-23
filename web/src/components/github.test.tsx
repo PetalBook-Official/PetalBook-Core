@@ -511,7 +511,7 @@ describe('the new-space dialog', () => {
     await click(checkbox(tg.newSpace.whereSync('GitHub')))
     await settle(() => dialog()!.querySelector('select') !== null, 'the owners')
     const form = dialog()!.querySelector('form')!
-    expect(form.className).toContain('grid-cols-1')
+    expect(form.className).toContain('flex-col')
     expect(dialog()!.querySelector('fieldset')!.className).toContain('min-w-0')
     expect(dialog()!.querySelector<HTMLInputElement>('input[spellcheck="false"]')!.className).toContain('min-w-0')
     expect(dialog()!.querySelector('textarea')!.className).toMatch(/w-full min-w-0/)

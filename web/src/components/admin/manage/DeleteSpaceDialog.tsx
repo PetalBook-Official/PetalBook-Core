@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { useDeleteSpace } from '@/api/admin'
 import { useSpaceDeletion } from '@/api/manage'
 import type { RecycleItem } from '@/api/types'
-import { FormMessage } from '@/components/auth/Field'
+import { FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
@@ -163,7 +163,7 @@ export function DeleteSpaceDialog({
                 spellCheck={false}
               />
             </div>
-            <FormMessage>{error}</FormMessage>
+            <FormNotice>{error}</FormNotice>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}

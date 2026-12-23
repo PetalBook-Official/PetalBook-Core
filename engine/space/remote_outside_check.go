@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"petalbook.app/core/engine/gitstore"
@@ -43,17 +44,23 @@ type changeContent struct {
 // write of the change is atomic (a temporary file, then a rename, a link or a
 // removal): a file is never left half written, so it is never mistaken for an
 // edit. Files that git itself writes can be: for a change that has git move the
-// files, partOf (nil otherwise) names the contents git may have been writing at
-// a path, and a file that is one of them written in part is the change's own.
-// Nothing is followed: a link, or anything that is not a regular file,
+// files, byGit (nil otherwise) knows them, and a file that is one of the
+// contents git may have been writing, whole or in part, as a checkout writes
+// it, is the change's own. So is a folder where the move has a file or a
+// submodule on one side only, unless it holds a file of somebody else's or one
+// that is kept.
+// So is a link to where the move has one, and a file that differs from to only
+// in the mode that the move changes.
+// Nothing is followed: any other link, or anything that is not a regular file,
 // is an outside change, and a file behind one is not looked at. The cost is
 // one hash per named file and a few lookups in git, at a recovery only.
-func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string, ours changeContent, files []string, partOf func(p string) (ids []string), log *slog.Logger) (restore, keep []string, err error) {
+func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string, ours changeContent, files []string, byGit *gitWrites, log *slog.Logger) (restore, keep []string, err error) {
 	dirs := map[string]map[string]bool{} // the exact names of the folders listed so far
 	// Names found only under another spelling, and the files kept: a name
 	// put back must not write over a kept file it is a spelling of.
 	folded := map[string]fs.FileInfo{}
 	var keptInfo []fs.FileInfo
+	goes := map[string]bool{} // the files that are put back
 	for _, p := range files {
 		fi, blocked, lerr := lstatIn(root, p)
 		// On a file system that folds case, another spelling of the name
@@ -63,11 +70,18 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 		if lerr == nil && blocked == "" && !listedExactly(root, p, dirs) {
 			absent, folded[p] = true, fi
 		}
+		if byGit != nil && blocked != "" && goes[blocked] {
+			// The move made a file of the folder; it goes, and this comes back.
+			fi, blocked, lerr, absent = nil, "", fs.ErrNotExist, true
+		}
 		switch {
 		case blocked != "":
 			// A link or a file where a folder of its path was: nothing under
 			// it is ours to put back, nor can Git commit it.
 			log.Warn("a file of a change an earlier run did not finish cannot be looked at: something other than a folder is on its way; it is left as it is", "path", p, "in the way", blocked)
+			if byGit != nil {
+				byGit.blocked = true
+			}
 			continue
 		case lerr != nil && !absent:
 			return nil, nil, lerr
@@ -79,22 +93,35 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 			}
 		} else if !absent {
 			disk = "\x00not a regular file"
+			if byGit != nil && fi.Mode()&fs.ModeSymlink != 0 {
+				target, err := os.Readlink(filepath.Join(root, filepath.FromSlash(p)))
+				if err != nil {
+					return nil, nil, err
+				}
+				disk = gitstore.BlobID([]byte(filepath.ToSlash(target)))
+			}
 		}
+		isDir := byGit != nil && !absent && fi.IsDir()
 		// same reports whether the disk has what commit has at q. A name
 		// that is not p (one p is a second name of) counts only by content.
 		same := func(commit, q string) (bool, error) {
 			id, err := repo.BlobIDAt(ctx, commit, q)
 			switch {
 			case errors.Is(err, gitstore.ErrNoSuchFile):
-				return disk == "" && q == p, nil
+				return (disk == "" || isDir) && q == p, nil
 			case err != nil:
 				return false, err
+			case isDir:
+				return byGit.isLink(ctx, commit, q, id)
 			}
-			return disk == id, nil
+			return disk == id || byGit != nil && byGit.checkedIn[p] == id, nil
 		}
 		if ok, err := same(to, p); err != nil {
 			return nil, nil, err
 		} else if ok {
+			if byGit != nil && !absent && byGit.kindMoved(to, p, fi) {
+				restore, goes[p] = append(restore, p), true
+			}
 			continue
 		}
 		if ok, err := ours.has(p, disk, func(c, q string) (bool, error) {
@@ -105,14 +132,22 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 		}, to); err != nil {
 			return nil, nil, err
 		} else if ok {
-			restore = append(restore, p)
+			if isDir {
+				if others, err := byGit.othersIn(p); err != nil {
+					return nil, nil, err
+				} else if others {
+					log.Warn("a file is not put back: a folder with other files is at its place", "path", p)
+					continue
+				}
+			}
+			restore, goes[p] = append(restore, p), true
 			continue
 		}
-		if partOf != nil && !absent && fi.Mode().IsRegular() {
-			if ok, err := writtenInPart(ctx, repo, filepath.Join(root, filepath.FromSlash(p)), partOf(p)); err != nil {
+		if byGit != nil && !absent && fi.Mode().IsRegular() {
+			if ok, err := byGit.inPart(ctx, p); err != nil {
 				return nil, nil, err
 			} else if ok {
-				restore = append(restore, p)
+				restore, goes[p] = append(restore, p), true
 				continue
 			}
 		}
@@ -121,6 +156,22 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 		if fi != nil && !absent {
 			keptInfo = append(keptInfo, fi)
 		}
+	}
+	if byGit != nil && len(keep) > 0 {
+		// A folder comes before its files here, so only now it is known whether one
+		// of them is kept: git would take it away to put a file at the folder's place.
+		holds := map[string]bool{}
+		for _, p := range keep {
+			for d := path.Dir(p); d != "." && !holds[d]; d = path.Dir(d) {
+				holds[d] = true
+			}
+		}
+		restore = slices.DeleteFunc(restore, func(p string) bool {
+			if holds[p] {
+				log.Warn("a file is not put back: a folder with a file changed outside PetalBook is at its place", "path", p)
+			}
+			return holds[p]
+		})
 	}
 	if len(folded) > 0 && len(keptInfo) > 0 {
 		n := 0
@@ -140,8 +191,9 @@ func splitForRecovery(ctx context.Context, repo gitstore.Store, root, to string,
 // writtenInPart reports whether the file is one of the contents named by ids as
 // a write that did not end leaves it: empty, its beginning, or its beginning and
 // zeros where the rest was to be (some file systems after a power cut).
-// Everything in such a file is in the content it is a part of.
-func writtenInPart(ctx context.Context, repo gitstore.Store, file string, ids []string) (bool, error) {
+// Everything in such a file is in the content it is a part of. cat writes a
+// content as git writes it to the file.
+func writtenInPart(file string, ids []string, cat func(id string, w io.Writer) error) (bool, error) {
 	for _, id := range ids {
 		if id == "" {
 			continue
@@ -151,7 +203,7 @@ func writtenInPart(ctx context.Context, repo gitstore.Store, file string, ids []
 			return false, err
 		}
 		c := &beginning{of: bufio.NewReader(f)}
-		err = repo.CatBlob(ctx, id, c)
+		err = cat(id, c)
 		if err == nil || c.ended {
 			err = c.end()
 		}

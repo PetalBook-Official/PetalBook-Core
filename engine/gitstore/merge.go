@@ -101,9 +101,11 @@ type MergePut struct {
 // with the files taken out and put, its parents are HEAD and theirs (in that
 // order). HEAD, the index and the work tree are moved to it, as a reset does:
 // the caller has made sure no file of the work tree has changes that are not
-// committed. Nothing is changed when the commit cannot be made. moving, when not
+// committed. A file that would take the place of a folder that stays, or the other
+// way round, is an error. Nothing is changed when the commit cannot be made. moving, when not
 // nil, is told the commit before anything moves to it; its error stops the move.
 func (r *Repo) CommitMerge(ctx context.Context, theirs string, put map[string]MergePut, remove []string, message string, author, committer Identity, moving func(commit string) error) (string, error) {
+	r = r.durable() // moving may note the commit, and nothing else names it yet
 	head := r.Head(ctx)
 	if head == "" || !commitRe.MatchString(theirs) {
 		return "", errors.New("a merge needs two commits")
@@ -146,7 +148,7 @@ func (r *Repo) CommitMerge(ctx context.Context, theirs string, put map[string]Me
 		}
 	}
 	if len(ids) > 0 {
-		if tree, empty, err = r.EditTree(ctx, tree, TreeEdit{Put: ids, Modes: modes}); err != nil {
+		if tree, empty, err = r.EditTree(ctx, tree, TreeEdit{Put: ids, Modes: modes, Keep: true}); err != nil {
 			return "", err
 		}
 	}
@@ -170,7 +172,10 @@ func (r *Repo) CommitMerge(ctx context.Context, theirs string, put map[string]Me
 			return "", err
 		}
 	}
-	if err := r.ResetHard(ctx, commit); err != nil {
+	// Once begun it ends by itself, also when the caller's time is over.
+	mctx, end := MoveContext(ctx)
+	defer end()
+	if err := r.ResetHard(mctx, commit); err != nil {
 		return "", err
 	}
 	return commit, nil

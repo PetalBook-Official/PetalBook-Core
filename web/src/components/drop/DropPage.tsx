@@ -12,7 +12,7 @@ import { NARROW_COLUMN } from '@/components/layout/frames'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { ArrowLeft, FilePlus2, Plus, X } from 'lucide-react'
-import { ApiError } from '@/api/client'
+import { ApiError, onNextPerson } from '@/api/client'
 import {
   useDropAdd,
   useDropDelete,
@@ -50,6 +50,7 @@ import { tdr } from '@/i18n/drop'
 import { asLink, dragCarries, expiringNow, pastedName } from './helpers'
 import { DropRow, type RowActions } from './DropRow'
 import { CARD_EDGE } from '@/lib/density'
+import { Reveal, Rows } from '@/components/ui/motion'
 
 const EXPIRY: { days: DropExpiryDays; label: () => string }[] = [
   { days: 1, label: () => tdr.expiry.d1 },
@@ -147,11 +148,16 @@ export default function DropPage() {
         }
         const key = ++seq.current
         const ctl = new AbortController()
+        // What waits or is on its way is the person's who chose it, also when the page has been left.
+        const forget = onNextPerson(() => ctl.abort())
         setSending((s) => [...s, { key, name, loaded: 0, total: f.size, ctl }])
         // One after the other: the server takes a few at once, and the order is the order they were given.
         chain.current = chain.current.then(async () => {
           // Called off while it waited its turn.
-          if (ctl.signal.aborted) return void setSending((s) => s.filter((x) => x.key !== key))
+          if (ctl.signal.aborted) {
+            forget()
+            return void setSending((s) => s.filter((x) => x.key !== key))
+          }
           try {
             await upload.mutateAsync({
               file: f,
@@ -171,6 +177,7 @@ export default function DropPage() {
             // Calling it off is not a failure.
             if (!ctl.signal.aborted) toast.error(messageOf(e))
           } finally {
+            forget()
             setSending((s) => s.filter((x) => x.key !== key))
           }
         })
@@ -301,6 +308,8 @@ export default function DropPage() {
             rows={3}
             placeholder={tdr.add.placeholder}
             aria-label={tdr.add.label}
+            // Its own least height on a touch screen too: it must not be lower with a word in it than with the hint.
+            data-touch-free
             className="min-h-24 text-base md:text-sm"
           />
           <div className="flex flex-wrap items-center gap-2">
@@ -329,8 +338,9 @@ export default function DropPage() {
           className={`mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-xl border bg-card p-3 ${CARD_EDGE}`}
           data-slot="drop-usage"
         >
+          {/* It has its room while it is read. */}
           {usage ? (
-            <div className="min-w-40 flex-1">
+            <div className="pb-fade min-w-40 flex-1">
               <div className="mb-1 flex justify-between gap-2 text-xs text-muted-foreground">
                 <span>{tdr.usage.label}</span>
                 <span>{tdr.usage.of(formatBytes(usage.bytes), formatBytes(usage.maxBytes))}</span>
@@ -348,7 +358,11 @@ export default function DropPage() {
               <p className="mt-1 text-xs text-muted-foreground">{tdr.usage.count(usage.items, usage.maxItems)}</p>
             </div>
           ) : (
-            <div className="min-w-40 flex-1" />
+            <div aria-hidden="true" className="invisible min-w-40 flex-1 text-xs" data-slot="drop-usage-room">
+              <div className="mb-1">{tdr.usage.label}</div>
+              <div className="h-2" />
+              <p className="mt-1">{tdr.usage.label}</p>
+            </div>
           )}
           <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs text-muted-foreground sm:max-w-56">
             <span>{tdr.expiry.label}</span>
@@ -367,68 +381,68 @@ export default function DropPage() {
           <p className="basis-full text-xs text-muted-foreground">{tdr.expiry.hint}</p>
         </div>
 
-        {!live && accounts && <p className="mb-3 text-xs text-muted-foreground">{tdr.stream.offline}</p>}
+        <Reveal open={!live && accounts}>
+          <p className="mb-3 text-xs text-muted-foreground">{tdr.stream.offline}</p>
+        </Reveal>
 
         {list.isPending && accounts && <ListSkeleton toolbar={false} />}
         {list.isError && !list.data && <ErrorState message={tdr.list.failed} onRetry={() => void list.refetch()} />}
-        {(items.length > 0 || sending.length > 0) && (
-          <ul className="space-y-2" aria-label={tdr.list.label}>
-            {sending.map((s) => (
-              <li
-                key={`sending-${s.key}`}
-                data-sending={s.key}
-                className="flex items-center gap-2 rounded-xl border border-dashed bg-card py-1 pl-3 pr-1 text-sm text-muted-foreground"
-                aria-busy="true"
-              >
-                <FilePlus2 className="size-3.5 shrink-0" aria-hidden="true" data-slot="kind-icon" />
-                <div className="min-w-0 flex-1 py-2">
-                  <div className="flex justify-between gap-2">
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{tdr.add.sending(s.name)}</span>
-                    <span className="shrink-0 tabular-nums" data-slot="percent">
-                      {allSent(s) ? tdr.add.processing : s.loaded > 0 && `${percent(s)}%`}
-                    </span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    aria-label={tdr.add.sending(s.name)}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={s.loaded > 0 ? percent(s) : undefined}
-                    className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
-                  >
-                    {s.loaded > 0 ? (
-                      <div className="h-full bg-brand transition-[width]" style={{ width: `${percent(s)}%` }} />
-                    ) : (
-                      // No share of it is known (yet, or ever, in the apps).
-                      <Skeleton className="h-full rounded-full bg-brand/40 motion-reduce:animate-none" />
-                    )}
-                  </div>
+        <Rows className="space-y-2 empty:hidden" aria-label={tdr.list.label}>
+          {sending.map((s) => (
+            <li
+              key={`sending-${s.key}`}
+              data-sending={s.key}
+              className="flex items-center gap-2 rounded-xl border border-dashed bg-card py-1 pl-3 pr-1 text-sm text-muted-foreground"
+              aria-busy="true"
+            >
+              <FilePlus2 className="size-3.5 shrink-0" aria-hidden="true" data-slot="kind-icon" />
+              <div className="min-w-0 flex-1 py-2">
+                <div className="flex justify-between gap-2">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{tdr.add.sending(s.name)}</span>
+                  <span className="shrink-0 tabular-nums" data-slot="percent">
+                    {allSent(s) ? tdr.add.processing : s.loaded > 0 && `${percent(s)}%`}
+                  </span>
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 shrink-0"
-                  aria-label={tdr.add.cancel(s.name)}
-                  title={tdr.add.cancelTitle}
-                  disabled={allSent(s)}
-                  onClick={() => {
-                    s.ctl.abort()
-                    setSending((all) => all.filter((x) => x.key !== s.key))
-                  }}
+                <div
+                  role="progressbar"
+                  aria-label={tdr.add.sending(s.name)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={s.loaded > 0 ? percent(s) : undefined}
+                  className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
                 >
-                  <X aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
-            {items.map((it) => (
-              <DropRow key={it.id} item={it} actions={actions} />
-            ))}
-          </ul>
-        )}
+                  {s.loaded > 0 ? (
+                    <div className="h-full bg-brand transition-[width]" style={{ width: `${percent(s)}%` }} />
+                  ) : (
+                    // No share of it is known (yet, or ever, in the apps).
+                    <Skeleton className="h-full rounded-full bg-brand/40 motion-reduce:animate-none" />
+                  )}
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8 shrink-0"
+                aria-label={tdr.add.cancel(s.name)}
+                title={tdr.add.cancelTitle}
+                disabled={allSent(s)}
+                onClick={() => {
+                  s.ctl.abort()
+                  setSending((all) => all.filter((x) => x.key !== s.key))
+                }}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </li>
+          ))}
+          {items.map((it) => (
+            <DropRow key={it.id} item={it} actions={actions} />
+          ))}
+        </Rows>
         {list.isSuccess && items.length === 0 && sending.length === 0 && (
           <div
-            className={`rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground ${CARD_EDGE}`}
+            className={`pb-fade rounded-xl border px-4 py-10 text-center text-sm text-muted-foreground ${CARD_EDGE}`}
             data-slot="drop-empty"
           >
             {tdr.list.empty}
@@ -468,7 +482,7 @@ export default function DropPage() {
 
       {dragging && (
         <div
-          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 text-center text-base font-medium backdrop-blur-sm"
+          className="pb-fade pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 text-center text-base font-medium backdrop-blur-sm"
           data-slot="drop-overlay"
           aria-hidden="true"
         >
