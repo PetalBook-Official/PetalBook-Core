@@ -142,7 +142,7 @@ describe('Merge into…', () => {
     expect(t).toContain(tmv.merge.quotaOk)
     const not = plan()!.querySelector<HTMLElement>('[data-slot="merge-not-carried"]')!
     expect(not.textContent).toContain(tmv.merge.notCarried)
-    for (const part of ['registration.mode', 'Acme SSO', 'acme.example', 'docs.acme.example']) {
+    for (const part of [tt.settings.names['registration.mode'], 'Acme SSO', 'acme.example', 'docs.acme.example']) {
       expect(not.textContent).toContain(part)
     }
     expect(not.textContent).toContain(tmv.merge.roles(2))
@@ -150,6 +150,44 @@ describe('Merge into…', () => {
     expect(t).toContain(tmv.merge.release)
     expect(bodies()).toEqual([{ target: globex, dryRun: true }])
     expect(proceed().disabled).toBe(false)
+  })
+
+  // The settings the plan lists, as [the heading of a category, the names under it].
+  const settings = () =>
+    [...plan()!.querySelectorAll('[data-slot="merge-setting-group"]')].map((g) => [
+      g.querySelector('[data-slot="merge-setting-category"]')!.textContent,
+      [...g.querySelectorAll('li')].map((li) => li.textContent),
+    ])
+  async function planWith(keys: string[]) {
+    await open()
+    const p = mergePlan()
+    m!.fx.reply('POST', '/api/admin/tenants/:id/merge-into', {
+      ...p,
+      notCarried: { ...p.notCarried, settings: keys },
+    })
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+  }
+
+  it('names the settings as the settings page does, under its categories and in their order', async () => {
+    const { names, groups } = tt.settings
+    const keys = ['audit.signins', 'features.mcp', 'features.scim', 'signin.lockout.scope']
+    await planWith(keys)
+    expect(settings()).toEqual([
+      [groups.features, [names['features.mcp'], names['features.scim']]],
+      [groups.signin, [names['signin.lockout.scope']]],
+      [groups.audit, [names['audit.signins']]],
+    ])
+    for (const k of keys) expect(plan()!.textContent).not.toContain(k)
+  })
+
+  it('shows the key of a setting it has no name for', async () => {
+    await planWith(['features.fromLater', 'later.thing'])
+    expect(settings()).toEqual([
+      [tt.settings.groups.features, ['features.fromLater']],
+      ['later', ['later.thing']],
+    ])
   })
 
   const ends = () => plan()!.querySelector<HTMLElement>('[data-slot="merge-open-ends"]')

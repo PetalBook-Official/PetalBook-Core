@@ -19,6 +19,9 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { formatBytes } from '@/lib/bytes'
 import { tmv } from '@/i18n/tenantMoves'
+import { tt } from '@/i18n/tenants'
+import { nameOf } from '../RuleDialog'
+import { byCategory } from '../settings/categories'
 import { JobView } from './BulkDialog'
 import { moveError, QuotaLine } from './moveParts'
 import { fitScreen, manageError } from './shared'
@@ -186,7 +189,7 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
           <p className="text-xs">{t.nothingLeft}</p>
         ) : (
           <dl className="grid gap-1.5 text-xs">
-            <Group label={t.settings} items={n.settings} mono />
+            <Settings label={t.settings} keys={n.settings} />
             <Group label={t.providers} items={n.providers.map((p) => p.name || p.id)} />
             <Group label={t.domains} items={n.domains} mono />
             <Group label={t.hosts} items={n.hosts} mono />
@@ -196,6 +199,30 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
         )}
         <p className="text-xs">{t.release}</p>
       </section>
+    </div>
+  )
+}
+
+// The settings by the names the settings page gives them, under its categories: some names say little without theirs.
+function Settings({ label, keys }: { label: string; keys: string[] }) {
+  if (keys.length === 0) return null
+  return (
+    <div className="grid gap-1">
+      <dt className="font-medium">{label}</dt>
+      {byCategory(keys, (k) => k).map(([id, of]) => (
+        <dd key={id} className="grid gap-0.5" data-slot="merge-setting-group">
+          <p className="text-muted-foreground" data-slot="merge-setting-category">
+            {tt.settings.groups[id] ?? id}
+          </p>
+          <ul className="grid list-disc gap-0.5 pl-4">
+            {of.map((k) => (
+              <li key={k} className="[overflow-wrap:anywhere]">
+                {nameOf(k)}
+              </li>
+            ))}
+          </ul>
+        </dd>
+      ))}
     </div>
   )
 }
