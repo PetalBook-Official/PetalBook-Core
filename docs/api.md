@@ -12016,7 +12016,8 @@ The answer:
   device knows the second by its path. When the answer, or what the device compares
   after `base_unknown`, puts the page at the path of such a second file, that file
   **is** the page from then on: the device drops what it noted of it as a second one,
-  also a deletion that is not sent yet.
+  also a deletion that is not sent yet. It is the same when the page's own file is
+  gone and a second one is left, which `changes` does not list when it is as before.
 - **A deletion of a page names the page.** One without `page` is of a second file with
   the id of a page. Where its path is the last file with that id, the server does
   not carry it out: the answer has `deleted: false` with the `path` and the `blob`
