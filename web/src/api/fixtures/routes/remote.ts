@@ -154,7 +154,7 @@ function connectJob(c: Ctx, init: Partial<Job>): Job {
 }
 
 function startConnect(c: Ctx, next: Remote, play: NonNullable<ReturnType<typeof playOf>>) {
-  const job = connectJob(c, { step: 'check' })
+  const job = connectJob(c, { step: 'check', address: next.url, branch: next.branch })
   c.data.area.connects[spaceOf(c).info.id] = { job: job.id, since: c.now(), play, remote: next }
   return reply(202, { job })
 }
@@ -179,7 +179,7 @@ export const remoteRoutes: Route[] = [
       localOutcome(c, next.url)
       const play = c.data.auth.local ? null : playOf(next.url)
       if (play) return startConnect(c, next, play)
-      if (!c.data.auth.local) connectJob(c, { state: 'done', step: 'switch' })
+      if (!c.data.auth.local) connectJob(c, { state: 'done', step: 'switch', address: next.url, branch: next.branch })
       if (c.data.auth.local) next.result = localResult(c, next.url, true)
       rec.remote = next
       spaceOf(c).info.sync = 'ok'

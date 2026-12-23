@@ -4,6 +4,7 @@ import { Route, Routes } from 'react-router'
 import { adminOf } from '@/api/fixtures/data/scenes'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { apiErrorText } from '@/i18n/apiErrors'
+import { tm } from '@/i18n/moves'
 import { ts } from '@/i18n/storage'
 import { momentText } from '@/lib/time'
 import SettingsRoute from './SettingsRoute'
@@ -154,6 +155,31 @@ describe('the attachment repository in the sync settings', () => {
     await settle(() => text().includes(ts.assets.moveBackDone), 'the move back to end', 400)
     expect(button(ts.assets.disconnect)).toBeDefined()
     expect(button(ts.assets.moveBackStart)).toBeUndefined()
+  })
+})
+
+describe('a move of the attachments that failed', () => {
+  it.each(['attachments_differ', 'forbidden', undefined] as const)('says why by its code: %s', async (code) => {
+    await open(true)
+    const space = localStorage.getItem('pb.space')!
+    m!.fx.call('PUT', `/api/spaces/${space}/remote/assets`, {
+      url: 'https://github.com/kazuhahub/wiki-assets.git',
+      credential: { type: 'token', token: 'x' },
+    })
+    m!.fx.data.area.remotes[space].assets!.move = {
+      direction: 'in',
+      state: 'failed',
+      files: 2,
+      filesDone: 1,
+      bytes: 3,
+      bytesDone: 1,
+      error: 'raw text',
+      code,
+    }
+    await m!.qc.invalidateQueries()
+    await settle(() => text().includes(ts.assets.states.failed), 'the failure')
+    expect(text()).toContain(tm.failures[code ?? 'internal'])
+    expect(text()).not.toContain('raw text')
   })
 })
 

@@ -78,15 +78,38 @@ export const movesZhCN = {
     failed: '迁移未完成，空间仍在原来的位置。',
     failedWhy: (why: string) => `迁移未完成，空间仍在原来的位置。${why}`,
     unsettled:
-      '迁移未完成，且空间未能恢复到原来的仓库。在服务器重新启动之前，它可能跟随其中任一仓库。内容没有丢失，请联系管理员。',
+      '迁移未完成，且空间未能恢复到原来的仓库。在管理员重新启动服务器之前，它可能跟随其中任一仓库。内容没有丢失，请联系管理员。',
     // It was on its way to the server, and the old connection could not be made again.
     unsent:
-      '迁移未完成，且空间未能重新连接到原来的仓库。在服务器重新启动之前，空间仅保存在本服务器上，不会向仓库发送任何内容。内容没有丢失，请联系管理员。',
-    stalled: '多次尝试后仍无进展。',
-    noRight: '发起迁移的用户已无权迁移该空间。',
+      '迁移未完成，且空间未能重新连接到原来的仓库。在管理员重新启动服务器之前，空间仅保存在本服务器上，不会向仓库发送任何内容。内容没有丢失，请联系管理员。',
     endedAt: (when: string) => `结束于 ${when}`,
     interrupted: '服务器已停止，迁移未完成。空间仍在原来的位置。',
     canceled: '迁移已取消，空间仍在原来的位置。',
+  },
+  // Why a move of a space or of its attachments failed, by the code the server gives it.
+  failures: {
+    remote_unavailable: '无法访问仓库。',
+    stalled: '多次尝试后仍无进展。',
+    history_incomplete: '部分文件的旧版本不在服务器上，且无法取回。',
+    repo_in_use: '另一个空间正在使用该仓库。',
+    forbidden: '发起迁移的用户已无权执行此操作。',
+    space_gone: '该空间已被删除或停用。',
+    space_changed: '迁移期间，空间或其仓库设置发生了变化。',
+    remote_changed: '迁移期间，仓库内容已被他人修改。对方的修改未受影响。',
+    remote_refused: '仓库拒绝了凭据或上传。',
+    connection_refused: '平台拒绝了连接。请检查账号或 App 的权限。',
+    connection_not_allowed: '本服务器的规则不允许此次迁移。',
+    both_have_content: '空间与仓库各有内容。',
+    attachments_differ: '空间与另一位置的部分附件不一致。',
+    conflict: '当前无法迁移到该位置。',
+    quota_exceeded: '迁移后将超出配额。',
+    space_full: '服务器空间不足，无法容纳。',
+    rate_limited: '每小时可新建的仓库数上限不允许此次迁移。',
+    move_cooldown: '近期已迁移过，暂时不能再次迁移。',
+    no_storage_target: '组织已没有存储目标。',
+    no_site_storage: '站点已没有存储组织。',
+    setting_restricted: '管理员已不再允许该存放位置。',
+    internal: '服务器未能完成迁移。',
   },
   // How a connection or a move stands (components/settings/JobSteps).
   job: {
@@ -124,7 +147,7 @@ export const movesZhCN = {
     interrupted: '连接已中断，空间内容未作任何更改。',
     canceled: '连接已取消，空间内容未作任何更改。',
     noRight: '发起此次连接的用户已无权连接该空间。',
-    // The server's four reasons for `remote_refused`.
+    // What the person can do about a refusal.
     refused: {
       content: '空间与仓库各有内容，PetalBook 不会合并这两份历史。请新建一个空间并连接到此仓库，或改用空仓库。',
       credential: '仓库拒绝了凭据或上传。请确认凭据有效、具有写入权限，且仓库规则未禁止写入，然后重新连接。',

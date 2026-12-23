@@ -3896,7 +3896,10 @@ same holds the other way round while a move is queued or running.
   | `stalled` | yes | several runs made no progress |
   | `history_incomplete` | yes | old versions of files could not be fetched |
   | `internal` | yes | the server could not do it |
-  | `remote_refused` | no | the repository refused the credential or the push, the platform refused the connection, a rule of the server refuses it, or the space and the repository both have content of their own |
+  | `remote_refused` | no | the repository refused the credential or the push |
+  | `connection_refused` | no | the platform refused the connection |
+  | `connection_not_allowed` | no | a rule of the server refuses it |
+  | `both_have_content` | no | the space and the repository both have content of their own |
   | `remote_changed` | no | somebody else wrote to the repository meanwhile; nothing there is overwritten |
   | `space_changed` | no | the space or its remote changed while it was being connected |
   | `repo_in_use` | no | another space uses the repository |
@@ -5476,7 +5479,8 @@ background, and `move` says how far it is:
 ```
 
 `direction` is `in` here and `back` for `…/move-back`; `state` is `copying`,
-`switching`, `done` or `failed`.
+`switching`, `done` or `failed`. One that failed has a `code` too, one of those of
+a move of the space (see "When the mode changes").
 
 1. **Copying.** The files of `assets/` at the current commit are committed to
    the attachment repository and pushed, in commits of at most 500 MB
@@ -15414,9 +15418,16 @@ told to everyone (see "Exports"). A `done` export's `bytesDone` is its final siz
 A job may have more, each left out when there is nothing to say: `step`, where a
 `remote.connect` or `storage.move` job is; `started`, when its last run began (a
 job that waited and went on has a later one than `created`); `notBefore`, when a
-`queued` job goes on, if the job itself was told to wait; and, for a
-`remote.connect` that `failed`, `code` and `retryable`. A client shows a step it
-does not know as work going on.
+`queued` job goes on, if the job itself was told to wait; and, when it `failed`,
+the `code` of a `remote.connect`, a `storage.move` or an `assets.move`, and the
+`retryable` of a `remote.connect`. A client shows a step it does not know as work
+going on.
+
+`address` and `branch` say which repository a `remote.connect` is for. They are in
+the answers of the space's own routes (`PUT …/remote`, `…/remote/job` and its
+retry), and only for a caller who manages the space's remote; the two routes below
+never have them. An address holds no password or token; an SSH address keeps its
+login name (`git@…`).
 
 - Both routes admit a caller with any one of `tenant.bulk.run`,
   `tenant.data.export` and `tenant.recycle.read` (`403 forbidden` naming
@@ -18081,7 +18092,8 @@ ones that spaces are still on:
     already is never touched.
   - **The cap.** `storage.target.createsPerHour` repositories may be made an hour
     (a limit; 100 by default; a rule for one tenant may
-    replace it), with a burst of 20, counted for each installation: organizations
+    replace it), with a burst of 20 (or the cap, when that is less), counted for each
+    installation: organizations
     whose spaces go to the site's own installation share one count, and the site's
     value applies there: a rule for one tenant holds for that tenant's own storage
     target only. It is kept in
@@ -18091,7 +18103,12 @@ ones that spaces are still on:
     its attachment repository takes two, taken together before anything is made
     (a cap of 1 an hour gives up a default attachment repository, and refuses a
     space whose attachment repository is locked). Over it, `429 rate_limited` with
-    `Retry-After`, and nothing is made; a move waits instead. Each call to GitHub also spends one
+    `Retry-After`, and nothing is made; a move waits instead. A move of
+    a space takes its repositories one at a time; one that is part of moving or
+    merging an organization takes all it needs before anything is made, and fails
+    at once when the cap can never give them. Both leave a part of the burst (a
+    quarter, 5 at most) to people who make spaces. A changed cap holds at once for
+    the moves that wait. Each call to GitHub also spends one
     request of the tenant's outbound share (`rate.outboundPerMinute`).
   - **A failure** to make the repository at the target is `502
     storage_target_error` with `reason` (the code the platform's refusal had);
@@ -18417,17 +18434,33 @@ removes a mode, or the tenant changes its target:
     move, a connection, `DELETE …/remote` and taking the space to another
     organization (by itself or in a merge) are `409 busy`. Deleting or disabling the
     space cancels a move that waits.
-  - A failure is in `error`, up to 500 characters; it may hold what Git or the
-    platform said, without credentials, so a client shows it to nobody as it is. A
-    `storage.move` has no `code`. The space is still where it was, with two
-    exceptions, in which nothing is lost and an administrator has to look: when the
-    space could not be put back on its old remote, it may follow either repository
-    until the server is started again; and when a move to the server failed and the
-    space could not be connected to its repository again, it is saved on this server
-    only, and nothing is sent to the repository, until the server is started again.
-    Repositories the move made are deleted when nothing was pushed to them, and else listed in the
-    target's `leftovers`. A move whose requester may no longer move the space fails
-    with a sentence that says so.
+  - A move that failed has a `code`, and in `error` one plain sentence of the
+    server's, never what Git or the platform said. It has no `retryable`. The codes
+    are those of a connection (see `PUT /api/spaces/{space}/remote`), and:
+
+    | `code` | What happened |
+    |---|---|
+    | `attachments_differ` | an attachment is not the same in both places, or has a name the space would not give it |
+    | `conflict` | it cannot be moved there as things are now |
+    | `quota_exceeded`, `space_full` | there is no room for it |
+    | `rate_limited` | the cap on new repositories can never be met |
+    | `move_cooldown` | an earlier move holds it back |
+    | `no_storage_target`, `no_site_storage` | the organization's storage target, or the site's storage organization, is there no more |
+    | a setting's own code, such as `setting_restricted` | the rules no longer allow that place |
+    | `may_follow_either` | the space could not be put back on its old remote |
+    | `saved_here_only` | the space, on its way to the server, could not be connected to its repository again |
+
+    The space is still where it was, except after the last two. Until the server is
+    started again, the space may follow either repository after `may_follow_either`,
+    and after `saved_here_only` it is saved on this server only and nothing is sent
+    to its repository. Nothing is lost, and an administrator has to start the server
+    again. Repositories the move made are deleted when nothing was pushed to them,
+    and else listed in the target's `leftovers`.
+  - Whether the person who asked may still move the space is looked at when a run
+    begins and again before the switch. The move ends as `forbidden` when they are
+    disabled, deleted or without the right, or when the organization is disabled and
+    they are not a site administrator. A move of the attachments whose switch has
+    landed finishes all the same.
   - **Cooldown.** After a move that ended well the space may be moved again after
     `storage.moveCooldownHours` (24 by default; 0 for none). Until then the answer
     is `409 move_cooldown` with `retryAt` (RFC 3339) and `Retry-After`. Moves of

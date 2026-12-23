@@ -52,20 +52,19 @@ export function ConnectProgress({ job }: { job: Job }) {
   )
 }
 
-// Why it failed, in words of the app. `remote_refused` has four reasons, which the server tells apart only by its fixed
-// sentences.
+// Why it failed, in words of the app, by its code. What can be done about a refusal is said with it.
 const REFUSED: Record<string, string> = {
-  'The space and the repository both have content of their own.': tm.connect.refused.content,
-  'The repository refused the credential or the push.': tm.connect.refused.credential,
-  'The platform refused the connection.': tm.connect.refused.platform,
-  'A rule of the server refuses this connection.': tm.connect.refused.rule,
+  both_have_content: tm.connect.refused.content,
+  remote_refused: tm.connect.refused.credential,
+  connection_refused: tm.connect.refused.platform,
+  connection_not_allowed: tm.connect.refused.rule,
 }
 function reasonOf(job: Job): string {
   if (job.state === 'interrupted') return tm.connect.interrupted
   if (job.state === 'cancelled') return tm.connect.canceled
   // It is of the person who started it, who need not be the one who reads this.
   if (job.code === 'forbidden') return tm.connect.noRight
-  if (job.code === 'remote_refused' && Object.hasOwn(REFUSED, job.error)) return REFUSED[job.error]
+  if (job.code && Object.hasOwn(REFUSED, job.code)) return REFUSED[job.code]
   return (job.code && apiErrorText(job.code, {})) || apiErrorText('internal', {}) || ''
 }
 

@@ -148,7 +148,15 @@ export const apiErrorsEn: ApiErrorTexts = {
   remote_unavailable: 'The repository could not be reached. Check that it is available, then retry.',
   stalled:
     'The connection made no progress in several attempts and was ended. What was uploaded is kept; you may retry.',
-  remote_refused: 'The repository or the platform refused the connection.',
+  remote_refused: 'The repository refused the credential or the upload.',
+  connection_refused: 'The platform refused the connection.',
+  connection_not_allowed: 'A rule of this server does not allow it.',
+  both_have_content: 'The space and the repository each have content of their own.',
+  attachments_differ: 'Some attachments in the space and at the other location do not match.',
+  may_follow_either:
+    'The space may follow either of two repositories until an administrator restarts the server. Nothing is lost.',
+  saved_here_only:
+    'The space is saved on this server only until an administrator restarts the server. Nothing is lost.',
   remote_changed: 'The repository was changed by someone else during the connection. The changes made there were kept.',
   space_changed: 'The space or its repository settings changed during the connection, so it was not connected.',
   space_gone: 'The space was deleted or disabled during the connection.',

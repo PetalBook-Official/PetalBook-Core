@@ -41,6 +41,7 @@ import {
 import type {
   ConnectRemoteInput,
   ConnectionVia,
+  Job,
   Remote,
   RemoteUpdates,
   RemoteKey,
@@ -339,7 +340,7 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
   const known = useKnownConnect(space)
   // The job whose retry asked for the token again. The form for it stays as it is, with what was typed and what the
   // server said, until a connection is under way or made.
-  const [tokenFor, setTokenFor] = useState<string | null>(null)
+  const [tokenFor, setTokenFor] = useState<Job | null>(null)
   // The job that had failed when the server refused what the form sent: the form says why, so that one is not told as
   // well. Any other is.
   const [told, setTold] = useState<string | null>(null)
@@ -366,9 +367,9 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
           space={space}
           job={failed}
           follows={remote !== null}
-          tokenNeeded={tokenFor === failed.id}
+          tokenNeeded={tokenFor?.id === failed.id}
           onTokenNeeded={() => {
-            setTokenFor(failed.id)
+            setTokenFor(failed)
             if (remote) setEditing(true)
           }}
           onDismiss={() => dismiss(failed)}
@@ -391,10 +392,10 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
           <>
             <p className="text-sm text-muted-foreground">{t.remote.intro}</p>
             <ConnectForm
-              key={tokenFor ? 'token' : 'form'}
+              key={tokenFor?.id ?? 'form'}
               space={space}
               existing={null}
-              tokenNeeded={!!tokenFor}
+              tokenFor={tokenFor}
               onRefused={onRefused}
               onDone={onDone}
             />
@@ -407,7 +408,7 @@ function RemoteBody({ space, remote }: { space: string; remote: Remote | null })
           busy={active || moving}
           editing={editing && !active && !moving}
           setEditing={setEditing}
-          tokenNeeded={!!tokenFor}
+          tokenFor={tokenFor}
           onRefused={onRefused}
           onDone={onDone}
         />
@@ -444,7 +445,7 @@ function Following({
   busy,
   editing,
   setEditing,
-  tokenNeeded,
+  tokenFor,
   onRefused,
   onDone,
 }: {
@@ -454,7 +455,7 @@ function Following({
   busy: boolean
   editing: boolean
   setEditing: (open: boolean) => void
-  tokenNeeded: boolean
+  tokenFor: Job | null
   onRefused: () => void
   onDone: () => void
 }) {
@@ -586,10 +587,10 @@ function Following({
         {editing && (
           <div className={`rounded-lg border bg-muted/20 p-4 ${CARD_EDGE}`}>
             <ConnectForm
-              key={tokenNeeded ? 'token' : 'form'}
+              key={tokenFor?.id ?? 'form'}
               space={space}
               existing={remote}
-              tokenNeeded={tokenNeeded}
+              tokenFor={tokenFor}
               onRefused={onRefused}
               onDone={onDone}
             />
@@ -978,14 +979,14 @@ const connectForm = (space: string) => `connect:${space}:`
 function ConnectForm({
   space,
   existing,
-  tokenNeeded = false,
+  tokenFor = null,
   onRefused,
   onDone,
 }: {
   space: string
   existing: Remote | null
-  // The connection that failed asks for its token again: the form is open at it.
-  tokenNeeded?: boolean
+  // The connection that failed asks for its token again: the form is open at it, filled in with what that one was for.
+  tokenFor?: Job | null
   // The server refused what was sent, and the form says why.
   onRefused: () => void
   onDone: () => void
@@ -994,11 +995,12 @@ function ConnectForm({
   const connect = useConnectRemote(space)
   // Also one asked for before the form was closed and opened again.
   const connecting = useConnecting(space)
-  const form0 = connectForm(space) + (existing ? 'edit:' : 'new:')
-  const [url, setUrl] = useKept(`${form0}url`, existing?.url ?? '')
-  const [branch, setBranch] = useKept(`${form0}branch`, existing?.branch ?? '')
+  const tokenNeeded = tokenFor !== null
+  const form0 = connectForm(space) + (tokenFor ? `token:${tokenFor.id}:` : existing ? 'edit:' : 'new:')
+  const [url, setUrl] = useKept(`${form0}url`, tokenFor?.address ?? existing?.url ?? '')
+  const [branch, setBranch] = useKept(`${form0}branch`, tokenFor?.branch ?? existing?.branch ?? '')
   const [kind, setKind] = useKept<'ssh' | 'token' | 'github'>(
-    `${form0}kind${tokenNeeded ? ':token' : ''}`,
+    `${form0}kind`,
     tokenNeeded
       ? 'token'
       : existing?.credential.type === 'connection'
@@ -1015,7 +1017,7 @@ function ConnectForm({
       : 'app',
   )
   // Until the person picks one, the address decides.
-  const [chose, setChose] = useKept(`${form0}chose${tokenNeeded ? ':token' : ''}`, existing !== null || tokenNeeded)
+  const [chose, setChose] = useKept(`${form0}chose`, existing !== null || tokenNeeded)
   const [username, setUsername] = useKept(
     `${form0}username`,
     existing?.credential.type === 'token' ? existing.credential.username : '',

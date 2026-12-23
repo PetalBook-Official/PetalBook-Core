@@ -109,7 +109,16 @@ export function isMoving(d: FixtureData, id: string): boolean {
   return id in d.admin.storageMoves
 }
 
-export const MOVE_SCENES = ['running', 'uploading', 'waiting', 'queued', 'failed', 'moved', 'cooldown'] as const
+export const MOVE_SCENES = [
+  'running',
+  'uploading',
+  'waiting',
+  'queued',
+  'failed',
+  'either',
+  'moved',
+  'cooldown',
+] as const
 export type MoveScene = (typeof MOVE_SCENES)[number]
 
 // The space's latest move held in one state, begun some minutes ago by the first person. `moved` ended where new spaces
@@ -118,12 +127,31 @@ export function sceneOfMove(d: FixtureData, space: string, scene: MoveScene, now
   const by = d.auth.users[0]
   const began = stamp(now - 12 * 60_000)
   const mb = 1024 * 1024
+  const failure = (code: NonNullable<Job['code']>, error: string): Partial<Job> => ({
+    code,
+    error,
+    failed: [{ id: space, error, code }],
+  })
   const states: Record<MoveScene, Partial<Job>> = {
     running: { step: 'create', done: 1 },
     uploading: { step: 'upload', done: 2, bytesDone: 412 * mb, bytesTotal: 1290 * mb },
     waiting: { state: 'queued', step: 'create', done: 1, notBefore: stamp(now + 40 * 60_000) },
     queued: { state: 'queued', started: undefined },
-    failed: { state: 'failed', step: 'upload', done: 2, error: 'remote: fatal: raw text of the platform' },
+    failed: {
+      state: 'failed',
+      step: 'upload',
+      done: 2,
+      ...failure('stalled', 'The move made no progress in several tries, so it was given up.'),
+    },
+    either: {
+      state: 'failed',
+      step: 'verify',
+      done: 4,
+      ...failure(
+        'may_follow_either',
+        'The space could not be put back on its old remote: until the server is started again it may follow either repository. Nothing is lost. An administrator has to start the server again.',
+      ),
+    },
     moved: { state: 'done', step: 'verify', done: MOVE_STEPS },
     cooldown: { state: 'done', step: 'verify', done: MOVE_STEPS, updated: stamp(now - 3600_000) },
   }

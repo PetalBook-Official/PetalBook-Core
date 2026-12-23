@@ -90,18 +90,17 @@ export function JobSteps({ job, brief = false }: { job: Job; brief?: boolean }) 
   )
 }
 
-// Why a move ended without moving, in words of the app: what the server recorded may be the text of Git or of the
-// platform, and is never shown.
+// Why a move of a space or of its attachments failed, by its code.
+export const moveReason = (code: string | undefined): string =>
+  Object.hasOwn(tm.failures, code ?? '') ? (tm.failures as Record<string, string>)[code!] : tm.failures.internal
+
+// What is said of a move that ended without moving. One that failed before the server gave codes has none.
 export function moveFailure(job: Job): string {
   if (job.state === 'interrupted') return tm.offer.interrupted
   if (job.state === 'cancelled') return tm.offer.canceled
-  const code = job.code ?? job.failed[0]?.code ?? ''
-  // `forbidden` is of the person who started it, who need not be the one who reads this.
-  if (code === 'forbidden' || job.error.includes('may not move this space any more'))
-    return tm.offer.failedWhy(tm.offer.noRight)
-  if (Object.hasOwn(tm.blockers, code)) return tm.offer.failedWhy((tm.blockers as Record<string, string>)[code])
-  if (job.error.startsWith('The space could not be put back')) return tm.offer.unsettled
-  if (job.error.startsWith('The space could not be connected to its repository again')) return tm.offer.unsent
-  if (job.error.startsWith('the move made no progress')) return tm.offer.failedWhy(tm.offer.stalled)
+  // After these two the space is not where it was.
+  if (job.code === 'may_follow_either') return tm.offer.unsettled
+  if (job.code === 'saved_here_only') return tm.offer.unsent
+  if (job.code) return tm.offer.failedWhy(moveReason(job.code))
   return tm.offer.failed
 }

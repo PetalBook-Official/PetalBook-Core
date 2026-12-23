@@ -117,6 +117,8 @@ export function sceneOfConnect(d: FixtureData, space: string, scene: ConnectScen
     started: began,
     updated: stamp(now),
     expires: null,
+    address: 'https://git.example.com/kazuha/notes.git',
+    branch: 'main',
     madeBy: { id: by.id, username: by.username },
   }
   if (scene === 'unknown') job.step = 'history'
@@ -137,7 +139,7 @@ export function sceneOfConnect(d: FixtureData, space: string, scene: ConnectScen
   if (scene === 'content')
     Object.assign(
       job,
-      failure(job, 'remote_refused', 'The space and the repository both have content of their own.', false),
+      failure(job, 'both_have_content', 'The space and the repository both have content of their own.', false),
     )
   d.admin.jobs.push(job)
   d.area.connects[space] = {

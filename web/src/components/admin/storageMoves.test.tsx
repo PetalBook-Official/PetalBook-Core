@@ -216,7 +216,9 @@ describe("a tenant's spaces to move", () => {
     expect(row('读书笔记').textContent).toContain(tm.job.waiting(momentText(at)))
     expect(buttonIn(row('读书笔记'), tm.move)).toBeUndefined()
     // The failed one says so in the app's words, and can be moved again.
-    expect(row('旅行计划').querySelector('[data-slot="move-ended"]')!.textContent).toBe(tm.offer.failed)
+    expect(row('旅行计划').querySelector('[data-slot="move-ended"]')!.textContent).toBe(
+      tm.offer.failedWhy(tm.failures.stalled),
+    )
     expect(text()).not.toContain('raw text')
     expect(buttonIn(row('旅行计划'), tm.move)).toBeDefined()
     const jobs = () => m!.requests.filter((r) => r.url.startsWith('/api/admin/jobs?')).length

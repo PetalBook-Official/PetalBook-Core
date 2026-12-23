@@ -33,6 +33,7 @@ import { formatBytes } from '@/lib/bytes'
 import { momentText } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
+import { moveReason } from './JobSteps'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, useOpening } from '@/components/ui/motion'
@@ -182,7 +183,7 @@ function InBucket({ space, v }: { space: string; v: AssetsRemote }) {
         </p>
         {v.move && !movedIn && !movedBack && <Progress move={v.move} bucket />}
         <Reveal open={failed}>
-          <FormMessage>{v.move?.error}</FormMessage>
+          {v.move?.state === 'failed' && <FormMessage>{moveReason(v.move.code)}</FormMessage>}
         </Reveal>
         {movedBack && <MoveToBucketButton space={space} running={false} failed={false} />}
         {v.move?.direction === 'in' && !movedIn && (
@@ -295,7 +296,7 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
         {!v.move && <p className="text-xs text-muted-foreground">{a.keepsOld}</p>}
         {v.move && v.move.state !== 'done' && <Progress move={v.move} />}
         <Reveal open={v.move?.state === 'failed'}>
-          <FormMessage>{v.move?.error}</FormMessage>
+          {v.move?.state === 'failed' && <FormMessage>{moveReason(v.move.code)}</FormMessage>}
         </Reveal>
         {!v.move && <MoveButton space={space} running={false} failed={false} />}
         {v.move?.direction === 'in' && v.move.state !== 'done' && (

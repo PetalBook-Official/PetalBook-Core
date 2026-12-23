@@ -249,6 +249,35 @@ describe('a connection the server carries out as a job', () => {
     expect(text()).toContain(tm.connect.again)
   })
 
+  it.each([
+    ['both_have_content', tm.connect.refused.content],
+    ['remote_refused', tm.connect.refused.credential],
+    ['connection_refused', tm.connect.refused.platform],
+    ['connection_not_allowed', tm.connect.refused.rule],
+  ] as const)('tells a refusal by its code, not by its sentence: %s', async (code, words) => {
+    await open((d, id) => {
+      Object.assign(sceneOfConnect(d, id, 'denied', Date.now()), { code, error: 'Another sentence.' })
+    })
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    expect(slot('connect-reason')!.textContent).toBe(words)
+  })
+
+  it.each([false, true])('fills in the token form with what the connection was for (follows one: %s)', async (has) => {
+    await open((d, id) => {
+      Object.assign(sceneOfConnect(d, id, 'token', Date.now()), {
+        address: 'https://git.example.com/mei/plans.git',
+        branch: 'trunk',
+      })
+      if (has) follow(d, id)
+    })
+    await settle(() => slot('connect-failed') !== null, 'the failure')
+    await click(button(tm.connect.retry))
+    await settle(() => input(t.remote.tokenField) !== null, 'the token form')
+    expect(input(t.remote.url).value).toBe('https://git.example.com/mei/plans.git')
+    expect(input(t.remote.branch).value).toBe('trunk')
+    expect(input(t.remote.tokenField).value).toBe('')
+  })
+
   it('leaves the retry to the person who started it', async () => {
     await open((d, id) => {
       sceneOfConnect(d, id, 'unreached', Date.now()).madeBy = { id: 'other', username: 'mei' }
@@ -549,20 +578,21 @@ describe('a storage move the server carries out as a job', () => {
     expect(slot('move-progress')!.textContent).toContain(tm.offer.step(1, 5))
   })
 
-  it('says that the person who started it may no longer move the space', async () => {
+  it.each(Object.keys(tm.failures) as (keyof typeof tm.failures)[])('says why it failed: %s', async (code) => {
     await open((d, id) => {
-      sceneOfMove(d, id, 'failed', Date.now()).error = 'The person who asked for it may not move this space any more.'
+      Object.assign(sceneOfMove(d, id, 'failed', Date.now()), { code, error: 'raw text' })
     }, true)
     await settle(() => slot('move-ended') !== null, 'the end')
-    expect(slot('move-ended')!.textContent).toContain(tm.offer.noRight)
+    expect(slot('move-ended')!.textContent).toContain(tm.offer.failedWhy(tm.failures[code]))
+    expect(document.body.textContent).not.toContain('raw text')
   })
 
   it.each([
-    ['The space could not be put back on its old remote: until the server is started again x', tm.offer.unsettled],
-    ['The space could not be connected to its repository again: until the server is started again x', tm.offer.unsent],
-  ])('does not say that the space is where it was when it is not: %s', async (error, words) => {
+    ['may_follow_either', tm.offer.unsettled],
+    ['saved_here_only', tm.offer.unsent],
+  ] as const)('does not say that the space is where it was when it is not: %s', async (code, words) => {
     await open((d, id) => {
-      sceneOfMove(d, id, 'failed', Date.now()).error = error
+      Object.assign(sceneOfMove(d, id, 'failed', Date.now()), { code, error: 'x' })
     }, true)
     await settle(() => slot('move-ended') !== null, 'the end')
     expect(slot('move-ended')!.textContent).toContain(words)
@@ -570,7 +600,10 @@ describe('a storage move the server carries out as a job', () => {
   })
 
   it('never shows what Git or the platform said of a failure', async () => {
-    await open(move('failed'), true)
+    // One that failed before the server gave codes.
+    await open((d, id) => {
+      Object.assign(sceneOfMove(d, id, 'failed', Date.now()), { code: undefined, error: 'raw text of the platform' })
+    }, true)
     await settle(() => slot('move-ended') !== null, 'the end')
     expect(slot('move-ended')!.textContent).toContain(tm.offer.failed)
     expect(document.body.textContent).not.toContain('raw text')

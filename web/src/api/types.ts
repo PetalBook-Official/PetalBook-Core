@@ -982,6 +982,8 @@ export interface AssetMove {
   bytes: number
   bytesDone: number
   error: string
+  // Why it failed.
+  code?: ErrorCode
 }
 // The attachment repository of a space: a Remote, and the move.
 export interface AssetsRemote extends Remote {
@@ -1595,6 +1597,12 @@ export type ErrorCode =
   | 'remote_unavailable'
   | 'stalled'
   | 'remote_refused'
+  | 'connection_refused'
+  | 'connection_not_allowed'
+  | 'both_have_content'
+  | 'attachments_differ'
+  | 'may_follow_either'
+  | 'saved_here_only'
   | 'remote_changed'
   | 'space_changed'
   | 'space_gone'
@@ -4097,9 +4105,12 @@ export interface Job {
   step?: ConnectStep | MoveStep
   started?: string
   notBefore?: string
-  // Of a connection that failed: why, and whether it can be tried again as it is.
+  // Of a connection or a move that failed: why. Of a connection, whether it can be tried again as it is.
   code?: ErrorCode
   retryable?: boolean
+  // Of a connection, for those who manage the space's remote: the repository it is for. Never with a password or token.
+  address?: string
+  branch?: string
 }
 // What connecting answers: the remote when it was done within a few seconds, else the job that goes on with it.
 export type ConnectAnswer = Remote | { job: Job }

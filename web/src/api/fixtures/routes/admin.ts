@@ -241,7 +241,11 @@ function exportFor(c: Ctx, e: ExportRec): ExportRec {
     },
   }
 }
-function jobFor(c: Ctx, j: Job): Job {
+function jobFor(c: Ctx, job: Job): Job {
+  // The repository a connection is for is told by the space's own routes only.
+  const j = { ...job }
+  delete j.address
+  delete j.branch
   if (j.kind !== 'export' || signedIn(c.data).siteAdmin) return j
   return { ...j, total: 0, done: 0, bytesTotal: 0, bytesDone: j.state === 'done' ? j.bytesDone : 0 }
 }

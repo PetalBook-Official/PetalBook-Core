@@ -83,15 +83,38 @@ export const movesEn: MovesMessages = {
     failed: 'The move did not finish. The space is where it was.',
     failedWhy: (why: string) => `The move did not finish. The space is where it was. ${why}`,
     unsettled:
-      'The move did not finish, and the space could not be returned to its previous repository. Until the server is restarted it may follow either one. Nothing is lost. Contact an administrator.',
+      'The move did not finish, and the space could not be returned to its previous repository. Until an administrator restarts the server, it may follow either one. Nothing is lost. Contact an administrator.',
     // It was on its way to the server, and the old connection could not be made again.
     unsent:
-      'The move did not finish, and the space could not be connected to its repository again. Until the server is restarted, the space is saved on this server only and nothing is sent to the repository. Nothing is lost. Contact an administrator.',
-    stalled: 'It made no progress in several attempts.',
-    noRight: 'The person who started it may no longer move the space.',
+      'The move did not finish, and the space could not be connected to its repository again. Until an administrator restarts the server, the space is saved on this server only and nothing is sent to the repository. Nothing is lost. Contact an administrator.',
     endedAt: (when: string) => `Ended ${when}`,
     interrupted: 'The server stopped and the move did not finish. The space is where it was.',
     canceled: 'The move was canceled. The space is where it was.',
+  },
+  // Why a move of a space or of its attachments failed, by the code the server gives it.
+  failures: {
+    remote_unavailable: 'The repository could not be reached.',
+    stalled: 'It made no progress in several attempts.',
+    history_incomplete: 'Old versions of some files are not on the server and could not be fetched.',
+    repo_in_use: 'Another space uses the repository.',
+    forbidden: 'The person who started it no longer has permission to do so.',
+    space_gone: 'The space was deleted or disabled.',
+    space_changed: 'The space or its repository settings changed during the move.',
+    remote_changed: 'Someone else changed the repository during the move. The changes made there were kept.',
+    remote_refused: 'The repository refused the credential or the upload.',
+    connection_refused: 'The platform refused the connection. Check the permissions of the account or the App.',
+    connection_not_allowed: 'A rule of this server does not allow the move.',
+    both_have_content: 'The space and the repository each have content of their own.',
+    attachments_differ: 'Some attachments in the space and at the other location do not match.',
+    conflict: 'It cannot be moved there now.',
+    quota_exceeded: 'Moving it would exceed a quota.',
+    space_full: 'The server does not have enough room for it.',
+    rate_limited: 'The hourly limit on new repositories does not allow it.',
+    move_cooldown: 'It was moved recently and cannot be moved again yet.',
+    no_storage_target: 'The organization no longer has a storage target.',
+    no_site_storage: 'The site no longer has a storage organization.',
+    setting_restricted: 'The administrators no longer allow that place.',
+    internal: 'The server could not complete the move.',
   },
   // How a connection or a move stands (components/settings/JobSteps).
   job: {
@@ -129,7 +152,7 @@ export const movesEn: MovesMessages = {
     interrupted: 'The connection was interrupted. Nothing in the space was changed.',
     canceled: 'The connection was canceled. Nothing in the space was changed.',
     noRight: 'The person who started this connection may no longer connect the space.',
-    // The server's four reasons for `remote_refused`.
+    // What the person can do about a refusal.
     refused: {
       content:
         'The space and the repository each have content of their own. PetalBook does not merge the two histories. Create a new space and connect it to this repository, or use an empty repository.',
