@@ -1112,18 +1112,26 @@ func (s *Space) FoldersPage(parent string, recursive bool, after string, limit i
 	return s.idx.FoldersPage(parent, recursive, after, limit)
 }
 
-// Reindex rebuilds the index from the files. It blocks writes while it runs.
+// Reindex rebuilds the index from the files. Changes go on while it runs: they
+// are in the index as soon as they are answered (see index.Sync).
 func (s *Space) Reindex() (index.Stats, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return index.Stats{}, ErrClosed
+	if err := func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.closed {
+			return ErrClosed
+		}
+		s.syncTypes() // the rules the rebuild checks against are the ones of now
+		s.forgetAssetsDir()
+		return nil
+	}(); err != nil {
+		return index.Stats{}, err
 	}
-	s.syncTypes() // the rules the rebuild checks against are the ones of now
-	s.forgetAssetsDir()
 	st, err := s.idx.Sync(s.src, true)
 	if err == nil {
-		s.fillEditors() // a rebuild forgets them
+		s.fillEditors() // a rebuild forgets how far they were read
+	} else if s.ctx.Err() != nil {
+		err = ErrClosed
 	}
 	return st, err
 }

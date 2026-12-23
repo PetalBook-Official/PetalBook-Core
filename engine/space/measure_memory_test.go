@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/index"
 )
 
@@ -31,6 +32,8 @@ import (
 //		PETALBOOK_MEASURE_MEM=$s go test ./engine/space -run MeasureMemory -v -count=1
 //	done
 //	rm -rf $PETALBOOK_MEASURE_DIR
+//
+// PETALBOOK_MEASURE_PHONE=1 opens it with the limits of a phone.
 //
 // build opens the space with no index (the first open, or one after a schema
 // change); open opens it indexed and searches, one at a time and 16 at a time,
@@ -58,6 +61,9 @@ func TestMeasureMemoryOfAnOpenSpace(t *testing.T) {
 		seedPages(t, root, n, words)
 	}
 	opt := Options{Root: root, StateDir: state, CommitIdle: time.Hour, CommitMax: 2 * time.Hour}
+	if os.Getenv("PETALBOOK_MEASURE_PHONE") != "" {
+		opt.Index = filestore.PhoneIndex
+	}
 	base := anonMB()
 	if step == "build" {
 		os.RemoveAll(state)
