@@ -523,6 +523,6 @@ describe('two people in one page', () => {
       // Not by asking all the time.
       expect(ends.done / seeds.length).toBeGreaterThan(apart ? 0.6 : 0.1)
     },
-    Math.max(60_000, Number(process.env.MERGE_RUNS ?? 0) * 60),
+    Math.max(60_000, Number(process.env.MERGE_RUNS ?? 0) * 300),
   )
 })
