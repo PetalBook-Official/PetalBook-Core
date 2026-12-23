@@ -90,7 +90,11 @@ type Options struct {
 	// can set.
 	Running func() time.Duration
 	Logger  *slog.Logger
-	disk    disk // a test's
+	// Stores gives what keeps a copy whose files are in root and whose state is
+	// in state, on a device without Git (space.Options.Store). nil: the Git
+	// repository in root. It is the one place where that is chosen.
+	Stores func(id, root, state string) gitstore.Store
+	disk   disk // a test's
 }
 
 // credential is one way to reach an account.
@@ -848,6 +852,20 @@ func (s *Service) Accounts() []Account {
 
 // The engine's side ------------------------------------------------------------
 
+// store is what keeps a copy, for a look at it beside the open space; done ends
+// the look.
+func (s *Service) store(id string) (st gitstore.Store, done func()) {
+	if s.opt.Stores == nil {
+		return gitstore.Open(gitstore.Options{Dir: s.root(id)}), func() {}
+	}
+	st = s.opt.Stores(id, s.root(id), s.opt.Layout.StateDir(id))
+	return st, func() {
+		if c, ok := st.(io.Closer); ok {
+			c.Close()
+		}
+	}
+}
+
 // OpenOptions are what a copy is opened with besides what every space is: ok is
 // false for a space that is no copy.
 func (s *Service) OpenOptions(e spaces.Entry, o *space.Options) {
@@ -856,6 +874,10 @@ func (s *Service) OpenOptions(e spaces.Entry, o *space.Options) {
 	}
 	o.NoServiceWrites = true
 	id := e.ID
+	if s.opt.Stores != nil {
+		o.StateDir = s.opt.Layout.StateDir(id)
+		o.Store = s.opt.Stores(id, s.root(id), o.StateDir)
+	}
 	o.WriteGate = func() error { return s.MayWrite(id) }
 	if c, a := s.get(id); c != nil && a != nil {
 		if r, _ := s.row(id); r.Assets != AssetsInSpace {

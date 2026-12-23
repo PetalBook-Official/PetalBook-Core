@@ -148,7 +148,10 @@ func flushMoved(ctx context.Context, repo gitstore.Store, paths []string, again 
 // work on the files. touched says whether files may have changed, and left is
 // finishMove's.
 func (g *gitRepo) finishNoted(ctx context.Context, gitDir string, m notedMove, o finishing, log *slog.Logger) (touched bool, left []string, err error) {
-	repo := g.r()
+	repo, err := g.git()
+	if err != nil {
+		return false, nil, err
+	}
 	o.leave, o.back = m.Follows, o.back || m.Back
 	o.locks = func() error { return g.noLocksOfOthers(log) }
 	if err := o.locks(); errors.Is(err, errGitAtWork) {

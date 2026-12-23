@@ -23,7 +23,7 @@ import (
 // A git that fails is put right at once: without an error the files are at to,
 // however that came. With one they are at from, or the note is left and they are
 // put right later (mendLocked). Hold mu.
-func (s *Space) moveFiles(ctx context.Context, repo gitstore.Store, from, to string, back bool, move func(ctx context.Context) error) ([]gitstore.Change, error) {
+func (s *Space) moveFiles(ctx context.Context, repo gitstore.Repository, from, to string, back bool, move func(ctx context.Context) error) ([]gitstore.Change, error) {
 	if from == to {
 		return nil, nil
 	}
@@ -38,7 +38,7 @@ func (s *Space) moveFiles(ctx context.Context, repo gitstore.Store, from, to str
 }
 
 // makeMove is moveFiles for a move that is noted already.
-func (s *Space) makeMove(ctx context.Context, repo gitstore.Store, changes []gitstore.Change, move func(ctx context.Context) error) error {
+func (s *Space) makeMove(ctx context.Context, repo gitstore.Repository, changes []gitstore.Change, move func(ctx context.Context) error) error {
 	paths := make([]string, len(changes))
 	for i, c := range changes {
 		paths[i] = c.New
@@ -214,7 +214,7 @@ func puttingBack(j *journal, paths []string) error {
 
 // rollback is rollbackRemote once no other git can be at work, with an index
 // that git can read. j is the journal that recs are of.
-func (g *gitRepo) rollback(ctx context.Context, repo gitstore.Store, j *journal, branch string, recs []jrec, log *slog.Logger) (problem string, kept []string) {
+func (g *gitRepo) rollback(ctx context.Context, repo gitstore.Repository, j *journal, branch string, recs []jrec, log *slog.Logger) (problem string, kept []string) {
 	if len(recs) == 0 {
 		return "", nil
 	}
