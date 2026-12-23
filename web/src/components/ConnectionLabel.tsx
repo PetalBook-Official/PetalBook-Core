@@ -19,7 +19,7 @@ export function ConnectionLabel() {
     // The region is always there: a screen reader reads what appears in one it already knows.
     <div
       role="status"
-      className="pb-connection pointer-events-none fixed left-4 z-40 print:hidden md:inset-x-0 md:mx-auto md:w-max"
+      className="pb-connection pointer-events-none fixed left-[calc(1rem+var(--safe-left))] z-40 print:hidden md:inset-x-0 md:mx-auto md:w-max"
     >
       {bar.render && bar.last && (
         <div

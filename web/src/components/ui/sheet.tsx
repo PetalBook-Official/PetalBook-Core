@@ -7,6 +7,7 @@ import { XIcon } from 'lucide-react'
 import { t } from '@/i18n'
 import { useExitGhost, useExitOwner, type ExitOwner } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
+import { useLayerEdges } from '@/lib/windowEdges'
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -26,6 +27,7 @@ function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
 
 function SheetOverlay({ className, owner, ...props }: SheetPrimitive.Backdrop.Props & { owner?: ExitOwner }) {
   const ghost = useExitGhost(owner)
+  useLayerEdges()
   return (
     <SheetPrimitive.Backdrop
       data-slot="sheet-overlay"
@@ -61,11 +63,11 @@ function SheetContent({
         ref={ghost}
         data-side={side}
         className={cn(
-          'group/depth @container/sheet fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-2xl transition duration-slow data-nested-dialog-open:brightness-75 ease-move data-ending-style:duration-base data-ending-style:ease-leave data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=bottom]:data-ending-style:translate-y-[2.5rem] data-[side=bottom]:data-starting-style:translate-y-[2.5rem] data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm',
+          'group/depth @container/sheet fixed z-50 flex flex-col gap-4 bg-popover text-sm text-popover-foreground duration-slow data-nested-dialog-open:brightness-75 ease-move data-ending-style:duration-base data-ending-style:ease-leave data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:data-ending-style:translate-y-[2.5rem] data-[side=bottom]:data-starting-style:translate-y-[2.5rem] data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm',
           className,
         )}
         {...props}
-        // What it is, whatever `data-slot` the caller gives it (titlebar.css).
+        // What it is, whatever `data-slot` the caller gives it (edges.css).
         data-layer="sheet"
         onKeyDown={(e) => {
           onKeyDown?.(e)

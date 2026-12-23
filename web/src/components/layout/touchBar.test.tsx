@@ -174,7 +174,7 @@ describe('the sidebar’s head and the top bar', () => {
     await setOpen(true)
     const head = q('[data-slot="sidebar-head"]')!
     // The line under the bar is part of its height: the head keeps as much free.
-    expect(classes(head)).toEqual(expect.arrayContaining(['h-14', 'pb-px', 'items-center']))
+    expect(classes(head)).toEqual(expect.arrayContaining(['h-(--topbar-row)', 'pb-px', 'items-center']))
     expect(classes(q('[data-slot="sidebar-header"]')!)).toContain('pt-0')
     expect(q('[data-slot="sidebar-inner"]')!.className).toContain('pt-[calc(var(--app-top)-var(--viewas-h))]')
     expect(head.hasAttribute('data-titlebar-row')).toBe(false)

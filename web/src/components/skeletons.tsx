@@ -694,7 +694,7 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
         </div>
       )}
       <div
-        className={`hidden h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) md:flex ${wide && !start ? 'gap-4 pl-3' : wide && folded ? '-ml-16 bg-background pl-[calc(var(--row-l)+6.75rem)]' : 'pl-8'}`}
+        className={`bar-line hidden h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pb-(--topbar-under) md:flex ${wide && !start ? 'gap-4 pl-3' : wide && folded ? '-ml-16 bg-background pl-[calc(var(--row-l)+6.75rem)]' : 'pl-8'}`}
       >
         {wide && !start && <AdminWindowButtons menu={folded} />}
         <Skeleton className="h-4 w-40" />
@@ -872,7 +872,12 @@ export function TopBarSkeleton() {
       </div>
     )
   return (
-    <div data-skeleton="topbar" data-stands="all" aria-hidden="true" className="h-(--topbar-h) shrink-0 border-b" />
+    <div
+      data-skeleton="topbar"
+      data-stands="all"
+      aria-hidden="true"
+      className="bar-line h-(--topbar-h) shrink-0 border-b"
+    />
   )
 }
 
@@ -881,7 +886,8 @@ function SettingsDialogSkeleton() {
   return (
     <Busy
       slot="settings"
-      className={`fixed inset-0 z-50 flex flex-col overflow-hidden bg-background md:inset-auto md:top-1/2 md:left-1/2 ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10`}
+      data-layer="window"
+      className={`fixed inset-0 z-50 flex flex-col overflow-hidden bg-background md:inset-auto ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10`}
     >
       {/* The list of sections: a column on a tablet and a desktop, a title row with the sections in a row on a phone. */}
       <aside

@@ -883,7 +883,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
       <SidebarHeader className={`gap-3 p-3 pb-1 ${tall ? 'pt-0' : ''}`}>
         <div
           data-slot="sidebar-head"
-          className={`flex items-center gap-1 ${tall ? '-mx-3 h-14 shrink-0 pr-3 pb-px pl-[max(0.75rem,var(--row-l,0px))]' : ''} ${tall ? (beside ? '-mb-1.5' : '-mb-3') : ''}`}
+          className={`flex items-center gap-1 ${tall ? '-mx-3 h-(--topbar-row) shrink-0 pr-3 pb-px pl-[max(0.75rem,var(--row-l,0px))]' : ''} ${tall ? (beside ? '-mb-1.5' : '-mb-3') : ''}`}
           {...(top ? { 'data-titlebar-row': '' } : {})}
         >
           {beside ? (

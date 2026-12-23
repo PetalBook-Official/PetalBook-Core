@@ -195,7 +195,7 @@ describe('rows on a phone', () => {
     const bar = document.querySelector<HTMLElement>('[data-slot="bulk-bar"]')!
     expect(bar.textContent).toContain(tg.bulk.selected(1))
     expect(bar.className).toContain('sticky')
-    expect(bar.className).toContain('safe-area-inset-bottom')
+    expect(bar.className).toContain('--safe-bottom')
     await click([...bar.querySelectorAll('button')].find((b) => b.textContent === tg.bulk.clear))
     expect(document.querySelector('[data-slot="bulk-bar"]')).toBeNull()
   })

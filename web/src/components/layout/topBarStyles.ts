@@ -6,10 +6,10 @@ const base =
 
 /** The bar itself: 56 px under the safe area at the top (and the banner of a view as a person, in its tab), with room
  *  at the sides for a notch in landscape, and for the window's controls at the left (titlebar.css): `--bar-l` is how far
- *  from the window's left edge the bar begins. On a touch screen the icon of every button in it is 20 px, whatever the
+ *  from the window's left edge the bar begins. Where the system's status shares the row, the bar ends before it (edges.css). On a touch screen the icon of every button in it is 20 px, whatever the
  *  button says (bar-icons, index.css). */
 export const topBarFrame =
-  'bar-icons sticky top-0 z-30 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background/85 pt-(--app-top) pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left),calc(var(--row-l,0px)-var(--bar-l,0px)))] backdrop-blur'
+  'bar-icons bar-line sticky top-0 z-30 flex h-(--topbar-h) shrink-0 items-center gap-2 border-b bg-background/85 pt-(--app-top) pr-[max(0.75rem,calc(var(--safe-right)-var(--main-r)),var(--row-end))] pb-(--topbar-under) pl-[max(0.75rem,calc(var(--safe-left)-var(--main-l)),calc(var(--row-l,0px)-var(--bar-l,0px)-var(--main-l)))] backdrop-blur'
 
 /** The head of a side panel: as tall as the bar, inside the panel, with nothing of the window's top to clear. */
 export const topBarPanelFrame = 'bar-icons flex h-14 shrink-0 items-center gap-2 border-b bg-background px-2'

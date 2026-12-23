@@ -87,8 +87,7 @@ export interface NavBar {
 }
 export const setNavBar = (bar: NavBar) => void call('nav.bar', bar)
 
-// Follows the presses of the shell's bar, and the room the shell takes at the bottom of the page (null for either: the
-// shell does not send it).
+// Follows the presses of the shell's bar (null: the shell does not send them).
 export function onNavSelect(handler: (id: string) => void): (() => void) | null {
   if (!hasEvent('nav.select')) return null
   return current()!.on('nav.select', (payload) => {
@@ -96,11 +95,54 @@ export function onNavSelect(handler: (id: string) => void): (() => void) | null 
     if (typeof id === 'string') handler(id)
   })
 }
-export function onInsets(handler: (bottom: number) => void): (() => void) | null {
+
+// What the page keeps clear, in CSS px (apps.md §7.8). `row` is the row at the top that the system's status lies in and
+// the top bar can share: the status takes `right` of it. `corner` is how far in the round corners of the screen reach.
+export interface Insets {
+  top: number
+  right: number
+  bottom: number
+  left: number
+  row: { top: number; height: number; right: number } | null
+  corner: number
+}
+const length = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
+
+function insetsOf(payload: unknown): Insets | null {
+  const all = (payload ?? {}) as Record<string, unknown>
+  if (!length(all.bottom)) return null
+  const or0 = (v: unknown) => (length(v) ? v : 0)
+  const row = (all.row ?? {}) as Record<string, unknown>
+  const { top, height, right } = row
+  return {
+    top: or0(all.top),
+    right: or0(all.right),
+    bottom: all.bottom,
+    left: or0(all.left),
+    row: length(top) && length(height) && height > 0 && length(right) ? { top, height, right } : null,
+    corner: or0(all.corner),
+  }
+}
+
+export function onInsets(handler: (insets: Insets) => void): (() => void) | null {
   if (!hasEvent('insets')) return null
   return current()!.on('insets', (payload) => {
+    const insets = insetsOf(payload)
+    if (insets) handler(insets)
+  })
+}
+
+// The page takes the whole window, the system's status over it, and keeps clear of what `insets` says. A shell turns it
+// off again with every new document. One that does not say the insets is not asked.
+export const sharesStatusBar = () => has('statusbar.share') && hasEvent('insets')
+export const shareStatusBar = () => void call('statusbar.share', { on: true })
+
+// What a phone's keyboard covers at the bottom of the page, where the shell says it better than the visual viewport.
+export function onKeyboardFrame(handler: (bottom: number) => void): (() => void) | null {
+  if (!hasEvent('keyboard.frame')) return null
+  return current()!.on('keyboard.frame', (payload) => {
     const bottom = (payload as { bottom?: unknown } | null)?.bottom
-    if (typeof bottom === 'number' && Number.isFinite(bottom) && bottom >= 0) handler(bottom)
+    if (length(bottom)) handler(bottom)
   })
 }
 

@@ -215,7 +215,7 @@ export function AdminLayout({
           <SheetContent
             side="left"
             showCloseButton
-            className="flex flex-col data-[side=left]:w-[min(20rem,calc(100vw-3rem))] gap-0 bg-sidebar p-0 text-sidebar-foreground md:hidden"
+            className="flex flex-col data-[side=left]:w-[min(calc(20rem+var(--safe-left)),calc(100vw-3rem))] gap-0 bg-sidebar p-0 text-sidebar-foreground md:hidden"
           >
             <SheetTitle className="sr-only">{tc.nav}</SheetTitle>
             <Nav
@@ -427,7 +427,7 @@ function Crumbs({
     <header
       data-slot="admin-topbar"
       data-stands="frame"
-      className={`sticky top-0 z-20 hidden h-(--topbar-h) shrink-0 items-center border-b bg-background/85 pt-(--app-top) pr-[max(2rem,env(safe-area-inset-right))] backdrop-blur md:flex ${className}`}
+      className={`bar-line sticky top-0 z-20 hidden h-(--topbar-h) shrink-0 items-center border-b bg-background/85 pt-(--app-top) pr-[max(2rem,calc(var(--safe-right)-var(--main-r)),var(--row-end))] pb-(--topbar-under) backdrop-blur md:flex ${className}`}
       {...row}
     >
       {children}

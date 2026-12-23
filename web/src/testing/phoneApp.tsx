@@ -66,6 +66,8 @@ export async function openApp(
   if (!signedOut && (fixtures.mode ?? 'accounts') === 'accounts')
     await api.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
   window.history.pushState({}, '', typeof path === 'function' ? path(fx) : path)
+  const { installWindowEdges } = await import('@/lib/windowEdges')
+  const uninstallEdges = installWindowEdges()
   const { default: App } = await import('@/App')
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -76,6 +78,7 @@ export async function openApp(
     space: fx.data.spaces[0]?.info.id ?? '',
     close: async () => {
       await act(async () => root.unmount())
+      uninstallEdges()
       host.remove()
       document.body.innerHTML = ''
       globalThis.fetch = realFetch

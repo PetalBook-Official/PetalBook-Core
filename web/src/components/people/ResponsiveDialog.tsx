@@ -42,7 +42,7 @@ export function ResponsiveDialog({
   if (mobile)
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="bottom" className="max-h-[92dvh] gap-0 rounded-t-xl">
+        <SheetContent side="bottom" className="gap-0 rounded-t-xl [--layer-cap:92%]">
           <SheetHeader>
             <SheetTitle>{title}</SheetTitle>
             {description && <SheetDescription>{description}</SheetDescription>}

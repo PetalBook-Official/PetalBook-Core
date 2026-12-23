@@ -1,0 +1,292 @@
+/* The edges of the window (docs/design/apps.md §7.8): what every page and everything that lies over it keeps clear of.
+   Backgrounds reach the edge, and what is in them does not. This is the one place that reads env(safe-area-inset-*) and
+   what a shell says (lib/windowEdges); everything else takes the variables below (edges.test.ts). */
+
+:root {
+    /* A shell that gives the page the whole window says the insets itself, and env() is not 0 then: one or the other,
+       never both. */
+    --safe-top: var(--shell-top, env(safe-area-inset-top, 0px));
+    --safe-right: var(--shell-right, env(safe-area-inset-right, 0px));
+    --safe-bottom: var(--shell-bottom, env(safe-area-inset-bottom, 0px));
+    --safe-left: var(--shell-left, env(safe-area-inset-left, 0px));
+    /* How far in the round corners of the screen reach. */
+    --corner: 0px;
+    /* The row at the top that the system's status shares with the top bar, and how much of its end the status takes. */
+    --status-top: 0px;
+    --status-h: 0px;
+    --status-right: 0px;
+
+    /* The bottom for what lies over the page. A shell counts its bar there, which goes while a dialog is open, so that the
+       page behind holds still: where env() knows the safe area below the bar, that is enough (the lesser of the two; with
+       an env() of 0 the shell's word stands). */
+    --env-bottom: env(safe-area-inset-bottom, 0px);
+    --layer-under: min(var(--safe-bottom), calc(var(--env-bottom) + max(0px, 1px - var(--env-bottom)) * 9999));
+
+    /* The keyboard: how much it covers, how high the part in view is, and how far down that part begins. */
+    --keyboard: 0px;
+    --view-h: 100%;
+    --view-top: 0px;
+    /* What is left to clear at the bottom of the part in view, and at the bottom of the window. */
+    --view-under: var(--layer-under);
+    --window-under: max(var(--layer-under), calc(var(--keyboard) - var(--view-top)));
+    /* The room, and the middle, of what stands free in the part in view. (In what is fixed to the window alone: the
+       percentages are of the window.) */
+    --view-room: calc(var(--view-h) - var(--safe-top) - var(--view-under));
+    --view-middle: calc(var(--view-top) + var(--safe-top) + var(--view-room) / 2);
+    --view-center: calc(var(--safe-left) + (100% - var(--safe-left) - var(--safe-right)) / 2);
+
+    /* What the page's column and the sidebar keep clear at their sides, in a window that is the page's as a whole
+       (`data-edges`: a shell shares it). In a browser the bars alone do. */
+    --main-l: 0px;
+    --main-r: 0px;
+    --side-l: 0px;
+    /* A row of the window's top: its height, what is under it, and what the status takes of its end. */
+    --topbar-row: 3.5rem;
+    --topbar-under: 0px;
+    --row-end: 0px;
+    --side-foot: 0px;
+}
+html[data-keyboard] {
+    --view-under: 0px;
+}
+html[data-edges] {
+    --side-l: var(--safe-left);
+    --side-foot: var(--safe-bottom);
+}
+html[data-edges][data-corner] {
+    --side-foot: var(--corner);
+}
+
+/* ---- the row the top bar shares with the system's status ----
+   The top bar and the sidebar's head stand on the status's own line, and what is under the row starts where the shell
+   says the page may. */
+html[data-status-row] {
+    --topbar-row: max(3.5rem, var(--status-h));
+    --app-top: var(--status-top);
+    --topbar-h: max(var(--safe-top), calc(var(--status-top) + var(--topbar-row)));
+    --topbar-under: calc(var(--topbar-h) - var(--status-top) - var(--topbar-row));
+    --row-l: max(var(--corner), var(--safe-left));
+    --row-end: calc(var(--status-right) + 0.75rem);
+}
+/* A banner above the app is that row, and the rows under it share nothing. */
+html[data-status-row]:is([data-view-as], [data-scoped]) {
+    --banner-row: max(2.75rem, var(--status-h));
+    --viewas-h: max(var(--safe-top), calc(var(--status-top) + var(--banner-row)));
+    --app-top: var(--viewas-h);
+    --topbar-row: 3.5rem;
+    --topbar-h: calc(3.5rem + var(--app-top));
+    --topbar-under: 0px;
+    --row-l: 0px;
+    --row-end: 0px;
+}
+.window-banner {
+    padding: var(--safe-top) max(0.5rem, var(--safe-right), var(--tb-r, 0px)) 0
+        max(0.75rem, var(--safe-left), var(--tb-l, 0px));
+}
+html[data-status-row] .window-banner {
+    padding: var(--status-top) calc(var(--status-right) + 0.75rem)
+        calc(var(--viewas-h) - var(--status-top) - var(--banner-row)) max(0.75rem, var(--corner), var(--safe-left));
+}
+/* The bar's line: beside the status it would end at nothing, so there it comes only when the page goes under the bar.
+   Everywhere else the bar has a row of its own, and the line stays. */
+html[data-status-row] .bar-line {
+    transition: border-color var(--transition-duration-base) ease-out;
+}
+html[data-status-row]:not([data-scrolled], [data-view-as], [data-scoped])
+    [data-slot="sidebar-inset"]:not(:has([data-full-height]))
+    .bar-line {
+    border-bottom-color: transparent;
+}
+
+/* ---- the page ----
+   Nothing of it stands under a column of the shell or a camera at its side, its lines neither: a line through the clock
+   is worse than one that ends before it. */
+html[data-edges] :is([data-slot="sidebar-inset"], [data-slot="sidebar-wrapper"] > main) {
+    --main-l: max(0px, calc(var(--safe-left) - var(--bar-l, 0px)));
+    --main-r: var(--safe-right);
+    padding-left: var(--main-l);
+    padding-right: var(--main-r);
+}
+/* The print view's bar shares the row as the top bar does. */
+html[data-edges] [data-slot="print-bar"] {
+    padding-top: var(--app-top);
+    padding-bottom: var(--topbar-under);
+    padding-right: var(--row-end);
+}
+html[data-edges] [data-slot="print-tools"] {
+    min-height: var(--topbar-row);
+}
+/* A panel over the page has edges of its own. */
+[data-slot="peek"] {
+    --main-l: 0px;
+    --main-r: 0px;
+}
+[data-slot="peek"][data-peek="overlay"] {
+    padding: max(var(--safe-top), var(--viewas-h)) var(--safe-right) var(--safe-bottom) 0;
+    /* What of the window's height is not its page's (the editor asks). */
+    --topbar-h: calc(3.5rem + max(var(--safe-top), var(--viewas-h)) + var(--safe-bottom));
+}
+/* A bar in the page's column with a color of its own, which reaches the window's edges. */
+@utility bleed-x {
+    margin-left: calc(-1 * var(--main-l));
+    margin-right: calc(-1 * var(--main-r));
+}
+/* The foot of the sidebar beside the page. */
+[data-slot="sidebar-container"] :is([data-slot="sidebar-footer"], [data-slot="admin-foot"]) {
+    padding-bottom: max(0.5rem, var(--side-foot));
+}
+[data-slot="sidebar-container"] [data-slot="sidebar-footer"] {
+    padding-left: max(0.5rem, var(--corner));
+}
+[data-slot="sidebar-inner"] {
+    padding-left: var(--side-l);
+}
+
+/* A page with no top bar: the top stays free, on a ground that what scrolls goes under. */
+html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
+    content: "";
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    flex: none;
+    height: var(--safe-top);
+    background: var(--background);
+}
+/* The pages around the app. */
+:is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]),
+#root > :is([data-slot="page-fallback"], [data-slot="error-state"], main) {
+    border: 0 solid transparent;
+    border-width: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    background-origin: border-box;
+}
+html:not([data-titlebar])
+    :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::before,
+html:not([data-titlebar])
+    :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::after {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: var(--safe-top);
+    z-index: 25;
+}
+html:not([data-titlebar])
+    :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::before {
+    background: var(--background);
+}
+html:not([data-titlebar])
+    :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"])::after {
+    background: inherit;
+}
+
+/* ---- what lies over the page ----
+   Every dialog, sheet and full window is one of three (`data-layer`). One that touches an edge has a border there as wide
+   as what it must clear: its ground goes on under the border, and what is in it, its scrolling and its corner buttons
+   end at it. A caller says how tall one may be at most with `--layer-cap`, never with a height of the window. */
+[data-layer="dialog"] {
+    top: var(--view-middle);
+    left: var(--view-center);
+    width: calc(100% - var(--safe-left) - var(--safe-right) - 2rem);
+    max-height: min(var(--layer-cap, 100vh), calc(var(--view-room) - 1rem));
+    transition-property: top, border-width, filter;
+}
+@media (width < 40rem) {
+    [data-layer="dialog"]:is([data-sheet], [data-full]) {
+        border: 0 solid transparent;
+        border-width: 0 var(--safe-right) var(--window-under) var(--safe-left);
+        left: 0;
+        width: 100%;
+    }
+    [data-layer="dialog"][data-sheet] {
+        top: auto;
+        bottom: 0;
+        max-height: calc(100% - var(--view-top) - var(--safe-top) - 2rem);
+    }
+    [data-layer="dialog"][data-full] {
+        inset: 0;
+        border-top-width: calc(var(--view-top) + var(--safe-top));
+        max-height: none;
+    }
+    /* The foot's tint goes on to the edge. */
+    [data-layer="dialog"][data-sheet]:has([data-slot="dialog-footer"]) {
+        border-bottom-color: color-mix(in oklab, var(--muted) 50%, transparent);
+    }
+}
+
+[data-layer="sheet"] {
+    background-clip: border-box;
+    border: 0 solid transparent;
+    transition-property: translate, transform, opacity, filter, border-width;
+}
+[data-layer="sheet"][data-side="bottom"] {
+    border-width: 0 var(--safe-right) var(--window-under) var(--safe-left);
+    max-height: min(var(--layer-cap, 85%), calc(100% - var(--view-top) - var(--safe-top) - 1rem));
+    box-shadow:
+        0 -1px 0 var(--border),
+        0 25px 50px -12px rgb(0 0 0 / 0.25);
+}
+[data-layer="sheet"][data-side="top"] {
+    border-width: calc(var(--view-top) + var(--safe-top)) var(--safe-right) 0 var(--safe-left);
+    box-shadow:
+        0 1px 0 var(--border),
+        0 25px 50px -12px rgb(0 0 0 / 0.25);
+}
+[data-layer="sheet"][data-side="left"] {
+    border-width: calc(var(--view-top) + var(--safe-top)) 0 var(--window-under) var(--safe-left);
+    box-shadow:
+        1px 0 0 var(--border),
+        0 25px 50px -12px rgb(0 0 0 / 0.25);
+}
+[data-layer="sheet"][data-side="right"] {
+    border-width: calc(var(--view-top) + var(--safe-top)) var(--safe-right) var(--window-under) 0;
+    box-shadow:
+        -1px 0 0 var(--border),
+        0 25px 50px -12px rgb(0 0 0 / 0.25);
+}
+
+/* The search and the settings: the whole window on a phone, a dialog beside a sidebar. */
+[data-layer="window"] {
+    transition-property: top, border-width, filter;
+}
+@media (width < 48rem) {
+    [data-layer="window"] {
+        border: 0 solid transparent;
+        border-width: calc(var(--view-top) + var(--safe-top)) var(--safe-right) var(--window-under) var(--safe-left);
+    }
+}
+@media (width >= 48rem) {
+    [data-layer="window"] {
+        left: var(--view-center);
+        max-width: calc(100% - var(--safe-left) - var(--safe-right) - 2rem);
+        max-height: calc(var(--view-room) - 1rem);
+        top: var(--view-middle);
+    }
+    /* It stays where it is as its list grows and shrinks. */
+    [data-layer="window"][data-slot="search-dialog"] {
+        --search-top: max(10vh, calc(var(--safe-top) + 0.5rem));
+        top: calc(var(--view-top) + var(--search-top));
+        max-height: calc(var(--view-h) - var(--search-top) - var(--view-under) - 0.5rem);
+    }
+}
+
+/* ---- notices ----
+   Above what is at the bottom of the window, or above the keyboard. */
+[data-sonner-toaster] {
+    --offset-right: calc(24px + var(--safe-right)) !important;
+    --mobile-offset-right: calc(16px + var(--safe-right)) !important;
+    --mobile-offset-left: calc(16px + var(--safe-left)) !important;
+}
+@media (width < 600px) {
+    /* (sonner takes the left offset for both sides.) */
+    [data-sonner-toaster] [data-sonner-toast] {
+        width: calc(100% - var(--mobile-offset-left) - var(--mobile-offset-right)) !important;
+    }
+}
+
+@media print {
+    :root {
+        --safe-top: 0px !important;
+        --safe-right: 0px !important;
+        --safe-bottom: 0px !important;
+        --safe-left: 0px !important;
+    }
+}

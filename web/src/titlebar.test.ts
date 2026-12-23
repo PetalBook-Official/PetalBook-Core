@@ -96,16 +96,14 @@ it('leaves the trail of the administration to the strip, so that the buttons ove
   expect(values(trail.firstElementChild!, '--app-region')).toEqual(['no-drag'])
 })
 
-it('starts a dialog that is the whole of a narrow window under the row, however it says so', () => {
+it('starts a dialog that is the whole of a narrow window under the row', () => {
   app()
   const narrow = [...sheet.sheet!.cssRules].filter(
     (r): r is CSSMediaRule => r instanceof CSSMediaRule && r.conditionText.includes('639px'),
   )
   const rules = narrow.flatMap((m) => [...m.cssRules] as CSSStyleRule[])
-  for (const name of ['max-sm:inset-0', 'max-sm:top-0 max-sm:left-0']) {
-    const el = put(`<div data-layer="dialog" class="${name}"></div>`)
-    expect(rules.filter((r) => el.matches(r.selectorText)).map((r) => r.style.top)).toEqual(['var(--titlebar-h)'])
-  }
+  const el = put('<div data-layer="dialog" data-full></div>')
+  expect(rules.filter((r) => el.matches(r.selectorText)).map((r) => r.style.top)).toEqual(['var(--titlebar-h)'])
 })
 
 describe('the room a page without a top bar leaves', () => {
