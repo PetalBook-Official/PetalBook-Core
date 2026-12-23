@@ -364,6 +364,7 @@ export const zhCN = {
     moveFailed: '移动失败',
     deleted: '页面已删除',
     deleteFailed: '删除失败',
+    merged: '已合并其他人对此页面的修改',
     leaveConflict:
       '此页面有尚未解决的冲突。你的文字不会丢失：它们将保留为草稿，下次打开此页面时可选择保留哪一份。现在离开吗？',
     leaveNotKept:

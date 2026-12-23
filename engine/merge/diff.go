@@ -18,7 +18,11 @@ type span struct{ alo, ahi, blo, bhi int }
 
 // matchLines returns out with len(a) entries: out[i] is the index in b that
 // line i of a is matched with, or -1.
-func matchLines(a, b []int32) []int {
+func matchLines(a, b []int32) []int { return matchLinesIn(nil, a, b) }
+
+// matchLinesIn is matchLines for a merge that may only cost so much: past that,
+// what is left counts as replaced.
+func matchLinesIn(w *work, a, b []int32) []int {
 	out := make([]int, len(a))
 	for i := range out {
 		out[i] = -1
@@ -41,9 +45,12 @@ func matchLines(a, b []int32) []int {
 		if alo == ahi || blo == bhi {
 			continue
 		}
+		if !w.do((ahi - alo + bhi - blo) * 20) {
+			break
+		}
 		anchors := uniqueAnchors(a[alo:ahi], b[blo:bhi])
 		if len(anchors) == 0 {
-			myers(a[alo:ahi], b[blo:bhi], alo, blo, out)
+			myers(w, a[alo:ahi], b[blo:bhi], alo, blo, out)
 			continue
 		}
 		pa, pb := alo, blo
@@ -120,7 +127,7 @@ func uniqueAnchors(a, b []int32) [][2]int {
 }
 
 // myers matches a with b (offsets ao, bo are added to the recorded indexes).
-func myers(a, b []int32, ao, bo int, out []int) {
+func myers(w *work, a, b []int32, ao, bo int, out []int) {
 	n, m := len(a), len(b)
 	lim := n + m
 	if lim > maxEdits {
@@ -132,6 +139,9 @@ func myers(a, b []int32, ao, bo int, out []int) {
 	found := -1
 search:
 	for d := 0; d <= lim; d++ {
+		if !w.do(2 * (d + 1)) {
+			return
+		}
 		for k := -d; k <= d; k += 2 {
 			var x int
 			if k == -d || (k != d && v[off+k-1] < v[off+k+1]) {

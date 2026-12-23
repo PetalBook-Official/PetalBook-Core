@@ -47,7 +47,7 @@ export interface DraftContent {
   // them is the person's own text (the server committed it), not someone else's:
   // see reconcile.ts. An entry with `onto` is the file a commit wrote with link
   // rewrites (its rev `onto`): the text in hand is on `baseRev`, its `textRev`.
-  sent?: { baseRev: string; digest: string; onto?: string }[]
+  sent?: { baseRev: string; digest: string; onto?: string; merged?: true }[]
   // Set when the server confirmed holding exactly this text as its draft of this
   // version. Such a copy is no longer what protects the text (the server does not
   // drop a draft on its own); it is kept only so the text can be offered back if
@@ -379,13 +379,14 @@ export function rebaseDraft(
   token: string,
   baseRev: string,
   sent: DraftContent['sent'],
+  header: PageMeta,
   storage: KeyValueStorage | null = browserStorage(),
 ): void {
   if (!storage) return
   try {
     const raw = storage.getItem(keyOf(id))
     const d = raw === null ? null : parseDraft(id, raw)
-    if (d?.token === token) storage.setItem(keyOf(id), JSON.stringify({ ...d, baseRev, sent }))
+    if (d?.token === token) storage.setItem(keyOf(id), JSON.stringify({ ...d, baseRev, sent, header }))
   } catch {
     // Best effort; a failure leaves the draft on its old rev.
   }
@@ -436,7 +437,7 @@ export interface DraftStore {
   clearIf(token: string): void
   // The token of the stored draft (null when there is none).
   tokenOf(): string | null
-  rebase(token: string, baseRev: string, sent: DraftContent['sent']): void
+  rebase(token: string, baseRev: string, sent: DraftContent['sent'], header: PageMeta): void
   announce(rev: string, draft: string | null): void
 }
 
@@ -458,7 +459,7 @@ export function draftStoreFor(
     clear: () => clearDraft(id, storage),
     clearIf: (token) => clearDraftIf(id, token, storage),
     tokenOf: () => draftTokenOf(id, storage),
-    rebase: (token, rev, sent) => rebaseDraft(id, token, rev, sent, storage),
+    rebase: (token, rev, sent, header) => rebaseDraft(id, token, rev, sent, header, storage),
     announce: (rev, draft) => announce(id, rev, draft, storage),
   }
 }

@@ -57,6 +57,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"a draft's version ends in the mark it was stored with", draftsMark},
 		{"two writers of one draft cannot both win", draftsRace},
 		{"drafts fall due, are held and are delayed", draftsDue},
+		{"a draft that may be in the file stays marked", draftsApplying},
 		{"drafts are deleted", draftsDeleted},
 		{"the heads of a person's drafts", draftHeads},
 		{"the heads of drafts are read in few queries", draftHeadsQueries},
@@ -398,6 +399,86 @@ func draftsDue(t *testing.T, b Backend) {
 	if got := fmt.Sprint(due(90, 10)); got != "[P2 P1]" {
 		t.Fatalf("rescheduled by the new idle and max, P2 no longer delayed: %s", got)
 	}
+}
+
+// A draft that is being applied is marked, in a column that nothing else writes:
+// whatever happens to the draft meanwhile, only taking the mark back, a choice of
+// the person's and the draft's removal end it.
+func draftsApplying(t *testing.T, b Backend) {
+	b.seed(t, []string{"A"}, []string{"S1"})
+	d, err := userstate.PutDraft(ctx, b.Q, newDraft("P1", "A", "r1", "one", at(0)), "", time.Minute, time.Hour)
+	must(t, err)
+	is := func(when string, applying, held bool, found, due int) {
+		t.Helper()
+		g, err := userstate.GetDraft(ctx, b.Q, "S1", "P1", "A")
+		must(t, err)
+		if g.Applying != applying || g.Held != held {
+			t.Fatalf("%s: applying %v, held %v", when, g.Applying, g.Held)
+		}
+		l, err := userstate.ApplyingDrafts(ctx, b.Q, 10)
+		must(t, err)
+		for _, a := range l {
+			if !a.Applying {
+				t.Fatalf("%s: found as %+v", when, a)
+			}
+		}
+		o, err := userstate.DueDrafts(ctx, b.Q, at(100_000), 10)
+		must(t, err)
+		if len(l) != found || len(o) != due {
+			t.Fatalf("%s: %d found as applying, %d due", when, len(l), len(o))
+		}
+	}
+	is("stored", false, false, 0, 1)
+	other := d
+	other.Version = "an older version"
+	must(t, userstate.ApplyDraft(ctx, b.Q, &other))
+	is("another version marked", false, false, 0, 1)
+	must(t, userstate.ApplyDraft(ctx, b.Q, &d))
+	is("marked", true, false, 1, 0)
+	must(t, userstate.UnapplyDraft(ctx, b.Q, &d))
+	is("taken back", false, false, 0, 1)
+	if g, err := userstate.GetDraft(ctx, b.Q, "S1", "P1", "A"); err != nil || !g.Due.Equal(d.Due) {
+		t.Fatalf("taken back, it is due at %v, not %v (%v)", g.Due, d.Due, err)
+	}
+
+	must(t, userstate.ApplyDraft(ctx, b.Q, &d))
+	must(t, userstate.DelayDraft(ctx, b.Q, "S1", "P1", "A", d.Version, at(500)))
+	is("delayed", true, false, 1, 0)
+	must(t, userstate.RescheduleDrafts(ctx, b.Q, time.Second, time.Minute))
+	is("rescheduled", true, false, 1, 0)
+	must(t, userstate.HoldDraft(ctx, b.Q, "S1", "P1", "A", d.Version))
+	is("held", true, true, 1, 0)
+	must(t, userstate.LookedAt(ctx, b.Q, &d))
+	is("looked at", true, true, 0, 0)
+
+	// A store has to say what becomes of the mark.
+	put := func(prev string, set func(d *userstate.Draft)) (userstate.Draft, error) {
+		d := newDraft("P1", "A", "r1", "again", at(80))
+		set(&d)
+		return userstate.PutDraft(ctx, b.Q, d, prev, time.Minute, time.Hour)
+	}
+	if _, err := put(d.Version, func(*userstate.Draft) {}); !errors.Is(err, userstate.ErrApplying) {
+		t.Fatalf("stored without a word: %v", err)
+	}
+	var dc *userstate.DraftConflict
+	if _, err := put("an older version", func(*userstate.Draft) {}); !errors.As(err, &dc) || dc.Current == nil || !dc.Current.Applying {
+		t.Fatalf("on another version: %v", err)
+	}
+	kept, err := put(d.Version, func(d *userstate.Draft) { d.Applying = true })
+	if err != nil || !kept.Applying || !kept.Held || kept.Version == d.Version {
+		t.Fatalf("stored with the mark: %+v %v", kept, err)
+	}
+	is("stored with the mark", true, true, 0, 0)
+	chosen, err := put(kept.Version, func(d *userstate.Draft) { d.Chosen = true })
+	if err != nil || chosen.Applying || chosen.Held {
+		t.Fatalf("chosen: %+v %v", chosen, err)
+	}
+	is("chosen", false, false, 0, 1)
+	// There is nothing to keep a mark of.
+	if d, err := put(chosen.Version, func(d *userstate.Draft) { d.Applying = true }); err != nil || d.Applying {
+		t.Fatalf("a mark out of nowhere: %+v %v", d, err)
+	}
+	is("stored again", false, false, 0, 1)
 }
 
 func draftsDeleted(t *testing.T, b Backend) {
