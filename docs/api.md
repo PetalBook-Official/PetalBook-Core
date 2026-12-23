@@ -207,8 +207,8 @@ the server's log with its number, the client (`platform.os`), the version, the
 route's pattern, the status and the duration, and nothing else: no path, query,
 person, address, title, search words, token or `User-Agent`. Streams, uploads,
 imports, downloads, exports and MCP are not slow for taking long. A request the
-client gave up (it went away before the answer) gets no line; one that a
-deadline or the shutdown of the server ended does.
+client gave up (it went away before the answer) gets a line only for being
+slow; one that a deadline or the shutdown of the server ended gets its own.
 
 **With a session** the server keeps the client: when the session starts, or with
 the first request that says it; a version that was not known is filled in at
