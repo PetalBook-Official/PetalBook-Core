@@ -1355,7 +1355,8 @@ function sharingChanged(qc: QueryClient, tenant: string | undefined): Promise<vo
     c.invalidateQueries({ queryKey: keys.openSpaces }),
     c.invalidateQueries({ queryKey: ['openedSpace'] }),
     c.invalidateQueries({
-      predicate: (q) => q.queryKey[0] === 'space' && (q.queryKey[2] === 'sharing' || q.queryKey[2] === 'members'),
+      predicate: (q) =>
+        q.queryKey[0] === 'space' && ['sharing', 'members', 'pageSharing'].includes(String(q.queryKey[2])),
     }),
   ])
 }

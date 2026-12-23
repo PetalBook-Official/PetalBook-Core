@@ -15,6 +15,7 @@ import {
 import { Steps } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { keepMadeFor } from '@/lib/currentTenant'
+import { hereAddress } from '@/lib/orgAddress'
 import { ts } from '@/i18n/signin'
 import { goToAppForPasskey, useTenantHost } from '@/lib/orgHost'
 import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn'
@@ -57,8 +58,6 @@ function useNow(...deadlines: number[]): number {
 const RESEND_AFTER_MS = 30_000
 const touch = 'h-11 sm:h-10'
 const field = 'h-11 sm:h-9'
-
-const here = () => `${window.location.pathname}${window.location.search}${window.location.hash}`
 
 export function ReverifyDialog({
   offer,
@@ -167,7 +166,7 @@ export function ReverifyDialog({
   const signInAgain = async (start?: string) => {
     if (busy) return
     setBusy('leave')
-    const back = encodeURIComponent(here())
+    const back = encodeURIComponent(hereAddress())
     if (start) return reverifyLeave.to(`/api${start.replace(/^\/api/, '')}?return=${back}`)
     try {
       await api.logout()

@@ -18,7 +18,7 @@ import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
 import { LEVELS, startAt, STEPS, stepOf } from './general'
 
-interface Choice {
+export interface Choice {
   value: string
   icon: LucideIcon
   name: string
@@ -27,7 +27,7 @@ interface Choice {
   why?: string
 }
 
-function ChoiceMenu({
+export function ChoiceMenu({
   slot,
   label,
   value,

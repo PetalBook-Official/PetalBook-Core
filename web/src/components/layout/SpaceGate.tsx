@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router'
-import { rememberSpace, useActiveSpace, useSpaces } from '@/api/hooks'
+import { rememberSpace, useActiveSpace, useSession, useSpaces } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { LostAccess } from '@/components/sharing/lostAccess'
 import { OpenSpaceNotice, viaOrganizationOnly } from '@/components/sharing/OpenSpaceNotice'
@@ -9,6 +9,8 @@ import { TagColorsScope } from '@/components/TagChip'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { inOpenView } from '@/lib/adminView'
 import { addressSlug } from '@/lib/orgAddress'
+import { viewAsId } from '@/lib/viewAs'
+import { chunk } from '@/lib/chunk'
 import { t } from '@/i18n'
 import { SettingsNoticeBanner } from './SettingsNoticeBanner'
 import { StorageNoticeBanner } from './StorageNoticeBanner'
@@ -21,6 +23,9 @@ import { useTenant } from './TenantProvider'
 import { useOtherTenantOfSpace } from './useSpaceTenant'
 import { Reveal } from '@/components/ui/motion'
 
+// A page shared on its own, for who does not have its space: it carries the editor, which the app's first load does not.
+const SharedInApp = chunk(() => import('@/components/shared/SharedInApp'))
+
 // Only a space the person can open: anything else is the same "not found",
 // whether it does not exist or is someone else's. (An administrator can open
 // any space; see useActiveSpace.) A space an administrator switched off is in
@@ -28,6 +33,7 @@ import { Reveal } from '@/components/ui/motion'
 // `bare` is a page with no app around it (the print view): it has no bar to show while it waits.
 export function SpaceGate({ bare = false }: { bare?: boolean }) {
   const { space = '' } = useParams()
+  const accounts = useSession().data?.mode === 'accounts'
   const spaces = useSpaces()
   const { spaces: all, resolving, failed } = useActiveSpace()
   const current = all.find((s) => s.id === space)
@@ -77,13 +83,20 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
     )
   if (failed && !kept) return <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
   const shown = lost ? kept : (current ?? kept)
-  if (!shown) return <NotFoundPage message={t.editor.spaceMissing} />
+  // A page of a space the person does not have, or manages without reading it, may be shared with them on its own.
+  const pageId = !bare && accounts && viewAsId() === null ? /\/p\/([^/]+)$/.exec(pathname)?.[1] : undefined
+  if (!shown) {
+    const missing = <NotFoundPage message={t.editor.spaceMissing} />
+    return pageId ? <SharedInApp space={space} id={pageId} missing={missing} /> : missing
+  }
   if (shown.disabled) return <SpaceDisabled space={shown} />
   // An administrator who is not a member manages the space but reads it only in an audited view. The settings are the
   // managing: they open without one.
   const outsider = shown.role === ''
-  if (outsider && !shown.permissions.includes('read') && !pathname.endsWith('/settings'))
-    return <AdminViewGate space={shown} />
+  if (outsider && !shown.permissions.includes('read') && !pathname.endsWith('/settings')) {
+    const gate = <AdminViewGate space={shown} />
+    return pageId ? <SharedInApp space={space} id={pageId} missing={gate} /> : gate
+  }
   // A new key per space: nothing of the old one stays mounted.
   return (
     <>

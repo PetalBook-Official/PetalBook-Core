@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowRightLeft, Clock, Folder, Inbox, ListChecks, Tag, type LucideIcon } from 'lucide-react'
+import { ArrowRightLeft, Clock, Folder, Inbox, ListChecks, Share2, Tag, type LucideIcon } from 'lucide-react'
 import { useActiveSpace, useTree, useUrls } from '@/api/hooks'
 import { useTodoDue } from '@/api/todos'
 import { useDropAvailable } from '@/components/drop/DropShortcut'
@@ -10,6 +10,7 @@ import { FOLDERS_SHOWN } from '@/lib/folderList'
 import { t } from '@/i18n'
 import { tdr } from '@/i18n/drop'
 import { tnav } from '@/i18n/nav'
+import { tps } from '@/i18n/pageSharing'
 import { ttd } from '@/i18n/todos'
 
 function Place({
@@ -76,6 +77,7 @@ function Places() {
           />
         )}
         {drop && <Place to="/drop" Icon={ArrowRightLeft} label={tdr.nav} />}
+        {drop && <Place to="/shared" Icon={Share2} label={tps.shared.title} />}
         <Place to={urls.folder('')} Icon={Folder} label={t.nav.folders} />
         <Place to={urls.tags()} Icon={Tag} label={t.nav.tags} />
       </ul>

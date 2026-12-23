@@ -93,6 +93,7 @@ import { viewAsId } from '@/lib/viewAs'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useDropAvailable } from '@/components/drop/DropShortcut'
 import { tdr } from '@/i18n/drop'
+import { tps } from '@/i18n/pageSharing'
 import { PILL, PILL_GROUP } from '@/lib/density'
 
 // A folder that would accept what is being dragged.
@@ -836,6 +837,8 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   const openSettings = useOpenSettings()
   const accounts = session?.mode === 'accounts'
   const dropAvailable = useDropAvailable()
+  // The pages opened by a link: the person's own, like the drop area, and on its terms.
+  const sharedAvailable = dropAvailable
   const switcher = accounts || isLocalMulti(session)
   const activeFolder = pathAfter(pathname, `${urls.base}/f`)
   const activeTag = pathAfter(pathname, `${urls.base}/t`)
@@ -934,6 +937,14 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                   >
                     <PAGE_ICONS.drop />
                     <span>{tdr.nav}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
+              {sharedAvailable && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton isActive={pathname === '/shared'} render={<NavLink to="/shared" />}>
+                    <PAGE_ICONS.shared />
+                    <span>{tps.shared.title}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )}
