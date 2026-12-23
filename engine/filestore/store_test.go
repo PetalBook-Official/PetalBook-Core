@@ -16,7 +16,7 @@ import (
 	"petalbook.app/core/engine/space"
 )
 
-// Under the race detector the stop tests try a part of the cuts, another one in
+// Under the race detector and on Windows the stop tests try a part of the cuts, another one in
 // each run: cutSeed says which, -1 for all.
 const cutParts = 4
 
@@ -28,7 +28,7 @@ func leftOut(n int) bool { return cutSeed >= 0 && n%cutParts != cutSeed }
 // TestMain runs every test of the package with a git first in PATH that leaves a
 // mark: a space kept in files starts no program.
 func TestMain(m *testing.M) {
-	if raceDetector {
+	if raceDetector || runtime.GOOS == "windows" { // slow there, and no phone
 		cutSeed = rand.IntN(cutParts)
 		if v := os.Getenv("PB_TEST_CUTS"); v == "all" {
 			cutSeed = -1

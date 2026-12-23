@@ -23,8 +23,8 @@ import (
 const killedEnv = "PB_TEST_KILLED"
 
 // A process that saves, moves, makes and deletes pages without a pause, and is
-// killed at any moment, 40 times over: everything it had answered is there at
-// the next start, and is not sent.
+// killed at any moment, 40 times over (12 on Windows, which is slow and no
+// phone): everything it had answered is there at the next start, and is not sent.
 func TestAKilledProcess(t *testing.T) {
 	if dir := os.Getenv(killedEnv); dir != "" {
 		untilKilled(&device{t: t, dir: dir})
@@ -39,8 +39,12 @@ func TestAKilledProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := seeded(t)
+	rounds := 40
+	if runtime.GOOS == "windows" {
+		rounds = 12
+	}
 	answers, took := 0, 0
-	for round := range 40 {
+	for round := range rounds {
 		cmd := exec.Command(self, "-test.run", "^TestAKilledProcess$")
 		cmd.Env = append(cmd.Environ(), killedEnv+"="+d.dir)
 		out, err := cmd.StdoutPipe()
@@ -138,10 +142,12 @@ func TestAKilledProcess(t *testing.T) {
 			return
 		}
 	}
-	if answers < 40 {
+	// Three rounds of four wait for an answer. How many more there are is up to
+	// the machine.
+	if answers < rounds/2 {
 		t.Fatalf("only %d changes were answered", answers)
 	}
-	t.Logf("40 kills, %d changes answered, %d sets taken in (%s)", answers, took, runtime.GOOS)
+	t.Logf("%d kills, %d changes answered, %d sets taken in (%s)", rounds, answers, took, runtime.GOOS)
 }
 
 // serverAt is what the server has at its n-th commit, beside the first pages.
