@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -719,6 +720,10 @@ func TestConcurrentWritersAndReaders(t *testing.T) {
 		t.Fatalf("%v %+v", err, st)
 	}
 	r2, _ := s.List(index.Query{Limit: 200})
+	// By id: pages written within one tick of the disk's clock are listed in the order they were indexed.
+	byID := func(a, b index.Summary) int { return strings.Compare(a.ID, b.ID) }
+	slices.SortFunc(r.Items, byID)
+	slices.SortFunc(r2.Items, byID)
 	if fmt.Sprint(r.Items) != fmt.Sprint(r2.Items) {
 		t.Fatal("index differs from a rebuild after concurrent writes")
 	}
