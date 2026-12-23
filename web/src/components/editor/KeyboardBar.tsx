@@ -2,25 +2,7 @@ import { Component, useEffect, useLayoutEffect, useRef, useState, useSyncExterna
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import { useEditorState } from '@tiptap/react'
-import {
-  ArrowDown,
-  ArrowUp,
-  Bold,
-  Code,
-  Copy,
-  Eraser,
-  IndentDecrease,
-  IndentIncrease,
-  Italic,
-  Link2,
-  MoreVertical,
-  Plus,
-  Redo2,
-  Strikethrough,
-  Trash2,
-  Undo2,
-  X,
-} from 'lucide-react'
+import { Copy, MoreVertical, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
@@ -32,11 +14,13 @@ import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
 import { UrlInput } from './BubbleToolbar'
 import { keepFocus } from './keepFocus'
-import { canIndent, clearFormat, indent, useLinkKey } from './formatCommands'
+import { SWIPED, useEditTools } from './editTools'
+import { useLinkKey } from './formatCommands'
+import { BarButton, ToolButton } from './ToolRow'
 import { useTableTiles, type Tile } from './table/tableTiles'
 import { BLOCK_ACTION_META, actOnBlock, blockHandleOf, outlineBlock, type BlockAction } from './block/BlockHandle'
 import { canTurn, turnChoices } from './block/BlockHandleLayer'
-import { canMove, selectedBlock, type Block } from './block/blockOps'
+import { selectedBlock, type Block } from './block/blockOps'
 import { canRun, COMMANDS, labelOf, turnInto, type CommandId, type SlashCommand } from './slash/commands'
 import { COMMAND_ICONS } from './slash/SlashMenu'
 import { useSwipeHint } from './swipeHint'
@@ -51,6 +35,8 @@ import { openSlashMenu, slashOf } from './slash/slashTrigger'
 // page, in the bar's own color so that it reads as the bar grown taller: what can be inserted (+, or a typed `/`), and the actions of the block with the cursor (⋮, at the end of
 // the bar; the block is outlined while it lasts). A sheet is drawn over the bar and never takes the focus: the
 // keyboard stays up under it, so typing goes on filtering what + lists, and nothing jumps when it closes.
+
+type Pickers = Parameters<typeof useEditTools>[1]['pickers']
 
 // Whether the editor is being written in: it has the focus (or something of the bar, a box for a link, does).
 function useEditing(editor: Editor | null): boolean {
@@ -227,49 +213,6 @@ function KeyboardDown() {
   )
 }
 
-function BarButton({
-  editor,
-  label,
-  active,
-  expanded,
-  disabled,
-  className,
-  onClick,
-  children,
-}: {
-  editor: Editor
-  label: string
-  active?: boolean
-  expanded?: boolean
-  disabled?: boolean
-  className?: string
-  onClick?: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      aria-pressed={active}
-      aria-expanded={expanded}
-      disabled={disabled}
-      // A press on the bar does not take the focus from the text: the keyboard stays up.
-      {...keepFocus(editor)}
-      onClick={onClick}
-      className={cn(
-        // (A finger has no hover: the press itself has to show.)
-        'size-11 shrink-0 transition-all active:scale-90 active:bg-muted',
-        active || expanded ? 'bg-muted text-foreground' : 'text-muted-foreground',
-        className,
-      )}
-    >
-      {children}
-    </Button>
-  )
-}
-
 // With a keyboard on the screen the bar comes and goes with that. Without one it comes up from the bottom by itself, and a
 // picture of it goes back down.
 function useBarMotion(row: React.RefObject<HTMLElement | null>) {
@@ -301,7 +244,15 @@ function useBarMotion(row: React.RefObject<HTMLElement | null>) {
   }, [row])
 }
 
-export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: HTMLElement | null) => void }) {
+export function KeyboardBar({
+  editor,
+  pickers,
+  onDock,
+}: {
+  editor: Editor
+  pickers: Pickers
+  onDock: (el: HTMLElement | null) => void
+}) {
   const fine = useFinePointer()
   const slash = slashOf(editor)
   const slashOpen = useSyncExternalStore(
@@ -434,6 +385,7 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
       >
         <MainRow
           editor={editor}
+          pickers={pickers}
           blockOpen={blockOpen}
           onInsert={() => {
             closeBlock()
@@ -451,11 +403,13 @@ export function KeyboardBar({ editor, onDock }: { editor: Editor; onDock: (el: H
 
 function MainRow({
   editor,
+  pickers,
   blockOpen,
   onInsert,
   onBlock,
 }: {
   editor: Editor
+  pickers: Pickers
   blockOpen: boolean
   onInsert: () => void
   onBlock: () => void
@@ -466,153 +420,54 @@ function MainRow({
   useSwipeHint(fade)
   const [linkOpen, setLinkOpen] = useState(false)
   useLinkKey(editor, () => setLinkOpen(true))
-  const s = useEditorState({
-    editor,
-    selector: ({ editor: e }) => {
-      const block = selectedBlock(e.state)
-      return {
-        bold: e.isActive('bold'),
-        italic: e.isActive('italic'),
-        strike: e.isActive('strike'),
-        code: e.isActive('code'),
-        link: e.isActive('link'),
-        href: (e.getAttributes('link').href as string | undefined) ?? '',
-        canMark: e.can().toggleBold(),
-        canCode: e.can().toggleCode(),
-        canLink: e.can().setLink({ href: 'https://example.com' }) && (!e.state.selection.empty || e.isActive('link')),
-        canOutdent: canIndent(e, -1),
-        canIndent: canIndent(e, 1),
-        canUndo: e.can().undo(),
-        canRedo: e.can().redo(),
-        hasBlock: block !== null,
-        up: block !== null && canMove(e.state.doc, block, -1),
-        down: block !== null && canMove(e.state.doc, block, 1),
-        canInsert: !e.isActive('codeBlock') && !e.isActive('code'),
-      }
-    },
-  })
-  const move = (action: BlockAction) => () => {
-    const block = selectedBlock(editor.state)
-    if (block) actOnBlock(editor, block, action)
-  }
+  const tools = useEditTools(editor, { seen: () => false, onLink: () => setLinkOpen(true), pickers })
+  const s = tools.state
+  const link = tools.items.link
   return (
     <>
-      {/* The row that is swiped sideways. */}
+      {/* The row that is swiped sideways. Moving the block is in it, not in the sheet: it is pressed again and again,
+          with the block in sight. */}
       <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0.5 px-1`}>
-        <BarButton editor={editor} label={t.toolbar.insert} disabled={!s.canInsert} onClick={onInsert}>
-          <Plus />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.bold}
-          active={s.bold}
-          disabled={!s.canMark}
-          onClick={() => editor.chain().focus().toggleBold().run()}
-        >
-          <Bold />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.italic}
-          active={s.italic}
-          disabled={!s.canMark}
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-        >
-          <Italic />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.strike}
-          active={s.strike}
-          disabled={!s.canMark}
-          onClick={() => editor.chain().focus().toggleStrike().run()}
-        >
-          <Strikethrough />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.code}
-          active={s.code}
-          disabled={!s.canCode}
-          onClick={() => editor.chain().focus().toggleCode().run()}
-        >
-          <Code />
-        </BarButton>
-        <Popover open={linkOpen} onOpenChange={setLinkOpen}>
-          <PopoverTrigger
-            disabled={!s.canLink}
-            aria-label={t.toolbar.link}
-            aria-pressed={s.link}
-            onPointerDown={(e) => e.preventDefault()}
-            onMouseDown={(e) => e.preventDefault()}
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  'size-11 shrink-0 transition-all active:scale-90 active:bg-muted',
-                  s.link ? 'bg-muted text-foreground' : 'text-muted-foreground',
-                )}
-              />
-            }
-          >
-            <Link2 />
-          </PopoverTrigger>
-          <PopoverContent
-            contain={false}
-            side="top"
-            align="start"
-            data-editor-bar
-            className="w-auto max-w-[calc(100vw-1rem)] flex-row items-center gap-0.5 p-1"
-          >
-            <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkOpen(false)} />
-          </PopoverContent>
-        </Popover>
-        {/* Pressed again and again too, with the line in sight. */}
-        <BarButton
-          editor={editor}
-          label={t.toolbar.outdent}
-          disabled={!s.canOutdent}
-          onClick={() => indent(editor, -1)}
-        >
-          <IndentDecrease />
-        </BarButton>
-        <BarButton editor={editor} label={t.toolbar.indent} disabled={!s.canIndent} onClick={() => indent(editor, 1)}>
-          <IndentIncrease />
-        </BarButton>
-        {/* Moving the block is in the row, not in the sheet: it is pressed again and again, with the block in
-            sight. */}
-        <BarButton editor={editor} label={t.block.moveUp} disabled={!s.up} onClick={move('up')}>
-          <ArrowUp />
-        </BarButton>
-        <BarButton editor={editor} label={t.block.moveDown} disabled={!s.down} onClick={move('down')}>
-          <ArrowDown />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.undo}
-          disabled={!s.canUndo}
-          onClick={() => editor.chain().focus().undo().run()}
-        >
-          <Undo2 />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.redo}
-          disabled={!s.canRedo}
-          onClick={() => editor.chain().focus().redo().run()}
-        >
-          <Redo2 />
-        </BarButton>
-        <BarButton
-          editor={editor}
-          label={t.toolbar.clearFormat}
-          disabled={!s.canMark}
-          onClick={() => clearFormat(editor)}
-        >
-          <Eraser />
-        </BarButton>
+        {SWIPED.map((id) =>
+          id === 'plus' ? (
+            <ToolButton key={id} editor={editor} item={{ ...tools.items.plus, run: onInsert }} swiped />
+          ) : id === 'link' ? (
+            <Popover key={id} open={linkOpen} onOpenChange={setLinkOpen}>
+              <PopoverTrigger
+                data-tool={id}
+                disabled={link.disabled}
+                aria-label={link.label}
+                aria-pressed={link.active}
+                onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className={cn(
+                      'size-11 shrink-0 transition-all active:scale-90 active:bg-muted',
+                      link.active ? 'bg-muted text-foreground' : 'text-muted-foreground',
+                    )}
+                  />
+                }
+              >
+                {link.icon}
+              </PopoverTrigger>
+              <PopoverContent
+                contain={false}
+                side="top"
+                align="start"
+                data-editor-bar
+                className="w-auto max-w-[calc(100vw-1rem)] flex-row items-center gap-0.5 p-1"
+              >
+                <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkOpen(false)} />
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <ToolButton key={id} editor={editor} item={tools.items[id]} swiped />
+          ),
+        )}
       </div>
       {/* Always in reach, at the end: more for this block, and the keyboard away. */}
       <div className="flex shrink-0 items-center border-l px-1">

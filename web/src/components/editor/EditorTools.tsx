@@ -35,7 +35,7 @@ export function EditorTools({ editor, bar }: { editor: Editor; bar: HTMLElement 
     <>
       {inputs}
       <SlashMenu editor={editor} env={{ pickImage, pickFile }} dock={bar ? dock : null} />
-      {bar && createPortal(<KeyboardBar editor={editor} onDock={setDock} />, bar)}
+      {bar && createPortal(<KeyboardBar editor={editor} pickers={{ pickImage, pickFile }} onDock={setDock} />, bar)}
       <BlockHandleLayer editor={editor} bar={!!bar} />
       <Announcer editor={editor} />
     </>

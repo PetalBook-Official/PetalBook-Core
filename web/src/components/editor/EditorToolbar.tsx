@@ -1,25 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
-import {
-  Bold,
-  ChevronDown,
-  Code,
-  Eraser,
-  IndentDecrease,
-  IndentIncrease,
-  Italic,
-  Link2,
-  MoreHorizontal,
-  Plus,
-  List,
-  ListChecks,
-  ListOrdered,
-  Redo2,
-  Strikethrough,
-  Table2,
-  Undo2,
-} from 'lucide-react'
+import { ChevronDown, MoreHorizontal, Table2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { touchDense } from '@/lib/touch'
 import { editorBar } from './SplitDivider'
@@ -41,54 +23,13 @@ import { UrlInput } from './BubbleToolbar'
 import { shortcutText, withShortcut } from './shortcuts'
 import { useExclusiveMenu } from './table/exclusiveMenu'
 import { ColumnItems, RowItems, TableItems } from './table/TableMenus'
-import { cellAtSelection, inTableCell, insertTable } from './table/tableOps'
-import { openSlashMenu } from './slash/slashTrigger'
-import { COMMAND_ICONS } from './slash/SlashMenu'
-import { canInsertFootnote, insertFootnote } from './footnote'
-import { canInsertMathInline, insertMathBlock, insertMathInline } from './math/mathCommands'
+import { cellAtSelection } from './table/tableOps'
 import { useFilePickers } from './useFilePickers'
-import { canIndent, clearFormat, indent, useLinkKey } from './formatCommands'
+import { useEditTools, type ToolId, type ToolItem } from './editTools'
+import { useLinkKey } from './formatCommands'
+import { ToolButton } from './ToolRow'
 import { fitGroups } from './toolbarFit'
 import { onToolbarKeyDown, useRovingToolbar } from './toolbarRoving'
-
-// One button of the toolbar, and what its line is in the "More" menu when the row has no room for it: the same
-// command either way (`run`).
-export interface ToolItem {
-  id: string
-  label: string
-  // Said when the pointer rests on the button, where the label alone is too little.
-  hint?: string
-  // As Tiptap writes it ("Mod-b"); shown in the tooltip and in the menu.
-  shortcut?: string
-  icon: ReactNode
-  // Whether it is on at the cursor. Only an item that can be on has it (it is `aria-pressed` and a ticked line).
-  active?: boolean
-  disabled: boolean
-  run: () => void
-}
-
-function Tool({ item, children }: { item: ToolItem; children?: ReactNode }) {
-  const { label, hint, shortcut, active, disabled } = item
-  const title = shortcut ? withShortcut(label, shortcut) : (hint ?? label)
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      title={title}
-      aria-label={label}
-      aria-keyshortcuts={shortcut?.replace('Mod', 'Control')}
-      aria-pressed={active}
-      disabled={disabled}
-      // Keep the text selection and focus in the editor while clicking.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={item.run}
-      className={cn(touchDense, 'size-8', active ? 'bg-muted text-foreground' : 'text-muted-foreground')}
-    >
-      {children ?? item.icon}
-    </Button>
-  )
-}
 
 const Sep = () => <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden />
 
@@ -213,154 +154,21 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
   const [fitKey, setFitKey] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   // Whether the insert group can be seen, in the row or in the open menu: only then is it asked what can be inserted
-  // where the cursor is (building a table to ask is not free, and the cursor moves on every key).
+  // where the cursor is.
   const insertSeen = fitKey === null || fitKey.split(',').includes('insert') || menuOpen
-  const s = useEditorState({
-    editor,
-    selector: ({ editor: e }) => {
-      const inCell = inTableCell(e.state)
-      const { $to } = e.state.selection
-      // A line of text that takes inline content: where a picture, a formula or a link to a page can be written.
-      const inText = $to.parent.inlineContent && !$to.parent.type.spec.code
-      return {
-        level: e.isActive('heading') ? Number(e.getAttributes('heading').level) : 0,
-        bold: e.isActive('bold'),
-        italic: e.isActive('italic'),
-        strike: e.isActive('strike'),
-        code: e.isActive('code'),
-        link: e.isActive('link'),
-        href: (e.getAttributes('link').href as string | undefined) ?? '',
-        // Code blocks take no formatting; a link needs text to sit on or a link to edit.
-        canMark: e.can().toggleBold(),
-        canLink: e.can().setLink({ href: 'https://example.com' }) && (!e.state.selection.empty || e.isActive('link')),
-        bullet: e.isActive('bulletList'),
-        ordered: e.isActive('orderedList'),
-        task: e.isActive('taskList'),
-        canIndent: canIndent(e, 1),
-        canOutdent: canIndent(e, -1),
-        codeBlock: e.isActive('codeBlock'),
-        quote: e.isActive('blockquote'),
-        table: e.isActive('table'),
-        // A block cannot be made in a table cell (a cell is one line of text in Markdown).
-        canBlock: e.isEditable && !inCell,
-        canTable:
-          insertSeen && e.isEditable && !inCell && e.can().insertTable({ rows: 2, cols: 3, withHeaderRow: true }),
-        canQuote: insertSeen && e.isEditable && !inCell && e.can().toggleBlockquote(),
-        canCodeBlock: insertSeen && e.isEditable && !inCell && e.can().toggleCodeBlock(),
-        canRule: insertSeen && e.isEditable && !inCell && e.can().setHorizontalRule(),
-        canMathBlock: e.isEditable && !inCell,
-        canInline: e.isEditable && inText,
-        canFootnote: e.isEditable && canInsertFootnote(e.state),
-        canMath: e.isEditable && canInsertMathInline(e),
-        // Where a `/` can be written, which opens the menu of what to insert.
-        canInsert: e.isEditable && !e.isActive('codeBlock') && !e.isActive('code'),
-        canUndo: e.can().undo(),
-        canRedo: e.can().redo(),
-      }
-    },
-  })
-  const run = () => editor.chain().focus()
-  const hasPages = 'pageLinkPicker' in editor.storage
+  const tools = useEditTools(editor, { seen: () => insertSeen, onLink: () => setLinkOpen(true), pickers: files })
+  const s = tools.state
 
   useLinkKey(editor, () => setLinkOpen(true))
 
-  const item = (
-    id: string,
-    label: string,
-    icon: ReactNode,
-    disabled: boolean,
-    run: () => void,
-    more: Pick<ToolItem, 'shortcut' | 'active' | 'hint'> = {},
-  ): ToolItem => ({ id, label, icon, disabled, run, ...more })
-  const slashIcon = (id: keyof typeof COMMAND_ICONS) => {
-    const Icon = COMMAND_ICONS[id]
-    return <Icon />
-  }
+  const of = (...ids: ToolId[]) => ids.map((id) => tools.items[id])
   const items: Record<Exclude<GroupId, 'block'>, ToolItem[]> = {
-    history: [
-      item('undo', t.toolbar.undo, <Undo2 />, !s.canUndo, () => run().undo().run(), { shortcut: 'Mod-z' }),
-      item('redo', t.toolbar.redo, <Redo2 />, !s.canRedo, () => run().redo().run(), { shortcut: 'Mod-Shift-z' }),
-    ],
-    text: [
-      item('bold', t.toolbar.bold, <Bold />, !s.canMark, () => run().toggleBold().run(), {
-        shortcut: 'Mod-b',
-        active: s.bold,
-      }),
-      item('italic', t.toolbar.italic, <Italic />, !s.canMark, () => run().toggleItalic().run(), {
-        shortcut: 'Mod-i',
-        active: s.italic,
-      }),
-      item('strike', t.toolbar.strike, <Strikethrough />, !s.canMark, () => run().toggleStrike().run(), {
-        shortcut: 'Mod-Shift-s',
-        active: s.strike,
-      }),
-      item('code', t.toolbar.code, <Code />, !s.canMark, () => run().toggleCode().run(), {
-        shortcut: 'Mod-e',
-        active: s.code,
-      }),
-      item('link', t.toolbar.link, <Link2 />, !s.canLink, () => setLinkOpen(true), {
-        shortcut: 'Mod-k',
-        active: s.link,
-      }),
-    ],
-    lists: [
-      item('bullet', t.toolbar.bulletList, <List />, s.table, () => run().toggleBulletList().run(), {
-        shortcut: 'Mod-Shift-8',
-        active: s.bullet,
-      }),
-      item('ordered', t.toolbar.orderedList, <ListOrdered />, s.table, () => run().toggleOrderedList().run(), {
-        shortcut: 'Mod-Shift-7',
-        active: s.ordered,
-      }),
-      item('task', t.toolbar.taskList, <ListChecks />, s.table, () => run().toggleTaskList().run(), {
-        shortcut: 'Mod-Shift-9',
-        active: s.task,
-      }),
-      item('outdent', t.toolbar.outdent, <IndentDecrease />, !s.canOutdent, () => indent(editor, -1), {
-        shortcut: 'Shift-Tab',
-      }),
-      item('indent', t.toolbar.indent, <IndentIncrease />, !s.canIndent, () => indent(editor, 1), { shortcut: 'Tab' }),
-    ],
-    insert: [
-      item('table', t.toolbar.insertTable, <Table2 />, !s.canTable, () => void insertTable(editor, 3, 2)),
-      item('image', t.slash.items.image, slashIcon('image'), !s.canInline, () => files.pickImage()),
-      item('codeBlock', t.slash.items.code, slashIcon('code'), !s.canCodeBlock, () => run().toggleCodeBlock().run(), {
-        shortcut: 'Mod-Alt-c',
-        active: s.codeBlock,
-      }),
-      item('quote', t.slash.items.quote, slashIcon('quote'), !s.canQuote, () => run().toggleBlockquote().run(), {
-        shortcut: 'Mod-Shift-b',
-        active: s.quote,
-      }),
-      item('rule', t.slash.items.rule, slashIcon('rule'), !s.canRule, () => run().setHorizontalRule().run()),
-    ],
-    extras: [
-      ...(hasPages
-        ? [item('page', t.slash.items.page, slashIcon('page'), !s.canInline, () => run().insertContent('[[').run())]
-        : []),
-      item('file', t.slash.items.file, slashIcon('file'), !s.canInline, () => files.pickFile()),
-      item('math', t.slash.items.math, slashIcon('math'), !s.canMath, () => void insertMathInline(editor)),
-      item(
-        'mathBlock',
-        t.slash.items.mathBlock,
-        slashIcon('mathBlock'),
-        !s.canMathBlock,
-        () => void insertMathBlock(editor),
-      ),
-      item(
-        'footnote',
-        t.slash.items.footnote,
-        slashIcon('footnote'),
-        !s.canFootnote,
-        () => void insertFootnote(editor),
-      ),
-      item('clear', t.toolbar.clearFormat, <Eraser />, !s.canMark, () => clearFormat(editor)),
-    ],
-    plus: [
-      item('plus', t.toolbar.insert, <Plus />, !s.canInsert, () => void openSlashMenu(editor), {
-        hint: t.toolbar.insertHint,
-      }),
-    ],
+    history: of('undo', 'redo'),
+    text: of('bold', 'italic', 'strike', 'code', 'link'),
+    lists: of('bullet', 'ordered', 'task', 'outdent', 'indent'),
+    insert: of('table', 'image', 'codeBlock', 'quote', 'rule'),
+    extras: of(...(tools.hasPages ? (['page'] as const) : []), 'file', 'math', 'mathBlock', 'footnote', 'clear'),
+    plus: of('plus'),
   }
 
   // --- how much of it fits ---
@@ -453,6 +261,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
       it.id === 'link' && !measure ? (
         <PopoverTrigger
           key={it.id}
+          data-tool={it.id}
           disabled={it.disabled}
           title={withShortcut(it.label, it.shortcut!)}
           aria-label={it.label}
@@ -471,7 +280,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
           {it.icon}
         </PopoverTrigger>
       ) : (
-        <Tool key={it.id} item={it} />
+        <ToolButton key={it.id} editor={editor} item={it} />
       ),
     )
   }
